@@ -1,0 +1,64 @@
+"""The entity registry: every spec, in dependency order.
+
+Order matters for DDL creation and transfer import: referenced entities
+come before the records that reference them wherever the graph allows.
+The two genuine cycles (session <-> reservation, session <-> invoice)
+are handled by creating tables with foreign keys deferred to insert
+time checks inside transactions; SQLite resolves FK targets by name at
+write time, so creation order is not load-bearing there.
+"""
+
+from __future__ import annotations
+
+from voltline.spec import Entity
+from voltline.specs_charging import CHARGING_ENTITIES
+from voltline.specs_finance import FINANCE_ENTITIES
+from voltline.specs_network import NETWORK_ENTITIES
+from voltline.specs_operations import OPERATIONS_ENTITIES
+from voltline.specs_people import PEOPLE_ENTITIES
+from voltline.specs_platform import PLATFORM_ENTITIES
+from voltline.specs_pricing import PRICING_ENTITIES
+
+ENTITIES: tuple[Entity, ...] = (
+    *NETWORK_ENTITIES,
+    *PEOPLE_ENTITIES,
+    *PRICING_ENTITIES,
+    *OPERATIONS_ENTITIES,
+    *CHARGING_ENTITIES,
+    *FINANCE_ENTITIES,
+    *PLATFORM_ENTITIES,
+)
+
+BY_NAME: dict[str, Entity] = {entity.name: entity for entity in ENTITIES}
+BY_CLI_NAME: dict[str, Entity] = {entity.cli_name: entity for entity in ENTITIES}
+BY_TABLE: dict[str, Entity] = {entity.table: entity for entity in ENTITIES}
+
+
+def _check_registry() -> None:
+    if len(BY_NAME) != len(ENTITIES):
+        raise RuntimeError("duplicate entity name in registry")
+    if len(BY_TABLE) != len(ENTITIES):
+        raise RuntimeError("duplicate table name in registry")
+    for entity in ENTITIES:
+        seen: set[str] = set()
+        for field in entity.fields:
+            if field.name in seen or field.name in {"id", "created_at", "updated_at"}:
+                raise RuntimeError(f"{entity.name}: duplicate/reserved field {field.name}")
+            seen.add(field.name)
+            if field.kind == "ref" and field.ref not in BY_NAME:
+                raise RuntimeError(f"{entity.name}.{field.name}: unknown ref {field.ref}")
+        for group in entity.unique_together:
+            for name in group:
+                if entity.field(name) is None:
+                    raise RuntimeError(f"{entity.name}: unique_together names unknown {name}")
+
+
+_check_registry()
+
+
+def get_entity(name: str) -> Entity:
+    """Look up by internal name or CLI name; KeyError is a caller bug."""
+    entity = BY_NAME.get(name) or BY_CLI_NAME.get(name)
+    if entity is None:
+        raise KeyError(f"unknown entity {name!r}")
+    return entity
