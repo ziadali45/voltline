@@ -103,3 +103,74 @@ def require_actor(actor: str | None) -> str:
     if actor is None or not actor.strip():
         raise MissingActorError("mutations require a non-blank --actor")
     return actor.strip()
+
+
+def _visible(entity: Entity, row: sqlite3.Row) -> Record:
+    """Project a row to its public record: hidden fields never leave."""
+    record: Record = {"id": row["id"]}
+    for field in entity.visible_fields():
+        record[field.name] = row[field.name]
+    record["created_at"] = row["created_at"]
+    record["updated_at"] = row["updated_at"]
+    return record
+
+
+def _audit(
+    conn: sqlite3.Connection,
+    actor: str,
+    action: str,
+    entity: Entity,
+    entity_id: int | None,
+    before: Record | None,
+    after: Record | None,
+) -> None:
+    conn.execute(
+        "INSERT INTO audit_log (recorded_at, actor, action, entity, entity_id,"
+        " before_json, after_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            format_ts(now_utc()),
+            actor,
+            action,
+            entity.name,
+            entity_id,
+            json.dumps(before, sort_keys=True) if before is not None else None,
+            json.dumps(after, sort_keys=True) if after is not None else None,
+        ),
+    )
+
+
+def get_record(conn: sqlite3.Connection, entity: Entity, record_id: int) -> Record:
+    row = conn.execute(
+        f"SELECT * FROM {ident(entity.table)} WHERE {ident('id')} = ?", (record_id,)
+    ).fetchone()
+    if row is None:
+        raise NotFoundError(f"{entity.name} {record_id} does not exist")
+    return _visible(entity, row)
+
+
+def find_record(conn: sqlite3.Connection, entity: Entity, record_id: int) -> Record | None:
+    row = conn.execute(
+        f"SELECT * FROM {ident(entity.table)} WHERE {ident('id')} = ?", (record_id,)
+    ).fetchone()
+    return _visible(entity, row) if row is not None else None
+
+
+def _check_references(conn: sqlite3.Connection, entity: Entity, values: Record) -> None:
+    """Batched reference existence checks: one query per referenced table."""
+    for field in entity.references():
+        target_id = values.get(field.name)
+        if target_id is None or field.ref is None:
+            continue
+        target = BY_NAME[field.ref]
+        row = conn.execute(
+            f"SELECT {ident('id')} FROM {ident(target.table)} WHERE {ident('id')} = ?",
+            (target_id,),
+        ).fetchone()
+        if row is None:
+            raise ReferenceError_(
+                f"{entity.name}.{field.name} references missing {field.ref} {target_id}"
+            )
+
+
+def _translate_integrity(entity: Entity, exc: sqlite3.IntegrityError) -> ConflictError:
+    return ConflictError(f"{entity.name}: {exc}", code="integrity_conflict")
