@@ -174,3 +174,87 @@ def _check_references(conn: sqlite3.Connection, entity: Entity, values: Record) 
 
 def _translate_integrity(entity: Entity, exc: sqlite3.IntegrityError) -> ConflictError:
     return ConflictError(f"{entity.name}: {exc}", code="integrity_conflict")
+
+
+def create_record(
+    conn: sqlite3.Connection,
+    entity: Entity,
+    values: dict[str, object],
+    *,
+    actor: str,
+    allow_protected: bool = False,
+) -> Record:
+    """Insert one validated record and its audit row atomically."""
+    actor = require_actor(actor)
+    cleaned = validate_record(entity, values, allow_protected=allow_protected)
+    now = format_ts(now_utc())
+    columns = [field.name for field in entity.fields]
+    placeholders = ", ".join("?" for _ in columns)
+    column_sql = ", ".join(ident(name) for name in columns)
+    with transaction(conn):
+        _check_references(conn, entity, cleaned)
+        try:
+            cursor = conn.execute(
+                f"INSERT INTO {ident(entity.table)} ({column_sql},"
+                f" {ident('created_at')}, {ident('updated_at')})"
+                f" VALUES ({placeholders}, ?, ?)",
+                (*[cleaned[name] for name in columns], now, now),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise _translate_integrity(entity, exc) from exc
+        record_id = int(cursor.lastrowid or 0)
+        record = get_record(conn, entity, record_id)
+        _audit(conn, actor, "create", entity, record_id, None, record)
+    return record
+
+
+def update_record(
+    conn: sqlite3.Connection,
+    entity: Entity,
+    record_id: int,
+    values: dict[str, object],
+    *,
+    actor: str,
+    allow_protected: bool = False,
+) -> Record:
+    """Apply a partial update; protected fields need the domain layer."""
+    actor = require_actor(actor)
+    if not values:
+        raise ConflictError(f"{entity.name} update carries no fields", code="empty_update")
+    cleaned = validate_record(entity, values, partial=True, allow_protected=allow_protected)
+    assignments = ", ".join(f"{ident(name)} = ?" for name in cleaned)
+    with transaction(conn):
+        before = get_record(conn, entity, record_id)
+        merged = {**before, **cleaned}
+        _check_references(conn, entity, merged)
+        try:
+            conn.execute(
+                f"UPDATE {ident(entity.table)} SET {assignments},"
+                f" {ident('updated_at')} = ? WHERE {ident('id')} = ?",
+                (*cleaned.values(), format_ts(now_utc()), record_id),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise _translate_integrity(entity, exc) from exc
+        after = get_record(conn, entity, record_id)
+        _audit(conn, actor, "update", entity, record_id, before, after)
+    return after
+
+
+def delete_record(
+    conn: sqlite3.Connection, entity: Entity, record_id: int, *, actor: str
+) -> Record:
+    """Delete a record; foreign keys refuse while dependents exist."""
+    actor = require_actor(actor)
+    with transaction(conn):
+        before = get_record(conn, entity, record_id)
+        try:
+            conn.execute(
+                f"DELETE FROM {ident(entity.table)} WHERE {ident('id')} = ?", (record_id,)
+            )
+        except sqlite3.IntegrityError as exc:
+            raise ConflictError(
+                f"{entity.name} {record_id} is still referenced: {exc}",
+                code="still_referenced",
+            ) from exc
+        _audit(conn, actor, "delete", entity, record_id, before, None)
+    return before
