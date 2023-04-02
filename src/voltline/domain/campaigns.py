@@ -114,7 +114,7 @@ def report_target(
             conn,
             get_entity("campaign_target"),
             target_id,
-            {"status": outcome, "updated_at": format_ts(moment or now_utc())},
+            {"status": outcome, "reported_at": format_ts(moment or now_utc())},
             actor=actor,
             allow_protected=True,
         )

@@ -65,7 +65,7 @@ CAMPAIGN_TARGET = Entity(
         ref("charge_point_id", "charge_point", required=True),
         enum("status", TARGET_STATUSES, default="pending", indexed=True),
         text("previous_version", max_length=64, protected=True),
-        stamp("updated_at", protected=True),
+        stamp("reported_at", protected=True),
     ),
     unique_together=(("campaign_id", "charge_point_id"),),
 )
