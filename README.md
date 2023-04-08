@@ -69,9 +69,11 @@ missing actor, unreadable files).
   schema derived from the entity specs, backup/restore, healthcheck,
   Prometheus metrics, structured logs.
 
-Voltline manages 21 entity types through 105 generated record commands
-(create, list, show, update, delete per entity) plus the operational
-commands described in [docs/COMMANDS.md](docs/COMMANDS.md).
+Voltline manages 21 entity types through 173 leaf commands: generated
+record commands (create, list, show, update, delete per entity, with
+operational records refusing generic writes) plus the operational verbs
+described in [docs/COMMANDS.md](docs/COMMANDS.md). Both counts are pinned
+by tests against the live parser and registry.
 
 ## Documentation
 

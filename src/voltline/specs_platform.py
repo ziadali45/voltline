@@ -45,7 +45,6 @@ FIRMWARE_CAMPAIGN = Entity(
     name="firmware_campaign",
     table="firmware_campaigns",
     description="A staged firmware rollout to charge points.",
-    domain_writes_only=True,
     fields=(
         text("name", required=True, unique=True, max_length=160),
         text("target_version", required=True, max_length=64),
