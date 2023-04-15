@@ -159,11 +159,11 @@ def sweep_reservations(
     with transaction(conn):
         expired = conn.execute(
             "SELECT id FROM reservations WHERE status = 'booked' AND ends_at <= ?"
-            " AND starts_at > ? ORDER BY id",
+            " AND starts_at >= ? ORDER BY id",
             (format_ts(now), no_show_before),
         ).fetchall()
         no_shows = conn.execute(
-            "SELECT id FROM reservations WHERE status = 'booked' AND starts_at <= ?"
+            "SELECT id FROM reservations WHERE status = 'booked' AND starts_at < ?"
             " ORDER BY id",
             (no_show_before,),
         ).fetchall()
