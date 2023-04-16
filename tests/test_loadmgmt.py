@@ -1,0 +1,160 @@
+"""Load management: caps, headroom, curtailment exactness, sweeps."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from conftest import ACTOR, make
+
+from voltline.domain import charging, loadmgmt
+from voltline.errors import ConflictError, StateError, ValidationError
+from voltline.store import Record
+
+T0 = datetime(2026, 12, 25, 17, 0, tzinfo=UTC)
+
+
+def _second_connector(conn: sqlite3.Connection, network: dict[str, Record],
+                      label: str = "B", kw: int = 150) -> Record:
+    return make(conn, "connector", charge_point_id=network["charge_point"]["id"],
+                label=label, max_power_kw=kw)
+
+
+def _charge(conn: sqlite3.Connection, network: dict[str, Record],
+            connector_id: object, customer_id: object = None) -> Record:
+    return charging.start_session(
+        conn, actor=ACTOR, connector_id=int(connector_id),  # type: ignore[arg-type]
+        tariff_id=int(network["tariff"]["id"]),  # type: ignore[arg-type]
+        customer_id=int(customer_id or network["customer"]["id"]),  # type: ignore[arg-type]
+        start_meter_mwh=0, started_at=T0,
+    )
+
+
+def test_load_status_and_headroom(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    status = loadmgmt.load_status(conn, int(network["site"]["id"]), T0)  # type: ignore[arg-type]
+    assert status["load_kw"] == 0
+    assert status["effective_cap_kw"] == 400
+    assert status["headroom_kw"] == 400
+    _charge(conn, network, network["connector"]["id"])
+    status = loadmgmt.load_status(conn, int(network["site"]["id"]), T0)  # type: ignore[arg-type]
+    assert status["load_kw"] == 150
+    assert status["active_sessions"] == 1
+    assert status["over_cap"] is False
+
+
+def test_vehicle_acceptance_caps_draw(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    vehicle = make(conn, "vehicle", customer_id=network["customer"]["id"],
+                   max_charge_kw=50)
+    charging.start_session(
+        conn, actor=ACTOR, connector_id=int(network["connector"]["id"]),  # type: ignore[arg-type]
+        tariff_id=int(network["tariff"]["id"]),  # type: ignore[arg-type]
+        customer_id=int(network["customer"]["id"]), vehicle_id=int(vehicle["id"]),  # type: ignore[arg-type]
+        start_meter_mwh=0, started_at=T0,
+    )
+    assert loadmgmt.site_load_kw(conn, int(network["site"]["id"])) == 50  # type: ignore[arg-type]
+
+
+def test_grid_cap_blocks_session_start(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    _charge(conn, network, network["connector"]["id"])
+    second = _second_connector(conn, network, kw=300)
+    other_customer = make(conn, "customer")
+    with pytest.raises(ConflictError) as excinfo:
+        _charge(conn, network, second["id"], other_customer["id"])
+    assert excinfo.value.code == "load_cap"
+
+
+def test_load_event_tightens_cap(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    event = loadmgmt.create_load_event(
+        conn, actor=ACTOR, site_id=int(network["site"]["id"]),  # type: ignore[arg-type]
+        starts_at=T0 - timedelta(hours=1), ends_at=T0 + timedelta(hours=2),
+        cap_kw=100, reason="grid_signal",
+    )
+    assert event["status"] == "scheduled"
+    status = loadmgmt.load_status(conn, int(network["site"]["id"]), T0)  # type: ignore[arg-type]
+    assert status["effective_cap_kw"] == 100
+    with pytest.raises(ConflictError):
+        _charge(conn, network, network["connector"]["id"])  # 150 kW > 100 cap
+    loadmgmt.set_load_event_status(conn, int(event["id"]), "cancelled", actor=ACTOR)  # type: ignore[arg-type]
+    session = _charge(conn, network, network["connector"]["id"])
+    assert session["status"] == "active"
+
+
+def test_load_event_validation(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    site_id = int(network["site"]["id"])  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        loadmgmt.create_load_event(
+            conn, actor=ACTOR, site_id=site_id, starts_at=T0,
+            ends_at=T0 + timedelta(hours=1), cap_kw=401, reason="emergency",
+        )
+    with pytest.raises(ValidationError):
+        loadmgmt.create_load_event(
+            conn, actor=ACTOR, site_id=site_id, starts_at=T0,
+            ends_at=T0, cap_kw=10, reason="emergency",
+        )
+    with pytest.raises(ValidationError):
+        loadmgmt.set_load_event_status(conn, 1, "bogus", actor=ACTOR)
+
+
+def test_curtailment_plan_sums_to_cap(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    _charge(conn, network, network["connector"]["id"])
+    second = _second_connector(conn, network)
+    other = make(conn, "customer")
+    _charge(conn, network, second["id"], other["id"])
+    loadmgmt.create_load_event(
+        conn, actor=ACTOR, site_id=int(network["site"]["id"]),  # type: ignore[arg-type]
+        starts_at=T0 - timedelta(hours=1), ends_at=T0 + timedelta(hours=1),
+        cap_kw=201, reason="peak_shaving",
+    )
+    plan = loadmgmt.curtailment_plan(conn, int(network["site"]["id"]), T0)  # type: ignore[arg-type]
+    assert plan["curtailment_needed"] is True
+    assert plan["load_kw"] == 300
+    assert plan["reduction_kw"] == 99
+    allocations = plan["allocations"]
+    assert isinstance(allocations, list)
+    assert sum(a["cap_kw"] for a in allocations) == 201
+    assert [a["cap_kw"] for a in allocations] == [101, 100]
+
+
+def test_curtailment_not_needed(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    plan = loadmgmt.curtailment_plan(conn, int(network["site"]["id"]), T0)  # type: ignore[arg-type]
+    assert plan["curtailment_needed"] is False
+    assert plan["allocations"] == []
+
+
+def test_sweep_load_events(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    site_id = int(network["site"]["id"])  # type: ignore[arg-type]
+    due = loadmgmt.create_load_event(
+        conn, actor=ACTOR, site_id=site_id, starts_at=T0 - timedelta(hours=1),
+        ends_at=T0 + timedelta(hours=1), cap_kw=100, reason="grid_signal",
+    )
+    elapsed = loadmgmt.create_load_event(
+        conn, actor=ACTOR, site_id=site_id, starts_at=T0 - timedelta(hours=3),
+        ends_at=T0 - timedelta(hours=2), cap_kw=100, reason="maintenance",
+    )
+    result = loadmgmt.sweep_load_events(conn, actor=ACTOR, moment=T0)
+    assert result == {"activated": 1, "completed": 1,
+                      "at": "2026-12-25T17:00:00Z"}
+    from voltline.specs import get_entity
+    from voltline.store import get_record
+
+    assert get_record(conn, get_entity("load_event"), int(due["id"]))["status"] == "active"  # type: ignore[arg-type]
+    assert get_record(conn, get_entity("load_event"), int(elapsed["id"]))["status"] == "completed"  # type: ignore[arg-type]
+    with pytest.raises(StateError):
+        loadmgmt.set_load_event_status(conn, int(elapsed["id"]), "active", actor=ACTOR)  # type: ignore[arg-type]
