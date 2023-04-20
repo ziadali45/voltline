@@ -104,7 +104,7 @@ def site_utilisation(
     """
     first, last = period_bounds(period_start, period_end)
     period_minutes = (period_end - period_start).days * 24 * 60 + 24 * 60
-    rows = _rows(
+    rows = query_rows(
         conn,
         """
         SELECT si.id AS site_id, si.code AS site_code,
