@@ -93,6 +93,7 @@ def issue_api_key(
             },
             actor=actor,
             allow_protected=True,
+            allow_hidden=True,
         )
     # The secret is returned exactly once, here; it is never stored.
     return {**record, "secret": secret}

@@ -183,10 +183,13 @@ def create_record(
     *,
     actor: str,
     allow_protected: bool = False,
+    allow_hidden: bool = False,
 ) -> Record:
     """Insert one validated record and its audit row atomically."""
     actor = require_actor(actor)
-    cleaned = validate_record(entity, values, allow_protected=allow_protected)
+    cleaned = validate_record(
+        entity, values, allow_protected=allow_protected, allow_hidden=allow_hidden
+    )
     now = format_ts(now_utc())
     columns = [field.name for field in entity.fields]
     placeholders = ", ".join("?" for _ in columns)
@@ -216,12 +219,16 @@ def update_record(
     *,
     actor: str,
     allow_protected: bool = False,
+    allow_hidden: bool = False,
 ) -> Record:
     """Apply a partial update; protected fields need the domain layer."""
     actor = require_actor(actor)
     if not values:
         raise ConflictError(f"{entity.name} update carries no fields", code="empty_update")
-    cleaned = validate_record(entity, values, partial=True, allow_protected=allow_protected)
+    cleaned = validate_record(
+        entity, values, partial=True,
+        allow_protected=allow_protected, allow_hidden=allow_hidden,
+    )
     assignments = ", ".join(f"{ident(name)} = ?" for name in cleaned)
     with transaction(conn):
         before = get_record(conn, entity, record_id)
