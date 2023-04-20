@@ -87,11 +87,15 @@ def validate_record(
     *,
     partial: bool = False,
     allow_protected: bool = False,
+    allow_hidden: bool = False,
 ) -> dict[str, object]:
     """Validate a create/update payload against an entity spec.
 
     Unknown fields, hidden fields and (unless the domain layer itself is
-    writing) protected operation-owned fields are refused by name.
+    writing) protected operation-owned fields are refused by name. Hidden
+    fields need the separate ``allow_hidden`` flag, which only the code
+    that mints the secret (API key issue) passes; ``allow_protected``
+    alone never unlocks them.
     Missing required fields fail on create; defaults fill the rest.
     """
     cleaned: dict[str, object] = {}
@@ -99,7 +103,7 @@ def validate_record(
         field = entity.field(name)
         if field is None:
             raise UnknownFieldError(f"{entity.name} has no field {name!r}")
-        if field.hidden:
+        if field.hidden and not allow_hidden:
             raise HiddenFieldError(f"{entity.name}.{name} may not be supplied")
         if field.protected and not allow_protected:
             raise ProtectedFieldError(
