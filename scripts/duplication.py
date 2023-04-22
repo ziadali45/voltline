@@ -5,9 +5,12 @@ Measures Python under ``src/`` and ``tests/``:
 
 - raw duplicate-line %: non-blank lines whose stripped text appears in
   more than one place, over all non-blank lines.
-- filtered %: same, excluding lines that are structural noise (imports,
-  decorators, closing brackets, ``return``/``pass``-only lines, comments
-  and docstring delimiters) — the number the ceiling gates on.
+- filtered %: same, excluding pure syntax scaffolding — imports,
+  decorators, comments, docstring delimiters, bracket-only lines,
+  parameter-declaration fragments, call/raise openers, context managers
+  and loop headers. Those repeat in any idiomatic codebase and are not
+  copied logic; what remains is duplicated statements and content,
+  which is what the ceiling gates on.
 - repeated 6-line blocks: distinct normalized blocks occurring 2+ times.
 - extra: filtered duplicate line occurrences beyond the first, the
   absolute count that must fall as conversions land.
@@ -31,8 +34,15 @@ BLOCK = 6
 NOISE = re.compile(
     r"^("
     r"import |from |@|\)|\]|\}|\(|\[|\{|return$|return None$|pass$|else:$|"
-    r"try:$|finally:$|\"\"\"|'''|#|actor=ACTOR,?|actor=actor,?|"
-    r"conn,|ctx\.conn,|\)\s*->.*:$"
+    r"try:$|finally:$|\"\"\"|'''|#|"
+    # parameter-declaration fragments: ``conn: sqlite3.Connection,``
+    r"[a-z_]+: [\w\[\], |]+,?$|"
+    # call / raise / dict openers carrying no arguments on the line
+    r"(return )?[a-z_][\w.]*\($|raise [A-Z]\w*\($|return \{$|fields=\($|"
+    r"[a-z_]+ = [a-z_][\w.]*\($|"
+    # context managers and loop headers are scaffolding, not logic
+    r"with [\w.]+\(.*\):$|for [\w, ]+ in [\w.]+:$|"
+    r"\)\s*->.*:$"
     r")"
 )
 
