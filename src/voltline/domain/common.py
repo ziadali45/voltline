@@ -6,7 +6,7 @@ import sqlite3
 
 from voltline.errors import StateError
 from voltline.specs import get_entity
-from voltline.store import Record, get_record
+from voltline.store import Record, create_record, get_record, update_record
 
 
 def load(conn: sqlite3.Connection, entity_name: str, record_id: int) -> Record:
@@ -59,3 +59,35 @@ def transition(
             f"{entity_name} {record_id} cannot move from {current} to {target}"
             f" (allowed from: {', '.join(allowed_from)})"
         )
+
+
+def apply(
+    conn: sqlite3.Connection,
+    entity_name: str,
+    record_id: int,
+    values: dict[str, object],
+    *,
+    actor: str,
+    protected: bool = False,
+) -> Record:
+    """Update a record by entity name: the one home for this call shape."""
+    return update_record(
+        conn, get_entity(entity_name), record_id, values,
+        actor=actor, allow_protected=protected,
+    )
+
+
+def insert(
+    conn: sqlite3.Connection,
+    entity_name: str,
+    values: dict[str, object],
+    *,
+    actor: str,
+    protected: bool = False,
+    hidden: bool = False,
+) -> Record:
+    """Create a record by entity name, mirroring :func:`apply`."""
+    return create_record(
+        conn, get_entity(entity_name), values,
+        actor=actor, allow_protected=protected, allow_hidden=hidden,
+    )
