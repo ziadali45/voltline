@@ -13,7 +13,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from voltline.domain.common import as_int, as_opt_int, as_str, load, require_status
+from voltline.domain.common import apply, as_int, as_opt_int, as_str, load, require_status
 from voltline.domain.loadmgmt import assert_capacity_for
 from voltline.domain.pricing import quote
 from voltline.errors import ConflictError, StateError, ValidationError
@@ -225,44 +225,38 @@ def stop_session(
     return {**updated, "price": price.as_dict()}
 
 
-def cancel_session(conn: sqlite3.Connection, session_id: int, *, actor: str) -> Record:
-    """Cancel an active session with no energy delivered and no charge."""
+def _end_without_charge(
+    conn: sqlite3.Connection, session_id: int, *, actor: str,
+    session_status: str, connector_status: str, verb: str,
+) -> Record:
+    """Shared ending for cancel/fault: no pricing, connector state set."""
     with transaction(conn):
         session = load(conn, "session", session_id)
-        require_status(session, "session", ("active",), "cancel")
-        updated = update_record(
-            conn,
-            get_entity("session"),
-            session_id,
-            {"status": "cancelled", "ended_at": format_ts(now_utc())},
-            actor=actor,
-            allow_protected=True,
+        require_status(session, "session", ("active",), verb)
+        updated = apply(
+            conn, "session", session_id,
+            {"status": session_status, "ended_at": format_ts(now_utc())},
+            actor=actor, protected=True,
         )
-        update_record(
-            conn, get_entity("connector"), as_int(session, "connector_id"),
-            {"status": "available"}, actor=actor,
-        )
+        apply(conn, "connector", as_int(session, "connector_id"),
+              {"status": connector_status}, actor=actor)
     return updated
+
+
+def cancel_session(conn: sqlite3.Connection, session_id: int, *, actor: str) -> Record:
+    """Cancel an active session with no energy delivered and no charge."""
+    return _end_without_charge(
+        conn, session_id, actor=actor, session_status="cancelled",
+        connector_status="available", verb="cancel",
+    )
 
 
 def fault_session(conn: sqlite3.Connection, session_id: int, *, actor: str) -> Record:
     """Mark an active session faulted and take its connector out of service."""
-    with transaction(conn):
-        session = load(conn, "session", session_id)
-        require_status(session, "session", ("active",), "fault")
-        updated = update_record(
-            conn,
-            get_entity("session"),
-            session_id,
-            {"status": "faulted", "ended_at": format_ts(now_utc())},
-            actor=actor,
-            allow_protected=True,
-        )
-        update_record(
-            conn, get_entity("connector"), as_int(session, "connector_id"),
-            {"status": "faulted"}, actor=actor,
-        )
-    return updated
+    return _end_without_charge(
+        conn, session_id, actor=actor, session_status="faulted",
+        connector_status="faulted", verb="fault",
+    )
 
 
 def session_energy_so_far(conn: sqlite3.Connection, session_id: int) -> Record:
