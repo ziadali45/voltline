@@ -13,10 +13,9 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from voltline.domain.common import as_int, as_opt_int, load, require_status
+from voltline.domain.common import apply, as_int, as_opt_int, insert, load, require_status
 from voltline.errors import ConflictError, ValidationError
-from voltline.specs import get_entity
-from voltline.store import Record, create_record, transaction, update_record
+from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, now_utc, parse_ts
 
 BLOCKING_SEVERITIES = ("high", "critical")
@@ -58,9 +57,7 @@ def open_fault(
                     f"connector {connector_id} is not on charge point {charge_point_id}",
                     code="connector_mismatch",
                 )
-        fault = create_record(
-            conn,
-            get_entity("fault"),
+        fault = insert(conn, "fault",
             {
                 "charge_point_id": charge_point_id,
                 "connector_id": connector_id,
@@ -74,8 +71,7 @@ def open_fault(
             actor=actor,
         )
         if severity in BLOCKING_SEVERITIES and charge_point["status"] == "online":
-            update_record(
-                conn, get_entity("charge_point"), charge_point_id,
+            apply(conn, "charge_point", charge_point_id,
                 {"status": "faulted"}, actor=actor,
             )
         if connector_id is not None:
@@ -84,16 +80,13 @@ def open_fault(
                 (connector_id,),
             ).fetchall()
             for row in active:
-                update_record(
-                    conn,
-                    get_entity("session"),
+                apply(conn, "session",
                     int(row["id"]),
                     {"status": "faulted", "ended_at": format_ts(moment)},
                     actor=actor,
-                    allow_protected=True,
+                    protected=True,
                 )
-            update_record(
-                conn, get_entity("connector"), connector_id,
+            apply(conn, "connector", connector_id,
                 {"status": "faulted"}, actor=actor,
             )
     return fault
@@ -114,9 +107,8 @@ def _set_fault_status(
         values: dict[str, object] = {"status": target}
         if target in {"resolved", "closed"} and fault.get("resolved_at") is None:
             values["resolved_at"] = format_ts(moment or now_utc())
-        updated = update_record(
-            conn, get_entity("fault"), fault_id, values,
-            actor=actor, allow_protected=True,
+        updated = apply(conn, "fault", fault_id, values,
+            actor=actor, protected=True,
         )
         if target in {"resolved", "closed"}:
             _restore_equipment(conn, fault, actor=actor)
@@ -128,8 +120,7 @@ def _restore_equipment(conn: sqlite3.Connection, fault: Record, *, actor: str) -
     if _open_blocking_count(conn, charge_point_id) == 0:
         charge_point = load(conn, "charge_point", charge_point_id)
         if charge_point["status"] == "faulted":
-            update_record(
-                conn, get_entity("charge_point"), charge_point_id,
+            apply(conn, "charge_point", charge_point_id,
                 {"status": "online"}, actor=actor,
             )
     connector_id = as_opt_int(fault, "connector_id")
@@ -142,8 +133,7 @@ def _restore_equipment(conn: sqlite3.Connection, fault: Record, *, actor: str) -
         if int(row["n"]) == 0:
             connector = load(conn, "connector", connector_id)
             if connector["status"] == "faulted":
-                update_record(
-                    conn, get_entity("connector"), connector_id,
+                apply(conn, "connector", connector_id,
                     {"status": "available"}, actor=actor,
                 )
 
@@ -192,9 +182,7 @@ def schedule_maintenance(
                     f"fault {fault_id} is not on charge point {charge_point_id}",
                     code="fault_mismatch",
                 )
-        return create_record(
-            conn,
-            get_entity("maintenance_job"),
+        return insert(conn, "maintenance_job",
             {
                 "charge_point_id": charge_point_id,
                 "fault_id": fault_id,
@@ -215,12 +203,10 @@ def start_maintenance(conn: sqlite3.Connection, job_id: int, *, actor: str) -> R
         charge_point_id = as_int(job, "charge_point_id")
         charge_point = load(conn, "charge_point", charge_point_id)
         if charge_point["status"] in {"online", "faulted"}:
-            update_record(
-                conn, get_entity("charge_point"), charge_point_id,
+            apply(conn, "charge_point", charge_point_id,
                 {"status": "maintenance"}, actor=actor,
             )
-        return update_record(
-            conn, get_entity("maintenance_job"), job_id,
+        return apply(conn, "maintenance_job", job_id,
             {"status": "in_progress"}, actor=actor,
         )
 
@@ -239,9 +225,7 @@ def complete_maintenance(
     with transaction(conn):
         job = load(conn, "maintenance_job", job_id)
         require_status(job, "maintenance_job", ("scheduled", "in_progress"), "complete")
-        updated = update_record(
-            conn,
-            get_entity("maintenance_job"),
+        updated = apply(conn, "maintenance_job",
             job_id,
             {
                 "status": "completed",
@@ -249,7 +233,7 @@ def complete_maintenance(
                 "completed_at": format_ts(moment or now_utc()),
             },
             actor=actor,
-            allow_protected=True,
+            protected=True,
         )
         charge_point_id = as_int(job, "charge_point_id")
         charge_point = load(conn, "charge_point", charge_point_id)
@@ -257,8 +241,7 @@ def complete_maintenance(
             restored = (
                 "faulted" if _open_blocking_count(conn, charge_point_id) else "online"
             )
-            update_record(
-                conn, get_entity("charge_point"), charge_point_id,
+            apply(conn, "charge_point", charge_point_id,
                 {"status": restored}, actor=actor,
             )
     return updated
@@ -268,8 +251,7 @@ def cancel_maintenance(conn: sqlite3.Connection, job_id: int, *, actor: str) -> 
     with transaction(conn):
         job = load(conn, "maintenance_job", job_id)
         require_status(job, "maintenance_job", ("scheduled",), "cancel")
-        return update_record(
-            conn, get_entity("maintenance_job"), job_id,
+        return apply(conn, "maintenance_job", job_id,
             {"status": "cancelled"}, actor=actor,
         )
 
