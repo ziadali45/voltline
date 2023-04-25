@@ -13,10 +13,9 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from voltline.domain.common import as_int, as_opt_str, load, require_status
+from voltline.domain.common import apply, as_int, as_opt_str, insert, load, require_status
 from voltline.errors import ConflictError, ValidationError
-from voltline.specs import get_entity
-from voltline.store import Record, create_record, transaction, update_record
+from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, now_utc
 
 
@@ -29,9 +28,7 @@ def create_campaign(
     scheduled_for: date | None = None,
     notes: str | None = None,
 ) -> Record:
-    return create_record(
-        conn,
-        get_entity("firmware_campaign"),
+    return insert(conn, "firmware_campaign",
         {
             "name": name,
             "target_version": target_version,
@@ -56,9 +53,7 @@ def enrol_charge_point(
                 f" {campaign['target_version']}",
                 code="already_current",
             )
-        return create_record(
-            conn,
-            get_entity("campaign_target"),
+        return insert(conn, "campaign_target",
             {
                 "campaign_id": campaign_id,
                 "charge_point_id": charge_point_id,
@@ -66,7 +61,7 @@ def enrol_charge_point(
                 "previous_version": as_opt_str(charge_point, "firmware_version"),
             },
             actor=actor,
-            allow_protected=True,
+            protected=True,
         )
 
 
@@ -84,12 +79,10 @@ def roll_out_campaign(conn: sqlite3.Connection, campaign_id: int, *, actor: str)
                 f"campaign {campaign_id} has no pending targets", code="no_targets"
             )
         for row in targets:
-            update_record(
-                conn, get_entity("campaign_target"), int(row["id"]),
+            apply(conn, "campaign_target", int(row["id"]),
                 {"status": "updating"}, actor=actor,
             )
-        updated = update_record(
-            conn, get_entity("firmware_campaign"), campaign_id,
+        updated = apply(conn, "firmware_campaign", campaign_id,
             {"status": "rolling"}, actor=actor,
         )
     return {**updated, "targets_updating": len(targets)}
@@ -110,18 +103,14 @@ def report_target(
         target = load(conn, "campaign_target", target_id)
         require_status(target, "campaign_target", ("updating", "pending"), "report")
         campaign = load(conn, "firmware_campaign", as_int(target, "campaign_id"))
-        updated = update_record(
-            conn,
-            get_entity("campaign_target"),
+        updated = apply(conn, "campaign_target",
             target_id,
             {"status": outcome, "reported_at": format_ts(moment or now_utc())},
             actor=actor,
-            allow_protected=True,
+            protected=True,
         )
         if outcome == "updated":
-            update_record(
-                conn,
-                get_entity("charge_point"),
+            apply(conn, "charge_point",
                 as_int(target, "charge_point_id"),
                 {"firmware_version": campaign["target_version"]},
                 actor=actor,
@@ -132,8 +121,7 @@ def report_target(
             (as_int(target, "campaign_id"),),
         ).fetchone()
         if int(remaining["n"]) == 0 and campaign["status"] == "rolling":
-            update_record(
-                conn, get_entity("firmware_campaign"), as_int(target, "campaign_id"),
+            apply(conn, "firmware_campaign", as_int(target, "campaign_id"),
                 {"status": "completed"}, actor=actor,
             )
     return updated
@@ -152,19 +140,15 @@ def roll_back_campaign(conn: sqlite3.Connection, campaign_id: int, *, actor: str
             (campaign_id,),
         ).fetchall()
         for row in targets:
-            update_record(
-                conn,
-                get_entity("charge_point"),
+            apply(conn, "charge_point",
                 int(row["charge_point_id"]),
                 {"firmware_version": row["previous_version"]},
                 actor=actor,
             )
-            update_record(
-                conn, get_entity("campaign_target"), int(row["id"]),
+            apply(conn, "campaign_target", int(row["id"]),
                 {"status": "rolled_back"}, actor=actor,
             )
-        updated = update_record(
-            conn, get_entity("firmware_campaign"), campaign_id,
+        updated = apply(conn, "firmware_campaign", campaign_id,
             {"status": "rolled_back"}, actor=actor,
         )
     return {**updated, "targets_rolled_back": len(targets)}
@@ -181,9 +165,7 @@ def queue_notification(
 ) -> Record:
     with transaction(conn):
         load(conn, "customer", customer_id)
-        return create_record(
-            conn,
-            get_entity("notification"),
+        return insert(conn, "notification",
             {
                 "customer_id": customer_id,
                 "channel": channel,
@@ -211,7 +193,6 @@ def mark_notification(
         values: dict[str, object] = {"status": outcome}
         if outcome == "sent":
             values["sent_at"] = format_ts(moment or now_utc())
-        return update_record(
-            conn, get_entity("notification"), notification_id, values,
-            actor=actor, allow_protected=True,
+        return apply(conn, "notification", notification_id, values,
+            actor=actor, protected=True,
         )
