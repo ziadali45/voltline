@@ -13,10 +13,9 @@ import sqlite3
 from datetime import datetime, timedelta
 
 from voltline.domain.charging import start_session
-from voltline.domain.common import as_int, load, require_status
+from voltline.domain.common import apply, as_int, insert, load, require_status
 from voltline.errors import ConflictError, ValidationError
-from voltline.specs import get_entity
-from voltline.store import Record, create_record, transaction, update_record
+from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, now_utc, parse_ts, validate_window
 
 MAX_RESERVATION_MINUTES = 12 * 60
@@ -70,9 +69,7 @@ def book_reservation(
                 f" {first['starts_at']}..{first['ends_at']}",
                 code="reservation_conflict",
             )
-        return create_record(
-            conn,
-            get_entity("reservation"),
+        return insert(conn, "reservation",
             {
                 "connector_id": connector_id,
                 "customer_id": customer_id,
@@ -89,8 +86,7 @@ def cancel_reservation(conn: sqlite3.Connection, reservation_id: int, *, actor: 
     with transaction(conn):
         reservation = load(conn, "reservation", reservation_id)
         require_status(reservation, "reservation", ("booked",), "cancel")
-        return update_record(
-            conn, get_entity("reservation"), reservation_id,
+        return apply(conn, "reservation", reservation_id,
             {"status": "cancelled"}, actor=actor,
         )
 
@@ -125,8 +121,7 @@ def check_in(
         connector_id = as_int(reservation, "connector_id")
         connector = load(conn, "connector", connector_id)
         if connector["status"] == "available":
-            update_record(
-                conn, get_entity("connector"), connector_id,
+            apply(conn, "connector", connector_id,
                 {"status": "reserved"}, actor=actor,
             )
         session = start_session(
@@ -140,9 +135,7 @@ def check_in(
             reservation_id=reservation_id,
             started_at=now,
         )
-        update_record(
-            conn,
-            get_entity("reservation"),
+        apply(conn, "reservation",
             reservation_id,
             {"status": "checked_in", "session_id": session["id"]},
             actor=actor,
@@ -168,13 +161,11 @@ def sweep_reservations(
             (no_show_before,),
         ).fetchall()
         for row in expired:
-            update_record(
-                conn, get_entity("reservation"), int(row["id"]),
+            apply(conn, "reservation", int(row["id"]),
                 {"status": "expired"}, actor=actor,
             )
         for row in no_shows:
-            update_record(
-                conn, get_entity("reservation"), int(row["id"]),
+            apply(conn, "reservation", int(row["id"]),
                 {"status": "no_show"}, actor=actor,
             )
     return {"expired": len(expired), "no_show": len(no_shows), "at": format_ts(now)}
