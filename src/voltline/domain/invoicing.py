@@ -12,11 +12,10 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from voltline.domain.common import as_int, as_opt_int, load, require_status
+from voltline.domain.common import apply, as_int, as_opt_int, insert, load, require_status
 from voltline.errors import ConflictError, ValidationError
 from voltline.money import bps_of
-from voltline.specs import get_entity
-from voltline.store import Record, create_record, transaction, update_record
+from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, now_utc, period_bounds
 
 
@@ -48,9 +47,7 @@ def generate_invoice(
         subtotal = gross - session_tax
         tax = bps_of(subtotal, tax_bps) if tax_bps else session_tax
         total = subtotal + tax
-        invoice = create_record(
-            conn,
-            get_entity("invoice"),
+        invoice = insert(conn, "invoice",
             {
                 "customer_id": customer_id,
                 "period_start": period_start.isoformat(),
@@ -64,12 +61,11 @@ def generate_invoice(
                 "due_on": (period_end + timedelta(days=due_days)).isoformat(),
             },
             actor=actor,
-            allow_protected=True,
+            protected=True,
         )
         for row in rows:
-            update_record(
-                conn, get_entity("session"), int(row["id"]),
-                {"invoice_id": invoice["id"]}, actor=actor, allow_protected=True,
+            apply(conn, "session", int(row["id"]),
+                {"invoice_id": invoice["id"]}, actor=actor, protected=True,
             )
     return {**invoice, "session_count": len(rows)}
 
@@ -78,8 +74,7 @@ def issue_invoice(conn: sqlite3.Connection, invoice_id: int, *, actor: str) -> R
     with transaction(conn):
         invoice = load(conn, "invoice", invoice_id)
         require_status(invoice, "invoice", ("draft",), "issue")
-        return update_record(
-            conn, get_entity("invoice"), invoice_id, {"status": "issued"}, actor=actor
+        return apply(conn, "invoice", invoice_id, {"status": "issued"}, actor=actor
         )
 
 
@@ -97,12 +92,10 @@ def void_invoice(conn: sqlite3.Connection, invoice_id: int, *, actor: str) -> Re
             "SELECT id FROM sessions WHERE invoice_id = ? ORDER BY id", (invoice_id,)
         ).fetchall()
         for row in rows:
-            update_record(
-                conn, get_entity("session"), int(row["id"]),
-                {"invoice_id": None}, actor=actor, allow_protected=True,
+            apply(conn, "session", int(row["id"]),
+                {"invoice_id": None}, actor=actor, protected=True,
             )
-        return update_record(
-            conn, get_entity("invoice"), invoice_id, {"status": "void"}, actor=actor
+        return apply(conn, "invoice", invoice_id, {"status": "void"}, actor=actor
         )
 
 
@@ -116,8 +109,7 @@ def sweep_overdue_invoices(
             (today.isoformat(),),
         ).fetchall()
         for row in rows:
-            update_record(
-                conn, get_entity("invoice"), int(row["id"]),
+            apply(conn, "invoice", int(row["id"]),
                 {"status": "overdue"}, actor=actor,
             )
     return {"overdue": len(rows), "as_of": today.isoformat()}
@@ -155,9 +147,7 @@ def record_payment(
                     f" on invoice {invoice_id}",
                     code="overpayment",
                 )
-        payment = create_record(
-            conn,
-            get_entity("payment"),
+        payment = insert(conn, "payment",
             {
                 "customer_id": customer_id,
                 "invoice_id": invoice_id,
@@ -169,24 +159,20 @@ def record_payment(
             },
             actor=actor,
         )
-        update_record(
-            conn,
-            get_entity("customer"),
+        apply(conn, "customer",
             customer_id,
             {"balance_cents": as_int(customer, "balance_cents") - amount_cents},
             actor=actor,
-            allow_protected=True,
+            protected=True,
         )
         if invoice is not None:
             paid = as_int(invoice, "paid_cents") + amount_cents
             status = "paid" if paid >= as_int(invoice, "total_cents") else invoice["status"]
-            update_record(
-                conn,
-                get_entity("invoice"),
+            apply(conn, "invoice",
                 as_int(invoice, "id"),
                 {"paid_cents": paid, "status": status},
                 actor=actor,
-                allow_protected=True,
+                protected=True,
             )
     return payment
 
@@ -199,29 +185,24 @@ def refund_payment(conn: sqlite3.Connection, payment_id: int, *, actor: str) -> 
         amount = as_int(payment, "amount_cents")
         customer_id = as_int(payment, "customer_id")
         customer = load(conn, "customer", customer_id)
-        update_record(
-            conn,
-            get_entity("customer"),
+        apply(conn, "customer",
             customer_id,
             {"balance_cents": as_int(customer, "balance_cents") + amount},
             actor=actor,
-            allow_protected=True,
+            protected=True,
         )
         invoice_id = as_opt_int(payment, "invoice_id")
         if invoice_id is not None:
             invoice = load(conn, "invoice", invoice_id)
             paid = as_int(invoice, "paid_cents") - amount
             status = "issued" if invoice["status"] == "paid" else invoice["status"]
-            update_record(
-                conn,
-                get_entity("invoice"),
+            apply(conn, "invoice",
                 invoice_id,
                 {"paid_cents": paid, "status": status},
                 actor=actor,
-                allow_protected=True,
+                protected=True,
             )
-        return update_record(
-            conn, get_entity("payment"), payment_id, {"status": "refunded"}, actor=actor
+        return apply(conn, "payment", payment_id, {"status": "refunded"}, actor=actor
         )
 
 
