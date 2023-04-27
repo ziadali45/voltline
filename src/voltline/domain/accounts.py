@@ -15,11 +15,10 @@ import secrets
 import sqlite3
 from datetime import datetime
 
-from voltline.domain.common import as_str, load, require_status
+from voltline.domain.common import apply, as_str, insert, load, require_status
 from voltline.errors import ConflictError, ValidationError
-from voltline.specs import get_entity
 from voltline.specs_people import API_KEY_SCOPES
-from voltline.store import Record, create_record, transaction, update_record
+from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, now_utc, parse_ts
 
 KEY_PREFIX = "vlk_"
@@ -48,8 +47,7 @@ def set_customer_status(
                 raise ConflictError(
                     f"customer {customer_id} has an active session", code="session_active"
                 )
-        return update_record(
-            conn, get_entity("customer"), customer_id, {"status": target}, actor=actor
+        return apply(conn, "customer", customer_id, {"status": target}, actor=actor
         )
 
 
@@ -79,9 +77,7 @@ def issue_api_key(
         if customer_id is not None:
             customer = load(conn, "customer", customer_id)
             require_status(customer, "customer", ("active",), "issue keys for")
-        record = create_record(
-            conn,
-            get_entity("api_key"),
+        record = insert(conn, "api_key",
             {
                 "customer_id": customer_id,
                 "label": label,
@@ -92,8 +88,8 @@ def issue_api_key(
                 "expires_at": format_ts(expires_at) if expires_at else None,
             },
             actor=actor,
-            allow_protected=True,
-            allow_hidden=True,
+            protected=True,
+            hidden=True,
         )
     # The secret is returned exactly once, here; it is never stored.
     return {**record, "secret": secret}
@@ -141,8 +137,7 @@ def revoke_api_key(conn: sqlite3.Connection, key_id: int, *, actor: str) -> Reco
     with transaction(conn):
         key = load(conn, "api_key", key_id)
         require_status(key, "api_key", ("active",), "revoke")
-        return update_record(
-            conn, get_entity("api_key"), key_id, {"status": "revoked"}, actor=actor
+        return apply(conn, "api_key", key_id, {"status": "revoked"}, actor=actor
         )
 
 
@@ -157,8 +152,7 @@ def expire_api_keys(
             (stamp,),
         ).fetchall()
         for row in rows:
-            update_record(
-                conn, get_entity("api_key"), int(row["id"]),
+            apply(conn, "api_key", int(row["id"]),
                 {"status": "expired"}, actor=actor,
             )
     return {"expired": len(rows), "at": stamp}
