@@ -13,11 +13,10 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from voltline.domain.common import as_int, load, require_status
+from voltline.domain.common import apply, as_int, insert, load, require_status
 from voltline.errors import ConflictError, ValidationError
 from voltline.money import split_evenly
-from voltline.specs import get_entity
-from voltline.store import Record, create_record, transaction, update_record
+from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, parse_ts, validate_window
 
 # Active sessions at a site with their effective power draw, one query.
@@ -143,9 +142,7 @@ def create_load_event(
             raise ValidationError(
                 "load event cap exceeds the site grid capacity", code="cap_above_grid"
             )
-        return create_record(
-            conn,
-            get_entity("load_event"),
+        return insert(conn, "load_event",
             {
                 "site_id": site_id,
                 "starts_at": format_ts(starts_at),
@@ -171,8 +168,7 @@ def set_load_event_status(
     with transaction(conn):
         event = load(conn, "load_event", event_id)
         require_status(event, "load_event", allowed[target], f"mark {target}")
-        return update_record(
-            conn, get_entity("load_event"), event_id, {"status": target}, actor=actor
+        return apply(conn, "load_event", event_id, {"status": target}, actor=actor
         )
 
 
@@ -191,13 +187,11 @@ def sweep_load_events(conn: sqlite3.Connection, *, actor: str, moment: datetime)
             (stamp,),
         ).fetchall()
         for row in due:
-            update_record(
-                conn, get_entity("load_event"), int(row["id"]),
+            apply(conn, "load_event", int(row["id"]),
                 {"status": "active"}, actor=actor,
             )
         for row in elapsed:
-            update_record(
-                conn, get_entity("load_event"), int(row["id"]),
+            apply(conn, "load_event", int(row["id"]),
                 {"status": "completed"}, actor=actor,
             )
     return {"activated": len(due), "completed": len(elapsed), "at": stamp}
