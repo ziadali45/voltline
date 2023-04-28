@@ -14,11 +14,10 @@ import sqlite3
 from datetime import date, datetime, timedelta
 
 from voltline.domain.charging import start_session
-from voltline.domain.common import as_int, load, require_status
+from voltline.domain.common import apply, as_int, insert, load, require_status
 from voltline.errors import ConflictError, ValidationError
 from voltline.money import bps_of
-from voltline.specs import get_entity
-from voltline.store import Record, create_record, transaction, update_record
+from voltline.store import Record, transaction
 from voltline.timeutil import period_bounds
 
 _SETTLEMENT_FLOW = {
@@ -107,9 +106,7 @@ def generate_settlement(
         raise ValidationError("due days must not be negative", code="negative_due")
     with transaction(conn):
         preview = settlement_preview(conn, partner_id, period_start, period_end)
-        return create_record(
-            conn,
-            get_entity("settlement"),
+        return insert(conn, "settlement",
             {
                 "roaming_partner_id": partner_id,
                 "period_start": period_start.isoformat(),
@@ -122,7 +119,7 @@ def generate_settlement(
                 "due_on": (period_end + timedelta(days=due_days)).isoformat(),
             },
             actor=actor,
-            allow_protected=True,
+            protected=True,
         )
 
 
@@ -134,6 +131,5 @@ def set_settlement_status(
     with transaction(conn):
         settlement = load(conn, "settlement", settlement_id)
         require_status(settlement, "settlement", _SETTLEMENT_FLOW[target], f"mark {target}")
-        return update_record(
-            conn, get_entity("settlement"), settlement_id, {"status": target}, actor=actor
+        return apply(conn, "settlement", settlement_id, {"status": target}, actor=actor
         )
