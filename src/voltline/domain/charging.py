@@ -13,12 +13,11 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from voltline.domain.common import apply, as_int, as_opt_int, as_str, load, require_status
+from voltline.domain.common import apply, as_int, as_opt_int, as_str, insert, load, require_status
 from voltline.domain.loadmgmt import assert_capacity_for
 from voltline.domain.pricing import quote
 from voltline.errors import ConflictError, StateError, ValidationError
-from voltline.specs import get_entity
-from voltline.store import Record, create_record, transaction, update_record
+from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, now_utc, parse_ts
 
 
@@ -91,9 +90,7 @@ def start_session(
             partner = load(conn, "roaming_partner", roaming_partner_id)
             require_status(partner, "roaming_partner", ("active",), "roam with")
         assert_capacity_for(conn, site, connector, moment)
-        session = create_record(
-            conn,
-            get_entity("session"),
+        session = insert(conn, "session",
             {
                 "connector_id": connector_id,
                 "customer_id": customer_id,
@@ -107,10 +104,9 @@ def start_session(
                 "external_id": external_id,
             },
             actor=actor,
-            allow_protected=True,
+            protected=True,
         )
-        update_record(
-            conn, get_entity("connector"), connector_id,
+        apply(conn, "connector", connector_id,
             {"status": "charging"}, actor=actor,
         )
     return session
@@ -142,9 +138,7 @@ def record_meter_reading(
             raise ValidationError(
                 "meter reading is below the previous reading", code="meter_backwards"
             )
-        return create_record(
-            conn,
-            get_entity("meter_reading"),
+        return insert(conn, "meter_reading",
             {
                 "session_id": session_id,
                 "recorded_at": format_ts(moment),
@@ -185,9 +179,7 @@ def stop_session(
             idle_minutes=idle_minutes,
             started_at=started,
         )
-        updated = update_record(
-            conn,
-            get_entity("session"),
+        updated = apply(conn, "session",
             session_id,
             {
                 "status": "completed",
@@ -199,27 +191,23 @@ def stop_session(
                 "idle_minutes": idle_minutes,
             },
             actor=actor,
-            allow_protected=True,
+            protected=True,
         )
-        update_record(
-            conn, get_entity("connector"), as_int(session, "connector_id"),
+        apply(conn, "connector", as_int(session, "connector_id"),
             {"status": "available"}, actor=actor,
         )
         customer_id = as_opt_int(session, "customer_id")
         if customer_id is not None and price.total_cents:
             customer = load(conn, "customer", customer_id)
-            update_record(
-                conn,
-                get_entity("customer"),
+            apply(conn, "customer",
                 customer_id,
                 {"balance_cents": as_int(customer, "balance_cents") + price.total_cents},
                 actor=actor,
-                allow_protected=True,
+                protected=True,
             )
         reservation_id = as_opt_int(session, "reservation_id")
         if reservation_id is not None:
-            update_record(
-                conn, get_entity("reservation"), reservation_id,
+            apply(conn, "reservation", reservation_id,
                 {"status": "completed"}, actor=actor,
             )
     return {**updated, "price": price.as_dict()}
