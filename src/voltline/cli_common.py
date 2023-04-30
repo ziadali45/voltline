@@ -46,9 +46,17 @@ def add_verb(
     verb: str,
     help_text: str,
     handler: Handler,
+    *,
+    with_id: bool = False,
+    at: bool = False,
 ) -> argparse.ArgumentParser:
+    """Register a verb; ``with_id``/``at`` add the two recurring arguments."""
     parser = verbs.add_parser(verb, help=help_text)
     parser.set_defaults(handler=handler, command=f"{group} {verb}")
+    if with_id:
+        parser.add_argument("id", type=int)
+    if at:
+        parser.add_argument("--at", type=ts_arg, help="timestamp (default: now)")
     return parser
 
 
