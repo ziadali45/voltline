@@ -41,8 +41,8 @@ def _register_settlement(subparsers: argparse._SubParsersAction) -> None:  # typ
                 ctx.conn, args.id, _target, actor=ctx.require_actor()
             ), 0
 
-        parser = add_verb(verbs, "settlement", verb, f"mark a settlement {target}", handler)
-        parser.add_argument("id", type=int)
+        parser = add_verb(verbs, "settlement", verb, f"mark a settlement {target}", handler,
+            with_id=True)
 
     partner_verbs = group_verbs(subparsers, "roaming-partner")
 
@@ -55,13 +55,11 @@ def _register_settlement(subparsers: argparse._SubParsersAction) -> None:  # typ
         ), 0
 
     parser = add_verb(partner_verbs, "roaming-partner", "authorize",
-                      "authorise a roaming session", authorize)
-    parser.add_argument("id", type=int)
+                      "authorise a roaming session", authorize, with_id=True, at=True)
     parser.add_argument("--connector-id", type=int, required=True)
     parser.add_argument("--tariff-id", type=int, required=True)
     parser.add_argument("--start-meter-mwh", type=int, required=True)
     parser.add_argument("--external-id", required=True)
-    parser.add_argument("--at", type=ts_arg)
 
 
 def _register_invoice(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -83,14 +81,12 @@ def _register_invoice(subparsers: argparse._SubParsersAction) -> None:  # type: 
     def issue(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return invoicing.issue_invoice(ctx.conn, args.id, actor=ctx.require_actor()), 0
 
-    parser = add_verb(verbs, "invoice", "issue", "issue a draft invoice", issue)
-    parser.add_argument("id", type=int)
+    parser = add_verb(verbs, "invoice", "issue", "issue a draft invoice", issue, with_id=True)
 
     def void(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return invoicing.void_invoice(ctx.conn, args.id, actor=ctx.require_actor()), 0
 
-    parser = add_verb(verbs, "invoice", "void", "void an unpaid invoice", void)
-    parser.add_argument("id", type=int)
+    parser = add_verb(verbs, "invoice", "void", "void an unpaid invoice", void, with_id=True)
 
     def sweep(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return invoicing.sweep_overdue_invoices(
@@ -109,20 +105,18 @@ def _register_invoice(subparsers: argparse._SubParsersAction) -> None:  # type: 
             invoice_id=args.invoice_id, reference=args.reference, received_at=args.at,
         ), 0
 
-    parser = add_verb(payment_verbs, "payment", "record", "record money received", record)
+    parser = add_verb(payment_verbs, "payment", "record", "record money received", record, at=True)
     parser.add_argument("--customer-id", type=int, required=True)
     parser.add_argument("--amount-cents", type=int, required=True)
     parser.add_argument("--method", required=True,
                         choices=["card", "bank_transfer", "wallet", "cash"])
     parser.add_argument("--invoice-id", type=int)
     parser.add_argument("--reference")
-    parser.add_argument("--at", type=ts_arg)
 
     def refund(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return invoicing.refund_payment(ctx.conn, args.id, actor=ctx.require_actor()), 0
 
-    parser = add_verb(payment_verbs, "payment", "refund", "reverse a payment", refund)
-    parser.add_argument("id", type=int)
+    parser = add_verb(payment_verbs, "payment", "refund", "reverse a payment", refund, with_id=True)
 
 
 def _register_customer(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -135,15 +129,14 @@ def _register_customer(subparsers: argparse._SubParsersAction) -> None:  # type:
                 ctx.conn, args.id, _target, actor=ctx.require_actor()
             ), 0
 
-        parser = add_verb(verbs, "customer", verb, f"mark a customer {target}", handler)
-        parser.add_argument("id", type=int)
+        parser = add_verb(verbs, "customer", verb, f"mark a customer {target}", handler,
+            with_id=True)
 
     def statement(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return invoicing.customer_statement(ctx.conn, args.id), 0
 
     parser = add_verb(verbs, "customer", "statement", "balance and activity totals",
-                      statement)
-    parser.add_argument("id", type=int)
+                      statement, with_id=True)
 
 
 def _register_api_key(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -168,16 +161,14 @@ def _register_api_key(subparsers: argparse._SubParsersAction) -> None:  # type: 
         )
         return verdict, 0 if verdict["valid"] else 1
 
-    parser = add_verb(verbs, "api-key", "verify", "verify a presented key", verify)
+    parser = add_verb(verbs, "api-key", "verify", "verify a presented key", verify, at=True)
     parser.add_argument("secret")
     parser.add_argument("--scope")
-    parser.add_argument("--at", type=ts_arg)
 
     def revoke(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return accounts.revoke_api_key(ctx.conn, args.id, actor=ctx.require_actor()), 0
 
-    parser = add_verb(verbs, "api-key", "revoke", "revoke a key", revoke)
-    parser.add_argument("id", type=int)
+    parser = add_verb(verbs, "api-key", "revoke", "revoke a key", revoke, with_id=True)
 
     def expire(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return accounts.expire_api_keys(
@@ -185,8 +176,7 @@ def _register_api_key(subparsers: argparse._SubParsersAction) -> None:  # type: 
         ), 0
 
     parser = add_verb(verbs, "api-key", "expire-sweep", "expire keys past their expiry",
-                      expire)
-    parser.add_argument("--at", type=ts_arg)
+                      expire, at=True)
 
 
 def _register_campaign(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -198,22 +188,21 @@ def _register_campaign(subparsers: argparse._SubParsersAction) -> None:  # type:
             ctx.conn, args.id, args.charge_point_id, actor=ctx.require_actor()
         ), 0
 
-    parser = add_verb(verbs, "firmware-campaign", "enrol", "enrol a charge point", enrol)
-    parser.add_argument("id", type=int)
+    parser = add_verb(verbs, "firmware-campaign", "enrol", "enrol a charge point", enrol,
+        with_id=True)
     parser.add_argument("--charge-point-id", type=int, required=True)
 
     def roll_out(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return campaigns.roll_out_campaign(ctx.conn, args.id, actor=ctx.require_actor()), 0
 
-    parser = add_verb(verbs, "firmware-campaign", "roll-out", "start the rollout", roll_out)
-    parser.add_argument("id", type=int)
+    parser = add_verb(verbs, "firmware-campaign", "roll-out", "start the rollout", roll_out,
+        with_id=True)
 
     def roll_back(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return campaigns.roll_back_campaign(ctx.conn, args.id, actor=ctx.require_actor()), 0
 
     parser = add_verb(verbs, "firmware-campaign", "roll-back", "restore previous firmware",
-                      roll_back)
-    parser.add_argument("id", type=int)
+                      roll_back, with_id=True)
 
     target_verbs = group_verbs(subparsers, "campaign-target")
 
@@ -223,8 +212,7 @@ def _register_campaign(subparsers: argparse._SubParsersAction) -> None:  # type:
         ), 0
 
     parser = add_verb(target_verbs, "campaign-target", "report",
-                      "report a target outcome", report)
-    parser.add_argument("id", type=int)
+                      "report a target outcome", report, with_id=True)
     parser.add_argument("--outcome", required=True, choices=["updated", "failed"])
 
     notification_verbs = group_verbs(subparsers, "notification")
@@ -249,8 +237,7 @@ def _register_campaign(subparsers: argparse._SubParsersAction) -> None:  # type:
         ), 0
 
     parser = add_verb(notification_verbs, "notification", "mark",
-                      "record a delivery outcome", mark)
-    parser.add_argument("id", type=int)
+                      "record a delivery outcome", mark, with_id=True)
     parser.add_argument("--outcome", required=True, choices=["sent", "failed"])
 
 
