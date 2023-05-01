@@ -32,7 +32,7 @@ def _register_session(subparsers: argparse._SubParsersAction) -> None:  # type: 
             started_at=args.at,
         ), 0
 
-    parser = add_verb(verbs, "session", "start", "start a charging session", start)
+    parser = add_verb(verbs, "session", "start", "start a charging session", start, at=True)
     parser.add_argument("--connector-id", type=int, required=True)
     parser.add_argument("--tariff-id", type=int, required=True)
     parser.add_argument("--start-meter-mwh", type=int, required=True)
@@ -40,7 +40,6 @@ def _register_session(subparsers: argparse._SubParsersAction) -> None:  # type: 
     parser.add_argument("--vehicle-id", type=int)
     parser.add_argument("--roaming-partner-id", type=int)
     parser.add_argument("--external-id")
-    parser.add_argument("--at", type=ts_arg, help="start timestamp (default: now)")
 
     def stop(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return charging.stop_session(
@@ -49,11 +48,10 @@ def _register_session(subparsers: argparse._SubParsersAction) -> None:  # type: 
             ended_at=args.at,
         ), 0
 
-    parser = add_verb(verbs, "session", "stop", "stop and price a session", stop)
-    parser.add_argument("id", type=int)
+    parser = add_verb(verbs, "session", "stop", "stop and price a session", stop,
+        with_id=True, at=True)
     parser.add_argument("--end-meter-mwh", type=int, required=True)
     parser.add_argument("--idle-minutes", type=int, default=0)
-    parser.add_argument("--at", type=ts_arg, help="end timestamp (default: now)")
 
     def meter(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return charging.record_meter_reading(
@@ -61,29 +59,25 @@ def _register_session(subparsers: argparse._SubParsersAction) -> None:  # type: 
             power_kw_milli=args.power_kw_milli, recorded_at=args.at,
         ), 0
 
-    parser = add_verb(verbs, "session", "meter", "record a meter reading", meter)
-    parser.add_argument("id", type=int)
+    parser = add_verb(verbs, "session", "meter", "record a meter reading", meter,
+        with_id=True, at=True)
     parser.add_argument("--meter-mwh", type=int, required=True)
     parser.add_argument("--power-kw-milli", type=int)
-    parser.add_argument("--at", type=ts_arg)
 
     def energy(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return charging.session_energy_so_far(ctx.conn, args.id), 0
 
-    parser = add_verb(verbs, "session", "energy", "energy delivered so far", energy)
-    parser.add_argument("id", type=int)
+    parser = add_verb(verbs, "session", "energy", "energy delivered so far", energy, with_id=True)
 
     def cancel(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return charging.cancel_session(ctx.conn, args.id, actor=ctx.require_actor()), 0
 
-    parser = add_verb(verbs, "session", "cancel", "cancel an active session", cancel)
-    parser.add_argument("id", type=int)
+    parser = add_verb(verbs, "session", "cancel", "cancel an active session", cancel, with_id=True)
 
     def fault(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return charging.fault_session(ctx.conn, args.id, actor=ctx.require_actor()), 0
 
-    parser = add_verb(verbs, "session", "fault", "mark a session faulted", fault)
-    parser.add_argument("id", type=int)
+    parser = add_verb(verbs, "session", "fault", "mark a session faulted", fault, with_id=True)
 
 
 def _register_tariff_quote(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -97,11 +91,10 @@ def _register_tariff_quote(subparsers: argparse._SubParsersAction) -> None:  # t
         )
         return {"tariff_id": args.id, **price.as_dict()}, 0
 
-    parser = add_verb(verbs, "tariff", "quote", "quote a price without charging", quote)
-    parser.add_argument("id", type=int)
+    parser = add_verb(verbs, "tariff", "quote", "quote a price without charging", quote,
+        with_id=True, at=True)
     parser.add_argument("--energy-mwh", type=int, required=True)
     parser.add_argument("--idle-minutes", type=int, default=0)
-    parser.add_argument("--at", type=ts_arg, help="pricing moment (default: now)")
 
 
 def _register_reservation(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -126,8 +119,7 @@ def _register_reservation(subparsers: argparse._SubParsersAction) -> None:  # ty
             ctx.conn, args.id, actor=ctx.require_actor()
         ), 0
 
-    parser = add_verb(verbs, "reservation", "cancel", "cancel a booking", cancel)
-    parser.add_argument("id", type=int)
+    parser = add_verb(verbs, "reservation", "cancel", "cancel a booking", cancel, with_id=True)
 
     def check_in(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return reservations.check_in(
@@ -137,20 +129,18 @@ def _register_reservation(subparsers: argparse._SubParsersAction) -> None:  # ty
         ), 0
 
     parser = add_verb(verbs, "reservation", "check-in", "start charging from a booking",
-                      check_in)
-    parser.add_argument("id", type=int)
+                      check_in, with_id=True, at=True)
     parser.add_argument("--tariff-id", type=int, required=True)
     parser.add_argument("--start-meter-mwh", type=int, required=True)
     parser.add_argument("--vehicle-id", type=int)
-    parser.add_argument("--at", type=ts_arg)
 
     def sweep(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return reservations.sweep_reservations(
             ctx.conn, actor=ctx.require_actor(), moment=args.at
         ), 0
 
-    parser = add_verb(verbs, "reservation", "sweep", "expire and no-show old bookings", sweep)
-    parser.add_argument("--at", type=ts_arg)
+    parser = add_verb(verbs, "reservation", "sweep", "expire and no-show old bookings", sweep,
+        at=True)
 
     def upcoming(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         rows = reservations.upcoming_for_customer(
@@ -159,9 +149,8 @@ def _register_reservation(subparsers: argparse._SubParsersAction) -> None:  # ty
         return {"rows": rows, "total": len(rows)}, 0
 
     parser = add_verb(verbs, "reservation", "upcoming", "a customer's upcoming bookings",
-                      upcoming)
+                      upcoming, at=True)
     parser.add_argument("--customer-id", type=int, required=True)
-    parser.add_argument("--at", type=ts_arg)
 
 
 def _register_fault(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -174,7 +163,7 @@ def _register_fault(subparsers: argparse._SubParsersAction) -> None:  # type: ig
             source=args.source, description=args.description, reported_at=args.at,
         ), 0
 
-    parser = add_verb(verbs, "fault", "open", "report a fault", open_fault)
+    parser = add_verb(verbs, "fault", "open", "report a fault", open_fault, at=True)
     parser.add_argument("--charge-point-id", type=int, required=True)
     parser.add_argument("--code", required=True)
     parser.add_argument("--severity", required=True,
@@ -183,7 +172,6 @@ def _register_fault(subparsers: argparse._SubParsersAction) -> None:  # type: ig
     parser.add_argument("--source", default="operator",
                         choices=["telemetry", "customer", "operator", "inspection"])
     parser.add_argument("--description")
-    parser.add_argument("--at", type=ts_arg)
 
     transitions = (
         ("acknowledge", faults.acknowledge_fault, "acknowledge an open fault"),
@@ -196,8 +184,7 @@ def _register_fault(subparsers: argparse._SubParsersAction) -> None:  # type: ig
                     _fn: object = function) -> tuple[object, int]:
             return _fn(ctx.conn, args.id, actor=ctx.require_actor()), 0  # type: ignore[operator]
 
-        parser = add_verb(verbs, "fault", verb, help_text, handler)
-        parser.add_argument("id", type=int)
+        parser = add_verb(verbs, "fault", verb, help_text, handler, with_id=True)
 
 
 def _register_maintenance(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -221,8 +208,7 @@ def _register_maintenance(subparsers: argparse._SubParsersAction) -> None:  # ty
     def start(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return faults.start_maintenance(ctx.conn, args.id, actor=ctx.require_actor()), 0
 
-    parser = add_verb(verbs, "maintenance-job", "start", "start a job", start)
-    parser.add_argument("id", type=int)
+    parser = add_verb(verbs, "maintenance-job", "start", "start a job", start, with_id=True)
 
     def complete(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return faults.complete_maintenance(
@@ -230,15 +216,15 @@ def _register_maintenance(subparsers: argparse._SubParsersAction) -> None:  # ty
             actual_cost_cents=args.actual_cost_cents,
         ), 0
 
-    parser = add_verb(verbs, "maintenance-job", "complete", "complete a job", complete)
-    parser.add_argument("id", type=int)
+    parser = add_verb(verbs, "maintenance-job", "complete", "complete a job", complete,
+        with_id=True)
     parser.add_argument("--actual-cost-cents", type=int, required=True)
 
     def cancel(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return faults.cancel_maintenance(ctx.conn, args.id, actor=ctx.require_actor()), 0
 
-    parser = add_verb(verbs, "maintenance-job", "cancel", "cancel a scheduled job", cancel)
-    parser.add_argument("id", type=int)
+    parser = add_verb(verbs, "maintenance-job", "cancel", "cancel a scheduled job", cancel,
+        with_id=True)
 
 
 def _register_load(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -267,33 +253,29 @@ def _register_load(subparsers: argparse._SubParsersAction) -> None:  # type: ign
                 ctx.conn, args.id, _target, actor=ctx.require_actor()
             ), 0
 
-        parser = add_verb(verbs, "load-event", verb, f"mark a load event {target}", handler)
-        parser.add_argument("id", type=int)
+        parser = add_verb(verbs, "load-event", verb, f"mark a load event {target}", handler,
+            with_id=True)
 
     def sweep(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return loadmgmt.sweep_load_events(
             ctx.conn, actor=ctx.require_actor(), moment=args.at or now_utc()
         ), 0
 
-    parser = add_verb(verbs, "load-event", "sweep", "activate/complete due events", sweep)
-    parser.add_argument("--at", type=ts_arg)
+    parser = add_verb(verbs, "load-event", "sweep", "activate/complete due events", sweep, at=True)
 
     site_verbs = group_verbs(subparsers, "site")
 
     def load_status(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return loadmgmt.load_status(ctx.conn, args.id, args.at or now_utc()), 0
 
-    parser = add_verb(site_verbs, "site", "load-status", "current load vs cap", load_status)
-    parser.add_argument("id", type=int)
-    parser.add_argument("--at", type=ts_arg)
+    parser = add_verb(site_verbs, "site", "load-status", "current load vs cap", load_status,
+        with_id=True, at=True)
 
     def curtail(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return loadmgmt.curtailment_plan(ctx.conn, args.id, args.at or now_utc()), 0
 
     parser = add_verb(site_verbs, "site", "curtailment-plan",
-                      "per-session caps summing to the site cap", curtail)
-    parser.add_argument("id", type=int)
-    parser.add_argument("--at", type=ts_arg)
+                      "per-session caps summing to the site cap", curtail, with_id=True, at=True)
 
 
 def register_ops_commands(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
