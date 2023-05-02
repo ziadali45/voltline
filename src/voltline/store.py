@@ -359,3 +359,11 @@ def counts_by_entity(conn: sqlite3.Connection) -> dict[str, int]:
         for entity in ENTITIES
     )
     return {str(row[0]): int(row[1]) for row in conn.execute(union).fetchall()}
+
+
+def rid(record: Record) -> int:
+    """The integer id of a record, checked instead of cast at call sites."""
+    value = record["id"]
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ConflictError(f"record id is not an integer: {value!r}", code="bad_record")
+    return value
