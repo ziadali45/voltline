@@ -11,7 +11,7 @@ from conftest import ACTOR, make
 from voltline.domain import charging, invoicing
 from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.specs import get_entity
-from voltline.store import Record, get_record
+from voltline.store import Record, get_record, rid
 
 T0 = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
 T1 = datetime(2026, 12, 10, 11, 0, tzinfo=UTC)
@@ -20,18 +20,18 @@ T1 = datetime(2026, 12, 10, 11, 0, tzinfo=UTC)
 def _completed(conn: sqlite3.Connection, network: dict[str, Record],
                end_meter: int = 21_000_000) -> Record:
     session = charging.start_session(
-        conn, actor=ACTOR, connector_id=int(network["connector"]["id"]),  # type: ignore[arg-type]
-        tariff_id=int(network["tariff"]["id"]),  # type: ignore[arg-type]
-        customer_id=int(network["customer"]["id"]), start_meter_mwh=1_000_000,  # type: ignore[arg-type]
+        conn, actor=ACTOR, connector_id=rid(network["connector"]),
+        tariff_id=rid(network["tariff"]),
+        customer_id=rid(network["customer"]), start_meter_mwh=1_000_000,
         started_at=T0,
     )
     return charging.stop_session(
-        conn, int(session["id"]), actor=ACTOR, end_meter_mwh=end_meter, ended_at=T1)  # type: ignore[arg-type]
+        conn, rid(session), actor=ACTOR, end_meter_mwh=end_meter, ended_at=T1)
 
 
 def _invoice(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     return invoicing.generate_invoice(
-        conn, actor=ACTOR, customer_id=int(network["customer"]["id"]),  # type: ignore[arg-type]
+        conn, actor=ACTOR, customer_id=rid(network["customer"]),
         period_start=date(2026, 12, 1), period_end=date(2026, 12, 31), **kw,  # type: ignore[arg-type]
     )
 
@@ -66,8 +66,8 @@ def test_issue_pay_and_balance(
 ) -> None:
     _completed(conn, network)
     invoice = _invoice(conn, network)
-    invoice_id = int(invoice["id"])  # type: ignore[arg-type]
-    customer_id = int(network["customer"]["id"])  # type: ignore[arg-type]
+    invoice_id = rid(invoice)
+    customer_id = rid(network["customer"])
     with pytest.raises(StateError):
         invoicing.record_payment(
             conn, actor=ACTOR, customer_id=customer_id, amount_cents=950,
@@ -102,14 +102,14 @@ def test_refund_reverses_exactly(
 ) -> None:
     _completed(conn, network)
     invoice = _invoice(conn, network)
-    invoice_id = int(invoice["id"])  # type: ignore[arg-type]
-    customer_id = int(network["customer"]["id"])  # type: ignore[arg-type]
+    invoice_id = rid(invoice)
+    customer_id = rid(network["customer"])
     invoicing.issue_invoice(conn, invoice_id, actor=ACTOR)
     payment = invoicing.record_payment(
         conn, actor=ACTOR, customer_id=customer_id, amount_cents=950,
         method="wallet", invoice_id=invoice_id,
     )
-    refunded = invoicing.refund_payment(conn, int(payment["id"]), actor=ACTOR)  # type: ignore[arg-type]
+    refunded = invoicing.refund_payment(conn, rid(payment), actor=ACTOR)
     assert refunded["status"] == "refunded"
     invoice_after = get_record(conn, get_entity("invoice"), invoice_id)
     assert invoice_after["status"] == "issued"
@@ -117,7 +117,7 @@ def test_refund_reverses_exactly(
     customer = get_record(conn, get_entity("customer"), customer_id)
     assert customer["balance_cents"] == 950
     with pytest.raises(StateError):
-        invoicing.refund_payment(conn, int(payment["id"]), actor=ACTOR)  # type: ignore[arg-type]
+        invoicing.refund_payment(conn, rid(payment), actor=ACTOR)
 
 
 def test_void_releases_sessions(
@@ -125,7 +125,7 @@ def test_void_releases_sessions(
 ) -> None:
     _completed(conn, network)
     invoice = _invoice(conn, network)
-    invoicing.void_invoice(conn, int(invoice["id"]), actor=ACTOR)  # type: ignore[arg-type]
+    invoicing.void_invoice(conn, rid(invoice), actor=ACTOR)
     rebilled = _invoice(conn, network)
     assert rebilled["session_count"] == 1
     assert rebilled["total_cents"] == 950
@@ -136,10 +136,10 @@ def test_void_refused_after_payment(
 ) -> None:
     _completed(conn, network)
     invoice = _invoice(conn, network)
-    invoice_id = int(invoice["id"])  # type: ignore[arg-type]
+    invoice_id = rid(invoice)
     invoicing.issue_invoice(conn, invoice_id, actor=ACTOR)
     invoicing.record_payment(
-        conn, actor=ACTOR, customer_id=int(network["customer"]["id"]),  # type: ignore[arg-type]
+        conn, actor=ACTOR, customer_id=rid(network["customer"]),
         amount_cents=100, method="cash", invoice_id=invoice_id,
     )
     with pytest.raises(ConflictError):
@@ -151,12 +151,12 @@ def test_overdue_sweep_and_statement(
 ) -> None:
     _completed(conn, network)
     invoice = _invoice(conn, network, due_days=5)
-    invoicing.issue_invoice(conn, int(invoice["id"]), actor=ACTOR)  # type: ignore[arg-type]
+    invoicing.issue_invoice(conn, rid(invoice), actor=ACTOR)
     result = invoicing.sweep_overdue_invoices(
         conn, actor=ACTOR, today=date(2027, 1, 10))
     assert result["overdue"] == 1
     statement = invoicing.customer_statement(
-        conn, int(network["customer"]["id"]))  # type: ignore[arg-type]
+        conn, rid(network["customer"]))
     assert statement["completed_sessions"] == 1
     assert statement["energy_mwh"] == 20_000_000
     assert statement["outstanding_cents"] == 950
@@ -167,16 +167,16 @@ def test_overdue_sweep_and_statement(
 def test_payment_validation(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    customer_id = int(network["customer"]["id"])  # type: ignore[arg-type]
+    customer_id = rid(network["customer"])
     with pytest.raises(ValidationError):
         invoicing.record_payment(conn, actor=ACTOR, customer_id=customer_id,
                                  amount_cents=0, method="card")
     other = make(conn, "customer")
     _completed(conn, network)
     invoice = _invoice(conn, network)
-    invoicing.issue_invoice(conn, int(invoice["id"]), actor=ACTOR)  # type: ignore[arg-type]
+    invoicing.issue_invoice(conn, rid(invoice), actor=ACTOR)
     with pytest.raises(ConflictError):
         invoicing.record_payment(
-            conn, actor=ACTOR, customer_id=int(other["id"]), amount_cents=10,  # type: ignore[arg-type]
-            method="card", invoice_id=int(invoice["id"]),  # type: ignore[arg-type]
+            conn, actor=ACTOR, customer_id=rid(other), amount_cents=10,
+            method="card", invoice_id=rid(invoice),
         )
