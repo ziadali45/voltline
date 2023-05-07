@@ -11,7 +11,7 @@ from conftest import ACTOR, make
 from voltline.domain import accounts, charging
 from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.specs import get_entity
-from voltline.store import Record, get_record, list_audit, list_records
+from voltline.store import Record, get_record, list_audit, list_records, rid
 
 NOW = datetime(2026, 12, 25, 10, 0, tzinfo=UTC)
 
@@ -21,12 +21,12 @@ def test_issue_shows_secret_once_and_stores_hash_only(
 ) -> None:
     issued = accounts.issue_api_key(
         conn, actor=ACTOR, label="fleet-app",
-        customer_id=int(network["customer"]["id"]), scopes=("read", "charge"),  # type: ignore[arg-type]
+        customer_id=rid(network["customer"]), scopes=("read", "charge"),
     )
     secret = str(issued["secret"])
     assert secret.startswith("vlk_")
     assert "key_hash" not in issued
-    stored = get_record(conn, get_entity("api_key"), int(issued["id"]))  # type: ignore[arg-type]
+    stored = get_record(conn, get_entity("api_key"), rid(issued))
     assert "key_hash" not in stored
     assert stored["key_prefix"] == secret[:12]
     rows, _ = list_records(conn, get_entity("api_key"))
@@ -56,11 +56,11 @@ def test_verify_scopes_expiry_and_revoke(
         conn, secret, moment=NOW + timedelta(days=2))
     assert expired["reason"] == "key_expired"
     assert accounts.verify_api_key(conn, "vlk_wrong", moment=NOW)["valid"] is False
-    accounts.revoke_api_key(conn, int(issued["id"]), actor=ACTOR)  # type: ignore[arg-type]
+    accounts.revoke_api_key(conn, rid(issued), actor=ACTOR)
     revoked = accounts.verify_api_key(conn, secret, moment=NOW)
     assert revoked["reason"] == "key_revoked"
     with pytest.raises(StateError):
-        accounts.revoke_api_key(conn, int(issued["id"]), actor=ACTOR)  # type: ignore[arg-type]
+        accounts.revoke_api_key(conn, rid(issued), actor=ACTOR)
 
 
 def test_admin_scope_implies_others(conn: sqlite3.Connection) -> None:
@@ -78,7 +78,7 @@ def test_issue_validation(conn: sqlite3.Connection, network: dict[str, Record]) 
     suspended = make(conn, "customer", status="suspended")
     with pytest.raises(StateError):
         accounts.issue_api_key(conn, actor=ACTOR, label="x",
-                               customer_id=int(suspended["id"]))  # type: ignore[arg-type]
+                               customer_id=rid(suspended))
 
 
 def test_expire_sweep(conn: sqlite3.Connection) -> None:
@@ -96,7 +96,7 @@ def test_expire_sweep(conn: sqlite3.Connection) -> None:
 def test_customer_status_flow(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    customer_id = int(network["customer"]["id"])  # type: ignore[arg-type]
+    customer_id = rid(network["customer"])
     suspended = accounts.set_customer_status(conn, customer_id, "suspended", actor=ACTOR)
     assert suspended["status"] == "suspended"
     with pytest.raises(StateError):
@@ -111,13 +111,13 @@ def test_close_refused_with_active_session(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     charging.start_session(
-        conn, actor=ACTOR, connector_id=int(network["connector"]["id"]),  # type: ignore[arg-type]
-        tariff_id=int(network["tariff"]["id"]),  # type: ignore[arg-type]
-        customer_id=int(network["customer"]["id"]), start_meter_mwh=0, started_at=NOW,  # type: ignore[arg-type]
+        conn, actor=ACTOR, connector_id=rid(network["connector"]),
+        tariff_id=rid(network["tariff"]),
+        customer_id=rid(network["customer"]), start_meter_mwh=0, started_at=NOW,
     )
     with pytest.raises(ConflictError):
         accounts.set_customer_status(
-            conn, int(network["customer"]["id"]), "closed", actor=ACTOR)  # type: ignore[arg-type]
+            conn, rid(network["customer"]), "closed", actor=ACTOR)
 
 
 def test_key_scopes_helper() -> None:
