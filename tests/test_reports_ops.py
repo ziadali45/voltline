@@ -11,19 +11,19 @@ from test_reports import DEC, seed_session
 
 from voltline.domain import charging, faults, invoicing, reports_ops, reservations, roaming
 from voltline.errors import ValidationError
-from voltline.store import Record
+from voltline.store import Record, rid
 
 
 def test_fault_summary_mttr(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    cp_id = int(network["charge_point"]["id"])  # type: ignore[arg-type]
+    cp_id = rid(network["charge_point"])
     first = faults.open_fault(
         conn, actor=ACTOR, charge_point_id=cp_id, code="A", severity="high",
         reported_at=datetime(2026, 12, 10, 10, 0, tzinfo=UTC),
     )
     faults.resolve_fault(
-        conn, int(first["id"]), actor=ACTOR,  # type: ignore[arg-type]
+        conn, rid(first), actor=ACTOR,
         moment=datetime(2026, 12, 10, 12, 0, tzinfo=UTC),
     )
     faults.open_fault(conn, actor=ACTOR, charge_point_id=cp_id, code="B",
@@ -54,13 +54,13 @@ def test_top_customers(conn: sqlite3.Connection, network: dict[str, Record]) -> 
 def test_roaming_summary(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     partner = make(conn, "roaming_partner", code="ROAMCO")
     session = roaming.authorize_roaming_session(
-        conn, actor=ACTOR, partner_id=int(partner["id"]),  # type: ignore[arg-type]
-        connector_id=int(network["connector"]["id"]),  # type: ignore[arg-type]
-        tariff_id=int(network["tariff"]["id"]), start_meter_mwh=1_000_000,  # type: ignore[arg-type]
+        conn, actor=ACTOR, partner_id=rid(partner),
+        connector_id=rid(network["connector"]),
+        tariff_id=rid(network["tariff"]), start_meter_mwh=1_000_000,
         external_id="EXT-R", started_at=datetime(2026, 12, 10, 10, tzinfo=UTC),
     )
     charging.stop_session(
-        conn, int(session["id"]), actor=ACTOR, end_meter_mwh=21_000_000,  # type: ignore[arg-type]
+        conn, rid(session), actor=ACTOR, end_meter_mwh=21_000_000,
         ended_at=datetime(2026, 12, 10, 11, tzinfo=UTC),
     )
     rows = reports_ops.roaming_summary(conn, *DEC)
@@ -74,16 +74,16 @@ def test_overdue_and_maintenance_reports(
 ) -> None:
     seed_session(conn, network)
     invoice = invoicing.generate_invoice(
-        conn, actor=ACTOR, customer_id=int(network["customer"]["id"]),  # type: ignore[arg-type]
+        conn, actor=ACTOR, customer_id=rid(network["customer"]),
         period_start=DEC[0], period_end=DEC[1], due_days=5,
     )
-    invoicing.issue_invoice(conn, int(invoice["id"]), actor=ACTOR)  # type: ignore[arg-type]
+    invoicing.issue_invoice(conn, rid(invoice), actor=ACTOR)
     rows = reports_ops.overdue_invoices(conn, date(2027, 1, 20))
     assert len(rows) == 1
     assert rows[0]["outstanding_cents"] == 950
     assert rows[0]["days_overdue"] == 15
     faults.schedule_maintenance(
-        conn, actor=ACTOR, charge_point_id=int(network["charge_point"]["id"]),  # type: ignore[arg-type]
+        conn, actor=ACTOR, charge_point_id=rid(network["charge_point"]),
         title="Inspect", scheduled_for=date(2027, 1, 25),
     )
     due = reports_ops.maintenance_due(conn, date(2027, 1, 20), horizon_days=30)
@@ -99,7 +99,7 @@ def test_charge_point_health(
     make(conn, "connector", charge_point_id=network["charge_point"]["id"],
          label="B", status="faulted")
     faults.open_fault(
-        conn, actor=ACTOR, charge_point_id=int(network["charge_point"]["id"]),  # type: ignore[arg-type]
+        conn, actor=ACTOR, charge_point_id=rid(network["charge_point"]),
         code="LED", severity="low",
     )
     rows = reports_ops.charge_point_health(conn)
@@ -114,8 +114,8 @@ def test_reservation_outcomes_and_settlement_totals(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     reservations.book_reservation(
-        conn, actor=ACTOR, connector_id=int(network["connector"]["id"]),  # type: ignore[arg-type]
-        customer_id=int(network["customer"]["id"]),  # type: ignore[arg-type]
+        conn, actor=ACTOR, connector_id=rid(network["connector"]),
+        customer_id=rid(network["customer"]),
         starts_at=datetime(2026, 12, 20, 10, tzinfo=UTC),
         ends_at=datetime(2026, 12, 20, 11, tzinfo=UTC),
         hold_fee_cents=300,
@@ -124,7 +124,7 @@ def test_reservation_outcomes_and_settlement_totals(
     assert rows == [{"status": "booked", "reservations": 1, "hold_fees_cents": 300}]
     partner = make(conn, "roaming_partner")
     roaming.generate_settlement(
-        conn, actor=ACTOR, partner_id=int(partner["id"]),  # type: ignore[arg-type]
+        conn, actor=ACTOR, partner_id=rid(partner),
         period_start=DEC[0], period_end=DEC[1],
     )
     totals = reports_ops.settlement_totals(conn)
