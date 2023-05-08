@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime
 from conftest import ACTOR, make
 
 from voltline.domain import charging, reports
-from voltline.store import Record
+from voltline.store import Record, rid
 
 DEC = (date(2026, 12, 1), date(2026, 12, 31))
 
@@ -17,14 +17,14 @@ def seed_session(conn: sqlite3.Connection, network: dict[str, Record],
                  day: int = 10, end_meter: int = 21_000_000,
                  customer: Record | None = None) -> Record:
     session = charging.start_session(
-        conn, actor=ACTOR, connector_id=int(network["connector"]["id"]),  # type: ignore[arg-type]
-        tariff_id=int(network["tariff"]["id"]),  # type: ignore[arg-type]
+        conn, actor=ACTOR, connector_id=rid(network["connector"]),
+        tariff_id=rid(network["tariff"]),
         customer_id=int((customer or network["customer"])["id"]),  # type: ignore[arg-type]
         start_meter_mwh=1_000_000,
         started_at=datetime(2026, 12, day, 10, 0, tzinfo=UTC),
     )
     return charging.stop_session(
-        conn, int(session["id"]), actor=ACTOR, end_meter_mwh=end_meter,  # type: ignore[arg-type]
+        conn, rid(session), actor=ACTOR, end_meter_mwh=end_meter,
         ended_at=datetime(2026, 12, day, 11, 0, tzinfo=UTC),
     )
 
