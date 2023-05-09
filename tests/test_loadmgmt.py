@@ -10,7 +10,7 @@ from conftest import ACTOR, make
 
 from voltline.domain import charging, loadmgmt
 from voltline.errors import ConflictError, StateError, ValidationError
-from voltline.store import Record
+from voltline.store import Record, rid
 
 T0 = datetime(2026, 12, 25, 17, 0, tzinfo=UTC)
 
