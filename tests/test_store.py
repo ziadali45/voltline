@@ -24,6 +24,7 @@ from voltline.store import (
     list_audit,
     list_records,
     require_actor,
+    rid,
     update_record,
 )
 
