@@ -32,7 +32,7 @@ SITE = get_entity("site")
 
 def test_create_show_roundtrip_hides_nothing_visible(conn: sqlite3.Connection) -> None:
     site = make(conn, "site", name="Harbour", code="HAR")
-    fetched = get_record(conn, SITE, int(site["id"]))  # type: ignore[arg-type]
+    fetched = get_record(conn, SITE, rid(site))
     assert fetched["name"] == "Harbour"
     assert fetched["created_at"] and fetched["updated_at"]
     assert find_record(conn, SITE, 9999) is None
@@ -62,7 +62,7 @@ def test_reference_must_exist(conn: sqlite3.Connection) -> None:
 
 def test_update_and_delete_with_audit(conn: sqlite3.Connection) -> None:
     site = make(conn, "site", code="AUD")
-    site_id = int(site["id"])  # type: ignore[arg-type]
+    site_id = rid(site)
     updated = update_record(conn, SITE, site_id, {"city": "Porto"}, actor=ACTOR)
     assert updated["city"] == "Porto"
     with pytest.raises(ConflictError):
@@ -82,7 +82,7 @@ def test_delete_referenced_record_refused(conn: sqlite3.Connection) -> None:
     site = make(conn, "site")
     make(conn, "charge_point", site_id=site["id"])
     with pytest.raises(ConflictError) as excinfo:
-        delete_record(conn, SITE, int(site["id"]), actor=ACTOR)  # type: ignore[arg-type]
+        delete_record(conn, SITE, rid(site), actor=ACTOR)
     assert excinfo.value.code == "still_referenced"
 
 
