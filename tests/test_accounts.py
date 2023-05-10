@@ -11,7 +11,8 @@ from conftest import ACTOR, make
 from voltline.domain import accounts, charging
 from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.specs import get_entity
-from voltline.store import Record, get_record, list_audit, list_records, rid
+from voltline.queries import list_audit, list_records
+from voltline.store import Record, get_record, rid
 
 NOW = datetime(2026, 12, 25, 10, 0, tzinfo=UTC)
 

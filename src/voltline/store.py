@@ -105,7 +105,7 @@ def require_actor(actor: str | None) -> str:
     return actor.strip()
 
 
-def _visible(entity: Entity, row: sqlite3.Row) -> Record:
+def visible_record(entity: Entity, row: sqlite3.Row) -> Record:
     """Project a row to its public record: hidden fields never leave."""
     record: Record = {"id": row["id"]}
     for field in entity.visible_fields():
@@ -145,14 +145,14 @@ def get_record(conn: sqlite3.Connection, entity: Entity, record_id: int) -> Reco
     ).fetchone()
     if row is None:
         raise NotFoundError(f"{entity.name} {record_id} does not exist")
-    return _visible(entity, row)
+    return visible_record(entity, row)
 
 
 def find_record(conn: sqlite3.Connection, entity: Entity, record_id: int) -> Record | None:
     row = conn.execute(
         f"SELECT * FROM {ident(entity.table)} WHERE {ident('id')} = ?", (record_id,)
     ).fetchone()
-    return _visible(entity, row) if row is not None else None
+    return visible_record(entity, row) if row is not None else None
 
 
 def _check_references(conn: sqlite3.Connection, entity: Entity, values: Record) -> None:
@@ -265,100 +265,6 @@ def delete_record(
             ) from exc
         _audit(conn, actor, "delete", entity, record_id, before, None)
     return before
-
-
-def escape_like(text: str) -> str:
-    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
-def list_records(
-    conn: sqlite3.Connection,
-    entity: Entity,
-    *,
-    filters: dict[str, object] | None = None,
-    search: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Record], int]:
-    """Filtered, paged listing returning (page, total) — never truncated silently."""
-    if limit < 1 or limit > 10_000:
-        raise ConflictError("limit must be between 1 and 10000", code="bad_limit")
-    if offset < 0:
-        raise ConflictError("offset must not be negative", code="bad_offset")
-    clauses: list[str] = []
-    params: list[object] = []
-    for name, value in (filters or {}).items():
-        field = entity.field(name)
-        if field is None or field.hidden:
-            raise ConflictError(f"cannot filter {entity.name} by {name!r}", code="bad_filter")
-        clauses.append(f"{ident(name)} = ?")
-        params.append(validate_record(entity, {name: value}, partial=True)[name])
-    if search:
-        text_fields = [f.name for f in entity.visible_fields() if f.kind in {"text", "enum"}]
-        if text_fields:
-            likes = " OR ".join(
-                f"{ident(name)} LIKE ? ESCAPE '\\'" for name in text_fields
-            )
-            clauses.append(f"({likes})")
-            params.extend(f"%{escape_like(search)}%" for _ in text_fields)
-    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
-    total = int(
-        conn.execute(
-            f"SELECT COUNT(*) FROM {ident(entity.table)}{where}", params
-        ).fetchone()[0]
-    )
-    rows = conn.execute(
-        f"SELECT * FROM {ident(entity.table)}{where}"
-        f" ORDER BY {ident('id')} LIMIT ? OFFSET ?",
-        (*params, limit, offset),
-    ).fetchall()
-    return [_visible(entity, row) for row in rows], total
-
-
-def list_audit(
-    conn: sqlite3.Connection,
-    *,
-    entity: str | None = None,
-    actor: str | None = None,
-    limit: int = 100,
-) -> list[Record]:
-    clauses: list[str] = []
-    params: list[object] = []
-    if entity is not None:
-        clauses.append("entity = ?")
-        params.append(entity)
-    if actor is not None:
-        clauses.append("actor = ?")
-        params.append(actor)
-    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
-    rows = conn.execute(
-        "SELECT id, recorded_at, actor, action, entity, entity_id,"
-        f" before_json, after_json FROM audit_log{where}"
-        " ORDER BY id DESC LIMIT ?",
-        (*params, limit),
-    ).fetchall()
-    return [
-        {
-            "id": row["id"],
-            "recorded_at": row["recorded_at"],
-            "actor": row["actor"],
-            "action": row["action"],
-            "entity": row["entity"],
-            "entity_id": row["entity_id"],
-            "before": json.loads(row["before_json"]) if row["before_json"] else None,
-            "after": json.loads(row["after_json"]) if row["after_json"] else None,
-        }
-        for row in rows
-    ]
-
-
-def counts_by_entity(conn: sqlite3.Connection) -> dict[str, int]:
-    """Row counts for every entity in one UNION query, not 21 round trips."""
-    union = " UNION ALL ".join(
-        f"SELECT '{entity.name}' AS name, COUNT(*) AS n FROM {ident(entity.table)}"
-        for entity in ENTITIES
-    )
-    return {str(row[0]): int(row[1]) for row in conn.execute(union).fetchall()}
 
 
 def rid(record: Record) -> int:

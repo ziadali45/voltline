@@ -13,7 +13,7 @@ from voltline.domain import reports, reports_ops
 from voltline.errors import ValidationError
 from voltline.health import healthcheck
 from voltline.observability import render_metrics
-from voltline.store import list_audit
+from voltline.queries import list_audit
 from voltline.transfer import import_data, transfer_schema, write_export
 
 _PERIOD_REPORTS: dict[str, Callable[..., object]] = {
