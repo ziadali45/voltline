@@ -28,6 +28,7 @@ from voltline.observability import (
     init_error_tracking,
     record_command,
 )
+from voltline.queries import list_records
 from voltline.render import render_json, render_payload
 from voltline.spec import Entity, Field
 from voltline.specs import ENTITIES
@@ -37,7 +38,6 @@ from voltline.store import (
     delete_record,
     get_record,
     initialise,
-    list_records,
     update_record,
 )
 

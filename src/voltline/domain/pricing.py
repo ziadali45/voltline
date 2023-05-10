@@ -15,7 +15,7 @@ from datetime import datetime
 from voltline.domain.common import as_int, load
 from voltline.errors import StateError, ValidationError
 from voltline.money import bps_of, energy_charge_cents
-from voltline.store import list_records
+from voltline.queries import list_records
 from voltline.specs import get_entity
 from voltline.timeutil import band_contains, day_mask_bit, minute_of_day
 
