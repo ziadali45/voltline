@@ -21,7 +21,8 @@ import structlog
 from prometheus_client import CollectorRegistry, Counter, Gauge, generate_latest
 
 from voltline import __version__
-from voltline.store import Record, counts_by_entity
+from voltline.queries import counts_by_entity
+from voltline.store import Record
 
 REGISTRY = CollectorRegistry()
 COMMANDS = Counter(
