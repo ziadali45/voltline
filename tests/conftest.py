@@ -12,13 +12,15 @@ import itertools
 import json
 from collections.abc import Callable, Iterator
 from contextlib import redirect_stderr, redirect_stdout
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
 
 from voltline.cli import main
+from voltline.domain import charging, roaming
 from voltline.specs import get_entity
-from voltline.store import Record, connect, create_record, initialise
+from voltline.store import Record, connect, create_record, initialise, rid
 
 ACTOR = "test-operator"
 _counter = itertools.count(1)
@@ -123,3 +125,51 @@ def cli_network(db_path: Path) -> dict[str, int]:
 
 
 Factory = Callable[..., Record]
+
+
+DEC = (date(2026, 12, 1), date(2026, 12, 31))
+
+
+def completed_session(
+    conn: object,
+    network: dict[str, Record],
+    *,
+    day: int = 10,
+    end_meter: int = 21_000_000,
+    customer: Record | None = None,
+    partner: Record | None = None,
+    external_id: str | None = None,
+) -> Record:
+    """One completed 20 kWh session (950 cents on the default tariff).
+
+    The single home for session seeding: customer sessions start
+    directly, roaming sessions go through partner authorisation, both
+    stop an hour later on the same December day.
+    """
+    started = datetime(2026, 12, day, 10, 0, tzinfo=UTC)
+    ended = datetime(2026, 12, day, 11, 0, tzinfo=UTC)
+    if partner is not None:
+        session = roaming.authorize_roaming_session(
+            conn,  # type: ignore[arg-type]
+            actor=ACTOR,
+            partner_id=rid(partner),
+            connector_id=rid(network["connector"]),
+            tariff_id=rid(network["tariff"]),
+            start_meter_mwh=1_000_000,
+            external_id=external_id or "EXT-SEED",
+            started_at=started,
+        )
+    else:
+        session = charging.start_session(
+            conn,  # type: ignore[arg-type]
+            actor=ACTOR,
+            connector_id=rid(network["connector"]),
+            tariff_id=rid(network["tariff"]),
+            customer_id=rid(customer or network["customer"]),
+            start_meter_mwh=1_000_000,
+            started_at=started,
+        )
+    return charging.stop_session(
+        conn, rid(session), actor=ACTOR,  # type: ignore[arg-type]
+        end_meter_mwh=end_meter, ended_at=ended,
+    )
