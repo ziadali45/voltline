@@ -6,8 +6,7 @@ import sqlite3
 from datetime import UTC, date, datetime
 
 import pytest
-from conftest import ACTOR, make
-from test_reports import DEC, seed_session
+from conftest import ACTOR, DEC, completed_session, make
 
 from voltline.domain import charging, faults, invoicing, reports_ops, reservations, roaming
 from voltline.errors import ValidationError
@@ -40,9 +39,9 @@ def test_fault_summary_mttr(
 
 
 def test_top_customers(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    seed_session(conn, network)
+    completed_session(conn, network)
     other = make(conn, "customer", name="Big Spender")
-    seed_session(conn, network, day=11, end_meter=41_000_000, customer=other)
+    completed_session(conn, network, day=11, end_meter=41_000_000, customer=other)
     rows = reports_ops.top_customers(conn, *DEC, limit=10)
     assert rows[0]["name"] == "Big Spender"
     assert rows[0]["spend_cents"] == 40 * 45 + 50
@@ -72,7 +71,7 @@ def test_roaming_summary(conn: sqlite3.Connection, network: dict[str, Record]) -
 def test_overdue_and_maintenance_reports(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    seed_session(conn, network)
+    completed_session(conn, network)
     invoice = invoicing.generate_invoice(
         conn, actor=ACTOR, customer_id=rid(network["customer"]),
         period_start=DEC[0], period_end=DEC[1], due_days=5,

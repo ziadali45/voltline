@@ -5,34 +5,15 @@ from __future__ import annotations
 import sqlite3
 from datetime import UTC, date, datetime
 
-from conftest import ACTOR, make
+from conftest import DEC, completed_session, make
 
-from voltline.domain import charging, reports
+from voltline.domain import reports
 from voltline.store import Record, rid
-
-DEC = (date(2026, 12, 1), date(2026, 12, 31))
-
-
-def seed_session(conn: sqlite3.Connection, network: dict[str, Record],
-                 day: int = 10, end_meter: int = 21_000_000,
-                 customer: Record | None = None) -> Record:
-    session = charging.start_session(
-        conn, actor=ACTOR, connector_id=rid(network["connector"]),
-        tariff_id=rid(network["tariff"]),
-        customer_id=int((customer or network["customer"])["id"]),  # type: ignore[arg-type]
-        start_meter_mwh=1_000_000,
-        started_at=datetime(2026, 12, day, 10, 0, tzinfo=UTC),
-    )
-    return charging.stop_session(
-        conn, rid(session), actor=ACTOR, end_meter_mwh=end_meter,
-        ended_at=datetime(2026, 12, day, 11, 0, tzinfo=UTC),
-    )
-
 
 def test_revenue_by_site_includes_idle_sites(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    seed_session(conn, network)
+    completed_session(conn, network)
     make(conn, "site", name="Quiet", code="QUIET")
     rows = reports.revenue_by_site(conn, *DEC)
     assert rows[0]["site_code"] == network["site"]["code"]
@@ -47,9 +28,9 @@ def test_revenue_by_site_includes_idle_sites(
 def test_revenue_by_tariff_and_day(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    seed_session(conn, network, day=10)
-    seed_session(conn, network, day=10, end_meter=11_000_000)
-    seed_session(conn, network, day=12, end_meter=6_000_000)
+    completed_session(conn, network, day=10)
+    completed_session(conn, network, day=10, end_meter=11_000_000)
+    completed_session(conn, network, day=12, end_meter=6_000_000)
     by_tariff = reports.revenue_by_tariff(conn, *DEC)
     assert by_tariff[0]["sessions"] == 3
     assert by_tariff[0]["revenue_cents"] == 950 + 500 + 275
@@ -63,7 +44,7 @@ def test_revenue_by_tariff_and_day(
 def test_revenue_period_excludes_outside(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    seed_session(conn, network, day=10)
+    completed_session(conn, network, day=10)
     november = reports.revenue_by_day(conn, date(2026, 11, 1), date(2026, 11, 30))
     assert november == []
 
@@ -82,7 +63,7 @@ def test_connector_status_counts(
 def test_site_utilisation_permille(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    seed_session(conn, network, day=10)  # 60 busy minutes, 1 connector
+    completed_session(conn, network, day=10)  # 60 busy minutes, 1 connector
     rows = reports.site_utilisation(conn, date(2026, 12, 10), date(2026, 12, 10))
     row = rows[0]
     assert row["connectors"] == 1
@@ -94,8 +75,8 @@ def test_site_utilisation_permille(
 def test_session_statistics_exact_averages(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    seed_session(conn, network, day=10)
-    seed_session(conn, network, day=11, end_meter=11_000_000)
+    completed_session(conn, network, day=10)
+    completed_session(conn, network, day=11, end_meter=11_000_000)
     stats = reports.session_statistics(conn, *DEC)
     assert stats["sessions"] == 2
     assert stats["energy_mwh"] == 30_000_000
