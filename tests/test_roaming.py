@@ -6,7 +6,7 @@ import sqlite3
 from datetime import UTC, date, datetime
 
 import pytest
-from conftest import ACTOR, make
+from conftest import ACTOR, completed_session, make
 
 from voltline.domain import charging, roaming
 from voltline.errors import ConflictError, StateError, ValidationError
@@ -17,26 +17,11 @@ T0 = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
 T1 = datetime(2026, 12, 10, 11, 0, tzinfo=UTC)
 
 
-def _roaming_session(conn: sqlite3.Connection, network: dict[str, Record],
-                     partner: Record, external: str,
-                     end_meter: int = 21_000_000) -> Record:
-    session = roaming.authorize_roaming_session(
-        conn, actor=ACTOR, partner_id=rid(partner),
-        connector_id=rid(network["connector"]),
-        tariff_id=rid(network["tariff"]), start_meter_mwh=1_000_000,
-        external_id=external, started_at=T0,
-    )
-    return charging.stop_session(
-        conn, rid(session), actor=ACTOR,
-        end_meter_mwh=end_meter, ended_at=T1,
-    )
-
-
 def test_authorize_and_settle_exact(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     partner = make(conn, "roaming_partner", commission_bps=1000)  # 10%
-    stopped = _roaming_session(conn, network, partner, "EXT-1")
+    stopped = completed_session(conn, network, partner=partner, external_id="EXT-1")
     assert stopped["amount_cents"] == 950
     preview = roaming.settlement_preview(
         conn, rid(partner), date(2026, 12, 1), date(2026, 12, 31))
@@ -57,7 +42,7 @@ def test_settlement_flow_and_duplicate_refusal(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     partner = make(conn, "roaming_partner")
-    _roaming_session(conn, network, partner, "EXT-2")
+    completed_session(conn, network, partner=partner, external_id="EXT-2")
     settlement = roaming.generate_settlement(
         conn, actor=ACTOR, partner_id=rid(partner),
         period_start=date(2026, 12, 1), period_end=date(2026, 12, 31),
@@ -89,7 +74,7 @@ def test_authorize_guards(
             tariff_id=rid(network["tariff"]), start_meter_mwh=0,
             external_id="  ",
         )
-    _roaming_session(conn, network, partner, "EXT-3")
+    completed_session(conn, network, partner=partner, external_id="EXT-3")
     with pytest.raises(ConflictError) as excinfo:
         roaming.authorize_roaming_session(
             conn, actor=ACTOR, partner_id=rid(partner),
@@ -113,7 +98,7 @@ def test_preview_excludes_other_periods_and_customers(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     partner = make(conn, "roaming_partner")
-    _roaming_session(conn, network, partner, "EXT-5")
+    completed_session(conn, network, partner=partner, external_id="EXT-5")
     # A direct customer session in the same period must not count.
     session = charging.start_session(
         conn, actor=ACTOR, connector_id=rid(network["connector"]),
