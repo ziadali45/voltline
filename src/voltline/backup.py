@@ -30,7 +30,18 @@ def _foreign_key_violations(conn: sqlite3.Connection) -> int:
 def verify_database(path: Path) -> Record:
     if not path.exists():
         raise EnvironmentError_(f"database file does not exist: {path}")
-    conn = connect(path)
+    try:
+        conn = connect(path)
+    except EnvironmentError_ as exc:
+        return {
+            "path": str(path),
+            "ok": False,
+            "integrity": f"unreadable: {exc.message}",
+            "schema_version": None,
+            "expected_schema_version": SCHEMA_VERSION,
+            "foreign_key_violations": -1,
+            "size_bytes": path.stat().st_size,
+        }
     try:
         integrity = _integrity(conn)
         version = schema_version(conn)
