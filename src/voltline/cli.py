@@ -127,7 +127,9 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         record_command(command, "error")
-        logger.warning("command_failed", command=command, code=exc.code)
+        # Expected, typed failures are answers, not log-worthy events;
+        # debug keeps --json stderr a single parseable error object.
+        logger.debug("command_failed", command=command, code=exc.code)
         return exc.exit_code
     except BrokenPipeError:
         return 1
