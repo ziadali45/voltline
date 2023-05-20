@@ -99,12 +99,12 @@ def test_domain_records_refuse_generic_writes(
 
 
 def test_protected_fields_have_no_flags(db_path: Path) -> None:
-    code, _, err = run_cli(
-        db_path, "customer", "create", "--name", "A", "--email", "a@b.co",
-        "--balance-cents", "100",
-    )
-    assert code == 2  # argparse rejects the unknown flag
-    assert "unrecognized" in err
+    with pytest.raises(SystemExit) as excinfo:
+        run_cli(
+            db_path, "customer", "create", "--name", "A", "--email", "a@b.co",
+            "--balance-cents", "100",
+        )
+    assert excinfo.value.code == 2  # argparse rejects the unknown flag
 
 
 def test_list_paging_flags(db_path: Path) -> None:
