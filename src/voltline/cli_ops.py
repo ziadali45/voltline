@@ -11,7 +11,7 @@ import argparse
 from datetime import datetime
 
 from voltline.cli_common import Context, add_verb, date_arg, group_verbs, ts_arg
-from voltline.domain import charging, faults, loadmgmt, pricing, reservations
+from voltline.domain import charging, faults, loadmgmt, network, pricing, reservations
 from voltline.timeutil import now_utc
 
 
@@ -285,3 +285,50 @@ def register_ops_commands(subparsers: argparse._SubParsersAction) -> None:  # ty
     _register_fault(subparsers)
     _register_maintenance(subparsers)
     _register_load(subparsers)
+    _register_network(subparsers)
+
+
+def _register_network(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    verbs = group_verbs(subparsers, "charge-point")
+
+    def heartbeat(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
+        return network.record_heartbeat(
+            ctx.conn, args.id, actor=ctx.require_actor(), moment=args.at,
+            firmware_version=args.firmware_version,
+        ), 0
+
+    parser = add_verb(verbs, "charge-point", "heartbeat",
+                      "record a charge-point heartbeat", heartbeat,
+                      with_id=True, at=True)
+    parser.add_argument("--firmware-version")
+
+    def sweep_stale(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
+        return network.sweep_stale_charge_points(
+            ctx.conn, actor=ctx.require_actor(), moment=args.at,
+            stale_minutes=args.stale_minutes,
+        ), 0
+
+    parser = add_verb(verbs, "charge-point", "sweep-stale",
+                      "take stale charge points offline", sweep_stale, at=True)
+    parser.add_argument("--stale-minutes", type=int, default=30)
+
+    site_verbs = group_verbs(subparsers, "site")
+
+    def availability(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
+        return network.site_availability(ctx.conn, args.id), 0
+
+    add_verb(site_verbs, "site", "availability",
+             "connector availability at a site", availability, with_id=True)
+
+    def capacity(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
+        return network.capacity_plan(
+            ctx.conn, args.id,
+            additional_connectors=args.additional_connectors,
+            connector_kw=args.connector_kw,
+        ), 0
+
+    parser = add_verb(site_verbs, "site", "capacity-plan",
+                      "whether more connectors fit the grid connection",
+                      capacity, with_id=True)
+    parser.add_argument("--additional-connectors", type=int, required=True)
+    parser.add_argument("--connector-kw", type=int, required=True)
