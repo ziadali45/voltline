@@ -38,13 +38,13 @@ def test_heartbeat_does_not_override_faulted(
                   {"status": "faulted"}, actor=ACTOR)
     updated = net.record_heartbeat(conn, cp_id, actor=ACTOR, moment=NOW)
     assert updated["status"] == "faulted"
+    with pytest.raises(ValidationError):
+        net.record_heartbeat(conn, cp_id, actor=ACTOR, moment=NOW,
+                             firmware_version="  ")
     update_record(conn, get_entity("charge_point"), cp_id,
                   {"status": "decommissioned"}, actor=ACTOR)
     with pytest.raises(StateError):
         net.record_heartbeat(conn, cp_id, actor=ACTOR, moment=NOW)
-    with pytest.raises(ValidationError):
-        net.record_heartbeat(conn, cp_id, actor=ACTOR, moment=NOW,
-                                 firmware_version="  ")
 
 
 def test_sweep_stale_charge_points(
