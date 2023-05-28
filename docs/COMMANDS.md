@@ -80,8 +80,8 @@ page is never silently truncated.
 
 - `roaming-partner authorize ID --connector-id --tariff-id
   --start-meter-mwh --external-id [--at TS]`
-- `settlement preview|generate --partner-id --from DATE --to DATE
-  [--due-days]` — gross, commission (basis points) and net over
+- `settlement preview --partner-id --from DATE --to DATE` and
+  `settlement generate --partner-id --from DATE --to DATE [--due-days]` — gross, commission (basis points) and net over
   completed roaming sessions; duplicate periods are refused.
 - `settlement issue|pay|dispute|cancel ID`
 
@@ -90,7 +90,7 @@ page is never silently truncated.
 - `customer suspend|reactivate|close ID`, `customer statement ID`
 - `invoice generate --customer-id --from --to [--tax-bps] [--due-days]`
   — claims uninvoiced completed sessions so none is billed twice.
-- `invoice issue|void ID`, `invoice sweep-overdue [--today DATE]`
+- `invoice issue ID`, `invoice void ID`, `invoice sweep-overdue [--today DATE]`
 - `payment record --customer-id --amount-cents --method [--invoice-id]
   [--reference] [--at TS]` — overpayment is refused, never clamped.
 - `payment refund ID` — reverses balance and invoice allocation exactly.
