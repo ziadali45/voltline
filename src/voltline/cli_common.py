@@ -34,7 +34,7 @@ def group_verbs(
 ) -> argparse._SubParsersAction:  # type: ignore[type-arg]
     """The verb subparsers of an existing entity group (e.g. ``session``)."""
     group = subparsers.choices[name]
-    for action in group._actions:  # noqa: SLF001 - argparse has no public API
+    for action in group._actions:
         if isinstance(action, argparse._SubParsersAction):
             return action
     raise RuntimeError(f"group {name} has no verb subparsers")

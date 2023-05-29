@@ -19,9 +19,9 @@ import jsonschema
 
 from voltline import __version__
 from voltline.errors import EnvironmentError_, PartialError, ValidationError
+from voltline.queries import list_records
 from voltline.spec import Entity, Field
 from voltline.specs import ENTITIES, get_entity
-from voltline.queries import list_records
 from voltline.store import Record, create_record, secure_file, transaction
 from voltline.timeutil import format_ts, now_utc
 

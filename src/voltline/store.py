@@ -22,8 +22,13 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from voltline.errors import ConflictError, EnvironmentError_, MissingActorError, NotFoundError
-from voltline.errors import ReferenceError_
+from voltline.errors import (
+    ConflictError,
+    EnvironmentError_,
+    MissingActorError,
+    NotFoundError,
+    ReferenceError_,
+)
 from voltline.schema import SCHEMA_VERSION, SYSTEM_DDL, create_table_sql, ident, index_sql
 from voltline.spec import Entity
 from voltline.specs import BY_NAME, ENTITIES
@@ -42,7 +47,7 @@ def secure_file(path: Path) -> None:
 def connect(path: str | Path) -> sqlite3.Connection:
     db_path = Path(path)
     is_memory = str(path) == ":memory:"
-    if not is_memory and db_path.parent != Path("") and not db_path.parent.exists():
+    if not is_memory and db_path.parent != Path() and not db_path.parent.exists():
         raise EnvironmentError_(f"database directory does not exist: {db_path.parent}")
     existed = is_memory or db_path.exists()
     try:

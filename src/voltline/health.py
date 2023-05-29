@@ -12,8 +12,8 @@ import sqlite3
 from datetime import datetime, timedelta
 
 from voltline.observability import observability_status
-from voltline.schema import SCHEMA_VERSION
 from voltline.queries import counts_by_entity
+from voltline.schema import SCHEMA_VERSION
 from voltline.store import Record, schema_version
 from voltline.timeutil import format_ts, now_utc
 
