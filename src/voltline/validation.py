@@ -12,8 +12,12 @@ from __future__ import annotations
 
 import re
 
-from voltline.errors import HiddenFieldError, ProtectedFieldError, UnknownFieldError
-from voltline.errors import ValidationError
+from voltline.errors import (
+    HiddenFieldError,
+    ProtectedFieldError,
+    UnknownFieldError,
+    ValidationError,
+)
 from voltline.spec import Entity, Field
 from voltline.timeutil import normalise_ts, parse_date
 

@@ -30,6 +30,7 @@ from voltline.observability import (
 from voltline.render import render_json, render_payload
 from voltline.store import connect, initialise
 
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="voltline",
@@ -81,7 +82,7 @@ def leaf_commands(parser: argparse.ArgumentParser) -> list[str]:
     def walk(current: argparse.ArgumentParser, prefix: str) -> None:
         actions = [
             action
-            for action in current._actions  # noqa: SLF001 - argparse has no public API
+            for action in current._actions
             if isinstance(action, argparse._SubParsersAction)
         ]
         if not actions:

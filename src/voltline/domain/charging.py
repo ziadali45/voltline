@@ -16,7 +16,7 @@ from datetime import datetime
 from voltline.domain.common import apply, as_int, as_opt_int, as_str, insert, load, require_status
 from voltline.domain.loadmgmt import assert_capacity_for
 from voltline.domain.pricing import quote
-from voltline.errors import ConflictError, StateError, ValidationError
+from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, now_utc, parse_ts
 
