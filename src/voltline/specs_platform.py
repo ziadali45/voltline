@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from voltline.spec import Entity, Field, day, enum, integer, ref, stamp, text
+from voltline.spec import Entity, Field, day, enum, ref, stamp, text
 
 LOAD_REASONS = ("grid_signal", "peak_shaving", "maintenance", "emergency")
 LOAD_STATUSES = ("scheduled", "active", "completed", "cancelled")
