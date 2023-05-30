@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 
 import pytest
-from conftest import run_cli, run_json
 
+from conftest import run_cli, run_json
 from voltline.cli import build_parser, leaf_commands
 from voltline.specs import ENTITIES
 

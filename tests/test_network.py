@@ -7,8 +7,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from conftest import ACTOR, make, run_json
 
+from conftest import ACTOR, make, run_json
 from voltline.domain import network as net
 from voltline.errors import StateError, ValidationError
 from voltline.specs import get_entity

@@ -8,8 +8,8 @@ import stat
 from pathlib import Path
 
 import pytest
-from conftest import ACTOR, make
 
+from conftest import ACTOR, make
 from voltline.backup import create_backup, restore_backup, verify_database
 from voltline.errors import EnvironmentError_, ValidationError
 from voltline.queries import list_records

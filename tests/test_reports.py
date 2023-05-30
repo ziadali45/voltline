@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import UTC, date, datetime
+from datetime import date
 
 from conftest import DEC, completed_session, make
-
 from voltline.domain import reports
-from voltline.store import Record, rid
+from voltline.store import Record
+
 
 def test_revenue_by_site_includes_idle_sites(
     conn: sqlite3.Connection, network: dict[str, Record]
