@@ -14,7 +14,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from conftest import ACTOR, make
-
 from voltline.domain import charging, reservations
 from voltline.errors import ConflictError, StateError, VoltlineError
 from voltline.store import Record, connect, initialise, rid, transaction

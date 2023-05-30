@@ -6,8 +6,8 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from conftest import ACTOR
 
+from conftest import ACTOR
 from voltline.domain import charging, faults
 from voltline.health import healthcheck
 from voltline.observability import (

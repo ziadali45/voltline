@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 
 from conftest import run_cli, run_json
-
 from voltline.cli_platform import REPORT_NAMES
 
 

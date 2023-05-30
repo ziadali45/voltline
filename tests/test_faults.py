@@ -6,8 +6,8 @@ import sqlite3
 from datetime import UTC, date, datetime
 
 import pytest
-from conftest import ACTOR
 
+from conftest import ACTOR
 from voltline.domain import charging, faults
 from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.specs import get_entity

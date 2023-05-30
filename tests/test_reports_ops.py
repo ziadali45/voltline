@@ -6,8 +6,8 @@ import sqlite3
 from datetime import UTC, date, datetime
 
 import pytest
-from conftest import ACTOR, DEC, completed_session, make
 
+from conftest import ACTOR, DEC, completed_session, make
 from voltline.domain import charging, faults, invoicing, reports_ops, reservations, roaming
 from voltline.errors import ValidationError
 from voltline.store import Record, rid

@@ -38,7 +38,7 @@ def test_parse_ts_refuses_naive_and_garbage(text: str) -> None:
 
 def test_format_ts_refuses_naive() -> None:
     with pytest.raises(ValidationError):
-        format_ts(datetime(2026, 1, 1, 10, 0))  # noqa: DTZ001 - the point of the test
+        format_ts(datetime(2026, 1, 1, 10, 0))
 
 
 def test_parse_date() -> None:
