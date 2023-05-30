@@ -55,7 +55,12 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "S", "C4", "PIE", "RET", "ARG"
 ignore = ["TRY003", "EM101", "EM102", "PLR2004"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106", "S108", "ARG001", "ARG002", "PLR2004"]
+# S608 audited: store/queries build SQL only from spec-declared
+# identifiers passed through schema.ident (the closed allowlist);
+# every value is a bound parameter. No other module may ignore S608.
+"src/voltline/store.py" = ["S608"]
+"src/voltline/queries.py" = ["S608"]
+"tests/**" = ["S101", "S105", "S106", "S108", "S603", "ARG001", "ARG002", "PLR2004"]
 "scripts/**" = ["S603", "S607", "T201"]
 
 [tool.ruff.format]
