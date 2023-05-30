@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import UTC, date, datetime
+from datetime import date
 
 import pytest
-from conftest import ACTOR, completed_session, make
 
+from conftest import ACTOR, completed_session, make
 from voltline.domain import invoicing
 from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.specs import get_entity
 from voltline.store import Record, get_record, rid
-
 
 
 def _invoice(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:

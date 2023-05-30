@@ -7,8 +7,8 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from conftest import ACTOR, completed_session, make
 
+from conftest import ACTOR, completed_session, make
 from voltline.domain import accounts
 from voltline.errors import PartialError, ValidationError
 from voltline.queries import list_records

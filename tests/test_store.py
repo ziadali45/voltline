@@ -5,8 +5,8 @@ from __future__ import annotations
 import sqlite3
 
 import pytest
-from conftest import ACTOR, make
 
+from conftest import ACTOR, make
 from voltline.errors import (
     ConflictError,
     MissingActorError,
