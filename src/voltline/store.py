@@ -41,7 +41,7 @@ Record = dict[str, object]
 def secure_file(path: Path) -> None:
     """Restrict a file to owner read/write where the platform supports it."""
     if os.name == "posix":
-        os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
+        path.chmod(stat.S_IRUSR | stat.S_IWUSR)
 
 
 def connect(path: str | Path) -> sqlite3.Connection:
