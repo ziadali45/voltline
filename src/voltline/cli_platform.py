@@ -78,7 +78,7 @@ def _register_report(subparsers: argparse._SubParsersAction) -> None:  # type: i
     parser.add_argument("--today", type=date_arg)
     parser.add_argument("--horizon-days", type=int, default=30)
 
-    def names(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
+    def names(_ctx: Context, _args: argparse.Namespace) -> tuple[object, int]:
         return {"reports": list(REPORT_NAMES)}, 0
 
     add_verb(verbs, "report", "list", "list report names", names)
@@ -101,7 +101,7 @@ def _register_transfer(subparsers: argparse._SubParsersAction) -> None:  # type:
     parser = add_verb(verbs, "transfer", "import", "import a transfer file", import_)
     parser.add_argument("path")
 
-    def schema(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
+    def schema(_ctx: Context, _args: argparse.Namespace) -> tuple[object, int]:
         return transfer_schema(), 0
 
     add_verb(verbs, "transfer", "schema", "print the transfer JSON Schema", schema)
@@ -125,7 +125,7 @@ def _register_backup(subparsers: argparse._SubParsersAction) -> None:  # type: i
                       restore)
     parser.add_argument("path")
 
-    def verify(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
+    def verify(_ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         report = verify_database(Path(args.path))
         return report, 0 if report["ok"] else 1
 
@@ -147,14 +147,14 @@ def _register_platform(subparsers: argparse._SubParsersAction) -> None:  # type:
     parser.add_argument("--actor-filter", dest="actor_filter")
     parser.add_argument("--limit", type=int, default=100)
 
-    def health(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
+    def health(ctx: Context, _args: argparse.Namespace) -> tuple[object, int]:
         report = healthcheck(ctx.conn)
         return report, 0 if report["ok"] else 1
 
     health_parser = subparsers.add_parser("healthcheck", help="database and network health")
     health_parser.set_defaults(handler=health, command="healthcheck")
 
-    def metrics(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
+    def metrics(ctx: Context, _args: argparse.Namespace) -> tuple[object, int]:
         return render_metrics(ctx.conn), 0
 
     metrics_parser = subparsers.add_parser(

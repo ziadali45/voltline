@@ -9,7 +9,6 @@ can never destroy a working database.
 
 from __future__ import annotations
 
-import os
 import sqlite3
 from pathlib import Path
 
@@ -102,7 +101,7 @@ def restore_backup(source: Path, destination: Path) -> Record:
         target_conn.close()
         source_conn.close()
     secure_file(temporary)
-    os.replace(temporary, destination)
+    temporary.replace(destination)
     secure_file(destination)
     # WAL sidecars from the replaced database must not shadow the restore.
     for suffix in ("-wal", "-shm"):
