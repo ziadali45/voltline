@@ -129,14 +129,14 @@ def _register_customer(subparsers: argparse._SubParsersAction) -> None:  # type:
                 ctx.conn, args.id, _target, actor=ctx.require_actor()
             ), 0
 
-        parser = add_verb(verbs, "customer", verb, f"mark a customer {target}", handler,
+        add_verb(verbs, "customer", verb, f"mark a customer {target}", handler,
             with_id=True)
 
     def statement(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         return invoicing.customer_statement(ctx.conn, args.id), 0
 
-    parser = add_verb(verbs, "customer", "statement", "balance and activity totals",
-                      statement, with_id=True)
+    add_verb(verbs, "customer", "statement", "balance and activity totals",
+             statement, with_id=True)
 
 
 def _register_api_key(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]

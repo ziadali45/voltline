@@ -66,12 +66,12 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _cmd_init(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
+def _cmd_init(ctx: Context, _args: argparse.Namespace) -> tuple[object, int]:
     initialise(ctx.conn)
     return {"database": ctx.db_path, "initialised": True, "version": __version__}, 0
 
 
-def _cmd_version(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
+def _cmd_version(_ctx: Context, _args: argparse.Namespace) -> tuple[object, int]:
     return {"version": __version__}, 0
 
 
