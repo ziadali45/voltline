@@ -83,7 +83,7 @@ def test_roundtrip_into_fresh_database(
     assert isinstance(imported, dict)
     assert imported["site"] == 1
     assert imported["connector"] == 1
-    rows, total = list_records(target, get_entity("connector"))
+    _rows, total = list_records(target, get_entity("connector"))
     assert total == 1
     assert rows[0]["label"] == "A"
     target.close()
@@ -142,7 +142,7 @@ def test_import_partial_failure_reports_rows(
     assert result["imported"]["site"] == 2
     assert len(result["failures"]) == 1
     assert result["failures"][0]["index"] == 1
-    rows, total = list_records(conn, get_entity("site"))
+    _rows, total = list_records(conn, get_entity("site"))
     assert total == 3  # TAKEN + two good rows; the dupe did not apply
 
 
