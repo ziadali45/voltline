@@ -116,7 +116,8 @@ def write_export(conn: sqlite3.Connection, path: Path, entity_names: list[str] |
         raise EnvironmentError_(f"cannot write export {path}: {exc}") from exc
     secure_file(path)
     entities = data["entities"]
-    assert isinstance(entities, dict)
+    if not isinstance(entities, dict):  # export_data guarantees this shape
+        raise EnvironmentError_("export produced a malformed document")
     return {
         "path": str(path),
         "entities": {name: len(rows) for name, rows in entities.items()},
@@ -182,16 +183,24 @@ def import_data(conn: sqlite3.Connection, path: Path, *, actor: str) -> Record:
     document = _load_document(path)
     validate_document(document)
     entities = document["entities"]
-    assert isinstance(entities, dict)
+    if not isinstance(entities, dict):  # schema validation guarantees this
+        raise ValidationError("entities must be an object", code="bad_document")
     imported: dict[str, int] = {}
     failures: list[Record] = []
     with transaction(conn):
         for entity in ENTITIES:
             rows = entities.get(entity.name) or []
-            assert isinstance(rows, list)
+            if not isinstance(rows, list):
+                raise ValidationError(
+                    f"{entity.name} must be an array", code="bad_document"
+                )
             count = 0
             for index, row in enumerate(rows):
-                assert isinstance(row, dict)
+                if not isinstance(row, dict):
+                    raise ValidationError(
+                        f"{entity.name}[{index}] must be an object",
+                        code="bad_document",
+                    )
                 values = {k: v for k, v in row.items() if k != "id"}
                 conn.execute("SAVEPOINT import_row")
                 try:

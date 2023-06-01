@@ -64,14 +64,14 @@ def _validate_text(field: Field, value: object) -> str:
     if field.kind == "enum" and text not in field.choices:
         allowed = ", ".join(field.choices)
         raise _fail(field, f"must be one of: {allowed}", "bad_choice")
-    if field.name == "email" or field.name.endswith("_email"):
-        if text and not EMAIL_RE.match(text):
-            raise _fail(field, "is not a valid email address", "bad_email")
+    if (field.name == "email" or field.name.endswith("_email")) and text \
+            and not EMAIL_RE.match(text):
+        raise _fail(field, "is not a valid email address", "bad_email")
     if field.name == "country_code" and text and not COUNTRY_RE.match(text):
         raise _fail(field, "must be a two-letter uppercase code", "bad_country_code")
-    if field.name in {"currency", "settlement_currency"} and text:
-        if not CURRENCY_RE.match(text):
-            raise _fail(field, "must be a three-letter uppercase code", "bad_currency")
+    if field.name in {"currency", "settlement_currency"} and text \
+            and not CURRENCY_RE.match(text):
+        raise _fail(field, "must be a three-letter uppercase code", "bad_currency")
     return text
 
 
