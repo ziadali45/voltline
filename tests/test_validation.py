@@ -28,7 +28,7 @@ def test_create_fills_defaults_and_nulls() -> None:
 
 
 def test_missing_required_named() -> None:
-    with pytest.raises(ValidationError, match="site.name is required"):
+    with pytest.raises(ValidationError, match=r"site\.name is required"):
         validate_record(SITE, {"code": "Y1", "grid_capacity_kw": 100})
 
 
