@@ -30,11 +30,11 @@ def test_fault_summary_mttr(
     faults.open_fault(conn, actor=ACTOR, charge_point_id=cp_id, code="C",
                       severity="low")
     rows = reports_ops.fault_summary(conn)
-    high = [row for row in rows if row["severity"] == "high"][0]
+    high = next(row for row in rows if row["severity"] == "high")
     assert high["open_faults"] == 1
     assert high["resolved"] == 1
     assert high["mttr_minutes_milli"] == 120_000
-    low = [row for row in rows if row["severity"] == "low"][0]
+    low = next(row for row in rows if row["severity"] == "low")
     assert low["mttr_minutes_milli"] == 0
 
 

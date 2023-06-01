@@ -114,7 +114,7 @@ def test_concurrent_session_start_exactly_one_wins(tmp_path: Path) -> None:
 
 
 def test_write_lock_contention_waits_then_succeeds(tmp_path: Path) -> None:
-    path, seed = _seeded_db(tmp_path)
+    path, _seed = _seeded_db(tmp_path)
     holder = connect(path)
     contender = connect(path)
     contender.execute("PRAGMA busy_timeout = 200")
@@ -133,13 +133,17 @@ def test_write_lock_contention_waits_then_succeeds(tmp_path: Path) -> None:
     contender.close()
 
 
+def _crash() -> None:
+    raise VoltlineError("simulated crash mid-write")
+
+
 def test_failed_transaction_rolls_back_everything(tmp_path: Path) -> None:
-    path, seed = _seeded_db(tmp_path)
+    path, _seed = _seeded_db(tmp_path)
     conn = connect(path)
     try:
         with transaction(conn):
             make(conn, "site", code="ROLLBACK-ME")
-            raise VoltlineError("simulated crash mid-write")
+            _crash()
     except VoltlineError:
         pass
     rows = conn.execute(

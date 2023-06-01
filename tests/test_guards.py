@@ -11,6 +11,7 @@ from __future__ import annotations
 import io
 import re
 import shlex
+import shutil
 import subprocess
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -30,8 +31,11 @@ FORBIDDEN_TRACKED = re.compile(
 
 
 def tracked_files() -> list[str]:
+    git = shutil.which("git")
+    if git is None:
+        pytest.skip("git not available")
     result = subprocess.run(
-        ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True,
+        [git, "ls-files"], cwd=ROOT, capture_output=True, text=True,
         check=False,
     )
     if result.returncode != 0:

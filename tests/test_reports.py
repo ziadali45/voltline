@@ -20,7 +20,7 @@ def test_revenue_by_site_includes_idle_sites(
     assert rows[0]["sessions"] == 1
     assert rows[0]["revenue_cents"] == 950
     assert rows[0]["energy_mwh"] == 20_000_000
-    quiet = [row for row in rows if row["site_code"] == "QUIET"][0]
+    quiet = next(row for row in rows if row["site_code"] == "QUIET")
     assert quiet["sessions"] == 0
     assert quiet["revenue_cents"] == 0
 
