@@ -83,7 +83,7 @@ def test_roundtrip_into_fresh_database(
     assert isinstance(imported, dict)
     assert imported["site"] == 1
     assert imported["connector"] == 1
-    _rows, total = list_records(target, get_entity("connector"))
+    rows, total = list_records(target, get_entity("connector"))
     assert total == 1
     assert rows[0]["label"] == "A"
     target.close()
