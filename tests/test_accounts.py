@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -13,6 +13,7 @@ from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.queries import list_audit, list_records
 from voltline.specs import get_entity
 from voltline.store import Record, get_record, rid
+from voltline.timeutil import UTC
 
 NOW = datetime(2026, 12, 25, 10, 0, tzinfo=UTC)
 

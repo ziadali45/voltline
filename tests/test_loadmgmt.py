@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -11,6 +11,7 @@ from conftest import ACTOR, make
 from voltline.domain import charging, loadmgmt
 from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.store import Record, rid
+from voltline.timeutil import UTC
 
 T0 = datetime(2026, 12, 25, 17, 0, tzinfo=UTC)
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 
 import pytest
 
@@ -11,6 +11,7 @@ from conftest import ACTOR, DEC, completed_session, make
 from voltline.domain import charging, faults, invoicing, reports_ops, reservations, roaming
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
+from voltline.timeutil import UTC
 
 
 def test_fault_summary_mttr(

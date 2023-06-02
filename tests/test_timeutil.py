@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 
 import pytest
 
 from voltline.errors import ValidationError
 from voltline.timeutil import (
+    UTC,
     band_contains,
     day_mask_bit,
     format_ts,
