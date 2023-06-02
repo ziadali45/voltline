@@ -9,9 +9,12 @@ billing defect, not a convenience.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from voltline.errors import ValidationError
+
+# datetime.UTC is 3.11+; the alias keeps 3.10 working identically.
+UTC = timezone.utc
 
 MINUTES_PER_DAY = 24 * 60
 

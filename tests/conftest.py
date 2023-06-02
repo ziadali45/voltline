@@ -12,7 +12,7 @@ import itertools
 import json
 from collections.abc import Callable, Iterator
 from contextlib import redirect_stderr, redirect_stdout
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
@@ -21,6 +21,7 @@ from voltline.cli import main
 from voltline.domain import charging, roaming
 from voltline.specs import get_entity
 from voltline.store import Record, connect, create_record, initialise, rid
+from voltline.timeutil import UTC
 
 ACTOR = "test-operator"
 _counter = itertools.count(1)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import UTC, datetime
+from datetime import datetime
 
 import pytest
 
@@ -12,6 +12,7 @@ from voltline.domain import reservations
 from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.specs import get_entity
 from voltline.store import Record, get_record, rid, update_record
+from voltline.timeutil import UTC
 
 
 def _at(hour: int, minute: int = 0) -> datetime:

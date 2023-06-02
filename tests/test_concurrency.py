@@ -10,13 +10,14 @@ from __future__ import annotations
 
 import sqlite3
 import threading
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
 from conftest import ACTOR, make
 from voltline.domain import charging, reservations
 from voltline.errors import ConflictError, StateError, VoltlineError
 from voltline.store import Record, connect, initialise, rid, transaction
+from voltline.timeutil import UTC
 
 START = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
 END = datetime(2026, 12, 25, 13, 0, tzinfo=UTC)
