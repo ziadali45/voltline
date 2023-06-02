@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -13,6 +13,7 @@ from voltline.domain import network as net
 from voltline.errors import StateError, ValidationError
 from voltline.specs import get_entity
 from voltline.store import Record, get_record, rid, update_record
+from voltline.timeutil import UTC
 
 NOW = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
 

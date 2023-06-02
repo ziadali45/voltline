@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 
 import pytest
 
@@ -12,6 +12,7 @@ from voltline.domain import charging, roaming
 from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.specs import get_entity
 from voltline.store import Record, rid, update_record
+from voltline.timeutil import UTC
 
 T0 = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
 T1 = datetime(2026, 12, 10, 11, 0, tzinfo=UTC)

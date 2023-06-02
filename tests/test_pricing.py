@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import UTC, datetime
+from datetime import datetime
 
 import pytest
 
@@ -12,6 +12,7 @@ from voltline.domain.pricing import quote, select_band
 from voltline.errors import StateError, ValidationError
 from voltline.specs import get_entity
 from voltline.store import create_record, rid
+from voltline.timeutil import UTC
 
 MORNING = datetime(2026, 12, 25, 10, 0, tzinfo=UTC)  # Friday
 NIGHT = datetime(2026, 12, 25, 23, 30, tzinfo=UTC)
