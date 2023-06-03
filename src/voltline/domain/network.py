@@ -68,10 +68,10 @@ def sweep_stale_charge_points(
             (cutoff,),
         ).fetchall()
         for row in rows:
-            apply(conn, "charge_point", int(row["id"]),
+            apply(conn, "charge_point", as_int(row, "id"),
                   {"status": "offline"}, actor=actor)
     return {
-        "taken_offline": [int(row["id"]) for row in rows],
+        "taken_offline": [as_int(row, "id") for row in rows],
         "stale_minutes": stale_minutes,
         "at": format_ts(moment),
     }
@@ -90,14 +90,14 @@ def site_availability(conn: sqlite3.Connection, site_id: int) -> Record:
         (site_id,),
     ).fetchall()
     breakdown = [dict(row) for row in rows]
-    total = sum(int(row["connectors"]) for row in breakdown)
+    total = sum(as_int(row, "connectors") for row in breakdown)
     available = sum(
-        int(row["connectors"]) for row in breakdown if row["status"] == "available"
+        as_int(row, "connectors") for row in breakdown if row["status"] == "available"
     )
     available_kw = sum(
-        int(row["power_kw"]) for row in breakdown if row["status"] == "available"
+        as_int(row, "power_kw") for row in breakdown if row["status"] == "available"
     )
-    installed_kw = sum(int(row["power_kw"]) for row in breakdown)
+    installed_kw = sum(as_int(row, "power_kw") for row in breakdown)
     return {
         "site_id": site_id,
         "site_code": site["code"],
@@ -131,8 +131,8 @@ def capacity_plan(
     if connector_kw < 1:
         raise ValidationError("connector rating must be positive", code="bad_rating")
     availability = site_availability(conn, site_id)
-    installed = int(availability["installed_kw"])  # type: ignore[arg-type]
-    grid = int(availability["grid_capacity_kw"])  # type: ignore[arg-type]
+    installed = as_int(availability, "installed_kw")
+    grid = as_int(availability, "grid_capacity_kw")
     projected = installed + additional_connectors * connector_kw
     headroom = grid - installed
     return {

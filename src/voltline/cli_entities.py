@@ -19,10 +19,10 @@ from voltline.specs import ENTITIES
 from voltline.store import create_record, delete_record, get_record, update_record
 
 
-def _field_type(field: Field) -> Callable[[str], object]:
+def _field_type(field: Field) -> Callable[[str], int | str]:
     if field.kind in {"int", "cents", "mwh", "kw", "ref"}:
-        return int  # type: ignore[return-value]
-    return str  # type: ignore[return-value]
+        return int
+    return str
 
 
 def _add_field_flags(parser: argparse.ArgumentParser, entity: Entity) -> None:

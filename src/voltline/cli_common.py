@@ -7,6 +7,7 @@ import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
+from typing import cast
 
 from voltline.errors import ValidationError
 from voltline.store import require_actor
@@ -57,14 +58,17 @@ def add_verb(
         parser.add_argument("id", type=int)
     if at:
         parser.add_argument("--at", type=ts_arg, help="timestamp (default: now)")
-    return parser
+    return cast(argparse.ArgumentParser, parser)
 
 
 def add_group(
     subparsers: argparse._SubParsersAction, name: str, help_text: str  # type: ignore[type-arg]
 ) -> argparse._SubParsersAction:  # type: ignore[type-arg]
     group = subparsers.add_parser(name, help=help_text)
-    return group.add_subparsers(dest="verb", required=True)
+    return cast(
+        "argparse._SubParsersAction[argparse.ArgumentParser]",
+        group.add_subparsers(dest="verb", required=True),
+    )
 
 
 def ts_arg(text: str) -> datetime:
