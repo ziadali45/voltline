@@ -11,6 +11,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
+from voltline.domain.common import as_int
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -122,9 +123,9 @@ def site_utilisation(
         (first, last),
     )
     for row in rows:
-        connectors = int(row["connectors"])  # type: ignore[arg-type]
+        connectors = as_int(row, "connectors")
         capacity = connectors * period_minutes
-        busy = int(row["busy_minutes"])  # type: ignore[arg-type]
+        busy = as_int(row, "busy_minutes")
         row["utilisation_permille"] = (busy * 1000) // capacity if capacity else 0
     return rows
 
@@ -147,22 +148,22 @@ def session_statistics(
         """,
         (first, last),
     ).fetchone()
-    sessions = int(row["sessions"])
+    sessions = as_int(row, "sessions")
     return {
         "period_start": period_start.isoformat(),
         "period_end": period_end.isoformat(),
         "sessions": sessions,
-        "energy_mwh": int(row["energy_mwh"]),
-        "revenue_cents": int(row["revenue_cents"]),
-        "idle_minutes": int(row["idle_minutes"]),
-        "max_energy_mwh": int(row["max_energy_mwh"]),
-        "avg_energy_mwh_milli": average_milli(int(row["energy_mwh"]), sessions)
+        "energy_mwh": as_int(row, "energy_mwh"),
+        "revenue_cents": as_int(row, "revenue_cents"),
+        "idle_minutes": as_int(row, "idle_minutes"),
+        "max_energy_mwh": as_int(row, "max_energy_mwh"),
+        "avg_energy_mwh_milli": average_milli(as_int(row, "energy_mwh"), sessions)
         if sessions
         else 0,
-        "avg_amount_cents_milli": average_milli(int(row["revenue_cents"]), sessions)
+        "avg_amount_cents_milli": average_milli(as_int(row, "revenue_cents"), sessions)
         if sessions
         else 0,
-        "avg_duration_minutes_milli": average_milli(int(row["duration_minutes"]), sessions)
+        "avg_duration_minutes_milli": average_milli(as_int(row, "duration_minutes"), sessions)
         if sessions
         else 0,
     }

@@ -31,7 +31,7 @@ def render_record(record: Record) -> str:
     for key, value in record.items():
         if isinstance(value, list) and value and isinstance(value[0], dict):
             lines.append(f"{key}:")
-            lines.append(render_table(value))  # type: ignore[arg-type]
+            lines.append(render_table(value))
         elif isinstance(value, dict):
             lines.append(f"{key}:")
             for sub_key, sub_value in value.items():
@@ -65,12 +65,12 @@ def render_table(rows: list[Record]) -> str:
 def render_payload(payload: object) -> str:
     """Text rendering for any command result shape."""
     if isinstance(payload, list):
-        return render_table(payload)  # type: ignore[arg-type]
+        return render_table(payload)
     if isinstance(payload, dict):
         rows = payload.get("rows")
         if isinstance(rows, list):
             summary = {k: v for k, v in payload.items() if k != "rows"}
-            parts = [render_table(rows)]  # type: ignore[arg-type]
+            parts = [render_table(rows)]
             if summary:
                 parts.append(render_record(summary))
             return "\n".join(parts)
