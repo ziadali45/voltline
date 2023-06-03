@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
+from voltline.domain.common import as_int
 from voltline.domain.reports import query_rows
 from voltline.errors import ValidationError
 from voltline.money import average_milli
@@ -30,8 +31,8 @@ def fault_summary(conn: sqlite3.Connection) -> list[Record]:
         """,
     )
     for row in rows:
-        resolved = int(row["resolved"])  # type: ignore[arg-type]
-        minutes = int(row["resolve_minutes"])  # type: ignore[arg-type]
+        resolved = as_int(row, "resolved")
+        minutes = as_int(row, "resolve_minutes")
         row["mttr_minutes_milli"] = average_milli(minutes, resolved) if resolved else 0
     return rows
 

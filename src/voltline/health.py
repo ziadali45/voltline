@@ -38,16 +38,19 @@ def healthcheck(conn: sqlite3.Connection, moment: datetime | None = None) -> Rec
         " (SELECT COUNT(*) FROM invoices WHERE status = 'overdue') AS overdue",
         (stale_before,),
     ).fetchone()
-    checks: dict[str, object] = {
-        "integrity": integrity,
-        "foreign_key_violations": fk_violations,
-        "schema_version": version,
-        "expected_schema_version": SCHEMA_VERSION,
+    counts = {
         "stale_active_sessions": int(row["stale_sessions"]),
         "offline_charge_points": int(row["offline"]),
         "faulted_charge_points": int(row["faulted"]),
         "open_critical_faults": int(row["critical_faults"]),
         "overdue_invoices": int(row["overdue"]),
+    }
+    checks: dict[str, object] = {
+        "integrity": integrity,
+        "foreign_key_violations": fk_violations,
+        "schema_version": version,
+        "expected_schema_version": SCHEMA_VERSION,
+        **counts,
     }
     warnings = [
         name
@@ -57,7 +60,7 @@ def healthcheck(conn: sqlite3.Connection, moment: datetime | None = None) -> Rec
             "open_critical_faults",
             "overdue_invoices",
         )
-        if int(checks[name]) > 0  # type: ignore[arg-type]
+        if counts[name] > 0
     ]
     ok = integrity == "ok" and fk_violations == 0 and version == SCHEMA_VERSION
     return {
