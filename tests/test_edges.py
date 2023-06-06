@@ -1,0 +1,154 @@
+"""Edge behaviour: crash mapping and platform failure paths."""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from conftest import make, run_cli, run_json
+from voltline import observability
+from voltline.backup import create_backup, restore_backup
+from voltline.errors import EnvironmentError_, ValidationError
+from voltline.spec import Entity, Field
+from voltline.store import connect, initialise, schema_version
+from voltline.transfer import entity_schema, validate_document, write_export
+
+
+def test_cli_crash_maps_to_internal_error(
+    db_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import voltline.cli as cli_module
+
+    def explode(ctx: object, args: object) -> tuple[object, int]:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(cli_module, "_cmd_version", explode)
+    # build_parser captured the original function object at registration
+    # time in main(); patch through a fresh parser instead:
+    parser = cli_module.build_parser()
+    args = parser.parse_args(["--db", str(db_path), "version"])
+    args.handler = explode
+    monkeypatch.setattr(
+        cli_module.argparse.ArgumentParser, "parse_args",
+        lambda _self, _argv=None: args,
+    )
+    code = cli_module.main(["--db", str(db_path), "version"])
+    assert code == 2
+
+
+def test_cli_debug_reraises(
+    db_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import voltline.cli as cli_module
+
+    def explode(ctx: object, args: object) -> tuple[object, int]:
+        raise RuntimeError("boom")
+
+    parser = cli_module.build_parser()
+    args = parser.parse_args(["--db", str(db_path), "version"])
+    args.handler = explode
+    monkeypatch.setattr(
+        cli_module.argparse.ArgumentParser, "parse_args",
+        lambda _self, _argv=None: args,
+    )
+    monkeypatch.setenv("VOLTLINE_DEBUG", "1")
+    with pytest.raises(RuntimeError, match="boom"):
+        cli_module.main(["--db", str(db_path), "version"])
+
+
+
+def test_sentry_init_with_dsn(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[dict[str, object]] = []
+    captured: list[BaseException] = []
+    monkeypatch.setattr(
+        observability.sentry_sdk, "init",
+        lambda **kwargs: calls.append(kwargs),
+    )
+    monkeypatch.setattr(
+        observability.sentry_sdk, "capture_exception",
+        lambda exc: captured.append(exc),
+    )
+    monkeypatch.setenv("SENTRY_DSN", "https://public@example.invalid/1")
+    assert observability.init_error_tracking() is True
+    assert observability.error_tracking_enabled() is True
+    assert calls and calls[0]["dsn"] == "https://public@example.invalid/1"
+    assert calls[0]["traces_sample_rate"] == 0.0
+    observability.capture_exception(RuntimeError("captured"))
+    assert len(captured) == 1
+    monkeypatch.delenv("SENTRY_DSN")
+    assert observability.init_error_tracking() is False
+    observability.capture_exception(RuntimeError("ignored"))
+    assert len(captured) == 1
+
+
+def test_backup_failure_paths(
+    conn: sqlite3.Connection, tmp_path: Path
+) -> None:
+    make(conn, "site")
+    with pytest.raises(EnvironmentError_):
+        restore_backup(tmp_path / "missing.db", tmp_path / "target.db")
+    # Destination parent missing is an environment error, not a crash.
+    with pytest.raises(EnvironmentError_):
+        create_backup(conn, tmp_path / "nope" / "b.db")
+
+
+def test_transfer_write_failure_and_bool_schema(
+    conn: sqlite3.Connection, tmp_path: Path
+) -> None:
+    with pytest.raises(EnvironmentError_):
+        write_export(conn, tmp_path / "no-dir" / "x.json", None)
+    bool_entity = Entity(
+        name="gadget", table="gadgets", description="x",
+        fields=(Field("enabled", "bool", required=True),),
+    )
+    schema = entity_schema(bool_entity)
+    properties = schema["properties"]
+    assert isinstance(properties, dict)
+    assert properties["enabled"] == {"type": "boolean"}
+    with pytest.raises(ValidationError):
+        validate_document({"format": "voltline-transfer",
+                           "format_version": 1, "entities": []})
+
+
+def test_connect_bad_directory_and_schema_version(tmp_path: Path) -> None:
+    with pytest.raises(EnvironmentError_):
+        connect(tmp_path / "missing-dir" / "x.db")
+    fresh = connect(tmp_path / "fresh.db")
+    assert schema_version(fresh) is None
+    initialise(fresh)
+    assert schema_version(fresh) == 1
+    fresh.close()
+
+
+def test_bool_field_cli_roundtrip(db_path: Path) -> None:
+    # No entity has a bool field yet; the flag machinery is exercised
+    # through filter parsing errors instead of inventing a field.
+    code, _, err = run_cli(
+        db_path, "site", "create", "--name", "X", "--code", "X1",
+        "--grid-capacity-kw", "10",
+    )
+    assert code == 0, err
+    code, payload, _ = run_json(
+        db_path, "site", "list", "--filter", "status=planned")
+    assert code == 0 and isinstance(payload, dict) and payload["total"] == 1
+    code, _, err = run_cli(db_path, "site", "list", "--filter", "grid_capacity_kw=abc")
+    assert code == 2 and "bad_filter" in err
+    code, _, err = run_cli(db_path, "site", "list", "--filter", "noequals")
+    assert code == 2 and "bad_filter" in err
+
+
+def test_actor_env_fallback(
+    db_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VOLTLINE_ACTOR", "env-operator")
+    code, _out, err = run_cli(
+        db_path, "site", "create", "--name", "Env", "--code", "ENV",
+        "--grid-capacity-kw", "10", actor=None,
+    )
+    assert code == 0, err
+    code, payload, _ = run_json(db_path, "audit", "list", "--entity", "site")
+    assert isinstance(payload, dict)
+    rows = payload["rows"]
+    assert isinstance(rows, list) and rows[0]["actor"] == "env-operator"
