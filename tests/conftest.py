@@ -61,6 +61,34 @@ def run_json(db_path: Path, *argv: str, actor: str | None = ACTOR) -> tuple[int,
     return code, payload, err
 
 
+def cli_ok(db_path: Path, *argv: str, actor: str | None = ACTOR) -> str:
+    """Run a CLI command that must succeed; returns stdout."""
+    code, out, err = run_cli(db_path, *argv, actor=actor)
+    assert code == 0, err
+    return out
+
+
+def cli_json(db_path: Path, *argv: str, actor: str | None = ACTOR) -> dict:
+    """Run a --json CLI command that must succeed; returns the object."""
+    code, payload, err = run_json(db_path, *argv, actor=actor)
+    assert code == 0, err
+    assert isinstance(payload, dict)
+    return payload
+
+
+def cli_completed_session(db_path: Path) -> None:
+    """Seed one completed session through the CLI (ids 1/1/1 seeded)."""
+    cli_ok(
+        db_path, "session", "start", "--connector-id", "1", "--customer-id", "1",
+        "--tariff-id", "1", "--start-meter-mwh", "1000000",
+        "--at", "2026-12-10T10:00:00Z",
+    )
+    cli_ok(
+        db_path, "session", "stop", "1", "--end-meter-mwh", "21000000",
+        "--at", "2026-12-10T11:00:00Z",
+    )
+
+
 def make(conn: object, entity: str, **overrides: object) -> Record:
     """Create a record with sensible defaults; overrides win."""
     n = next(_counter)
@@ -118,10 +146,7 @@ def cli_network(db_path: Path) -> dict[str, int]:
                       "--credit-limit-cents", "100000"]),
     ]
     for name, argv in steps:
-        code, payload, err = run_json(db_path, *argv)
-        assert code == 0, err
-        assert isinstance(payload, dict)
-        ids[name] = int(payload["id"])
+        ids[name] = int(cli_json(db_path, *argv)["id"])
     return ids
 
 
