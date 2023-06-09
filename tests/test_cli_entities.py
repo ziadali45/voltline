@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import run_cli, run_json
+from conftest import cli_json, cli_ok, run_cli, run_json
 from voltline.cli import build_parser, leaf_commands
 from voltline.specs import ENTITIES
 
@@ -22,38 +22,31 @@ def test_leaf_command_count_pinned() -> None:
 
 
 def test_site_crud_cycle(db_path: Path) -> None:
-    code, payload, err = run_json(
+    payload = cli_json(
         db_path, "site", "create", "--name", "Harbour", "--code", "HAR",
         "--grid-capacity-kw", "400", "--status", "active", "--city", "Porto",
     )
-    assert code == 0, err
-    assert isinstance(payload, dict) and payload["id"] == 1
-    code, payload, _ = run_json(db_path, "site", "show", "1")
-    assert code == 0 and isinstance(payload, dict)
+    assert payload["id"] == 1
+    payload = cli_json(db_path, "site", "show", "1")
     assert payload["city"] == "Porto"
-    code, payload, _ = run_json(db_path, "site", "update", "1", "--city", "Lisbon")
-    assert code == 0 and isinstance(payload, dict)
+    payload = cli_json(db_path, "site", "update", "1", "--city", "Lisbon")
     assert payload["city"] == "Lisbon"
-    code, payload, _ = run_json(db_path, "site", "list", "--filter", "city=Lisbon")
-    assert code == 0 and isinstance(payload, dict)
+    payload = cli_json(db_path, "site", "list", "--filter", "city=Lisbon")
     assert payload["total"] == 1
-    code, payload, _ = run_json(db_path, "site", "delete", "1")
-    assert code == 0
+    payload = cli_json(db_path, "site", "delete", "1")
     code, _, err = run_json(db_path, "site", "show", "1")
     assert code == 1
     assert "not_found" in err
 
 
 def test_text_output_and_search(db_path: Path, cli_network: dict[str, int]) -> None:
-    code, out, _ = run_cli(db_path, "site", "list")
-    assert code == 0
+    out = cli_ok(db_path, "site", "list")
     assert "HARBOUR" in out and "total" in out
-    code, payload, _ = run_json(db_path, "connector", "list", "--search", "ccs")
-    assert code == 0 and isinstance(payload, dict)
+    payload = cli_json(db_path, "connector", "list", "--search", "ccs")
     assert payload["total"] == 1
-    code, payload, _ = run_json(
+    payload = cli_json(
         db_path, "connector", "list", "--filter", "standard=chademo")
-    assert isinstance(payload, dict) and payload["total"] == 0
+    assert payload["total"] == 0
 
 
 def test_missing_actor_is_exit_2(db_path: Path) -> None:
@@ -94,8 +87,8 @@ def test_domain_records_refuse_generic_writes(
         assert code == 1, argv
         assert "domain_writes_only" in err
     # Reads stay generic.
-    code, payload, _ = run_json(db_path, "session", "list")
-    assert code == 0 and isinstance(payload, dict) and payload["total"] == 0
+    payload = cli_json(db_path, "session", "list")
+    assert payload["total"] == 0
 
 
 def test_protected_fields_have_no_flags(db_path: Path) -> None:
@@ -109,18 +102,16 @@ def test_protected_fields_have_no_flags(db_path: Path) -> None:
 
 def test_list_paging_flags(db_path: Path) -> None:
     for index in range(3):
-        code, _, err = run_cli(
+        cli_ok(
             db_path, "site", "create", "--name", f"S{index}", "--code", f"S{index}",
             "--grid-capacity-kw", "10",
         )
-        assert code == 0, err
-    code, payload, _ = run_json(db_path, "site", "list", "--limit", "2")
-    assert isinstance(payload, dict)
+    payload = cli_json(db_path, "site", "list", "--limit", "2")
     assert payload["total"] == 3
     assert len(payload["rows"]) == 2  # type: ignore[arg-type]
-    code, payload, _ = run_json(
+    payload = cli_json(
         db_path, "site", "list", "--limit", "2", "--offset", "2")
-    assert isinstance(payload, dict) and len(payload["rows"]) == 1  # type: ignore[arg-type]
+    assert len(payload["rows"]) == 1  # type: ignore[arg-type]
     code, _, err = run_cli(db_path, "site", "list", "--limit", "0")
     assert code == 1 and "bad_limit" in err
     code, _, err = run_cli(db_path, "site", "list", "--filter", "bogus=1")
@@ -130,8 +121,7 @@ def test_list_paging_flags(db_path: Path) -> None:
 def test_version_and_init(db_path: Path) -> None:
     code, out, _ = run_cli(db_path, "version")
     assert code == 0 and "0.1.0" in out
-    code, payload, _ = run_json(db_path, "init")
-    assert code == 0 and isinstance(payload, dict)
+    payload = cli_json(db_path, "init")
     assert payload["initialised"] is True
 
 
