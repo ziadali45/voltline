@@ -36,12 +36,12 @@ NOISE = re.compile(
     r"import |from |@|\)|\]|\}|\(|\[|\{|return$|return None$|pass$|else:$|"
     r"try:$|finally:$|\"\"\"|'''|#|"
     # parameter-declaration fragments: ``conn: sqlite3.Connection,``
-    r"[a-z_]+: [\w\[\], |]+,?$|"
+    r"[a-z_]+: [\w.\[\], |]+(,[ ]*[a-z_]+: [\w.\[\], |]+)*,?$|"
     # call / raise / dict openers carrying no arguments on the line
     r"(return )?[a-z_][\w.]*\($|raise [A-Z]\w*\($|return \{$|fields=\($|"
     r"[a-z_]+ = [a-z_][\w.]*\($|"
     # context managers and loop headers are scaffolding, not logic
-    r"with [\w.]+\(.*\):$|for [\w, ]+ in [\w.]+:$|"
+    r"with [\w.]+\(.*\)( as [a-z_]+)?:$|for [\w, ]+ in [\w.]+:$|"
     r"\)\s*->.*:$"
     r")"
 )
