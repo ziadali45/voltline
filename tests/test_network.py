@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, make, run_json
+from conftest import ACTOR, cli_json, make
 from voltline.domain import network as net
 from voltline.errors import StateError, ValidationError
 from voltline.specs import get_entity
@@ -111,27 +111,22 @@ def test_capacity_plan_exact(conn: sqlite3.Connection,
 def test_network_verbs_via_cli(
     db_path: Path, cli_network: dict[str, int]
 ) -> None:
-    code, payload, err = run_json(
+    payload = cli_json(
         db_path, "charge-point", "heartbeat", "1",
         "--at", "2026-12-25T12:00:00Z", "--firmware-version", "1.2.0",
     )
-    assert code == 0, err
-    assert isinstance(payload, dict)
     assert payload["firmware_version"] == "1.2.0"
-    code, payload, err = run_json(db_path, "site", "availability", "1")
-    assert code == 0, err
-    assert isinstance(payload, dict) and payload["available_connectors"] == 1
-    code, payload, err = run_json(
+    payload = cli_json(db_path, "site", "availability", "1")
+    assert payload["available_connectors"] == 1
+    payload = cli_json(
         db_path, "site", "capacity-plan", "1",
         "--additional-connectors", "2", "--connector-kw", "150",
     )
-    assert code == 0, err
-    assert isinstance(payload, dict) and payload["fits_grid"] is False
-    code, payload, err = run_json(
+    assert payload["fits_grid"] is False
+    payload = cli_json(
         db_path, "charge-point", "sweep-stale",
         "--at", "2026-12-25T13:00:00Z", "--stale-minutes", "30",
     )
-    assert code == 0, err
-    assert isinstance(payload, dict) and payload["taken_offline"] == [1]
+    assert payload["taken_offline"] == [1]
 
 
