@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import make, run_cli, run_json
+from conftest import cli_json, cli_ok, make, run_cli
 from voltline import observability
 from voltline.backup import create_backup, restore_backup
 from voltline.errors import EnvironmentError_, ValidationError
@@ -125,14 +125,13 @@ def test_connect_bad_directory_and_schema_version(tmp_path: Path) -> None:
 def test_bool_field_cli_roundtrip(db_path: Path) -> None:
     # No entity has a bool field yet; the flag machinery is exercised
     # through filter parsing errors instead of inventing a field.
-    code, _, err = run_cli(
+    cli_ok(
         db_path, "site", "create", "--name", "X", "--code", "X1",
         "--grid-capacity-kw", "10",
     )
-    assert code == 0, err
-    code, payload, _ = run_json(
+    payload = cli_json(
         db_path, "site", "list", "--filter", "status=planned")
-    assert code == 0 and isinstance(payload, dict) and payload["total"] == 1
+    assert payload["total"] == 1
     code, _, err = run_cli(db_path, "site", "list", "--filter", "grid_capacity_kw=abc")
     assert code == 2 and "bad_filter" in err
     code, _, err = run_cli(db_path, "site", "list", "--filter", "noequals")
@@ -143,12 +142,10 @@ def test_actor_env_fallback(
     db_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("VOLTLINE_ACTOR", "env-operator")
-    code, _out, err = run_cli(
+    _out = cli_ok(
         db_path, "site", "create", "--name", "Env", "--code", "ENV",
         "--grid-capacity-kw", "10", actor=None,
     )
-    assert code == 0, err
-    code, payload, _ = run_json(db_path, "audit", "list", "--entity", "site")
-    assert isinstance(payload, dict)
+    payload = cli_json(db_path, "audit", "list", "--entity", "site")
     rows = payload["rows"]
     assert isinstance(rows, list) and rows[0]["actor"] == "env-operator"
