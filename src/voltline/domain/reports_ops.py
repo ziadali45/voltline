@@ -42,7 +42,6 @@ def top_customers(
 ) -> list[Record]:
     if limit < 1 or limit > 1000:
         raise ValidationError("limit must be between 1 and 1000", code="bad_limit")
-    first, last = period_bounds(period_start, period_end)
     return query_rows(
         conn,
         """
@@ -55,14 +54,13 @@ def top_customers(
         GROUP BY cu.id, cu.name, cu.email
         ORDER BY spend_cents DESC, cu.id LIMIT ?
         """,
-        (first, last, limit),
+        (*period_bounds(period_start, period_end), limit),
     )
 
 
 def roaming_summary(
     conn: sqlite3.Connection, period_start: date, period_end: date
 ) -> list[Record]:
-    first, last = period_bounds(period_start, period_end)
     return query_rows(
         conn,
         """
@@ -76,7 +74,7 @@ def roaming_summary(
         GROUP BY rp.id, rp.code, rp.name
         ORDER BY gross_cents DESC, rp.id
         """,
-        (first, last),
+        period_bounds(period_start, period_end),
     )
 
 
@@ -143,7 +141,6 @@ def charge_point_health(conn: sqlite3.Connection) -> list[Record]:
 def reservation_outcomes(
     conn: sqlite3.Connection, period_start: date, period_end: date
 ) -> list[Record]:
-    first, last = period_bounds(period_start, period_end)
     return query_rows(
         conn,
         """
@@ -153,7 +150,7 @@ def reservation_outcomes(
         WHERE starts_at >= ? AND starts_at < ?
         GROUP BY status ORDER BY status
         """,
-        (first, last),
+        period_bounds(period_start, period_end),
     )
 
 
