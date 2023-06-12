@@ -31,14 +31,13 @@ def generate_invoice(
 ) -> Record:
     if due_days < 0:
         raise ValidationError("due days must not be negative", code="negative_due")
-    first, last = period_bounds(period_start, period_end)
     with transaction(conn):
         load(conn, "customer", customer_id)
         rows = conn.execute(
             "SELECT id, amount_cents, tax_cents FROM sessions"
             " WHERE customer_id = ? AND status = 'completed' AND invoice_id IS NULL"
             " AND ended_at >= ? AND ended_at < ? ORDER BY ended_at, id",
-            (customer_id, first, last),
+            (customer_id, *period_bounds(period_start, period_end)),
         ).fetchall()
         # Session amounts already include tariff tax; invoice tax applies
         # only when the operator bills tax at invoice level instead.
