@@ -24,7 +24,6 @@ def query_rows(conn: sqlite3.Connection, sql: str, params: tuple[object, ...] = 
 def revenue_by_site(
     conn: sqlite3.Connection, period_start: date, period_end: date
 ) -> list[Record]:
-    first, last = period_bounds(period_start, period_end)
     return query_rows(
         conn,
         """
@@ -41,14 +40,13 @@ def revenue_by_site(
         GROUP BY si.id, si.code, si.name
         ORDER BY revenue_cents DESC, si.id
         """,
-        (first, last),
+        period_bounds(period_start, period_end),
     )
 
 
 def revenue_by_tariff(
     conn: sqlite3.Connection, period_start: date, period_end: date
 ) -> list[Record]:
-    first, last = period_bounds(period_start, period_end)
     return query_rows(
         conn,
         """
@@ -62,14 +60,13 @@ def revenue_by_tariff(
         GROUP BY t.id, t.name
         ORDER BY revenue_cents DESC, t.id
         """,
-        (first, last),
+        period_bounds(period_start, period_end),
     )
 
 
 def revenue_by_day(
     conn: sqlite3.Connection, period_start: date, period_end: date
 ) -> list[Record]:
-    first, last = period_bounds(period_start, period_end)
     return query_rows(
         conn,
         """
@@ -79,7 +76,7 @@ def revenue_by_day(
         WHERE status = 'completed' AND ended_at >= ? AND ended_at < ?
         GROUP BY day ORDER BY day
         """,
-        (first, last),
+        period_bounds(period_start, period_end),
     )
 
 
@@ -103,7 +100,6 @@ def site_utilisation(
     session durations in whole minutes computed in SQL from epoch
     seconds, so no rows are loaded into Python.
     """
-    first, last = period_bounds(period_start, period_end)
     period_minutes = (period_end - period_start).days * 24 * 60 + 24 * 60
     rows = query_rows(
         conn,
@@ -120,7 +116,7 @@ def site_utilisation(
              AND s.status = 'completed' AND s.ended_at >= ? AND s.ended_at < ?
         GROUP BY si.id, si.code ORDER BY si.id
         """,
-        (first, last),
+        period_bounds(period_start, period_end),
     )
     for row in rows:
         connectors = as_int(row, "connectors")
@@ -133,7 +129,6 @@ def site_utilisation(
 def session_statistics(
     conn: sqlite3.Connection, period_start: date, period_end: date
 ) -> Record:
-    first, last = period_bounds(period_start, period_end)
     row = conn.execute(
         """
         SELECT COUNT(*) AS sessions,
@@ -146,7 +141,7 @@ def session_statistics(
         FROM sessions
         WHERE status = 'completed' AND ended_at >= ? AND ended_at < ?
         """,
-        (first, last),
+        period_bounds(period_start, period_end),
     ).fetchone()
     sessions = as_int(row, "sessions")
     return {

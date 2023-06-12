@@ -70,13 +70,12 @@ def settlement_preview(
 ) -> Record:
     """Aggregate completed roaming sessions without writing anything."""
     partner = load(conn, "roaming_partner", partner_id)
-    first, last = period_bounds(period_start, period_end)
     row = conn.execute(
         "SELECT COUNT(*) AS n, COALESCE(SUM(amount_cents), 0) AS gross,"
         " COALESCE(SUM(energy_mwh), 0) AS energy"
         " FROM sessions WHERE roaming_partner_id = ? AND status = 'completed'"
         " AND ended_at >= ? AND ended_at < ?",
-        (partner_id, first, last),
+        (partner_id, *period_bounds(period_start, period_end)),
     ).fetchone()
     gross = int(row["gross"])
     commission = bps_of(gross, as_int(partner, "commission_bps"))
