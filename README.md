@@ -75,6 +75,71 @@ operational records refusing generic writes) plus the operational verbs
 described in [docs/COMMANDS.md](docs/COMMANDS.md). Both counts are pinned
 by tests against the live parser and registry.
 
+## Configuration
+
+Every setting has a flag and, where it makes sense, an environment
+default. See [.env.example](.env.example) for the annotated list.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `VOLTLINE_DB` | `voltline.db` | SQLite database path (`--db`) |
+| `VOLTLINE_ACTOR` | unset | Audit actor for mutations (`--actor`) |
+| `VOLTLINE_LOG_JSON` | unset | `1` renders structured logs as JSON |
+| `VOLTLINE_DEBUG` | unset | `1` re-raises unexpected errors |
+| `SENTRY_DSN` | unset | Enables Sentry error tracking when set |
+
+Mutations refuse to run without an actor: the audit trail records who
+changed what, in the same transaction as the change itself. The actor
+is attribution, not authentication — see [SECURITY.md](SECURITY.md) for
+the honest limits of that model and the file-permission guarantees.
+
+## Concepts worth knowing
+
+- **Exact pricing.** A session is priced once, at stop time, from the
+  tariff band covering its start minute: energy, session fee, idle fee
+  after the grace period, minimum charge, then tax. Every step is
+  integer cents with half-up rounding at defined points, so a price can
+  be recomputed by hand from the stored inputs.
+- **Protected fields.** Amounts, balances, totals and timestamps that
+  operations own cannot be written through generic record commands or
+  JSON import; only the domain verbs that compute them may set them.
+- **Hidden fields.** API keys are stored as SHA-256 hashes. The secret
+  is shown once at issue time and never rendered, exported or audited.
+- **One transaction per operation.** Multi-row writes (stopping a
+  session, generating an invoice, importing a file) commit or roll
+  back as a unit, under `BEGIN IMMEDIATE` so concurrent writers
+  serialise instead of interleaving.
+- **No silent correction.** Invalid input, overlapping tariff bands,
+  overpayment, double billing and similar states fail loudly with a
+  typed error, a stable machine-readable code and exit code `1` or `2`.
+
+## Docker
+
+```bash
+docker build -t voltline .
+docker run --rm -v voltline-data:/data voltline init
+docker run --rm -v voltline-data:/data voltline --actor ops site list
+```
+
+Or with Compose, which wires the same volume and environment:
+`docker compose run --rm voltline healthcheck`. The image runs as a
+non-root user, installs locked dependencies only, and health-checks
+itself with `voltline healthcheck`.
+
+## Troubleshooting
+
+- **`missing_actor` (exit 2)** — pass `--actor NAME` or set
+  `VOLTLINE_ACTOR`. Reads never need an actor; mutations always do.
+- **`domain_writes_only` (exit 1)** — the record is operational
+  (session, invoice, fault, …). Use its operational verbs instead of
+  generic create/update/delete; see [docs/COMMANDS.md](docs/COMMANDS.md).
+- **Degraded healthcheck (exit 1)** — the JSON output names the exact
+  warning: stale active sessions, faulted charge points, open critical
+  faults or overdue invoices. `voltline report run …` drills in.
+- **Locked database** — writers serialise on a busy timeout; a writer
+  holding the lock past it fails with a typed conflict rather than
+  corrupting state. Check for a long-running import or backup first.
+
 ## Documentation
 
 - [docs/COMMANDS.md](docs/COMMANDS.md) — command reference.
@@ -93,7 +158,7 @@ by tests against the live parser and registry.
 ```bash
 pip install -e .
 pytest --cov=voltline --cov-report=term-missing
-ruff check . && ruff format --check .
+ruff check .
 mypy
 pip-audit
 python3 scripts/duplication.py
