@@ -1,0 +1,21 @@
+# Voltline as a one-shot operations tool: state persists in the
+# voltline-data volume, commands run through `docker compose run`.
+#
+#   docker compose build
+#   docker compose run --rm voltline init
+#   docker compose run --rm voltline --actor ops site list
+#   docker compose run --rm voltline healthcheck
+services:
+  voltline:
+    build: .
+    image: voltline:local
+    environment:
+      VOLTLINE_DB: /data/voltline.db
+      VOLTLINE_ACTOR: ${VOLTLINE_ACTOR:-ops}
+      VOLTLINE_LOG_JSON: ${VOLTLINE_LOG_JSON:-0}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+    volumes:
+      - voltline-data:/data
+
+volumes:
+  voltline-data:
