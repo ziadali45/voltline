@@ -15,7 +15,6 @@ from datetime import datetime
 
 from voltline.domain.common import apply, as_int, insert, load, require_status
 from voltline.errors import ConflictError, ValidationError
-from voltline.money import split_evenly
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, parse_ts, validate_window
 
@@ -103,15 +102,15 @@ def curtailment_plan(conn: sqlite3.Connection, site_id: int, moment: datetime) -
                 for row in sessions
             ],
         }
-    shares = split_evenly(cap, len(sessions))
+    caps = _allocate(cap, [as_int(row, "draw_kw") for row in sessions])
     allocations = [
         {
             "session_id": row["session_id"],
             "connector_id": row["connector_id"],
             "draw_kw": as_int(row, "draw_kw"),
-            "cap_kw": min(share, as_int(row, "draw_kw")),
+            "cap_kw": allocated,
         }
-        for row, share in zip(sessions, shares, strict=True)
+        for row, allocated in zip(sessions, caps, strict=True)
     ]
     return {
         "site_id": site_id,
@@ -121,6 +120,33 @@ def curtailment_plan(conn: sqlite3.Connection, site_id: int, moment: datetime) -
         "reduction_kw": load_kw - cap,
         "allocations": allocations,
     }
+
+
+def _allocate(cap: int, draws: list[int]) -> list[int]:
+    """Water-filling fair share: caps sum exactly to ``cap``.
+
+    Each session gets an equal share of what remains, capped at its
+    draw; surplus from sessions drawing less than their share is
+    redistributed to the rest instead of being stranded.
+    """
+    caps = [0] * len(draws)
+    remaining = cap
+    open_indexes = [i for i, draw in enumerate(draws) if draw > 0]
+    while remaining > 0 and open_indexes:
+        share, extra = divmod(remaining, len(open_indexes))
+        still_open = []
+        for position, index in enumerate(open_indexes):
+            offer = share + (1 if position < extra else 0)
+            room = draws[index] - caps[index]
+            granted = min(offer, room)
+            caps[index] += granted
+            remaining -= granted
+            if caps[index] < draws[index]:
+                still_open.append(index)
+        if len(still_open) == len(open_indexes) and share == 0:
+            break  # remaining < open sessions: extras already granted
+        open_indexes = still_open
+    return caps
 
 
 def create_load_event(
