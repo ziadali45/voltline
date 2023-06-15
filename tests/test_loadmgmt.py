@@ -129,6 +129,28 @@ def test_curtailment_plan_sums_to_cap(
     assert [a["cap_kw"] for a in allocations] == [101, 100]
 
 
+def test_curtailment_redistributes_surplus_from_small_draws(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    small = _second_connector(conn, network, label="S", kw=10)
+    _charge(conn, network, small["id"])
+    _charge(conn, network, network["connector"]["id"],
+            make(conn, "customer")["id"])
+    third = _second_connector(conn, network, label="C")
+    _charge(conn, network, third["id"], make(conn, "customer")["id"])
+    loadmgmt.create_load_event(
+        conn, actor=ACTOR, site_id=rid(network["site"]),
+        starts_at=T0 - timedelta(hours=1), ends_at=T0 + timedelta(hours=1),
+        cap_kw=90, reason="peak_shaving",
+    )
+    plan = loadmgmt.curtailment_plan(conn, rid(network["site"]), T0)
+    allocations = plan["allocations"]
+    assert isinstance(allocations, list)
+    assert [a["draw_kw"] for a in allocations] == [10, 150, 150]
+    assert [a["cap_kw"] for a in allocations] == [10, 40, 40]
+    assert sum(a["cap_kw"] for a in allocations) == 90
+
+
 def test_curtailment_not_needed(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
