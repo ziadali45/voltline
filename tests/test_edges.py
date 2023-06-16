@@ -149,3 +149,30 @@ def test_actor_env_fallback(
     payload = cli_json(db_path, "audit", "list", "--entity", "site")
     rows = payload["rows"]
     assert isinstance(rows, list) and rows[0]["actor"] == "env-operator"
+
+
+def test_initialise_fast_path_takes_no_write_lock(tmp_path: Path) -> None:
+    path = tmp_path / "locked.db"
+    first = connect(path)
+    initialise(first)
+    first.execute("BEGIN IMMEDIATE")
+    try:
+        second = connect(path)
+        second.execute("PRAGMA busy_timeout = 200")
+        initialise(second)  # already current: read-only fast path
+        second.close()
+    finally:
+        first.execute("ROLLBACK")
+        first.close()
+
+
+def test_initialise_refuses_unknown_schema_version(tmp_path: Path) -> None:
+    conn = connect(tmp_path / "future.db")
+    initialise(conn)
+    conn.execute(
+        "UPDATE schema_meta SET value = '99' WHERE key = 'schema_version'"
+    )
+    with pytest.raises(EnvironmentError_) as excinfo:
+        initialise(conn)
+    assert excinfo.value.code == "bad_schema_version"
+    conn.close()

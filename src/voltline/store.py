@@ -68,7 +68,21 @@ def connect(path: str | Path) -> sqlite3.Connection:
 
 
 def initialise(conn: sqlite3.Connection) -> None:
-    """Create tables/indexes if absent and stamp the schema version."""
+    """Create tables/indexes if absent and stamp the schema version.
+
+    Fast path: an already-initialised database is recognised with a
+    plain read, so read-only commands never take a write lock just to
+    discover there is nothing to do. A version mismatch is refused
+    loudly instead of being silently stamped over.
+    """
+    version = schema_version(conn)
+    if version == SCHEMA_VERSION:
+        return
+    if version is not None:
+        raise EnvironmentError_(
+            f"unsupported schema version {version} (expected {SCHEMA_VERSION})",
+            code="bad_schema_version",
+        )
     with transaction(conn):
         for statement in SYSTEM_DDL:
             conn.execute(statement)
