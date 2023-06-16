@@ -93,7 +93,14 @@ def export_data(conn: sqlite3.Connection, entity_names: list[str] | None = None)
     selected = [get_entity(name) for name in entity_names] if entity_names else list(ENTITIES)
     entities: dict[str, object] = {}
     for entity in selected:
-        records, _total = list_records(conn, entity, limit=10_000)
+        records = []
+        while True:
+            page, total = list_records(
+                conn, entity, limit=1_000, offset=len(records)
+            )
+            records.extend(page)
+            if len(records) >= total:
+                break
         writable = {field.name for field in entity.writable_fields()}
         entities[entity.name] = [
             {key: value for key, value in record.items() if key in writable or key == "id"}

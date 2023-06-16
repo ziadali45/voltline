@@ -13,7 +13,7 @@ from voltline.domain import accounts
 from voltline.errors import PartialError, ValidationError
 from voltline.queries import list_records
 from voltline.specs import ENTITIES, get_entity
-from voltline.store import Record, connect, initialise
+from voltline.store import Record, connect, initialise, transaction
 from voltline.transfer import (
     entity_schema,
     export_data,
@@ -156,3 +156,19 @@ def test_import_bad_json_and_missing_file(tmp_path: Path) -> None:
         import_data(conn, tmp_path / "missing.json", actor=ACTOR)
     assert getattr(excinfo.value, "code", "") == "environment_error"
     conn.close()
+
+
+def test_export_pages_past_ten_thousand_rows(conn: sqlite3.Connection) -> None:
+    stamp = "2026-12-25T00:00:00Z"
+    with transaction(conn):
+        conn.executemany(
+            "INSERT INTO sites (name, code, grid_capacity_kw, status,"
+            " created_at, updated_at) VALUES (?, ?, 100, 'planned', ?, ?)",
+            [(f"Site {n}", f"S{n}", stamp, stamp) for n in range(10_001)],
+        )
+    data = export_data(conn, ["site"])
+    entities = data["entities"]
+    assert isinstance(entities, dict)
+    rows = entities["site"]
+    assert isinstance(rows, list)
+    assert len(rows) == 10_001
