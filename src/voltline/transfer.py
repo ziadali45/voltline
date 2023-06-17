@@ -18,7 +18,12 @@ from pathlib import Path
 import jsonschema
 
 from voltline import __version__
-from voltline.errors import EnvironmentError_, PartialError, ValidationError
+from voltline.errors import (
+    EnvironmentError_,
+    PartialError,
+    ValidationError,
+    VoltlineError,
+)
 from voltline.queries import list_records
 from voltline.spec import Entity, Field
 from voltline.specs import ENTITIES, get_entity
@@ -212,7 +217,9 @@ def import_data(conn: sqlite3.Connection, path: Path, *, actor: str) -> Record:
                 conn.execute("SAVEPOINT import_row")
                 try:
                     create_record(conn, entity, values, actor=actor)
-                except Exception as exc:  # per-row failure: report, keep going
+                except (VoltlineError, sqlite3.IntegrityError) as exc:
+                    # Per-row data failure: report and keep going. Any
+                    # other exception is a bug and rolls back the file.
                     conn.execute("ROLLBACK TO import_row")
                     conn.execute("RELEASE import_row")
                     failures.append(
