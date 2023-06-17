@@ -81,8 +81,14 @@ def test_backup_verbs(
     code, payload, _ = run_json(db_path, "backup", "verify", str(garbage))
     assert code == 1
     assert payload["ok"] is False
+    cli_ok(db_path, "site", "create", "--name", "Extra", "--code", "EXTRA",
+           "--grid-capacity-kw", "10")
     payload = cli_json(db_path, "backup", "restore", str(backup))
     assert payload["ok"] is True
+    # The restored database is exactly the backed-up state, and the
+    # next invocation reads it cleanly (no stale WAL shadowing).
+    payload = cli_json(db_path, "site", "list")
+    assert payload["total"] == 1
 
 
 def test_audit_health_metrics_verbs(

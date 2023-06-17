@@ -119,6 +119,10 @@ def _register_backup(subparsers: argparse._SubParsersAction) -> None:  # type: i
 
     def restore(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         ctx.require_actor()
+        # Release the live connection first: restore replaces the file
+        # and removes WAL sidecars, which must not happen under an open
+        # connection to the replaced database.
+        ctx.conn.close()
         return restore_backup(Path(args.path), Path(ctx.db_path)), 0
 
     parser = add_verb(verbs, "backup", "restore", "restore over the current database",
