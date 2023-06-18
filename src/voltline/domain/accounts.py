@@ -82,7 +82,10 @@ def issue_api_key(
                 "customer_id": customer_id,
                 "label": label,
                 "key_hash": _hash_key(secret),
-                "key_prefix": secret[:12],
+                # Display prefix derived from the hash, never from the
+                # secret itself: it identifies the key in listings and
+                # exports without carrying secret material.
+                "key_prefix": KEY_PREFIX + _hash_key(secret)[:8],
                 "status": "active",
                 "scopes": ",".join(scopes),
                 "expires_at": format_ts(expires_at) if expires_at else None,
