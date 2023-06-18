@@ -30,7 +30,9 @@ def test_issue_shows_secret_once_and_stores_hash_only(
     assert "key_hash" not in issued
     stored = get_record(conn, get_entity("api_key"), rid(issued))
     assert "key_hash" not in stored
-    assert stored["key_prefix"] == secret[:12]
+    prefix = stored["key_prefix"]
+    assert isinstance(prefix, str) and prefix.startswith("vlk_")
+    assert prefix[4:] not in secret  # hash-derived, not secret material
     rows, _ = list_records(conn, get_entity("api_key"))
     assert all("key_hash" not in row for row in rows)
     audit_text = str(list_audit(conn, entity="api_key"))
