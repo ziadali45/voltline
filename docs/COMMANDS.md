@@ -100,7 +100,9 @@ page is never silently truncated.
 - `api-key issue --label [--customer-id] [--scopes read,charge,reserve,
   admin] [--expires-at TS]` — the secret is printed once; only its
   SHA-256 hash is stored.
-- `api-key verify SECRET [--scope] [--at TS]` — exit 0 valid, 1 invalid.
+- `api-key verify SECRET|- [--scope] [--at TS]` — exit 0 valid, 1
+  invalid. Prefer `-` (read the secret from stdin) so it stays out
+  of the process list and shell history.
 - `api-key revoke ID`, `api-key expire-sweep [--at TS]`
 - `firmware-campaign create` (record command), `enrol ID
   --charge-point-id`, `roll-out ID`, `roll-back ID`

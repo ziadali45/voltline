@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from datetime import date
 
 from voltline.cli_common import Context, add_period, add_verb, date_arg, group_verbs, ts_arg
 from voltline.domain import accounts, campaigns, invoicing, roaming
+from voltline.errors import ValidationError
 
 
 def _register_settlement(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -156,13 +158,19 @@ def _register_api_key(subparsers: argparse._SubParsersAction) -> None:  # type: 
     parser.add_argument("--expires-at", type=ts_arg)
 
     def verify(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
+        # "-" reads the secret from stdin so it never appears in the
+        # process list or shell history; the positional form remains
+        # for scripts that already pass it that way.
+        presented = sys.stdin.read().strip() if args.secret == "-" else args.secret
+        if not presented:
+            raise ValidationError("no secret presented", code="missing_secret")
         verdict = accounts.verify_api_key(
-            ctx.conn, args.secret, required_scope=args.scope, moment=args.at
+            ctx.conn, presented, required_scope=args.scope, moment=args.at
         )
         return verdict, 0 if verdict["valid"] else 1
 
     parser = add_verb(verbs, "api-key", "verify", "verify a presented key", verify, at=True)
-    parser.add_argument("secret")
+    parser.add_argument("secret", help="the secret, or - to read it from stdin")
     parser.add_argument("--scope")
 
     def revoke(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
