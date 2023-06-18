@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
+
+import pytest
 
 from conftest import cli_completed_session, cli_json, cli_ok, run_json
 
@@ -117,3 +120,18 @@ def test_campaign_and_notification_verbs(
     payload = cli_json(
         db_path, "notification", "mark", "1", "--outcome", "sent")
     assert payload["status"] == "sent"
+
+
+def test_api_key_verify_reads_secret_from_stdin(
+    db_path: Path, cli_network: dict[str, int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    payload = cli_json(db_path, "api-key", "issue", "--label", "stdin-app")
+    secret = payload["secret"]
+    assert isinstance(secret, str)
+    monkeypatch.setattr("sys.stdin", io.StringIO(secret + "\n"))
+    payload = cli_json(db_path, "api-key", "verify", "-")
+    assert payload["valid"] is True
+    monkeypatch.setattr("sys.stdin", io.StringIO("  \n"))
+    code, _payload, err = run_json(db_path, "api-key", "verify", "-")
+    assert code == 2 and "missing_secret" in err
