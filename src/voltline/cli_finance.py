@@ -161,7 +161,7 @@ def _register_api_key(subparsers: argparse._SubParsersAction) -> None:  # type: 
         # "-" reads the secret from stdin so it never appears in the
         # process list or shell history; the positional form remains
         # for scripts that already pass it that way.
-        presented = sys.stdin.read().strip() if args.secret == "-" else args.secret
+        presented = sys.stdin.read().strip() if args.presented == "-" else args.presented
         if not presented:
             raise ValidationError("no secret presented", code="missing_secret")
         verdict = accounts.verify_api_key(
@@ -170,7 +170,8 @@ def _register_api_key(subparsers: argparse._SubParsersAction) -> None:  # type: 
         return verdict, 0 if verdict["valid"] else 1
 
     parser = add_verb(verbs, "api-key", "verify", "verify a presented key", verify, at=True)
-    parser.add_argument("secret", help="the secret, or - to read it from stdin")
+    parser.add_argument("presented", metavar="SECRET|-",
+                        help="the secret, or - to read it from stdin")
     parser.add_argument("--scope")
 
     def revoke(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
