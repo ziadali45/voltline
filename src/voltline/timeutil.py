@@ -67,11 +67,6 @@ def day_mask_bit(moment: datetime) -> int:
     return 1 << moment.weekday()
 
 
-def windows_overlap(a_start: datetime, a_end: datetime, b_start: datetime, b_end: datetime) -> bool:
-    """Half-open overlap: back-to-back windows do not conflict."""
-    return a_start < b_end and b_start < a_end
-
-
 def validate_window(
     start: datetime,
     end: datetime,
@@ -96,10 +91,6 @@ def validate_window(
 def minutes_between(start: datetime, end: datetime) -> int:
     """Whole minutes from start to end, truncating partial minutes."""
     return int((end - start).total_seconds()) // 60
-
-
-def add_minutes(moment: datetime, minutes: int) -> datetime:
-    return moment + timedelta(minutes=minutes)
 
 
 def period_bounds(start: date, end: date) -> tuple[str, str]:

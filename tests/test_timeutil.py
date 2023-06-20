@@ -19,7 +19,6 @@ from voltline.timeutil import (
     parse_ts,
     period_bounds,
     validate_window,
-    windows_overlap,
 )
 
 
@@ -61,20 +60,6 @@ def test_minute_and_day_mask() -> None:
 
 def _at(hour: int, minute: int = 0) -> datetime:
     return datetime(2026, 12, 25, hour, minute, tzinfo=UTC)
-
-
-@pytest.mark.parametrize(
-    ("a", "b", "expected"),
-    [
-        ((_at(9), _at(10)), (_at(10), _at(11)), False),   # back-to-back
-        ((_at(9), _at(10)), (_at(9, 30), _at(11)), True),
-        ((_at(9), _at(12)), (_at(10), _at(11)), True),    # containment
-        ((_at(9), _at(10)), (_at(11), _at(12)), False),
-        ((_at(10), _at(11)), (_at(9), _at(10)), False),
-    ],
-)
-def test_windows_overlap_half_open(a: object, b: object, expected: bool) -> None:
-    assert windows_overlap(a[0], a[1], b[0], b[1]) is expected  # type: ignore[index]
 
 
 def test_validate_window() -> None:

@@ -5,8 +5,7 @@ from __future__ import annotations
 import pytest
 
 import voltline.specs as specs_module
-from voltline.domain.common import as_opt_int, as_opt_str, transition
-from voltline.errors import StateError
+from voltline.domain.common import as_opt_int, as_opt_str
 from voltline.spec import Entity, Field
 
 _BASE_ENTITIES = specs_module.ENTITIES
@@ -55,6 +54,3 @@ def test_common_helpers() -> None:
     assert as_opt_int(record, "b") is None
     assert as_opt_str(record, "c") == "text"
     assert as_opt_str(record, "d") is None
-    transition("open", ("open",), "closed", "fault", 1)
-    with pytest.raises(StateError):
-        transition("closed", ("open",), "closed", "fault", 1)
