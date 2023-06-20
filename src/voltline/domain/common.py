@@ -1,4 +1,4 @@
-"""Shared domain helpers: typed record access and status transitions."""
+"""Shared domain helpers: typed record access and status guards."""
 
 from __future__ import annotations
 
@@ -49,16 +49,6 @@ def require_status(record: Record, entity_name: str, allowed: tuple[str, ...], v
             f" (allowed: {', '.join(allowed)})"
         )
     return status
-
-
-def transition(
-    current: str, allowed_from: tuple[str, ...], target: str, entity_name: str, record_id: int
-) -> None:
-    if current not in allowed_from:
-        raise StateError(
-            f"{entity_name} {record_id} cannot move from {current} to {target}"
-            f" (allowed from: {', '.join(allowed_from)})"
-        )
 
 
 def apply(
