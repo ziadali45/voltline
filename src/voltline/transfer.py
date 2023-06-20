@@ -98,7 +98,7 @@ def export_data(conn: sqlite3.Connection, entity_names: list[str] | None = None)
     selected = [get_entity(name) for name in entity_names] if entity_names else list(ENTITIES)
     entities: dict[str, object] = {}
     for entity in selected:
-        records = []
+        records: list[Record] = []
         while True:
             page, total = list_records(
                 conn, entity, limit=1_000, offset=len(records)
