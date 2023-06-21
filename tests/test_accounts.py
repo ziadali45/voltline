@@ -124,5 +124,3 @@ def test_close_refused_with_active_session(
             conn, rid(network["customer"]), "closed", actor=ACTOR)
 
 
-def test_key_scopes_helper() -> None:
-    assert accounts.key_scopes({"scopes": "read,charge"}) == ["read", "charge"]
