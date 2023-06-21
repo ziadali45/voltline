@@ -15,7 +15,7 @@ import secrets
 import sqlite3
 from datetime import datetime
 
-from voltline.domain.common import apply, as_str, insert, load, require_status
+from voltline.domain.common import apply, insert, load, require_status
 from voltline.errors import ConflictError, ValidationError
 from voltline.specs_people import API_KEY_SCOPES
 from voltline.store import Record, transaction
@@ -161,5 +161,3 @@ def expire_api_keys(
     return {"expired": len(rows), "at": stamp}
 
 
-def key_scopes(record: Record) -> list[str]:
-    return as_str(record, "scopes").split(",")

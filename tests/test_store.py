@@ -18,7 +18,6 @@ from voltline.specs import get_entity
 from voltline.store import (
     create_record,
     delete_record,
-    find_record,
     get_record,
     require_actor,
     rid,
@@ -33,7 +32,6 @@ def test_create_show_roundtrip_hides_nothing_visible(conn: sqlite3.Connection) -
     fetched = get_record(conn, SITE, rid(site))
     assert fetched["name"] == "Harbour"
     assert fetched["created_at"] and fetched["updated_at"]
-    assert find_record(conn, SITE, 9999) is None
     with pytest.raises(NotFoundError):
         get_record(conn, SITE, 9999)
 
