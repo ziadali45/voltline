@@ -16,7 +16,7 @@ from datetime import datetime
 from voltline.domain.common import apply, as_int, insert, load, require_status
 from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, transaction
-from voltline.timeutil import format_ts, parse_ts, validate_window
+from voltline.timeutil import format_ts, validate_window
 
 # Active sessions at a site with their effective power draw, one query.
 _ACTIVE_AT_SITE = """
@@ -223,5 +223,3 @@ def sweep_load_events(conn: sqlite3.Connection, *, actor: str, moment: datetime)
     return {"activated": len(due), "completed": len(elapsed), "at": stamp}
 
 
-def event_window(event: Record) -> tuple[datetime, datetime]:
-    return parse_ts(str(event["starts_at"])), parse_ts(str(event["ends_at"]))

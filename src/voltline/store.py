@@ -171,13 +171,6 @@ def get_record(conn: sqlite3.Connection, entity: Entity, record_id: int) -> Reco
     return visible_record(entity, row)
 
 
-def find_record(conn: sqlite3.Connection, entity: Entity, record_id: int) -> Record | None:
-    row = conn.execute(
-        f"SELECT * FROM {ident(entity.table)} WHERE {ident('id')} = ?", (record_id,)
-    ).fetchone()
-    return visible_record(entity, row) if row is not None else None
-
-
 def _check_references(conn: sqlite3.Connection, entity: Entity, values: Record) -> None:
     """Batched reference existence checks: one query per referenced table."""
     for field in entity.references():
