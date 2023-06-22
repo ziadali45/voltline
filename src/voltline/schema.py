@@ -53,7 +53,7 @@ def ident(name: str) -> str:
     return f'"{name}"'
 
 
-def _column_ddl(entity: Entity, field: Field) -> str:
+def _column_ddl(field: Field) -> str:
     parts = [ident(field.name), SQL_TYPES[field.kind]]
     if field.required:
         parts.append("NOT NULL")
@@ -69,14 +69,13 @@ def _column_ddl(entity: Entity, field: Field) -> str:
         parts.append(f"CHECK ({ident(field.name)} >= {field.minimum})")
     if field.maximum is not None and field.kind in {"int", "cents", "mwh", "kw"}:
         parts.append(f"CHECK ({ident(field.name)} <= {field.maximum})")
-    _ = entity
     return " ".join(parts)
 
 
 def create_table_sql(entity: Entity) -> str:
     columns = [
         f"{ident('id')} INTEGER PRIMARY KEY AUTOINCREMENT",
-        *(_column_ddl(entity, field) for field in entity.fields),
+        *(_column_ddl(field) for field in entity.fields),
         f"{ident('created_at')} TEXT NOT NULL",
         f"{ident('updated_at')} TEXT NOT NULL",
     ]
