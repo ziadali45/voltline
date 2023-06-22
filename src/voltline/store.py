@@ -173,19 +173,28 @@ def get_record(conn: sqlite3.Connection, entity: Entity, record_id: int) -> Reco
 
 def _check_references(conn: sqlite3.Connection, entity: Entity, values: Record) -> None:
     """Batched reference existence checks: one query per referenced table."""
+    wanted: dict[str, list[tuple[str, object]]] = {}
     for field in entity.references():
         target_id = values.get(field.name)
         if target_id is None or field.ref is None:
             continue
-        target = BY_NAME[field.ref]
-        row = conn.execute(
-            f"SELECT {ident('id')} FROM {ident(target.table)} WHERE {ident('id')} = ?",
-            (target_id,),
-        ).fetchone()
-        if row is None:
-            raise ReferenceError_(
-                f"{entity.name}.{field.name} references missing {field.ref} {target_id}"
-            )
+        wanted.setdefault(field.ref, []).append((field.name, target_id))
+    for ref, checks in wanted.items():
+        target = BY_NAME[ref]
+        placeholders = ", ".join("?" for _ in checks)
+        found = {
+            row[0]
+            for row in conn.execute(
+                f"SELECT {ident('id')} FROM {ident(target.table)}"
+                f" WHERE {ident('id')} IN ({placeholders})",
+                [target_id for _name, target_id in checks],
+            ).fetchall()
+        }
+        for field_name, target_id in checks:
+            if target_id not in found:
+                raise ReferenceError_(
+                    f"{entity.name}.{field_name} references missing {ref} {target_id}"
+                )
 
 
 def _translate_integrity(entity: Entity, exc: sqlite3.IntegrityError) -> ConflictError:
