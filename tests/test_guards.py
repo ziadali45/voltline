@@ -154,7 +154,7 @@ def test_no_todo_or_debug_in_source() -> None:
         # print is the CLI's output channel in cli.py only; elsewhere it
         # would be a debug leftover bypassing render/logging.
         if path.name != "cli.py" and "print(" in text:
-                offenders.append(f"{path.relative_to(ROOT)}: {marker}")
+            offenders.append(f"{path.relative_to(ROOT)}: print(")
     assert offenders == []
 
 
