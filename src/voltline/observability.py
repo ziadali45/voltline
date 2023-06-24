@@ -18,17 +18,20 @@ import sys
 
 import sentry_sdk
 import structlog
-from prometheus_client import CollectorRegistry, Counter, Gauge, generate_latest
+from prometheus_client import CollectorRegistry, Gauge, generate_latest
 
 from voltline import __version__
 from voltline.queries import counts_by_entity
 from voltline.store import Record
 
 REGISTRY = CollectorRegistry()
-COMMANDS = Counter(
-    "voltline_commands_total",
-    "CLI commands executed, by command and outcome",
-    ["command", "outcome"],
+# Gauges only, refreshed from the database on every scrape: a CLI
+# process lives for one command, so an in-process counter would only
+# ever read 1. Audit rows are the persistent record of mutations.
+AUDIT_ROWS = Gauge(
+    "voltline_audit_rows",
+    "Audit trail rows by action",
+    ["action"],
     registry=REGISTRY,
 )
 ENTITY_ROWS = Gauge(
@@ -98,10 +101,6 @@ def capture_exception(exc: BaseException) -> None:
         sentry_sdk.capture_exception(exc)
 
 
-def record_command(command: str, outcome: str) -> None:
-    COMMANDS.labels(command=command, outcome=outcome).inc()
-
-
 def refresh_metrics(conn: sqlite3.Connection) -> None:
     for entity, count in counts_by_entity(conn).items():
         ENTITY_ROWS.labels(entity=entity).set(count)
@@ -113,6 +112,10 @@ def refresh_metrics(conn: sqlite3.Connection) -> None:
         " (SELECT page_count * page_size FROM pragma_page_count(),"
         "   pragma_page_size()) AS bytes"
     ).fetchone()
+    for audit in conn.execute(
+        "SELECT action, COUNT(*) AS n FROM audit_log GROUP BY action"
+    ).fetchall():
+        AUDIT_ROWS.labels(action=str(audit["action"])).set(int(audit["n"]))
     ACTIVE_SESSIONS.set(int(row["active"]))
     OPEN_FAULTS.set(int(row["faults"]))
     DB_SIZE.set(int(row["bytes"]))
