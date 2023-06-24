@@ -25,7 +25,6 @@ from voltline.observability import (
     configure_logging,
     get_logger,
     init_error_tracking,
-    record_command,
 )
 from voltline.render import render_json, render_payload
 from voltline.store import connect, initialise
@@ -120,14 +119,12 @@ def main(argv: list[str] | None = None) -> int:
             render_json(exc.as_dict()) if args.json else f"error[{exc.code}]: {exc.message}",
             file=sys.stderr,
         )
-        record_command(command, "partial")
         return exc.exit_code
     except VoltlineError as exc:
         print(
             render_json(exc.as_dict()) if args.json else f"error[{exc.code}]: {exc.message}",
             file=sys.stderr,
         )
-        record_command(command, "error")
         # Expected, typed failures are answers, not log-worthy events;
         # debug keeps --json stderr a single parseable error object.
         logger.debug("command_failed", command=command, code=exc.code)
@@ -142,11 +139,9 @@ def main(argv: list[str] | None = None) -> int:
         message = {"error": "internal_error", "message": f"{type(exc).__name__}: {exc}"}
         print(render_json(message) if args.json else f"error[internal_error]: {exc}",
               file=sys.stderr)
-        record_command(command, "crash")
         return 2
     finally:
         conn.close()
-    record_command(command, "ok" if exit_code == 0 else "negative")
     if isinstance(payload, str):
         print(payload)
     else:

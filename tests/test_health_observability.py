@@ -16,7 +16,6 @@ from voltline.observability import (
     get_logger,
     init_error_tracking,
     observability_status,
-    record_command,
     render_metrics,
 )
 from voltline.store import Record, rid
@@ -70,7 +69,6 @@ def test_health_flags_stale_sessions(
 
 
 def test_metrics_exposition(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    record_command("site create", "ok")
     text = render_metrics(conn)
     assert "# TYPE voltline_entity_rows gauge" in text
     assert 'voltline_entity_rows{entity="site"} 1.0' in text
@@ -78,7 +76,9 @@ def test_metrics_exposition(conn: sqlite3.Connection, network: dict[str, Record]
     assert "voltline_active_sessions 0.0" in text
     assert "voltline_open_faults 0.0" in text
     assert "voltline_database_bytes" in text
-    assert 'voltline_commands_total{command="site create",outcome="ok"}' in text
+    # Persistent, database-derived: the five seeded records audited.
+    assert 'voltline_audit_rows{action="create"} 5.0' in text
+    assert "voltline_commands_total" not in text
 
 
 def test_metrics_reflect_faults_and_sessions(
