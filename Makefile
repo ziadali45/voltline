@@ -7,7 +7,7 @@ test:
 	uv run pytest -q
 
 coverage:
-	uv run pytest --cov=voltline --cov-report=term-missing --cov-fail-under=95
+	uv run pytest --cov=voltline --cov-report=term-missing --cov-fail-under=96
 
 lint:
 	uv run ruff check .
