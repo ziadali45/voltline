@@ -1,8 +1,9 @@
 """Operational CLI verbs: sessions, reservations, faults, load.
 
-Each handler is parse -> domain call -> payload; all rules live in the
-domain package. Timestamps are explicit options (``--at``) so operators
-can backfill telemetry honestly instead of the tool guessing.
+Verbs are declared as tables (see cli_common.Verb); each entry is
+parse -> domain call -> payload with all rules in the domain package.
+Timestamps are explicit options (``--at``) so operators can backfill
+telemetry honestly instead of the tool guessing.
 """
 
 from __future__ import annotations
@@ -10,147 +11,78 @@ from __future__ import annotations
 import argparse
 from datetime import datetime
 
-from voltline.cli_common import Context, add_verb, date_arg, group_verbs, ts_arg
+from voltline.cli_common import (
+    Context,
+    Verb,
+    add_verb,
+    arg,
+    date_arg,
+    group_verbs,
+    register_verbs,
+    ts_arg,
+)
 from voltline.domain import charging, faults, loadmgmt, network, pricing, reservations
 from voltline.timeutil import now_utc
 
-
-def _register_session(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    verbs = group_verbs(subparsers, "session")
-
-    def start(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return charging.start_session(
-            ctx.conn,
-            actor=ctx.require_actor(),
-            connector_id=args.connector_id,
-            tariff_id=args.tariff_id,
-            start_meter_mwh=args.start_meter_mwh,
-            customer_id=args.customer_id,
-            vehicle_id=args.vehicle_id,
-            roaming_partner_id=args.roaming_partner_id,
-            external_id=args.external_id,
-            started_at=args.at,
-        ), 0
-
-    parser = add_verb(verbs, "session", "start", "start a charging session", start, at=True)
-    parser.add_argument("--connector-id", type=int, required=True)
-    parser.add_argument("--tariff-id", type=int, required=True)
-    parser.add_argument("--start-meter-mwh", type=int, required=True)
-    parser.add_argument("--customer-id", type=int)
-    parser.add_argument("--vehicle-id", type=int)
-    parser.add_argument("--roaming-partner-id", type=int)
-    parser.add_argument("--external-id")
-
-    def stop(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return charging.stop_session(
-            ctx.conn, args.id, actor=ctx.require_actor(),
-            end_meter_mwh=args.end_meter_mwh, idle_minutes=args.idle_minutes,
-            ended_at=args.at,
-        ), 0
-
-    parser = add_verb(verbs, "session", "stop", "stop and price a session", stop,
-        with_id=True, at=True)
-    parser.add_argument("--end-meter-mwh", type=int, required=True)
-    parser.add_argument("--idle-minutes", type=int, default=0)
-
-    def meter(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return charging.record_meter_reading(
-            ctx.conn, args.id, actor=ctx.require_actor(), meter_mwh=args.meter_mwh,
-            power_kw_milli=args.power_kw_milli, recorded_at=args.at,
-        ), 0
-
-    parser = add_verb(verbs, "session", "meter", "record a meter reading", meter,
-        with_id=True, at=True)
-    parser.add_argument("--meter-mwh", type=int, required=True)
-    parser.add_argument("--power-kw-milli", type=int)
-
-    def energy(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return charging.session_energy_so_far(ctx.conn, args.id), 0
-
-    parser = add_verb(verbs, "session", "energy", "energy delivered so far", energy, with_id=True)
-
-    def cancel(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return charging.cancel_session(ctx.conn, args.id, actor=ctx.require_actor()), 0
-
-    parser = add_verb(verbs, "session", "cancel", "cancel an active session", cancel, with_id=True)
-
-    def fault(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return charging.fault_session(ctx.conn, args.id, actor=ctx.require_actor()), 0
-
-    parser = add_verb(verbs, "session", "fault", "mark a session faulted", fault, with_id=True)
+_SESSION_VERBS = (
+    Verb("session", "start", "start a charging session", charging.start_session,
+         at=True, at_param="started_at", args=(
+             arg("--connector-id", int, required=True),
+             arg("--tariff-id", int, required=True),
+             arg("--start-meter-mwh", int, required=True),
+             arg("--customer-id", int), arg("--vehicle-id", int),
+             arg("--roaming-partner-id", int), arg("--external-id"))),
+    Verb("session", "stop", "stop and price a session", charging.stop_session,
+         with_id=True, at=True, at_param="ended_at", args=(
+             arg("--end-meter-mwh", int, required=True),
+             arg("--idle-minutes", int, default=0))),
+    Verb("session", "meter", "record a meter reading",
+         charging.record_meter_reading, with_id=True, at=True,
+         at_param="recorded_at", args=(
+             arg("--meter-mwh", int, required=True),
+             arg("--power-kw-milli", int))),
+    Verb("session", "energy", "energy delivered so far",
+         charging.session_energy_so_far, with_id=True, actor=False),
+    Verb("session", "cancel", "cancel an active session",
+         charging.cancel_session, with_id=True),
+    Verb("session", "fault", "mark a session faulted",
+         charging.fault_session, with_id=True),
+)
 
 
-def _register_tariff_quote(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    verbs = group_verbs(subparsers, "tariff")
-
-    def quote(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        moment: datetime = args.at or now_utc()
-        price = pricing.quote(
-            ctx.conn, args.id, energy_mwh=args.energy_mwh,
-            idle_minutes=args.idle_minutes, started_at=moment,
-        )
-        return {"tariff_id": args.id, **price.as_dict()}, 0
-
-    parser = add_verb(verbs, "tariff", "quote", "quote a price without charging", quote,
-        with_id=True, at=True)
-    parser.add_argument("--energy-mwh", type=int, required=True)
-    parser.add_argument("--idle-minutes", type=int, default=0)
+def _quote(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
+    moment: datetime = args.at or now_utc()
+    price = pricing.quote(ctx.conn, args.id, energy_mwh=args.energy_mwh,
+                          idle_minutes=args.idle_minutes, started_at=moment)
+    return {"tariff_id": args.id, **price.as_dict()}, 0
 
 
-def _register_reservation(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    verbs = group_verbs(subparsers, "reservation")
-
-    def book(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return reservations.book_reservation(
-            ctx.conn, actor=ctx.require_actor(), connector_id=args.connector_id,
-            customer_id=args.customer_id, starts_at=args.starts_at,
-            ends_at=args.ends_at, hold_fee_cents=args.hold_fee_cents,
-        ), 0
-
-    parser = add_verb(verbs, "reservation", "book", "book a connector window", book)
-    parser.add_argument("--connector-id", type=int, required=True)
-    parser.add_argument("--customer-id", type=int, required=True)
-    parser.add_argument("--starts-at", type=ts_arg, required=True)
-    parser.add_argument("--ends-at", type=ts_arg, required=True)
-    parser.add_argument("--hold-fee-cents", type=int, default=0)
-
-    def cancel(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return reservations.cancel_reservation(
-            ctx.conn, args.id, actor=ctx.require_actor()
-        ), 0
-
-    parser = add_verb(verbs, "reservation", "cancel", "cancel a booking", cancel, with_id=True)
-
-    def check_in(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return reservations.check_in(
-            ctx.conn, args.id, actor=ctx.require_actor(), tariff_id=args.tariff_id,
-            start_meter_mwh=args.start_meter_mwh, vehicle_id=args.vehicle_id,
-            moment=args.at,
-        ), 0
-
-    parser = add_verb(verbs, "reservation", "check-in", "start charging from a booking",
-                      check_in, with_id=True, at=True)
-    parser.add_argument("--tariff-id", type=int, required=True)
-    parser.add_argument("--start-meter-mwh", type=int, required=True)
-    parser.add_argument("--vehicle-id", type=int)
-
-    def sweep(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return reservations.sweep_reservations(
-            ctx.conn, actor=ctx.require_actor(), moment=args.at
-        ), 0
-
-    parser = add_verb(verbs, "reservation", "sweep", "expire and no-show old bookings", sweep,
-        at=True)
-
-    def upcoming(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        rows = reservations.upcoming_for_customer(
-            ctx.conn, args.customer_id, args.at or now_utc()
-        )
-        return {"rows": rows, "total": len(rows)}, 0
-
-    parser = add_verb(verbs, "reservation", "upcoming", "a customer's upcoming bookings",
-                      upcoming, at=True)
-    parser.add_argument("--customer-id", type=int, required=True)
+_RESERVATION_VERBS = (
+    Verb("tariff", "quote", "quote a price without charging", with_id=True,
+         at=True, actor=False, handler=_quote, args=(
+             arg("--energy-mwh", int, required=True, param=""),
+             arg("--idle-minutes", int, default=0, param=""))),
+    Verb("reservation", "book", "book a connector window",
+         reservations.book_reservation, args=(
+             arg("--connector-id", int, required=True),
+             arg("--customer-id", int, required=True),
+             arg("--starts-at", ts_arg, required=True),
+             arg("--ends-at", ts_arg, required=True),
+             arg("--hold-fee-cents", int, default=0))),
+    Verb("reservation", "cancel", "cancel a booking",
+         reservations.cancel_reservation, with_id=True),
+    Verb("reservation", "check-in", "start charging from a booking",
+         reservations.check_in, with_id=True, at=True, at_param="moment",
+         args=(arg("--tariff-id", int, required=True),
+               arg("--start-meter-mwh", int, required=True),
+               arg("--vehicle-id", int))),
+    Verb("reservation", "sweep", "expire and no-show old bookings",
+         reservations.sweep_reservations, at=True, at_param="moment"),
+    Verb("reservation", "upcoming", "a customer's upcoming bookings",
+         reservations.upcoming_for_customer, at=True, at_param="moment",
+         at_now=True, actor=False, rows=True,
+         args=(arg("--customer-id", int, required=True, positional=True),)),
+)
 
 
 def _register_fault(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -279,9 +211,7 @@ def _register_load(subparsers: argparse._SubParsersAction) -> None:  # type: ign
 
 
 def register_ops_commands(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    _register_session(subparsers)
-    _register_tariff_quote(subparsers)
-    _register_reservation(subparsers)
+    register_verbs(subparsers, _SESSION_VERBS + _RESERVATION_VERBS)
     _register_fault(subparsers)
     _register_maintenance(subparsers)
     _register_load(subparsers)
