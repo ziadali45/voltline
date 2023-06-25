@@ -1,0 +1,134 @@
+# Command reference
+
+Global options come before the command: `--db PATH` (or `$VOLTLINE_DB`,
+default `voltline.db`), `--actor NAME` (or `$VOLTLINE_ACTOR`, required
+for every mutation), `--json` for machine-readable output, `--log-json`
+for structured JSON logs on stderr, and `--version`.
+
+Exit codes: `0` answered, `1` negative or partial answer (not found,
+conflict, invalid state, failed verification, degraded health, partial
+import), `2` unusable input or environment (validation, missing actor,
+unreadable files, argparse errors). Errors print `error[code]: message`
+on stderr, or a JSON object `{"error": code, "message": ...}` with
+`--json`.
+
+## Record commands (generated from the entity specs)
+
+Every entity supports `list` and `show ID`. Master-data entities also
+support `create`, `update ID` and `delete ID` with one flag per writable
+field (`--grid-capacity-kw`, `--energy-rate-cents-per-kwh`, ...).
+Operational records refuse generic writes with `domain_writes_only` and
+change only through the verbs below, so state machines cannot be
+bypassed. Protected operation-owned fields (amounts, balances, hashes)
+have no flags at all.
+
+Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
+`api-key`, `tariff`, `tariff-band`, `roaming-partner`, `fault`,
+`maintenance-job`, `session`, `meter-reading`, `reservation`,
+`settlement`, `invoice`, `payment`, `load-event`, `notification`,
+`firmware-campaign`, `campaign-target`.
+
+`list` accepts `--filter field=value` (repeatable), `--search TEXT`
+(substring over text fields, wildcards escaped), `--limit` (1–10000,
+default 100) and `--offset`. The result always carries `total`, so a
+page is never silently truncated.
+
+## Charging
+
+- `session start --connector-id --tariff-id --start-meter-mwh
+  [--customer-id] [--vehicle-id] [--roaming-partner-id] [--external-id]
+  [--at TS]` — validates site/charge-point/connector/customer/vehicle/
+  tariff and the site load cap in one transaction.
+- `session meter ID --meter-mwh [--power-kw-milli] [--at TS]`
+- `session energy ID` — energy from the latest meter reading.
+- `session stop ID --end-meter-mwh [--idle-minutes] [--at TS]` — prices
+  exactly (band rate at start minute, idle fee after grace, session fee,
+  minimum charge, tax), frees the connector, moves the balance.
+- `session cancel ID`, `session fault ID`
+- `tariff quote ID --energy-mwh [--idle-minutes] [--at TS]`
+
+## Reservations
+
+- `reservation book --connector-id --customer-id --starts-at --ends-at
+  [--hold-fee-cents]` — half-open overlap conflicts, 12h maximum.
+- `reservation check-in ID --tariff-id --start-meter-mwh [--vehicle-id]
+  [--at TS]` — from 15 minutes before the window until its end.
+- `reservation cancel ID`, `reservation sweep [--at TS]` (expiry and
+  no-show after a 30-minute grace), `reservation upcoming
+  --customer-id [--at TS]`
+
+## Faults, maintenance, network
+
+- `fault open --charge-point-id --code --severity
+  [--connector-id] [--source] [--description] [--at TS]` — high/critical
+  faults take the charge point down; a connector fault faults its
+  active session.
+- `fault acknowledge|start-work|resolve|close ID`
+- `maintenance-job schedule --charge-point-id --title --scheduled-for
+  [--fault-id] [--technician] [--estimated-cost-cents]`
+- `maintenance-job start|complete --actual-cost-cents|cancel ID`
+- `charge-point heartbeat ID [--at TS] [--firmware-version]` — brings an
+  offline point online; never overrides faulted/maintenance.
+- `charge-point sweep-stale [--at TS] [--stale-minutes]`
+- `site availability ID`, `site capacity-plan ID
+  --additional-connectors --connector-kw`
+- `site load-status ID [--at TS]`, `site curtailment-plan ID [--at TS]`
+- `load-event schedule --site-id --starts-at --ends-at --cap-kw --reason`
+- `load-event activate|complete|cancel ID`, `load-event sweep [--at TS]`
+
+## Roaming and settlement
+
+- `roaming-partner authorize ID --connector-id --tariff-id
+  --start-meter-mwh --external-id [--at TS]`
+- `settlement preview --partner-id --from DATE --to DATE` and
+  `settlement generate --partner-id --from DATE --to DATE [--due-days]` — gross, commission (basis points) and net over
+  completed roaming sessions; duplicate periods are refused.
+- `settlement issue|pay|dispute|cancel ID`
+
+## Customers, invoicing, payments
+
+- `customer suspend|reactivate|close ID`, `customer statement ID`
+- `invoice generate --customer-id --from --to [--tax-bps] [--due-days]`
+  — claims uninvoiced completed sessions so none is billed twice.
+- `invoice issue ID`, `invoice void ID`, `invoice sweep-overdue [--today DATE]`
+- `payment record --customer-id --amount-cents --method [--invoice-id]
+  [--reference] [--at TS]` — overpayment is refused, never clamped.
+- `payment refund ID` — reverses balance and invoice allocation exactly.
+
+## API keys, campaigns, notifications
+
+- `api-key issue --label [--customer-id] [--scopes read,charge,reserve,
+  admin] [--expires-at TS]` — the secret is printed once; only its
+  SHA-256 hash is stored.
+- `api-key verify SECRET|- [--scope] [--at TS]` — exit 0 valid, 1
+  invalid. Prefer `-` (read the secret from stdin) so it stays out
+  of the process list and shell history.
+- `api-key revoke ID`, `api-key expire-sweep [--at TS]`
+- `firmware-campaign create` (record command), `enrol ID
+  --charge-point-id`, `roll-out ID`, `roll-back ID`
+- `campaign-target report ID --outcome updated|failed`
+- `notification queue --customer-id --channel --template
+  [--payload-summary]`, `notification mark ID --outcome sent|failed`.
+  Voltline records delivery outcomes; it does not send messages.
+
+## Reports
+
+`report list`, and `report run NAME` with `--from/--to` for period
+reports: `revenue-by-site`, `revenue-by-tariff`, `revenue-by-day`,
+`site-utilisation`, `session-statistics`, `roaming-summary`,
+`reservation-outcomes`, `top-customers` (`--limit`). Without a period:
+`connector-status`, `fault-summary`, `charge-point-health`,
+`settlement-totals`, `overdue-invoices` (`--today`), `maintenance-due`
+(`--today`, `--horizon-days`).
+
+## Platform
+
+- `init`, `version`
+- `transfer export PATH [--entities a,b]`, `transfer import PATH`
+  (schema-validated; refuses hidden/protected fields; row failures are
+  partial with exit 1), `transfer schema`
+- `backup create PATH`, `backup restore PATH`, `backup verify PATH`
+  (exit 1 when verification fails)
+- `audit list [--entity] [--actor-filter] [--limit]`
+- `healthcheck` — exit 1 when degraded or failed.
+- `metrics` — Prometheus exposition format.
