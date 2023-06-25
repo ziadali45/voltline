@@ -1,0 +1,37 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - uses: actions/setup-python@v4
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . && pip install pytest pytest-cov ruff mypy pip-audit types-jsonschema
+      - name: Verify tag matches package version
+        run: |
+          version="$(uv run python -c 'import voltline; print(voltline.__version__)')"
+          test "v$version" = "$GITHUB_REF_NAME"
+      - name: Test
+        run: pytest -q
+      - name: Build sdist and wheel
+        run: uv build
+      - name: Build and smoke-test the container
+        run: |
+          docker build -t voltline:release .
+          docker run --rm voltline:release --help
+          docker run --rm voltline:release --db /tmp/smoke.db init
+      - name: Publish to PyPI via trusted publishing
+        uses: pypa/gh-action-pypi-publish@76f52bc884231f72702a7229a9e52c8e254e2a4b # v1.12.4

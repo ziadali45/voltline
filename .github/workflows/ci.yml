@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: lint, types, audit, duplication
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - uses: actions/setup-python@v4
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . && pip install pytest pytest-cov ruff mypy pip-audit types-jsonschema
+      - name: Ruff
+        run: ruff check .
+      - name: Mypy strict
+        run: mypy
+      - name: Dependency audit
+        run: pip-audit
+      - name: Duplication gate
+        run: python3 scripts/duplication.py
+
+  test:
+    name: tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v3
+      - uses: actions/setup-python@v4
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . && pip install pytest pytest-cov ruff mypy pip-audit types-jsonschema
+      - name: Test with coverage floor
+        run: >-
+          pytest --cov=voltline --cov-report=term-missing
+          --cov-fail-under=96
