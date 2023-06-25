@@ -1,0 +1,201 @@
+"""Shared fixtures: a fresh database and domain-seeded factories.
+
+Test data is seeded through the same record/domain creators operators
+use, never raw inserts, except where a test's whole point is a state
+the domain cannot express (those call sites say why).
+"""
+
+from __future__ import annotations
+
+import io
+import itertools
+import json
+from collections.abc import Callable, Iterator
+from contextlib import redirect_stderr, redirect_stdout
+from datetime import date, datetime
+from pathlib import Path
+
+import pytest
+
+from voltline.cli import main
+from voltline.domain import charging, roaming
+from voltline.specs import get_entity
+from voltline.store import Record, connect, create_record, initialise, rid
+from voltline.timeutil import UTC
+
+ACTOR = "test-operator"
+_counter = itertools.count(1)
+
+
+@pytest.fixture()
+def conn(tmp_path: Path) -> Iterator[object]:
+    connection = connect(tmp_path / "voltline.db")
+    initialise(connection)
+    yield connection
+    connection.close()
+
+
+@pytest.fixture()
+def db_path(tmp_path: Path) -> Path:
+    path = tmp_path / "cli.db"
+    connection = connect(path)
+    initialise(connection)
+    connection.close()
+    return path
+
+
+def run_cli(db_path: Path, *argv: str, actor: str | None = ACTOR) -> tuple[int, str, str]:
+    args = ["--db", str(db_path)]
+    if actor is not None:
+        args += ["--actor", actor]
+    args += list(argv)
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        code = main(args)
+    return code, out.getvalue(), err.getvalue()
+
+
+def run_json(db_path: Path, *argv: str, actor: str | None = ACTOR) -> tuple[int, object, str]:
+    code, out, err = run_cli(db_path, "--json", *argv, actor=actor)
+    payload = json.loads(out) if out.strip() else None
+    return code, payload, err
+
+
+def cli_ok(db_path: Path, *argv: str, actor: str | None = ACTOR) -> str:
+    """Run a CLI command that must succeed; returns stdout."""
+    code, out, err = run_cli(db_path, *argv, actor=actor)
+    assert code == 0, err
+    return out
+
+
+def cli_json(db_path: Path, *argv: str, actor: str | None = ACTOR) -> dict:
+    """Run a --json CLI command that must succeed; returns the object."""
+    code, payload, err = run_json(db_path, *argv, actor=actor)
+    assert code == 0, err
+    assert isinstance(payload, dict)
+    return payload
+
+
+def cli_completed_session(db_path: Path) -> None:
+    """Seed one completed session through the CLI (ids 1/1/1 seeded)."""
+    cli_ok(
+        db_path, "session", "start", "--connector-id", "1", "--customer-id", "1",
+        "--tariff-id", "1", "--start-meter-mwh", "1000000",
+        "--at", "2026-12-10T10:00:00Z",
+    )
+    cli_ok(
+        db_path, "session", "stop", "1", "--end-meter-mwh", "21000000",
+        "--at", "2026-12-10T11:00:00Z",
+    )
+
+
+def make(conn: object, entity: str, **overrides: object) -> Record:
+    """Create a record with sensible defaults; overrides win."""
+    n = next(_counter)
+    defaults: dict[str, dict[str, object]] = {
+        "site": {"name": f"Site {n}", "code": f"SITE-{n}", "grid_capacity_kw": 400,
+                 "status": "active"},
+        "charge_point": {"serial": f"CP-{n}", "max_power_kw": 150, "status": "online",
+                         "firmware_version": "1.0.0"},
+        "connector": {"label": f"C{n}", "standard": "ccs", "max_power_kw": 150},
+        "customer": {"name": f"Driver {n}", "email": f"driver{n}@example.com",
+                     "credit_limit_cents": 100_000},
+        "vehicle": {"plate": f"PLATE-{n}", "connector_standard": "ccs",
+                    "max_charge_kw": 120, "battery_capacity_kwh": 75},
+        "tariff": {"name": f"Tariff {n}", "energy_rate_cents_per_kwh": 45,
+                   "session_fee_cents": 50, "status": "active"},
+        "roaming_partner": {"name": f"Partner {n}", "code": f"PARTNER-{n}",
+                            "commission_bps": 1000},
+    }
+    values = {**defaults.get(entity, {}), **overrides}
+    return create_record(conn, get_entity(entity), values, actor=ACTOR)  # type: ignore[arg-type]
+
+
+@pytest.fixture()
+def network(conn: object) -> dict[str, Record]:
+    """One active site, online charge point, connector, tariff, customer."""
+    site = make(conn, "site")
+    charge_point = make(conn, "charge_point", site_id=site["id"])
+    connector = make(conn, "connector", charge_point_id=charge_point["id"], label="A")
+    tariff = make(conn, "tariff")
+    customer = make(conn, "customer")
+    return {
+        "site": site,
+        "charge_point": charge_point,
+        "connector": connector,
+        "tariff": tariff,
+        "customer": customer,
+    }
+
+
+@pytest.fixture()
+def cli_network(db_path: Path) -> dict[str, int]:
+    """The same seed through the CLI, returning ids."""
+    ids: dict[str, int] = {}
+    steps = [
+        ("site", ["site", "create", "--name", "Harbour", "--code", "HARBOUR",
+                  "--grid-capacity-kw", "400", "--status", "active"]),
+        ("charge_point", ["charge-point", "create", "--site-id", "1", "--serial", "CP-1",
+                          "--max-power-kw", "150", "--status", "online"]),
+        ("connector", ["connector", "create", "--charge-point-id", "1", "--label", "A",
+                       "--standard", "ccs", "--max-power-kw", "150"]),
+        ("tariff", ["tariff", "create", "--name", "Standard",
+                    "--energy-rate-cents-per-kwh", "45", "--session-fee-cents", "50",
+                    "--status", "active"]),
+        ("customer", ["customer", "create", "--name", "Ada", "--email", "ada@example.com",
+                      "--credit-limit-cents", "100000"]),
+    ]
+    for name, argv in steps:
+        ids[name] = int(cli_json(db_path, *argv)["id"])
+    return ids
+
+
+Factory = Callable[..., Record]
+
+
+DEC = (date(2026, 12, 1), date(2026, 12, 31))
+
+
+def completed_session(
+    conn: object,
+    network: dict[str, Record],
+    *,
+    day: int = 10,
+    end_meter: int = 21_000_000,
+    customer: Record | None = None,
+    partner: Record | None = None,
+    external_id: str | None = None,
+) -> Record:
+    """One completed 20 kWh session (950 cents on the default tariff).
+
+    The single home for session seeding: customer sessions start
+    directly, roaming sessions go through partner authorisation, both
+    stop an hour later on the same December day.
+    """
+    started = datetime(2026, 12, day, 10, 0, tzinfo=UTC)
+    ended = datetime(2026, 12, day, 11, 0, tzinfo=UTC)
+    if partner is not None:
+        session = roaming.authorize_roaming_session(
+            conn,  # type: ignore[arg-type]
+            actor=ACTOR,
+            partner_id=rid(partner),
+            connector_id=rid(network["connector"]),
+            tariff_id=rid(network["tariff"]),
+            start_meter_mwh=1_000_000,
+            external_id=external_id or "EXT-SEED",
+            started_at=started,
+        )
+    else:
+        session = charging.start_session(
+            conn,  # type: ignore[arg-type]
+            actor=ACTOR,
+            connector_id=rid(network["connector"]),
+            tariff_id=rid(network["tariff"]),
+            customer_id=rid(customer or network["customer"]),
+            start_meter_mwh=1_000_000,
+            started_at=started,
+        )
+    return charging.stop_session(
+        conn, rid(session), actor=ACTOR,  # type: ignore[arg-type]
+        end_meter_mwh=end_meter, ended_at=ended,
+    )
