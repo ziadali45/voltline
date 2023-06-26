@@ -11,16 +11,7 @@ from __future__ import annotations
 import argparse
 from datetime import datetime
 
-from voltline.cli_common import (
-    Context,
-    Verb,
-    add_verb,
-    arg,
-    date_arg,
-    group_verbs,
-    register_verbs,
-    ts_arg,
-)
+from voltline.cli_common import Context, Verb, arg, date_arg, register_verbs, ts_arg
 from voltline.domain import charging, faults, loadmgmt, network, pricing, reservations
 from voltline.timeutil import now_utc
 
@@ -85,180 +76,79 @@ _RESERVATION_VERBS = (
 )
 
 
-def _register_fault(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    verbs = group_verbs(subparsers, "fault")
 
-    def open_fault(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return faults.open_fault(
-            ctx.conn, actor=ctx.require_actor(), charge_point_id=args.charge_point_id,
-            code=args.code, severity=args.severity, connector_id=args.connector_id,
-            source=args.source, description=args.description, reported_at=args.at,
-        ), 0
+_FAULT_VERBS = (
+    Verb("fault", "open", "report a fault", faults.open_fault, at=True,
+         at_param="reported_at", args=(
+             arg("--charge-point-id", int, required=True),
+             arg("--code", required=True),
+             arg("--severity", required=True,
+                 choices=("low", "medium", "high", "critical")),
+             arg("--connector-id", int),
+             arg("--source", default="operator",
+                 choices=("telemetry", "customer", "operator", "inspection")),
+             arg("--description"))),
+    Verb("fault", "acknowledge", "acknowledge an open fault",
+         faults.acknowledge_fault, with_id=True),
+    Verb("fault", "start-work", "start work on a fault",
+         faults.start_fault_work, with_id=True),
+    Verb("fault", "resolve", "resolve a fault and restore equipment",
+         faults.resolve_fault, with_id=True),
+    Verb("fault", "close", "close a resolved fault",
+         faults.close_fault, with_id=True),
+    Verb("maintenance-job", "schedule", "schedule maintenance",
+         faults.schedule_maintenance, args=(
+             arg("--charge-point-id", int, required=True),
+             arg("--title", required=True),
+             arg("--scheduled-for", date_arg, required=True),
+             arg("--fault-id", int), arg("--technician"),
+             arg("--estimated-cost-cents", int, default=0))),
+    Verb("maintenance-job", "start", "start a job",
+         faults.start_maintenance, with_id=True),
+    Verb("maintenance-job", "complete", "complete a job",
+         faults.complete_maintenance, with_id=True,
+         args=(arg("--actual-cost-cents", int, required=True),)),
+    Verb("maintenance-job", "cancel", "cancel a scheduled job",
+         faults.cancel_maintenance, with_id=True),
+)
 
-    parser = add_verb(verbs, "fault", "open", "report a fault", open_fault, at=True)
-    parser.add_argument("--charge-point-id", type=int, required=True)
-    parser.add_argument("--code", required=True)
-    parser.add_argument("--severity", required=True,
-                        choices=["low", "medium", "high", "critical"])
-    parser.add_argument("--connector-id", type=int)
-    parser.add_argument("--source", default="operator",
-                        choices=["telemetry", "customer", "operator", "inspection"])
-    parser.add_argument("--description")
+_LOAD_VERBS = (
+    Verb("load-event", "schedule", "schedule a load cap window",
+         loadmgmt.create_load_event, args=(
+             arg("--site-id", int, required=True),
+             arg("--starts-at", ts_arg, required=True),
+             arg("--ends-at", ts_arg, required=True),
+             arg("--cap-kw", int, required=True),
+             arg("--reason", required=True, choices=(
+                 "grid_signal", "peak_shaving", "maintenance", "emergency")))),
+    *(Verb("load-event", verb, f"mark a load event {target}",
+           loadmgmt.set_load_event_status, with_id=True,
+           fixed_positional=(target,))
+      for verb, target in (("activate", "active"), ("complete", "completed"),
+                           ("cancel", "cancelled"))),
+    Verb("load-event", "sweep", "activate/complete due events",
+         loadmgmt.sweep_load_events, at=True, at_param="moment", at_now=True),
+    Verb("site", "load-status", "current load vs cap", loadmgmt.load_status,
+         with_id=True, at=True, at_param="moment", at_now=True, actor=False),
+    Verb("site", "curtailment-plan", "per-session caps summing to the site cap",
+         loadmgmt.curtailment_plan, with_id=True, at=True, at_param="moment",
+         at_now=True, actor=False),
+    Verb("charge-point", "heartbeat", "record a charge-point heartbeat",
+         network.record_heartbeat, with_id=True, at=True, at_param="moment",
+         args=(arg("--firmware-version"),)),
+    Verb("charge-point", "sweep-stale", "take stale charge points offline",
+         network.sweep_stale_charge_points, at=True, at_param="moment",
+         args=(arg("--stale-minutes", int, default=30),)),
+    Verb("site", "availability", "connector availability at a site",
+         network.site_availability, with_id=True, actor=False),
+    Verb("site", "capacity-plan", "whether more connectors fit the grid connection",
+         network.capacity_plan, with_id=True, actor=False, args=(
+             arg("--additional-connectors", int, required=True),
+             arg("--connector-kw", int, required=True))),
+)
 
-    transitions = (
-        ("acknowledge", faults.acknowledge_fault, "acknowledge an open fault"),
-        ("start-work", faults.start_fault_work, "start work on a fault"),
-        ("resolve", faults.resolve_fault, "resolve a fault and restore equipment"),
-        ("close", faults.close_fault, "close a resolved fault"),
-    )
-    for verb, function, help_text in transitions:
-        def handler(ctx: Context, args: argparse.Namespace,
-                    _fn: object = function) -> tuple[object, int]:
-            return _fn(ctx.conn, args.id, actor=ctx.require_actor()), 0  # type: ignore[operator]
-
-        parser = add_verb(verbs, "fault", verb, help_text, handler, with_id=True)
-
-
-def _register_maintenance(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    verbs = group_verbs(subparsers, "maintenance-job")
-
-    def schedule(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return faults.schedule_maintenance(
-            ctx.conn, actor=ctx.require_actor(), charge_point_id=args.charge_point_id,
-            title=args.title, scheduled_for=args.scheduled_for, fault_id=args.fault_id,
-            technician=args.technician, estimated_cost_cents=args.estimated_cost_cents,
-        ), 0
-
-    parser = add_verb(verbs, "maintenance-job", "schedule", "schedule maintenance", schedule)
-    parser.add_argument("--charge-point-id", type=int, required=True)
-    parser.add_argument("--title", required=True)
-    parser.add_argument("--scheduled-for", type=date_arg, required=True)
-    parser.add_argument("--fault-id", type=int)
-    parser.add_argument("--technician")
-    parser.add_argument("--estimated-cost-cents", type=int, default=0)
-
-    def start(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return faults.start_maintenance(ctx.conn, args.id, actor=ctx.require_actor()), 0
-
-    parser = add_verb(verbs, "maintenance-job", "start", "start a job", start, with_id=True)
-
-    def complete(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return faults.complete_maintenance(
-            ctx.conn, args.id, actor=ctx.require_actor(),
-            actual_cost_cents=args.actual_cost_cents,
-        ), 0
-
-    parser = add_verb(verbs, "maintenance-job", "complete", "complete a job", complete,
-        with_id=True)
-    parser.add_argument("--actual-cost-cents", type=int, required=True)
-
-    def cancel(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return faults.cancel_maintenance(ctx.conn, args.id, actor=ctx.require_actor()), 0
-
-    parser = add_verb(verbs, "maintenance-job", "cancel", "cancel a scheduled job", cancel,
-        with_id=True)
-
-
-def _register_load(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    verbs = group_verbs(subparsers, "load-event")
-
-    def schedule(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return loadmgmt.create_load_event(
-            ctx.conn, actor=ctx.require_actor(), site_id=args.site_id,
-            starts_at=args.starts_at, ends_at=args.ends_at, cap_kw=args.cap_kw,
-            reason=args.reason,
-        ), 0
-
-    parser = add_verb(verbs, "load-event", "schedule", "schedule a load cap window", schedule)
-    parser.add_argument("--site-id", type=int, required=True)
-    parser.add_argument("--starts-at", type=ts_arg, required=True)
-    parser.add_argument("--ends-at", type=ts_arg, required=True)
-    parser.add_argument("--cap-kw", type=int, required=True)
-    parser.add_argument("--reason", required=True,
-                        choices=["grid_signal", "peak_shaving", "maintenance", "emergency"])
-
-    for verb, target in (("activate", "active"), ("complete", "completed"),
-                         ("cancel", "cancelled")):
-        def handler(ctx: Context, args: argparse.Namespace,
-                    _target: str = target) -> tuple[object, int]:
-            return loadmgmt.set_load_event_status(
-                ctx.conn, args.id, _target, actor=ctx.require_actor()
-            ), 0
-
-        parser = add_verb(verbs, "load-event", verb, f"mark a load event {target}", handler,
-            with_id=True)
-
-    def sweep(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return loadmgmt.sweep_load_events(
-            ctx.conn, actor=ctx.require_actor(), moment=args.at or now_utc()
-        ), 0
-
-    parser = add_verb(verbs, "load-event", "sweep", "activate/complete due events", sweep, at=True)
-
-    site_verbs = group_verbs(subparsers, "site")
-
-    def load_status(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return loadmgmt.load_status(ctx.conn, args.id, args.at or now_utc()), 0
-
-    parser = add_verb(site_verbs, "site", "load-status", "current load vs cap", load_status,
-        with_id=True, at=True)
-
-    def curtail(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return loadmgmt.curtailment_plan(ctx.conn, args.id, args.at or now_utc()), 0
-
-    parser = add_verb(site_verbs, "site", "curtailment-plan",
-                      "per-session caps summing to the site cap", curtail, with_id=True, at=True)
+OPS_VERBS = _SESSION_VERBS + _RESERVATION_VERBS + _FAULT_VERBS + _LOAD_VERBS
 
 
 def register_ops_commands(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, _SESSION_VERBS + _RESERVATION_VERBS)
-    _register_fault(subparsers)
-    _register_maintenance(subparsers)
-    _register_load(subparsers)
-    _register_network(subparsers)
-
-
-def _register_network(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    verbs = group_verbs(subparsers, "charge-point")
-
-    def heartbeat(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return network.record_heartbeat(
-            ctx.conn, args.id, actor=ctx.require_actor(), moment=args.at,
-            firmware_version=args.firmware_version,
-        ), 0
-
-    parser = add_verb(verbs, "charge-point", "heartbeat",
-                      "record a charge-point heartbeat", heartbeat,
-                      with_id=True, at=True)
-    parser.add_argument("--firmware-version")
-
-    def sweep_stale(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return network.sweep_stale_charge_points(
-            ctx.conn, actor=ctx.require_actor(), moment=args.at,
-            stale_minutes=args.stale_minutes,
-        ), 0
-
-    parser = add_verb(verbs, "charge-point", "sweep-stale",
-                      "take stale charge points offline", sweep_stale, at=True)
-    parser.add_argument("--stale-minutes", type=int, default=30)
-
-    site_verbs = group_verbs(subparsers, "site")
-
-    def availability(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return network.site_availability(ctx.conn, args.id), 0
-
-    add_verb(site_verbs, "site", "availability",
-             "connector availability at a site", availability, with_id=True)
-
-    def capacity(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        return network.capacity_plan(
-            ctx.conn, args.id,
-            additional_connectors=args.additional_connectors,
-            connector_kw=args.connector_kw,
-        ), 0
-
-    parser = add_verb(site_verbs, "site", "capacity-plan",
-                      "whether more connectors fit the grid connection",
-                      capacity, with_id=True)
-    parser.add_argument("--additional-connectors", type=int, required=True)
-    parser.add_argument("--connector-kw", type=int, required=True)
+    register_verbs(subparsers, OPS_VERBS)
