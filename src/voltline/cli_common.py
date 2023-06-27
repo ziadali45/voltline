@@ -92,11 +92,6 @@ def date_arg(text: str) -> date:
         raise argparse.ArgumentTypeError(exc.message) from exc
 
 
-def add_period(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--from", dest="period_start", type=date_arg, required=True,
-                        help="period start date YYYY-MM-DD")
-    parser.add_argument("--to", dest="period_end", type=date_arg, required=True,
-                        help="period end date YYYY-MM-DD (inclusive)")
 
 
 @dataclass(frozen=True)
