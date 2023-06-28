@@ -90,25 +90,12 @@ def start_session(
             partner = load(conn, "roaming_partner", roaming_partner_id)
             require_status(partner, "roaming_partner", ("active",), "roam with")
         assert_capacity_for(conn, site, connector, moment)
-        session = insert(conn, "session",
-            {
-                "connector_id": connector_id,
-                "customer_id": customer_id,
-                "vehicle_id": vehicle_id,
-                "tariff_id": tariff_id,
-                "roaming_partner_id": roaming_partner_id,
-                "reservation_id": reservation_id,
-                "status": "active",
-                "started_at": format_ts(moment),
-                "start_meter_mwh": start_meter_mwh,
-                "external_id": external_id,
-            },
-            actor=actor,
-            protected=True,
-        )
-        apply(conn, "connector", connector_id,
-            {"status": "charging"}, actor=actor,
-        )
+        session = insert(conn, "session", actor,
+            connector_id=connector_id, customer_id=customer_id, vehicle_id=vehicle_id,
+            tariff_id=tariff_id, roaming_partner_id=roaming_partner_id,
+            reservation_id=reservation_id, status="active", started_at=format_ts(moment),
+            start_meter_mwh=start_meter_mwh, external_id=external_id)
+        apply(conn, "connector", connector_id, actor, status="charging")
     return session
 
 
@@ -138,15 +125,9 @@ def record_meter_reading(
             raise ValidationError(
                 "meter reading is below the previous reading", code="meter_backwards"
             )
-        return insert(conn, "meter_reading",
-            {
-                "session_id": session_id,
-                "recorded_at": format_ts(moment),
-                "meter_mwh": meter_mwh,
-                "power_kw_milli": power_kw_milli,
-            },
-            actor=actor,
-        )
+        return insert(conn, "meter_reading", actor,
+            session_id=session_id, recorded_at=format_ts(moment), meter_mwh=meter_mwh,
+            power_kw_milli=power_kw_milli)
 
 
 def stop_session(
@@ -179,37 +160,19 @@ def stop_session(
             idle_minutes=idle_minutes,
             started_at=started,
         )
-        updated = apply(conn, "session",
-            session_id,
-            {
-                "status": "completed",
-                "ended_at": format_ts(moment),
-                "end_meter_mwh": end_meter_mwh,
-                "energy_mwh": energy_mwh,
-                "amount_cents": price.total_cents,
-                "tax_cents": price.tax_cents,
-                "idle_minutes": idle_minutes,
-            },
-            actor=actor,
-            protected=True,
-        )
-        apply(conn, "connector", as_int(session, "connector_id"),
-            {"status": "available"}, actor=actor,
-        )
+        updated = apply(conn, "session", session_id, actor,
+            status="completed", ended_at=format_ts(moment), end_meter_mwh=end_meter_mwh,
+            energy_mwh=energy_mwh, amount_cents=price.total_cents, tax_cents=price.tax_cents,
+            idle_minutes=idle_minutes)
+        apply(conn, "connector", as_int(session, "connector_id"), actor, status="available")
         customer_id = as_opt_int(session, "customer_id")
         if customer_id is not None and price.total_cents:
             customer = load(conn, "customer", customer_id)
-            apply(conn, "customer",
-                customer_id,
-                {"balance_cents": as_int(customer, "balance_cents") + price.total_cents},
-                actor=actor,
-                protected=True,
-            )
+            apply(conn, "customer", customer_id, actor,
+                balance_cents=as_int(customer, "balance_cents") + price.total_cents)
         reservation_id = as_opt_int(session, "reservation_id")
         if reservation_id is not None:
-            apply(conn, "reservation", reservation_id,
-                {"status": "completed"}, actor=actor,
-            )
+            apply(conn, "reservation", reservation_id, actor, status="completed")
     return {**updated, "price": price.as_dict()}
 
 
@@ -221,13 +184,9 @@ def _end_without_charge(
     with transaction(conn):
         session = load(conn, "session", session_id)
         require_status(session, "session", ("active",), verb)
-        updated = apply(
-            conn, "session", session_id,
-            {"status": session_status, "ended_at": format_ts(now_utc())},
-            actor=actor, protected=True,
-        )
-        apply(conn, "connector", as_int(session, "connector_id"),
-              {"status": connector_status}, actor=actor)
+        updated = apply(conn, "session", session_id, actor,
+            status=session_status, ended_at=format_ts(now_utc()))
+        apply(conn, "connector", as_int(session, "connector_id"), actor, status=connector_status)
     return updated
 
 

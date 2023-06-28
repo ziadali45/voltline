@@ -105,21 +105,12 @@ def generate_settlement(
         raise ValidationError("due days must not be negative", code="negative_due")
     with transaction(conn):
         preview = settlement_preview(conn, partner_id, period_start, period_end)
-        return insert(conn, "settlement",
-            {
-                "roaming_partner_id": partner_id,
-                "period_start": period_start.isoformat(),
-                "period_end": period_end.isoformat(),
-                "status": "draft",
-                "gross_cents": preview["gross_cents"],
-                "commission_cents": preview["commission_cents"],
-                "net_cents": preview["net_cents"],
-                "session_count": preview["session_count"],
-                "due_on": (period_end + timedelta(days=due_days)).isoformat(),
-            },
-            actor=actor,
-            protected=True,
-        )
+        return insert(conn, "settlement", actor,
+            roaming_partner_id=partner_id, period_start=period_start.isoformat(),
+            period_end=period_end.isoformat(), status="draft", gross_cents=preview["gross_cents"],
+            commission_cents=preview["commission_cents"], net_cents=preview["net_cents"],
+            session_count=preview["session_count"],
+            due_on=(period_end + timedelta(days=due_days)).isoformat())
 
 
 def set_settlement_status(
@@ -130,5 +121,4 @@ def set_settlement_status(
     with transaction(conn):
         settlement = load(conn, "settlement", settlement_id)
         require_status(settlement, "settlement", _SETTLEMENT_FLOW[target], f"mark {target}")
-        return apply(conn, "settlement", settlement_id, {"status": target}, actor=actor
-        )
+        return apply(conn, "settlement", settlement_id, actor, status=target)

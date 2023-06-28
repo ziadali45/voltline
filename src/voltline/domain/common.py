@@ -52,32 +52,32 @@ def require_status(record: Record, entity_name: str, allowed: tuple[str, ...], v
 
 
 def apply(
-    conn: sqlite3.Connection,
-    entity_name: str,
-    record_id: int,
-    values: dict[str, object],
-    *,
-    actor: str,
-    protected: bool = False,
+    conn: sqlite3.Connection, entity_name: str, record_id: int, actor: str,
+    **values: object,
 ) -> Record:
-    """Update a record by entity name: the one home for this call shape."""
+    """Update a record by entity name with computed field values.
+
+    The domain layer is the one writer allowed to set protected
+    fields (amounts, balances, operation timestamps): generic CLI
+    writes and JSON import still refuse them in validation. Callers
+    pass values they computed, never a user-supplied mapping.
+    """
     return update_record(
         conn, get_entity(entity_name), record_id, values,
-        actor=actor, allow_protected=protected,
+        actor=actor, allow_protected=True,
     )
 
 
 def insert(
-    conn: sqlite3.Connection,
-    entity_name: str,
-    values: dict[str, object],
-    *,
-    actor: str,
-    protected: bool = False,
-    hidden: bool = False,
+    conn: sqlite3.Connection, entity_name: str, actor: str,
+    *, hidden: bool = False, **values: object,
 ) -> Record:
-    """Create a record by entity name, mirroring :func:`apply`."""
+    """Create a record by entity name, mirroring :func:`apply`.
+
+    ``hidden`` additionally permits hidden fields (the API-key hash);
+    it exists for that one caller and stays explicit at the call site.
+    """
     return create_record(
         conn, get_entity(entity_name), values,
-        actor=actor, allow_protected=protected, allow_hidden=hidden,
+        actor=actor, allow_protected=True, allow_hidden=hidden,
     )
