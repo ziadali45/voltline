@@ -46,26 +46,13 @@ def generate_invoice(
         subtotal = gross - session_tax
         tax = bps_of(subtotal, tax_bps) if tax_bps else session_tax
         total = subtotal + tax
-        invoice = insert(conn, "invoice",
-            {
-                "customer_id": customer_id,
-                "period_start": period_start.isoformat(),
-                "period_end": period_end.isoformat(),
-                "status": "draft",
-                "subtotal_cents": subtotal,
-                "tax_bps": tax_bps,
-                "tax_cents": tax,
-                "total_cents": total,
-                "paid_cents": 0,
-                "due_on": (period_end + timedelta(days=due_days)).isoformat(),
-            },
-            actor=actor,
-            protected=True,
-        )
+        invoice = insert(conn, "invoice", actor,
+            customer_id=customer_id, period_start=period_start.isoformat(),
+            period_end=period_end.isoformat(), status="draft", subtotal_cents=subtotal,
+            tax_bps=tax_bps, tax_cents=tax, total_cents=total, paid_cents=0,
+            due_on=(period_end + timedelta(days=due_days)).isoformat())
         for row in rows:
-            apply(conn, "session", int(row["id"]),
-                {"invoice_id": invoice["id"]}, actor=actor, protected=True,
-            )
+            apply(conn, "session", int(row["id"]), actor, invoice_id=invoice["id"])
     return {**invoice, "session_count": len(rows)}
 
 
@@ -73,8 +60,7 @@ def issue_invoice(conn: sqlite3.Connection, invoice_id: int, *, actor: str) -> R
     with transaction(conn):
         invoice = load(conn, "invoice", invoice_id)
         require_status(invoice, "invoice", ("draft",), "issue")
-        return apply(conn, "invoice", invoice_id, {"status": "issued"}, actor=actor
-        )
+        return apply(conn, "invoice", invoice_id, actor, status="issued")
 
 
 def void_invoice(conn: sqlite3.Connection, invoice_id: int, *, actor: str) -> Record:
@@ -91,11 +77,8 @@ def void_invoice(conn: sqlite3.Connection, invoice_id: int, *, actor: str) -> Re
             "SELECT id FROM sessions WHERE invoice_id = ? ORDER BY id", (invoice_id,)
         ).fetchall()
         for row in rows:
-            apply(conn, "session", int(row["id"]),
-                {"invoice_id": None}, actor=actor, protected=True,
-            )
-        return apply(conn, "invoice", invoice_id, {"status": "void"}, actor=actor
-        )
+            apply(conn, "session", int(row["id"]), actor, invoice_id=None)
+        return apply(conn, "invoice", invoice_id, actor, status="void")
 
 
 def sweep_overdue_invoices(
@@ -108,9 +91,7 @@ def sweep_overdue_invoices(
             (today.isoformat(),),
         ).fetchall()
         for row in rows:
-            apply(conn, "invoice", int(row["id"]),
-                {"status": "overdue"}, actor=actor,
-            )
+            apply(conn, "invoice", int(row["id"]), actor, status="overdue")
     return {"overdue": len(rows), "as_of": today.isoformat()}
 
 
@@ -146,33 +127,16 @@ def record_payment(
                     f" on invoice {invoice_id}",
                     code="overpayment",
                 )
-        payment = insert(conn, "payment",
-            {
-                "customer_id": customer_id,
-                "invoice_id": invoice_id,
-                "amount_cents": amount_cents,
-                "method": method,
-                "status": "completed",
-                "reference": reference,
-                "received_at": format_ts(received_at or now_utc()),
-            },
-            actor=actor,
-        )
-        apply(conn, "customer",
-            customer_id,
-            {"balance_cents": as_int(customer, "balance_cents") - amount_cents},
-            actor=actor,
-            protected=True,
-        )
+        payment = insert(conn, "payment", actor,
+            customer_id=customer_id, invoice_id=invoice_id, amount_cents=amount_cents,
+            method=method, status="completed", reference=reference,
+            received_at=format_ts(received_at or now_utc()))
+        apply(conn, "customer", customer_id, actor,
+            balance_cents=as_int(customer, "balance_cents") - amount_cents)
         if invoice is not None:
             paid = as_int(invoice, "paid_cents") + amount_cents
             status = "paid" if paid >= as_int(invoice, "total_cents") else invoice["status"]
-            apply(conn, "invoice",
-                as_int(invoice, "id"),
-                {"paid_cents": paid, "status": status},
-                actor=actor,
-                protected=True,
-            )
+            apply(conn, "invoice", as_int(invoice, "id"), actor, paid_cents=paid, status=status)
     return payment
 
 
@@ -184,25 +148,15 @@ def refund_payment(conn: sqlite3.Connection, payment_id: int, *, actor: str) -> 
         amount = as_int(payment, "amount_cents")
         customer_id = as_int(payment, "customer_id")
         customer = load(conn, "customer", customer_id)
-        apply(conn, "customer",
-            customer_id,
-            {"balance_cents": as_int(customer, "balance_cents") + amount},
-            actor=actor,
-            protected=True,
-        )
+        apply(conn, "customer", customer_id, actor,
+            balance_cents=as_int(customer, "balance_cents") + amount)
         invoice_id = as_opt_int(payment, "invoice_id")
         if invoice_id is not None:
             invoice = load(conn, "invoice", invoice_id)
             paid = as_int(invoice, "paid_cents") - amount
             status = "issued" if invoice["status"] == "paid" else invoice["status"]
-            apply(conn, "invoice",
-                invoice_id,
-                {"paid_cents": paid, "status": status},
-                actor=actor,
-                protected=True,
-            )
-        return apply(conn, "payment", payment_id, {"status": "refunded"}, actor=actor
-        )
+            apply(conn, "invoice", invoice_id, actor, paid_cents=paid, status=status)
+        return apply(conn, "payment", payment_id, actor, status="refunded")
 
 
 def customer_statement(conn: sqlite3.Connection, customer_id: int) -> Record:

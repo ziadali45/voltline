@@ -69,26 +69,16 @@ def book_reservation(
                 f" {first['starts_at']}..{first['ends_at']}",
                 code="reservation_conflict",
             )
-        return insert(conn, "reservation",
-            {
-                "connector_id": connector_id,
-                "customer_id": customer_id,
-                "starts_at": format_ts(starts_at),
-                "ends_at": format_ts(ends_at),
-                "status": "booked",
-                "hold_fee_cents": hold_fee_cents,
-            },
-            actor=actor,
-        )
+        return insert(conn, "reservation", actor,
+            connector_id=connector_id, customer_id=customer_id, starts_at=format_ts(starts_at),
+            ends_at=format_ts(ends_at), status="booked", hold_fee_cents=hold_fee_cents)
 
 
 def cancel_reservation(conn: sqlite3.Connection, reservation_id: int, *, actor: str) -> Record:
     with transaction(conn):
         reservation = load(conn, "reservation", reservation_id)
         require_status(reservation, "reservation", ("booked",), "cancel")
-        return apply(conn, "reservation", reservation_id,
-            {"status": "cancelled"}, actor=actor,
-        )
+        return apply(conn, "reservation", reservation_id, actor, status="cancelled")
 
 
 def check_in(
@@ -121,9 +111,7 @@ def check_in(
         connector_id = as_int(reservation, "connector_id")
         connector = load(conn, "connector", connector_id)
         if connector["status"] == "available":
-            apply(conn, "connector", connector_id,
-                {"status": "reserved"}, actor=actor,
-            )
+            apply(conn, "connector", connector_id, actor, status="reserved")
         session = start_session(
             conn,
             actor=actor,
@@ -135,11 +123,8 @@ def check_in(
             reservation_id=reservation_id,
             started_at=now,
         )
-        apply(conn, "reservation",
-            reservation_id,
-            {"status": "checked_in", "session_id": session["id"]},
-            actor=actor,
-        )
+        apply(conn, "reservation", reservation_id, actor,
+            status="checked_in", session_id=session["id"])
     return session
 
 
@@ -161,13 +146,9 @@ def sweep_reservations(
             (no_show_before,),
         ).fetchall()
         for row in expired:
-            apply(conn, "reservation", int(row["id"]),
-                {"status": "expired"}, actor=actor,
-            )
+            apply(conn, "reservation", int(row["id"]), actor, status="expired")
         for row in no_shows:
-            apply(conn, "reservation", int(row["id"]),
-                {"status": "no_show"}, actor=actor,
-            )
+            apply(conn, "reservation", int(row["id"]), actor, status="no_show")
     return {"expired": len(expired), "no_show": len(no_shows), "at": format_ts(now)}
 
 

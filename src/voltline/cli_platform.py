@@ -68,7 +68,7 @@ def _run_report(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
         raise ValidationError(f"unknown report {name!r}", code="unknown_report")
     if isinstance(result, list):
         return {"report": name, "rows": result, "total": len(result)}, 0
-    return {"report": name, **result}, 0  # type: ignore[dict-item,operator]
+    return {"report": name, **result}, 0  # type: ignore[dict-item]
 
 
 def _export(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
