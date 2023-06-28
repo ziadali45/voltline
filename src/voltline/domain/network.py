@@ -45,7 +45,7 @@ def record_heartbeat(
             values["firmware_version"] = firmware_version.strip()
         if charge_point["status"] == "offline":
             values["status"] = "online"
-        return apply(conn, "charge_point", charge_point_id, values, actor=actor)
+        return apply(conn, "charge_point", charge_point_id, actor, **values)
 
 
 def sweep_stale_charge_points(
@@ -68,8 +68,7 @@ def sweep_stale_charge_points(
             (cutoff,),
         ).fetchall()
         for row in rows:
-            apply(conn, "charge_point", as_int(row, "id"),
-                  {"status": "offline"}, actor=actor)
+            apply(conn, "charge_point", as_int(row, "id"), actor, status="offline")
     return {
         "taken_offline": [as_int(row, "id") for row in rows],
         "stale_minutes": stale_minutes,
