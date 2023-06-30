@@ -132,3 +132,8 @@ reports: `revenue-by-site`, `revenue-by-tariff`, `revenue-by-day`,
 - `audit list [--entity] [--actor-filter] [--limit]`
 - `healthcheck` — exit 1 when degraded or failed.
 - `metrics` — Prometheus exposition format.
+
+## Insights and reconciliation
+
+Read-model verbs over existing records; the mutating ones name the
+write in their help text and require `--actor` like every mutation.
