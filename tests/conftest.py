@@ -199,3 +199,16 @@ def completed_session(
         conn, rid(session), actor=ACTOR,  # type: ignore[arg-type]
         end_meter_mwh=end_meter, ended_at=ended,
     )
+
+
+def start_session(conn: object, network: dict[str, Record], **kw: object) -> Record:
+    """Start a session on the seeded network; overrides win."""
+    values: dict[str, object] = {
+        "actor": ACTOR, "connector_id": rid(network["connector"]),
+        "tariff_id": rid(network["tariff"]),
+        "customer_id": rid(network["customer"]),
+        "start_meter_mwh": 1_000_000,
+        "started_at": datetime(2026, 12, 25, 10, 0, tzinfo=UTC),
+    }
+    values.update(kw)
+    return charging.start_session(conn, **values)  # type: ignore[arg-type]

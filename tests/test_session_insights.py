@@ -1,0 +1,50 @@
+"""Session insights: meter series, reconciliation, sweeps, distributions."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date, datetime
+
+import pytest
+
+from conftest import ACTOR, DEC, completed_session, make, start_session
+from voltline.domain import charging, session_insights
+from voltline.errors import NotFoundError, ValidationError
+from voltline.specs import get_entity
+from voltline.store import Record, rid, update_record
+from voltline.timeutil import UTC
+
+
+def test_meter_series_reports_energy_peak_and_gaps(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    session = start_session(conn, network)
+    sid = rid(session)
+    for minute, meter, power in ((0, 1_000_000, 40_000), (10, 6_000_000, 50_000),
+                                 (60, 21_000_000, 120_000)):
+        charging.record_meter_reading(
+            conn, sid, actor=ACTOR, meter_mwh=meter, power_kw_milli=power,
+            recorded_at=datetime(2026, 12, 25, 10, minute, tzinfo=UTC)
+            if minute < 60 else datetime(2026, 12, 25, 11, 0, tzinfo=UTC),
+        )
+    series = session_insights.meter_series(conn, sid, gap_minutes=30)
+    assert series["readings"] == 3
+    assert series["energy_mwh"] == 20_000_000
+    assert series["span_minutes"] == 60
+    assert series["peak_power_kw_milli"] == 120_000
+    assert series["avg_power_kw_milli"] == 20_000
+    assert series["gaps"] == [{"from": "2026-12-25T10:10:00Z",
+                               "to": "2026-12-25T11:00:00Z", "minutes": 50}]
+
+
+def test_meter_series_empty_and_bad_gap(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    idle_connector_session = start_session(conn, network)
+    series = session_insights.meter_series(conn, rid(idle_connector_session))
+    assert series["readings"] == 0 and series["energy_mwh"] == 0
+    assert series["peak_power_kw_milli"] is None and series["gaps"] == []
+    with pytest.raises(ValidationError):
+        session_insights.meter_series(conn, rid(idle_connector_session), gap_minutes=0)
+    with pytest.raises(NotFoundError):
+        session_insights.meter_series(conn, 999)
