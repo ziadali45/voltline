@@ -137,3 +137,5 @@ reports: `revenue-by-site`, `revenue-by-tariff`, `revenue-by-day`,
 
 Read-model verbs over existing records; the mutating ones name the
 write in their help text and require `--actor` like every mutation.
+- `session meter-series ID [--gap-minutes]` — reading count, energy,
+  span, peak/average power and telemetry gaps over the threshold.

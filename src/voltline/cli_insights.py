@@ -11,9 +11,16 @@ from __future__ import annotations
 
 import argparse
 
-from voltline.cli_common import Verb, register_verbs
+from voltline.cli_common import Verb, arg, date_arg, register_verbs
+from voltline.domain import session_insights
+
+_PERIOD = (arg("--from", date_arg, required=True, dest="period_start", positional=True),
+           arg("--to", date_arg, required=True, dest="period_end", positional=True))
 
 INSIGHT_VERBS: tuple[Verb, ...] = (
+    Verb("session", "meter-series", "meter readings, gaps and peak power",
+         session_insights.meter_series, with_id=True, actor=False,
+         args=(arg("--gap-minutes", int, default=30),)),
 )
 
 
