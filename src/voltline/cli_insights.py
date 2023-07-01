@@ -21,6 +21,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("session", "meter-series", "meter readings, gaps and peak power",
          session_insights.meter_series, with_id=True, actor=False,
          args=(arg("--gap-minutes", int, default=30),)),
+    Verb("session", "reconcile", "recompute prices, flag stored mismatches",
+         session_insights.reconcile_sessions, actor=False, args=_PERIOD),
 )
 
 
