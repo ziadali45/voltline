@@ -23,6 +23,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          args=(arg("--gap-minutes", int, default=30),)),
     Verb("session", "reconcile", "recompute prices, flag stored mismatches",
          session_insights.reconcile_sessions, actor=False, args=_PERIOD),
+    Verb("session", "sweep-stuck", "fault sessions active past a limit",
+         session_insights.sweep_stuck_sessions, at=True, at_param="moment",
+         args=(arg("--max-hours", int, default=24),)),
 )
 
 
