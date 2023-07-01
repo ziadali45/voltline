@@ -141,3 +141,5 @@ write in their help text and require `--actor` like every mutation.
   span, peak/average power and telemetry gaps over the threshold.
 - `session reconcile --from DATE --to DATE` — recompute completed
   prices against current tariffs; flag amount/energy mismatches.
+- `session sweep-stuck [--at TS] [--max-hours]` — fault abandoned
+  active sessions and take their connectors out of service.
