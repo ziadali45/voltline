@@ -66,3 +66,52 @@ def meter_series(
         "avg_power_kw_milli": round_ratio(energy * 60, span * 1000) if span else 0,
         "gaps": gaps, "gap_count": len(gaps),
     }
+
+
+def reconcile_sessions(
+    conn: sqlite3.Connection, period_start: date, period_end: date
+) -> Record:
+    """Recompute completed-session prices and flag stored mismatches.
+
+    A mismatch is a review flag, not proof of error: if a tariff was
+    edited after the session stopped, the recomputed price uses the
+    current tariff. Energy arithmetic (end - start = energy) is
+    tariff-independent and reported separately, since a mismatch
+    there can only mean the stored row was tampered with or corrupted.
+    """
+    rows = conn.execute(
+        "SELECT id, tariff_id, start_meter_mwh, end_meter_mwh, energy_mwh,"
+        " amount_cents, idle_minutes, started_at FROM sessions"
+        " WHERE status = 'completed' AND ended_at >= ? AND ended_at < ?"
+        " ORDER BY id",
+        period_bounds(period_start, period_end),
+    ).fetchall()
+    price_mismatches: list[Record] = []
+    energy_mismatches: list[Record] = []
+    for row in rows:
+        expected_energy = int(row["end_meter_mwh"]) - int(row["start_meter_mwh"])
+        if expected_energy != int(row["energy_mwh"]):
+            energy_mismatches.append({
+                "session_id": int(row["id"]),
+                "stored_energy_mwh": int(row["energy_mwh"]),
+                "expected_energy_mwh": expected_energy,
+            })
+        price = quote(
+            conn, int(row["tariff_id"]), energy_mwh=int(row["energy_mwh"]),
+            idle_minutes=int(row["idle_minutes"]),
+            started_at=parse_ts(str(row["started_at"])),
+        )
+        if price.total_cents != int(row["amount_cents"]):
+            price_mismatches.append({
+                "session_id": int(row["id"]),
+                "stored_amount_cents": int(row["amount_cents"]),
+                "recomputed_amount_cents": price.total_cents,
+                "diff_cents": int(row["amount_cents"]) - price.total_cents,
+            })
+    return {
+        "period": [period_start.isoformat(), period_end.isoformat()],
+        "checked": len(rows),
+        "price_mismatches": price_mismatches,
+        "energy_mismatches": energy_mismatches,
+        "clean": not price_mismatches and not energy_mismatches,
+    }

@@ -48,3 +48,23 @@ def test_meter_series_empty_and_bad_gap(
         session_insights.meter_series(conn, rid(idle_connector_session), gap_minutes=0)
     with pytest.raises(NotFoundError):
         session_insights.meter_series(conn, 999)
+
+
+def test_reconcile_clean_then_flags_tampered_amount(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    session = completed_session(conn, network)
+    report = session_insights.reconcile_sessions(conn, *DEC)
+    assert report["checked"] == 1 and report["clean"] is True
+    # Raw protected write: the state reconciliation exists to catch.
+    update_record(conn, get_entity("session"), rid(session),
+                  {"amount_cents": 999}, actor=ACTOR, allow_protected=True)
+    report = session_insights.reconcile_sessions(conn, *DEC)
+    assert report["clean"] is False
+    assert report["price_mismatches"] == [{
+        "session_id": rid(session), "stored_amount_cents": 999,
+        "recomputed_amount_cents": 950, "diff_cents": 49,
+    }]
+    assert report["energy_mismatches"] == []
+    with pytest.raises(ValidationError):
+        session_insights.reconcile_sessions(conn, DEC[1], DEC[0])
