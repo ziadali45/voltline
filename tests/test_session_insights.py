@@ -68,3 +68,25 @@ def test_reconcile_clean_then_flags_tampered_amount(
     assert report["energy_mismatches"] == []
     with pytest.raises(ValidationError):
         session_insights.reconcile_sessions(conn, DEC[1], DEC[0])
+
+
+def test_sweep_stuck_faults_only_old_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    stuck = start_session(conn, network)
+    other = make(conn, "connector", charge_point_id=rid(network["charge_point"]),
+                 label="B")
+    fresh = start_session(conn, network, connector_id=rid(other),
+                   started_at=datetime(2026, 12, 26, 12, 0, tzinfo=UTC))
+    report = session_insights.sweep_stuck_sessions(
+        conn, actor=ACTOR, moment=datetime(2026, 12, 27, 10, 0, tzinfo=UTC),
+        max_hours=24,
+    )
+    assert report["faulted"] == [rid(stuck)] and report["count"] == 1
+    assert report["cutoff"] == "2026-12-26T10:00:00Z"
+    again = session_insights.sweep_stuck_sessions(
+        conn, actor=ACTOR, moment=datetime(2026, 12, 27, 10, 0, tzinfo=UTC))
+    assert again["faulted"] == []
+    assert fresh["status"] == "active"
+    with pytest.raises(ValidationError):
+        session_insights.sweep_stuck_sessions(conn, actor=ACTOR, max_hours=0)

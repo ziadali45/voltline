@@ -115,3 +115,33 @@ def reconcile_sessions(
         "energy_mismatches": energy_mismatches,
         "clean": not price_mismatches and not energy_mismatches,
     }
+
+
+def sweep_stuck_sessions(
+    conn: sqlite3.Connection, *, actor: str, moment: datetime | None = None,
+    max_hours: int = 24,
+) -> Record:
+    """Fault active sessions started more than ``max_hours`` ago.
+
+    A session still active after a day is a forgotten plug or dead
+    telemetry, not a charge in progress; it holds its connector and
+    its site capacity hostage. Faulting (not cancelling) sends the
+    connector for inspection and keeps the session unbilled, since no
+    end meter was ever reported. The whole sweep is one transaction.
+    """
+    if not 1 <= max_hours <= 720:
+        raise ValidationError("max hours must be between 1 and 720",
+                              code="bad_max_hours")
+    now = moment or now_utc()
+    cutoff = format_ts(now - timedelta(hours=max_hours))
+    with transaction(conn):
+        rows = conn.execute(
+            "SELECT id FROM sessions WHERE status = 'active'"
+            " AND started_at < ? ORDER BY id",
+            (cutoff,),
+        ).fetchall()
+        faulted = [int(row["id"]) for row in rows]
+        for session_id in faulted:
+            fault_session(conn, session_id, actor=actor)
+    return {"faulted": faulted, "count": len(faulted), "cutoff": cutoff,
+            "max_hours": max_hours}
