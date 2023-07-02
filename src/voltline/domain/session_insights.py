@@ -145,3 +145,45 @@ def sweep_stuck_sessions(
             fault_session(conn, session_id, actor=actor)
     return {"faulted": faulted, "count": len(faulted), "cutoff": cutoff,
             "max_hours": max_hours}
+
+
+def idle_analysis(
+    conn: sqlite3.Connection, period_start: date, period_end: date
+) -> Record:
+    """How much completed-session time was idle, overall and per tariff.
+
+    Idle minutes are the recorded post-charge dwell; the share with
+    any idle time (permille, exact integer) tells operators whether
+    idle fees are a nudge or a revenue line, and the per-tariff split
+    shows which price plan's grace period is mis-set.
+    """
+    total = conn.execute(
+        "SELECT COUNT(*) AS sessions,"
+        " SUM(CASE WHEN idle_minutes > 0 THEN 1 ELSE 0 END) AS with_idle,"
+        " COALESCE(SUM(idle_minutes), 0) AS idle_minutes,"
+        " COALESCE(MAX(idle_minutes), 0) AS max_idle"
+        " FROM sessions WHERE status = 'completed'"
+        " AND ended_at >= ? AND ended_at < ?",
+        period_bounds(period_start, period_end)).fetchone()
+    sessions = int(total["sessions"])
+    with_idle = int(total["with_idle"] or 0)
+    by_tariff = [
+        dict(row) for row in conn.execute(
+            "SELECT t.id AS tariff_id, t.name AS tariff_name,"
+            " COUNT(s.id) AS sessions, SUM(s.idle_minutes) AS idle_minutes,"
+            " SUM(CASE WHEN s.idle_minutes > 0 THEN 1 ELSE 0 END) AS with_idle"
+            " FROM tariffs t JOIN sessions s ON s.tariff_id = t.id"
+            " AND s.status = 'completed' AND s.ended_at >= ? AND s.ended_at < ?"
+            " GROUP BY t.id, t.name ORDER BY idle_minutes DESC, t.id",
+            period_bounds(period_start, period_end)).fetchall()
+    ]
+    return {
+        "period": [period_start.isoformat(), period_end.isoformat()],
+        "sessions": sessions,
+        "with_idle": with_idle,
+        "with_idle_permille": round_ratio(with_idle * 1000, sessions) if sessions else 0,
+        "idle_minutes": int(total["idle_minutes"]),
+        "avg_idle_minutes_milli": average_milli(
+            int(total["idle_minutes"]), sessions) if sessions else 0,
+        "max_idle_minutes": int(total["max_idle"]), "by_tariff": by_tariff,
+    }
