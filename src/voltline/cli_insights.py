@@ -26,6 +26,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("session", "sweep-stuck", "fault sessions active past a limit",
          session_insights.sweep_stuck_sessions, at=True, at_param="moment",
          args=(arg("--max-hours", int, default=24),)),
+    Verb("session", "idle-analysis", "idle dwell share overall and by tariff",
+         session_insights.idle_analysis, actor=False, args=_PERIOD),
 )
 
 

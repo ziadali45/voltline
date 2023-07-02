@@ -90,3 +90,24 @@ def test_sweep_stuck_faults_only_old_sessions(
     assert fresh["status"] == "active"
     with pytest.raises(ValidationError):
         session_insights.sweep_stuck_sessions(conn, actor=ACTOR, max_hours=0)
+
+
+def test_idle_analysis_counts_share_and_tariff_split(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    completed_session(conn, network)
+    idle_session = start_session(
+        conn, network, started_at=datetime(2026, 12, 11, 10, 0, tzinfo=UTC))
+    charging.stop_session(
+        conn, rid(idle_session), actor=ACTOR, end_meter_mwh=11_000_000,
+        idle_minutes=25, ended_at=datetime(2026, 12, 11, 11, 0, tzinfo=UTC),
+    )
+    report = session_insights.idle_analysis(conn, *DEC)
+    assert report["sessions"] == 2 and report["with_idle"] == 1
+    assert report["with_idle_permille"] == 500
+    assert report["idle_minutes"] == 25 and report["max_idle_minutes"] == 25
+    assert report["avg_idle_minutes_milli"] == 12_500
+    assert report["by_tariff"][0]["idle_minutes"] == 25
+    empty = session_insights.idle_analysis(
+        conn, date(2027, 1, 1), date(2027, 1, 31))
+    assert empty["sessions"] == 0 and empty["with_idle_permille"] == 0

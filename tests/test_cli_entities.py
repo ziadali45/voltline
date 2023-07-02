@@ -14,7 +14,7 @@ from voltline.specs import ENTITIES
 
 def test_leaf_command_count_pinned() -> None:
     commands = leaf_commands(build_parser())
-    assert len(commands) == 180
+    assert len(commands) == 181
     assert len(ENTITIES) == 21
     for entity in ENTITIES:
         for verb in ("create", "list", "show", "update", "delete"):
