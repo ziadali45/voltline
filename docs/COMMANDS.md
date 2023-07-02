@@ -143,3 +143,5 @@ write in their help text and require `--actor` like every mutation.
   prices against current tariffs; flag amount/energy mismatches.
 - `session sweep-stuck [--at TS] [--max-hours]` — fault abandoned
   active sessions and take their connectors out of service.
+- `session idle-analysis --from DATE --to DATE` — idle dwell totals,
+  share with any idle time, and the per-tariff split.
