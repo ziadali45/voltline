@@ -147,3 +147,5 @@ write in their help text and require `--actor` like every mutation.
   share with any idle time, and the per-tariff split.
 - `session duration-distribution --from DATE --to DATE
   [--bucket-minutes]` — completed durations in fixed buckets.
+- `connector history ID [--limit]` — lifetime status counts plus the
+  newest sessions with payer identity.
