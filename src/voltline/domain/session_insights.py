@@ -226,3 +226,41 @@ def duration_distribution(
         "bucket_minutes": bucket_minutes, "buckets": buckets,
         "sessions": sum(int(b["sessions"]) for b in buckets),
     }
+
+
+def connector_history(
+    conn: sqlite3.Connection, connector_id: int, *, limit: int = 20
+) -> Record:
+    """Recent sessions on one connector plus its lifetime status counts.
+
+    The counts cover every session the connector has served (one
+    grouped query); the row list is the newest ``limit`` sessions with
+    payer identity, so an operator answering "what happened on this
+    plug" gets both the shape and the specifics in one answer.
+    """
+    if not 1 <= limit <= 200:
+        raise ValidationError("limit must be between 1 and 200", code="bad_limit")
+    connector = load(conn, "connector", connector_id)
+    counts = {
+        str(row["status"]): int(row["n"]) for row in conn.execute(
+            "SELECT status, COUNT(*) AS n FROM sessions"
+            " WHERE connector_id = ? GROUP BY status",
+            (connector_id,),
+        ).fetchall()
+    }
+    rows = [dict(row) for row in conn.execute(
+        "SELECT s.id AS session_id, s.status AS status,"
+        " s.started_at AS started_at, s.ended_at AS ended_at,"
+        " s.energy_mwh AS energy_mwh, s.amount_cents AS amount_cents,"
+        " s.customer_id AS customer_id,"
+        " s.roaming_partner_id AS roaming_partner_id,"
+        " s.external_id AS external_id FROM sessions s"
+        " WHERE s.connector_id = ? ORDER BY s.started_at DESC, s.id DESC"
+        " LIMIT ?",
+        (connector_id, limit),
+    ).fetchall()]
+    return {
+        "connector_id": connector_id, "label": connector["label"],
+        "status": connector["status"], "total_sessions": sum(counts.values()),
+        "by_status": counts, "recent": rows,
+    }

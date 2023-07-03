@@ -130,3 +130,21 @@ def test_duration_distribution_buckets_exactly(
     assert report["buckets"][1]["energy_mwh"] == 20_000_000
     with pytest.raises(ValidationError):
         session_insights.duration_distribution(conn, *DEC, bucket_minutes=1)
+
+
+def test_connector_history_summary_and_recent(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    completed_session(conn, network)
+    start_session(conn, network, started_at=datetime(2026, 12, 12, 9, 0, tzinfo=UTC))
+    history = session_insights.connector_history(
+        conn, rid(network["connector"]), limit=1)
+    assert history["total_sessions"] == 2
+    assert history["by_status"] == {"completed": 1, "active": 1}
+    assert len(history["recent"]) == 1
+    assert history["recent"][0]["status"] == "active"
+    assert history["label"] == "A"
+    with pytest.raises(ValidationError):
+        session_insights.connector_history(conn, rid(network["connector"]), limit=0)
+    with pytest.raises(NotFoundError):
+        session_insights.connector_history(conn, 999)
