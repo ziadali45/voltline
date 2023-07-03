@@ -28,6 +28,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          args=(arg("--max-hours", int, default=24),)),
     Verb("session", "idle-analysis", "idle dwell share overall and by tariff",
          session_insights.idle_analysis, actor=False, args=_PERIOD),
+    Verb("session", "duration-distribution", "session durations by bucket",
+         session_insights.duration_distribution, actor=False,
+         args=(*_PERIOD, arg("--bucket-minutes", int, default=30))),
 )
 
 

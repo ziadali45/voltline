@@ -111,3 +111,22 @@ def test_idle_analysis_counts_share_and_tariff_split(
     empty = session_insights.idle_analysis(
         conn, date(2027, 1, 1), date(2027, 1, 31))
     assert empty["sessions"] == 0 and empty["with_idle_permille"] == 0
+
+
+def test_duration_distribution_buckets_exactly(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    completed_session(conn, network)  # 60 minutes
+    half_hour = start_session(
+        conn, network, started_at=datetime(2026, 12, 11, 10, 0, tzinfo=UTC))
+    charging.stop_session(
+        conn, rid(half_hour), actor=ACTOR, end_meter_mwh=11_000_000,
+        ended_at=datetime(2026, 12, 11, 10, 30, tzinfo=UTC),
+    )
+    report = session_insights.duration_distribution(conn, *DEC, bucket_minutes=30)
+    assert report["sessions"] == 2
+    assert [(b["bucket_start_minutes"], b["sessions"]) for b in report["buckets"]] \
+        == [(30, 1), (60, 1)]
+    assert report["buckets"][1]["energy_mwh"] == 20_000_000
+    with pytest.raises(ValidationError):
+        session_insights.duration_distribution(conn, *DEC, bucket_minutes=1)
