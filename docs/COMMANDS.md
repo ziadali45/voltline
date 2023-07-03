@@ -145,3 +145,5 @@ write in their help text and require `--actor` like every mutation.
   active sessions and take their connectors out of service.
 - `session idle-analysis --from DATE --to DATE` — idle dwell totals,
   share with any idle time, and the per-tariff split.
+- `session duration-distribution --from DATE --to DATE
+  [--bucket-minutes]` — completed durations in fixed buckets.

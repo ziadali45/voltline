@@ -187,3 +187,42 @@ def idle_analysis(
             int(total["idle_minutes"]), sessions) if sessions else 0,
         "max_idle_minutes": int(total["max_idle"]), "by_tariff": by_tariff,
     }
+
+
+def duration_distribution(
+    conn: sqlite3.Connection, period_start: date, period_end: date,
+    *, bucket_minutes: int = 30,
+) -> Record:
+    """Completed-session durations grouped into fixed minute buckets.
+
+    Bucketing happens in SQL over epoch-derived whole minutes, so the
+    result is exact and no session rows are loaded into Python. Empty
+    buckets between populated ones are omitted; the bucket bounds in
+    each row make the gaps explicit rather than implied.
+    """
+    if not 5 <= bucket_minutes <= 1440:
+        raise ValidationError("bucket minutes must be between 5 and 1440",
+                              code="bad_bucket")
+    rows = conn.execute(
+        "SELECT CAST(duration / ? AS INTEGER) AS bucket,"
+        " COUNT(*) AS sessions, SUM(energy_mwh) AS energy_mwh,"
+        " SUM(amount_cents) AS revenue_cents FROM ("
+        "  SELECT CAST((julianday(ended_at) - julianday(started_at)) * 1440"
+        "              AS INTEGER) AS duration, energy_mwh, amount_cents"
+        "  FROM sessions WHERE status = 'completed'"
+        "  AND ended_at >= ? AND ended_at < ?)"
+        " GROUP BY bucket ORDER BY bucket",
+        (bucket_minutes, *period_bounds(period_start, period_end)),
+    ).fetchall()
+    buckets = [{
+        "bucket_start_minutes": int(row["bucket"]) * bucket_minutes,
+        "bucket_end_minutes": (int(row["bucket"]) + 1) * bucket_minutes,
+        "sessions": int(row["sessions"]),
+        "energy_mwh": int(row["energy_mwh"]),
+        "revenue_cents": int(row["revenue_cents"]),
+    } for row in rows]
+    return {
+        "period": [period_start.isoformat(), period_end.isoformat()],
+        "bucket_minutes": bucket_minutes, "buckets": buckets,
+        "sessions": sum(int(b["sessions"]) for b in buckets),
+    }
