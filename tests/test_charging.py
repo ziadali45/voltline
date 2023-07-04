@@ -7,7 +7,7 @@ from datetime import datetime
 
 import pytest
 
-from conftest import ACTOR, make
+from conftest import ACTOR, make, start_session
 from voltline.domain import charging
 from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.specs import get_entity
@@ -18,23 +18,11 @@ T0 = datetime(2026, 12, 25, 10, 0, tzinfo=UTC)
 T1 = datetime(2026, 12, 25, 11, 0, tzinfo=UTC)
 
 
-def _start(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
-    values: dict[str, object] = {
-        "actor": ACTOR,
-        "connector_id": network["connector"]["id"],
-        "tariff_id": network["tariff"]["id"],
-        "customer_id": network["customer"]["id"],
-        "start_meter_mwh": 1_000_000,
-        "started_at": T0,
-    }
-    values.update(kw)
-    return charging.start_session(conn, **values)  # type: ignore[arg-type]
-
 
 def test_start_stop_prices_and_moves_balance(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    session = _start(conn, network)
+    session = start_session(conn, network)
     assert session["status"] == "active"
     connector = get_record(conn, get_entity("connector"), rid(network["connector"]))
     assert connector["status"] == "charging"
@@ -53,7 +41,7 @@ def test_start_stop_prices_and_moves_balance(
 
 def test_start_requires_payer(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     with pytest.raises(ValidationError) as excinfo:
-        _start(conn, network, customer_id=None)
+        start_session(conn, network, customer_id=None)
     assert excinfo.value.code == "missing_payer"
 
 
@@ -74,7 +62,7 @@ def test_start_guards_each_link(
     update_record(conn, get_entity(entity), rid(network[entity]),
                   {field: value}, actor=ACTOR)
     with pytest.raises(StateError):
-        _start(conn, network)
+        start_session(conn, network)
 
 
 def test_credit_limit_blocks_start(
@@ -85,7 +73,7 @@ def test_credit_limit_blocks_start(
                   {"credit_limit_cents": 500, "balance_cents": 500},
                   actor=ACTOR, allow_protected=True)
     with pytest.raises(ConflictError) as excinfo:
-        _start(conn, network)
+        start_session(conn, network)
     assert excinfo.value.code == "credit_limit"
 
 
@@ -95,28 +83,28 @@ def test_vehicle_owner_and_plug_checks(
     other = make(conn, "customer")
     vehicle = make(conn, "vehicle", customer_id=other["id"])
     with pytest.raises(ConflictError) as excinfo:
-        _start(conn, network, vehicle_id=vehicle["id"])
+        start_session(conn, network, vehicle_id=vehicle["id"])
     assert excinfo.value.code == "vehicle_owner"
     wrong_plug = make(conn, "vehicle", customer_id=network["customer"]["id"],
                       connector_standard="chademo")
     with pytest.raises(ConflictError) as excinfo:
-        _start(conn, network, vehicle_id=wrong_plug["id"])
+        start_session(conn, network, vehicle_id=wrong_plug["id"])
     assert excinfo.value.code == "plug_mismatch"
     right = make(conn, "vehicle", customer_id=network["customer"]["id"])
-    session = _start(conn, network, vehicle_id=right["id"])
+    session = start_session(conn, network, vehicle_id=right["id"])
     assert session["vehicle_id"] == right["id"]
 
 
 def test_double_start_on_busy_connector(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    _start(conn, network)
+    start_session(conn, network)
     with pytest.raises(StateError):
-        _start(conn, network)
+        start_session(conn, network)
 
 
 def test_stop_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    session = _start(conn, network)
+    session = start_session(conn, network)
     session_id = rid(session)
     with pytest.raises(ValidationError):
         charging.stop_session(conn, session_id, actor=ACTOR,
@@ -135,7 +123,7 @@ def test_stop_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> No
 def test_meter_readings_monotonic(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    session = _start(conn, network)
+    session = start_session(conn, network)
     session_id = rid(session)
     charging.record_meter_reading(conn, session_id, actor=ACTOR,
                                   meter_mwh=5_000_000, power_kw_milli=100_000)
@@ -150,11 +138,11 @@ def test_meter_readings_monotonic(
 def test_cancel_and_fault_free_connector(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    session = _start(conn, network)
+    session = start_session(conn, network)
     cancelled = charging.cancel_session(conn, rid(session), actor=ACTOR)
     assert cancelled["status"] == "cancelled"
     assert cancelled["amount_cents"] == 0
-    session2 = _start(conn, network)
+    session2 = start_session(conn, network)
     faulted = charging.fault_session(conn, rid(session2), actor=ACTOR)
     assert faulted["status"] == "faulted"
     connector = get_record(conn, get_entity("connector"), rid(network["connector"]))
