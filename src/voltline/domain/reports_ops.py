@@ -6,18 +6,15 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import as_int
-from voltline.domain.reports import query_rows
+from voltline.domain.reports import period_rows, query_rows
 from voltline.errors import ValidationError
 from voltline.money import average_milli
 from voltline.store import Record
-from voltline.timeutil import period_bounds
 
 
 def fault_summary(conn: sqlite3.Connection) -> list[Record]:
     """Open faults by severity plus mean time to resolve, exact minutes."""
-    rows = query_rows(
-        conn,
-        """
+    rows = query_rows(conn, """
         SELECT severity,
                SUM(CASE WHEN status IN ('open', 'acknowledged', 'in_progress')
                         THEN 1 ELSE 0 END) AS open_faults,
@@ -42,9 +39,7 @@ def top_customers(
 ) -> list[Record]:
     if limit < 1 or limit > 1000:
         raise ValidationError("limit must be between 1 and 1000", code="bad_limit")
-    return query_rows(
-        conn,
-        """
+    return period_rows(conn, """
         SELECT cu.id AS customer_id, cu.name AS name, cu.email AS email,
                COUNT(s.id) AS sessions, SUM(s.energy_mwh) AS energy_mwh,
                SUM(s.amount_cents) AS spend_cents
@@ -53,17 +48,13 @@ def top_customers(
              AND s.ended_at >= ? AND s.ended_at < ?
         GROUP BY cu.id, cu.name, cu.email
         ORDER BY spend_cents DESC, cu.id LIMIT ?
-        """,
-        (*period_bounds(period_start, period_end), limit),
-    )
+        """, period_start, period_end, limit)
 
 
 def roaming_summary(
     conn: sqlite3.Connection, period_start: date, period_end: date
 ) -> list[Record]:
-    return query_rows(
-        conn,
-        """
+    return period_rows(conn, """
         SELECT rp.id AS partner_id, rp.code AS partner_code, rp.name AS partner_name,
                COUNT(s.id) AS sessions,
                COALESCE(SUM(s.energy_mwh), 0) AS energy_mwh,
@@ -73,15 +64,11 @@ def roaming_summary(
              AND s.status = 'completed' AND s.ended_at >= ? AND s.ended_at < ?
         GROUP BY rp.id, rp.code, rp.name
         ORDER BY gross_cents DESC, rp.id
-        """,
-        period_bounds(period_start, period_end),
-    )
+        """, period_start, period_end)
 
 
 def overdue_invoices(conn: sqlite3.Connection, today: date) -> list[Record]:
-    return query_rows(
-        conn,
-        """
+    return query_rows(conn, """
         SELECT i.id AS invoice_id, i.customer_id AS customer_id, cu.name AS customer,
                i.total_cents AS total_cents, i.paid_cents AS paid_cents,
                i.total_cents - i.paid_cents AS outstanding_cents, i.due_on AS due_on,
@@ -96,9 +83,7 @@ def overdue_invoices(conn: sqlite3.Connection, today: date) -> list[Record]:
 
 
 def maintenance_due(conn: sqlite3.Connection, today: date, horizon_days: int = 30) -> list[Record]:
-    return query_rows(
-        conn,
-        """
+    return query_rows(conn, """
         SELECT j.id AS job_id, j.charge_point_id AS charge_point_id,
                cp.serial AS serial, j.title AS title, j.status AS status,
                j.scheduled_for AS scheduled_for, j.technician AS technician,
@@ -115,9 +100,7 @@ def maintenance_due(conn: sqlite3.Connection, today: date, horizon_days: int = 3
 
 def charge_point_health(conn: sqlite3.Connection) -> list[Record]:
     """Per-charge-point connector and open-fault counts in one query."""
-    return query_rows(
-        conn,
-        """
+    return query_rows(conn, """
         SELECT cp.id AS charge_point_id, cp.serial AS serial, cp.status AS status,
                cp.firmware_version AS firmware_version,
                COUNT(DISTINCT c.id) AS connectors,
@@ -141,23 +124,17 @@ def charge_point_health(conn: sqlite3.Connection) -> list[Record]:
 def reservation_outcomes(
     conn: sqlite3.Connection, period_start: date, period_end: date
 ) -> list[Record]:
-    return query_rows(
-        conn,
-        """
+    return period_rows(conn, """
         SELECT status, COUNT(*) AS reservations,
                COALESCE(SUM(hold_fee_cents), 0) AS hold_fees_cents
         FROM reservations
         WHERE starts_at >= ? AND starts_at < ?
         GROUP BY status ORDER BY status
-        """,
-        period_bounds(period_start, period_end),
-    )
+        """, period_start, period_end)
 
 
 def settlement_totals(conn: sqlite3.Connection) -> list[Record]:
-    return query_rows(
-        conn,
-        """
+    return query_rows(conn, """
         SELECT status, COUNT(*) AS settlements,
                COALESCE(SUM(gross_cents), 0) AS gross_cents,
                COALESCE(SUM(commission_cents), 0) AS commission_cents,

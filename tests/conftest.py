@@ -212,3 +212,13 @@ def start_session(conn: object, network: dict[str, Record], **kw: object) -> Rec
     }
     values.update(kw)
     return charging.start_session(conn, **values)  # type: ignore[arg-type]
+
+
+def make_band(conn: object, tariff_id: int, **overrides: object) -> Record:
+    """A tariff band with whole-day defaults; overrides win."""
+    values: dict[str, object] = {
+        "tariff_id": tariff_id, "label": "band", "start_minute": 0,
+        "end_minute": 0, "rate_cents_per_kwh": 30,
+    }
+    values.update(overrides)
+    return make(conn, "tariff_band", **values)
