@@ -1,0 +1,51 @@
+"""Pricing insights: coverage, comparison, curves, break-even, simulation."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date, datetime
+from pathlib import Path
+
+import pytest
+
+from conftest import DEC, cli_json, completed_session, make, make_band
+from voltline.domain import pricing_insights, pricing_simulation
+from voltline.errors import ValidationError
+from voltline.store import Record, rid
+from voltline.timeutil import UTC
+
+MORNING = datetime(2026, 12, 25, 10, 0, tzinfo=UTC)
+
+
+
+def test_band_coverage_counts_week_minutes_and_overlaps(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    tariff_id = rid(network["tariff"])
+    make_band(conn, tariff_id, label="peak", start_minute=7 * 60,
+              end_minute=9 * 60, rate_cents_per_kwh=80)  # 2h daily
+    make_band(conn, tariff_id, label="shoulder", start_minute=8 * 60,
+              end_minute=10 * 60, rate_cents_per_kwh=60)  # overlaps 1h
+    make_band(conn, tariff_id, label="night", start_minute=22 * 60,
+              end_minute=6 * 60, rate_cents_per_kwh=20, days_mask=1)
+    report = pricing_insights.band_coverage(conn, tariff_id)
+    by_label = {row["label"]: row for row in report["bands"]}
+    assert by_label["peak"]["weekly_minutes"] == 7 * 120
+    assert by_label["night"]["weekly_minutes"] == 8 * 60
+    assert report["overlaps"] == [
+        {"bands": ["peak", "shoulder"], "shared_weekly_minutes": 7 * 60}]
+    # peak+shoulder union 3h/day, night 8h Monday: 1260 + 480
+    assert report["covered_weekly_minutes"] == 1740
+    assert report["uncovered_weekly_minutes"] == 10080 - 1740
+    assert report["base_rate_cents_per_kwh"] == 45
+
+
+def test_band_coverage_no_bands_and_cli(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    db_path: Path, cli_network: dict[str, int],
+) -> None:
+    report = pricing_insights.band_coverage(conn, rid(network["tariff"]))
+    assert report["bands"] == [] and report["coverage_permille"] == 0
+    assert report["uncovered_weekly_minutes"] == 10080
+    payload = cli_json(db_path, "tariff", "band-coverage", "1")
+    assert payload["tariff_id"] == 1 and payload["bands"] == []
