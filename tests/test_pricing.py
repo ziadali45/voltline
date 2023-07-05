@@ -7,24 +7,15 @@ from datetime import datetime
 
 import pytest
 
-from conftest import ACTOR, make
+from conftest import make, make_band
 from voltline.domain.pricing import quote, select_band
 from voltline.errors import StateError, ValidationError
-from voltline.specs import get_entity
-from voltline.store import create_record, rid
+from voltline.store import rid
 from voltline.timeutil import UTC
 
 MORNING = datetime(2026, 12, 25, 10, 0, tzinfo=UTC)  # Friday
 NIGHT = datetime(2026, 12, 25, 23, 30, tzinfo=UTC)
 
-
-def _band(conn: sqlite3.Connection, tariff_id: int, **overrides: object) -> None:
-    values: dict[str, object] = {
-        "tariff_id": tariff_id, "label": "band", "start_minute": 0,
-        "end_minute": 0, "rate_cents_per_kwh": 30,
-    }
-    values.update(overrides)
-    create_record(conn, get_entity("tariff_band"), values, actor=ACTOR)
 
 
 def test_flat_quote_exact(conn: sqlite3.Connection) -> None:
@@ -61,7 +52,7 @@ def test_minimum_charge_and_tax(conn: sqlite3.Connection) -> None:
 
 def test_band_rate_by_time_of_day(conn: sqlite3.Connection) -> None:
     tariff = make(conn, "tariff", energy_rate_cents_per_kwh=45)
-    _band(conn, rid(tariff), label="night", start_minute=22 * 60,
+    make_band(conn, rid(tariff), label="night", start_minute=22 * 60,
           end_minute=6 * 60, rate_cents_per_kwh=25)
     rate, label = select_band(conn, rid(tariff), NIGHT)
     assert (rate, label) == (25, "night")
@@ -72,7 +63,7 @@ def test_band_rate_by_time_of_day(conn: sqlite3.Connection) -> None:
 def test_band_weekday_mask(conn: sqlite3.Connection) -> None:
     tariff = make(conn, "tariff", energy_rate_cents_per_kwh=45)
     friday_bit = 1 << 4
-    _band(conn, rid(tariff), label="friday", days_mask=friday_bit,
+    make_band(conn, rid(tariff), label="friday", days_mask=friday_bit,
           rate_cents_per_kwh=60)
     assert MORNING.weekday() == 4
     rate, label = select_band(conn, rid(tariff), MORNING)
@@ -84,8 +75,8 @@ def test_band_weekday_mask(conn: sqlite3.Connection) -> None:
 
 def test_overlapping_bands_refused_loudly(conn: sqlite3.Connection) -> None:
     tariff = make(conn, "tariff")
-    _band(conn, rid(tariff), label="a", rate_cents_per_kwh=30)
-    _band(conn, rid(tariff), label="b", rate_cents_per_kwh=31)
+    make_band(conn, rid(tariff), label="a", rate_cents_per_kwh=30)
+    make_band(conn, rid(tariff), label="b", rate_cents_per_kwh=31)
     with pytest.raises(StateError) as excinfo:
         select_band(conn, rid(tariff), MORNING)
     assert excinfo.value.code == "overlapping_bands"

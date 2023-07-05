@@ -21,12 +21,23 @@ def query_rows(conn: sqlite3.Connection, sql: str, params: tuple[object, ...] = 
     return [dict(row) for row in conn.execute(sql, params).fetchall()]
 
 
+def period_rows(
+    conn: sqlite3.Connection, sql: str, period_start: date, period_end: date,
+    *extra: object,
+) -> list[Record]:
+    """Rows for a period report: bounds are always the first parameters."""
+    return query_rows(conn, sql, (*period_bounds(period_start, period_end), *extra))
+
+
+def query_one(conn: sqlite3.Connection, sql: str, params: tuple[object, ...]) -> Record:
+    """The single aggregate row of a report query, as a record."""
+    return dict(conn.execute(sql, params).fetchone())
+
+
 def revenue_by_site(
     conn: sqlite3.Connection, period_start: date, period_end: date
 ) -> list[Record]:
-    return query_rows(
-        conn,
-        """
+    return period_rows(conn, """
         SELECT si.id AS site_id, si.code AS site_code, si.name AS site_name,
                COUNT(s.id) AS sessions,
                COALESCE(SUM(s.energy_mwh), 0) AS energy_mwh,
@@ -39,17 +50,13 @@ def revenue_by_site(
              AND s.status = 'completed' AND s.ended_at >= ? AND s.ended_at < ?
         GROUP BY si.id, si.code, si.name
         ORDER BY revenue_cents DESC, si.id
-        """,
-        period_bounds(period_start, period_end),
-    )
+        """, period_start, period_end)
 
 
 def revenue_by_tariff(
     conn: sqlite3.Connection, period_start: date, period_end: date
 ) -> list[Record]:
-    return query_rows(
-        conn,
-        """
+    return period_rows(conn, """
         SELECT t.id AS tariff_id, t.name AS tariff_name,
                COUNT(s.id) AS sessions,
                COALESCE(SUM(s.energy_mwh), 0) AS energy_mwh,
@@ -59,31 +66,23 @@ def revenue_by_tariff(
              AND s.status = 'completed' AND s.ended_at >= ? AND s.ended_at < ?
         GROUP BY t.id, t.name
         ORDER BY revenue_cents DESC, t.id
-        """,
-        period_bounds(period_start, period_end),
-    )
+        """, period_start, period_end)
 
 
 def revenue_by_day(
     conn: sqlite3.Connection, period_start: date, period_end: date
 ) -> list[Record]:
-    return query_rows(
-        conn,
-        """
+    return period_rows(conn, """
         SELECT substr(ended_at, 1, 10) AS day, COUNT(*) AS sessions,
                SUM(energy_mwh) AS energy_mwh, SUM(amount_cents) AS revenue_cents
         FROM sessions
         WHERE status = 'completed' AND ended_at >= ? AND ended_at < ?
         GROUP BY day ORDER BY day
-        """,
-        period_bounds(period_start, period_end),
-    )
+        """, period_start, period_end)
 
 
 def connector_status_counts(conn: sqlite3.Connection) -> list[Record]:
-    return query_rows(
-        conn,
-        """
+    return query_rows(conn, """
         SELECT c.status AS status, c.standard AS standard, COUNT(*) AS connectors
         FROM connectors c GROUP BY c.status, c.standard
         ORDER BY c.status, c.standard
@@ -101,9 +100,7 @@ def site_utilisation(
     seconds, so no rows are loaded into Python.
     """
     period_minutes = (period_end - period_start).days * 24 * 60 + 24 * 60
-    rows = query_rows(
-        conn,
-        """
+    rows = period_rows(conn, """
         SELECT si.id AS site_id, si.code AS site_code,
                COUNT(DISTINCT c.id) AS connectors,
                COUNT(s.id) AS sessions,
@@ -115,9 +112,7 @@ def site_utilisation(
         LEFT JOIN sessions s ON s.connector_id = c.id
              AND s.status = 'completed' AND s.ended_at >= ? AND s.ended_at < ?
         GROUP BY si.id, si.code ORDER BY si.id
-        """,
-        period_bounds(period_start, period_end),
-    )
+        """, period_start, period_end)
     for row in rows:
         connectors = as_int(row, "connectors")
         capacity = connectors * period_minutes
@@ -129,8 +124,7 @@ def site_utilisation(
 def session_statistics(
     conn: sqlite3.Connection, period_start: date, period_end: date
 ) -> Record:
-    row = conn.execute(
-        """
+    row = query_one(conn, """
         SELECT COUNT(*) AS sessions,
                COALESCE(SUM(energy_mwh), 0) AS energy_mwh,
                COALESCE(SUM(amount_cents), 0) AS revenue_cents,
@@ -140,9 +134,7 @@ def session_statistics(
                     * 1440 AS INTEGER)), 0) AS duration_minutes
         FROM sessions
         WHERE status = 'completed' AND ended_at >= ? AND ended_at < ?
-        """,
-        period_bounds(period_start, period_end),
-    ).fetchone()
+        """, period_bounds(period_start, period_end))
     sessions = as_int(row, "sessions")
     return {
         "period_start": period_start.isoformat(),
