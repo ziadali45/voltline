@@ -14,7 +14,6 @@ from voltline.specs import get_entity
 from voltline.store import Record, get_record, rid, update_record
 from voltline.timeutil import UTC
 
-T0 = datetime(2026, 12, 25, 10, 0, tzinfo=UTC)
 T1 = datetime(2026, 12, 25, 11, 0, tzinfo=UTC)
 
 
