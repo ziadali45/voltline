@@ -149,3 +149,5 @@ write in their help text and require `--actor` like every mutation.
   [--bucket-minutes]` — completed durations in fixed buckets.
 - `connector history ID [--limit]` — lifetime status counts plus the
   newest sessions with payer identity.
+- `tariff band-coverage ID` — weekly minutes per band, overlaps that
+  would refuse pricing, and uncovered fallback time.

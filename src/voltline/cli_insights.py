@@ -12,7 +12,7 @@ from __future__ import annotations
 import argparse
 
 from voltline.cli_common import Verb, arg, date_arg, register_verbs
-from voltline.domain import session_insights
+from voltline.domain import pricing_insights, session_insights
 
 _PERIOD = (arg("--from", date_arg, required=True, dest="period_start", positional=True),
            arg("--to", date_arg, required=True, dest="period_end", positional=True))
@@ -34,6 +34,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("connector", "history", "recent sessions and status counts",
          session_insights.connector_history, with_id=True, actor=False,
          args=(arg("--limit", int, default=20),)),
+    Verb("tariff", "band-coverage", "weekly band coverage and overlaps",
+         pricing_insights.band_coverage, with_id=True, actor=False),
 )
 
 
