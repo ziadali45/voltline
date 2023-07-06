@@ -42,6 +42,12 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
              arg("--tariff-ids", required=True, positional=True),
              arg("--energy-mwh", int, required=True),
              arg("--idle-minutes", int, default=0))),
+    Verb("tariff", "price-curve", "total price across energy steps",
+         pricing_insights.price_curve, with_id=True, at=True,
+         at_param="started_at", actor=False, args=(
+             arg("--max-energy-mwh", int, required=True),
+             arg("--steps", int, default=5),
+             arg("--idle-minutes", int, default=0))),
 )
 
 

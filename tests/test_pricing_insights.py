@@ -74,3 +74,30 @@ def test_compare_tariffs_rejects_bad_id_lists(
     with pytest.raises(ValidationError):
         pricing_insights.compare_tariffs(
             conn, ids, energy_mwh=1_000_000, started_at=MORNING)
+
+
+def test_price_curve_shows_fee_head_and_exact_steps(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    curve = pricing_insights.price_curve(
+        conn, rid(network["tariff"]), max_energy_mwh=20_000_000, steps=4,
+        started_at=MORNING,
+    )
+    assert [p["energy_mwh"] for p in curve["points"]] == [
+        0, 5_000_000, 10_000_000, 15_000_000, 20_000_000]
+    # 45c/kWh + 50c fee: 50, 275, 500, 725, 950
+    assert [p["total_cents"] for p in curve["points"]] == [50, 275, 500, 725, 950]
+    assert curve["points"][0]["cents_per_kwh_milli"] is None
+    assert curve["points"][-1]["cents_per_kwh_milli"] == 47_500
+    assert curve["band_label"] is None and curve["rate_cents_per_kwh"] == 45
+
+
+def test_price_curve_rejects_bad_shape(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    curve_id = rid(network["tariff"])
+    for kwargs in ({"max_energy_mwh": 0}, {"max_energy_mwh": 10, "steps": 0},
+                   {"max_energy_mwh": 3, "steps": 5}):
+        with pytest.raises(ValidationError):
+            pricing_insights.price_curve(conn, curve_id, started_at=MORNING,
+                                         **kwargs)  # type: ignore[arg-type]
