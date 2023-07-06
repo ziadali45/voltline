@@ -36,6 +36,12 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          args=(arg("--limit", int, default=20),)),
     Verb("tariff", "band-coverage", "weekly band coverage and overlaps",
          pricing_insights.band_coverage, with_id=True, actor=False),
+    Verb("tariff", "compare", "quote one charge on several tariffs",
+         pricing_insights.compare_tariffs, at=True, at_param="started_at",
+         actor=False, args=(
+             arg("--tariff-ids", required=True, positional=True),
+             arg("--energy-mwh", int, required=True),
+             arg("--idle-minutes", int, default=0))),
 )
 
 

@@ -49,3 +49,28 @@ def test_band_coverage_no_bands_and_cli(
     assert report["uncovered_weekly_minutes"] == 10080
     payload = cli_json(db_path, "tariff", "band-coverage", "1")
     assert payload["tariff_id"] == 1 and payload["bands"] == []
+
+
+def test_compare_tariffs_ranks_and_reports_saving(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    cheap = make(conn, "tariff", energy_rate_cents_per_kwh=30,
+                 session_fee_cents=0, status="active")
+    report = pricing_insights.compare_tariffs(
+        conn, f"{rid(network['tariff'])},{rid(cheap)}",
+        energy_mwh=20_000_000, started_at=MORNING,
+    )
+    assert report["cheapest_tariff_id"] == rid(cheap)
+    assert [q["total_cents"] for q in report["quotes"]] == [600, 950]
+    assert report["saving_vs_dearest_cents"] == 350
+    assert report["quotes"][1]["extra_vs_cheapest_cents"] == 350
+    assert report["quotes"][0]["extra_vs_cheapest_cents"] == 0
+
+
+@pytest.mark.parametrize("ids", ["1", "1,1", "a,b", ""])
+def test_compare_tariffs_rejects_bad_id_lists(
+    conn: sqlite3.Connection, network: dict[str, Record], ids: str
+) -> None:
+    with pytest.raises(ValidationError):
+        pricing_insights.compare_tariffs(
+            conn, ids, energy_mwh=1_000_000, started_at=MORNING)

@@ -80,3 +80,44 @@ def band_coverage(conn: sqlite3.Connection, tariff_id: int) -> Record:
         "uncovered_weekly_minutes": MINUTES_PER_WEEK - len(covered),
         "coverage_permille": round_ratio(len(covered) * 1000, MINUTES_PER_WEEK),
     }
+
+
+def compare_tariffs(
+    conn: sqlite3.Connection, tariff_ids: str, *, energy_mwh: int,
+    idle_minutes: int = 0, started_at: datetime | None = None,
+) -> Record:
+    """Quote the same charge on several tariffs, cheapest first.
+
+    ``tariff_ids`` is the comma list operators paste from a listing;
+    it is parsed strictly (no empty or repeated ids silently dropped)
+    because a comparison missing a tariff looks like a saving.
+    """
+    try:
+        ids = [int(part) for part in tariff_ids.split(",") if part.strip()]
+    except ValueError:
+        raise ValidationError(
+            f"tariff ids must be comma-separated integers: {tariff_ids!r}",
+            code="bad_tariff_ids",
+        ) from None
+    if len(ids) < 2 or len(set(ids)) != len(ids):
+        raise ValidationError("compare needs at least two distinct tariffs",
+                              code="bad_tariff_ids")
+    when = started_at or now_utc()
+    rows: list[Record] = []
+    for tariff_id in ids:
+        tariff = load(conn, "tariff", tariff_id)
+        price = quote(conn, tariff_id, energy_mwh=energy_mwh,
+                      idle_minutes=idle_minutes, started_at=when)
+        rows.append({"tariff_id": tariff_id, "name": tariff["name"],
+                     "status": tariff["status"], **price.as_dict()})
+    rows.sort(key=lambda row: (as_int(row, "total_cents"), as_int(row, "tariff_id")))
+    cheapest = as_int(rows[0], "total_cents")
+    dearest = as_int(rows[-1], "total_cents")
+    for row in rows:
+        row["extra_vs_cheapest_cents"] = as_int(row, "total_cents") - cheapest
+    return {
+        "energy_mwh": energy_mwh, "idle_minutes": idle_minutes,
+        "started_at": when.isoformat(), "quotes": rows,
+        "cheapest_tariff_id": rows[0]["tariff_id"],
+        "saving_vs_dearest_cents": dearest - cheapest,
+    }
