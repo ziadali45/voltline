@@ -121,3 +121,44 @@ def compare_tariffs(
         "cheapest_tariff_id": rows[0]["tariff_id"],
         "saving_vs_dearest_cents": dearest - cheapest,
     }
+
+
+def price_curve(
+    conn: sqlite3.Connection, tariff_id: int, *, max_energy_mwh: int,
+    steps: int = 5, idle_minutes: int = 0,
+    started_at: datetime | None = None,
+) -> Record:
+    """Total price at evenly spaced energies from zero to a maximum.
+
+    The curve makes the session fee, minimum charge and idle fee
+    visible as the flat/stepped head of the line instead of hiding
+    them inside a single quote. Step energies are exact integers and
+    the final point is always the requested maximum.
+    """
+    if max_energy_mwh <= 0:
+        raise ValidationError("max energy must be positive", code="bad_energy")
+    if not 1 <= steps <= 100:
+        raise ValidationError("steps must be between 1 and 100", code="bad_steps")
+    if max_energy_mwh < steps:
+        raise ValidationError("max energy is smaller than the step count",
+                              code="bad_steps")
+    plan = load(conn, "tariff", tariff_id)
+    at = started_at or now_utc()
+    rate, band_label = select_band(conn, tariff_id, at)
+    energies = sorted({max_energy_mwh * index // steps
+                       for index in range(steps + 1)})
+    points = []
+    for energy in energies:
+        price = price_for(plan, rate, band_label, energy_mwh=energy,
+                          idle_minutes=idle_minutes)
+        points.append({
+            "energy_mwh": energy, "total_cents": price.total_cents,
+            "energy_cents": price.energy_cents, "tax_cents": price.tax_cents,
+            "cents_per_kwh_milli": round_ratio(price.total_cents * 1_000_000_000,
+                                               energy) if energy else None,
+        })
+    return {
+        "tariff_id": tariff_id, "band_label": band_label,
+        "rate_cents_per_kwh": rate, "idle_minutes": idle_minutes,
+        "points": points,
+    }

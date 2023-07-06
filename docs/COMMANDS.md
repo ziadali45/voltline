@@ -153,3 +153,5 @@ write in their help text and require `--actor` like every mutation.
   would refuse pricing, and uncovered fallback time.
 - `tariff compare --tariff-ids 1,2 --energy-mwh [--idle-minutes]
   [--at TS]` — ranked quotes with saving versus the dearest.
+- `tariff price-curve ID --max-energy-mwh [--steps] [--idle-minutes]
+  [--at TS]` — exact totals from zero to the maximum energy.
