@@ -151,3 +151,5 @@ write in their help text and require `--actor` like every mutation.
   newest sessions with payer identity.
 - `tariff band-coverage ID` — weekly minutes per band, overlaps that
   would refuse pricing, and uncovered fallback time.
+- `tariff compare --tariff-ids 1,2 --energy-mwh [--idle-minutes]
+  [--at TS]` — ranked quotes with saving versus the dearest.
