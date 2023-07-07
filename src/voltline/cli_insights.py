@@ -12,7 +12,11 @@ from __future__ import annotations
 import argparse
 
 from voltline.cli_common import Verb, arg, date_arg, register_verbs
-from voltline.domain import pricing_insights, session_insights
+from voltline.domain import (
+    pricing_insights,
+    pricing_simulation,
+    session_insights,
+)
 
 _PERIOD = (arg("--from", date_arg, required=True, dest="period_start", positional=True),
            arg("--to", date_arg, required=True, dest="period_end", positional=True))
@@ -48,6 +52,12 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
              arg("--max-energy-mwh", int, required=True),
              arg("--steps", int, default=5),
              arg("--idle-minutes", int, default=0))),
+    Verb("tariff", "break-even", "energy where the cheaper tariff flips",
+         pricing_simulation.break_even, with_id=True, at=True,
+         at_param="started_at", actor=False, args=(
+             arg("--other-id", int, required=True),
+             arg("--idle-minutes", int, default=0),
+             arg("--max-energy-mwh", int, default=200_000_000))),
 )
 
 

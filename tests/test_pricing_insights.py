@@ -101,3 +101,36 @@ def test_price_curve_rejects_bad_shape(
         with pytest.raises(ValidationError):
             pricing_insights.price_curve(conn, curve_id, started_at=MORNING,
                                          **kwargs)  # type: ignore[arg-type]
+
+
+def test_break_even_finds_fee_versus_rate_flip(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    # Seeded: 45c/kWh + 50c fee. Rival: 60c/kWh, no fee.
+    # Equal at 50/15 = 3.33 kWh, so the flip shows at the 4 kWh step.
+    rival = make(conn, "tariff", energy_rate_cents_per_kwh=60,
+                 session_fee_cents=0, status="active")
+    report = pricing_simulation.break_even(
+        conn, rid(network["tariff"]), other_id=rid(rival), started_at=MORNING)
+    assert report["cheaper_at_zero"] == rid(rival)
+    assert report["totals_at_zero_cents"] == [50, 0]
+    assert report["flip_energy_mwh"] == 4_000_000
+    assert report["cheaper_at_max"] == rid(network["tariff"])
+
+
+def test_break_even_no_flip_and_bad_inputs(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    dearer = make(conn, "tariff", energy_rate_cents_per_kwh=90,
+                  session_fee_cents=100, status="active")
+    report = pricing_simulation.break_even(
+        conn, rid(network["tariff"]), other_id=rid(dearer), started_at=MORNING,
+        max_energy_mwh=50_000_000)
+    assert report["flip_energy_mwh"] is None
+    assert report["cheaper_at_zero"] == report["cheaper_at_max"]
+    with pytest.raises(ValidationError):
+        pricing_simulation.break_even(conn, rid(dearer), other_id=rid(dearer))
+    with pytest.raises(ValidationError):
+        pricing_simulation.break_even(
+            conn, rid(dearer), other_id=rid(network["tariff"]),
+            max_energy_mwh=10)
