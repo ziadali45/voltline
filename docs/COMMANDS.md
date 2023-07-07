@@ -157,3 +157,5 @@ write in their help text and require `--actor` like every mutation.
   [--at TS]` — exact totals from zero to the maximum energy.
 - `tariff break-even ID --other-id [--idle-minutes] [--at TS]
   [--max-energy-mwh]` — first whole kWh where cheaper flips.
+- `tariff band-earnings ID --from DATE --to DATE` — completed
+  revenue split by the band covering each session start.

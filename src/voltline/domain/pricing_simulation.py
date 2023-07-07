@@ -73,3 +73,46 @@ def break_even(
         "cheaper_at_max": cheaper(end_totals),
         "totals_at_max_cents": list(end_totals),
     }
+
+
+def band_earnings(
+    conn: sqlite3.Connection, tariff_id: int,
+    period_start: date, period_end: date,
+) -> Record:
+    """Completed-session revenue split by the band covering each start.
+
+    Band labels are not stored on sessions (the rate decision is), so
+    each session's start minute is re-matched against current bands;
+    sessions outside every band count as ``base``. If bands were
+    edited since, the split reflects today's configuration and the
+    stored amounts still sum to the tariff's actual revenue.
+    """
+    load(conn, "tariff", tariff_id)
+    rows = conn.execute(
+        "SELECT started_at, energy_mwh, amount_cents FROM sessions"
+        " WHERE tariff_id = ? AND status = 'completed'"
+        " AND ended_at >= ? AND ended_at < ? ORDER BY started_at, id",
+        (tariff_id, *period_bounds(period_start, period_end)),
+    ).fetchall()
+    buckets: dict[str, dict[str, int]] = {}
+    for row in rows:
+        _rate, label = select_band(conn, tariff_id,
+                                   parse_ts(str(row["started_at"])))
+        bucket = buckets.setdefault(
+            label or "base", {"sessions": 0, "energy_mwh": 0, "revenue_cents": 0})
+        bucket["sessions"] += 1
+        bucket["energy_mwh"] += int(row["energy_mwh"])
+        bucket["revenue_cents"] += int(row["amount_cents"])
+    total_revenue = sum(b["revenue_cents"] for b in buckets.values())
+    bands = [{
+        "band_label": label, **values,
+        "revenue_share_permille": round_ratio(values["revenue_cents"] * 1000,
+                                              total_revenue)
+        if total_revenue else 0,
+    } for label, values in sorted(buckets.items(),
+                                  key=lambda item: -item[1]["revenue_cents"])]
+    return {
+        "tariff_id": tariff_id, "sessions": len(rows),
+        "period": [period_start.isoformat(), period_end.isoformat()],
+        "revenue_cents": total_revenue, "bands": bands,
+    }

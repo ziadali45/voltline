@@ -134,3 +134,22 @@ def test_break_even_no_flip_and_bad_inputs(
         pricing_simulation.break_even(
             conn, rid(dearer), other_id=rid(network["tariff"]),
             max_energy_mwh=10)
+
+
+def test_band_earnings_splits_peak_and_base(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    earnings_id = rid(network["tariff"])
+    make_band(conn, earnings_id, label="peak", start_minute=9 * 60,
+              end_minute=12 * 60, rate_cents_per_kwh=90)
+    completed_session(conn, network, day=10)  # 10:00 in peak: 20*90+50
+    completed_session(conn, network, day=11)  # also 10:00 peak
+    report = pricing_simulation.band_earnings(conn, earnings_id, *DEC)
+    assert report["sessions"] == 2 and report["revenue_cents"] == 3700
+    assert report["bands"] == [{
+        "band_label": "peak", "sessions": 2, "energy_mwh": 40_000_000,
+        "revenue_cents": 3700, "revenue_share_permille": 1000,
+    }]
+    empty = pricing_simulation.band_earnings(
+        conn, earnings_id, date(2027, 2, 1), date(2027, 2, 28))
+    assert empty["sessions"] == 0 and empty["bands"] == []
