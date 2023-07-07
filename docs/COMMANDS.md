@@ -155,3 +155,5 @@ write in their help text and require `--actor` like every mutation.
   [--at TS]` — ranked quotes with saving versus the dearest.
 - `tariff price-curve ID --max-energy-mwh [--steps] [--idle-minutes]
   [--at TS]` — exact totals from zero to the maximum energy.
+- `tariff break-even ID --other-id [--idle-minutes] [--at TS]
+  [--max-energy-mwh]` — first whole kWh where cheaper flips.
