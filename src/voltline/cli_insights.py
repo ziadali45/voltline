@@ -58,6 +58,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
              arg("--other-id", int, required=True),
              arg("--idle-minutes", int, default=0),
              arg("--max-energy-mwh", int, default=200_000_000))),
+    Verb("tariff", "band-earnings", "revenue split by covering band",
+         pricing_simulation.band_earnings, with_id=True, actor=False,
+         args=_PERIOD),
 )
 
 
