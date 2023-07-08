@@ -153,3 +153,33 @@ def test_band_earnings_splits_peak_and_base(
     empty = pricing_simulation.band_earnings(
         conn, earnings_id, date(2027, 2, 1), date(2027, 2, 28))
     assert empty["sessions"] == 0 and empty["bands"] == []
+
+
+def test_simulate_tariff_change_reprices_without_writing(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    sim_id = rid(network["tariff"])
+    completed_session(conn, network, day=12)
+    completed_session(conn, network, day=11)
+    report = pricing_simulation.simulate_tariff_change(
+        conn, sim_id, *DEC, rate_delta_cents=5, session_fee_delta_cents=-50)
+    # Each 20 kWh session: +5c/kWh = +100c, fee -50c => +50c; stored 950.
+    assert report["sessions"] == 2
+    assert report["stored_revenue_cents"] == 1900
+    assert report["simulated_revenue_cents"] == 2000
+    assert report["delta_cents"] == 100
+    assert report["avg_delta_cents_milli"] == 50_000
+    unchanged = pricing_simulation.simulate_tariff_change(conn, sim_id, *DEC)
+    assert unchanged["delta_cents"] == 0
+
+
+def test_simulate_refuses_negative_prices(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    refused_id = rid(network["tariff"])
+    with pytest.raises(ValidationError):
+        pricing_simulation.simulate_tariff_change(
+            conn, refused_id, *DEC, rate_delta_cents=-46)
+    with pytest.raises(ValidationError):
+        pricing_simulation.simulate_tariff_change(
+            conn, refused_id, *DEC, session_fee_delta_cents=-51)

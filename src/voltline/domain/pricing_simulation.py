@@ -116,3 +116,58 @@ def band_earnings(
         "period": [period_start.isoformat(), period_end.isoformat()],
         "revenue_cents": total_revenue, "bands": bands,
     }
+
+
+def simulate_tariff_change(
+    conn: sqlite3.Connection, tariff_id: int,
+    period_start: date, period_end: date, *,
+    rate_delta_cents: int = 0, session_fee_delta_cents: int = 0,
+) -> Record:
+    """What completed sessions would have paid under adjusted pricing.
+
+    Each session is repriced with the band rate it actually faced
+    shifted by ``rate_delta_cents`` (base-rate sessions shift from the
+    base rate) and the session fee shifted likewise; tax and minimum
+    charge follow the tariff. Stored amounts are never touched.
+    A delta that would drive a rate or fee below zero is refused
+    rather than clamped, since a clamped simulation lies quietly.
+    """
+    tariff = load(conn, "tariff", tariff_id)
+    base_rate = as_int(tariff, "energy_rate_cents_per_kwh")
+    new_fee = as_int(tariff, "session_fee_cents") + session_fee_delta_cents
+    if base_rate + rate_delta_cents < 0 or new_fee < 0:
+        raise ValidationError(
+            "deltas would drive the rate or session fee below zero",
+            code="negative_price",
+        )
+    adjusted = {**tariff, "session_fee_cents": new_fee}
+    rows = conn.execute(
+        "SELECT started_at, energy_mwh, amount_cents, idle_minutes"
+        " FROM sessions WHERE tariff_id = ? AND status = 'completed'"
+        " AND ended_at >= ? AND ended_at < ? ORDER BY id",
+        (tariff_id, *period_bounds(period_start, period_end)),
+    ).fetchall()
+    stored = simulated = 0
+    for row in rows:
+        rate, label = select_band(conn, tariff_id,
+                                  parse_ts(str(row["started_at"])))
+        if rate + rate_delta_cents < 0:
+            raise ValidationError(
+                f"band {label!r} rate would go below zero",
+                code="negative_price",
+            )
+        price = price_for(adjusted, rate + rate_delta_cents, label,
+                          energy_mwh=int(row["energy_mwh"]),
+                          idle_minutes=int(row["idle_minutes"]))
+        stored += int(row["amount_cents"])
+        simulated += price.total_cents
+    return {
+        "tariff_id": tariff_id, "rate_delta_cents": rate_delta_cents,
+        "period": [period_start.isoformat(), period_end.isoformat()],
+        "session_fee_delta_cents": session_fee_delta_cents,
+        "sessions": len(rows), "stored_revenue_cents": stored,
+        "simulated_revenue_cents": simulated,
+        "delta_cents": simulated - stored,
+        "avg_delta_cents_milli": average_milli(simulated - stored, len(rows))
+        if rows else 0,
+    }
