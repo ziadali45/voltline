@@ -159,3 +159,5 @@ write in their help text and require `--actor` like every mutation.
   [--max-energy-mwh]` — first whole kWh where cheaper flips.
 - `tariff band-earnings ID --from DATE --to DATE` — completed
   revenue split by the band covering each session start.
+- `tariff simulate ID --from DATE --to DATE [--rate-delta-cents]
+  [--session-fee-delta-cents]` — repriced revenue, nothing written.
