@@ -61,6 +61,10 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("tariff", "band-earnings", "revenue split by covering band",
          pricing_simulation.band_earnings, with_id=True, actor=False,
          args=_PERIOD),
+    Verb("tariff", "simulate", "reprice a period under rate/fee deltas",
+         pricing_simulation.simulate_tariff_change, with_id=True, actor=False,
+         args=(*_PERIOD, arg("--rate-delta-cents", int, default=0),
+               arg("--session-fee-delta-cents", int, default=0))),
 )
 
 
