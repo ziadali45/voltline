@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from voltline.cli import main
-from voltline.domain import charging, roaming
+from voltline.domain import charging, reservations, roaming
 from voltline.specs import get_entity
 from voltline.store import Record, connect, create_record, initialise, rid
 from voltline.timeutil import UTC
@@ -222,3 +222,12 @@ def make_band(conn: object, tariff_id: int, **overrides: object) -> Record:
     }
     values.update(overrides)
     return make(conn, "tariff_band", **values)
+
+
+def book(conn: object, network: dict[str, Record], start: datetime,
+         end: datetime, **kw: object) -> Record:
+    """Book the seeded connector for the seeded customer."""
+    return reservations.book_reservation(
+        conn, actor=ACTOR, connector_id=rid(network["connector"]),  # type: ignore[arg-type]
+        customer_id=rid(network["customer"]), starts_at=start, ends_at=end, **kw,
+    )

@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from voltline.domain.common import as_int, load
+from voltline.domain.common import as_int, load, period_pair
 from voltline.domain.pricing import price_for, select_band
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
@@ -113,8 +113,8 @@ def band_earnings(
                                   key=lambda item: -item[1]["revenue_cents"])]
     return {
         "tariff_id": tariff_id, "sessions": len(rows),
-        "period": [period_start.isoformat(), period_end.isoformat()],
-        "revenue_cents": total_revenue, "bands": bands,
+        "period": period_pair(period_start, period_end), "bands": bands,
+        "revenue_cents": total_revenue,
     }
 
 
@@ -163,9 +163,9 @@ def simulate_tariff_change(
         simulated += price.total_cents
     return {
         "tariff_id": tariff_id, "rate_delta_cents": rate_delta_cents,
-        "period": [period_start.isoformat(), period_end.isoformat()],
+        "period": period_pair(period_start, period_end), "sessions": len(rows),
         "session_fee_delta_cents": session_fee_delta_cents,
-        "sessions": len(rows), "stored_revenue_cents": stored,
+        "stored_revenue_cents": stored,
         "simulated_revenue_cents": simulated,
         "delta_cents": simulated - stored,
         "avg_delta_cents_milli": average_milli(simulated - stored, len(rows))
