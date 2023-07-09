@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from typing import cast
 
 from voltline.errors import StateError
 from voltline.specs import get_entity
@@ -13,32 +14,28 @@ def load(conn: sqlite3.Connection, entity_name: str, record_id: int) -> Record:
     return get_record(conn, get_entity(entity_name), record_id)
 
 
-def as_int(record: Record, name: str) -> int:
+def _typed(record: Record, name: str, kind: type, label: str) -> object:
     value = record[name]
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise StateError(f"record field {name} is not an integer: {value!r}", code="bad_record")
+    if isinstance(value, bool) or not isinstance(value, kind):
+        raise StateError(f"record field {name} is not {label}: {value!r}",
+                         code="bad_record")
     return value
+
+
+def as_int(record: Record, name: str) -> int:
+    return cast(int, _typed(record, name, int, "an integer"))
 
 
 def as_opt_int(record: Record, name: str) -> int | None:
-    value = record.get(name)
-    if value is None:
-        return None
-    return as_int(record, name)
+    return None if record.get(name) is None else as_int(record, name)
 
 
 def as_str(record: Record, name: str) -> str:
-    value = record[name]
-    if not isinstance(value, str):
-        raise StateError(f"record field {name} is not text: {value!r}", code="bad_record")
-    return value
+    return cast(str, _typed(record, name, str, "text"))
 
 
 def as_opt_str(record: Record, name: str) -> str | None:
-    value = record.get(name)
-    if value is None:
-        return None
-    return as_str(record, name)
+    return None if record.get(name) is None else as_str(record, name)
 
 
 def require_status(record: Record, entity_name: str, allowed: tuple[str, ...], verb: str) -> str:
