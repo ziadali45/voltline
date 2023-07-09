@@ -13,7 +13,7 @@ import sqlite3
 from datetime import date, datetime, timedelta
 
 from voltline.domain.charging import fault_session
-from voltline.domain.common import load
+from voltline.domain.common import load, period_pair
 from voltline.domain.pricing import quote
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
@@ -109,8 +109,7 @@ def reconcile_sessions(
                 "diff_cents": int(row["amount_cents"]) - price.total_cents,
             })
     return {
-        "period": [period_start.isoformat(), period_end.isoformat()],
-        "checked": len(rows),
+        "period": period_pair(period_start, period_end), "checked": len(rows),
         "price_mismatches": price_mismatches,
         "energy_mismatches": energy_mismatches,
         "clean": not price_mismatches and not energy_mismatches,
@@ -178,8 +177,7 @@ def idle_analysis(
             period_bounds(period_start, period_end)).fetchall()
     ]
     return {
-        "period": [period_start.isoformat(), period_end.isoformat()],
-        "sessions": sessions,
+        "period": period_pair(period_start, period_end), "sessions": sessions,
         "with_idle": with_idle,
         "with_idle_permille": round_ratio(with_idle * 1000, sessions) if sessions else 0,
         "idle_minutes": int(total["idle_minutes"]),
@@ -222,7 +220,7 @@ def duration_distribution(
         "revenue_cents": int(row["revenue_cents"]),
     } for row in rows]
     return {
-        "period": [period_start.isoformat(), period_end.isoformat()],
+        "period": period_pair(period_start, period_end),
         "bucket_minutes": bucket_minutes, "buckets": buckets,
         "sessions": sum(int(b["sessions"]) for b in buckets),
     }

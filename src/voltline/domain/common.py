@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import date
 from typing import cast
 
 from voltline.errors import StateError
 from voltline.specs import get_entity
 from voltline.store import Record, create_record, get_record, update_record
+
+
+def period_pair(period_start: date, period_end: date) -> list[str]:
+    """The [start, end] ISO pair every period report echoes back."""
+    return [period_start.isoformat(), period_end.isoformat()]
 
 
 def load(conn: sqlite3.Connection, entity_name: str, record_id: int) -> Record:
