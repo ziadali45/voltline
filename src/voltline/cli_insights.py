@@ -11,10 +11,17 @@ from __future__ import annotations
 
 import argparse
 
-from voltline.cli_common import Verb, arg, date_arg, register_verbs
+from voltline.cli_common import (
+    Verb,
+    arg,
+    date_arg,
+    register_verbs,
+    ts_arg,
+)
 from voltline.domain import (
     pricing_insights,
     pricing_simulation,
+    reservation_insights,
     session_insights,
 )
 
@@ -65,6 +72,11 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          pricing_simulation.simulate_tariff_change, with_id=True, actor=False,
          args=(*_PERIOD, arg("--rate-delta-cents", int, default=0),
                arg("--session-fee-delta-cents", int, default=0))),
+    Verb("connector", "availability-window", "free/busy slots in a window",
+         reservation_insights.availability_window, with_id=True, actor=False,
+         args=(arg("--starts-at", ts_arg, required=True),
+               arg("--ends-at", ts_arg, required=True),
+               arg("--slot-minutes", int, default=30))),
 )
 
 
