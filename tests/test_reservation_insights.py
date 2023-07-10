@@ -1,0 +1,48 @@
+"""Reservation insights: availability, earliest slot, utilisation, fees."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from conftest import ACTOR, DEC, book, cli_json, make
+from voltline.domain import reservation_insights, reservations
+from voltline.errors import StateError, ValidationError
+from voltline.specs import get_entity
+from voltline.store import Record, rid, update_record
+from voltline.timeutil import UTC
+
+DAY = datetime(2026, 12, 26, 8, 0, tzinfo=UTC)
+
+
+def test_availability_window_marks_busy_slots(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    booking = book(conn, network, DAY.replace(hour=9), DAY.replace(hour=10))
+    report = reservation_insights.availability_window(
+        conn, rid(network["connector"]), starts_at=DAY,
+        ends_at=DAY.replace(hour=12), slot_minutes=30)
+    assert [s["status"] for s in report["slots"]] == [
+        "free", "free", "busy", "busy", "free", "free", "free", "free"]
+    assert report["slots"][2]["reservation_ids"] == [rid(booking)]
+    assert report["free_minutes"] == 180 and report["busy_minutes"] == 60
+    assert report["free_permille"] == 750
+    # Half-open: the 10:00 slot is free although the booking ends then.
+    assert report["slots"][4]["starts_at"] == "2026-12-26T10:00:00Z"
+
+
+def test_availability_window_rejects_bad_shape(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    window_connector = rid(network["connector"])
+    with pytest.raises(ValidationError):
+        reservation_insights.availability_window(
+            conn, window_connector, starts_at=DAY, ends_at=DAY, slot_minutes=30)
+    with pytest.raises(ValidationError):
+        reservation_insights.availability_window(
+            conn, window_connector, starts_at=DAY,
+            ends_at=DAY + timedelta(hours=2),
+            slot_minutes=1)
