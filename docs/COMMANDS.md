@@ -161,3 +161,5 @@ write in their help text and require `--actor` like every mutation.
   revenue split by the band covering each session start.
 - `tariff simulate ID --from DATE --to DATE [--rate-delta-cents]
   [--session-fee-delta-cents]` — repriced revenue, nothing written.
+- `connector availability-window ID --starts-at TS --ends-at TS
+  [--slot-minutes]` — free/busy slots naming blocking bookings.
