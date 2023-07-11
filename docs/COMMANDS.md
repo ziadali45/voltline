@@ -167,3 +167,5 @@ write in their help text and require `--actor` like every mutation.
   [--search-days]` — true earliest fit between held bookings.
 - `reservation utilisation --from DATE --to DATE` — held minutes,
   occupancy permille and outcomes per connector.
+- `customer reservation-profile ID [--at TS]` — outcomes, hold fees,
+  no-show rate, favourite connector and next booking.

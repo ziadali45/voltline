@@ -106,3 +106,34 @@ def test_reservation_utilisation_empty_period(
     report = reservation_insights.reservation_utilisation(
         conn, DEC[0].replace(year=2027), DEC[1].replace(year=2027))
     assert report["connectors"] == [] and report["held_minutes"] == 0
+
+
+def test_customer_reservation_profile_outcomes_and_next(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    book(conn, network, DAY.replace(hour=9), DAY.replace(hour=10), hold_fee_cents=200)
+    later = book(conn, network, DAY.replace(hour=12), DAY.replace(hour=13), hold_fee_cents=300)
+    profile = reservation_insights.customer_reservation_profile(
+        conn, rid(network["customer"]), moment=DAY)
+    assert profile["total_reservations"] == 2
+    assert profile["by_status"] == {
+        "booked": {"reservations": 2, "hold_fees_cents": 500}}
+    assert profile["hold_fees_cents"] == 500
+    assert profile["no_show_permille"] == 0
+    assert profile["favourite_connector_id"] == rid(network["connector"])
+    assert profile["next_booking"]["id"] != rid(later)
+    assert profile["next_booking"]["starts_at"] == "2026-12-26T09:00:00Z"
+
+
+def test_customer_profile_empty_and_cli(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    db_path: Path, cli_network: dict[str, int],
+) -> None:
+    other = make(conn, "customer")
+    profile = reservation_insights.customer_reservation_profile(
+        conn, rid(other), moment=DAY)
+    assert profile["total_reservations"] == 0
+    assert profile["favourite_connector_id"] is None
+    assert profile["next_booking"] is None
+    payload = cli_json(db_path, "customer", "reservation-profile", "1")
+    assert payload["customer_id"] == 1 and payload["total_reservations"] == 0

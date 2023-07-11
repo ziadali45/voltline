@@ -153,3 +153,60 @@ def reservation_utilisation(
         "period_minutes": period_minutes,
         "held_minutes": sum(int(r["held_minutes"]) for r in rows),
     }
+
+
+def _status_totals(
+    conn: sqlite3.Connection, sql: str, params: tuple[object, ...]
+) -> dict[str, dict[str, int]]:
+    """Map a status-grouped count/fee query to totals by status.
+
+    Callers pass a literal query written in this module; values
+    always travel as bound parameters, never string-built SQL.
+    """
+    return {str(row["status"]): {
+        "reservations": int(row["n"]), "hold_fees_cents": int(row["fees"]),
+    } for row in conn.execute(sql, params).fetchall()}
+
+
+def customer_reservation_profile(
+    conn: sqlite3.Connection, customer_id: int,
+    *, moment: datetime | None = None,
+) -> Record:
+    """One customer's booking history: outcomes, fees, next booking.
+
+    The no-show rate is over decided bookings (completed + no-show),
+    the only denominator that means anything: a customer with three
+    future bookings and one no-show is not a 25% no-show risk yet.
+    The favourite connector is where they book most, ties broken by
+    connector id so the answer is stable.
+    """
+    customer = load(conn, "customer", customer_id)
+    as_of = moment or now_utc()
+    by_status = _status_totals(conn,
+        "SELECT status, COUNT(*) AS n, COALESCE(SUM(hold_fee_cents), 0) AS fees"
+        " FROM reservations WHERE customer_id = ? GROUP BY status",
+        (customer_id,))
+    decided = sum(by_status.get(name, {}).get("reservations", 0)
+                  for name in ("completed", "no_show"))
+    no_shows = by_status.get("no_show", {}).get("reservations", 0)
+    favourite = conn.execute(
+        "SELECT connector_id, COUNT(*) AS n FROM reservations"
+        " WHERE customer_id = ? GROUP BY connector_id"
+        " ORDER BY n DESC, connector_id LIMIT 1",
+        (customer_id,),
+    ).fetchone()
+    upcoming = conn.execute(
+        "SELECT id, connector_id, starts_at, ends_at FROM reservations"
+        " WHERE customer_id = ? AND status IN ('booked', 'checked_in')"
+        " AND ends_at > ? ORDER BY starts_at, id LIMIT 1",
+        (customer_id, format_ts(as_of)),
+    ).fetchone()
+    return {
+        "customer_id": customer_id, "name": customer["name"],
+        "status": customer["status"], "by_status": by_status,
+        "total_reservations": sum(v["reservations"] for v in by_status.values()),
+        "hold_fees_cents": sum(v["hold_fees_cents"] for v in by_status.values()),
+        "no_show_permille": round_ratio(no_shows * 1000, decided) if decided else 0,
+        "favourite_connector_id": int(favourite["connector_id"]) if favourite else None,
+        "next_booking": dict(upcoming) if upcoming else None,
+    }
