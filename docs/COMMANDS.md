@@ -165,3 +165,5 @@ write in their help text and require `--actor` like every mutation.
   [--slot-minutes]` — free/busy slots naming blocking bookings.
 - `connector earliest-slot ID --not-before TS --duration-minutes
   [--search-days]` — true earliest fit between held bookings.
+- `reservation utilisation --from DATE --to DATE` — held minutes,
+  occupancy permille and outcomes per connector.
