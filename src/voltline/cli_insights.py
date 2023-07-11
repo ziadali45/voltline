@@ -82,6 +82,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          args=(arg("--not-before", ts_arg, required=True),
                arg("--duration-minutes", int, required=True),
                arg("--search-days", int, default=7))),
+    Verb("reservation", "utilisation", "held minutes per connector",
+         reservation_insights.reservation_utilisation, actor=False,
+         args=_PERIOD),
 )
 
 
