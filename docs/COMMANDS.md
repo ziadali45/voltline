@@ -163,3 +163,5 @@ write in their help text and require `--actor` like every mutation.
   [--session-fee-delta-cents]` — repriced revenue, nothing written.
 - `connector availability-window ID --starts-at TS --ends-at TS
   [--slot-minutes]` — free/busy slots naming blocking bookings.
+- `connector earliest-slot ID --not-before TS --duration-minutes
+  [--search-days]` — true earliest fit between held bookings.
