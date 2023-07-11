@@ -85,6 +85,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("reservation", "utilisation", "held minutes per connector",
          reservation_insights.reservation_utilisation, actor=False,
          args=_PERIOD),
+    Verb("customer", "reservation-profile", "booking outcomes and next",
+         reservation_insights.customer_reservation_profile, with_id=True,
+         at=True, at_param="moment", actor=False),
 )
 
 
