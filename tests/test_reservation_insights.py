@@ -46,3 +46,38 @@ def test_availability_window_rejects_bad_shape(
             conn, window_connector, starts_at=DAY,
             ends_at=DAY + timedelta(hours=2),
             slot_minutes=1)
+
+
+def test_earliest_slot_walks_gaps_between_bookings(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    morning_hold = book(conn, network, DAY.replace(hour=8), DAY.replace(hour=9))
+    assert morning_hold["status"] == "booked"
+    book(conn, network, DAY.replace(hour=10), DAY.replace(hour=12))
+    plug_id = rid(network["connector"])
+    hour = reservation_insights.earliest_slot(
+        conn, plug_id, not_before=DAY, duration_minutes=60)
+    assert hour["found"] is True
+    assert hour["starts_at"] == "2026-12-26T09:00:00Z"
+    assert hour["ends_at"] == "2026-12-26T10:00:00Z"
+    two_hours = reservation_insights.earliest_slot(
+        conn, plug_id, not_before=DAY, duration_minutes=120)
+    assert two_hours["starts_at"] == "2026-12-26T12:00:00Z"
+    none = reservation_insights.earliest_slot(
+        conn, plug_id, not_before=DAY, duration_minutes=720, search_days=1)
+    # 12:00 + 12h fits inside the one-day horizon ending next 08:00.
+    assert none["found"] is True and none["starts_at"].endswith("T12:00:00Z")
+
+
+def test_earliest_slot_refuses_faulted_connector(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    connector_id = rid(network["connector"])
+    update_record(conn, get_entity("connector"), connector_id,
+                  {"status": "faulted"}, actor=ACTOR)
+    with pytest.raises(StateError):
+        reservation_insights.earliest_slot(
+            conn, connector_id, not_before=DAY, duration_minutes=30)
+    with pytest.raises(ValidationError):
+        reservation_insights.earliest_slot(
+            conn, connector_id, not_before=DAY, duration_minutes=1)
