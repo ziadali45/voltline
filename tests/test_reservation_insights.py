@@ -81,3 +81,28 @@ def test_earliest_slot_refuses_faulted_connector(
     with pytest.raises(ValidationError):
         reservation_insights.earliest_slot(
             conn, connector_id, not_before=DAY, duration_minutes=1)
+
+
+def test_reservation_utilisation_held_minutes_and_outcomes(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    # 120 held minutes, then a cancelled hold that releases its hour
+    book(conn, network, DAY.replace(hour=9), DAY.replace(hour=11))
+    cancelled = book(conn, network, DAY.replace(hour=12), DAY.replace(hour=13))
+    reservations.cancel_reservation(conn, rid(cancelled), actor=ACTOR)
+    report = reservation_insights.reservation_utilisation(conn, *DEC)
+    assert report["period_minutes"] == 31 * 24 * 60
+    assert report["held_minutes"] == 120
+    row = report["connectors"][0]
+    assert row["reservations"] == 2 and row["cancelled"] == 1
+    assert row["held_minutes"] == 120 and row["completed"] == 0
+    assert row["occupancy_permille"] == 3  # 120 / 44640, permille rounded
+    assert row["site_code"] == network["site"]["code"]
+
+
+def test_reservation_utilisation_empty_period(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    report = reservation_insights.reservation_utilisation(
+        conn, DEC[0].replace(year=2027), DEC[1].replace(year=2027))
+    assert report["connectors"] == [] and report["held_minutes"] == 0

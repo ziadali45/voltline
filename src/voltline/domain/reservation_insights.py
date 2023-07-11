@@ -109,3 +109,47 @@ def earliest_slot(
         "starts_at": format_ts(cursor) if found else None,
         "ends_at": format_ts(cursor + needed) if found else None,
     }
+
+
+def reservation_utilisation(
+    conn: sqlite3.Connection, period_start: date, period_end: date
+) -> Record:
+    """Booked minutes and outcomes per connector for reservations
+    starting in the period.
+
+    Held minutes count statuses that kept the connector reserved
+    (booked, checked-in, completed, no-show); cancelled and expired
+    holds released it and are reported only in the outcome counts.
+    Occupancy is held minutes over period minutes in exact permille
+    and is not clamped: overlapping history would show over 1000,
+    which is itself a data-quality signal worth seeing.
+    """
+    period_minutes = ((period_end - period_start).days + 1) * 24 * 60
+    rows = [dict(row) for row in conn.execute(
+        "SELECT c.id AS connector_id, c.label AS label, si.code AS site_code,"
+        " COUNT(r.id) AS reservations,"
+        " SUM(CASE WHEN r.status IN ('booked', 'checked_in', 'completed',"
+        "      'no_show') THEN CAST((julianday(r.ends_at)"
+        "      - julianday(r.starts_at)) * 1440 AS INTEGER) ELSE 0 END)"
+        "   AS held_minutes,"
+        " SUM(CASE WHEN r.status = 'completed' THEN 1 ELSE 0 END) AS completed,"
+        " SUM(CASE WHEN r.status = 'no_show' THEN 1 ELSE 0 END) AS no_shows,"
+        " SUM(CASE WHEN r.status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled"
+        " FROM reservations r JOIN connectors c ON c.id = r.connector_id"
+        " JOIN charge_points cp ON cp.id = c.charge_point_id"
+        " JOIN sites si ON si.id = cp.site_id"
+        " WHERE r.starts_at >= ? AND r.starts_at < ?"
+        " GROUP BY c.id, c.label, si.code"
+        " ORDER BY held_minutes DESC, c.id",
+        period_bounds(period_start, period_end)).fetchall()]
+    for row in rows:
+        row["occupancy_permille"] = round_ratio(
+            int(row["held_minutes"]) * 1000, period_minutes)
+        decided = int(row["completed"]) + int(row["no_shows"])
+        row["no_show_permille"] = round_ratio(
+            int(row["no_shows"]) * 1000, decided) if decided else 0
+    return {
+        "period": period_pair(period_start, period_end), "connectors": rows,
+        "period_minutes": period_minutes,
+        "held_minutes": sum(int(r["held_minutes"]) for r in rows),
+    }
