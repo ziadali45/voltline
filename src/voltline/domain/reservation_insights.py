@@ -67,3 +67,45 @@ def availability_window(
         "slots": slots, "free_minutes": free, "busy_minutes": total - free,
         "free_permille": round_ratio(free * 1000, total) if total else 0,
     }
+
+
+def earliest_slot(
+    conn: sqlite3.Connection, connector_id: int, *, not_before: datetime,
+    duration_minutes: int, search_days: int = 7,
+) -> Record:
+    """First gap of ``duration_minutes`` at or after ``not_before``.
+
+    Held reservations are merged in start order and the cursor walks
+    the gaps between them, so the answer is the true earliest fit,
+    not the first slot on a fixed grid. A faulted or offline
+    connector refuses loudly instead of promising a slot it cannot
+    honour; ``found`` is false when the horizon holds no fit.
+    """
+    if not 5 <= duration_minutes <= 720:
+        raise ValidationError("duration must be between 5 and 720 minutes",
+                              code="bad_duration")
+    if not 1 <= search_days <= 30:
+        raise ValidationError("search days must be between 1 and 30",
+                              code="bad_search")
+    connector = load(conn, "connector", connector_id)
+    if connector["status"] in {"faulted", "offline"}:
+        raise StateError(
+            f"connector {connector_id} is {connector['status']};"
+            " no slot can be promised",
+            code="connector_unavailable",
+        )
+    horizon = not_before + timedelta(days=search_days)
+    needed = timedelta(minutes=duration_minutes)
+    cursor = not_before
+    for _held_id, lo, hi in _busy(conn, connector_id, not_before, horizon):
+        if lo - cursor >= needed:
+            break
+        cursor = max(cursor, hi)
+    found = cursor + needed <= horizon
+    return {
+        "connector_id": connector_id, "duration_minutes": duration_minutes,
+        "not_before": format_ts(not_before), "searched_until": format_ts(horizon),
+        "found": found,
+        "starts_at": format_ts(cursor) if found else None,
+        "ends_at": format_ts(cursor + needed) if found else None,
+    }

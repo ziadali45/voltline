@@ -77,6 +77,11 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          args=(arg("--starts-at", ts_arg, required=True),
                arg("--ends-at", ts_arg, required=True),
                arg("--slot-minutes", int, default=30))),
+    Verb("connector", "earliest-slot", "first gap fitting a duration",
+         reservation_insights.earliest_slot, with_id=True, actor=False,
+         args=(arg("--not-before", ts_arg, required=True),
+               arg("--duration-minutes", int, required=True),
+               arg("--search-days", int, default=7))),
 )
 
 
