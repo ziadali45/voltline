@@ -88,6 +88,10 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("customer", "reservation-profile", "booking outcomes and next",
          reservation_insights.customer_reservation_profile, with_id=True,
          at=True, at_param="moment", actor=False),
+    Verb("connector", "conflict-check", "what blocks a booking window",
+         reservation_insights.conflict_check, with_id=True, actor=False,
+         args=(arg("--starts-at", ts_arg, required=True),
+               arg("--ends-at", ts_arg, required=True))),
 )
 
 

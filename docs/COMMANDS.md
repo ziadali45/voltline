@@ -169,3 +169,5 @@ write in their help text and require `--actor` like every mutation.
   occupancy permille and outcomes per connector.
 - `customer reservation-profile ID [--at TS]` — outcomes, hold fees,
   no-show rate, favourite connector and next booking.
+- `connector conflict-check ID --starts-at TS --ends-at TS` — every
+  overlapping booking with overlap minutes, plus neighbours.

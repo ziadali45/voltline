@@ -137,3 +137,27 @@ def test_customer_profile_empty_and_cli(
     assert profile["next_booking"] is None
     payload = cli_json(db_path, "customer", "reservation-profile", "1")
     assert payload["customer_id"] == 1 and payload["total_reservations"] == 0
+
+
+def test_conflict_check_names_overlap_and_neighbours(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    book(conn, network, DAY.replace(hour=8), DAY.replace(hour=9))
+    blocker = book(conn, network, DAY.replace(hour=10), DAY.replace(hour=12))
+    book(conn, network, DAY.replace(hour=14), DAY.replace(hour=15))
+    checked_id = rid(network["connector"])
+    report = reservation_insights.conflict_check(
+        conn, checked_id, starts_at=DAY.replace(hour=11),
+        ends_at=DAY.replace(hour=13))
+    assert report["available"] is False
+    assert report["conflicts"] == [{
+        "reservation_id": rid(blocker),
+        "starts_at": "2026-12-26T10:00:00Z",
+        "ends_at": "2026-12-26T12:00:00Z", "overlap_minutes": 60,
+    }]
+    assert report["previous"]["ends_at"] == "2026-12-26T09:00:00Z"
+    assert report["next"]["starts_at"] == "2026-12-26T14:00:00Z"
+    free = reservation_insights.conflict_check(
+        conn, checked_id, starts_at=DAY.replace(hour=12),
+        ends_at=DAY.replace(hour=14))
+    assert free["available"] is True and free["conflicts"] == []
