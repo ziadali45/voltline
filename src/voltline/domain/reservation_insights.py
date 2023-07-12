@@ -210,3 +210,45 @@ def customer_reservation_profile(
         "favourite_connector_id": int(favourite["connector_id"]) if favourite else None,
         "next_booking": dict(upcoming) if upcoming else None,
     }
+
+
+def conflict_check(
+    conn: sqlite3.Connection, connector_id: int, *, starts_at: datetime,
+    ends_at: datetime,
+) -> Record:
+    """Whether a window can be booked, and exactly what blocks it.
+
+    Booking itself refuses with the first conflict only; this check
+    names every overlapping held reservation with its overlap in
+    minutes, plus the nearest held bookings either side, so an
+    operator can offer the driver the closest workable alternative
+    instead of a bare refusal.
+    """
+    validate_window(starts_at, ends_at, field="reservation window",
+                    max_minutes=12 * 60)
+    load(conn, "connector", connector_id)
+    conflicts = []
+    for reservation_id, lo, hi in _busy(conn, connector_id, starts_at, ends_at):
+        overlap_start, overlap_end = max(lo, starts_at), min(hi, ends_at)
+        conflicts.append({
+            "reservation_id": reservation_id,
+            "starts_at": format_ts(lo), "ends_at": format_ts(hi),
+            "overlap_minutes": int(
+                (overlap_end - overlap_start).total_seconds()) // 60,
+        })
+    neighbours = {}
+    for label, sql, bound in (
+        ("previous", "SELECT id, starts_at, ends_at FROM reservations"
+         " WHERE connector_id = ? AND status IN ('booked', 'checked_in')"
+         " AND ends_at <= ? ORDER BY ends_at DESC, id DESC LIMIT 1", starts_at),
+        ("next", "SELECT id, starts_at, ends_at FROM reservations"
+         " WHERE connector_id = ? AND status IN ('booked', 'checked_in')"
+         " AND starts_at >= ? ORDER BY starts_at, id LIMIT 1", ends_at),
+    ):
+        row = conn.execute(sql, (connector_id, format_ts(bound))).fetchone()
+        neighbours[label] = dict(row) if row else None
+    return {
+        "connector_id": connector_id,
+        "window": [format_ts(starts_at), format_ts(ends_at)],
+        "available": not conflicts, "conflicts": conflicts, **neighbours,
+    }
