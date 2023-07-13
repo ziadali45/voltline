@@ -171,3 +171,5 @@ write in their help text and require `--actor` like every mutation.
   no-show rate, favourite connector and next booking.
 - `connector conflict-check ID --starts-at TS --ends-at TS` — every
   overlapping booking with overlap minutes, plus neighbours.
+- `reservation hold-fees --from DATE --to DATE` — fees kept,
+  released and pending, by outcome and by site.

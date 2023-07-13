@@ -252,3 +252,42 @@ def conflict_check(
         "window": [format_ts(starts_at), format_ts(ends_at)],
         "available": not conflicts, "conflicts": conflicts, **neighbours,
     }
+
+
+def hold_fee_report(
+    conn: sqlite3.Connection, period_start: date, period_end: date
+) -> Record:
+    """Hold fees for reservations starting in the period, by outcome.
+
+    Fees split three ways: kept (completed or no-show — the hold did
+    its job or the driver wasted it), released (cancelled or expired
+    before the window) and pending (still booked or checked in).
+    The site split shows where hold pricing actually bites.
+    """
+    bounds = period_bounds(period_start, period_end)
+    by_status = _status_totals(conn,
+        "SELECT status, COUNT(*) AS n, COALESCE(SUM(hold_fee_cents), 0) AS fees"
+        " FROM reservations WHERE starts_at >= ? AND starts_at < ?"
+        " GROUP BY status", bounds)
+
+    def total(statuses: tuple[str, ...]) -> int:
+        return sum(by_status.get(name, {}).get("hold_fees_cents", 0)
+                   for name in statuses)
+
+    by_site = [dict(row) for row in conn.execute(
+        "SELECT si.id AS site_id, si.code AS site_code,"
+        " COUNT(r.id) AS reservations,"
+        " COALESCE(SUM(r.hold_fee_cents), 0) AS hold_fees_cents"
+        " FROM reservations r JOIN connectors c ON c.id = r.connector_id"
+        " JOIN charge_points cp ON cp.id = c.charge_point_id"
+        " JOIN sites si ON si.id = cp.site_id WHERE r.starts_at >= ?"
+        " AND r.starts_at < ? GROUP BY si.id, si.code"
+        " ORDER BY hold_fees_cents DESC, si.id", bounds).fetchall()]
+    return {
+        "period": period_pair(period_start, period_end), "by_site": by_site,
+        "by_status": by_status,
+        "kept_cents": total(("completed", "no_show")),
+        "released_cents": total(("cancelled", "expired")),
+        "pending_cents": total(HELD_STATUSES),
+        "total_cents": sum(v["hold_fees_cents"] for v in by_status.values()),
+    }

@@ -161,3 +161,23 @@ def test_conflict_check_names_overlap_and_neighbours(
         conn, checked_id, starts_at=DAY.replace(hour=12),
         ends_at=DAY.replace(hour=14))
     assert free["available"] is True and free["conflicts"] == []
+
+
+def test_hold_fee_report_splits_kept_released_pending(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    book(conn, network, DAY.replace(hour=9), DAY.replace(hour=10),
+         hold_fee_cents=200)  # pending
+    released = book(conn, network, DAY.replace(hour=11), DAY.replace(hour=12),
+                    hold_fee_cents=300)
+    reservations.cancel_reservation(conn, rid(released), actor=ACTOR)
+    no_show = book(conn, network, DAY.replace(hour=13), DAY.replace(hour=14), hold_fee_cents=500)
+    update_record(conn, get_entity("reservation"), rid(no_show),
+                  {"status": "no_show"}, actor=ACTOR)
+    report = reservation_insights.hold_fee_report(conn, *DEC)
+    assert report["pending_cents"] == 200
+    assert report["released_cents"] == 300
+    assert report["kept_cents"] == 500
+    assert report["total_cents"] == 1000
+    assert report["by_site"][0]["hold_fees_cents"] == 1000
+    assert report["by_status"]["no_show"]["reservations"] == 1
