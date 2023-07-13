@@ -92,6 +92,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          reservation_insights.conflict_check, with_id=True, actor=False,
          args=(arg("--starts-at", ts_arg, required=True),
                arg("--ends-at", ts_arg, required=True))),
+    Verb("reservation", "hold-fees", "hold fees kept, released, pending",
+         reservation_insights.hold_fee_report, actor=False, args=_PERIOD),
 )
 
 
