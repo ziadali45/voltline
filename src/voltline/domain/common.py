@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from typing import cast
 
-from voltline.errors import StateError
+from voltline.errors import StateError, ValidationError
 from voltline.specs import get_entity
 from voltline.store import Record, create_record, get_record, update_record
 
@@ -14,6 +14,13 @@ from voltline.store import Record, create_record, get_record, update_record
 def period_pair(period_start: date, period_end: date) -> list[str]:
     """The [start, end] ISO pair every period report echoes back."""
     return [period_start.isoformat(), period_end.isoformat()]
+
+
+def validate_limit(limit: int, maximum: int = 1000) -> None:
+    """Refuse a list limit outside 1..maximum instead of clamping it."""
+    if not 1 <= limit <= maximum:
+        raise ValidationError(
+            f"limit must be between 1 and {maximum}", code="bad_limit")
 
 
 def load(conn: sqlite3.Connection, entity_name: str, record_id: int) -> Record:
