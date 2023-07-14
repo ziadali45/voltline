@@ -5,9 +5,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int
+from voltline.domain.common import as_int, validate_limit
 from voltline.domain.reports import period_rows, query_rows
-from voltline.errors import ValidationError
 from voltline.money import average_milli
 from voltline.store import Record
 
@@ -37,8 +36,7 @@ def fault_summary(conn: sqlite3.Connection) -> list[Record]:
 def top_customers(
     conn: sqlite3.Connection, period_start: date, period_end: date, limit: int = 10
 ) -> list[Record]:
-    if limit < 1 or limit > 1000:
-        raise ValidationError("limit must be between 1 and 1000", code="bad_limit")
+    validate_limit(limit)
     return period_rows(conn, """
         SELECT cu.id AS customer_id, cu.name AS name, cu.email AS email,
                COUNT(s.id) AS sessions, SUM(s.energy_mwh) AS energy_mwh,

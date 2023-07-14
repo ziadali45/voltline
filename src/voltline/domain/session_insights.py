@@ -13,7 +13,7 @@ import sqlite3
 from datetime import date, datetime, timedelta
 
 from voltline.domain.charging import fault_session
-from voltline.domain.common import load, period_pair
+from voltline.domain.common import load, period_pair, validate_limit
 from voltline.domain.pricing import quote
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
@@ -236,8 +236,7 @@ def connector_history(
     payer identity, so an operator answering "what happened on this
     plug" gets both the shape and the specifics in one answer.
     """
-    if not 1 <= limit <= 200:
-        raise ValidationError("limit must be between 1 and 200", code="bad_limit")
+    validate_limit(limit, 200)
     connector = load(conn, "connector", connector_id)
     counts = {
         str(row["status"]): int(row["n"]) for row in conn.execute(
