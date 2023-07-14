@@ -22,6 +22,7 @@ from voltline.domain import (
     pricing_insights,
     pricing_simulation,
     reservation_insights,
+    roaming_insights,
     session_insights,
 )
 
@@ -94,6 +95,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
                arg("--ends-at", ts_arg, required=True))),
     Verb("reservation", "hold-fees", "hold fees kept, released, pending",
          reservation_insights.hold_fee_report, actor=False, args=_PERIOD),
+    Verb("roaming-partner", "scorecard", "partner period scorecard",
+         roaming_insights.partner_scorecard, with_id=True, actor=False, args=_PERIOD),
 )
 
 
