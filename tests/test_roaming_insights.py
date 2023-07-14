@@ -1,0 +1,60 @@
+"""Roaming insights: scorecards, reconciliation, aging, dispute packs."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from conftest import ACTOR, DEC, cli_json, completed_session, make
+from voltline.domain import charging, roaming, roaming_insights
+from voltline.errors import ValidationError
+from voltline.store import Record, rid
+from voltline.timeutil import UTC
+
+
+def _partner_charge(conn: sqlite3.Connection, partner: Record, connector_id: int,
+                    tariff_id: int, external_id: str, day: int) -> Record:
+    """One completed 20 kWh roaming session on a chosen connector."""
+    start_moment = datetime(2026, 12, day, 10, 0, tzinfo=UTC)
+    session = roaming.authorize_roaming_session(
+        conn, actor=ACTOR, partner_id=rid(partner), connector_id=connector_id,
+        tariff_id=tariff_id, start_meter_mwh=1_000_000,
+        external_id=external_id, started_at=start_moment)
+    return charging.stop_session(conn, rid(session), actor=ACTOR,
+        end_meter_mwh=21_000_000, ended_at=start_moment + timedelta(hours=1))
+
+
+def test_scorecard_counts(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    scored = make(conn, "roaming_partner")
+    completed_session(conn, network, day=9)
+    completed_session(conn, network, day=10, partner=scored, external_id="P-1")
+    completed_session(conn, network, day=11, partner=scored, external_id="P-2")
+    roaming.authorize_roaming_session(
+        conn, actor=ACTOR, partner_id=rid(scored),
+        connector_id=rid(network["connector"]), tariff_id=rid(network["tariff"]),
+        start_meter_mwh=1_000_000, external_id="P-3",
+        started_at=datetime(2026, 12, 12, 10, 0, tzinfo=UTC))
+    card = roaming_insights.partner_scorecard(conn, rid(scored), *DEC)
+    assert card["sessions_started"] == 3
+    assert (card["completed"], card["active"]) == (2, 1)
+    assert card["gross_cents"] == 1900
+    assert (card["commission_cents"], card["net_cents"]) == (190, 1710)
+    assert card["energy_mwh"] == 40_000_000
+    assert card["average_amount_milli_cents"] == 950_000
+    assert card["network_gross_cents"] == 2850
+    assert card["share_of_network_permille"] == 667
+    assert (card["connectors_used"], card["sites_used"]) == (1, 1)
+    assert card["first_started_at"] == "2026-12-10T10:00:00Z"
+    assert card["last_started_at"] == "2026-12-12T10:00:00Z"
+
+
+def test_scorecard_empty(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    quiet = make(conn, "roaming_partner")
+    card = roaming_insights.partner_scorecard(conn, rid(quiet), *DEC)
+    assert card["sessions_started"] == 0
+    assert card["gross_cents"] == card["net_cents"] == 0
+    assert card["share_of_network_permille"] == 0
+    assert card["first_started_at"] is None

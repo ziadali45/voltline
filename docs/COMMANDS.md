@@ -173,3 +173,5 @@ write in their help text and require `--actor` like every mutation.
   overlapping booking with overlap minutes, plus neighbours.
 - `reservation hold-fees --from DATE --to DATE` — fees kept,
   released and pending, by outcome and by site.
+- `roaming-partner scorecard ID --from DATE --to DATE` — outcomes,
+  gross/commission/net and share of network gross.
