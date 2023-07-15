@@ -58,3 +58,22 @@ def test_scorecard_empty(conn: sqlite3.Connection, network: dict[str, Record]) -
     assert card["gross_cents"] == card["net_cents"] == 0
     assert card["share_of_network_permille"] == 0
     assert card["first_started_at"] is None
+
+
+def test_reconcile_drift(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    reconciled = make(conn, "roaming_partner")
+    completed_session(conn, network, day=10, partner=reconciled, external_id="R-1")
+    settlement = roaming.generate_settlement(conn, actor=ACTOR,
+        partner_id=rid(reconciled), period_start=DEC[0], period_end=DEC[1])
+    clean = roaming_insights.settlement_reconcile(conn, rid(settlement))
+    assert clean["matches"] is True
+    assert clean["stored_arithmetic_ok"] is True
+    assert clean["differences"]["gross_cents"] == 0
+    completed_session(conn, network, day=12, partner=reconciled, external_id="R-2")
+    drifted = roaming_insights.settlement_reconcile(conn, rid(settlement))
+    assert drifted["matches"] is False
+    assert drifted["differences"] == {
+        "gross_cents": 950, "commission_cents": 95,
+        "net_cents": 855, "session_count": 1}
+    assert drifted["stored"]["gross_cents"] == 950
+    assert drifted["recomputed"]["gross_cents"] == 1900

@@ -77,3 +77,38 @@ def partner_scorecard(conn: sqlite3.Connection, partner_id: int,
         "first_started_at": row["first_started"],
         "last_started_at": row["last_started"],
     }
+
+
+def settlement_reconcile(conn: sqlite3.Connection, settlement_id: int) -> Record:
+    """Recompute a settlement from its sessions and diff every amount.
+
+    A mismatch means sessions landed in the period after generation,
+    or the partner commission changed; either way the stored row is
+    left untouched and the difference is the answer.
+    """
+    audited = load(conn, "settlement", settlement_id)
+    partner_id = as_int(audited, "roaming_partner_id")
+    preview = settlement_preview(
+        conn, partner_id, parse_date(str(audited["period_start"])),
+        parse_date(str(audited["period_end"])))
+    stored = {"gross_cents": as_int(audited, "gross_cents"),
+              "commission_cents": as_int(audited, "commission_cents"),
+              "net_cents": as_int(audited, "net_cents"),
+              "session_count": as_int(audited, "session_count")}
+    recomputed = {"gross_cents": as_int(preview, "gross_cents"),
+                  "commission_cents": as_int(preview, "commission_cents"),
+                  "net_cents": as_int(preview, "net_cents"),
+                  "session_count": as_int(preview, "session_count")}
+    differences = {key: recomputed[key] - stored[key] for key in stored}
+    return {
+        "settlement_id": settlement_id, "roaming_partner_id": partner_id,
+        "status": audited["status"],
+        "period": [audited["period_start"], audited["period_end"]],
+        "stored_arithmetic_ok": (
+            stored["gross_cents"] - stored["commission_cents"]
+            == stored["net_cents"]),
+        "stored": stored, "recomputed": recomputed,
+        "differences": differences, "matches": not any(differences.values()),
+        "energy_mwh": as_int(preview, "energy_mwh"),
+        "commission_bps": as_int(preview, "commission_bps"),
+    }
