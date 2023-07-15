@@ -112,3 +112,31 @@ def settlement_reconcile(conn: sqlite3.Connection, settlement_id: int) -> Record
         "energy_mwh": as_int(preview, "energy_mwh"),
         "commission_bps": as_int(preview, "commission_bps"),
     }
+
+
+def simulate_commission(conn: sqlite3.Connection, partner_id: int,
+                        start: date, end: date,
+                        commission_bps: int) -> Record:
+    """What a period would settle at under a different commission.
+
+    The alternative rate is validated as basis points (0..10000) and
+    applied to the same completed-session gross; nothing is written
+    and the partner record keeps its current rate.
+    """
+    projected = settlement_preview(conn, partner_id, start, end)
+    gross = as_int(projected, "gross_cents")
+    simulated = bps_of(gross, commission_bps)
+    current = as_int(projected, "commission_cents")
+    return {
+        "roaming_partner_id": partner_id, "period": period_pair(start, end),
+        "session_count": as_int(projected, "session_count"), "gross_cents": gross,
+        "energy_mwh": as_int(projected, "energy_mwh"),
+        "current_bps": as_int(projected, "commission_bps"),
+        "current_commission_cents": current,
+        "current_net_cents": gross - current,
+        "simulated_bps": commission_bps,
+        "simulated_commission_cents": simulated,
+        "simulated_net_cents": gross - simulated,
+        "commission_delta_cents": simulated - current,
+        "net_delta_cents": current - simulated,
+    }

@@ -77,3 +77,22 @@ def test_reconcile_drift(conn: sqlite3.Connection, network: dict[str, Record]) -
         "net_cents": 855, "session_count": 1}
     assert drifted["stored"]["gross_cents"] == 950
     assert drifted["recomputed"]["gross_cents"] == 1900
+
+
+def test_commission_simulation(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    simulated = make(conn, "roaming_partner")
+    completed_session(conn, network, day=10, partner=simulated, external_id="S-1")
+    doubled = roaming_insights.simulate_commission(conn, rid(simulated), *DEC, 2000)
+    assert doubled["gross_cents"] == 950
+    assert (doubled["current_commission_cents"],
+            doubled["simulated_commission_cents"]) == (95, 190)
+    assert doubled["commission_delta_cents"] == 95
+    assert doubled["net_delta_cents"] == -95
+    assert doubled["simulated_net_cents"] == 760
+    free = roaming_insights.simulate_commission(conn, rid(simulated), *DEC, 0)
+    assert free["simulated_commission_cents"] == 0
+    assert free["simulated_net_cents"] == 950
+    with pytest.raises(ValidationError):
+        roaming_insights.simulate_commission(conn, rid(simulated), *DEC, 10_001)
+    with pytest.raises(ValidationError):
+        roaming_insights.simulate_commission(conn, rid(simulated), *DEC, -1)
