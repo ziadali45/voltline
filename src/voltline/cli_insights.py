@@ -97,6 +97,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          reservation_insights.hold_fee_report, actor=False, args=_PERIOD),
     Verb("roaming-partner", "scorecard", "partner period scorecard",
          roaming_insights.partner_scorecard, with_id=True, actor=False, args=_PERIOD),
+    Verb("settlement", "reconcile", "recompute and diff a settlement",
+         roaming_insights.settlement_reconcile, with_id=True, actor=False,
+         exit_from="matches"),
 )
 
 
