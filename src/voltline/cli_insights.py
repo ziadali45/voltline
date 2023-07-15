@@ -100,6 +100,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("settlement", "reconcile", "recompute and diff a settlement",
          roaming_insights.settlement_reconcile, with_id=True, actor=False,
          exit_from="matches"),
+    Verb("roaming-partner", "commission-simulate", "settle at another rate",
+         roaming_insights.simulate_commission, with_id=True, actor=False,
+         args=(*_PERIOD, arg("--commission-bps", int, required=True))),
 )
 
 
