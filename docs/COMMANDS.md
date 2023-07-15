@@ -175,3 +175,5 @@ write in their help text and require `--actor` like every mutation.
   released and pending, by outcome and by site.
 - `roaming-partner scorecard ID --from DATE --to DATE` — outcomes,
   gross/commission/net and share of network gross.
+- `settlement reconcile ID` — recompute from sessions, diff stored
+  amounts; exit 1 when they no longer match.
