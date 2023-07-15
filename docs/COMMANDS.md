@@ -177,3 +177,5 @@ write in their help text and require `--actor` like every mutation.
   gross/commission/net and share of network gross.
 - `settlement reconcile ID` — recompute from sessions, diff stored
   amounts; exit 1 when they no longer match.
+- `roaming-partner commission-simulate ID --from DATE --to DATE
+  --commission-bps N` — commission/net deltas, nothing written.
