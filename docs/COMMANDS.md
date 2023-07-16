@@ -179,3 +179,5 @@ write in their help text and require `--actor` like every mutation.
   amounts; exit 1 when they no longer match.
 - `roaming-partner commission-simulate ID --from DATE --to DATE
   --commission-bps N` — commission/net deltas, nothing written.
+- `settlement aging --today DATE` — issued/disputed settlements
+  bucketed by days overdue, ids listed per bucket.

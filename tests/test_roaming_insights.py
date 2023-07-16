@@ -96,3 +96,39 @@ def test_commission_simulation(conn: sqlite3.Connection, network: dict[str, Reco
         roaming_insights.simulate_commission(conn, rid(simulated), *DEC, 10_001)
     with pytest.raises(ValidationError):
         roaming_insights.simulate_commission(conn, rid(simulated), *DEC, -1)
+
+
+def test_aging_buckets(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    first_partner = make(conn, "roaming_partner")
+    second_partner = make(conn, "roaming_partner")
+    completed_session(conn, network, day=10, partner=first_partner,
+                      external_id="A-1")
+    completed_session(conn, network, day=11, partner=second_partner,
+                      external_id="A-2")
+    january_due = roaming.generate_settlement(conn, actor=ACTOR,
+        partner_id=rid(first_partner), period_start=DEC[0], period_end=DEC[1])
+    mid_january_due = roaming.generate_settlement(
+        conn, actor=ACTOR, partner_id=rid(second_partner),
+        period_start=date(2026, 12, 1), period_end=date(2026, 12, 15))
+    roaming.generate_settlement(conn, actor=ACTOR, period_start=DEC[0],
+        partner_id=rid(make(conn, "roaming_partner")), period_end=DEC[1])
+    for settlement in (january_due, mid_january_due):
+        roaming.set_settlement_status(conn, rid(settlement), "issued", actor=ACTOR)
+    aging = roaming_insights.settlement_aging(conn, date(2027, 2, 15))
+    by_label = {row["bucket"]: row for row in aging["buckets"]}
+    assert aging["open_settlements"] == 2
+    assert aging["overdue_settlements"] == 2
+    assert aging["overdue_net_cents"] == 1710
+    assert aging["oldest_due_on"] == "2027-01-14"
+    assert by_label["1_30"]["settlement_ids"] == [rid(january_due)]
+    assert by_label["31_60"]["settlement_ids"] == [rid(mid_january_due)]
+    assert by_label["current"]["settlements"] == 0
+    assert by_label["no_due_date"]["net_cents"] == 0
+
+
+def test_settlement_aging_cli_empty(db_path: Path,
+                                    cli_network: dict[str, int]) -> None:
+    payload = cli_json(db_path, "settlement", "aging", "--today", "2027-02-15")
+    assert payload["open_settlements"] == 0
+    assert payload["oldest_due_on"] is None
+    assert len(payload["buckets"]) == 6
