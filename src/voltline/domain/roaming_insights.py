@@ -239,3 +239,59 @@ def partner_site_mix(
         "energy_mwh": sum(as_int(row, "energy_mwh") for row in site_rows),
         "gross_cents": total_gross,
     }
+
+
+def settlement_dispute_pack(conn: sqlite3.Connection, settlement_id: int,
+                            limit: int = 100) -> Record:
+    """The evidence behind a settlement: totals plus its sessions.
+
+    The list is capped by ``limit`` but the true total and truncation
+    are always stated, never silently shortened.
+    """
+    validate_limit(limit, 1000)
+    disputed = load(conn, "settlement", settlement_id)
+    owner_id = as_int(disputed, "roaming_partner_id")
+    owner = load(conn, "roaming_partner", owner_id)
+    bounds = period_bounds(parse_date(str(disputed["period_start"])),
+                           parse_date(str(disputed["period_end"])))
+    totals = conn.execute(
+        "SELECT COUNT(*) AS sessions, COALESCE(SUM(energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(amount_cents), 0) AS gross_cents,"
+        " COALESCE(SUM(tax_cents), 0) AS tax_cents FROM sessions"
+        " WHERE roaming_partner_id = ? AND status = 'completed' AND ended_at >= ?"
+        " AND ended_at < ?", (owner_id, *bounds)).fetchone()
+    sessions = [dict(row) for row in conn.execute(
+        "SELECT id, external_id, connector_id, tariff_id, started_at, ended_at,"
+        " energy_mwh, amount_cents, tax_cents, idle_minutes FROM sessions"
+        " WHERE roaming_partner_id = ? AND status = 'completed'"
+        " AND ended_at >= ? AND ended_at < ? ORDER BY ended_at, id LIMIT ?",
+        (owner_id, *bounds, limit)).fetchall()]
+    session_total = int(totals["sessions"])
+    return {
+        "settlement": {
+            "id": settlement_id, "status": disputed["status"],
+            "period": [disputed["period_start"], disputed["period_end"]],
+            "due_on": disputed["due_on"],
+            "gross_cents": as_int(disputed, "gross_cents"),
+            "commission_cents": as_int(disputed, "commission_cents"),
+            "net_cents": as_int(disputed, "net_cents"),
+            "session_count": as_int(disputed, "session_count"),
+        },
+        "partner": {
+            "id": owner_id, "code": owner["code"], "name": owner["name"],
+            "status": owner["status"],
+            "commission_bps": as_int(owner, "commission_bps"),
+            "settlement_currency": owner["settlement_currency"],
+        },
+        "session_totals": {
+            "sessions": session_total, "energy_mwh": int(totals["energy_mwh"]),
+            "gross_cents": int(totals["gross_cents"]),
+            "tax_cents": int(totals["tax_cents"]),
+        },
+        "gross_difference_cents": (
+            int(totals["gross_cents"]) - as_int(disputed, "gross_cents")),
+        "count_difference": session_total - as_int(disputed, "session_count"),
+        "sessions": sessions, "sessions_returned": len(sessions),
+        "sessions_total": session_total,
+        "truncated": session_total > len(sessions), "limit": limit,
+    }

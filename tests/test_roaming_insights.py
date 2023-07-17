@@ -154,3 +154,26 @@ def test_site_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
         conn, rid(make(conn, "roaming_partner")), *DEC)
     assert quiet["sites"] == []
     assert quiet["gross_cents"] == 0
+
+
+def test_dispute_pack(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    disputed = make(conn, "roaming_partner")
+    completed_session(conn, network, day=10, partner=disputed, external_id="D-1")
+    completed_session(conn, network, day=11, partner=disputed, external_id="D-2")
+    pack_settlement = roaming.generate_settlement(conn, actor=ACTOR,
+        partner_id=rid(disputed), period_start=DEC[0], period_end=DEC[1])
+    pack = roaming_insights.settlement_dispute_pack(
+        conn, rid(pack_settlement), limit=1)
+    assert pack["sessions_total"] == 2
+    assert pack["sessions_returned"] == 1
+    assert pack["truncated"] is True
+    assert pack["sessions"][0]["external_id"] == "D-1"
+    assert pack["session_totals"]["gross_cents"] == 1900
+    assert pack["gross_difference_cents"] == 0
+    assert pack["count_difference"] == 0
+    assert pack["partner"]["code"] == disputed["code"]
+    full = roaming_insights.settlement_dispute_pack(conn, rid(pack_settlement))
+    assert full["truncated"] is False
+    assert [row["external_id"] for row in full["sessions"]] == ["D-1", "D-2"]
+    with pytest.raises(ValidationError):
+        roaming_insights.settlement_dispute_pack(conn, rid(pack_settlement), limit=0)

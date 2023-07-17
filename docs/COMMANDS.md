@@ -183,3 +183,5 @@ write in their help text and require `--actor` like every mutation.
   bucketed by days overdue, ids listed per bucket.
 - `roaming-partner site-mix ID --from DATE --to DATE` — completed
   sessions, energy and gross share per site.
+- `settlement dispute-pack ID [--limit]` — stored amounts, session
+  totals and evidence rows, truncation stated.
