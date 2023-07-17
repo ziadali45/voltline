@@ -198,3 +198,44 @@ def settlement_aging(conn: sqlite3.Connection, today: date) -> Record:
                      "settlement_ids": ids_by[label]}
                     for label in _AGING_BUCKETS],
     }
+
+
+def partner_site_mix(
+        conn: sqlite3.Connection, partner_id: int, period_start: date,
+        period_end: date) -> Record:
+    """Where a partner's completed charging happened, site by site.
+
+    Shares are permille of the partner's own period gross, rounded
+    half-up exactly; sites with no completed partner session in the
+    period do not appear.
+    """
+    host = load(conn, "roaming_partner", partner_id)
+    site_rows = [dict(row) for row in conn.execute(
+        "SELECT si.id AS site_id, si.code AS site_code, si.name AS site_name,"
+        " COUNT(s.id) AS sessions, COALESCE(SUM(s.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(s.amount_cents), 0) AS gross_cents,"
+        " COALESCE(SUM(s.tax_cents), 0) AS tax_cents,"
+        " COUNT(DISTINCT s.connector_id) AS connectors,"
+        " MIN(s.ended_at) AS first_ended_at, MAX(s.ended_at) AS last_ended_at"
+        " FROM sessions s JOIN connectors c ON c.id = s.connector_id"
+        " JOIN charge_points point ON point.id = c.charge_point_id"
+        " JOIN sites si ON si.id = point.site_id WHERE s.status = 'completed'"
+        " AND s.roaming_partner_id = ? AND s.ended_at >= ?"
+        " AND s.ended_at < ? GROUP BY si.id, si.code, si.name"
+        " ORDER BY gross_cents DESC, si.id",
+        (partner_id, *period_bounds(period_start, period_end))).fetchall()]
+    total_gross = sum(as_int(row, "gross_cents") for row in site_rows)
+    for site_row in site_rows:
+        site_sessions = as_int(site_row, "sessions")
+        site_row["share_permille"] = (
+            round_ratio(as_int(site_row, "gross_cents") * 1000, total_gross)
+            if total_gross else 0)
+        site_row["average_amount_milli_cents"] = average_milli(
+            as_int(site_row, "gross_cents"), site_sessions)
+    return {
+        "roaming_partner_id": partner_id, "partner_code": host["code"],
+        "period": period_pair(period_start, period_end), "sites": site_rows,
+        "sessions": sum(as_int(row, "sessions") for row in site_rows),
+        "energy_mwh": sum(as_int(row, "energy_mwh") for row in site_rows),
+        "gross_cents": total_gross,
+    }
