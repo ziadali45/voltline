@@ -181,3 +181,5 @@ write in their help text and require `--actor` like every mutation.
   --commission-bps N` — commission/net deltas, nothing written.
 - `settlement aging --today DATE` — issued/disputed settlements
   bucketed by days overdue, ids listed per bucket.
+- `roaming-partner site-mix ID --from DATE --to DATE` — completed
+  sessions, energy and gross share per site.

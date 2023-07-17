@@ -106,6 +106,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("settlement", "aging", "open settlements by days overdue",
          roaming_insights.settlement_aging, actor=False,
          args=(arg("--today", date_arg, required=True, positional=True),)),
+    Verb("roaming-partner", "site-mix", "partner gross split by site",
+         roaming_insights.partner_site_mix, with_id=True, actor=False, args=_PERIOD),
 )
 
 
