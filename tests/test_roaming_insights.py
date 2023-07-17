@@ -132,3 +132,25 @@ def test_settlement_aging_cli_empty(db_path: Path,
     assert payload["open_settlements"] == 0
     assert payload["oldest_due_on"] is None
     assert len(payload["buckets"]) == 6
+
+
+def test_site_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    mixed = make(conn, "roaming_partner")
+    depot = make(conn, "site", name="Depot", code="DEPOT")
+    depot_point = make(conn, "charge_point", site_id=rid(depot))
+    depot_plug = make(conn, "connector", charge_point_id=rid(depot_point), label="B")
+    completed_session(conn, network, day=10, partner=mixed, external_id="M-1")
+    _partner_charge(conn, mixed, rid(depot_plug), rid(network["tariff"]),
+                    "M-2", day=11)
+    mix = roaming_insights.partner_site_mix(conn, rid(mixed), *DEC)
+    assert mix["sessions"] == 2
+    assert mix["gross_cents"] == 1900
+    assert mix["energy_mwh"] == 40_000_000
+    assert [row["site_code"] for row in mix["sites"]] == [
+        network["site"]["code"], "DEPOT"]
+    assert [row["share_permille"] for row in mix["sites"]] == [500, 500]
+    assert mix["sites"][0]["average_amount_milli_cents"] == 950_000
+    quiet = roaming_insights.partner_site_mix(
+        conn, rid(make(conn, "roaming_partner")), *DEC)
+    assert quiet["sites"] == []
+    assert quiet["gross_cents"] == 0
