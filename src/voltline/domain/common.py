@@ -23,6 +23,12 @@ def validate_limit(limit: int, maximum: int = 1000) -> None:
             f"limit must be between 1 and {maximum}", code="bad_limit")
 
 
+def require_positive_cents(amount_cents: int, label: str = "amount") -> None:
+    """Refuse a non-positive money amount instead of clamping it."""
+    if amount_cents <= 0:
+        raise ValidationError(f"{label} must be positive", code="bad_amount")
+
+
 def load(conn: sqlite3.Connection, entity_name: str, record_id: int) -> Record:
     return get_record(conn, get_entity(entity_name), record_id)
 
