@@ -1,0 +1,45 @@
+"""Invoice insights: aging, allocation preview, credit, dunning."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date
+
+import pytest
+
+from conftest import ACTOR, DEC, completed_session, make
+from voltline.domain import invoice_insights, invoicing
+from voltline.errors import ValidationError
+from voltline.store import Record, rid
+
+
+def _issued(conn: sqlite3.Connection, network: dict[str, Record], *,
+            customer: Record | None = None, day: int = 10,
+            period: tuple[date, date] = DEC, **kw: object) -> Record:
+    """One completed session claimed by an issued invoice (950 cents)."""
+    billed = customer or network["customer"]
+    completed_session(conn, network, day=day, customer=billed)
+    invoice = invoicing.generate_invoice(
+        conn, actor=ACTOR, customer_id=rid(billed),
+        period_start=period[0], period_end=period[1], **kw)  # type: ignore[arg-type]
+    return invoicing.issue_invoice(conn, rid(invoice), actor=ACTOR)
+
+
+def test_invoice_aging(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    aging_first = _issued(conn, network, day=10, due_days=0)
+    assert aging_first["status"] == "issued"
+    later = make(conn, "customer")
+    _issued(conn, network, customer=later, day=11, due_days=60)
+    draft_customer = make(conn, "customer")
+    completed_session(conn, network, day=12, customer=draft_customer)
+    invoicing.generate_invoice(conn, actor=ACTOR, customer_id=rid(draft_customer),
+                               period_start=DEC[0], period_end=DEC[1], due_days=0)
+    aging = invoice_insights.invoice_aging(conn, date(2027, 1, 20))
+    aging_by_label = {row["bucket"]: row for row in aging["buckets"]}
+    assert aging["open_invoices"] == 2
+    assert aging["outstanding_cents"] == 1900
+    assert (aging["overdue_invoices"], aging["overdue_cents"]) == (1, 950)
+    assert aging_by_label["1_30"]["invoices"] == 1
+    assert aging_by_label["1_30"]["oldest_due_on"] == "2026-12-31"
+    assert aging_by_label["current"]["outstanding_cents"] == 950
+    assert aging_by_label["over_90"]["invoices"] == 0

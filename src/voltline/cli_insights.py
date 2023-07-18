@@ -19,6 +19,7 @@ from voltline.cli_common import (
     ts_arg,
 )
 from voltline.domain import (
+    invoice_insights,
     pricing_insights,
     pricing_simulation,
     reservation_insights,
@@ -111,6 +112,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("settlement", "dispute-pack", "settlement evidence and sessions",
          roaming_insights.settlement_dispute_pack, with_id=True, actor=False,
          args=(arg("--limit", int, default=100),)),
+    Verb("invoice", "aging", "open invoices by days overdue",
+         invoice_insights.invoice_aging, actor=False, args=(arg("--today", date_arg, required=True, positional=True),)),
 )
 
 
