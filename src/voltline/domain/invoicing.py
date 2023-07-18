@@ -12,7 +12,15 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from voltline.domain.common import apply, as_int, as_opt_int, insert, load, require_status
+from voltline.domain.common import (
+    apply,
+    as_int,
+    as_opt_int,
+    insert,
+    load,
+    require_positive_cents,
+    require_status,
+)
 from voltline.errors import ConflictError, ValidationError
 from voltline.money import bps_of
 from voltline.store import Record, transaction
@@ -107,8 +115,7 @@ def record_payment(
     received_at: datetime | None = None,
 ) -> Record:
     """Record money received; allocates to an invoice and cuts the balance."""
-    if amount_cents <= 0:
-        raise ValidationError("payment amount must be positive", code="bad_amount")
+    require_positive_cents(amount_cents, "payment amount")
     with transaction(conn):
         customer = load(conn, "customer", customer_id)
         invoice = None
