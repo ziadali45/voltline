@@ -185,3 +185,5 @@ write in their help text and require `--actor` like every mutation.
   sessions, energy and gross share per site.
 - `settlement dispute-pack ID [--limit]` — stored amounts, session
   totals and evidence rows, truncation stated.
+- `invoice aging --today DATE` — issued/overdue invoices bucketed
+  by days overdue on outstanding money only.
