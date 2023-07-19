@@ -189,3 +189,5 @@ write in their help text and require `--actor` like every mutation.
   by days overdue on outstanding money only.
 - `customer payment-allocation ID --amount-cents N` — oldest-due
   first spread over open invoices, remainder stated.
+- `invoice credit-note-preview ID --credit-cents N` — proportional
+  tax share and new outstanding, nothing written.

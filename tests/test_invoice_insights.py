@@ -65,3 +65,22 @@ def test_allocation_preview(conn: sqlite3.Connection, network: dict[str, Record]
     with pytest.raises(ValidationError):
         invoice_insights.payment_allocation_preview(
             conn, rid(network["customer"]), 0)
+
+
+def test_credit_note_preview(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    taxed = _issued(conn, network, day=10, tax_bps=1000)
+    assert (taxed["subtotal_cents"], taxed["tax_cents"],
+            taxed["total_cents"]) == (950, 95, 1045)
+    preview = invoice_insights.credit_note_preview(conn, rid(taxed), 209)
+    assert preview["tax_credit_cents"] == 19
+    assert preview["net_credit_cents"] == 190
+    assert preview["new_total_cents"] == 836
+    assert preview["new_outstanding_cents"] == 836
+    assert preview["would_close"] is False
+    closing = invoice_insights.credit_note_preview(conn, rid(taxed), 1045)
+    assert closing["would_close"] is True
+    assert closing["tax_credit_cents"] == 95
+    with pytest.raises(ValidationError):
+        invoice_insights.credit_note_preview(conn, rid(taxed), 1046)
+    with pytest.raises(ValidationError):
+        invoice_insights.credit_note_preview(conn, rid(taxed), 0)
