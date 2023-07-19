@@ -92,3 +92,35 @@ def payment_allocation_preview(conn: sqlite3.Connection, customer_id: int,
         "outstanding_after_cents": sum(
             row["remaining_cents"] for row in allocations),
     }
+
+
+def credit_note_preview(conn: sqlite3.Connection, invoice_id: int,
+                        credit_cents: int) -> Record:
+    """What a credit note against an invoice would do, exactly.
+
+    The tax share of the credit is proportional to the invoice tax
+    over its total, rounded half-up on the exact ratio. Credit above
+    the outstanding amount is refused, never clamped to it.
+    """
+    require_positive_cents(credit_cents, "credit")
+    credited = load(conn, "invoice", invoice_id)
+    total = as_int(credited, "total_cents")
+    paid = as_int(credited, "paid_cents")
+    outstanding = total - paid
+    if credit_cents > outstanding:
+        raise ValidationError(
+            f"credit {credit_cents} exceeds outstanding {outstanding}"
+            f" on invoice {invoice_id}", code="credit_above_outstanding")
+    tax = as_int(credited, "tax_cents")
+    tax_share = round_ratio(credit_cents * tax, total) if total else 0
+    return {
+        "invoice_id": invoice_id, "status": credited["status"],
+        "customer_id": as_int(credited, "customer_id"),
+        "total_cents": total, "paid_cents": paid, "credit_cents": credit_cents,
+        "outstanding_cents": outstanding,
+        "tax_credit_cents": tax_share,
+        "net_credit_cents": credit_cents - tax_share,
+        "new_total_cents": total - credit_cents,
+        "new_outstanding_cents": outstanding - credit_cents,
+        "would_close": credit_cents == outstanding,
+    }
