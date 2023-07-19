@@ -43,3 +43,25 @@ def test_invoice_aging(conn: sqlite3.Connection, network: dict[str, Record]) -> 
     assert aging_by_label["1_30"]["oldest_due_on"] == "2026-12-31"
     assert aging_by_label["current"]["outstanding_cents"] == 950
     assert aging_by_label["over_90"]["invoices"] == 0
+
+
+def test_allocation_preview(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    first = _issued(conn, network, day=10, due_days=0)
+    second = _issued(conn, network, day=11, due_days=30)
+    preview = invoice_insights.payment_allocation_preview(
+        conn, rid(network["customer"]), 1200)
+    assert [row["invoice_id"] for row in preview["allocations"]] == [
+        rid(first), rid(second)]
+    assert [row["allocated_cents"] for row in preview["allocations"]] == [950, 250]
+    assert preview["allocations"][0]["would_close"] is True
+    assert preview["allocations"][1]["remaining_cents"] == 700
+    assert preview["unallocated_cents"] == 0
+    assert preview["outstanding_after_cents"] == 700
+    generous = invoice_insights.payment_allocation_preview(
+        conn, rid(network["customer"]), 5000)
+    assert generous["allocated_cents"] == 1900
+    assert generous["unallocated_cents"] == 3100
+    assert generous["invoices_closed"] == 2
+    with pytest.raises(ValidationError):
+        invoice_insights.payment_allocation_preview(
+            conn, rid(network["customer"]), 0)

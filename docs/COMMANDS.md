@@ -187,3 +187,5 @@ write in their help text and require `--actor` like every mutation.
   totals and evidence rows, truncation stated.
 - `invoice aging --today DATE` — issued/overdue invoices bucketed
   by days overdue on outstanding money only.
+- `customer payment-allocation ID --amount-cents N` — oldest-due
+  first spread over open invoices, remainder stated.
