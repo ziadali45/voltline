@@ -114,6 +114,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          args=(arg("--limit", int, default=100),)),
     Verb("invoice", "aging", "open invoices by days overdue",
          invoice_insights.invoice_aging, actor=False, args=(arg("--today", date_arg, required=True, positional=True),)),
+    Verb("customer", "payment-allocation", "preview payment spread",
+         invoice_insights.payment_allocation_preview, with_id=True, actor=False,
+         args=(arg("--amount-cents", int, required=True),)),
 )
 
 

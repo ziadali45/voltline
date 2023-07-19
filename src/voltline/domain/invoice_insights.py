@@ -54,3 +54,41 @@ def invoice_aging(conn: sqlite3.Connection, today: date) -> Record:
         "overdue_cents": sum(as_int(row, "outstanding_cents") for row in overdue),
         "buckets": buckets,
     }
+
+
+def payment_allocation_preview(conn: sqlite3.Connection, customer_id: int,
+                               amount_cents: int) -> Record:
+    """How a payment would spread over open invoices, oldest due first.
+
+    Read-only: balances and paid amounts do not move. Any amount left
+    after every open invoice is covered is reported as unallocated
+    rather than silently absorbed.
+    """
+    require_positive_cents(amount_cents)
+    payer = load(conn, "customer", customer_id)
+    rows = conn.execute(
+        "SELECT id, due_on, total_cents, paid_cents,"
+        " total_cents - paid_cents AS outstanding_cents FROM invoices"
+        " WHERE customer_id = ? AND status IN ('issued', 'overdue')"
+        " AND paid_cents < total_cents"
+        " ORDER BY due_on IS NULL, due_on, id", (customer_id,)).fetchall()
+    remaining = amount_cents
+    allocations = []
+    for row in rows:
+        owed = int(row["outstanding_cents"])
+        allocated = min(owed, remaining)
+        remaining -= allocated
+        allocations.append({
+            "invoice_id": int(row["id"]), "due_on": row["due_on"],
+            "outstanding_cents": owed, "allocated_cents": allocated,
+            "remaining_cents": owed - allocated,
+            "would_close": allocated == owed})
+    return {
+        "customer_id": customer_id, "customer_name": payer["name"],
+        "amount_cents": amount_cents, "allocations": allocations,
+        "allocated_cents": amount_cents - remaining,
+        "unallocated_cents": remaining,
+        "invoices_closed": sum(1 for row in allocations if row["would_close"]),
+        "outstanding_after_cents": sum(
+            row["remaining_cents"] for row in allocations),
+    }
