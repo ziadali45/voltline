@@ -120,6 +120,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("invoice", "credit-note-preview", "credit note effect preview",
          invoice_insights.credit_note_preview, with_id=True, actor=False,
          args=(arg("--credit-cents", int, required=True),)),
+    Verb("customer", "balance-audit", "recompute balance from activity",
+         invoice_insights.customer_balance_audit, with_id=True, actor=False, exit_from="matches"),
 )
 
 

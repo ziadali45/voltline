@@ -124,3 +124,45 @@ def credit_note_preview(conn: sqlite3.Connection, invoice_id: int,
         "new_outstanding_cents": outstanding - credit_cents,
         "would_close": credit_cents == outstanding,
     }
+
+
+def customer_balance_audit(conn: sqlite3.Connection, customer_id: int) -> Record:
+    """Recompute a balance from completed sessions minus payments.
+
+    Refunded payments net to zero and are reported separately, so the
+    expected balance is session amounts less completed payments. Any
+    drift from the stored balance is the headline figure.
+    """
+    account = load(conn, "customer", customer_id)
+    session_row = conn.execute(
+        "SELECT COUNT(*) AS sessions, COALESCE(SUM(amount_cents), 0) AS charged"
+        " FROM sessions WHERE customer_id = ? AND status = 'completed'",
+        (customer_id,)).fetchone()
+    payment_row = conn.execute(
+        "SELECT COALESCE(SUM(CASE WHEN status = 'completed'"
+        " THEN amount_cents ELSE 0 END), 0) AS paid,"
+        " COALESCE(SUM(status = 'completed'), 0) AS payments,"
+        " COALESCE(SUM(CASE WHEN status = 'refunded'"
+        " THEN amount_cents ELSE 0 END), 0) AS refunded FROM payments"
+        " WHERE customer_id = ?", (customer_id,)).fetchone()
+    invoice_row = conn.execute(
+        "SELECT COALESCE(SUM(total_cents - paid_cents), 0) AS outstanding"
+        " FROM invoices WHERE customer_id = ?"
+        " AND status IN ('issued', 'overdue')", (customer_id,)).fetchone()
+    charged = int(session_row["charged"])
+    paid = int(payment_row["paid"])
+    expected = charged - paid
+    stored = as_int(account, "balance_cents")
+    limit = as_int(account, "credit_limit_cents")
+    return {
+        "customer_id": customer_id, "status": account["status"],
+        "stored_balance_cents": stored, "expected_balance_cents": expected,
+        "difference_cents": stored - expected, "matches": stored == expected,
+        "completed_sessions": int(session_row["sessions"]), "charged_cents": charged,
+        "completed_payments": int(payment_row["payments"]), "paid_cents": paid,
+        "refunded_cents": int(payment_row["refunded"]),
+        "invoice_outstanding_cents": int(invoice_row["outstanding"]),
+        "credit_limit_cents": limit, "credit_headroom_cents": limit - stored,
+        "credit_used_permille": round_ratio(stored * 1000, limit) if limit else 0,
+        "over_credit_limit": stored > limit,
+    }
