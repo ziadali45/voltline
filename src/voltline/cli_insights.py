@@ -122,6 +122,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          args=(arg("--credit-cents", int, required=True),)),
     Verb("customer", "balance-audit", "recompute balance from activity",
          invoice_insights.customer_balance_audit, with_id=True, actor=False, exit_from="matches"),
+    Verb("invoice", "detail", "invoice with sessions and payments",
+         invoice_insights.invoice_detail, with_id=True,
+         actor=False, args=(arg("--limit", int, default=100),)),
 )
 
 
