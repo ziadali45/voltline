@@ -166,3 +166,56 @@ def customer_balance_audit(conn: sqlite3.Connection, customer_id: int) -> Record
         "credit_used_permille": round_ratio(stored * 1000, limit) if limit else 0,
         "over_credit_limit": stored > limit,
     }
+
+
+def invoice_detail(conn: sqlite3.Connection, invoice_id: int, limit: int = 100) -> Record:
+    """One invoice with the sessions it claims and payments against it.
+
+    Session rows are capped by ``limit`` with the true total and
+    truncation stated; payment rows are listed in full.
+    """
+    validate_limit(limit, maximum=1000)
+    detailed = load(conn, "invoice", invoice_id)
+    customer = load(conn, "customer", as_int(detailed, "customer_id"))
+    totals = conn.execute(
+        "SELECT COUNT(*) AS claimed, COALESCE(SUM(energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(tax_cents), 0) AS claimed_tax FROM sessions"
+        " WHERE invoice_id = ?", (invoice_id,)).fetchone()
+    claimed = [dict(row) for row in conn.execute(
+        "SELECT id, connector_id, tariff_id, started_at, ended_at, energy_mwh,"
+        " amount_cents, tax_cents, idle_minutes FROM sessions"
+        " WHERE invoice_id = ? ORDER BY ended_at, id LIMIT ?",
+        (invoice_id, limit)).fetchall()]
+    payments = [dict(row) for row in conn.execute(
+        "SELECT id, amount_cents, method, status, reference, received_at"
+        " FROM payments WHERE invoice_id = ? ORDER BY received_at, id",
+        (invoice_id,)).fetchall()]
+    total, paid = as_int(detailed, "total_cents"), as_int(detailed, "paid_cents")
+    claimed_total = int(totals["claimed"])
+    return {
+        "invoice": {
+            "id": invoice_id, "status": detailed["status"],
+            "period": [detailed["period_start"], detailed["period_end"]],
+            "due_on": detailed["due_on"],
+            "subtotal_cents": as_int(detailed, "subtotal_cents"),
+            "tax_bps": as_int(detailed, "tax_bps"),
+            "tax_cents": as_int(detailed, "tax_cents"),
+            "total_cents": total, "paid_cents": paid,
+            "outstanding_cents": total - paid,
+            "paid_permille": round_ratio(paid * 1000, total) if total else 0,
+        },
+        "customer": {"id": as_int(customer, "id"), "name": customer["name"],
+                     "email": customer["email"], "status": customer["status"]},
+        "claimed_totals": {
+            "sessions": claimed_total, "energy_mwh": int(totals["energy_mwh"]),
+            "amount_cents": int(totals["amount_cents"]),
+            "tax_cents": int(totals["claimed_tax"])},
+        "sessions": claimed, "sessions_returned": len(claimed),
+        "sessions_total": claimed_total, "limit": limit,
+        "truncated": claimed_total > len(claimed),
+        "payments": payments,
+        "payments_completed_cents": sum(
+            int(row["amount_cents"]) for row in payments
+            if row["status"] == "completed"),
+    }

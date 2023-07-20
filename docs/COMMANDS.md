@@ -193,3 +193,5 @@ write in their help text and require `--actor` like every mutation.
   tax share and new outstanding, nothing written.
 - `customer balance-audit ID` — stored versus recomputed balance;
   exit 1 on drift, credit headroom included.
+- `invoice detail ID [--limit]` — claimed sessions, payments,
+  outstanding and paid permille, truncation stated.
