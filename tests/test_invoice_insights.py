@@ -110,3 +110,26 @@ def test_balance_audit(conn: sqlite3.Connection, network: dict[str, Record]) -> 
     assert over["over_credit_limit"] is True
     assert over["credit_headroom_cents"] == -450
     assert over["credit_used_permille"] == 1900
+
+
+def test_invoice_detail(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    first_claimed = completed_session(conn, network, day=10)
+    assert first_claimed["status"] == "completed"
+    invoice = _issued(conn, network, day=11)
+    invoicing.record_payment(
+        conn, actor=ACTOR, customer_id=rid(network["customer"]), amount_cents=400,
+        method="bank_transfer", invoice_id=rid(invoice),
+        reference="PAY-1")
+    detail = invoice_insights.invoice_detail(conn, rid(invoice), limit=1)
+    assert detail["sessions_total"] == 2
+    assert detail["sessions_returned"] == 1
+    assert detail["truncated"] is True
+    assert detail["claimed_totals"]["amount_cents"] == 1900
+    assert detail["claimed_totals"]["energy_mwh"] == 40_000_000
+    assert detail["invoice"]["outstanding_cents"] == 1500
+    assert detail["invoice"]["paid_permille"] == 211
+    assert detail["payments_completed_cents"] == 400
+    assert detail["payments"][0]["reference"] == "PAY-1"
+    assert detail["customer"]["id"] == rid(network["customer"])
+    with pytest.raises(ValidationError):
+        invoice_insights.invoice_detail(conn, rid(invoice), limit=0)
