@@ -84,3 +84,29 @@ def test_credit_note_preview(conn: sqlite3.Connection, network: dict[str, Record
         invoice_insights.credit_note_preview(conn, rid(taxed), 1046)
     with pytest.raises(ValidationError):
         invoice_insights.credit_note_preview(conn, rid(taxed), 0)
+
+
+def test_balance_audit(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    invoice = _issued(conn, network, day=10)
+    audited_id = rid(network["customer"])
+    payment = invoicing.record_payment(
+        conn, actor=ACTOR, customer_id=audited_id,
+        amount_cents=400, method="card", invoice_id=rid(invoice))
+    audit = invoice_insights.customer_balance_audit(conn, audited_id)
+    assert audit["matches"] is True
+    assert audit["stored_balance_cents"] == 550
+    assert (audit["charged_cents"], audit["paid_cents"]) == (950, 400)
+    assert audit["invoice_outstanding_cents"] == 550
+    assert audit["over_credit_limit"] is False
+    refunded_payment = invoicing.refund_payment(conn, rid(payment), actor=ACTOR)
+    assert refunded_payment["status"] == "refunded"
+    refunded = invoice_insights.customer_balance_audit(conn, audited_id)
+    assert refunded["stored_balance_cents"] == 950
+    assert refunded["expected_balance_cents"] == 950
+    assert refunded["refunded_cents"] == 400
+    tight = make(conn, "customer", credit_limit_cents=500)
+    completed_session(conn, network, day=12, customer=tight)
+    over = invoice_insights.customer_balance_audit(conn, rid(tight))
+    assert over["over_credit_limit"] is True
+    assert over["credit_headroom_cents"] == -450
+    assert over["credit_used_permille"] == 1900
