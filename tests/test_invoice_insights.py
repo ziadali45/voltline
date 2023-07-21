@@ -133,3 +133,25 @@ def test_invoice_detail(conn: sqlite3.Connection, network: dict[str, Record]) ->
     assert detail["customer"]["id"] == rid(network["customer"])
     with pytest.raises(ValidationError):
         invoice_insights.invoice_detail(conn, rid(invoice), limit=0)
+
+
+def test_dunning_plan(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    reminder_invoice = _issued(conn, network, day=10, due_days=0)
+    assert reminder_invoice["due_on"] == "2026-12-31"
+    escalated = make(conn, "customer")
+    _issued(conn, network, customer=escalated, day=11,
+            period=(date(2026, 12, 1), date(2026, 12, 11)), due_days=0)
+    in_grace = make(conn, "customer")
+    _issued(conn, network, customer=in_grace, day=12, due_days=18)
+    plan = invoice_insights.dunning_plan(conn, date(2027, 1, 20), grace_days=3)
+    assert plan["customer_count"] == 2
+    assert plan["invoice_count"] == 2
+    assert plan["outstanding_cents"] == 1900
+    assert plan["customers"][0]["customer_id"] == rid(escalated)
+    assert plan["customers"][0]["stage"] == "escalation"
+    assert plan["customers"][0]["max_days_overdue"] == 40
+    assert plan["customers"][1]["stage"] == "reminder_2"
+    assert plan["customers"][1]["max_days_overdue"] == 20
+    assert plan["customers"][1]["invoices"][0]["stage"] == "reminder_2"
+    with pytest.raises(ValidationError):
+        invoice_insights.dunning_plan(conn, date(2027, 1, 20), grace_days=-1)

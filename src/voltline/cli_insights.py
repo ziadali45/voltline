@@ -125,6 +125,10 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("invoice", "detail", "invoice with sessions and payments",
          invoice_insights.invoice_detail, with_id=True,
          actor=False, args=(arg("--limit", int, default=100),)),
+    Verb("invoice", "dunning-plan", "overdue actions by customer",
+         invoice_insights.dunning_plan, actor=False, args=(
+             arg("--today", date_arg, required=True, positional=True),
+             arg("--grace-days", int, default=3))),
 )
 
 

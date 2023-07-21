@@ -195,3 +195,5 @@ write in their help text and require `--actor` like every mutation.
   exit 1 on drift, credit headroom included.
 - `invoice detail ID [--limit]` — claimed sessions, payments,
   outstanding and paid permille, truncation stated.
+- `invoice dunning-plan --today DATE [--grace-days]` — overdue
+  invoices grouped by customer with a stage per age.
