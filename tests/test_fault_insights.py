@@ -50,3 +50,31 @@ def test_fault_sla_report(conn: sqlite3.Connection, network: dict[str, Record]) 
     assert severities["critical"]["breached"] == 1
     assert severities["medium"]["breached"] == 0
     assert severities["low"]["oldest_age_minutes"] == -1320
+
+
+def test_fault_mttr(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    critical_reported = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
+    critical = _fault(conn, rid(network["charge_point"]), "C-9", "critical",
+                      critical_reported)
+    faults.resolve_fault(conn, rid(critical), actor=ACTOR,
+                         moment=datetime(2026, 12, 10, 12, 0, tzinfo=UTC))
+    high = _fault(conn, rid(network["charge_point"]), "H-9", "high", critical_reported)
+    faults.resolve_fault(conn, rid(high), actor=ACTOR,
+                         moment=datetime(2026, 12, 10, 13, 0, tzinfo=UTC))
+    medium = _fault(conn, rid(network["charge_point"]), "M-9", "medium",
+                    datetime(2026, 12, 11, 10, 0, tzinfo=UTC))
+    faults.resolve_fault(conn, rid(medium), actor=ACTOR,
+                         moment=datetime(2026, 12, 11, 11, 0, tzinfo=UTC))
+    mttr = fault_insights.fault_mttr(conn, *DEC)
+    by_label = {row["severity"]: row for row in mttr["by_severity"]}
+    assert mttr["resolved"] == 3
+    assert mttr["overall_mean_minutes_milli"] == 120_000
+    assert by_label["critical"]["mean_minutes_milli"] == 120_000
+    assert by_label["critical"]["median_minutes_milli"] == 120_000
+    assert by_label["high"]["slowest_minutes"] == 180
+    assert by_label["medium"]["fastest_minutes"] == 60
+    assert by_label["low"]["resolved"] == 0
+    assert by_label["low"]["mean_minutes_milli"] == 0
+    empty = fault_insights.fault_mttr(conn, date(2027, 1, 1), date(2027, 1, 31))
+    assert empty["resolved"] == 0
+    assert empty["overall_mean_minutes_milli"] == 0

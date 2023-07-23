@@ -69,3 +69,48 @@ def fault_sla_report(conn: sqlite3.Connection, moment: datetime) -> Record:
         "by_severity": [by_severity[label] for label in SEVERITIES],
         "breaches": breaches,
     }
+
+
+def _median_milli(values: list[int]) -> int:
+    ordered = sorted(values)
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[middle] * 1000
+    return (ordered[middle - 1] + ordered[middle]) * 500
+
+
+def fault_mttr(conn: sqlite3.Connection, period_start: date, period_end: date) -> Record:
+    """Mean and median repair minutes for faults resolved in a period.
+
+    Durations come from reported/resolved timestamps in one grouped
+    scan; severities with no resolutions report zeroes, not absence.
+    """
+    mttr_bounds = period_bounds(period_start, period_end)
+    rows = conn.execute(
+        "SELECT severity,"
+        " CAST((julianday(resolved_at) - julianday(reported_at)) * 1440"
+        " AS INTEGER) AS minutes FROM faults"
+        " WHERE resolved_at IS NOT NULL AND resolved_at >= ?"
+        " AND resolved_at < ? ORDER BY severity, minutes",
+        mttr_bounds).fetchall()
+    durations: dict[str, list[int]] = {label: [] for label in SEVERITIES}
+    for row in rows:
+        durations[str(row["severity"])].append(int(row["minutes"]))
+    by_severity = []
+    for label in SEVERITIES:
+        values = durations[label]
+        by_severity.append({
+            "severity": label, "resolved": len(values),
+            "total_minutes": sum(values),
+            "mean_minutes_milli": average_milli(sum(values), len(values))
+            if values else 0,
+            "median_minutes_milli": _median_milli(values) if values else 0,
+            "fastest_minutes": min(values) if values else None,
+            "slowest_minutes": max(values) if values else None})
+    all_values = [value for values in durations.values() for value in values]
+    return {
+        "period": period_pair(period_start, period_end), "resolved": len(all_values),
+        "overall_mean_minutes_milli": average_milli(
+            sum(all_values), len(all_values)) if all_values else 0,
+        "by_severity": by_severity,
+    }
