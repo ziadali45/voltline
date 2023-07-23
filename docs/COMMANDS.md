@@ -199,3 +199,5 @@ write in their help text and require `--actor` like every mutation.
   invoices grouped by customer with a stage per age.
 - `fault sla-report [--at TS]` — open faults against per-severity
   SLA hours, breaches with overdue minutes.
+- `fault mttr --from DATE --to DATE` — mean/median repair minutes
+  per severity for faults resolved in the period.

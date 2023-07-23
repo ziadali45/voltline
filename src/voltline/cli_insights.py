@@ -132,6 +132,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("fault", "sla-report", "open faults against severity SLAs",
          fault_insights.fault_sla_report, actor=False, at=True,
          at_param="moment", at_now=True),
+    Verb("fault", "mttr", "repair minutes by severity",
+         fault_insights.fault_mttr, actor=False, args=_PERIOD),
 )
 
 
