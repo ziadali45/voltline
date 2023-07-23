@@ -197,3 +197,5 @@ write in their help text and require `--actor` like every mutation.
   outstanding and paid permille, truncation stated.
 - `invoice dunning-plan --today DATE [--grace-days]` — overdue
   invoices grouped by customer with a stage per age.
+- `fault sla-report [--at TS]` — open faults against per-severity
+  SLA hours, breaches with overdue minutes.
