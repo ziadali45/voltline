@@ -19,6 +19,7 @@ from voltline.cli_common import (
     ts_arg,
 )
 from voltline.domain import (
+    fault_insights,
     invoice_insights,
     pricing_insights,
     pricing_simulation,
@@ -128,6 +129,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          invoice_insights.dunning_plan, actor=False, args=(
              arg("--today", date_arg, required=True, positional=True),
              arg("--grace-days", int, default=3))),
+    Verb("fault", "sla-report", "open faults against severity SLAs",
+         fault_insights.fault_sla_report, actor=False, at=True,
+         at_param="moment", at_now=True),
 )
 
 
