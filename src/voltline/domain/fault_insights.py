@@ -114,3 +114,45 @@ def fault_mttr(conn: sqlite3.Connection, period_start: date, period_end: date) -
             sum(all_values), len(all_values)) if all_values else 0,
         "by_severity": by_severity,
     }
+
+
+def fault_recurrence(conn: sqlite3.Connection, period_start: date,
+                     period_end: date, min_count: int = 2) -> Record:
+    """Fault codes repeating on the same charge point in a period.
+
+    A group is one code on one charge point; its share is permille of
+    every fault reported in the period, so a noisy code on a quiet
+    network reads differently from one fault among hundreds.
+    """
+    if not 2 <= min_count <= 100:
+        raise ValidationError(
+            "minimum recurrence count must be between 2 and 100",
+            code="bad_min_count")
+    recurrence_bounds = period_bounds(period_start, period_end)
+    total_row = conn.execute(
+        "SELECT COUNT(*) AS faults FROM faults"
+        " WHERE reported_at >= ? AND reported_at < ?", recurrence_bounds).fetchone()
+    groups = [dict(row) for row in conn.execute(
+        "SELECT fault.charge_point_id AS charge_point_id, cp.serial AS serial,"
+        " si.code AS site_code, fault.code AS code, COUNT(*) AS faults,"
+        " COALESCE(SUM(fault.status IN ('open', 'acknowledged', 'in_progress')), 0)"
+        " AS open_faults, MIN(fault.reported_at) AS first_reported_at,"
+        " MAX(fault.reported_at) AS last_reported_at,"
+        " GROUP_CONCAT(DISTINCT fault.severity) AS severities"
+        " FROM faults fault JOIN charge_points cp"
+        " ON cp.id = fault.charge_point_id"
+        " JOIN sites si ON si.id = cp.site_id WHERE fault.reported_at >= ?"
+        " AND fault.reported_at < ?"
+        " GROUP BY fault.charge_point_id, cp.serial, si.code, fault.code"
+        " HAVING COUNT(*) >= ? ORDER BY faults DESC, fault.charge_point_id, fault.code",
+        (*recurrence_bounds, min_count)).fetchall()]
+    total = int(total_row["faults"])
+    for group in groups:
+        group["share_permille"] = round_ratio(
+            as_int(group, "faults") * 1000, total) if total else 0
+        group["severities"] = sorted(str(group["severities"]).split(","))
+    return {
+        "period": period_pair(period_start, period_end), "min_count": min_count,
+        "total_faults": total,
+        "recurring_groups": len(groups), "groups": groups,
+    }

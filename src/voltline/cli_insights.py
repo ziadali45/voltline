@@ -134,6 +134,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          at_param="moment", at_now=True),
     Verb("fault", "mttr", "repair minutes by severity",
          fault_insights.fault_mttr, actor=False, args=_PERIOD),
+    Verb("fault", "recurrence", "repeating codes per charge point",
+         fault_insights.fault_recurrence, actor=False,
+         args=(*_PERIOD, arg("--min-count", int, default=2))),
 )
 
 
