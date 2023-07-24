@@ -78,3 +78,25 @@ def test_fault_mttr(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
     empty = fault_insights.fault_mttr(conn, date(2027, 1, 1), date(2027, 1, 31))
     assert empty["resolved"] == 0
     assert empty["overall_mean_minutes_milli"] == 0
+
+
+def test_fault_recurrence(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    for day, severity in ((10, "medium"), (11, "high"), (12, "medium")):
+        _fault(conn, rid(network["charge_point"]), "E-42", severity,
+               datetime(2026, 12, day, 9, 0, tzinfo=UTC))
+    _fault(conn, rid(network["charge_point"]), "E-99", "low",
+           datetime(2026, 12, 13, 9, 0, tzinfo=UTC))
+    other_point = make(conn, "charge_point", site_id=rid(network["site"]))
+    _fault(conn, rid(other_point), "E-42", "low",
+           datetime(2026, 12, 14, 9, 0, tzinfo=UTC))
+    recurrence = fault_insights.fault_recurrence(conn, *DEC)
+    assert recurrence["total_faults"] == 5
+    assert recurrence["recurring_groups"] == 1
+    group = recurrence["groups"][0]
+    assert (group["code"], group["faults"], group["open_faults"]) == ("E-42", 3, 3)
+    assert group["share_permille"] == 600
+    assert group["severities"] == ["high", "medium"]
+    assert group["first_reported_at"] == "2026-12-10T09:00:00Z"
+    assert group["last_reported_at"] == "2026-12-12T09:00:00Z"
+    with pytest.raises(ValidationError):
+        fault_insights.fault_recurrence(conn, *DEC, min_count=1)
