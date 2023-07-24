@@ -201,3 +201,5 @@ write in their help text and require `--actor` like every mutation.
   SLA hours, breaches with overdue minutes.
 - `fault mttr --from DATE --to DATE` — mean/median repair minutes
   per severity for faults resolved in the period.
+- `fault recurrence --from DATE --to DATE [--min-count]` — codes
+  repeating on one charge point, share of all faults.
