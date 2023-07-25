@@ -124,3 +124,32 @@ def test_technician_workload(conn: sqlite3.Connection, network: dict[str, Record
     assert "Bea" not in by_name
     with pytest.raises(ValidationError):
         fault_insights.technician_workload(conn, date(2026, 12, 26), horizon_days=366)
+
+
+def test_maintenance_cost_rollup(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    first_job = _job(conn, rid(network["charge_point"]), "Motor", date(2026, 12, 15), "Ada", 10_000)
+    faults.complete_maintenance(
+        conn, rid(first_job), actor=ACTOR, actual_cost_cents=12_000,
+        moment=datetime(2026, 12, 15, 12, 0, tzinfo=UTC))
+    second_job = _job(conn, rid(network["charge_point"]), "Cable", date(2026, 12, 16), "Ada", 5_000)
+    faults.complete_maintenance(
+        conn, rid(second_job), actor=ACTOR, actual_cost_cents=4_000,
+        moment=datetime(2026, 12, 16, 12, 0, tzinfo=UTC))
+    cost_depot = make(conn, "site", name="Depot", code="DEPOT")
+    cost_point = make(conn, "charge_point", site_id=rid(cost_depot))
+    depot_job = _job(conn, rid(cost_point), "Roof", date(2026, 12, 17),
+                     "Bea", 20_000)
+    faults.complete_maintenance(
+        conn, rid(depot_job), actor=ACTOR, actual_cost_cents=20_000,
+        moment=datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
+    rollup = fault_insights.maintenance_cost_rollup(conn, *DEC)
+    assert rollup["totals"] == {"jobs": 3, "estimated_cents": 35_000,
+                                "actual_cents": 36_000, "variance_cents": 1_000}
+    home = next(row for row in rollup["sites"]
+                if row["site_code"] == network["site"]["code"])
+    assert home["jobs"] == 2
+    assert home["variance_cents"] == 1_000
+    assert home["actual_permille_of_estimate"] == 1067
+    assert home["average_actual_milli_cents"] == 8_000_000
+    depot_row = next(row for row in rollup["sites"] if row["site_code"] == "DEPOT")
+    assert depot_row["actual_permille_of_estimate"] == 1000
