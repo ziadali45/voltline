@@ -156,3 +156,55 @@ def fault_recurrence(conn: sqlite3.Connection, period_start: date,
         "total_faults": total,
         "recurring_groups": len(groups), "groups": groups,
     }
+
+
+def technician_workload(conn: sqlite3.Connection, today: date,
+                        horizon_days: int = 30) -> Record:
+    """Scheduled/in-progress jobs per technician inside a horizon.
+
+    Overdue means scheduled before today and not yet started; jobs
+    beyond the horizon are excluded entirely rather than counted as
+    future load nobody asked about.
+    """
+    if not 0 <= horizon_days <= 365:
+        raise ValidationError(
+            "horizon days must be between 0 and 365", code="bad_horizon")
+    horizon_end = (today + timedelta(days=horizon_days)).isoformat()
+    rows = conn.execute(
+        "SELECT id, technician, status, scheduled_for, estimated_cost_cents"
+        " FROM maintenance_jobs WHERE status IN ('scheduled', 'in_progress')"
+        " AND scheduled_for <= ? ORDER BY scheduled_for, id",
+        (horizon_end,)).fetchall()
+    grouped: dict[str, Record] = {}
+    job_ids: dict[str, list[int]] = {}
+    for row in rows:
+        name = str(row["technician"]) if row["technician"] else "unassigned"
+        entry = grouped.setdefault(name, {
+            "technician": name, "jobs": 0, "overdue_jobs": 0,
+            "in_progress_jobs": 0, "estimated_cost_cents": 0,
+            "earliest_scheduled_for": row["scheduled_for"],
+            "latest_scheduled_for": row["scheduled_for"]})
+        job_ids.setdefault(name, []).append(int(row["id"]))
+        entry["jobs"] = as_int(entry, "jobs") + 1
+        entry["estimated_cost_cents"] = (
+            as_int(entry, "estimated_cost_cents")
+            + int(row["estimated_cost_cents"]))
+        entry["latest_scheduled_for"] = row["scheduled_for"]
+        if row["status"] == "in_progress":
+            entry["in_progress_jobs"] = as_int(entry, "in_progress_jobs") + 1
+        elif str(row["scheduled_for"]) < today.isoformat():
+            entry["overdue_jobs"] = as_int(entry, "overdue_jobs") + 1
+    technicians = sorted(
+        grouped.values(),
+        key=lambda item: (-as_int(item, "overdue_jobs"), -as_int(item, "jobs"),
+                          str(item["technician"])))
+    for entry in technicians:
+        entry["job_ids"] = job_ids[str(entry["technician"])]
+    return {
+        "as_of": today.isoformat(), "horizon_days": horizon_days,
+        "horizon_end": horizon_end, "technicians": technicians,
+        "jobs": len(rows),
+        "overdue_jobs": sum(as_int(row, "overdue_jobs") for row in technicians),
+        "estimated_cost_cents": sum(
+            as_int(row, "estimated_cost_cents") for row in technicians),
+    }

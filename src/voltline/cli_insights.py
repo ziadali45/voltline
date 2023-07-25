@@ -137,6 +137,10 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("fault", "recurrence", "repeating codes per charge point",
          fault_insights.fault_recurrence, actor=False,
          args=(*_PERIOD, arg("--min-count", int, default=2))),
+    Verb("maintenance-job", "technician-workload", "jobs per technician",
+         fault_insights.technician_workload, actor=False,
+         args=(arg("--today", date_arg, required=True, positional=True),
+               arg("--horizon-days", int, default=30))),
 )
 
 
