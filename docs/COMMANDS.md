@@ -203,3 +203,5 @@ write in their help text and require `--actor` like every mutation.
   per severity for faults resolved in the period.
 - `fault recurrence --from DATE --to DATE [--min-count]` — codes
   repeating on one charge point, share of all faults.
+- `maintenance-job technician-workload --today DATE
+  [--horizon-days]` — open jobs, overdue and estimates per tech.

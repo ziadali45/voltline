@@ -100,3 +100,27 @@ def test_fault_recurrence(conn: sqlite3.Connection, network: dict[str, Record]) 
     assert group["last_reported_at"] == "2026-12-12T09:00:00Z"
     with pytest.raises(ValidationError):
         fault_insights.fault_recurrence(conn, *DEC, min_count=1)
+
+
+def test_technician_workload(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    _job(conn, rid(network["charge_point"]), "Inspect", date(2026, 12, 28), "Ada", 10_000)
+    _job(conn, rid(network["charge_point"]), "Replace cable", date(2027, 1, 10), "Ada", 5_000)
+    _job(conn, rid(network["charge_point"]), "Clean filters", date(2026, 12, 20), None, 7_000)
+    _job(conn, rid(network["charge_point"]), "Far future", date(2027, 2, 20), "Bea", 9_000)
+    done = _job(conn, rid(network["charge_point"]), "Finished", date(2026, 12, 27), "Ada", 3_000)
+    faults.complete_maintenance(
+        conn, rid(done), actor=ACTOR, actual_cost_cents=3_100,
+        moment=datetime(2026, 12, 26, 9, 0, tzinfo=UTC))
+    workload = fault_insights.technician_workload(conn, date(2026, 12, 26))
+    assert workload["jobs"] == 3
+    assert workload["overdue_jobs"] == 1
+    assert workload["estimated_cost_cents"] == 22_000
+    assert workload["horizon_end"] == "2027-01-25"
+    by_name = {row["technician"]: row for row in workload["technicians"]}
+    assert by_name["Ada"]["jobs"] == 2
+    assert by_name["Ada"]["estimated_cost_cents"] == 15_000
+    assert by_name["Ada"]["earliest_scheduled_for"] == "2026-12-28"
+    assert by_name["unassigned"]["overdue_jobs"] == 1
+    assert "Bea" not in by_name
+    with pytest.raises(ValidationError):
+        fault_insights.technician_workload(conn, date(2026, 12, 26), horizon_days=366)
