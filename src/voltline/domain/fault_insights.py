@@ -208,3 +208,41 @@ def technician_workload(conn: sqlite3.Connection, today: date,
         "estimated_cost_cents": sum(
             as_int(row, "estimated_cost_cents") for row in technicians),
     }
+
+
+def maintenance_cost_rollup(conn: sqlite3.Connection, period_start: date, period_end: date) -> Record:
+    """Completed maintenance spend per site against estimates.
+
+    Variance is actual minus estimated; the permille figure is actual
+    as a share of estimate, so 1000 means exactly on estimate.
+    """
+    cost_bounds = period_bounds(period_start, period_end)
+    sites = [dict(row) for row in conn.execute(
+        "SELECT site.id AS site_id, site.code AS site_code, COUNT(j.id) AS jobs,"
+        " COALESCE(SUM(j.estimated_cost_cents), 0) AS estimated_cents,"
+        " COALESCE(SUM(j.actual_cost_cents), 0) AS actual_cents"
+        " FROM maintenance_jobs j"
+        " JOIN charge_points cp ON cp.id = j.charge_point_id"
+        " JOIN sites site ON site.id = cp.site_id"
+        " WHERE j.status = 'completed' AND j.completed_at >= ?"
+        " AND j.completed_at < ? GROUP BY site.id, site.code"
+        " ORDER BY actual_cents DESC, site.id",
+        cost_bounds).fetchall()]
+    for site in sites:
+        estimated = as_int(site, "estimated_cents")
+        actual = as_int(site, "actual_cents")
+        site["variance_cents"] = actual - estimated
+        site["actual_permille_of_estimate"] = (
+            round_ratio(actual * 1000, estimated) if estimated else 0)
+        site["average_actual_milli_cents"] = average_milli(
+            actual, as_int(site, "jobs"))
+    totals = {
+        "jobs": sum(as_int(site, "jobs") for site in sites),
+        "estimated_cents": sum(as_int(site, "estimated_cents") for site in sites),
+        "actual_cents": sum(as_int(site, "actual_cents") for site in sites),
+    }
+    totals["variance_cents"] = totals["actual_cents"] - totals["estimated_cents"]
+    return {
+        "period": period_pair(period_start, period_end), "sites": sites,
+        "totals": totals,
+    }
