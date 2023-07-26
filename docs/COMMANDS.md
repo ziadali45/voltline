@@ -207,3 +207,5 @@ write in their help text and require `--actor` like every mutation.
   [--horizon-days]` — open jobs, overdue and estimates per tech.
 - `maintenance-job cost-rollup --from DATE --to DATE` — completed
   spend versus estimates per site, variance included.
+- `fault age-buckets [--at TS]` — open faults by exact age bucket
+  with severity split and blocking count.
