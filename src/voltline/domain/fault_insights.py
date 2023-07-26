@@ -246,3 +246,43 @@ def maintenance_cost_rollup(conn: sqlite3.Connection, period_start: date, period
         "period": period_pair(period_start, period_end), "sites": sites,
         "totals": totals,
     }
+
+
+_AGE_BUCKETS = ("under_1h", "1_4h", "4_24h", "1_3d", "3_7d", "over_7d", "future")
+
+
+def fault_age_buckets(conn: sqlite3.Connection, moment: datetime) -> Record:
+    """Open faults by age bucket, split by severity in one grouped scan.
+
+    Bucket edges are exact hours from the reported timestamp; a fault
+    reported after ``moment`` lands in ``future`` rather than being
+    folded into the youngest bucket.
+    """
+    age_stamp = format_ts(moment)
+    rows = conn.execute(
+        "SELECT CASE WHEN reported_at > ? THEN 'future'"
+        " WHEN julianday(?) - julianday(reported_at) < 1.0 / 24 THEN 'under_1h'"
+        " WHEN julianday(?) - julianday(reported_at) < 4.0 / 24 THEN '1_4h'"
+        " WHEN julianday(?) - julianday(reported_at) < 1 THEN '4_24h'"
+        " WHEN julianday(?) - julianday(reported_at) < 3 THEN '1_3d'"
+        " WHEN julianday(?) - julianday(reported_at) < 7 THEN '3_7d'"
+        " ELSE 'over_7d' END AS bucket, COUNT(*) AS faults,"
+        " COALESCE(SUM(severity = 'critical'), 0) AS critical,"
+        " COALESCE(SUM(severity = 'high'), 0) AS high,"
+        " COALESCE(SUM(severity = 'medium'), 0) AS medium,"
+        " COALESCE(SUM(severity = 'low'), 0) AS low,"
+        " MIN(reported_at) AS oldest_reported_at FROM faults"
+        " WHERE status IN ('open', 'acknowledged', 'in_progress')"
+        " GROUP BY bucket", (age_stamp,) * 6).fetchall()
+    age_found = {str(row["bucket"]): dict(row) for row in rows}
+    age_buckets = [age_found.get(label, {"bucket": label, "faults": 0, "critical": 0,
+                                  "high": 0, "medium": 0, "low": 0,
+                                  "oldest_reported_at": None})
+               for label in _AGE_BUCKETS]
+    return {
+        "at": age_stamp,
+        "open_faults": sum(as_int(row, "faults") for row in age_buckets),
+        "blocking_open": sum(as_int(row, "critical") + as_int(row, "high")
+                             for row in age_buckets),
+        "buckets": age_buckets,
+    }

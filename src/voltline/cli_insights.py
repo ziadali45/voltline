@@ -143,6 +143,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
                arg("--horizon-days", int, default=30))),
     Verb("maintenance-job", "cost-rollup", "completed spend by site",
          fault_insights.maintenance_cost_rollup, actor=False, args=_PERIOD),
+    Verb("fault", "age-buckets", "open faults by age and severity",
+         fault_insights.fault_age_buckets, actor=False, at=True, at_param="moment", at_now=True),
 )
 
 
