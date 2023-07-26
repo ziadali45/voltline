@@ -153,3 +153,32 @@ def test_maintenance_cost_rollup(conn: sqlite3.Connection, network: dict[str, Re
     assert home["average_actual_milli_cents"] == 8_000_000
     depot_row = next(row for row in rollup["sites"] if row["site_code"] == "DEPOT")
     assert depot_row["actual_permille_of_estimate"] == 1000
+
+
+def test_fault_age_buckets(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    _fault(conn, rid(network["charge_point"]), "A-1", "critical",
+           datetime(2026, 12, 26, 9, 30, tzinfo=UTC))
+    _fault(conn, rid(network["charge_point"]), "A-2", "high",
+           datetime(2026, 12, 26, 8, 0, tzinfo=UTC))
+    _fault(conn, rid(network["charge_point"]), "A-3", "medium",
+           datetime(2026, 12, 25, 10, 0, tzinfo=UTC))
+    _fault(conn, rid(network["charge_point"]), "A-4", "low",
+           datetime(2026, 12, 20, 10, 0, tzinfo=UTC))
+    _fault(conn, rid(network["charge_point"]), "A-5", "low",
+           datetime(2026, 12, 27, 10, 0, tzinfo=UTC))
+    resolved = _fault(conn, rid(network["charge_point"]), "A-6", "high",
+                      datetime(2026, 12, 26, 9, 0, tzinfo=UTC))
+    faults.resolve_fault(conn, rid(resolved), actor=ACTOR,
+                         moment=datetime(2026, 12, 26, 9, 45, tzinfo=UTC))
+    age_moment = datetime(2026, 12, 26, 10, 0, tzinfo=UTC)
+    report = fault_insights.fault_age_buckets(conn, age_moment)
+    by_bucket = {row["bucket"]: row for row in report["buckets"]}
+    assert report["open_faults"] == 5
+    assert report["blocking_open"] == 2
+    assert by_bucket["under_1h"]["critical"] == 1
+    assert by_bucket["1_4h"]["high"] == 1
+    assert by_bucket["1_3d"]["medium"] == 1
+    assert by_bucket["3_7d"]["low"] == 1
+    assert by_bucket["future"]["faults"] == 1
+    assert by_bucket["over_7d"]["faults"] == 0
+    assert by_bucket["3_7d"]["oldest_reported_at"] == "2026-12-20T10:00:00Z"
