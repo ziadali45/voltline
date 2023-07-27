@@ -21,6 +21,8 @@ from voltline.cli_common import (
 from voltline.domain import (
     fault_insights,
     invoice_insights,
+    load_audit,
+    load_insights,
     pricing_insights,
     pricing_simulation,
     reservation_insights,
@@ -145,6 +147,10 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          fault_insights.maintenance_cost_rollup, actor=False, args=_PERIOD),
     Verb("fault", "age-buckets", "open faults by age and severity",
          fault_insights.fault_age_buckets, actor=False, at=True, at_param="moment", at_now=True),
+    Verb("site", "headroom-timeline", "cap segments at current load",
+         load_insights.headroom_timeline, with_id=True,
+         actor=False, args=(arg("--starts-at", ts_arg, required=True),
+                            arg("--hours", int, default=24))),
 )
 
 

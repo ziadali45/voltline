@@ -209,3 +209,5 @@ write in their help text and require `--actor` like every mutation.
   spend versus estimates per site, variance included.
 - `fault age-buckets [--at TS]` — open faults by exact age bucket
   with severity split and blocking count.
+- `site headroom-timeline ID --starts-at TS [--hours]` — cap and
+  headroom segments across load-event windows.
