@@ -210,7 +210,8 @@ def technician_workload(conn: sqlite3.Connection, today: date,
     }
 
 
-def maintenance_cost_rollup(conn: sqlite3.Connection, period_start: date, period_end: date) -> Record:
+def maintenance_cost_rollup(
+        conn: sqlite3.Connection, period_start: date, period_end: date) -> Record:
     """Completed maintenance spend per site against estimates.
 
     Variance is actual minus estimated; the permille figure is actual
