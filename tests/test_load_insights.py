@@ -50,3 +50,28 @@ def test_headroom_timeline(conn: sqlite3.Connection, network: dict[str, Record])
         load_insights.headroom_timeline(
             conn, rid(network["site"]),
             datetime(2026, 12, 26, 10, 0, tzinfo=UTC), hours=0)
+
+
+def test_curtailment_impact(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    curtailment_second = _second_plug(conn, network, "B")
+    start_session(conn, network,
+                  started_at=datetime(2026, 12, 26, 11, 0, tzinfo=UTC))
+    start_session(conn, network, connector_id=rid(curtailment_second),
+                  started_at=datetime(2026, 12, 26, 11, 5, tzinfo=UTC))
+    _event(conn, network, datetime(2026, 12, 26, 10, 0, tzinfo=UTC),
+           datetime(2026, 12, 26, 14, 0, tzinfo=UTC), 200)
+    impact = load_insights.curtailment_impact(
+        conn, rid(network["site"]), datetime(2026, 12, 26, 12, 0, tzinfo=UTC))
+    assert impact["curtailment_needed"] is True
+    assert (impact["effective_cap_kw"], impact["load_kw"]) == (200, 300)
+    assert [row["cap_kw"] for row in impact["allocations"]] == [100, 100]
+    assert [row["reduction_kw"] for row in impact["allocations"]] == [50, 50]
+    assert impact["allocations"][0]["reduction_permille"] == 333
+    assert impact["allocations"][0]["hourly_revenue_impact_cents"] == 2250
+    assert impact["sessions_affected"] == 2
+    assert impact["total_reduction_kw"] == 100
+    assert impact["hourly_revenue_impact_cents"] == 4500
+    calm = load_insights.curtailment_impact(
+        conn, rid(network["site"]), datetime(2026, 12, 26, 15, 0, tzinfo=UTC))
+    assert calm["curtailment_needed"] is False
+    assert calm["total_reduction_kw"] == 0
