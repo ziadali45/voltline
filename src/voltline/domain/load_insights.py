@@ -70,3 +70,47 @@ def headroom_timeline(conn: sqlite3.Connection, site_id: int,
         "over_cap_segments": sum(1 for segment in segments if segment["over_cap"]),
         "segments": segments,
     }
+
+
+def curtailment_impact(conn: sqlite3.Connection, site_id: int,
+                       moment: datetime) -> Record:
+    """What curtailment costs each active session, per hour.
+
+    Reduction is draw minus allocated cap from the fair-share plan;
+    hourly revenue impact values the shortfall energy at the
+    session's tariff energy rate, exactly, with no fee component.
+    """
+    plan = curtailment_plan(conn, site_id, moment)
+    rates = {int(row["session_id"]): dict(row) for row in conn.execute(
+        "SELECT session.id AS session_id, session.connector_id AS connector_id,"
+        " session.started_at AS started_at, t.energy_rate_cents_per_kwh AS rate"
+        " FROM sessions session JOIN connectors plug"
+        " ON plug.id = session.connector_id"
+        " JOIN charge_points station ON station.id = plug.charge_point_id"
+        " JOIN tariffs t ON t.id = session.tariff_id"
+        " WHERE station.site_id = ? AND session.status = 'active'", (site_id,)).fetchall()}
+    rows = []
+    for allocation in cast(list[Record], plan["allocations"]):
+        session_id = as_int(allocation, "session_id")
+        cap = as_int(allocation, "cap_kw")
+        draw = as_int(allocation, "draw_kw") if "draw_kw" in allocation else cap
+        reduction = draw - cap
+        rate = int(rates[session_id]["rate"])
+        rows.append({
+            "session_id": session_id, "connector_id": int(rates[session_id]["connector_id"]),
+            "started_at": rates[session_id]["started_at"],
+            "draw_kw": draw, "cap_kw": cap, "reduction_kw": reduction,
+            "reduction_permille": round_ratio(reduction * 1000, draw) if draw else 0,
+            "hourly_shortfall_kwh": reduction,
+            "hourly_revenue_impact_cents": reduction * rate})
+    return {
+        "site_id": site_id, "at": format_ts(moment),
+        "effective_cap_kw": plan["effective_cap_kw"],
+        "load_kw": plan["load_kw"],
+        "curtailment_needed": plan["curtailment_needed"],
+        "sessions_affected": sum(1 for row in rows if row["reduction_kw"] > 0),
+        "total_reduction_kw": sum(as_int(row, "reduction_kw") for row in rows),
+        "hourly_revenue_impact_cents": sum(
+            as_int(row, "hourly_revenue_impact_cents") for row in rows),
+        "allocations": rows,
+    }

@@ -151,6 +151,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          load_insights.headroom_timeline, with_id=True,
          actor=False, args=(arg("--starts-at", ts_arg, required=True),
                             arg("--hours", int, default=24))),
+    Verb("site", "curtailment-impact", "curtailment cost per session",
+         load_insights.curtailment_impact, with_id=True, actor=False, at=True,
+         at_now=True, at_param="moment"),
 )
 
 
