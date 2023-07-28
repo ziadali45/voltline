@@ -75,3 +75,28 @@ def test_curtailment_impact(conn: sqlite3.Connection, network: dict[str, Record]
         conn, rid(network["site"]), datetime(2026, 12, 26, 15, 0, tzinfo=UTC))
     assert calm["curtailment_needed"] is False
     assert calm["total_reduction_kw"] == 0
+
+
+def test_demand_charge_estimate(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    demand_first = completed_session(conn, network, day=10)
+    assert demand_first["status"] == "completed"
+    demand_second = _second_plug(conn, network, "B")
+    overlap = start_session(
+        conn, network, connector_id=rid(demand_second),
+        started_at=datetime(2026, 12, 10, 10, 30, tzinfo=UTC))
+    charging.stop_session(
+        conn, rid(overlap), actor=ACTOR, end_meter_mwh=21_000_000,
+        ended_at=datetime(2026, 12, 10, 11, 30, tzinfo=UTC))
+    estimate = load_insights.demand_charge_estimate(
+        conn, rid(network["site"]), *DEC, 500)
+    assert estimate["peak_kw"] == 300
+    assert estimate["peak_at"] == "2026-12-10T10:30:00Z"
+    assert estimate["demand_charge_cents"] == 150_000
+    assert estimate["sessions_considered"] == 2
+    assert estimate["draw_minutes"] == 18_000
+    assert estimate["average_load_milli_kw"] == 403
+    assert estimate["load_factor_permille"] == 1
+    assert estimate["completed_energy_mwh"] == 40_000_000
+    assert estimate["completed_revenue_cents"] == 1900
+    with pytest.raises(ValidationError):
+        load_insights.demand_charge_estimate(conn, rid(network["site"]), *DEC, -1)

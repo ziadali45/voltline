@@ -114,3 +114,79 @@ def curtailment_impact(conn: sqlite3.Connection, site_id: int,
             as_int(row, "hourly_revenue_impact_cents") for row in rows),
         "allocations": rows,
     }
+
+
+def site_sessions(conn: sqlite3.Connection, site_id: int,
+                   start_stamp: str, end_stamp: str) -> list[Record]:
+    """Sessions overlapping a window at a site, with effective draw."""
+    return [dict(row) for row in conn.execute(
+        "SELECT s.id AS session_id, s.connector_id AS connector_id,"
+        " s.status AS status, s.started_at AS started_at, s.ended_at AS ended_at,"
+        " s.energy_mwh AS energy_mwh, s.amount_cents AS amount_cents, s.idle_minutes,"
+        " MIN(plug.max_power_kw, COALESCE(v.max_charge_kw, plug.max_power_kw)) AS draw_kw"
+        " FROM sessions s JOIN connectors plug ON plug.id = s.connector_id"
+        " JOIN charge_points point ON point.id = plug.charge_point_id"
+        " LEFT JOIN vehicles v ON v.id = s.vehicle_id"
+        " WHERE point.site_id = ? AND s.status != 'cancelled'"
+        " AND s.started_at < ? AND (s.ended_at IS NULL OR s.ended_at > ?)"
+        " ORDER BY s.started_at, s.id",
+        (site_id, end_stamp, start_stamp)).fetchall()]
+
+
+def demand_charge_estimate(
+        conn: sqlite3.Connection, site_id: int, period_start: date,
+        period_end: date, demand_rate_cents_per_kw: int) -> Record:
+    """Peak concurrent draw in a period and its demand charge.
+
+    A sweep over session interval edges finds the true peak; sessions
+    still active are clipped to the period end. Load factor is mean
+    draw over peak, in permille, from exact draw-minutes.
+    """
+    if demand_rate_cents_per_kw < 0:
+        raise ValidationError("demand rate must not be negative", code="bad_rate")
+    demand_site = load(conn, "site", site_id)
+    demand_start, demand_end = period_bounds(period_start, period_end)
+    demand_window_start, demand_window_end = parse_ts(demand_start), parse_ts(demand_end)
+    sessions = site_sessions(conn, site_id, demand_start, demand_end)
+    demand_points: list[tuple[datetime, int]] = []
+    draw_minutes = 0
+    for session in sessions:
+        begin = max(demand_window_start, parse_ts(str(session["started_at"])))
+        finish = min(demand_window_end, parse_ts(str(session["ended_at"]))
+                     if session["ended_at"] else demand_window_end)
+        if finish <= begin:
+            continue
+        draw = as_int(session, "draw_kw")
+        demand_points.append((begin, draw))
+        demand_points.append((finish, -draw))
+        draw_minutes += draw * int((finish - begin).total_seconds()) // 60
+    demand_points.sort(key=lambda point: (point[0], point[1]))
+    current = peak = 0
+    peak_at: datetime | None = None
+    index = 0
+    while index < len(demand_points):
+        moment = demand_points[index][0]
+        while index < len(demand_points) and demand_points[index][0] == moment:
+            current += demand_points[index][1]
+            index += 1
+        if current > peak:
+            peak, peak_at = current, moment
+    demand_period_minutes = int((demand_window_end - demand_window_start).total_seconds()) // 60
+    completed = [session for session in sessions
+                 if session["status"] == "completed"
+                 and session["ended_at"] is not None
+                 and demand_start <= str(session["ended_at"]) < demand_end]
+    return {
+        "site_id": site_id, "site_code": demand_site["code"],
+        "period": period_pair(period_start, period_end), "peak_kw": peak,
+        "demand_rate_cents_per_kw": demand_rate_cents_per_kw,
+        "peak_at": format_ts(peak_at) if peak_at else None,
+        "demand_charge_cents": peak * demand_rate_cents_per_kw,
+        "sessions_considered": len(sessions), "draw_minutes": draw_minutes,
+        "average_load_milli_kw": average_milli(draw_minutes, demand_period_minutes),
+        "load_factor_permille": round_ratio(
+            draw_minutes * 1000, demand_period_minutes * peak) if peak else 0,
+        "completed_energy_mwh": sum(as_int(row, "energy_mwh") for row in completed),
+        "completed_revenue_cents": sum(
+            as_int(row, "amount_cents") for row in completed),
+    }
