@@ -211,3 +211,5 @@ write in their help text and require `--actor` like every mutation.
   with severity split and blocking count.
 - `site headroom-timeline ID --starts-at TS [--hours]` — cap and
   headroom segments across load-event windows.
+- `site curtailment-impact ID [--at TS]` — per-session kW
+  reduction and hourly revenue impact at tariff rate.
