@@ -100,3 +100,28 @@ def test_demand_charge_estimate(conn: sqlite3.Connection, network: dict[str, Rec
     assert estimate["completed_revenue_cents"] == 1900
     with pytest.raises(ValidationError):
         load_insights.demand_charge_estimate(conn, rid(network["site"]), *DEC, -1)
+
+
+def test_load_event_audit(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    audit_cap = _event(conn, network, datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+                       datetime(2026, 12, 26, 18, 0, tzinfo=UTC), 100)
+    assert audit_cap["cap_kw"] == 100
+    _event(conn, network, datetime(2026, 12, 26, 17, 0, tzinfo=UTC),
+           datetime(2026, 12, 26, 20, 0, tzinfo=UTC), 200)
+    _event(conn, network, datetime(2026, 12, 28, 12, 0, tzinfo=UTC),
+           datetime(2026, 12, 28, 13, 0, tzinfo=UTC), 300)
+    audit = load_audit.load_event_audit(conn, rid(network["site"]), *DEC)
+    assert audit["event_count"] == 3
+    assert audit["union_capped_minutes"] == 540
+    assert audit["period_minutes"] == 44_640
+    assert audit["capped_permille"] == 12
+    assert audit["min_cap_kw"] == 100
+    assert len(audit["overlapping_pairs"]) == 1
+    assert audit["overlapping_pairs"][0]["overlap_minutes"] == 60
+    assert audit["overlapping_pairs"][0]["strictest_cap_kw"] == 100
+    assert [row["clipped_minutes"] for row in audit["events"]] == [360, 180, 60]
+    quiet_site = make(conn, "site", name="Quiet", code="QUIET")
+    quiet = load_audit.load_event_audit(conn, rid(quiet_site), *DEC)
+    assert quiet["event_count"] == 0
+    assert quiet["min_cap_kw"] is None
+    assert quiet["union_capped_minutes"] == 0
