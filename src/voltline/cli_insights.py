@@ -157,6 +157,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("site", "demand-charge", "peak draw demand charge estimate",
          load_insights.demand_charge_estimate, with_id=True, actor=False,
          args=(*_PERIOD, arg("--demand-rate-cents-per-kw", int, required=True))),
+    Verb("site", "load-event-audit", "event overlaps and capped share",
+         load_audit.load_event_audit, with_id=True, actor=False, args=_PERIOD),
 )
 
 

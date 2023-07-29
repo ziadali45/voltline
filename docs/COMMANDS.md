@@ -216,3 +216,5 @@ write in their help text and require `--actor` like every mutation.
 - `site demand-charge ID --from DATE --to DATE
   --demand-rate-cents-per-kw N` — concurrent peak, charge,
   load factor from exact draw-minutes.
+- `site load-event-audit ID --from DATE --to DATE` — overlapping
+  events, union capped minutes and strictest cap.

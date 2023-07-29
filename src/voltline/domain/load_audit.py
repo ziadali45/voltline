@@ -1,0 +1,79 @@
+"""Load audit read models: event overlaps, peak profile, compliance.
+
+These reconstruct what happened from stored sessions and load events;
+a violation or overlap is reported as recorded history, never edited
+to match the cap that should have applied.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date, datetime
+
+from voltline.domain.common import as_int, load, period_pair
+from voltline.domain.load_insights import site_sessions
+from voltline.money import average_milli, round_ratio
+from voltline.store import Record
+from voltline.timeutil import parse_ts, period_bounds
+
+
+def load_event_audit(conn: sqlite3.Connection, site_id: int, from_date: date,
+                     to_date: date) -> Record:
+    """Load events in a period: overlaps, strictest cap, capped share.
+
+    Cancelled events never capped anything and are excluded. Union
+    minutes merge overlapping windows so double-capped time counts
+    once toward the capped share of the period.
+    """
+    audit_site = load(conn, "site", site_id)
+    audit_start, audit_end = period_bounds(from_date, to_date)
+    audit_window_start, audit_window_end = parse_ts(audit_start), parse_ts(audit_end)
+    audit_events = [dict(row) for row in conn.execute(
+        "SELECT id, starts_at, ends_at, cap_kw, reason, status FROM load_events"
+        " WHERE site_id = ? AND status != 'cancelled'"
+        " AND starts_at < ? AND ends_at > ? ORDER BY starts_at, id",
+        (site_id, audit_end, audit_start)).fetchall()]
+    clipped: list[tuple[datetime, datetime, Record]] = []
+    for event in audit_events:
+        begin = max(audit_window_start, parse_ts(str(event["starts_at"])))
+        finish = min(audit_window_end, parse_ts(str(event["ends_at"])))
+        event["clipped_minutes"] = int((finish - begin).total_seconds()) // 60
+        clipped.append((begin, finish, event))
+    union_minutes = 0
+    union_start: datetime | None = None
+    union_end: datetime | None = None
+    for begin, finish, _event in sorted(clipped):
+        if union_start is None or union_end is None or begin > union_end:
+            if union_end is not None and union_start is not None:
+                union_minutes += int(
+                    (union_end - union_start).total_seconds()) // 60
+            union_start, union_end = begin, finish
+        else:
+            union_end = max(union_end, finish)
+    if union_start is not None and union_end is not None:
+        union_minutes += int((union_end - union_start).total_seconds()) // 60
+    pairs = []
+    for left in range(len(clipped)):
+        for right in range(left + 1, len(clipped)):
+            overlap_start = max(clipped[left][0], clipped[right][0])
+            overlap_end = min(clipped[left][1], clipped[right][1])
+            if overlap_end > overlap_start:
+                pairs.append({
+                    "event_ids": [as_int(clipped[left][2], "id"),
+                                  as_int(clipped[right][2], "id")],
+                    "overlap_minutes": int((overlap_end - overlap_start)
+                                           .total_seconds()) // 60,
+                    "strictest_cap_kw": min(as_int(clipped[left][2], "cap_kw"),
+                                            as_int(clipped[right][2], "cap_kw"))})
+    period_minutes = int((audit_window_end - audit_window_start).total_seconds()) // 60
+    return {
+        "site_id": site_id, "site_code": audit_site["code"],
+        "period": period_pair(from_date, to_date), "event_count": len(audit_events),
+        "grid_capacity_kw": as_int(audit_site, "grid_capacity_kw"),
+        "union_capped_minutes": union_minutes,
+        "period_minutes": period_minutes, "capped_permille": round_ratio(
+            union_minutes * 1000, period_minutes),
+        "min_cap_kw": min((as_int(event, "cap_kw") for event in audit_events),
+                          default=None),
+        "overlapping_pairs": pairs, "events": audit_events,
+    }
