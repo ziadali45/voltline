@@ -220,3 +220,5 @@ write in their help text and require `--actor` like every mutation.
   events, union capped minutes and strictest cap.
 - `site peak-profile ID --from DATE --to DATE` — sessions, energy
   and revenue for all 24 start hours, peak named.
+- `site cap-compliance ID --from DATE --to DATE` — concurrent
+  draw versus effective cap at every session start.
