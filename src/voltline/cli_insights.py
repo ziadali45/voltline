@@ -159,6 +159,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          args=(*_PERIOD, arg("--demand-rate-cents-per-kw", int, required=True))),
     Verb("site", "load-event-audit", "event overlaps and capped share",
          load_audit.load_event_audit, with_id=True, actor=False, args=_PERIOD),
+    Verb("site", "peak-profile", "completed charging by start hour",
+         load_audit.peak_profile, with_id=True, actor=False, args=_PERIOD),
 )
 
 
