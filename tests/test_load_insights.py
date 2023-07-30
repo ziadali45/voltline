@@ -125,3 +125,27 @@ def test_load_event_audit(conn: sqlite3.Connection, network: dict[str, Record]) 
     assert quiet["event_count"] == 0
     assert quiet["min_cap_kw"] is None
     assert quiet["union_capped_minutes"] == 0
+
+
+def test_peak_profile(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    peak_first = completed_session(conn, network, day=10)
+    assert peak_first["amount_cents"] == 950
+    peak_second = completed_session(conn, network, day=11)
+    assert peak_second["energy_mwh"] == 20_000_000
+    evening = start_session(
+        conn, network, started_at=datetime(2026, 12, 12, 18, 0, tzinfo=UTC))
+    charging.stop_session(
+        conn, rid(evening), actor=ACTOR, end_meter_mwh=21_000_000,
+        ended_at=datetime(2026, 12, 12, 19, 0, tzinfo=UTC))
+    profile = load_audit.peak_profile(conn, rid(network["site"]), *DEC)
+    assert profile["sessions"] == 3
+    assert profile["energy_mwh"] == 60_000_000
+    assert profile["revenue_cents"] == 2850
+    assert profile["peak_hour"] == 10
+    assert profile["peak_hour_energy_mwh"] == 40_000_000
+    assert len(profile["hours"]) == 24
+    assert profile["hours"][10]["sessions"] == 2
+    assert profile["hours"][10]["energy_share_permille"] == 667
+    assert profile["hours"][10]["average_amount_milli_cents"] == 950_000
+    assert profile["hours"][18]["sessions"] == 1
+    assert profile["hours"][3]["sessions"] == 0

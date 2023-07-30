@@ -218,3 +218,5 @@ write in their help text and require `--actor` like every mutation.
   load factor from exact draw-minutes.
 - `site load-event-audit ID --from DATE --to DATE` — overlapping
   events, union capped minutes and strictest cap.
+- `site peak-profile ID --from DATE --to DATE` — sessions, energy
+  and revenue for all 24 start hours, peak named.
