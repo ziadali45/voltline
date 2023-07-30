@@ -161,6 +161,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          load_audit.load_event_audit, with_id=True, actor=False, args=_PERIOD),
     Verb("site", "peak-profile", "completed charging by start hour",
          load_audit.peak_profile, with_id=True, actor=False, args=_PERIOD),
+    Verb("site", "cap-compliance", "draw versus cap at session starts",
+         load_audit.cap_compliance, with_id=True, actor=False, args=_PERIOD),
 )
 
 

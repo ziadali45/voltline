@@ -123,3 +123,60 @@ def peak_profile(conn: sqlite3.Connection, site_id: int, start_date: date,
         "peak_hour": as_int(peak, "hour") if total_energy else None,
         "peak_hour_energy_mwh": as_int(peak, "energy_mwh"),
     }
+
+
+def cap_compliance(conn: sqlite3.Connection, site_id: int,
+                   begin_date: date, finish_date: date) -> Record:
+    """Whether concurrent draw at each session start respected the cap.
+
+    Starts are refused above cap when they happen, so a violation
+    means a cap event was recorded afterwards covering that start, or
+    history was imported past the guard. Either way it is named.
+    """
+    checked_site = load(conn, "site", site_id)
+    check_start, check_end = period_bounds(begin_date, finish_date)
+    sessions = [session for session in site_sessions(
+        conn, site_id, check_start, check_end)
+        if check_start <= str(session["started_at"]) < check_end]
+    compliance_events = [dict(row) for row in conn.execute(
+        "SELECT id, starts_at, ends_at, cap_kw FROM load_events cap_event"
+        " WHERE cap_event.site_id = ? AND cap_event.status != 'cancelled'"
+        " AND cap_event.starts_at < ? AND cap_event.ends_at > ?"
+        " ORDER BY cap_event.starts_at, cap_event.id",
+        (site_id, check_end, check_start)).fetchall()]
+    compliance_points: list[tuple[datetime, int]] = []
+    for session in sessions:
+        compliance_points.append((parse_ts(str(session["started_at"])),
+                       as_int(session, "draw_kw")))
+        if session["ended_at"]:
+            compliance_points.append((parse_ts(str(session["ended_at"])),
+                           -as_int(session, "draw_kw")))
+    compliance_points.sort(key=lambda point: (point[0], point[1]))
+    grid = as_int(checked_site, "grid_capacity_kw")
+    violations = []
+    current = pointer = 0
+    for session in sorted(sessions, key=lambda row: str(row["started_at"])):
+        begin = parse_ts(str(session["started_at"]))
+        while pointer < len(compliance_points) and compliance_points[pointer][0] <= begin:
+            current += compliance_points[pointer][1]
+            pointer += 1
+        covering = [as_int(event, "cap_kw") for event in compliance_events
+                    if parse_ts(str(event["starts_at"])) <= begin
+                    < parse_ts(str(event["ends_at"]))]  # half-open cover
+        cap = min([grid, *covering])
+        if current > cap:
+            violations.append({
+                "session_id": as_int(session, "session_id"),
+                "connector_id": as_int(session, "connector_id"),
+                "started_at": session["started_at"],
+                "draw_kw": as_int(session, "draw_kw"), "load_kw": current,
+                "cap_kw": cap, "excess_kw": current - cap})
+    return {
+        "site_id": site_id, "site_code": checked_site["code"],
+        "period": period_pair(begin_date, finish_date), "violations": violations,
+        "checked_sessions": len(sessions),
+        "compliant_sessions": len(sessions) - len(violations),
+        "violation_count": len(violations),
+        "max_excess_kw": max((as_int(row, "excess_kw") for row in violations),
+                             default=0),
+    }

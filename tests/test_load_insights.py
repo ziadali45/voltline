@@ -149,3 +149,25 @@ def test_peak_profile(conn: sqlite3.Connection, network: dict[str, Record]) -> N
     assert profile["hours"][10]["average_amount_milli_cents"] == 950_000
     assert profile["hours"][18]["sessions"] == 1
     assert profile["hours"][3]["sessions"] == 0
+
+
+def test_cap_compliance(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    breached = completed_session(conn, network, day=10)
+    compliant = completed_session(conn, network, day=11)
+    assert compliant["status"] == "completed"
+    _event(conn, network, datetime(2026, 12, 10, 9, 0, tzinfo=UTC),
+           datetime(2026, 12, 10, 12, 0, tzinfo=UTC), 100)
+    compliance = load_audit.cap_compliance(conn, rid(network["site"]), *DEC)
+    assert compliance["checked_sessions"] == 2
+    assert compliance["compliant_sessions"] == 1
+    assert compliance["violation_count"] == 1
+    assert compliance["max_excess_kw"] == 50
+    violation = compliance["violations"][0]
+    assert violation["session_id"] == rid(breached)
+    assert (violation["load_kw"], violation["cap_kw"]) == (150, 100)
+    assert violation["excess_kw"] == 50
+    assert violation["started_at"] == "2026-12-10T10:00:00Z"
+    january = load_audit.cap_compliance(
+        conn, rid(network["site"]), DEC[1], DEC[1])
+    assert january["checked_sessions"] == 0
+    assert january["violations"] == []
