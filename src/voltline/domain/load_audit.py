@@ -77,3 +77,49 @@ def load_event_audit(conn: sqlite3.Connection, site_id: int, from_date: date,
                           default=None),
         "overlapping_pairs": pairs, "events": audit_events,
     }
+
+
+def peak_profile(conn: sqlite3.Connection, site_id: int, start_date: date,
+                 end_date: date) -> Record:
+    """Completed charging by start hour, all 24 hours present.
+
+    Energy share is permille of the site's completed energy in the
+    period; the peak hour is the greatest energy hour, earliest on a
+    tie, so the answer is deterministic.
+    """
+    peak_site = load(conn, "site", site_id)
+    peak_start, peak_end = period_bounds(start_date, end_date)
+    rows = conn.execute(
+        "SELECT CAST(strftime('%H', s.started_at) AS INTEGER) AS hour,"
+        " COUNT(*) AS sessions, COALESCE(SUM(s.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(s.amount_cents), 0) AS revenue_cents,"
+        " COALESCE(SUM(s.idle_minutes), 0) AS idle_minutes"
+        " FROM sessions s JOIN connectors connector"
+        " ON connector.id = s.connector_id"
+        " JOIN charge_points point ON point.id = connector.charge_point_id"
+        " WHERE point.site_id = ? AND s.status = 'completed'"
+        " AND s.ended_at >= ? AND s.ended_at < ? GROUP BY hour",
+        (site_id, peak_start, peak_end)).fetchall()
+    found = {int(row["hour"]): dict(row) for row in rows}
+    total_energy = sum(as_int(row, "energy_mwh") for row in found.values())
+    hours = []
+    for hour in range(24):
+        entry = found.get(hour, {"hour": hour, "sessions": 0, "energy_mwh": 0,
+                                 "revenue_cents": 0, "idle_minutes": 0})
+        sessions = as_int(entry, "sessions")
+        entry["average_amount_milli_cents"] = average_milli(
+            as_int(entry, "revenue_cents"), sessions) if sessions else 0
+        entry["energy_share_permille"] = round_ratio(
+            as_int(entry, "energy_mwh") * 1000, total_energy) if total_energy else 0
+        hours.append(entry)
+    peak = max(hours, key=lambda row: (as_int(row, "energy_mwh"),
+                                       -as_int(row, "hour")))
+    return {
+        "site_id": site_id, "site_code": peak_site["code"],
+        "period": period_pair(start_date, end_date), "hours": hours,
+        "sessions": sum(as_int(row, "sessions") for row in hours),
+        "energy_mwh": total_energy,
+        "revenue_cents": sum(as_int(row, "revenue_cents") for row in hours),
+        "peak_hour": as_int(peak, "hour") if total_energy else None,
+        "peak_hour_energy_mwh": as_int(peak, "energy_mwh"),
+    }
