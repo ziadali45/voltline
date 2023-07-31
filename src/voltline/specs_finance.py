@@ -33,8 +33,7 @@ INVOICE = entity("invoice", "invoices", "A customer invoice aggregating complete
     cents("tax_cents", default=0, protected=True),
     cents("total_cents", default=0, protected=True),
     cents("paid_cents", default=0, minimum=0, protected=True),
-    day("due_on"),
-    domain_writes_only=True)
+    day("due_on"), domain_writes_only=True)
 
 PAYMENT = entity("payment", "payments",
     "Money received from a customer, optionally against an invoice.",
@@ -44,7 +43,6 @@ PAYMENT = entity("payment", "payments",
     enum("method", PAYMENT_METHODS, required=True),
     status(PAYMENT_STATUSES, "completed"),
     text("reference", unique=True, max_length=128),
-    stamp("received_at", required=True, indexed=True),
-    domain_writes_only=True)
+    stamp("received_at", required=True, indexed=True), domain_writes_only=True)
 
 FINANCE_ENTITIES = (SETTLEMENT, INVOICE, PAYMENT)
