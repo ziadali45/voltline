@@ -19,10 +19,12 @@ from voltline.cli_common import (
     ts_arg,
 )
 from voltline.domain import (
+    asset_insights,
     fault_insights,
     invoice_insights,
     load_audit,
     load_insights,
+    network_insights,
     pricing_insights,
     pricing_simulation,
     reservation_insights,
@@ -163,6 +165,10 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          load_audit.peak_profile, with_id=True, actor=False, args=_PERIOD),
     Verb("site", "cap-compliance", "draw versus cap at session starts",
          load_audit.cap_compliance, with_id=True, actor=False, args=_PERIOD),
+    Verb("charge-point", "staleness-report", "heartbeat age tiers",
+         network_insights.heartbeat_staleness, actor=False, at=True,
+         at_param="moment", at_now=True,
+         args=(arg("--stale-minutes", int, default=30),)),
 )
 
 

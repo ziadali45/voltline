@@ -222,3 +222,5 @@ write in their help text and require `--actor` like every mutation.
   and revenue for all 24 start hours, peak named.
 - `site cap-compliance ID --from DATE --to DATE` — concurrent
   draw versus effective cap at every session start.
+- `charge-point staleness-report [--at TS] [--stale-minutes]` —
+  fresh/aging/stale/silent/never tiers with attention list.
