@@ -18,8 +18,7 @@ LOAD_EVENT = entity("load_event", "load_events",
     stamp("ends_at", required=True),
     kw("cap_kw", required=True, minimum=0, maximum=100_000),
     enum("reason", LOAD_REASONS, required=True),
-    status(LOAD_STATUSES, "scheduled"),
-    domain_writes_only=True)
+    status(LOAD_STATUSES, "scheduled"), domain_writes_only=True)
 
 NOTIFICATION = entity("notification", "notifications",
     "A queued customer message; delivery is recorded, not performed.",
@@ -28,8 +27,7 @@ NOTIFICATION = entity("notification", "notifications",
     text("template", required=True, max_length=80),
     status(NOTIFICATION_STATUSES, "queued"),
     stamp("sent_at", protected=True),
-    text("payload_summary", max_length=500),
-    domain_writes_only=True)
+    text("payload_summary", max_length=500), domain_writes_only=True)
 
 FIRMWARE_CAMPAIGN = entity("firmware_campaign", "firmware_campaigns",
     "A staged firmware rollout to charge points.",

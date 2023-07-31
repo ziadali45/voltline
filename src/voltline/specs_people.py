@@ -42,7 +42,6 @@ API_KEY = entity("api_key", "api_keys", "A hashed API key; the secret is shown o
     status(API_KEY_STATUSES, "active"),
     text("scopes", default="read", max_length=200),
     stamp("expires_at"),
-    stamp("last_used_at", protected=True),
-    domain_writes_only=True)
+    stamp("last_used_at", protected=True), domain_writes_only=True)
 
 PEOPLE_ENTITIES = (CUSTOMER, VEHICLE, API_KEY)
