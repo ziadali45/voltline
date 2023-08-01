@@ -224,3 +224,5 @@ write in their help text and require `--actor` like every mutation.
   draw versus effective cap at every session start.
 - `charge-point staleness-report [--at TS] [--stale-minutes]` —
   fresh/aging/stale/silent/never tiers with attention list.
+- `charge-point firmware-compliance --target-version V` — eligible
+  fleet compliance permille, versions and laggards.
