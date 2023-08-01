@@ -76,3 +76,60 @@ def heartbeat_staleness(conn: sqlite3.Connection, moment: datetime,
                   for label in _STALE_TIERS],
         "by_status": by_status, "attention": attention,
     }
+
+
+def firmware_compliance(conn: sqlite3.Connection, target_version: str) -> Record:
+    """How much of the fleet runs a target firmware version.
+
+    Decommissioned charge points are excluded from the denominator
+    and counted separately; a missing version reads as ``unknown``
+    rather than being folded into any real version.
+    """
+    target = target_version.strip()
+    if not target:
+        raise ValidationError("target version must not be blank", code="blank_value")
+    rows = conn.execute(
+        "SELECT point.id AS charge_point_id, point.serial AS serial,"
+        " point.status AS status, point.firmware_version AS firmware_version,"
+        " site.code AS site_code FROM charge_points point"
+        " JOIN sites site ON site.id = point.site_id"
+        " WHERE point.status != 'decommissioned'"
+        " ORDER BY point.firmware_version, site.code, point.serial").fetchall()
+    excluded = conn.execute(
+        "SELECT COUNT(*) AS n FROM charge_points"
+        " WHERE status = 'decommissioned'").fetchone()
+    versions: dict[str, Record] = {}
+    version_sites: dict[str, set[str]] = {}
+    firmware_by_status: dict[str, int] = {}
+    noncompliant = []
+    compliant = 0
+    for row in rows:
+        version = str(row["firmware_version"]) if row["firmware_version"] else "unknown"
+        entry = versions.setdefault(version, {
+            "version": version, "charge_points": 0,
+            "compliant": version == target})
+        entry["charge_points"] = as_int(entry, "charge_points") + 1
+        version_sites.setdefault(version, set()).add(str(row["site_code"]))
+        status_key = str(row["status"])
+        firmware_by_status[status_key] = firmware_by_status.get(status_key, 0) + 1
+        if version == target:
+            compliant += 1
+        else:
+            noncompliant.append({
+                "charge_point_id": int(row["charge_point_id"]), "serial": row["serial"],
+                "site_code": row["site_code"],
+                "status": row["status"], "firmware_version": row["firmware_version"]})
+    for version, entry in versions.items():
+        entry["site_codes"] = sorted(version_sites[version])
+    ordered_versions = sorted(
+        versions.values(),
+        key=lambda item: (not item["compliant"],
+                          -as_int(item, "charge_points"), str(item["version"])))
+    return {
+        "target_version": target, "eligible_charge_points": len(rows),
+        "compliant": compliant, "noncompliant": len(noncompliant),
+        "compliance_permille": round_ratio(compliant * 1000, len(rows)) if rows else 0,
+        "excluded_decommissioned": int(excluded["n"]),
+        "by_status": firmware_by_status, "versions": ordered_versions,
+        "noncompliant_charge_points": noncompliant,
+    }
