@@ -169,6 +169,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          network_insights.heartbeat_staleness, actor=False, at=True,
          at_param="moment", at_now=True,
          args=(arg("--stale-minutes", int, default=30),)),
+    Verb("charge-point", "firmware-compliance", "fleet on target firmware",
+         network_insights.firmware_compliance, actor=False,
+         args=(arg("--target-version", required=True),)),
 )
 
 
