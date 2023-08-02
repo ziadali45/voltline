@@ -67,3 +67,27 @@ def test_firmware_compliance(conn: sqlite3.Connection, network: dict[str, Record
     assert len(report["noncompliant_charge_points"]) == 2
     with pytest.raises(ValidationError):
         network_insights.firmware_compliance(conn, "  ")
+
+
+def test_connector_heatmap(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    heatmap_first = completed_session(conn, network, day=10)
+    assert heatmap_first["amount_cents"] == 950
+    heatmap_second = completed_session(conn, network, day=11)
+    assert heatmap_second["energy_mwh"] == 20_000_000
+    heatmap_evening = start_session(conn, network, started_at=datetime(
+        2026, 12, 12, 18, 0, tzinfo=UTC))
+    charging.stop_session(conn, rid(heatmap_evening), actor=ACTOR,
+                          end_meter_mwh=21_000_000, ended_at=datetime(
+                              2026, 12, 12, 19, 0, tzinfo=UTC))
+    heatmap = network_insights.connector_heatmap(conn, *DEC)
+    assert heatmap["sessions"] == 3
+    assert heatmap["active_cells"] == 3
+    assert [(cell["weekday_name"], cell["hour"]) for cell in heatmap["cells"]] == [
+        ("thursday", 10), ("friday", 10), ("saturday", 18)]
+    assert heatmap["cells"][0]["energy_share_permille"] == 333
+    assert heatmap["peak_cell"]["weekday_name"] == "thursday"
+    assert heatmap["peak_cell"]["hour"] == 10
+    assert len(heatmap["weekday_totals"]) == 7
+    assert heatmap["weekday_totals"][3]["sessions"] == 1
+    assert heatmap["weekday_totals"][0]["sessions"] == 0
+    assert heatmap["revenue_cents"] == 2850

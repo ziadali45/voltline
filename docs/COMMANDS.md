@@ -226,3 +226,5 @@ write in their help text and require `--actor` like every mutation.
   fresh/aging/stale/silent/never tiers with attention list.
 - `charge-point firmware-compliance --target-version V` — eligible
   fleet compliance permille, versions and laggards.
+- `connector heatmap --from DATE --to DATE` — weekday/hour cells
+  with energy share, weekday totals and peak cell.
