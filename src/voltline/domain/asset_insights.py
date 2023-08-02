@@ -166,3 +166,72 @@ def site_scorecard(conn: sqlite3.Connection, site_id: int, from_day: date,
             energy, connector_count * period_days) if connector_count else 0,
     }
 
+
+
+def charge_point_reliability(conn: sqlite3.Connection, charge_point_id: int,
+                             start_date: date, end_date: date) -> Record:
+    """One charge point: faults, repair time, upkeep and charging.
+
+    Fault counts follow report date, MTTR follows resolution date,
+    and session counts follow start date, each stated in its block.
+    """
+    point = load(conn, "charge_point", charge_point_id)
+    parent_site = load(conn, "site", as_int(point, "site_id"))
+    reliability_bounds = period_bounds(start_date, end_date)
+    fault_row = conn.execute(
+        "SELECT COUNT(*) AS fault_total, COALESCE(SUM(status IN"
+        " ('open', 'acknowledged', 'in_progress')), 0) AS open_faults,"
+        " COALESCE(SUM(severity IN ('high', 'critical')"
+        " AND status IN ('open', 'acknowledged', 'in_progress')), 0) AS blocking,"
+        " COALESCE(SUM(status IN ('resolved', 'closed')), 0) AS resolved,"
+        " COALESCE(SUM(severity = 'critical'), 0) AS critical_faults,"
+        " COALESCE(SUM(severity = 'high'), 0) AS high_faults,"
+        " COALESCE(SUM(severity = 'medium'), 0) AS medium_faults,"
+        " COALESCE(SUM(severity = 'low'), 0) AS low_faults FROM faults"
+        " WHERE charge_point_id = ? AND reported_at >= ? AND reported_at < ?",
+        (charge_point_id, *reliability_bounds)).fetchone()
+    repair = conn.execute(
+        "SELECT COUNT(*) AS resolved,"
+        " COALESCE(SUM(CAST((julianday(resolved_at) - julianday(reported_at))"
+        " * 1440 AS INTEGER)), 0) AS minutes FROM faults"
+        " WHERE charge_point_id = ? AND resolved_at >= ? AND resolved_at < ?",
+        (charge_point_id, *reliability_bounds)).fetchone()
+    upkeep = conn.execute(
+        "SELECT COUNT(*) AS completed_jobs,"
+        " COALESCE(SUM(estimated_cost_cents), 0) AS estimated_cents,"
+        " COALESCE(SUM(actual_cost_cents), 0) AS actual_cents"
+        " FROM maintenance_jobs WHERE charge_point_id = ?"
+        " AND status = 'completed' AND completed_at >= ? AND completed_at < ?",
+        (charge_point_id, *reliability_bounds)).fetchone()
+    open_jobs = conn.execute(
+        "SELECT COUNT(*) AS n FROM maintenance_jobs WHERE charge_point_id = ?"
+        " AND status IN ('scheduled', 'in_progress')",
+        (charge_point_id,)).fetchone()
+    sessions = _session_block(conn, reliability_bounds,
+                              charge_point_id=charge_point_id)
+    plugs = _connector_block(conn, charge_point_id=charge_point_id)
+    repaired = int(repair["resolved"])
+    session_total = as_int(sessions, "total")
+    return {
+        "charge_point_id": charge_point_id, "serial": point["serial"],
+        "status": point["status"], "firmware_version": point["firmware_version"],
+        "site_id": as_int(point, "site_id"), "site_code": parent_site["code"],
+        "period": period_pair(start_date, end_date),
+        "faults": {"total": int(fault_row["fault_total"]),
+                   "open_faults": int(fault_row["open_faults"]),
+                   "blocking": int(fault_row["blocking"]),
+                   "resolved": int(fault_row["resolved"]),
+                   "critical": int(fault_row["critical_faults"]),
+                   "high": int(fault_row["high_faults"]),
+                   "medium": int(fault_row["medium_faults"]),
+                   "low": int(fault_row["low_faults"]),
+                   "mttr_minutes_milli": average_milli(
+                       int(repair["minutes"]), repaired) if repaired else 0,
+                   "resolved_in_period": repaired},
+        "maintenance": {**dict(upkeep), "open_jobs": int(open_jobs["n"])},
+        "sessions": {**sessions,
+                     "faulted_permille": round_ratio(
+                         as_int(sessions, "faulted") * 1000, session_total)
+                     if session_total else 0}, "connectors": plugs,
+    }
+

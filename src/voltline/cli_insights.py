@@ -176,6 +176,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          network_insights.connector_heatmap, actor=False, args=_PERIOD),
     Verb("site", "scorecard", "site period scorecard",
          asset_insights.site_scorecard, with_id=True, actor=False, args=_PERIOD),
+    Verb("charge-point", "reliability", "faults, upkeep and charging",
+         asset_insights.charge_point_reliability, with_id=True, actor=False,
+         args=_PERIOD),
 )
 
 

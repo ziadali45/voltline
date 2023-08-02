@@ -230,3 +230,5 @@ write in their help text and require `--actor` like every mutation.
   with energy share, weekday totals and peak cell.
 - `site scorecard ID --from DATE --to DATE` — assets, charging,
   bookings, faults and upkeep for one site period.
+- `charge-point reliability ID --from DATE --to DATE` — faults,
+  MTTR, maintenance and charging for one unit.
