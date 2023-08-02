@@ -133,3 +133,54 @@ def firmware_compliance(conn: sqlite3.Connection, target_version: str) -> Record
         "by_status": firmware_by_status, "versions": ordered_versions,
         "noncompliant_charge_points": noncompliant,
     }
+
+
+def connector_heatmap(conn: sqlite3.Connection, heat_start: date,
+                      heat_end: date) -> Record:
+    """Completed charging cells by weekday and start hour.
+
+    Only active cells are listed; weekday totals always carry all
+    seven days. The peak cell is greatest energy, earliest weekday
+    then hour on a tie.
+    """
+    heat_bounds = period_bounds(heat_start, heat_end)
+    rows = conn.execute(
+        "SELECT CAST(strftime('%w', started_at) AS INTEGER) AS dow,"
+        " CAST(strftime('%H', started_at) AS INTEGER) AS hour,"
+        " COUNT(*) AS sessions, COALESCE(SUM(energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(amount_cents), 0) AS revenue_cents,"
+        " COALESCE(SUM(idle_minutes), 0) AS idle_minutes FROM sessions"
+        " WHERE status = 'completed' AND ended_at >= ? AND ended_at < ?"  # ended in period
+        " GROUP BY dow, hour", heat_bounds).fetchall()
+    total_energy = sum(int(row["energy_mwh"]) for row in rows)
+    cells: list[Record] = []
+    weekday_totals = [{"weekday": day, "weekday_name": _WEEKDAYS[day],
+                       "sessions": 0, "energy_mwh": 0, "revenue_cents": 0}
+                      for day in range(7)]
+    for row in rows:
+        weekday = (int(row["dow"]) + 6) % 7
+        cell: Record = {
+            "weekday": weekday, "weekday_name": _WEEKDAYS[weekday],
+            "hour": int(row["hour"]), "sessions": int(row["sessions"]),
+            "energy_mwh": int(row["energy_mwh"]), "revenue_cents": int(row["revenue_cents"]),
+            "idle_minutes": int(row["idle_minutes"]),
+            "energy_share_permille": round_ratio(int(row["energy_mwh"]) * 1000,
+                                                 total_energy) if total_energy else 0}
+        cells.append(cell)
+        totals = weekday_totals[weekday]
+        totals["sessions"] = as_int(totals, "sessions") + as_int(cell, "sessions")
+        totals["energy_mwh"] = as_int(totals, "energy_mwh") + as_int(cell, "energy_mwh")
+        totals["revenue_cents"] = (
+            as_int(totals, "revenue_cents") + as_int(cell, "revenue_cents"))
+    cells.sort(key=lambda cell: (as_int(cell, "weekday"), as_int(cell, "hour")))
+    peak = min(cells, key=lambda cell: (-as_int(cell, "energy_mwh"),
+                                        as_int(cell, "weekday"),
+                                        as_int(cell, "hour")), default=None)
+    return {
+        "period": period_pair(heat_start, heat_end), "cells": cells,
+        "active_cells": len(cells), "weekday_totals": weekday_totals,
+        "sessions": sum(as_int(cell, "sessions") for cell in cells),
+        "energy_mwh": total_energy, "revenue_cents": sum(
+            as_int(cell, "revenue_cents") for cell in cells),
+        "peak_cell": peak,
+    }
