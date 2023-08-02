@@ -91,3 +91,33 @@ def test_connector_heatmap(conn: sqlite3.Connection, network: dict[str, Record])
     assert heatmap["weekday_totals"][3]["sessions"] == 1
     assert heatmap["weekday_totals"][0]["sessions"] == 0
     assert heatmap["revenue_cents"] == 2850
+
+
+def test_site_scorecard(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    scorecard_session = completed_session(conn, network, day=10)
+    assert scorecard_session["status"] == "completed"
+    book(conn, network, datetime(2026, 12, 26, 9, 0, tzinfo=UTC),
+         datetime(2026, 12, 26, 10, 0, tzinfo=UTC), hold_fee_cents=100)
+    faults.open_fault(conn, actor=ACTOR, code="S-1", severity="low",
+                      charge_point_id=rid(network["charge_point"]),
+                      reported_at=datetime(2026, 12, 11, 9, 0, tzinfo=UTC))
+    scorecard_job = faults.schedule_maintenance(
+        conn, actor=ACTOR, charge_point_id=rid(network["charge_point"]), title="Inspect",
+        scheduled_for=DEC[0].replace(day=12),
+        estimated_cost_cents=3_000)
+    scorecard_done = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
+    faults.complete_maintenance(
+        conn, rid(scorecard_job), actor=ACTOR, actual_cost_cents=3_500,
+        moment=scorecard_done)
+    card = asset_insights.site_scorecard(conn, rid(network["site"]), *DEC)
+    assert card["period_days"] == 31
+    assert card["connectors"]["connectors"] == 1
+    assert card["connectors"]["installed_kw"] == 150
+    assert card["charge_points"]["online"] == 1
+    assert card["sessions"]["completed"] == 1
+    assert card["sessions"]["revenue_cents"] == 950
+    assert card["reservations"]["total"] == 1
+    assert card["reservations"]["hold_fees_cents"] == 100
+    assert card["faults"] == {"total": 1, "open_faults": 1, "blocking": 0}
+    assert card["maintenance"]["actual_cents"] == 3_500
+    assert card["energy_per_connector_day_milli_mwh"] == 645_161_290

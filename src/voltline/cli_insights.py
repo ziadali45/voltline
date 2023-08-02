@@ -174,6 +174,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          args=(arg("--target-version", required=True),)),
     Verb("connector", "heatmap", "completed charging weekday/hour cells",
          network_insights.connector_heatmap, actor=False, args=_PERIOD),
+    Verb("site", "scorecard", "site period scorecard",
+         asset_insights.site_scorecard, with_id=True, actor=False, args=_PERIOD),
 )
 
 
