@@ -228,3 +228,5 @@ write in their help text and require `--actor` like every mutation.
   fleet compliance permille, versions and laggards.
 - `connector heatmap --from DATE --to DATE` — weekday/hour cells
   with energy share, weekday totals and peak cell.
+- `site scorecard ID --from DATE --to DATE` — assets, charging,
+  bookings, faults and upkeep for one site period.
