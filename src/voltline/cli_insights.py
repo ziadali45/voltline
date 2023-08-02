@@ -172,6 +172,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("charge-point", "firmware-compliance", "fleet on target firmware",
          network_insights.firmware_compliance, actor=False,
          args=(arg("--target-version", required=True),)),
+    Verb("connector", "heatmap", "completed charging weekday/hour cells",
+         network_insights.connector_heatmap, actor=False, args=_PERIOD),
 )
 
 
