@@ -121,3 +121,38 @@ def test_site_scorecard(conn: sqlite3.Connection, network: dict[str, Record]) ->
     assert card["faults"] == {"total": 1, "open_faults": 1, "blocking": 0}
     assert card["maintenance"]["actual_cents"] == 3_500
     assert card["energy_per_connector_day_milli_mwh"] == 645_161_290
+
+
+def test_charge_point_reliability(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    reliability_session = completed_session(conn, network, day=10)
+    assert reliability_session["amount_cents"] == 950
+    reliability_point = rid(network["charge_point"])
+    reliability_resolved = faults.open_fault(
+        conn, actor=ACTOR, charge_point_id=reliability_point, code="R-1",
+        severity="low",
+        reported_at=datetime(2026, 12, 11, 10, 0, tzinfo=UTC))
+    faults.resolve_fault(conn, rid(reliability_resolved), actor=ACTOR,
+                         moment=datetime(2026, 12, 11, 12, 0, tzinfo=UTC))
+    faults.open_fault(conn, actor=ACTOR, charge_point_id=reliability_point,
+                      code="R-2",
+                      severity="medium",
+                      reported_at=datetime(2026, 12, 13, 10, 0, tzinfo=UTC))
+    reliability_job = faults.schedule_maintenance(
+        conn, actor=ACTOR, charge_point_id=reliability_point, title="Service",
+        scheduled_for=DEC[0].replace(day=12), estimated_cost_cents=3_000)
+    faults.complete_maintenance(
+        conn, rid(reliability_job), actor=ACTOR, actual_cost_cents=3_500,
+        moment=datetime(2026, 12, 12, 12, 0, tzinfo=UTC))
+    report = asset_insights.charge_point_reliability(
+        conn, reliability_point, *DEC)
+    assert report["serial"] == network["charge_point"]["serial"]
+    assert report["faults"]["total"] == 2
+    assert report["faults"]["open_faults"] == 1
+    assert report["faults"]["mttr_minutes_milli"] == 120_000
+    assert report["maintenance"]["completed_jobs"] == 1
+    assert report["maintenance"]["actual_cents"] == 3_500
+    assert report["maintenance"]["open_jobs"] == 0
+    assert report["sessions"]["completed"] == 1
+    assert report["sessions"]["revenue_cents"] == 950
+    assert report["sessions"]["faulted_permille"] == 0
+    assert report["connectors"]["available"] == 1
