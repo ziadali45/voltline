@@ -179,6 +179,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("charge-point", "reliability", "faults, upkeep and charging",
          asset_insights.charge_point_reliability, with_id=True, actor=False,
          args=_PERIOD),
+    Verb("connector", "standard-mix", "standards: assets, vehicles, use",
+         asset_insights.standard_mix, actor=False, args=_PERIOD),
 )
 
 
