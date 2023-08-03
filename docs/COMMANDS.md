@@ -232,3 +232,5 @@ write in their help text and require `--actor` like every mutation.
   bookings, faults and upkeep for one site period.
 - `charge-point reliability ID --from DATE --to DATE` — faults,
   MTTR, maintenance and charging for one unit.
+- `connector standard-mix --from DATE --to DATE` — installed
+  connectors, vehicle demand and charging per plug standard.

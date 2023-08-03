@@ -156,3 +156,35 @@ def test_charge_point_reliability(conn: sqlite3.Connection, network: dict[str, R
     assert report["sessions"]["revenue_cents"] == 950
     assert report["sessions"]["faulted_permille"] == 0
     assert report["connectors"]["available"] == 1
+
+
+def test_standard_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    type2 = make(conn, "connector", charge_point_id=rid(network["charge_point"]),
+                 label="B", standard="type2")
+    make(conn, "vehicle", customer_id=rid(network["customer"]),
+         connector_standard="ccs")
+    other_driver = make(conn, "customer")
+    make(conn, "vehicle", customer_id=rid(other_driver), connector_standard="type2")
+    chademo_vehicle = make(conn, "vehicle", customer_id=rid(other_driver),
+                           connector_standard="chademo", plate="CHADEMO-1")
+    assert chademo_vehicle["plate"] == "CHADEMO-1"
+    mix_first = completed_session(conn, network, day=10)
+    assert mix_first["energy_mwh"] == 20_000_000
+    type2_session = start_session(
+        conn, network, connector_id=rid(type2),
+        started_at=datetime(2026, 12, 11, 10, 0, tzinfo=UTC))
+    charging.stop_session(
+        conn, rid(type2_session), actor=ACTOR, end_meter_mwh=21_000_000,
+        ended_at=datetime(2026, 12, 11, 11, 0, tzinfo=UTC))
+    mix = asset_insights.standard_mix(conn, *DEC)
+    by_standard = {row["standard"]: row for row in mix["standards"]}
+    assert mix["connectors"] == 2
+    assert mix["installed_kw"] == 300
+    assert mix["vehicles"] == 3
+    assert mix["revenue_cents"] == 1900
+    assert by_standard["ccs"]["energy_share_permille"] == 500
+    assert by_standard["type2"]["revenue_share_permille"] == 500
+    assert by_standard["type2"]["vehicles"] == 1
+    assert by_standard["chademo"]["connectors"] == 0
+    assert by_standard["chademo"]["vehicles"] == 1
+    assert by_standard["ccs"]["average_amount_milli_cents"] == 950_000
