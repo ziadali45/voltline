@@ -234,3 +234,5 @@ write in their help text and require `--actor` like every mutation.
   MTTR, maintenance and charging for one unit.
 - `connector standard-mix --from DATE --to DATE` — installed
   connectors, vehicle demand and charging per plug standard.
+- `customer credit-risk [--limit]` — open accounts ranked by
+  over-limit, overdue and utilisation risk tiers.

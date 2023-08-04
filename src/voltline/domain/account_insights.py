@@ -1,0 +1,97 @@
+"""Account read models: credit risk, API keys and customer cohorts.
+
+API-key reports select label, prefix and scopes only; the stored hash
+is a hidden field and never leaves the database through these reads.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date, datetime, timedelta
+
+from voltline.domain.common import as_int, period_pair, validate_limit
+from voltline.errors import ValidationError
+from voltline.money import average_milli, round_ratio
+from voltline.specs_people import API_KEY_SCOPES
+from voltline.store import Record
+from voltline.timeutil import format_ts, parse_ts, period_bounds
+
+_RISK_TIERS = ("over_limit", "high", "medium", "low")
+
+
+def _risk_tier(balance: int, limit: int, overdue: int) -> tuple[str, int]:
+    utilisation = round_ratio(balance * 1000, limit) if limit else (
+        1000 if balance > 0 else 0)
+    if balance > limit:
+        return "over_limit", utilisation
+    if overdue > 0 or utilisation >= 800:
+        return "high", utilisation
+    if utilisation >= 500:
+        return "medium", utilisation
+    return "low", utilisation
+
+
+def credit_risk_report(conn: sqlite3.Connection, limit: int = 20) -> Record:
+    """Open accounts ranked by credit risk, worst first.
+
+    Over-limit beats high utilisation, and any overdue invoice makes
+    an account high risk whatever its utilisation. Closed accounts
+    are excluded from ranking and counted separately.
+    """
+    validate_limit(limit, maximum=250)
+    rows = conn.execute(
+        "SELECT cu.id AS customer_id, cu.name AS name, cu.email AS email,"
+        " cu.status AS status, cu.balance_cents AS balance_cents,"
+        " cu.credit_limit_cents AS credit_limit_cents,"
+        " COALESCE(inv.overdue_cents, 0) AS overdue_cents,"
+        " COALESCE(inv.open_invoice_cents, 0) AS open_invoice_cents,"
+        " (SELECT COUNT(*) FROM sessions WHERE customer_id = cu.id"
+        "   AND status = 'completed') AS completed_sessions,"
+        " (SELECT MAX(ended_at) FROM sessions WHERE customer_id = cu.id"
+        "   AND status = 'completed') AS last_session_at,"
+        " (SELECT MAX(received_at) FROM payments WHERE customer_id = cu.id"
+        "   AND status = 'completed') AS last_payment_at"
+        " FROM customers cu LEFT JOIN ("
+        "   SELECT customer_id,"
+        "   SUM((total_cents - paid_cents) * (status = 'overdue'))"
+        "     AS overdue_cents,"
+        "   SUM((total_cents - paid_cents)"
+        "       * (status IN ('issued', 'overdue'))) AS open_invoice_cents"
+        "   FROM invoices GROUP BY customer_id) inv"
+        "   ON inv.customer_id = cu.id"
+        " WHERE cu.status != 'closed' ORDER BY cu.id").fetchall()
+    closed = conn.execute(
+        "SELECT COUNT(*) AS n FROM customers WHERE status = 'closed'").fetchone()
+    ranked: list[Record] = []
+    for row in rows:
+        balance = int(row["balance_cents"])
+        credit_limit = int(row["credit_limit_cents"])
+        tier, utilisation = _risk_tier(
+            balance, credit_limit, int(row["overdue_cents"]))
+        ranked.append({
+            "customer_id": int(row["customer_id"]), "name": row["name"],
+            "email": row["email"], "status": row["status"],
+            "balance_cents": balance, "credit_limit_cents": credit_limit,
+            "credit_headroom_cents": credit_limit - balance,
+            "utilisation_permille": utilisation, "risk_tier": tier,
+            "overdue_cents": int(row["overdue_cents"]),
+            "open_invoice_cents": int(row["open_invoice_cents"]),
+            "completed_sessions": int(row["completed_sessions"]),
+            "last_session_at": row["last_session_at"],
+            "last_payment_at": row["last_payment_at"]})
+    rank = {label: index for index, label in enumerate(_RISK_TIERS)}
+    ranked.sort(key=lambda item: (rank[str(item["risk_tier"])],
+                                  -as_int(item, "utilisation_permille"),
+                                  -as_int(item, "balance_cents"),
+                                  as_int(item, "customer_id")))
+    return {
+        "customers_considered": len(ranked),
+        "excluded_closed": int(closed["n"]),
+        "tier_counts": {label: sum(1 for account in ranked
+                                   if account["risk_tier"] == label)
+                        for label in _RISK_TIERS},
+        "total_balance_cents": sum(as_int(account, "balance_cents") for account in ranked),
+        "total_overdue_cents": sum(as_int(account, "overdue_cents") for account in ranked),
+        "customers": ranked[:limit], "limit": limit,
+        "truncated": len(ranked) > limit,
+    }

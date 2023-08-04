@@ -19,7 +19,9 @@ from voltline.cli_common import (
     ts_arg,
 )
 from voltline.domain import (
+    account_insights,
     asset_insights,
+    customer_insights,
     fault_insights,
     invoice_insights,
     load_audit,
@@ -181,6 +183,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          args=_PERIOD),
     Verb("connector", "standard-mix", "standards: assets, vehicles, use",
          asset_insights.standard_mix, actor=False, args=_PERIOD),
+    Verb("customer", "credit-risk", "accounts ranked by credit risk",
+         account_insights.credit_risk_report, actor=False,
+         args=(arg("--limit", int, default=20),)),
 )
 
 
