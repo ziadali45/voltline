@@ -190,6 +190,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          account_insights.api_key_expiry_report, actor=False, at=True,
          at_param="moment", at_now=True,
          args=(arg("--horizon-days", int, default=30),)),
+    Verb("api-key", "scope-audit", "active key scopes and risky keys",
+         account_insights.api_key_scope_audit, actor=False, at=True,
+         at_param="moment", at_now=True),
 )
 
 

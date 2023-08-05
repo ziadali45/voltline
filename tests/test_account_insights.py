@@ -75,3 +75,33 @@ def test_api_key_expiry_report(conn: sqlite3.Connection, network: dict[str, Reco
     with pytest.raises(ValidationError):
         account_insights.api_key_expiry_report(
             conn, datetime(2026, 12, 26, tzinfo=UTC), horizon_days=366)
+
+
+def test_api_key_scope_audit(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    owner_id = rid(network["customer"])
+    accounts.issue_api_key(conn, actor=ACTOR, label="reader",
+                           customer_id=owner_id, scopes=("read",))
+    accounts.issue_api_key(conn, actor=ACTOR, label="charger",
+                           customer_id=owner_id, scopes=("read", "charge"),
+                           expires_at=datetime(2026, 12, 21, tzinfo=UTC))
+    accounts.issue_api_key(conn, actor=ACTOR, label="owner-admin",
+                           customer_id=owner_id, scopes=("admin", "read"))
+    accounts.issue_api_key(conn, actor=ACTOR, label="service-admin",
+                           scopes=("admin", "reserve"))
+    old_admin_key = accounts.issue_api_key(conn, actor=ACTOR, label="old-admin",
+                                     customer_id=owner_id, scopes=("admin",))
+    accounts.revoke_api_key(conn, rid(old_admin_key), actor=ACTOR)
+    audit = account_insights.api_key_scope_audit(
+        conn, datetime(2026, 12, 26, tzinfo=UTC))
+    assert audit["active_keys"] == 4
+    assert audit["status_counts"] == {"active": 4, "revoked": 1, "expired": 0}
+    assert audit["scope_counts"] == {
+        "read": 3, "charge": 1, "reserve": 1, "admin": 2}
+    assert [row["label"] for row in audit["admin_keys"]] == [
+        "owner-admin", "service-admin"]
+    assert [row["label"] for row in audit["service_keys"]] == ["service-admin"]
+    assert [row["label"] for row in audit["expired_but_active"]] == ["charger"]
+    assert audit["keys_with_expiry"] == 1
+    assert audit["keys_without_expiry"] == 3
+    assert {"scopes": ["charge", "read"], "keys": 1} in audit["combinations"]
+    assert "key_hash" not in str(audit)

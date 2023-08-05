@@ -238,3 +238,5 @@ write in their help text and require `--actor` like every mutation.
   over-limit, overdue and utilisation risk tiers.
 - `api-key expiry-report [--at TS] [--horizon-days]` — expired and
   expiring active keys by prefix, never the hash.
+- `api-key scope-audit [--at TS]` — scope counts, combinations,
+  admin/service keys and expired-but-active keys.
