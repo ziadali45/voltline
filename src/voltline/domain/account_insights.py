@@ -95,3 +95,59 @@ def credit_risk_report(conn: sqlite3.Connection, limit: int = 20) -> Record:
         "customers": ranked[:limit], "limit": limit,
         "truncated": len(ranked) > limit,
     }
+
+
+def api_key_expiry_report(
+        conn: sqlite3.Connection, moment: datetime, horizon_days: int = 30) -> Record:
+    """Active keys by expiry bucket, attention list first.
+
+    A key past expiry but still marked active is reported as expired
+    here; sweeping it to expired status remains the write verb's job.
+    Only label, prefix, scopes and owner are selected.
+    """
+    if horizon_days < 0 or horizon_days > 365:
+        raise ValidationError(
+            "expiry horizon must be 0 to 365 days", code="bad_horizon")
+    rows = conn.execute(
+        "SELECT key_row.id AS api_key_id, key_row.label AS label,"
+        " key_row.key_prefix AS key_prefix, key_row.status AS status,"
+        " key_row.scopes AS scopes, key_row.customer_id AS customer_id,"
+        " owner.name AS customer_name, key_row.expires_at AS expires_at,"
+        " key_row.last_used_at AS last_used_at FROM api_keys key_row"
+        " LEFT JOIN customers owner ON owner.id = key_row.customer_id"
+        " ORDER BY key_row.expires_at IS NULL, key_row.expires_at,"
+        " key_row.id").fetchall()
+    horizon_end = moment + timedelta(days=horizon_days)
+    buckets = {"expired": 0, "expiring": 0, "later": 0, "never": 0}
+    status_counts: dict[str, int] = {}
+    attention_rows: list[Record] = []
+    for row in rows:
+        status_counts[str(row["status"])] = (
+            status_counts.get(str(row["status"]), 0) + 1)
+        if str(row["status"]) != "active":
+            continue  # counted above; only active keys get expiry buckets
+        expires = parse_ts(str(row["expires_at"])) if row["expires_at"] else None
+        if expires is None:
+            bucket = "never"
+        elif expires <= moment:
+            bucket = "expired"
+        elif expires <= horizon_end:
+            bucket = "expiring"
+        else:
+            bucket = "later"
+        buckets[bucket] += 1
+        if bucket in ("expired", "expiring"):
+            attention_rows.append({
+                "api_key_id": int(row["api_key_id"]), "label": row["label"],
+                "key_prefix": row["key_prefix"], "bucket": bucket,
+                "scopes": str(row["scopes"]).split(","),
+                "customer_id": row["customer_id"], "customer_name": row["customer_name"],
+                "expires_at": row["expires_at"],
+                "days_remaining": (expires - moment).days if expires else None,
+                "last_used_at": row["last_used_at"]})
+    return {
+        "at": format_ts(moment), "horizon_days": horizon_days,
+        "horizon_end": format_ts(horizon_end), "total_keys": len(rows),
+        "status_counts": status_counts, "buckets": buckets,
+        "attention": attention_rows,
+    }
