@@ -42,3 +42,36 @@ def test_credit_risk_report(conn: sqlite3.Connection, network: dict[str, Record]
     assert report["total_overdue_cents"] == 950
     with pytest.raises(ValidationError):
         account_insights.credit_risk_report(conn, limit=0)
+
+
+def test_api_key_expiry_report(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    key_owner_id = rid(network["customer"])
+    accounts.issue_api_key(conn, actor=ACTOR, label="expired-key", customer_id=key_owner_id,
+                           expires_at=datetime(2026, 12, 20, tzinfo=UTC))
+    accounts.issue_api_key(conn, actor=ACTOR, label="soon-key",
+                           customer_id=key_owner_id,
+                           scopes=("read", "charge"),
+                           expires_at=datetime(2027, 1, 10, tzinfo=UTC))
+    accounts.issue_api_key(conn, actor=ACTOR, label="later-key",
+                           customer_id=key_owner_id, expires_at=datetime(2027, 3, 1, tzinfo=UTC))
+    accounts.issue_api_key(conn, actor=ACTOR, label="forever-key",
+                           customer_id=key_owner_id)
+    revoked_key = accounts.issue_api_key(
+        conn, actor=ACTOR, label="revoked-key", customer_id=key_owner_id)
+    accounts.revoke_api_key(conn, rid(revoked_key), actor=ACTOR)
+    report = account_insights.api_key_expiry_report(
+        conn, datetime(2026, 12, 26, tzinfo=UTC), horizon_days=30)
+    assert report["total_keys"] == 5
+    assert report["status_counts"] == {"active": 4, "revoked": 1}
+    assert report["buckets"] == {
+        "expired": 1, "expiring": 1, "later": 1, "never": 1}
+    assert [row["label"] for row in report["attention"]] == [
+        "expired-key", "soon-key"]
+    assert report["attention"][0]["days_remaining"] == -6
+    assert report["attention"][1]["days_remaining"] == 15
+    assert report["attention"][1]["scopes"] == ["read", "charge"]
+    assert report["attention"][0]["key_prefix"].startswith("vlk_")
+    assert "key_hash" not in str(report)
+    with pytest.raises(ValidationError):
+        account_insights.api_key_expiry_report(
+            conn, datetime(2026, 12, 26, tzinfo=UTC), horizon_days=366)
