@@ -151,3 +151,59 @@ def api_key_expiry_report(
         "status_counts": status_counts, "buckets": buckets,
         "attention": attention_rows,
     }
+
+
+def api_key_scope_audit(conn: sqlite3.Connection, moment: datetime) -> Record:
+    """Who holds which scopes among active keys, and the risky ones.
+
+    Admin keys and customer-less service keys are listed by prefix;
+    keys past expiry but still active are named so they can be swept
+    or revoked deliberately.
+    """
+    rows = conn.execute(
+        "SELECT audit_key.id AS api_key_id, audit_key.label AS label,"
+        " audit_key.key_prefix AS key_prefix, audit_key.scopes AS scopes,"
+        " audit_key.customer_id AS customer_id,"
+        " holder.name AS customer_name, audit_key.expires_at AS expires_at"
+        " FROM api_keys audit_key"
+        " LEFT JOIN customers holder ON holder.id = audit_key.customer_id"
+        " WHERE audit_key.status = 'active' ORDER BY audit_key.id").fetchall()
+    status_row = conn.execute(
+        "SELECT COALESCE(SUM(status = 'active'), 0) AS active,"
+        " COALESCE(SUM(status = 'revoked'), 0) AS revoked,"
+        " COALESCE(SUM(status = 'expired'), 0) AS expired FROM api_keys").fetchone()
+    scope_counts = dict.fromkeys(API_KEY_SCOPES, 0)
+    combinations: dict[str, int] = {}
+    admin_keys, service_keys, expired_active = [], [], []
+    with_expiry = 0
+    for row in rows:
+        scopes = [scope.strip() for scope in str(row["scopes"]).split(",")
+                  if scope.strip()]
+        for scope in scopes:
+            if scope in scope_counts:
+                scope_counts[scope] += 1
+        combination = ",".join(sorted(scopes))
+        combinations[combination] = combinations.get(combination, 0) + 1
+        summary = {"api_key_id": int(row["api_key_id"]), "label": row["label"],
+                   "key_prefix": row["key_prefix"],
+                   "customer_id": row["customer_id"], "scopes": scopes,
+                   "customer_name": row["customer_name"], "expires_at": row["expires_at"]}
+        if "admin" in scopes:
+            admin_keys.append(summary)
+        if row["customer_id"] is None:
+            service_keys.append(summary)
+        if row["expires_at"]:
+            with_expiry += 1
+            if parse_ts(str(row["expires_at"])) <= moment:
+                expired_active.append(summary)
+    return {
+        "at": format_ts(moment), "active_keys": len(rows),
+        "status_counts": dict(status_row), "scope_counts": scope_counts,
+        "combinations": [{"scopes": key.split(",") if key else [],
+                          "keys": combinations[key]}
+                         for key in sorted(combinations)],
+        "admin_keys": admin_keys, "service_keys": service_keys,
+        "expired_but_active": expired_active,
+        "keys_with_expiry": with_expiry,
+        "keys_without_expiry": len(rows) - with_expiry,
+    }
