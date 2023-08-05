@@ -186,6 +186,10 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("customer", "credit-risk", "accounts ranked by credit risk",
          account_insights.credit_risk_report, actor=False,
          args=(arg("--limit", int, default=20),)),
+    Verb("api-key", "expiry-report", "active keys by expiry bucket",
+         account_insights.api_key_expiry_report, actor=False, at=True,
+         at_param="moment", at_now=True,
+         args=(arg("--horizon-days", int, default=30),)),
 )
 
 

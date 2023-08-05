@@ -236,3 +236,5 @@ write in their help text and require `--actor` like every mutation.
   connectors, vehicle demand and charging per plug standard.
 - `customer credit-risk [--limit]` — open accounts ranked by
   over-limit, overdue and utilisation risk tiers.
+- `api-key expiry-report [--at TS] [--horizon-days]` — expired and
+  expiring active keys by prefix, never the hash.
