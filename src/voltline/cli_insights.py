@@ -195,6 +195,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          at_param="moment", at_now=True),
     Verb("customer", "cohort", "joined-month cohorts valued in period",
          account_insights.customer_cohort, actor=False, args=_PERIOD),
+    Verb("vehicle", "compatibility", "matching connectors and charge time",
+         customer_insights.vehicle_compatibility, with_id=True, actor=False),
 )
 
 
