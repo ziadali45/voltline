@@ -105,3 +105,28 @@ def test_api_key_scope_audit(conn: sqlite3.Connection, network: dict[str, Record
     assert audit["keys_without_expiry"] == 3
     assert {"scopes": ["charge", "read"], "keys": 1} in audit["combinations"]
     assert "key_hash" not in str(audit)
+
+
+def test_customer_cohort(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    december_a = make(conn, "customer", joined_on="2026-12-05")
+    december_b = make(conn, "customer", joined_on="2026-12-20")
+    november = make(conn, "customer", joined_on="2026-11-15")
+    completed_session(conn, network, day=10, customer=december_a)
+    completed_session(conn, network, day=11, customer=december_b)
+    completed_session(conn, network, day=12, customer=november)
+    accounts.set_customer_status(conn, rid(december_b), "suspended", actor=ACTOR)
+    cohort = account_insights.customer_cohort(conn, *DEC)
+    by_month = {row["cohort"]: row for row in cohort["cohorts"]}
+    assert cohort["customers"] == 4
+    assert cohort["sessions"] == 3
+    assert cohort["revenue_cents"] == 2850
+    assert [row["cohort"] for row in cohort["cohorts"]] == [
+        "2026-11", "2026-12", "unknown"]
+    assert by_month["2026-12"]["customers"] == 2
+    assert by_month["2026-12"]["suspended"] == 1
+    assert by_month["2026-12"]["sessions"] == 2
+    assert by_month["2026-12"]["revenue_per_customer_milli_cents"] == 950_000
+    assert by_month["2026-12"]["revenue_per_session_milli_cents"] == 950_000
+    assert by_month["2026-12"]["balance_cents"] == 1900
+    assert by_month["unknown"]["customers"] == 1
+    assert by_month["unknown"]["sessions"] == 0

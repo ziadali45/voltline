@@ -240,3 +240,5 @@ write in their help text and require `--actor` like every mutation.
   expiring active keys by prefix, never the hash.
 - `api-key scope-audit [--at TS]` — scope counts, combinations,
   admin/service keys and expired-but-active keys.
+- `customer cohort --from DATE --to DATE` — joined-month cohorts
+  with period sessions, revenue and balances.
