@@ -207,3 +207,57 @@ def api_key_scope_audit(conn: sqlite3.Connection, moment: datetime) -> Record:
         "keys_with_expiry": with_expiry,
         "keys_without_expiry": len(rows) - with_expiry,
     }
+
+
+def customer_cohort(conn: sqlite3.Connection, from_day: date, to_day: date) -> Record:
+    """Customers grouped by joined month, valued over a period.
+
+    Customers with no joined date form an explicit ``unknown`` cohort
+    rather than being dropped. Revenue is completed sessions ending
+    in the period; balance is current stored balance.
+    """
+    bounds = period_bounds(from_day, to_day)
+    rows = conn.execute(
+        "SELECT cu.id AS customer_id, cu.status AS status,"
+        " cu.joined_on AS joined_on, cu.balance_cents AS balance_cents,"
+        " COUNT(cohort_session.id) AS sessions,"
+        " COALESCE(SUM(cohort_session.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(cohort_session.amount_cents), 0) AS revenue_cents"
+        " FROM customers cu LEFT JOIN sessions cohort_session"
+        " ON cohort_session.customer_id = cu.id"
+        " AND cohort_session.status = 'completed'"
+        " AND cohort_session.ended_at >= ?"
+        " AND cohort_session.ended_at < ?"
+        " GROUP BY cu.id, cu.status, cu.joined_on, cu.balance_cents"
+        " ORDER BY cu.joined_on IS NULL, cu.joined_on, cu.id", bounds).fetchall()
+    cohorts: dict[str, Record] = {}
+    for row in rows:
+        joined = str(row["joined_on"])[:7] if row["joined_on"] else "unknown"
+        entry = cohorts.setdefault(joined, {
+            "cohort": joined, "customers": 0, "active": 0, "suspended": 0,
+            "closed": 0, "sessions": 0, "energy_mwh": 0, "revenue_cents": 0,
+            "balance_cents": 0})
+        entry["customers"] = as_int(entry, "customers") + 1
+        row_status = str(row["status"])
+        if row_status in ("active", "suspended", "closed"):
+            entry[row_status] = as_int(entry, row_status) + 1
+        entry["sessions"] = as_int(entry, "sessions") + int(row["sessions"])
+        entry["energy_mwh"] = as_int(entry, "energy_mwh") + int(row["energy_mwh"])
+        entry["revenue_cents"] = as_int(entry, "revenue_cents") + int(row["revenue_cents"])
+        entry["balance_cents"] = as_int(entry, "balance_cents") + int(row["balance_cents"])
+    ordered = [cohorts[key] for key in sorted(
+        cohorts, key=lambda key: (key == "unknown", key))]
+    for entry in ordered:
+        customers = as_int(entry, "customers")
+        cohort_sessions = as_int(entry, "sessions")
+        entry["revenue_per_customer_milli_cents"] = average_milli(
+            as_int(entry, "revenue_cents"), customers)
+        entry["revenue_per_session_milli_cents"] = (
+            average_milli(as_int(entry, "revenue_cents"), cohort_sessions)
+            if cohort_sessions else 0)
+    return {
+        "period": period_pair(from_day, to_day), "cohorts": ordered,
+        "customers": len(rows),
+        "sessions": sum(as_int(entry, "sessions") for entry in ordered),
+        "revenue_cents": sum(as_int(entry, "revenue_cents") for entry in ordered),
+    }

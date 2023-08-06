@@ -193,6 +193,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("api-key", "scope-audit", "active key scopes and risky keys",
          account_insights.api_key_scope_audit, actor=False, at=True,
          at_param="moment", at_now=True),
+    Verb("customer", "cohort", "joined-month cohorts valued in period",
+         account_insights.customer_cohort, actor=False, args=_PERIOD),
 )
 
 
