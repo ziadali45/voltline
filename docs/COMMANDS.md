@@ -242,3 +242,5 @@ write in their help text and require `--actor` like every mutation.
   admin/service keys and expired-but-active keys.
 - `customer cohort --from DATE --to DATE` — joined-month cohorts
   with period sessions, revenue and balances.
+- `vehicle compatibility ID` — matching/available connectors,
+  fastest plug and exact 10-to-80 percent estimate.
