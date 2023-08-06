@@ -130,3 +130,32 @@ def test_customer_cohort(conn: sqlite3.Connection, network: dict[str, Record]) -
     assert by_month["2026-12"]["balance_cents"] == 1900
     assert by_month["unknown"]["customers"] == 1
     assert by_month["unknown"]["sessions"] == 0
+
+
+def test_vehicle_compatibility(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "connector", label="B", standard="type2", max_power_kw=50,
+         charge_point_id=rid(network["charge_point"]))
+    vehicle = make(conn, "vehicle", customer_id=rid(network["customer"]),
+                   connector_standard="ccs", max_charge_kw=120,
+                   battery_capacity_kwh=75)
+    report = customer_insights.vehicle_compatibility(conn, rid(vehicle))
+    assert report["verdict"] == "compatible"
+    assert report["matching_connectors"] == 1
+    assert report["matching_connectors"] + report["available_connectors"] == 2
+    assert report["fastest_connector"]["max_power_kw"] == 150
+    assert report["fastest_connector"]["site_code"] == network["site"]["code"]
+    assert report["effective_power_kw"] == 120
+    assert report["estimated_10_to_80_minutes"] == 27
+    assert report["matching_sites"][0]["available"] == 1
+    assert {row["standard"] for row in report["installed_standards"]} == {
+        "ccs", "type2"}
+    unknown = make(conn, "vehicle", customer_id=rid(network["customer"]),
+                   connector_standard=None, plate="UNKNOWN-1")
+    unknown_report = customer_insights.vehicle_compatibility(conn, rid(unknown))
+    assert unknown_report["verdict"] == "unknown_standard"
+    assert unknown_report["matching_connectors"] == 0
+    assert unknown_report["estimated_10_to_80_minutes"] is None
+    chademo = make(conn, "vehicle", customer_id=rid(network["customer"]),
+                   connector_standard="chademo", plate="CHADEMO-2")
+    chademo_report = customer_insights.vehicle_compatibility(conn, rid(chademo))
+    assert chademo_report["verdict"] == "incompatible"
