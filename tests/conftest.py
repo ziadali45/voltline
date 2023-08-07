@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from voltline.cli import main
-from voltline.domain import charging, reservations, roaming
+from voltline.domain import campaigns, charging, invoicing, reservations, roaming
 from voltline.specs import get_entity
 from voltline.store import Record, connect, create_record, initialise, rid
 from voltline.timeutil import UTC
@@ -230,4 +230,20 @@ def book(conn: object, network: dict[str, Record], start: datetime,
     return reservations.book_reservation(
         conn, actor=ACTOR, connector_id=rid(network["connector"]),  # type: ignore[arg-type]
         customer_id=rid(network["customer"]), starts_at=start, ends_at=end, **kw,
+    )
+
+
+def generated_invoice(conn: object, network: dict[str, Record], **kw: object) -> Record:
+    """December invoice for the seeded customer; overrides win."""
+    return invoicing.generate_invoice(
+        conn, actor=ACTOR, customer_id=rid(network["customer"]),  # type: ignore[arg-type]
+        period_start=DEC[0], period_end=DEC[1], **kw,  # type: ignore[arg-type]
+    )
+
+
+def make_campaign(conn: object, name: str = "Winter rollout") -> Record:
+    """A scheduled firmware campaign targeting version 2.0.0."""
+    return campaigns.create_campaign(
+        conn, actor=ACTOR, name=name, target_version="2.0.0",  # type: ignore[arg-type]
+        scheduled_for=date(2026, 12, 28),
     )
