@@ -244,3 +244,5 @@ write in their help text and require `--actor` like every mutation.
   with period sessions, revenue and balances.
 - `vehicle compatibility ID` — matching/available connectors,
   fastest plug and exact 10-to-80 percent estimate.
+- `notification backlog [--limit]` — queued messages by channel,
+  template and customer, failure permille included.
