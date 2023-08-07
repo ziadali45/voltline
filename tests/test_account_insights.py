@@ -159,3 +159,40 @@ def test_vehicle_compatibility(conn: sqlite3.Connection, network: dict[str, Reco
                    connector_standard="chademo", plate="CHADEMO-2")
     chademo_report = customer_insights.vehicle_compatibility(conn, rid(chademo))
     assert chademo_report["verdict"] == "incompatible"
+
+
+def test_notification_backlog(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    recipient_id = rid(network["customer"])
+    sent = campaigns.queue_notification(
+        conn, actor=ACTOR, customer_id=recipient_id, channel="email",
+        template="invoice_ready", payload_summary="Invoice 1")
+    campaigns.mark_notification(
+        conn, rid(sent), "sent", actor=ACTOR,
+        moment=datetime(2026, 12, 26, 9, 30, tzinfo=UTC))
+    failed = campaigns.queue_notification(
+        conn, actor=ACTOR, customer_id=recipient_id,
+        channel="email", template="invoice_ready", payload_summary="Invoice 2")
+    campaigns.mark_notification(conn, rid(failed), "failed", actor=ACTOR)
+    queued_sms = campaigns.queue_notification(
+        conn, actor=ACTOR, customer_id=recipient_id, channel="sms",
+        template="reservation_reminder")
+    second_recipient = make(conn, "customer")
+    campaigns.queue_notification(
+        conn, actor=ACTOR, customer_id=rid(second_recipient), channel="push",
+        template="charge_complete")
+    backlog = customer_insights.notification_backlog(conn, limit=1)
+    assert backlog["total_notifications"] == 4
+    assert backlog["status_totals"] == {"sent": 1, "failed": 1, "queued": 2}
+    assert backlog["failure_permille"] == 500
+    assert backlog["oldest_queued_id"] == rid(queued_sms)
+    assert backlog["truncated"] is True
+    assert len(backlog["queue"]) == 1
+    channels = {row["name"]: row for row in backlog["by_channel"]}
+    assert channels["email"] == {"name": "email", "total": 2, "queued": 0,
+                                 "sent": 1, "failed": 1}
+    assert channels["sms"]["queued"] == 1
+    templates = {row["name"]: row for row in backlog["by_template"]}
+    assert templates["invoice_ready"]["total"] == 2
+    assert backlog["queued_by_customer"][0]["queued"] == 1
+    with pytest.raises(ValidationError):
+        customer_insights.notification_backlog(conn, limit=0)

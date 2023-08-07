@@ -197,6 +197,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          account_insights.customer_cohort, actor=False, args=_PERIOD),
     Verb("vehicle", "compatibility", "matching connectors and charge time",
          customer_insights.vehicle_compatibility, with_id=True, actor=False),
+    Verb("notification", "backlog", "queued messages and outcomes",
+         customer_insights.notification_backlog, actor=False,
+         args=(arg("--limit", int, default=20),)),
 )
 
 
