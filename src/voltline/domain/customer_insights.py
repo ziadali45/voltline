@@ -87,3 +87,62 @@ def vehicle_compatibility(conn: sqlite3.Connection, vehicle_id: int) -> Record:
         "estimated_10_to_80_minutes": minutes,
         "matching_sites": matching_site_rows, "installed_standards": standards,
     }
+
+
+def notification_backlog(conn: sqlite3.Connection, limit: int = 20) -> Record:
+    """Queued customer messages and delivery outcomes so far.
+
+    Notifications carry no creation timestamp, so the queue is
+    ordered by id and says so; failure rate is failed over decided
+    (sent plus failed), in permille.
+    """
+    validate_limit(limit, maximum=200)
+    rows = conn.execute(
+        "SELECT n.id AS notification_id, n.customer_id AS customer_id,"
+        " cu.name AS customer_name, n.channel AS channel,"
+        " n.template AS template, n.status AS status, n.sent_at AS sent_at,"
+        " n.payload_summary AS payload_summary FROM notifications n"
+        " JOIN customers cu ON cu.id = n.customer_id ORDER BY n.id").fetchall()
+    status_totals: dict[str, int] = {}
+    channels: dict[str, Record] = {}
+    templates: dict[str, Record] = {}
+    queued_by_customer: dict[int, Record] = {}
+    queued = []
+    for row in rows:
+        message_status = str(row["status"])
+        status_totals[message_status] = status_totals.get(message_status, 0) + 1
+        for group, key in ((channels, str(row["channel"])),
+                           (templates, str(row["template"]))):
+            entry = group.setdefault(key, {
+                "name": key, "total": 0, "queued": 0, "sent": 0, "failed": 0})
+            entry["total"] = as_int(entry, "total") + 1
+            if message_status in ("queued", "sent", "failed"):
+                entry[message_status] = as_int(entry, message_status) + 1
+        if message_status == "queued":
+            queued.append({
+                "notification_id": int(row["notification_id"]),
+                "customer_id": int(row["customer_id"]), "customer_name": row["customer_name"],
+                "channel": row["channel"], "template": row["template"],
+                "payload_summary": row["payload_summary"]})
+            customer_entry = queued_by_customer.setdefault(
+                int(row["customer_id"]), {
+                    "customer_id": int(row["customer_id"]),
+                    "customer_name": row["customer_name"], "queued": 0})
+            # one queue entry per customer, however many messages wait
+            customer_entry["queued"] = as_int(customer_entry, "queued") + 1
+    sent, failed = status_totals.get("sent", 0), status_totals.get("failed", 0)
+    decided = sent + failed
+    return {
+        "total_notifications": len(rows), "status_totals": status_totals,
+        "queued": len(queued), "sent": sent, "failed": failed,
+        "failure_permille": round_ratio(failed * 1000, decided) if decided else 0,
+        "by_channel": [channels[key] for key in sorted(channels)],
+        "by_template": [templates[key] for key in sorted(templates)],
+        "queued_by_customer": sorted(
+            queued_by_customer.values(),
+            key=lambda item: (-as_int(item, "queued"),
+                              as_int(item, "customer_id"))),
+        "queue": queued[:limit], "limit": limit,
+        "truncated": len(queued) > limit,
+        "oldest_queued_id": queued[0]["notification_id"] if queued else None,
+    }
