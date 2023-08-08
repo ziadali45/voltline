@@ -21,6 +21,8 @@ from voltline.cli_common import (
 from voltline.domain import (
     account_insights,
     asset_insights,
+    audit_insights,
+    campaign_insights,
     customer_insights,
     fault_insights,
     invoice_insights,
@@ -200,6 +202,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("notification", "backlog", "queued messages and outcomes",
          customer_insights.notification_backlog, actor=False,
          args=(arg("--limit", int, default=20),)),
+    Verb("firmware-progress_campaign", "rollout-progress", "target outcomes by site",
+         campaign_insights.rollout_progress, with_id=True, actor=False),
 )
 
 
