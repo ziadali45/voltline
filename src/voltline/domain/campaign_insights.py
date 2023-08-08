@@ -90,3 +90,40 @@ def rollout_progress(conn: sqlite3.Connection, campaign_id: int) -> Record:
         "first_reported_at": min(reported) if reported else None,
         "last_reported_at": max(reported) if reported else None,
     }
+
+
+def _failure_cluster(failed: list[Record], key: str) -> list[Record]:
+    counts: dict[str, int] = {}
+    for target in failed:
+        label = str(target[key] or "unknown")
+        counts[label] = counts.get(label, 0) + 1
+    return [{"value": label, "failed": counts[label]}
+            for label in sorted(counts, key=lambda item: (-counts[item], item))]
+
+
+def failure_clusters(conn: sqlite3.Connection, campaign_id: int) -> Record:
+    """Where a progress_campaign's failures concentrate, if anywhere.
+
+    Clusters are plain counts by site, vendor, model and previous
+    version; a cluster holding every failure is the signal to pause
+    that slice of the fleet, not a statistical claim.
+    """
+    failure_campaign, targets = _campaign_and_targets(conn, campaign_id)
+    failed = [target for target in targets if target["status"] == "failed"]
+    decided = sum(1 for target in targets if target["status"] in _DECIDED)
+    return {
+        **_campaign_summary(failure_campaign), "targets": len(targets),
+        "decided": decided, "failed": len(failed),
+        "updated": sum(1 for target in targets if target["status"] == "updated"),
+        "failure_permille": round_ratio(len(failed) * 1000, decided) if decided else 0,
+        "by_site": _failure_cluster(failed, "site_code"),
+        "by_vendor": _failure_cluster(failed, "vendor"),
+        "by_model": _failure_cluster(failed, "model"),
+        "by_previous_version": _failure_cluster(failed, "previous_version"),
+        "failed_targets": [{
+            "target_id": target["target_id"], "serial": target["serial"],
+            "site_code": target["site_code"], "vendor": target["vendor"],
+            "model": target["model"],
+            "previous_version": target["previous_version"],
+            "reported_at": target["reported_at"]} for target in failed],
+    }

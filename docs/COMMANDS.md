@@ -248,3 +248,5 @@ write in their help text and require `--actor` like every mutation.
   template and customer, failure permille included.
 - `firmware-progress_campaign rollout-progress ID` — decided/remaining
   targets, completion and success permille, by site.
+- `firmware-cluster_campaign failure-clusters ID` — failed targets by
+  site, vendor, model and previous version.
