@@ -246,3 +246,5 @@ write in their help text and require `--actor` like every mutation.
   fastest plug and exact 10-to-80 percent estimate.
 - `notification backlog [--limit]` — queued messages by channel,
   template and customer, failure permille included.
+- `firmware-progress_campaign rollout-progress ID` — decided/remaining
+  targets, completion and success permille, by site.
