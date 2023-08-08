@@ -52,3 +52,35 @@ def test_rollout_progress(conn: sqlite3.Connection, network: dict[str, Record]) 
     assert by_site["NORTH"]["remaining"] == 1
     assert by_site[network["site"]["code"]]["updated"] == 1
     assert progress["first_reported_at"] is not None
+
+
+def test_failure_clusters(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    cluster_campaign = make_campaign(conn, name="Cluster check")
+    cluster_home_site = network["site"]["id"]
+    north = make(conn, "site", code="NORTH2", name="North Two")
+    seeds = [
+        _point(conn, cluster_home_site, "CP-FAIL-1", vendor="Acme", model="Fast"),
+        _point(conn, cluster_home_site, "CP-FAIL-2", vendor="Acme", model="Fast"),
+        _point(conn, north["id"], "CP-FAIL-3", vendor="Beta", model="Slow",
+               firmware_version="0.9.0"),
+        _point(conn, cluster_home_site, "CP-OK-1", vendor="Acme", model="Fast"),
+    ]
+    targets = [campaigns.enrol_charge_point(conn, rid(cluster_campaign), rid(point),
+                                            actor=ACTOR) for point in seeds]
+    campaigns.roll_out_campaign(conn, rid(cluster_campaign), actor=ACTOR)
+    for target in targets[:3]:
+        campaigns.report_target(conn, rid(target), "failed", actor=ACTOR)
+    campaigns.report_target(conn, rid(targets[3]), "updated", actor=ACTOR)
+    clusters = campaign_insights.failure_clusters(conn, rid(cluster_campaign))
+    assert clusters["targets"] == 4
+    assert clusters["failed"] == 3
+    assert clusters["updated"] == 1
+    assert clusters["failure_permille"] == 750
+    assert clusters["by_vendor"] == [
+        {"value": "Acme", "failed": 2}, {"value": "Beta", "failed": 1}]
+    assert clusters["by_model"][0] == {"value": "Fast", "failed": 2}
+    assert clusters["by_previous_version"][0] == {
+        "value": "1.0.0", "failed": 2}
+    assert clusters["by_site"][0]["failed"] == 2
+    assert [row["serial"] for row in clusters["failed_targets"]] == [
+        "CP-FAIL-1", "CP-FAIL-2", "CP-FAIL-3"]
