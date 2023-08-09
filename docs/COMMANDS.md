@@ -250,3 +250,5 @@ write in their help text and require `--actor` like every mutation.
   targets, completion and success permille, by site.
 - `firmware-cluster_campaign failure-clusters ID` — failed targets by
   site, vendor, model and previous version.
+- `firmware-campaign readiness ID [--limit]` — eligible and
+  unknown-firmware candidates, blockers counted by reason.

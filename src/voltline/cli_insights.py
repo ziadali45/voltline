@@ -206,6 +206,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          campaign_insights.rollout_progress, with_id=True, actor=False),
     Verb("firmware-cluster_campaign", "failure-clusters", "where failures concentrate",
          campaign_insights.failure_clusters, with_id=True, actor=False),
+    Verb("firmware-campaign", "readiness", "who can join, who is blocked",
+         campaign_insights.campaign_readiness, with_id=True, actor=False,
+         args=(arg("--limit", int, default=20),)),
 )
 
 

@@ -127,3 +127,71 @@ def failure_clusters(conn: sqlite3.Connection, campaign_id: int) -> Record:
             "previous_version": target["previous_version"],
             "reported_at": target["reported_at"]} for target in failed],
     }
+
+
+_READINESS = ("eligible", "unknown_firmware", "enrolled", "already_current",
+              "blocked_faulted", "blocked_maintenance", "decommissioned")
+
+
+def campaign_readiness(conn: sqlite3.Connection, campaign_id: int,
+                       limit: int = 20) -> Record:
+    """Who could still join this cluster_campaign, and who is blocked why.
+
+    Classification is precedence-ordered: enrolled first, then
+    decommissioned/faulted/maintenance blockers, then already on the
+    target version, then unknown firmware, else eligible. Offline
+    units are eligible; their status rides along in the list.
+    """
+    validate_limit(limit, maximum=150)
+    cluster_campaign = load(conn, "firmware_campaign", campaign_id)
+    enrolled_ids = {int(row["charge_point_id"]) for row in conn.execute(
+        "SELECT charge_point_id FROM campaign_targets WHERE campaign_id = ?",
+        (campaign_id,)).fetchall()}
+    fleet = conn.execute(
+        "SELECT candidate_unit.id AS charge_point_id, candidate_unit.serial AS serial,"
+        " candidate_unit.vendor AS vendor, candidate_unit.model AS model,"
+        " candidate_unit.firmware_version AS firmware_version,"
+        " candidate_unit.status AS charge_point_status,"
+        " depot.id AS site_id, depot.code AS site_code"
+        " FROM charge_points candidate_unit JOIN sites depot ON depot.id = candidate_unit.site_id"
+        " ORDER BY depot.id, candidate_unit.id").fetchall()
+    counts = dict.fromkeys(_READINESS, 0)
+    candidates: list[Record] = []
+    eligible_by_site: dict[int, Record] = {}
+    for row in fleet:
+        firmware = row["firmware_version"]
+        if int(row["charge_point_id"]) in enrolled_ids:
+            classification = "enrolled"
+        elif row["charge_point_status"] == "decommissioned":
+            classification = "decommissioned"
+        elif row["charge_point_status"] == "faulted":
+            classification = "blocked_faulted"
+        elif row["charge_point_status"] == "maintenance":
+            classification = "blocked_maintenance"
+        elif firmware == cluster_campaign["target_version"]:
+            classification = "already_current"
+        elif not firmware:
+            classification = "unknown_firmware"
+        else:
+            classification = "eligible"
+        counts[classification] += 1
+        if classification in ("eligible", "unknown_firmware"):
+            candidates.append({
+                "charge_point_id": row["charge_point_id"],
+                "serial": row["serial"], "site_code": row["site_code"],
+                "vendor": row["vendor"], "model": row["model"],
+                "firmware_version": firmware,
+                "charge_point_status": row["charge_point_status"],
+                "classification": classification})
+            site_entry = eligible_by_site.setdefault(int(row["site_id"]), {
+                "site_id": row["site_id"], "site_code": row["site_code"],
+                "candidates": 0})
+            site_entry["candidates"] = as_int(site_entry, "candidates") + 1
+    return {
+        **_campaign_summary(cluster_campaign), "fleet": len(fleet),
+        "counts": counts, "candidates_total": len(candidates),
+        "candidates": candidates[:limit], "limit": limit,
+        "truncated": len(candidates) > limit,
+        "candidates_by_site": [eligible_by_site[key]
+                               for key in sorted(eligible_by_site)],
+    }
