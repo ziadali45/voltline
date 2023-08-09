@@ -84,3 +84,31 @@ def test_failure_clusters(conn: sqlite3.Connection, network: dict[str, Record]) 
     assert clusters["by_site"][0]["failed"] == 2
     assert [row["serial"] for row in clusters["failed_targets"]] == [
         "CP-FAIL-1", "CP-FAIL-2", "CP-FAIL-3"]
+
+
+def test_campaign_readiness(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    campaign = make_campaign(conn, name="Readiness check")
+    readiness_home_site = network["site"]["id"]
+    _point(conn, readiness_home_site, "CP-CURRENT", firmware_version="2.0.0")
+    _point(conn, readiness_home_site, "CP-FAULTED", status="faulted")
+    _point(conn, readiness_home_site, "CP-WORKSHOP", status="maintenance")
+    _point(conn, readiness_home_site, "CP-RETIRED", status="decommissioned")
+    _point(conn, readiness_home_site, "CP-UNKNOWN", firmware_version=None)
+    enrolled = _point(conn, readiness_home_site, "CP-ENROLLED", firmware_version="1.5.0")
+    campaigns.enrol_charge_point(conn, rid(campaign), rid(enrolled), actor=ACTOR)
+    readiness = campaign_insights.campaign_readiness(
+        conn, rid(campaign), limit=1)
+    assert readiness["fleet"] == 7
+    assert readiness["counts"] == {
+        "eligible": 1, "unknown_firmware": 1, "enrolled": 1,
+        "already_current": 1, "blocked_faulted": 1,
+        "blocked_maintenance": 1, "decommissioned": 1}
+    assert readiness["candidates_total"] == 2
+    assert readiness["truncated"] is True
+    assert readiness["candidates"][0]["classification"] == "eligible"
+    assert readiness["candidates_by_site"][0]["candidates"] == 2
+    full = campaign_insights.campaign_readiness(conn, rid(campaign), limit=10)
+    assert {row["classification"] for row in full["candidates"]} == {
+        "eligible", "unknown_firmware"}
+    with pytest.raises(ValidationError):
+        campaign_insights.campaign_readiness(conn, rid(campaign), limit=0)
