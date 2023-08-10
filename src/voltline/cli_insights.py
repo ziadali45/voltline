@@ -209,6 +209,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("firmware-campaign", "readiness", "who can join, who is blocked",
          campaign_insights.campaign_readiness, with_id=True, actor=False,
          args=(arg("--limit", int, default=20),)),
+    Verb("audit", "actor-activity", "mutations per actor in period",
+         audit_insights.actor_activity, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20))),
 )
 
 

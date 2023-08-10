@@ -252,3 +252,5 @@ write in their help text and require `--actor` like every mutation.
   site, vendor, model and previous version.
 - `firmware-campaign readiness ID [--limit]` — eligible and
   unknown-firmware candidates, blockers counted by reason.
+- `audit actor-activity --from DATE --to DATE [--limit]` —
+  mutations, breadth and action mix per actor.
