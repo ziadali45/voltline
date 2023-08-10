@@ -112,3 +112,27 @@ def test_campaign_readiness(conn: sqlite3.Connection, network: dict[str, Record]
         "eligible", "unknown_firmware"}
     with pytest.raises(ValidationError):
         campaign_insights.campaign_readiness(conn, rid(campaign), limit=0)
+
+
+def test_actor_activity(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    campaigns.create_campaign(
+        conn, actor="night-operator", name="Night rollout", target_version="2.0.0")
+    accounts.issue_api_key(conn, actor="security-operator", label="audit-key",
+                           customer_id=rid(network["customer"]))
+    campaigns.queue_notification(
+        conn, actor=ACTOR, customer_id=rid(network["customer"]),
+        channel="email", template="audit_notice")
+    activity = audit_insights.actor_activity(conn, *WIDE, limit=2)
+    by_actor = {row["actor"]: row for row in
+                audit_insights.actor_activity(conn, *WIDE, limit=50)["actors"]}
+    assert by_actor["night-operator"]["mutations"] == 1
+    assert by_actor["night-operator"]["by_action"] == {"create": 1}
+    assert by_actor["security-operator"]["mutations"] == 1
+    assert by_actor[ACTOR]["mutations"] >= 6
+    assert by_actor[ACTOR]["entities"] >= 3
+    assert activity["distinct_actors"] == 3
+    assert activity["truncated"] is True
+    assert activity["total_mutations"] == sum(
+        row["mutations"] for row in by_actor.values())
+    with pytest.raises(ValidationError):
+        audit_insights.actor_activity(conn, *WIDE, limit=101)
