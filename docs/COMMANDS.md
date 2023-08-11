@@ -254,3 +254,5 @@ write in their help text and require `--actor` like every mutation.
   unknown-firmware candidates, blockers counted by reason.
 - `audit actor-activity --from DATE --to DATE [--limit]` —
   mutations, breadth and action mix per actor.
+- `audit entity-activity --from DATE --to DATE` — mutations,
+  actors, records and share permille per entity.
