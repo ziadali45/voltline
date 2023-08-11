@@ -101,3 +101,44 @@ def entity_activity(conn: sqlite3.Connection, period_start: date,
         "hotspot_share_permille": (entities[0]["share_permille"]
                                    if entities else 0),
     }
+
+
+def trail_check(conn: sqlite3.Connection, period_start: date,
+                period_end: date) -> Record:
+    """Structural soundness of the audit trail in a period.
+
+    Every mutation the store writes has an entity id, a known action
+    and the payload side that action implies (create: after, update:
+    both, delete: before). Anything else was written around the
+    store and is counted here, never silently normalised.
+    """
+    trail_bounds, trail_period = _audit_window(period_start, period_end)
+    row = conn.execute(
+        "SELECT COUNT(*) AS total,"
+        " COALESCE(SUM(entity_id IS NULL), 0) AS missing_entity_id,"
+        " COALESCE(SUM(action NOT IN ('create', 'update', 'delete')), 0)"
+        "   AS unknown_action,"
+        " COALESCE(SUM(action = 'create' AND after_json IS NULL), 0)"
+        "   AS create_without_after,"
+        " COALESCE(SUM(action = 'update'"
+        "   AND (before_json IS NULL OR after_json IS NULL)), 0)"
+        "   AS update_without_payload,"
+        " COALESCE(SUM(action = 'delete' AND before_json IS NULL), 0)"
+        "   AS delete_without_before,"
+        " COUNT(DISTINCT actor) AS actors,"
+        " COUNT(DISTINCT entity) AS entities,"
+        " MIN(recorded_at) AS first_at, MAX(recorded_at) AS last_at"
+        " FROM audit_log WHERE recorded_at >= ? AND recorded_at < ?",
+        trail_bounds).fetchone()
+    checks = ("missing_entity_id", "unknown_action", "create_without_after",
+              "update_without_payload", "delete_without_before")
+    anomalies = [{"check": name, "rows": int(row[name])}
+                 for name in checks if int(row[name])]
+    return {
+        "period": trail_period,
+        "total_rows": int(row["total"]), "actors": int(row["actors"]),
+        "entities": int(row["entities"]),
+        "first_at": row["first_at"], "last_at": row["last_at"],
+        "checks": {name: int(row[name]) for name in checks},
+        "anomalies": anomalies, "sound": not anomalies,
+    }

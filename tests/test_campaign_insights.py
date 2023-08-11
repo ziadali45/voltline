@@ -162,3 +162,28 @@ def test_entity_activity(conn: sqlite3.Connection, network: dict[str, Record]) -
         conn, date(2001, 1, 1), date(2001, 1, 31))
     assert empty["total_mutations"] == 0
     assert empty["hotspot"] is None
+
+
+def test_trail_check(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    campaigns.queue_notification(conn, actor=ACTOR, channel="push",
+                                 customer_id=rid(network["customer"]),
+                                 template="trail_notice")
+    sound = audit_insights.trail_check(conn, *WIDE)
+    assert sound["sound"] is True
+    assert sound["anomalies"] == []
+    assert sound["total_rows"] >= 6
+    assert sound["checks"]["missing_entity_id"] == 0
+    assert sound["checks"]["unknown_action"] == 0
+    # A row written around the store: no entity id, unknown action.
+    conn.execute(
+        "INSERT INTO audit_log (recorded_at, actor, action, entity,"
+        " entity_id, before_json, after_json)"
+        " VALUES ('2026-12-25T00:00:00Z', 'rogue', 'explode', 'site',"
+        " NULL, NULL, NULL)")
+    checked = audit_insights.trail_check(conn, *WIDE)
+    assert checked["sound"] is False
+    assert checked["checks"]["missing_entity_id"] == 1
+    assert checked["checks"]["unknown_action"] == 1
+    assert {row["check"] for row in checked["anomalies"]} == {
+        "missing_entity_id", "unknown_action"}
+    assert checked["total_rows"] == sound["total_rows"] + 1

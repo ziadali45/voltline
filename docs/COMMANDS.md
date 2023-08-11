@@ -256,3 +256,5 @@ write in their help text and require `--actor` like every mutation.
   mutations, breadth and action mix per actor.
 - `audit entity-activity --from DATE --to DATE` — mutations,
   actors, records and share permille per entity.
+- `audit trail-check --from DATE --to DATE` — missing entity
+  ids, unknown actions and payload gaps; exit 1 if unsound.
