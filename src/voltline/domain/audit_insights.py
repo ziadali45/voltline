@@ -63,3 +63,41 @@ def actor_activity(conn: sqlite3.Connection, period_start: date,
         "distinct_actors": len(actors), "actors": actors[:limit],
         "limit": limit, "truncated": len(actors) > limit,
     }
+
+
+def entity_activity(conn: sqlite3.Connection, period_start: date,
+                    period_end: date) -> Record:
+    """Mutations per entity in a period, hottest first.
+
+    Share is permille of all mutations in the period, so a single
+    entity dominating the trail is visible at a glance.
+    """
+    entity_bounds, entity_period = _audit_window(period_start, period_end)
+    rows = conn.execute(
+        "SELECT entity, COUNT(*) AS mutations,"
+        " COUNT(DISTINCT actor) AS actors,"
+        " COUNT(DISTINCT entity_id) AS records,"
+        " MAX(recorded_at) AS last_at FROM audit_log"
+        " WHERE recorded_at >= ? AND recorded_at < ?"
+        " GROUP BY entity ORDER BY mutations DESC, entity", entity_bounds).fetchall()
+    action_rows = conn.execute(
+        "SELECT entity, action, COUNT(*) AS n FROM audit_log"
+        " WHERE recorded_at >= ? AND recorded_at < ?"
+        " GROUP BY entity, action ORDER BY entity, action", entity_bounds).fetchall()
+    actions_by_entity = _actions_by(action_rows, "entity")
+    total = sum(int(row["mutations"]) for row in rows)
+    entities = [{
+        "entity": row["entity"], "mutations": int(row["mutations"]),
+        "actors": int(row["actors"]), "records": int(row["records"]),
+        "last_at": row["last_at"], "share_permille": (round_ratio(int(row["mutations"]) * 1000, total)
+                           if total else 0),
+        "by_action": actions_by_entity.get(str(row["entity"]), {}),
+    } for row in rows]
+    return {
+        "period": entity_period,
+        "total_mutations": total, "distinct_entities": len(entities),
+        "entities": entities,
+        "hotspot": entities[0]["entity"] if entities else None,
+        "hotspot_share_permille": (entities[0]["share_permille"]
+                                   if entities else 0),
+    }

@@ -136,3 +136,29 @@ def test_actor_activity(conn: sqlite3.Connection, network: dict[str, Record]) ->
         row["mutations"] for row in by_actor.values())
     with pytest.raises(ValidationError):
         audit_insights.actor_activity(conn, *WIDE, limit=101)
+
+
+def test_entity_activity(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    campaigns.create_campaign(conn, actor="night-operator",
+                              name="Entity rollout", target_version="2.0.0")
+    accounts.issue_api_key(
+        conn, actor="security-operator", label="entity-key",
+        customer_id=rid(network["customer"]))
+    campaigns.queue_notification(conn, actor=ACTOR,
+                                 customer_id=rid(network["customer"]),
+                                 channel="sms", template="entity_notice")
+    activity = audit_insights.entity_activity(conn, *WIDE)
+    by_entity = {row["entity"]: row for row in activity["entities"]}
+    assert by_entity["firmware_campaign"]["mutations"] == 1
+    assert by_entity["api_key"]["mutations"] == 1
+    assert by_entity["notification"]["mutations"] == 1
+    assert by_entity["site"]["by_action"] == {"create": 1}
+    assert activity["total_mutations"] == sum(
+        entity_row["mutations"] for entity_row in activity["entities"])
+    assert activity["hotspot"] == activity["entities"][0]["entity"]
+    assert 0 < activity["hotspot_share_permille"] <= 1000
+    assert sum(row["share_permille"] for row in activity["entities"]) >= 990
+    empty = audit_insights.entity_activity(
+        conn, date(2001, 1, 1), date(2001, 1, 31))
+    assert empty["total_mutations"] == 0
+    assert empty["hotspot"] is None
