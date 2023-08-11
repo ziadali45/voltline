@@ -214,6 +214,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          args=(*_PERIOD, arg("--limit", int, default=20))),
     Verb("audit", "entity-activity", "mutations per entity in period",
          audit_insights.entity_activity, actor=False, args=_PERIOD),
+    Verb("audit", "trail-check", "audit rows missing ids or payloads",
+         audit_insights.trail_check, actor=False, args=_PERIOD,
+         exit_from="sound"),
 )
 
 
