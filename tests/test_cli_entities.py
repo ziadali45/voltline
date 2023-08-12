@@ -16,6 +16,8 @@ def test_leaf_command_count_pinned() -> None:
     commands = leaf_commands(build_parser())
     assert len(commands) == 237
     assert len(ENTITIES) == 21
+    for insight in ("rollout-progress", "failure-clusters", "readiness"):
+        assert f"firmware-campaign {insight}" in commands
     for entity in ENTITIES:
         for verb in ("create", "list", "show", "update", "delete"):
             assert f"{entity.cli_name} {verb}" in commands
