@@ -89,7 +89,8 @@ def entity_activity(conn: sqlite3.Connection, period_start: date,
     entities = [{
         "entity": row["entity"], "mutations": int(row["mutations"]),
         "actors": int(row["actors"]), "records": int(row["records"]),
-        "last_at": row["last_at"], "share_permille": (round_ratio(int(row["mutations"]) * 1000, total)
+        "last_at": row["last_at"],
+        "share_permille": (round_ratio(int(row["mutations"]) * 1000, total)
                            if total else 0),
         "by_action": actions_by_entity.get(str(row["entity"]), {}),
     } for row in rows]
