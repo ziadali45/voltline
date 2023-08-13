@@ -65,3 +65,32 @@ def test_revenue_recognition(conn: sqlite3.Connection, network: dict[str, Record
     assert report["cash_received_cents"] == 500
     assert report["refunded_receipts_cents"] == 200
     assert report["net_cash_cents"] == 300
+
+
+def test_payment_method_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=9)
+    payer = network["customer"]
+    _pay(conn, payer, 500, "card", 11, "MIX-CARD-1")
+    _pay(conn, payer, 300, "bank_transfer", 12, "MIX-BANK-1")
+    wallet = _pay(conn, payer, 200, "wallet", 13, "MIX-WALLET-1")
+    invoicing.refund_payment(conn, rid(wallet), actor=ACTOR)
+    make(conn, "payment", customer_id=rid(payer), amount_cents=100,
+         method="cash", status="pending", reference="MIX-CASH-1",
+         received_at="2026-12-14T09:00:00Z")
+    make(conn, "payment", customer_id=rid(payer), amount_cents=50,
+         method="card", status="failed", reference="MIX-CARD-2",
+         received_at="2026-12-14T10:00:00Z")
+    mix = finance_insights.payment_method_mix(conn, *DEC)
+    by_method = {row["method"]: row for row in mix["methods"]}
+    assert mix["completed_cents"] == 800
+    assert mix["completed_count"] == 2
+    assert mix["refunded_cents"] == 200
+    assert mix["pending_count"] == 1
+    assert mix["failed_count"] == 1
+    assert by_method["card"]["share_permille"] == 625
+    assert by_method["card"]["average_completed_milli_cents"] == 500_000
+    assert by_method["card"]["failed_count"] == 1
+    assert by_method["bank_transfer"]["share_permille"] == 375
+    assert by_method["wallet"]["refunded_cents"] == 200
+    assert by_method["wallet"]["share_permille"] == 0
+    assert by_method["cash"]["pending_count"] == 1
