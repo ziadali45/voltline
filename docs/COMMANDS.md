@@ -260,3 +260,5 @@ write in their help text and require `--actor` like every mutation.
   ids, unknown actions and payload gaps; exit 1 if unsound.
 - `invoice revenue-recognition --from DATE --to DATE` — gross,
   tax, net, roaming and uninvoiced revenue by currency, plus cash.
+- `payment method-mix --from DATE --to DATE` — completed share
+  and average by method, refunded/pending/failed beside it.

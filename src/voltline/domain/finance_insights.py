@@ -74,3 +74,58 @@ def revenue_recognition(conn: sqlite3.Connection, recognition_start: date,
         "refunded_receipts_cents": cash.get("refunded", 0),
         "net_cash_cents": cash.get("completed", 0) - cash.get("refunded", 0),
     }
+
+
+def payment_method_mix(conn: sqlite3.Connection, mix_start: date,
+                       mix_end: date) -> Record:
+    """Payments received in a period, split by method and outcome.
+
+    Share and average use completed money only; pending, failed and
+    refunded rows are counted beside it, never folded into the share.
+    """
+    mix_bounds = period_bounds(mix_start, mix_end)
+    rows = conn.execute(
+        "SELECT pay.method AS method, pay.status AS status,"
+        " COUNT(*) AS payments,"
+        " COALESCE(SUM(pay.amount_cents), 0) AS amount_cents"
+        " FROM payments pay WHERE pay.received_at >= ?"
+        " AND pay.received_at < ? GROUP BY pay.method, pay.status"
+        " ORDER BY pay.method, pay.status", mix_bounds).fetchall()
+    def blank_method(method: str) -> Record:
+        return {"method": method, "completed_count": 0, "completed_cents": 0,
+                "refunded_count": 0, "refunded_cents": 0, "pending_count": 0,
+                "failed_count": 0}
+    methods: dict[str, Record] = {method: blank_method(method)
+                                  for method in PAYMENT_METHODS}
+    for row in rows:
+        entry = methods.setdefault(str(row["method"]),
+                                   blank_method(str(row["method"])))
+        payment_status = str(row["status"])
+        if payment_status in ("completed", "refunded"):
+            for suffix, value in (("count", int(row["payments"])),
+                                  ("cents", int(row["amount_cents"]))):
+                key = f"{payment_status}_{suffix}"
+                entry[key] = as_int(entry, key) + value
+        elif payment_status in ("pending", "failed"):
+            key = f"{payment_status}_count"
+            entry[key] = as_int(entry, key) + int(row["payments"])
+    completed_total = sum(as_int(entry, "completed_cents")
+                          for entry in methods.values())
+    ordered = [methods[method] for method in PAYMENT_METHODS]
+    ordered += [entry for name, entry in sorted(methods.items())
+                if name not in PAYMENT_METHODS]
+    for entry in ordered:
+        completed = as_int(entry, "completed_cents")
+        count = as_int(entry, "completed_count")
+        entry["share_permille"] = (round_ratio(completed * 1000, completed_total)
+                                   if completed_total else 0)
+        entry["average_completed_milli_cents"] = (
+            average_milli(completed, count) if count else 0)
+    return {
+        "period": period_pair(mix_start, mix_end), "methods": ordered,
+        "completed_cents": completed_total,
+        "completed_count": sum(as_int(entry, "completed_count") for entry in ordered),
+        "refunded_cents": sum(as_int(entry, "refunded_cents") for entry in ordered),
+        "pending_count": sum(as_int(entry, "pending_count") for entry in ordered),
+        "failed_count": sum(as_int(entry, "failed_count") for entry in ordered),
+    }
