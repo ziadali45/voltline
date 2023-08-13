@@ -258,3 +258,5 @@ write in their help text and require `--actor` like every mutation.
   actors, records and share permille per entity.
 - `audit trail-check --from DATE --to DATE` — missing entity
   ids, unknown actions and payload gaps; exit 1 if unsound.
+- `invoice revenue-recognition --from DATE --to DATE` — gross,
+  tax, net, roaming and uninvoiced revenue by currency, plus cash.

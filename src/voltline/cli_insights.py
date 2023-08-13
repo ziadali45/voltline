@@ -22,9 +22,11 @@ from voltline.domain import (
     account_insights,
     asset_insights,
     audit_insights,
+    billing_insights,
     campaign_insights,
     customer_insights,
     fault_insights,
+    finance_insights,
     invoice_insights,
     load_audit,
     load_insights,
@@ -217,6 +219,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("audit", "trail-check", "audit rows missing ids or payloads",
          audit_insights.trail_check, actor=False, args=_PERIOD,
          exit_from="sound"),
+    Verb("invoice", "revenue-recognition", "session revenue by currency",
+         finance_insights.revenue_recognition, actor=False, args=_PERIOD),
 )
 
 
