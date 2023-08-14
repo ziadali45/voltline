@@ -264,3 +264,5 @@ write in their help text and require `--actor` like every mutation.
   and average by method, refunded/pending/failed beside it.
 - `payment refund-audit --from DATE --to DATE` — refunded
   receipts by method/customer, rate and largest refund.
+- `invoice tax-reconciliation --from DATE --to DATE` — stored
+  versus expected tax by rate, void excluded.

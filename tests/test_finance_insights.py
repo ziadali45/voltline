@@ -121,3 +121,35 @@ def test_refund_audit(conn: sqlite3.Connection, network: dict[str, Record]) -> N
     assert refund_methods["wallet"]["refunded_cents"] == 200
     assert audit["by_customer"][0]["refunded_cents"] == 600
     assert audit["by_customer"][0]["refunds"] == 2
+
+
+def test_invoice_tax_reconciliation(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=7)
+    generated_invoice(conn, network, tax_bps=2000)
+    taxed_tariff = make(conn, "tariff", currency="EUR", tax_bps=1000)
+    carried_customer = make(conn, "customer")
+    _tariff_session(conn, network, carried_customer, taxed_tariff, 11)
+    invoicing.generate_invoice(conn, actor=ACTOR, period_start=DEC[0],
+                               customer_id=rid(carried_customer),
+                               period_end=DEC[1])
+    void_customer = make(conn, "customer")
+    voided = invoicing.generate_invoice(
+        conn, actor=ACTOR, customer_id=rid(void_customer), period_end=DEC[1],
+        period_start=DEC[0])
+    invoicing.void_invoice(conn, rid(voided), actor=ACTOR)
+    report = billing_insights.invoice_tax_reconciliation(conn, *DEC)
+    by_rate = {row["tax_bps"]: row for row in report["by_tax_bps"]}
+    assert by_rate[2000]["subtotal_cents"] == 950
+    assert by_rate[2000]["tax_cents"] == 190
+    assert by_rate[2000]["expected_tax_cents"] == 190
+    assert by_rate[2000]["variance_cents"] == 0
+    assert by_rate[0]["session_tax_cents"] == 95
+    assert by_rate[0]["tax_cents"] == 95
+    assert by_rate[0]["expected_tax_cents"] == 95
+    assert report["invoices"] == 2
+    assert report["subtotal_cents"] == 1900
+    assert report["tax_cents"] == 285
+    assert report["total_cents"] == 2185
+    assert report["variance_cents"] == 0
+    assert report["excluded_void"] == 1
+    assert report["status_counts"] == {"draft": 2, "void": 1}
