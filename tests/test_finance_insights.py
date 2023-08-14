@@ -94,3 +94,30 @@ def test_payment_method_mix(conn: sqlite3.Connection, network: dict[str, Record]
     assert by_method["wallet"]["refunded_cents"] == 200
     assert by_method["wallet"]["share_permille"] == 0
     assert by_method["cash"]["pending_count"] == 1
+
+
+def test_refund_audit(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=8)
+    main_payer = network["customer"]
+    card_refund = _pay(conn, main_payer, 400, "card", 11, "REF-CARD-1")
+    wallet_refund = _pay(conn, main_payer, 200, "wallet", 12, "REF-WALLET-1")
+    _pay(conn, main_payer, 600, "bank_transfer", 13, "REF-BANK-1")
+    refund_other_payer = make(conn, "customer")
+    other_refund = _pay(conn, refund_other_payer, 100, "card", 14, "REF-CARD-2")
+    for refunded_payment in (card_refund, wallet_refund, other_refund):
+        invoicing.refund_payment(conn, rid(refunded_payment), actor=ACTOR)
+    audit = finance_insights.refund_audit(conn, *DEC)
+    assert audit["refund_count"] == 3
+    assert audit["refunded_cents"] == 700
+    assert audit["completed_cents"] == 600
+    assert audit["refund_rate_permille"] == 538
+    assert audit["largest_refund"]["amount_cents"] == 400
+    assert audit["largest_refund"]["reference"] == "REF-CARD-1"
+    assert audit["repeat_customers"] == 1
+    assert audit["invoices_affected"] == 0
+    refund_methods = {row["method"]: row for row in audit["by_method"]}
+    assert refund_methods["card"] == {"method": "card", "refunds": 2,
+                                 "refunded_cents": 500}
+    assert refund_methods["wallet"]["refunded_cents"] == 200
+    assert audit["by_customer"][0]["refunded_cents"] == 600
+    assert audit["by_customer"][0]["refunds"] == 2
