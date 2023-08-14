@@ -262,3 +262,5 @@ write in their help text and require `--actor` like every mutation.
   tax, net, roaming and uninvoiced revenue by currency, plus cash.
 - `payment method-mix --from DATE --to DATE` — completed share
   and average by method, refunded/pending/failed beside it.
+- `payment refund-audit --from DATE --to DATE` — refunded
+  receipts by method/customer, rate and largest refund.

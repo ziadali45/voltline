@@ -223,6 +223,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          finance_insights.revenue_recognition, actor=False, args=_PERIOD),
     Verb("payment", "method-mix", "completed share by payment method",
          finance_insights.payment_method_mix, actor=False, args=_PERIOD),
+    Verb("payment", "refund-audit", "refunds, rate and repeat customers",
+         finance_insights.refund_audit, actor=False, args=_PERIOD),
 )
 
 

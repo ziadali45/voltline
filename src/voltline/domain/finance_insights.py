@@ -129,3 +129,62 @@ def payment_method_mix(conn: sqlite3.Connection, mix_start: date,
         "pending_count": sum(as_int(entry, "pending_count") for entry in ordered),
         "failed_count": sum(as_int(entry, "failed_count") for entry in ordered),
     }
+
+
+def refund_audit(conn: sqlite3.Connection, refund_start: date,
+                 refund_end: date) -> Record:
+    """Refunded payments whose original receipt fell in the period.
+
+    The refund rate is refunded over decided money (completed plus
+    refunded receipts) in permille. Repeat-refund customers and the
+    largest single refund are named for follow-up.
+    """
+    refund_bounds = period_bounds(refund_start, refund_end)
+    refund_rows = conn.execute(
+        "SELECT pay.id AS payment_id, pay.customer_id AS customer_id,"
+        " buyer.name AS customer_name, pay.invoice_id AS invoice_id,"
+        " pay.amount_cents AS amount_cents, pay.method AS method,"
+        " pay.reference AS reference, pay.received_at AS received_at"
+        " FROM payments pay JOIN customers buyer ON buyer.id = pay.customer_id"
+        " WHERE pay.status = 'refunded' AND pay.received_at >= ?"
+        " AND pay.received_at < ? ORDER BY pay.amount_cents DESC, pay.id",
+        refund_bounds).fetchall()
+    decided_amounts = {status: amount for status, (_n, amount)
+                       in _payment_status_totals(conn, refund_bounds).items()}
+    by_method: dict[str, Record] = {}
+    by_customer: dict[int, Record] = {}
+    refunds: list[Record] = []
+    for row in refund_rows:
+        refunds.append(dict(row))
+        method_entry = by_method.setdefault(str(row["method"]), {
+            "method": row["method"], "refunds": 0, "refunded_cents": 0})
+        method_entry["refunds"] = as_int(method_entry, "refunds") + 1
+        method_entry["refunded_cents"] = (
+            as_int(method_entry, "refunded_cents") + int(row["amount_cents"]))
+        customer_entry = by_customer.setdefault(int(row["customer_id"]), {
+            "customer_id": row["customer_id"], "customer_name": row["customer_name"],
+            "refunds": 0,
+            "refunded_cents": 0})
+        customer_entry["refunds"] = as_int(customer_entry, "refunds") + 1
+        customer_entry["refunded_cents"] = (
+            as_int(customer_entry, "refunded_cents") + int(row["amount_cents"]))
+    refunded_total = decided_amounts.get("refunded", 0)
+    completed_total = decided_amounts.get("completed", 0)
+    decided_total = refunded_total + completed_total
+    return {
+        "period": period_pair(refund_start, refund_end),
+        "refunds": refunds, "refund_count": len(refunds),
+        "refunded_cents": refunded_total, "completed_cents": completed_total,
+        "refund_rate_permille": (round_ratio(refunded_total * 1000, decided_total)
+                                 if decided_total else 0),
+        "by_method": [by_method[name] for name in sorted(by_method)],
+        "by_customer": sorted(by_customer.values(),
+                              key=lambda entry: (-as_int(entry, "refunded_cents"),
+                                                 as_int(entry, "customer_id"))),
+        "repeat_customers": sum(1 for entry in by_customer.values()
+                                if as_int(entry, "refunds") >= 2),
+        "invoices_affected": len({row["invoice_id"] for row in refunds
+                                  if row["invoice_id"] is not None}),
+        "largest_refund": refunds[0] if refunds else None,
+        "period_basis": "original receipt date; refunds carry no timestamp",
+    }
