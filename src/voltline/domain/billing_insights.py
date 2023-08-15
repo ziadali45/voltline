@@ -75,3 +75,64 @@ def invoice_tax_reconciliation(conn: sqlite3.Connection, invoice_start: date,
         "by_tax_bps": ordered, "status_counts": invoice_status_counts,
         "excluded_void": excluded_void, **tax_totals,
     }
+
+
+def settlement_currency_exposure(conn: sqlite3.Connection, today: date) -> Record:
+    """Open settlement money owed, grouped by partner currency.
+
+    Draft, issued and disputed settlements are exposure; paid and
+    cancelled are excluded and counted. Amounts stay in each partner's
+    settlement currency: totals across currencies are labelled as a
+    mixed-currency sum, never presented as converted money.
+    """
+    rows = conn.execute(
+        "SELECT st.id AS settlement_id, st.status AS status,"
+        " st.gross_cents AS gross_cents,"
+        " st.commission_cents AS commission_cents,"
+        " st.net_cents AS net_cents, st.session_count AS session_count,"
+        " st.due_on AS due_on, partner.id AS partner_id,"
+        " partner.name AS partner_name, partner.code AS partner_code,"
+        " partner.settlement_currency AS currency"
+        " FROM settlements st JOIN roaming_partners partner"
+        " ON partner.id = st.roaming_partner_id"
+        " WHERE st.status IN ('draft', 'issued', 'disputed')"
+        " ORDER BY partner.settlement_currency, st.due_on, st.id").fetchall()
+    excluded = conn.execute(
+        "SELECT COUNT(*) AS n FROM settlements"
+        " WHERE status IN ('paid', 'cancelled')").fetchone()
+    currencies: dict[str, Record] = {}
+    status_by_currency: dict[str, dict[str, int]] = {}
+    partners: list[Record] = []
+    for row in rows:
+        currency = str(row["currency"])
+        entry = currencies.setdefault(currency, {
+            "currency": currency, "settlements": 0, "sessions": 0,
+            "gross_cents": 0, "commission_cents": 0, "net_payable_cents": 0,
+            "overdue_count": 0, "overdue_net_cents": 0})
+        entry["settlements"] = as_int(entry, "settlements") + 1
+        entry["sessions"] = as_int(entry, "sessions") + int(row["session_count"])
+        for exposure_field in ("gross_cents", "commission_cents"):
+            entry[exposure_field] = (as_int(entry, exposure_field)
+                                     + int(row[exposure_field]))
+        entry["net_payable_cents"] = as_int(entry, "net_payable_cents") + int(row["net_cents"])
+        if row["due_on"] and str(row["due_on"]) < today.isoformat():
+            entry["overdue_count"] = as_int(entry, "overdue_count") + 1
+            entry["overdue_net_cents"] = as_int(entry, "overdue_net_cents") + int(row["net_cents"])
+        currency_status_counts = status_by_currency.setdefault(currency, {})
+        settlement_status = str(row["status"])
+        currency_status_counts[settlement_status] = (
+            currency_status_counts.get(settlement_status, 0) + 1)
+        partners.append(dict(row))
+    ordered = [currencies[code] for code in sorted(currencies)]
+    for entry in ordered:
+        entry["by_status"] = status_by_currency[str(entry["currency"])]
+    return {
+        "as_of": today.isoformat(), "by_currency": ordered,
+        "partners": partners, "open_settlements": len(partners),
+        "excluded_paid_or_cancelled": int(excluded["n"]),
+        "mixed_currency_net_cents": sum(as_int(entry, "net_payable_cents")
+                                        for entry in ordered),
+        "mixed_currency_overdue_net_cents": sum(
+            as_int(entry, "overdue_net_cents") for entry in ordered),
+        "mixed_currency_note": "sum across currencies, not converted",
+    }
