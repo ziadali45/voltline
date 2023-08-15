@@ -266,3 +266,5 @@ write in their help text and require `--actor` like every mutation.
   receipts by method/customer, rate and largest refund.
 - `invoice tax-reconciliation --from DATE --to DATE` — stored
   versus expected tax by rate, void excluded.
+- `settlement currency-exposure --today DATE` — open gross,
+  commission and net payable by partner currency.

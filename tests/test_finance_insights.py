@@ -153,3 +153,42 @@ def test_invoice_tax_reconciliation(conn: sqlite3.Connection, network: dict[str,
     assert report["variance_cents"] == 0
     assert report["excluded_void"] == 1
     assert report["status_counts"] == {"draft": 2, "void": 1}
+
+
+def test_settlement_currency_exposure(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    exposure_seeds = [
+        (make(conn, "roaming_partner", commission_bps=1000,
+              settlement_currency="USD"), "issued"),
+        (make(conn, "roaming_partner", commission_bps=2000,
+              settlement_currency="EUR"), "disputed"),
+        (make(conn, "roaming_partner", commission_bps=500,
+              settlement_currency="GBP"), "draft"),
+        (make(conn, "roaming_partner", commission_bps=1000,
+              settlement_currency="USD"), "paid"),
+    ]
+    for index, (partner, target) in enumerate(exposure_seeds):
+        completed_session(conn, network, day=10 + index, partner=partner,
+                          external_id=f"EXT-EXP-{index}")
+        settlement = roaming.generate_settlement(
+            conn, actor=ACTOR, partner_id=rid(partner), period_start=DEC[0],
+            period_end=DEC[1], due_days=0)
+        if target != "draft":
+            roaming.set_settlement_status(
+                conn, rid(settlement), "issued", actor=ACTOR)
+        if target in ("disputed", "paid"):
+            roaming.set_settlement_status(
+                conn, rid(settlement), target, actor=ACTOR)
+    exposure = billing_insights.settlement_currency_exposure(
+        conn, date(2027, 1, 15))
+    by_currency = {row["currency"]: row for row in exposure["by_currency"]}
+    assert by_currency["USD"]["net_payable_cents"] == 855
+    assert by_currency["USD"]["by_status"] == {"issued": 1}
+    assert by_currency["EUR"]["net_payable_cents"] == 760
+    assert by_currency["EUR"]["commission_cents"] == 190
+    assert by_currency["GBP"]["net_payable_cents"] == 902
+    assert by_currency["GBP"]["commission_cents"] == 48
+    assert exposure["open_settlements"] == 3
+    assert exposure["excluded_paid_or_cancelled"] == 1
+    assert exposure["mixed_currency_net_cents"] == 2517
+    assert exposure["mixed_currency_overdue_net_cents"] == 2517
+    assert len(exposure["partners"]) == 3
