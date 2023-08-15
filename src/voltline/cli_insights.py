@@ -228,6 +228,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("invoice", "tax-reconciliation", "stored tax versus expected",
          billing_insights.invoice_tax_reconciliation, actor=False,
          args=_PERIOD),
+    Verb("settlement", "currency-exposure", "open net payable by currency",
+         billing_insights.settlement_currency_exposure, actor=False,
+         args=(arg("--today", date_arg, required=True),)),
 )
 
 
