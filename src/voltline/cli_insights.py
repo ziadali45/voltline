@@ -231,6 +231,10 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("settlement", "currency-exposure", "open net payable by currency",
          billing_insights.settlement_currency_exposure, actor=False,
          args=(arg("--today", date_arg, required=True),)),
+    Verb("invoice", "collection-forecast", "open money by due bucket",
+         billing_insights.cash_collection_forecast, actor=False,
+         args=(arg("--today", date_arg, required=True),
+               arg("--horizon-days", int, default=30))),
 )
 
 
