@@ -31,6 +31,8 @@ from voltline.domain import (
     load_audit,
     load_insights,
     network_insights,
+    operations_insights,
+    platform_insights,
     pricing_insights,
     pricing_simulation,
     reservation_insights,
@@ -235,6 +237,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          billing_insights.cash_collection_forecast, actor=False,
          args=(arg("--today", date_arg, required=True),
                arg("--horizon-days", int, default=30))),
+    Verb("audit", "data-quality", "optional-field completeness scorecard",
+         platform_insights.data_quality_scorecard, actor=False),
 )
 
 
