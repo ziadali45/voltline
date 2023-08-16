@@ -270,3 +270,5 @@ write in their help text and require `--actor` like every mutation.
   commission and net payable by partner currency.
 - `invoice collection-forecast --today DATE [--horizon-days]` —
   overdue/due-soon/later outstanding with history-based expectation.
+- `audit data-quality` — missing optional fields per entity
+  with completeness permille and worst checks.
