@@ -268,3 +268,5 @@ write in their help text and require `--actor` like every mutation.
   versus expected tax by rate, void excluded.
 - `settlement currency-exposure --today DATE` — open gross,
   commission and net payable by partner currency.
+- `invoice collection-forecast --today DATE [--horizon-days]` —
+  overdue/due-soon/later outstanding with history-based expectation.

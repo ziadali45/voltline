@@ -136,3 +136,66 @@ def settlement_currency_exposure(conn: sqlite3.Connection, today: date) -> Recor
             as_int(entry, "overdue_net_cents") for entry in ordered),
         "mixed_currency_note": "sum across currencies, not converted",
     }
+
+
+def cash_collection_forecast(
+        conn: sqlite3.Connection, today: date, horizon_days: int = 30) -> Record:
+    """Open invoice money by due bucket, with a history-based expectation.
+
+    Buckets are overdue, due within the horizon, due later and no due
+    date. The expectation applies the historical collection permille
+    (paid over billed on issued/overdue/paid invoices) to outstanding
+    money; the basis is reported, not hidden in a single number.
+    """
+    if horizon_days not in range(366):
+        raise ValidationError(
+            "forecast horizon must be 0 to 365 days", code="bad_horizon")
+    horizon_end = today + timedelta(days=horizon_days)
+    history = conn.execute(
+        "SELECT COALESCE(SUM(total_cents), 0) AS billed_cents,"
+        " COALESCE(SUM(paid_cents), 0) AS paid_cents FROM invoices"
+        " WHERE status IN ('issued', 'overdue', 'paid')").fetchone()
+    open_rows = conn.execute(
+        "SELECT inv.id AS invoice_id, inv.customer_id AS customer_id,"
+        " inv.status AS status, inv.due_on AS due_on,"
+        " inv.total_cents - inv.paid_cents AS outstanding_cents"
+        " FROM invoices inv WHERE inv.status IN ('issued', 'overdue')"
+        " AND inv.total_cents > inv.paid_cents"
+        " ORDER BY inv.due_on IS NULL, inv.due_on, inv.id"
+    ).fetchall()
+    buckets: dict[str, Record] = {label: {
+        "bucket": label, "invoices": 0, "outstanding_cents": 0}
+        for label in ("overdue", "due_within_horizon", "due_later",
+                      "no_due_date")}
+    for row in open_rows:
+        due_on = str(row["due_on"]) if row["due_on"] else None
+        if due_on is None:
+            label = "no_due_date"
+        elif due_on < today.isoformat():
+            label = "overdue"
+        elif due_on <= horizon_end.isoformat():
+            label = "due_within_horizon"
+        else:
+            label = "due_later"
+        bucket = buckets[label]
+        bucket["invoices"] = as_int(bucket, "invoices") + 1
+        bucket["outstanding_cents"] = (as_int(bucket, "outstanding_cents")
+                                       + int(row["outstanding_cents"]))
+    outstanding = sum(as_int(bucket, "outstanding_cents")
+                      for bucket in buckets.values())
+    billed = int(history["billed_cents"])
+    paid = int(history["paid_cents"])
+    collection_permille = round_ratio(paid * 1000, billed) if billed else 0
+    return {
+        "horizon_days": horizon_days, "horizon_end": horizon_end.isoformat(),
+        "as_of": today.isoformat(),
+        "buckets": [buckets[label] for label in
+                    ("overdue", "due_within_horizon", "due_later",
+                     "no_due_date")],
+        "open_invoices": len(open_rows), "outstanding_cents": outstanding,
+        "historical_billed_cents": billed, "historical_paid_cents": paid,
+        "historical_collection_permille": collection_permille,
+        "expected_collection_cents": round_ratio(
+            outstanding * collection_permille, 1000),
+        "expectation_basis": "historical paid/billed permille on outstanding",
+    }
