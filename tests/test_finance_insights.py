@@ -192,3 +192,43 @@ def test_settlement_currency_exposure(conn: sqlite3.Connection, network: dict[st
     assert exposure["mixed_currency_net_cents"] == 2517
     assert exposure["mixed_currency_overdue_net_cents"] == 2517
     assert len(exposure["partners"]) == 3
+
+
+def test_cash_collection_forecast(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    customers = [network["customer"]] + [make(conn, "customer")
+                                         for _ in range(3)]
+    invoices = []
+    for index, (customer, due_days) in enumerate(
+            zip(customers, (10, 25, 60, 5), strict=True)):
+        completed_session(conn, network, day=10 + index, customer=customer)
+        forecast_invoice = invoicing.generate_invoice(
+            conn, actor=ACTOR, customer_id=rid(customer), period_start=DEC[0],
+            period_end=DEC[1], due_days=due_days)
+        invoicing.issue_invoice(conn, rid(forecast_invoice), actor=ACTOR)
+        invoices.append(forecast_invoice)
+    invoicing.record_payment(
+        conn, actor=ACTOR, customer_id=rid(customers[1]), amount_cents=475,
+        method="card", invoice_id=rid(invoices[1]), reference="FC-PART-1",
+        received_at=datetime(2027, 1, 5, 9, 0, tzinfo=UTC))
+    invoicing.record_payment(
+        conn, actor=ACTOR, customer_id=rid(customers[3]), amount_cents=950,
+        method="bank_transfer", invoice_id=rid(invoices[3]),
+        reference="FC-FULL-1",
+        received_at=datetime(2027, 1, 6, 9, 0, tzinfo=UTC))
+    forecast = billing_insights.cash_collection_forecast(
+        conn, date(2027, 1, 20), horizon_days=30)
+    buckets = {row["bucket"]: row for row in forecast["buckets"]}
+    assert buckets["overdue"]["outstanding_cents"] == 950
+    assert buckets["due_within_horizon"]["outstanding_cents"] == 475
+    assert buckets["due_later"]["outstanding_cents"] == 950
+    assert buckets["no_due_date"]["invoices"] == 0
+    assert forecast["open_invoices"] == 3
+    assert forecast["outstanding_cents"] == 2375
+    assert forecast["historical_billed_cents"] == 3800
+    assert forecast["historical_paid_cents"] == 1425
+    assert forecast["historical_collection_permille"] == 375
+    assert forecast["expected_collection_cents"] == 891
+    assert forecast["horizon_end"] == "2027-02-19"
+    with pytest.raises(ValidationError):
+        billing_insights.cash_collection_forecast(
+            conn, date(2027, 1, 20), horizon_days=366)
