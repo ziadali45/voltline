@@ -106,3 +106,41 @@ def data_quality_scorecard(conn: sqlite3.Connection) -> Record:
             round_ratio(present_total * 1000, row_total) if row_total else 1000),
         "worst_checks": worst,
     }
+
+
+def schema_stats(conn: sqlite3.Connection) -> Record:
+    """Database shape: schema version, entity rows, objects and pages."""
+    schema_counts = counts_by_entity(conn)
+    objects = {str(row["type"]): int(row["n"]) for row in conn.execute(
+        "SELECT type, COUNT(*) AS n FROM sqlite_master"
+        " WHERE name NOT LIKE 'sqlite_%' GROUP BY type").fetchall()}
+    page_count = int(conn.execute("PRAGMA page_count").fetchone()[0])
+    page_size = int(conn.execute("PRAGMA page_size").fetchone()[0])
+    freelist = int(conn.execute("PRAGMA freelist_count").fetchone()[0])
+    audit_rows = int(conn.execute(
+        "SELECT COUNT(*) AS n FROM audit_log").fetchone()["n"])
+    current_version = schema_version(conn)
+    schema_entities = [{
+        "entity": entity.name, "table": entity.table,
+        "records": schema_counts.get(entity.name, 0), "fields": len(entity.fields),
+        "visible_fields": len(entity.visible_fields()),
+        "protected_fields": [field.name for field in entity.protected_fields()],
+        "hidden_fields": [field.name for field in entity.fields if field.hidden],
+        "domain_writes_only": entity.domain_writes_only,
+    } for entity in ENTITIES]
+    largest = max(schema_entities, key=lambda entry: as_int(entry, "records"),
+                  default=None)
+    return {
+        "schema_version": current_version, "expected_schema_version": SCHEMA_VERSION,
+        "schema_matches": current_version == SCHEMA_VERSION,
+        "entities": schema_entities, "entity_count": len(schema_entities),
+        "total_records": sum(schema_counts.values()), "audit_rows": audit_rows,
+        "largest_entity": largest["entity"] if largest else None,
+        "largest_entity_records": as_int(largest, "records") if largest else 0,
+        "database_objects": objects,
+        "tables": objects.get("table", 0), "indexes": objects.get("index", 0),
+        "page_count": page_count, "page_size": page_size,
+        "freelist_pages": freelist,
+        "database_bytes": page_count * page_size,
+        "free_bytes": freelist * page_size,
+    }

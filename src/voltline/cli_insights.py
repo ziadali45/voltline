@@ -239,6 +239,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
                arg("--horizon-days", int, default=30))),
     Verb("audit", "data-quality", "optional-field completeness scorecard",
          platform_insights.data_quality_scorecard, actor=False),
+    Verb("audit", "schema-stats", "entity rows, objects and pages",
+         platform_insights.schema_stats, actor=False,
+         exit_from="schema_matches"),
 )
 
 
