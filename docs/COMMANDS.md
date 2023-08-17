@@ -272,3 +272,5 @@ write in their help text and require `--actor` like every mutation.
   overdue/due-soon/later outstanding with history-based expectation.
 - `audit data-quality` — missing optional fields per entity
   with completeness permille and worst checks.
+- `audit schema-stats` — schema version, per-entity rows,
+  database objects and page usage; exit 1 on version drift.

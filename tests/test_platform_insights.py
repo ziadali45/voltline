@@ -56,3 +56,25 @@ def test_data_quality_scorecard(conn: sqlite3.Connection, network: dict[str, Rec
     assert scorecard["checks_with_missing"] >= 10
     assert 0 < scorecard["overall_completeness_permille"] < 1000
     assert scorecard["worst_checks"][0]["completeness_permille"] == 0
+
+
+def test_schema_stats(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=5)
+    accounts.issue_api_key(conn, actor=ACTOR, label="schema-key",
+                           customer_id=rid(network["customer"]), scopes=("read",))
+    stats = platform.schema_stats(conn)
+    schema_entities = {row["entity"]: row for row in stats["entities"]}
+    assert stats["schema_matches"] is True
+    assert stats["entity_count"] == 21
+    assert schema_entities["site"]["records"] == 1
+    assert schema_entities["session"]["records"] == 1
+    assert schema_entities["api_key"]["hidden_fields"] == ["key_hash"]
+    assert "key_hash" in schema_entities["api_key"]["protected_fields"]
+    assert schema_entities["session"]["domain_writes_only"] is True
+    assert stats["total_records"] >= 7
+    assert stats["audit_rows"] >= stats["total_records"]
+    assert stats["tables"] >= 23
+    assert stats["indexes"] > 0
+    assert stats["page_size"] > 0
+    assert stats["database_bytes"] == stats["page_count"] * stats["page_size"]
+    assert stats["largest_entity_records"] >= 1
