@@ -242,6 +242,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("audit", "schema-stats", "entity rows, objects and pages",
          platform_insights.schema_stats, actor=False,
          exit_from="schema_matches"),
+    Verb("transfer", "manifest", "what an export would contain",
+         platform_insights.transfer_manifest, actor=False),
 )
 
 

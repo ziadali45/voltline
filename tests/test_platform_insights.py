@@ -78,3 +78,28 @@ def test_schema_stats(conn: sqlite3.Connection, network: dict[str, Record]) -> N
     assert stats["page_size"] > 0
     assert stats["database_bytes"] == stats["page_count"] * stats["page_size"]
     assert stats["largest_entity_records"] >= 1
+
+
+def test_transfer_manifest(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=4)
+    manifest_customer = network["customer"]
+    accounts.issue_api_key(
+        conn, actor=ACTOR, label="manifest-key", scopes=("read", "charge"),
+        customer_id=rid(manifest_customer))
+    manifest = platform.transfer_manifest(conn)
+    manifest_entities = {row["entity"]: row for row in manifest["entities"]}
+    assert manifest["format"] == "voltline-transfer"
+    assert manifest["format_version"] == 1
+    assert manifest["entity_count"] == 21
+    assert manifest_entities["api_key"]["records"] == 1
+    assert "key_hash" in manifest_entities["api_key"]["excluded_fields"]
+    assert "key_hash" not in manifest_entities["api_key"]["exported_fields"]
+    assert manifest_entities["api_key"]["hidden_fields"] == ["key_hash"]
+    assert manifest_entities["session"]["records"] == 1
+    assert "amount_cents" in manifest_entities["session"]["excluded_fields"]
+    assert manifest["total_records"] == sum(
+        row["records"] for row in manifest["entities"])
+    assert manifest["entities_with_records"] >= 7
+    assert "settlement" in manifest["empty_entities"]
+    assert manifest["hidden_fields_excluded"] >= 1
+    assert manifest["excluded_fields_total"] > manifest["hidden_fields_excluded"]
