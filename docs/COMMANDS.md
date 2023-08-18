@@ -276,3 +276,5 @@ write in their help text and require `--actor` like every mutation.
   database objects and page usage; exit 1 on version drift.
 - `transfer manifest` — per-entity record counts with exported
   versus protected/hidden excluded fields.
+- `maintenance-job schedule-plan --today DATE [--horizon-days]` —
+  open jobs by bucket/technician/day plus uncovered equipment.

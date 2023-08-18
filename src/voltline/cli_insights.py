@@ -244,6 +244,10 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          exit_from="schema_matches"),
     Verb("transfer", "manifest", "what an export would contain",
          platform_insights.transfer_manifest, actor=False),
+    Verb("maintenance-job", "schedule-plan", "open jobs by urgency",
+         operations_insights.maintenance_schedule_plan, actor=False,
+         args=(arg("--today", date_arg, required=True),
+               arg("--horizon-days", int, default=14))),
 )
 
 
