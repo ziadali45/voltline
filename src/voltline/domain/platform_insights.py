@@ -144,3 +144,39 @@ def schema_stats(conn: sqlite3.Connection) -> Record:
         "database_bytes": page_count * page_size,
         "free_bytes": freelist * page_size,
     }
+
+
+def transfer_manifest(conn: sqlite3.Connection) -> Record:
+    """What a transfer export would contain, without exporting it.
+
+    Exported fields are id plus writable fields, exactly as
+    ``export_data`` filters; protected and hidden fields are listed
+    as excluded so an operator can see what will not travel.
+    """
+    manifest_counts = counts_by_entity(conn)
+    manifest_entities: list[Record] = []
+    hidden_total = 0
+    excluded_total = 0
+    for entity in ENTITIES:
+        exported = ["id"] + [field.name for field in entity.writable_fields()]
+        excluded = [field.name for field in entity.fields
+                    if field.name not in exported]
+        hidden = [field.name for field in entity.fields if field.hidden]
+        hidden_total += len(hidden)
+        excluded_total += len(excluded)
+        manifest_entities.append({
+            "entity": entity.name, "records": manifest_counts.get(entity.name, 0),
+            "exported_fields": exported, "excluded_fields": excluded,
+            "hidden_fields": hidden,
+            "domain_writes_only": entity.domain_writes_only})
+    return {
+        "format": FORMAT, "format_version": FORMAT_VERSION,
+        "entities": manifest_entities, "entity_count": len(manifest_entities),
+        "total_records": sum(as_int(entry, "records") for entry in manifest_entities),
+        "entities_with_records": sum(1 for entry in manifest_entities
+                                     if as_int(entry, "records")),
+        "empty_entities": [entry["entity"] for entry in manifest_entities
+                           if not as_int(entry, "records")],
+        "hidden_fields_excluded": hidden_total,
+        "excluded_fields_total": excluded_total,
+    }
