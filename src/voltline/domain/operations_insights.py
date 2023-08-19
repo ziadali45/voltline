@@ -108,3 +108,99 @@ def maintenance_schedule_plan(conn: sqlite3.Connection, today: date,
         "uncovered_charge_points": uncovered_units,
         "uncovered_blocking_faults": uncovered_faults,
     }
+
+
+def site_expansion_ranking(conn: sqlite3.Connection, expansion_start: date,
+                           expansion_end: date) -> Record:
+    """Sites ranked by completed sessions per connector in a period.
+
+    Recommendation is a stated planning heuristic: expand at ten or
+    more sessions per connector with grid headroom left, watch at
+    five, otherwise hold; a site with no connectors is named as such
+    rather than ranked on a division by zero.
+    """
+    expansion_bounds = period_bounds(expansion_start, expansion_end)
+    rows = conn.execute(
+        "WITH connector_agg AS ("
+        " SELECT asset_unit.site_id AS site_id, COUNT(*) AS connectors,"
+        " COALESCE(SUM(asset_plug.max_power_kw), 0) AS installed_kw,"
+        " COALESCE(SUM(asset_plug.status = 'available'), 0) AS available"
+        " FROM connectors asset_plug"
+        " JOIN charge_points asset_unit ON asset_unit.id = asset_plug.charge_point_id"
+        " GROUP BY asset_unit.site_id),"
+        " session_agg AS ("
+        " SELECT session_unit.site_id AS site_id, COUNT(*) AS sessions,"
+        " COALESCE(SUM(billed.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(billed.amount_cents), 0) AS revenue_cents"
+        " FROM sessions billed"
+        " JOIN connectors session_plug ON session_plug.id = billed.connector_id"
+        " JOIN charge_points session_unit"
+        " ON session_unit.id = session_plug.charge_point_id"
+        " WHERE billed.status = 'completed' AND billed.ended_at >= ?"
+        " AND billed.ended_at < ? GROUP BY session_unit.site_id),"
+        " fault_agg AS ("
+        " SELECT fault_unit.site_id AS site_id, COUNT(*) AS faults"
+        " FROM faults reported_fault"
+        " JOIN charge_points fault_unit"
+        " ON fault_unit.id = reported_fault.charge_point_id"
+        " WHERE reported_fault.reported_at >= ?"
+        " AND reported_fault.reported_at < ? GROUP BY fault_unit.site_id)"
+        " SELECT depot.id AS site_id, depot.code AS site_code,"
+        " depot.name AS site_name, depot.status AS status,"
+        " depot.grid_capacity_kw AS grid_capacity_kw,"
+        " COALESCE(connector_agg.connectors, 0) AS connectors,"
+        " COALESCE(connector_agg.installed_kw, 0) AS installed_kw,"
+        " COALESCE(connector_agg.available, 0) AS available_connectors,"
+        " COALESCE(session_agg.sessions, 0) AS sessions,"
+        " COALESCE(session_agg.energy_mwh, 0) AS energy_mwh,"
+        " COALESCE(session_agg.revenue_cents, 0) AS revenue_cents,"
+        " COALESCE(fault_agg.faults, 0) AS faults"
+        " FROM sites depot"
+        " LEFT JOIN connector_agg ON connector_agg.site_id = depot.id"
+        " LEFT JOIN session_agg ON session_agg.site_id = depot.id"
+        " LEFT JOIN fault_agg ON fault_agg.site_id = depot.id"
+        " ORDER BY depot.id", (*expansion_bounds, *expansion_bounds)).fetchall()
+    sites: list[Record] = []
+    for row in rows:
+        connectors = int(row["connectors"])
+        sessions = int(row["sessions"])
+        installed = int(row["installed_kw"])
+        grid = int(row["grid_capacity_kw"])
+        grid_headroom = grid - installed
+        per_connector = average_milli(sessions, connectors) if connectors else 0
+        if not connectors:
+            recommendation = "no_connectors"
+        elif per_connector >= 10_000 and grid_headroom > 0:
+            recommendation = "expand"
+        elif per_connector >= 5_000:
+            recommendation = "watch"
+        else:
+            recommendation = "hold"
+        energy_per_connector = round_ratio(int(row["energy_mwh"]), connectors) if connectors else 0
+        faults_per_connector = average_milli(int(row["faults"]), connectors) if connectors else 0
+        sites.append({
+            "site_id": row["site_id"], "site_code": row["site_code"],
+            "site_name": row["site_name"],
+            "status": row["status"], "grid_capacity_kw": grid, "installed_kw": installed,
+            "grid_headroom_kw": grid_headroom,
+            "installed_permille_of_grid": (round_ratio(installed * 1000, grid)
+                                           if grid else 0),
+            "connectors": connectors,
+            "available_connectors": int(row["available_connectors"]),
+            "sessions": sessions, "energy_mwh": int(row["energy_mwh"]),
+            "revenue_cents": int(row["revenue_cents"]), "faults": int(row["faults"]),
+            "sessions_per_connector_milli": per_connector,
+            "energy_per_connector_mwh": energy_per_connector,
+            "faults_per_connector_milli": faults_per_connector,
+            "recommendation": recommendation})
+    sites.sort(key=lambda entry: (-as_int(entry, "sessions_per_connector_milli"),
+                                  -as_int(entry, "energy_per_connector_mwh"),
+                                  -as_int(entry, "grid_headroom_kw"),
+                                  as_int(entry, "site_id")))
+    return {
+        "period": period_pair(expansion_start, expansion_end), "sites": sites,
+        "site_count": len(sites),
+        "expand_candidates": [entry["site_code"] for entry in sites
+                              if entry["recommendation"] == "expand"],
+        "heuristic": "expand >=10 sessions/connector with headroom; watch >=5",
+    }

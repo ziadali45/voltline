@@ -160,3 +160,40 @@ def test_maintenance_schedule_plan(conn: sqlite3.Connection, network: dict[str, 
     with pytest.raises(ValidationError):
         ops.maintenance_schedule_plan(
             conn, date(2026, 12, 25), horizon_days=91)
+
+
+def test_site_expansion_ranking(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    home_first = completed_session(conn, network, day=10)
+    assert home_first["amount_cents"] == 950
+    home_second = completed_session(conn, network, day=15)
+    assert home_second["energy_mwh"] == 20_000_000
+    expansion_cp = network["charge_point"]
+    faults.open_fault(conn, actor=ACTOR, code="E-EXPAND", severity="low",
+                      charge_point_id=rid(expansion_cp),
+                      reported_at=datetime(2026, 12, 12, 9, 30, tzinfo=UTC))
+    busy_site = make(conn, "site", code="BUSY", name="Busy Depot",
+                     grid_capacity_kw=400)
+    busy_cp = make(conn, "charge_point", site_id=busy_site["id"],
+                   serial="CP-BUSY-1")
+    busy_a = make(conn, "connector", charge_point_id=rid(busy_cp), label="A")
+    make(conn, "connector", charge_point_id=rid(busy_cp), label="B")
+    _session_on(conn, network, busy_a, 12)
+    make(conn, "site", code="EMPTY", name="Empty Lot")
+    ranking = ops.site_expansion_ranking(conn, *DEC)
+    sites = {row["site_code"]: row for row in ranking["sites"]}
+    home_code = network["site"]["code"]
+    assert ranking["sites"][0]["site_code"] == home_code
+    assert sites[home_code]["sessions"] == 2
+    assert sites[home_code]["sessions_per_connector_milli"] == 2000
+    assert sites[home_code]["installed_kw"] == 150
+    assert sites[home_code]["grid_headroom_kw"] == 250
+    assert sites[home_code]["faults"] == 1
+    assert sites[home_code]["recommendation"] == "hold"
+    assert sites["BUSY"]["connectors"] == 2
+    assert sites["BUSY"]["sessions_per_connector_milli"] == 500
+    assert sites["BUSY"]["installed_kw"] == 300
+    assert sites["BUSY"]["grid_headroom_kw"] == 100
+    assert sites["EMPTY"]["connectors"] == 0
+    assert sites["EMPTY"]["recommendation"] == "no_connectors"
+    assert ranking["site_count"] == 3
+    assert ranking["expand_candidates"] == []
