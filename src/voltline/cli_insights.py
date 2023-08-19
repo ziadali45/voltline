@@ -248,6 +248,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          operations_insights.maintenance_schedule_plan, actor=False,
          args=(arg("--today", date_arg, required=True),
                arg("--horizon-days", int, default=14))),
+    Verb("site", "expansion-ranking", "sessions per connector by site",
+         operations_insights.site_expansion_ranking, actor=False,
+         args=_PERIOD),
 )
 
 

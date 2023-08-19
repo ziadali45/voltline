@@ -278,3 +278,5 @@ write in their help text and require `--actor` like every mutation.
   versus protected/hidden excluded fields.
 - `maintenance-job schedule-plan --today DATE [--horizon-days]` —
   open jobs by bucket/technician/day plus uncovered equipment.
+- `site expansion-ranking --from DATE --to DATE` — sessions and
+  energy per connector, grid headroom, expand/watch/hold.
