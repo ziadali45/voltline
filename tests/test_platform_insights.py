@@ -197,3 +197,33 @@ def test_site_expansion_ranking(conn: sqlite3.Connection, network: dict[str, Rec
     assert sites["EMPTY"]["recommendation"] == "no_connectors"
     assert ranking["site_count"] == 3
     assert ranking["expand_candidates"] == []
+
+
+def test_energy_weekday_forecast(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    for monday in (7, 14, 21):
+        completed_session(conn, network, day=monday)
+    completed_session(conn, network, day=8, end_meter=11_000_000)
+    forecast = ops.energy_weekday_forecast(
+        conn, date(2026, 12, 25), history_days=28, forecast_days=7)
+    weekdays = {row["weekday"]: row for row in forecast["weekdays"]}
+    assert weekdays["monday"]["sample_days"] == 4
+    assert weekdays["monday"]["historical_sessions"] == 3
+    assert weekdays["monday"]["historical_energy_mwh"] == 60_000_000
+    assert weekdays["monday"]["expected_sessions_milli"] == 750
+    assert weekdays["monday"]["expected_energy_mwh"] == 15_000_000
+    assert weekdays["tuesday"]["historical_sessions"] == 1
+    assert weekdays["tuesday"]["expected_energy_mwh"] == 2_500_000
+    assert weekdays["wednesday"]["expected_energy_mwh"] == 0
+    by_date = {row["date"]: row for row in forecast["forecast"]}
+    assert by_date["2026-12-28"]["weekday"] == "monday"
+    assert by_date["2026-12-28"]["expected_energy_mwh"] == 15_000_000
+    assert by_date["2026-12-29"]["expected_energy_mwh"] == 2_500_000
+    assert forecast["forecast"][0]["date"] == "2026-12-26"
+    assert forecast["forecast_energy_mwh"] == 17_500_000
+    assert forecast["history_start"] == "2026-11-27"
+    with pytest.raises(ValidationError):
+        ops.energy_weekday_forecast(
+            conn, date(2026, 12, 25), history_days=6)
+    with pytest.raises(ValidationError):
+        ops.energy_weekday_forecast(
+            conn, date(2026, 12, 25), forecast_days=32)

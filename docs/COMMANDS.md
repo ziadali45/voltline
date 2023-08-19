@@ -280,3 +280,5 @@ write in their help text and require `--actor` like every mutation.
   open jobs by bucket/technician/day plus uncovered equipment.
 - `site expansion-ranking --from DATE --to DATE` — sessions and
   energy per connector, grid headroom, expand/watch/hold.
+- `site energy-forecast --today DATE [--history-days]`
+  `[--forecast-days]` — expected sessions/energy by weekday.
