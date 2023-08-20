@@ -34,10 +34,12 @@ from voltline.domain import (
     operations_insights,
     platform_insights,
     pricing_insights,
+    pricing_quality,
     pricing_simulation,
     reservation_insights,
     roaming_insights,
     session_insights,
+    session_quality,
 )
 
 _PERIOD = (arg("--from", date_arg, required=True, dest="period_start", positional=True),
@@ -256,6 +258,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          args=(arg("--today", date_arg, required=True),
                arg("--history-days", int, default=28),
                arg("--forecast-days", int, default=7))),
+    Verb("session", "anomaly-scan", "sessions breaking stored invariants",
+         session_quality.anomaly_scan, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20))),
 )
 
 
