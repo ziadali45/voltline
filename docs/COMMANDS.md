@@ -282,3 +282,5 @@ write in their help text and require `--actor` like every mutation.
   energy per connector, grid headroom, expand/watch/hold.
 - `site energy-forecast --today DATE [--history-days]`
   `[--forecast-days]` — expected sessions/energy by weekday.
+- `session anomaly-scan --from DATE --to DATE [--limit]` —
+  zero-energy, tax, meter, duration and idle invariant breaks.
