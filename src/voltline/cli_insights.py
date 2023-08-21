@@ -264,6 +264,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("session", "meter-quality", "reading gaps, backwards, duplicates",
          session_quality.meter_reading_quality, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20))),
+    Verb("session", "idle-fee-audit", "expected idle fees by tariff",
+         session_quality.idle_fee_audit, actor=False, args=_PERIOD),
 )
 
 
