@@ -75,3 +75,95 @@ def anomaly_scan(conn: sqlite3.Connection, scan_start: date,
         "flag_counts": anomaly_flag_counts, "anomalies": anomalies[:limit],
         "limit": limit, "truncated": len(anomalies) > limit,
     }
+
+
+def meter_reading_quality(conn: sqlite3.Connection, quality_start: date,
+                          quality_end: date, limit: int = 20) -> Record:
+    """Reading-series defects for sessions starting in the period.
+
+    Flags backwards meters, gaps over an hour, duplicate timestamps,
+    readings outside the session window and missing power samples.
+    The domain refuses backwards readings live, so those hits are
+    rows written around it.
+    """
+    validate_limit(limit, maximum=125)
+    meter_bounds = period_bounds(quality_start, quality_end)
+    session_rows = conn.execute(
+        "SELECT id AS session_id, status, started_at, ended_at,"
+        " start_meter_mwh, end_meter_mwh FROM sessions"
+        " WHERE started_at >= ? AND started_at < ? ORDER BY id",
+        meter_bounds).fetchall()
+    reading_rows = conn.execute(
+        "SELECT reading.id AS reading_id, reading.session_id AS session_id,"
+        " reading.recorded_at AS recorded_at,"
+        " reading.meter_mwh AS meter_mwh,"
+        " reading.power_kw_milli AS power_kw_milli"
+        " FROM meter_readings reading JOIN sessions charging"
+        " ON charging.id = reading.session_id"
+        " WHERE charging.started_at >= ? AND charging.started_at < ?"
+        " ORDER BY reading.session_id, reading.recorded_at, reading.id",
+        tuple(meter_bounds)).fetchall()
+    readings_by_session: dict[int, list[Record]] = {}
+    for reading in reading_rows:
+        readings_by_session.setdefault(int(reading["session_id"]), []).append(
+            dict(reading))
+    meter_flag_counts: dict[str, int] = {}
+    session_reports: list[Record] = []
+    total_gaps = 0
+    for session in session_rows:
+        readings = readings_by_session.get(int(session["session_id"]), [])
+        reading_flags: list[str] = []
+        started = parse_ts(str(session["started_at"]))
+        ended = (parse_ts(str(session["ended_at"]))
+                 if session["ended_at"] else None)
+        seen_stamps: set[str] = set()
+        previous_meter: int | None = None
+        previous_stamp = None
+        gap_count = 0
+        for reading in readings:
+            stamp = parse_ts(str(reading["recorded_at"]))
+            meter = as_int(reading, "meter_mwh")
+            if previous_meter is not None and meter < previous_meter:
+                reading_flags.append("backwards_reading")
+            if previous_stamp is not None:
+                gap_minutes = int((stamp - previous_stamp).total_seconds() // 60)
+                if gap_minutes > 60:
+                    gap_count += 1
+            if str(reading["recorded_at"]) in seen_stamps:
+                reading_flags.append("duplicate_timestamp")
+            seen_stamps.add(str(reading["recorded_at"]))
+            if stamp < started or (ended is not None and stamp > ended):
+                reading_flags.append("outside_session_window")
+            if reading["power_kw_milli"] is None:
+                reading_flags.append("missing_power")
+            previous_meter = meter
+            previous_stamp = stamp
+        if gap_count:
+            reading_flags.append("gap_over_60m")
+        total_gaps += gap_count
+        unique_flags = sorted(set(reading_flags))
+        _count_flags(meter_flag_counts, unique_flags)
+        session_reports.append({
+            "session_id": session["session_id"], "status": session["status"],
+            "readings": len(readings), "gaps_over_60m": gap_count,
+            "missing_power": sum(1 for reading in readings
+                                 if reading["power_kw_milli"] is None),
+            "first_reading_at": readings[0]["recorded_at"] if readings else None,
+            "last_reading_at": readings[-1]["recorded_at"] if readings else None,
+            "flags": unique_flags})
+    defective = [report for report in session_reports if report["flags"]]
+    defective.sort(key=lambda report: (-len(report["flags"]),  # type: ignore[arg-type]
+                                       as_int(report, "session_id")))
+    return {
+        "period": period_pair(quality_start, quality_end),
+        "sessions": len(session_rows), "readings": len(reading_rows),
+        "sessions_with_readings": sum(1 for report in session_reports
+                                      if as_int(report, "readings")),
+        "sessions_without_readings": sum(1 for report in session_reports
+                                         if not as_int(report, "readings")),
+        "defective_sessions": len(defective), "gaps_over_60m": total_gaps,
+        "missing_power_readings": sum(as_int(report, "missing_power")
+                                      for report in session_reports),
+        "flag_counts": meter_flag_counts, "worst_sessions": defective[:limit],
+        "limit": limit, "truncated": len(defective) > limit,
+    }
