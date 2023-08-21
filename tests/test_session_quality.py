@@ -66,3 +66,48 @@ def test_anomaly_scan(conn: sqlite3.Connection, network: dict[str, Record]) -> N
     assert by_id[corrupt_id]["flags"] == ["tax_exceeds_amount"]
     with pytest.raises(ValidationError):
         session_quality.anomaly_scan(conn, *DEC, limit=0)
+
+
+def test_meter_reading_quality(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    gappy_plug_id = rid(network["connector"])
+    gappy_tariff_id = rid(network["tariff"])
+    gappy_customer_id = rid(network["customer"])
+    gappy_started = charging.start_session(
+        conn, actor=ACTOR, connector_id=gappy_plug_id,
+        tariff_id=gappy_tariff_id, customer_id=gappy_customer_id,
+        start_meter_mwh=1_000_000, started_at=datetime(2026, 12, 10, 10, 0, tzinfo=UTC))
+    for stamp, meter in ((datetime(2026, 12, 10, 10, 0, tzinfo=UTC), 1_000_000),
+                         (datetime(2026, 12, 10, 10, 30, tzinfo=UTC), 11_000_000),
+                         (datetime(2026, 12, 10, 12, 0, tzinfo=UTC), 21_000_000)):
+        charging.record_meter_reading(
+            conn, rid(gappy_started), actor=ACTOR, meter_mwh=meter,
+            power_kw_milli=100_000, recorded_at=stamp)
+    charging.stop_session(conn, rid(gappy_started), actor=ACTOR,
+                          end_meter_mwh=21_000_000,
+                          ended_at=datetime(2026, 12, 10, 12, 0, tzinfo=UTC))
+    messy = completed_session(conn, network, day=11)
+    for stamp, meter, power in (
+            ("2026-12-11T10:00:00Z", 1_000_000, None),
+            ("2026-12-11T10:00:00Z", 5_000_000, 50_000),
+            ("2026-12-11T10:30:00Z", 4_000_000, 50_000),
+            ("2026-12-11T12:00:00Z", 21_000_000, 50_000)):
+        make(conn, "meter_reading", session_id=rid(messy),
+             recorded_at=stamp, meter_mwh=meter, power_kw_milli=power)
+    unread_session = completed_session(conn, network, day=16)
+    assert unread_session["status"] == "completed"
+    quality = session_quality.meter_reading_quality(conn, *DEC)
+    assert quality["sessions"] == 3
+    assert quality["readings"] == 7
+    assert quality["sessions_with_readings"] == 2
+    assert quality["sessions_without_readings"] == 1
+    assert quality["defective_sessions"] == 2
+    assert quality["gaps_over_60m"] == 2
+    assert quality["missing_power_readings"] == 1
+    assert quality["flag_counts"] == {
+        "gap_over_60m": 2, "backwards_reading": 1,
+        "duplicate_timestamp": 1, "missing_power": 1,
+        "outside_session_window": 1}
+    worst = quality["worst_sessions"][0]
+    assert worst["session_id"] == rid(messy)
+    assert worst["readings"] == 4
+    assert "backwards_reading" in worst["flags"]

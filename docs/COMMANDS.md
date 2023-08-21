@@ -284,3 +284,5 @@ write in their help text and require `--actor` like every mutation.
   `[--forecast-days]` — expected sessions/energy by weekday.
 - `session anomaly-scan --from DATE --to DATE [--limit]` —
   zero-energy, tax, meter, duration and idle invariant breaks.
+- `session meter-quality --from DATE --to DATE [--limit]` —
+  backwards/duplicate/outside readings, gaps, missing power.

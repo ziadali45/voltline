@@ -261,6 +261,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("session", "anomaly-scan", "sessions breaking stored invariants",
          session_quality.anomaly_scan, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20))),
+    Verb("session", "meter-quality", "reading gaps, backwards, duplicates",
+         session_quality.meter_reading_quality, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20))),
 )
 
 
