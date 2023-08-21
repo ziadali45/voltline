@@ -111,3 +111,28 @@ def test_meter_reading_quality(conn: sqlite3.Connection, network: dict[str, Reco
     assert worst["session_id"] == rid(messy)
     assert worst["readings"] == 4
     assert "backwards_reading" in worst["flags"]
+
+
+def test_idle_fee_audit(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    idle_tariff = make(conn, "tariff", idle_fee_cents_per_min=10,
+                       idle_grace_min=15)
+    charged = _priced_session(conn, network, idle_tariff, 10, idle_minutes=45)
+    assert charged["amount_cents"] == 950 + 300
+    _priced_session(conn, network, idle_tariff, 11, idle_minutes=10)
+    _priced_session(conn, network, network["tariff"], 12, idle_minutes=60)
+    idle_free = completed_session(conn, network, day=17)
+    assert idle_free["idle_minutes"] == 0
+    audit = session_quality.idle_fee_audit(conn, *DEC)
+    by_tariff = {row["tariff_id"]: row for row in audit["by_tariff"]}
+    assert audit["sessions"] == 4
+    assert audit["sessions_with_idle"] == 3
+    assert audit["idle_minutes"] == 115
+    assert audit["billable_minutes"] == 90
+    assert audit["expected_idle_cents"] == 300
+    assert by_tariff[rid(idle_tariff)]["sessions"] == 2
+    assert by_tariff[rid(idle_tariff)]["billable_minutes"] == 30
+    assert by_tariff[rid(idle_tariff)]["expected_idle_cents"] == 300
+    assert by_tariff[rid(network["tariff"])]["idle_minutes"] == 60
+    assert by_tariff[rid(network["tariff"])]["expected_idle_cents"] == 0
+    assert audit["top_sessions"][0]["session_id"] == rid(charged)
+    assert audit["top_sessions"][0]["billable_minutes"] == 30
