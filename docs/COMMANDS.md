@@ -286,3 +286,5 @@ write in their help text and require `--actor` like every mutation.
   zero-energy, tax, meter, duration and idle invariant breaks.
 - `session meter-quality --from DATE --to DATE [--limit]` —
   backwards/duplicate/outside readings, gaps, missing power.
+- `session idle-fee-audit --from DATE --to DATE` — billable idle
+  minutes and recomputed idle cents by tariff.

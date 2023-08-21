@@ -167,3 +167,68 @@ def meter_reading_quality(conn: sqlite3.Connection, quality_start: date,
         "flag_counts": meter_flag_counts, "worst_sessions": defective[:limit],
         "limit": limit, "truncated": len(defective) > limit,
     }
+
+
+def idle_fee_audit(conn: sqlite3.Connection, audit_start: date,
+                   audit_end: date) -> Record:
+    """Expected idle fees for completed sessions, by tariff.
+
+    Idle cents are not stored separately, so they are recomputed
+    from stored idle minutes and the tariff's current fee/grace:
+    billable minutes are idle minus grace, floored at zero per
+    session, exactly as pricing computes them.
+    """
+    bounds = period_bounds(audit_start, audit_end)
+    rows = conn.execute(
+        "SELECT idle_session.id AS session_id, idle_session.idle_minutes AS idle_minutes,"
+        " idle_session.amount_cents AS amount_cents,"
+        " idle_tariff.id AS tariff_id, idle_tariff.name AS tariff_name,"
+        " idle_tariff.currency AS currency,"
+        " idle_tariff.idle_fee_cents_per_min AS fee_per_min,"
+        " idle_tariff.idle_grace_min AS grace_min"
+        " FROM sessions idle_session JOIN tariffs idle_tariff"
+        " ON idle_tariff.id = idle_session.tariff_id"
+        " WHERE idle_session.status = 'completed' AND idle_session.ended_at >= ?"
+        " AND idle_session.ended_at < ? ORDER BY idle_session.id", bounds).fetchall()
+    tariffs: dict[int, Record] = {}
+    top_sessions: list[Record] = []
+    for row in rows:
+        idle = int(row["idle_minutes"])
+        billable = max(0, idle - int(row["grace_min"]))
+        expected = billable * int(row["fee_per_min"])
+        entry = tariffs.setdefault(int(row["tariff_id"]), {
+            "tariff_id": row["tariff_id"], "tariff_name": row["tariff_name"],
+            "currency": row["currency"], "sessions": 0,
+            "sessions_with_idle": 0, "idle_minutes": 0,
+            "billable_minutes": 0, "expected_idle_cents": 0,
+            "fee_per_min": row["fee_per_min"], "grace_min": row["grace_min"]})
+        entry["sessions"] = as_int(entry, "sessions") + 1
+        entry["sessions_with_idle"] = (as_int(entry, "sessions_with_idle")
+                                       + (1 if idle else 0))
+        entry["idle_minutes"] = as_int(entry, "idle_minutes") + idle
+        entry["billable_minutes"] = as_int(entry, "billable_minutes") + billable
+        entry["expected_idle_cents"] = (as_int(entry, "expected_idle_cents")
+                                        + expected)
+        if idle:
+            top_sessions.append({
+                "session_id": row["session_id"], "tariff_id": row["tariff_id"],
+                "idle_minutes": idle, "billable_minutes": billable,
+                "expected_idle_cents": expected, "amount_cents": row["amount_cents"]})
+    top_sessions = sorted(
+        top_sessions,
+        key=lambda entry: (-as_int(entry, "expected_idle_cents"),
+                           -as_int(entry, "idle_minutes"),
+                           as_int(entry, "session_id")))
+    ordered = [tariffs[key] for key in sorted(tariffs)]
+    idle_totals = dict.fromkeys(
+        ("sessions_with_idle", "idle_minutes", "billable_minutes",
+         "expected_idle_cents"), 0)
+    for tariff_entry in ordered:
+        for idle_field in idle_totals:
+            idle_totals[idle_field] += as_int(tariff_entry, idle_field)
+    return {
+        "period": period_pair(audit_start, audit_end),
+        "sessions": len(rows), **idle_totals,
+        "by_tariff": ordered, "top_sessions": top_sessions[:10],
+        "basis": "current tariff fee/grace applied to stored idle minutes",
+    }
