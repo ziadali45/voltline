@@ -78,3 +78,90 @@ def minimum_charge_impact(conn: sqlite3.Connection, tariff_id: int,
         "revenue_delta_cents": stored_total - no_minimum_total,
         "affected": affected[:10],
     }
+
+
+def _repair_intervals(band: Record) -> list[tuple[int, int, int]]:
+    """(weekday, start, end) minute intervals; wraps split at midnight."""
+    start = as_int(band, "start_minute")
+    end = as_int(band, "end_minute")
+    band_mask = as_int(band, "days_mask")
+    intervals: list[tuple[int, int, int]] = []
+    for weekday in range(7):
+        if not band_mask & (1 << weekday):
+            continue  # band inactive that weekday
+        if start == end:
+            intervals.append((weekday, 0, 1440))
+        elif start < end:
+            intervals.append((weekday, start, end))
+        else:
+            intervals.append((weekday, start, 1440))
+            intervals.append(((weekday + 1) % 7, 0, end))
+    return intervals
+
+
+def band_overlap_repair(conn: sqlite3.Connection, tariff_id: int, limit: int = 20) -> Record:
+    """Overlapping bands with a concrete, conservative repair per pair.
+
+    Overlapping bands make pricing raise, so each overlap names the
+    weekday, minutes and both bands. The suggestion keeps the
+    earlier-starting band and trims the later band's start to the
+    earlier band's end on that weekday; wrapping bands are flagged
+    for manual review instead of a guessed edit.
+    """
+    validate_limit(limit, maximum=75)
+    overlap_tariff = load(conn, "tariff", tariff_id)
+    bands = [dict(row) for row in conn.execute(
+        "SELECT id, label, start_minute, end_minute, days_mask,"
+        " rate_cents_per_kwh FROM tariff_bands WHERE tariff_id = ?"
+        " ORDER BY start_minute, id", (tariff_id,)).fetchall()]
+    overlap_rows: list[Record] = []
+    for first_index, first in enumerate(bands):
+        for second in bands[first_index + 1:]:
+            for weekday, first_start, first_end in _repair_intervals(first):
+                for other_day, second_start, second_end in _repair_intervals(second):
+                    if weekday != other_day:
+                        continue  # intervals on different weekdays
+                    overlap_start = max(first_start, second_start)
+                    overlap_end = min(first_end, second_end)
+                    if overlap_start >= overlap_end:
+                        continue  # intervals merely touch or miss
+                    wraps = (as_int(first, "start_minute")
+                             > as_int(first, "end_minute")
+                             or as_int(second, "start_minute")
+                             > as_int(second, "end_minute"))
+                    if first_start <= second_start:
+                        earlier, later = first, second
+                        earlier_end, later_end = first_end, second_end
+                    else:
+                        earlier, later = second, first
+                        earlier_end, later_end = second_end, first_end
+                    contained = (f"remove {later['label']} on "
+                                 f"{_WEEKDAY_NAMES[weekday]} "
+                                 f"(contained in {earlier['label']})")
+                    trim = (f"trim {later['label']} start to minute "
+                            f"{earlier_end} on {_WEEKDAY_NAMES[weekday]}")
+                    suggestion = ("manual_review_wrapping_band" if wraps
+                                  else contained if earlier_end >= later_end
+                                  else trim)
+                    overlap_rows.append({
+                        "weekday": _WEEKDAY_NAMES[weekday],
+                        "overlap_start_minute": overlap_start,
+                        "overlap_end_minute": overlap_end,
+                        "overlap_minutes": overlap_end - overlap_start,
+                        "first_band": first["label"],
+                        "second_band": second["label"],
+                        "first_rate_cents_per_kwh": first["rate_cents_per_kwh"],
+                        "second_rate_cents_per_kwh": second["rate_cents_per_kwh"],
+                        "suggestion": suggestion})
+    overlap_rows.sort(key=lambda entry: (_WEEKDAY_NAMES.index(str(entry["weekday"])),
+                                     as_int(entry, "overlap_start_minute"),
+                                     str(entry["first_band"])))
+    return {
+        **_tariff_summary(overlap_tariff),
+        "bands": len(bands), "overlap_count": len(overlap_rows),
+        "overlap_minutes": sum(as_int(entry, "overlap_minutes")
+                               for entry in overlap_rows),
+        "overlaps": overlap_rows[:limit], "limit": limit,
+        "truncated": len(overlap_rows) > limit,
+        "pricing_safe": not overlap_rows,
+    }

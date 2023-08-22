@@ -160,3 +160,35 @@ def test_minimum_charge_impact(conn: sqlite3.Connection, network: dict[str, Reco
     assert impact["affected"][0]["session_id"] == rid(small)
     assert impact["affected"][0]["subtotal_before_minimum_cents"] == 95
     assert impact["affected"][1]["uplift_cents"] == 50
+
+
+def test_band_overlap_repair(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    repair_tariff_id = rid(network["tariff"])
+    make_band(conn, repair_tariff_id, label="peak", start_minute=420,
+              end_minute=1140, rate_cents_per_kwh=90, days_mask=127)
+    make_band(conn, repair_tariff_id, label="shoulder", start_minute=1020,
+              end_minute=1320, rate_cents_per_kwh=60, days_mask=31)
+    make_band(conn, repair_tariff_id, label="night", start_minute=1320,
+              end_minute=360, rate_cents_per_kwh=30, days_mask=127)
+    make_band(conn, repair_tariff_id, label="early", start_minute=300,
+              end_minute=480, rate_cents_per_kwh=40, days_mask=64)
+    repair = pricing_quality.band_overlap_repair(conn, repair_tariff_id, limit=3)
+    assert repair["bands"] == 4
+    assert repair["pricing_safe"] is False
+    assert repair["overlap_count"] == 7
+    assert repair["overlap_minutes"] == 5 * 120 + 60 + 60
+    assert repair["truncated"] is True
+    full = pricing_quality.band_overlap_repair(conn, repair_tariff_id, limit=20)
+    monday = [row for row in full["overlaps"] if row["weekday"] == "monday"]
+    assert len(monday) == 1
+    assert monday[0]["overlap_minutes"] == 120
+    assert {monday[0]["first_band"], monday[0]["second_band"]} == {
+        "peak", "shoulder"}
+    assert "trim shoulder start to minute 1140" in monday[0]["suggestion"]
+    sunday = [row for row in full["overlaps"] if row["weekday"] == "sunday"]
+    assert len(sunday) == 2
+    assert any("manual_review" in row["suggestion"] for row in sunday)
+    clean_tariff = make(conn, "tariff")
+    clean = pricing_quality.band_overlap_repair(conn, rid(clean_tariff))
+    assert clean["pricing_safe"] is True
+    assert clean["overlap_count"] == 0
