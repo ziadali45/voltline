@@ -136,3 +136,27 @@ def test_idle_fee_audit(conn: sqlite3.Connection, network: dict[str, Record]) ->
     assert by_tariff[rid(network["tariff"])]["expected_idle_cents"] == 0
     assert audit["top_sessions"][0]["session_id"] == rid(charged)
     assert audit["top_sessions"][0]["billable_minutes"] == 30
+
+
+def test_minimum_charge_impact(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    minimum_tariff = make(conn, "tariff", min_charge_cents=1000)
+    small = _priced_session(conn, network, minimum_tariff, 10,
+                            end_meter=2_000_000)
+    medium = _priced_session(conn, network, minimum_tariff, 11)
+    large = _priced_session(conn, network, minimum_tariff, 12,
+                            end_meter=31_000_000)
+    assert small["amount_cents"] == 1000
+    assert medium["amount_cents"] == 1000
+    assert large["amount_cents"] == 1400
+    impact = pricing_quality.minimum_charge_impact(
+        conn, rid(minimum_tariff), *DEC)
+    assert impact["sessions"] == 3
+    assert impact["affected_sessions"] == 2
+    assert impact["affected_permille"] == 667
+    assert impact["uplift_cents"] == 905 + 50
+    assert impact["stored_revenue_cents"] == 3400
+    assert impact["revenue_without_minimum_cents"] == 95 + 950 + 1400
+    assert impact["revenue_delta_cents"] == 955
+    assert impact["affected"][0]["session_id"] == rid(small)
+    assert impact["affected"][0]["subtotal_before_minimum_cents"] == 95
+    assert impact["affected"][1]["uplift_cents"] == 50

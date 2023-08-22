@@ -266,6 +266,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          args=(*_PERIOD, arg("--limit", int, default=20))),
     Verb("session", "idle-fee-audit", "expected idle fees by tariff",
          session_quality.idle_fee_audit, actor=False, args=_PERIOD),
+    Verb("tariff", "minimum-charge-impact", "sessions lifted by minimum",
+         pricing_quality.minimum_charge_impact, with_id=True, actor=False,
+         args=_PERIOD),
 )
 
 

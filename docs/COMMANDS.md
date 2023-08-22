@@ -288,3 +288,5 @@ write in their help text and require `--actor` like every mutation.
   backwards/duplicate/outside readings, gaps, missing power.
 - `session idle-fee-audit --from DATE --to DATE` — billable idle
   minutes and recomputed idle cents by tariff.
+- `tariff minimum-charge-impact ID --from DATE --to DATE` —
+  affected sessions, uplift and revenue without the minimum.
