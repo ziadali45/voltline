@@ -290,3 +290,5 @@ write in their help text and require `--actor` like every mutation.
   minutes and recomputed idle cents by tariff.
 - `tariff minimum-charge-impact ID --from DATE --to DATE` —
   affected sessions, uplift and revenue without the minimum.
+- `tariff band-overlap-repair ID [--limit]` — overlap minutes
+  per weekday with a trim/manual-review suggestion per pair.
