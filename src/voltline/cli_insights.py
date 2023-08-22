@@ -269,6 +269,10 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("tariff", "minimum-charge-impact", "sessions lifted by minimum",
          pricing_quality.minimum_charge_impact, with_id=True, actor=False,
          args=_PERIOD),
+    Verb("tariff", "band-overlap-repair", "overlapping bands and fixes",
+         pricing_quality.band_overlap_repair, with_id=True, actor=False,
+         args=(arg("--limit", int, default=20),)),
+
 )
 
 
