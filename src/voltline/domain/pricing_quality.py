@@ -165,3 +165,68 @@ def band_overlap_repair(conn: sqlite3.Connection, tariff_id: int, limit: int = 2
         "truncated": len(overlap_rows) > limit,
         "pricing_safe": not overlap_rows,
     }
+
+
+def elasticity_simulation(conn: sqlite3.Connection, tariff_id: int,
+                          scenario_start: date, scenario_end: date, *,
+                          rate_delta_bps: int = 1000,
+                          elasticity_bps: int = 5000) -> Record:
+    """Price-change scenario: demand scales by stated elasticity.
+
+    Demand factor is 1 - elasticity * rate change, in exact bps.
+    Projected revenue reprices projected energy at the new base rate
+    plus session fees on projected sessions and tax; band mix and
+    idle are not modelled and the basis says so. This is a scenario
+    calculator, not a forecast.
+    """
+    if rate_delta_bps not in range(-5000, 10001):
+        raise ValidationError(
+            "rate delta must be -5000 to 10000 bps", code="bad_rate_delta")
+    if elasticity_bps not in range(30001):
+        raise ValidationError(
+            "elasticity must be 0 to 30000 bps", code="bad_elasticity")
+    demand_factor_bps = 10000 - round_ratio(elasticity_bps * rate_delta_bps,
+                                            10000)
+    if demand_factor_bps <= 0:
+        raise ValidationError(
+            "elasticity and rate delta would erase demand",
+            code="demand_erased")
+    elasticity_tariff = load(conn, "tariff", tariff_id)
+    elasticity_base_rate = as_int(elasticity_tariff, "energy_rate_cents_per_kwh")
+    new_rate = round_ratio(elasticity_base_rate * (10000 + rate_delta_bps), 10000)
+    bounds = period_bounds(scenario_start, scenario_end)
+    row = conn.execute(
+        "SELECT COUNT(*) AS scenario_sessions,"
+        " COALESCE(SUM(scenario.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(scenario.amount_cents), 0) AS revenue_cents"
+        " FROM sessions scenario WHERE scenario.tariff_id = ?"
+        " AND scenario.status = 'completed' AND scenario.ended_at >= ?"
+        " AND scenario.ended_at < ?",
+        (tariff_id, *bounds)).fetchone()
+    elasticity_sessions = int(row["scenario_sessions"])
+    energy = int(row["energy_mwh"])
+    stored_revenue = int(row["revenue_cents"])
+    projected_sessions_milli = round_ratio(elasticity_sessions * demand_factor_bps, 10)
+    projected_energy = round_ratio(energy * demand_factor_bps, 10000)
+    energy_revenue = energy_charge_cents(projected_energy, new_rate)
+    fee_revenue = round_ratio(
+        projected_sessions_milli * as_int(elasticity_tariff, "session_fee_cents"), 1000)
+    subtotal = energy_revenue + fee_revenue
+    projected_revenue = subtotal + bps_of(subtotal, as_int(elasticity_tariff, "tax_bps"))
+    return {
+        **_tariff_summary(elasticity_tariff),
+        "period": period_pair(scenario_start, scenario_end),
+        "rate_delta_bps": rate_delta_bps, "elasticity_bps": elasticity_bps,
+        "base_rate_cents_per_kwh": elasticity_base_rate,
+        "new_rate_cents_per_kwh": new_rate,
+        "demand_factor_bps": demand_factor_bps,
+        "sessions": elasticity_sessions, "energy_mwh": energy,
+        "stored_revenue_cents": stored_revenue,
+        "projected_sessions_milli": projected_sessions_milli,
+        "projected_energy_mwh": projected_energy,
+        "projected_energy_revenue_cents": energy_revenue,
+        "projected_fee_revenue_cents": fee_revenue,
+        "projected_revenue_cents": projected_revenue,
+        "revenue_delta_cents": projected_revenue - stored_revenue,
+        "basis": "base rate only; band mix and idle not modelled",
+    }

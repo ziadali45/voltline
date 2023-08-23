@@ -292,3 +292,6 @@ write in their help text and require `--actor` like every mutation.
   affected sessions, uplift and revenue without the minimum.
 - `tariff band-overlap-repair ID [--limit]` — overlap minutes
   per weekday with a trim/manual-review suggestion per pair.
+- `tariff elasticity-simulation ID --from DATE --to DATE`
+  `[--rate-delta-bps] [--elasticity-bps]` — exact demand-scaled
+  revenue scenario at the new base rate.
