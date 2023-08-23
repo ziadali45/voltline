@@ -273,6 +273,10 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          pricing_quality.band_overlap_repair, with_id=True, actor=False,
          args=(arg("--limit", int, default=20),)),
 
+    Verb("tariff", "elasticity-simulation", "rate change demand scenario",
+         pricing_quality.elasticity_simulation, with_id=True, actor=False,
+         args=(*_PERIOD, arg("--rate-delta-bps", int, default=1000),
+               arg("--elasticity-bps", int, default=5000))),
 )
 
 
