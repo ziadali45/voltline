@@ -192,3 +192,39 @@ def test_band_overlap_repair(conn: sqlite3.Connection, network: dict[str, Record
     clean = pricing_quality.band_overlap_repair(conn, rid(clean_tariff))
     assert clean["pricing_safe"] is True
     assert clean["overlap_count"] == 0
+
+
+def test_elasticity_simulation(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    first_scenario_session = completed_session(conn, network, day=10)
+    assert first_scenario_session["amount_cents"] == 950
+    second_scenario_session = completed_session(conn, network, day=11)
+    assert second_scenario_session["energy_mwh"] == 20_000_000
+    scenario_tariff_id = rid(network["tariff"])
+    scenario = pricing_quality.elasticity_simulation(
+        conn, scenario_tariff_id, *DEC,
+        rate_delta_bps=1000, elasticity_bps=5000)
+    assert scenario["base_rate_cents_per_kwh"] == 45
+    assert scenario["new_rate_cents_per_kwh"] == 50
+    assert scenario["demand_factor_bps"] == 9500
+    assert scenario["sessions"] == 2
+    assert scenario["energy_mwh"] == 40_000_000
+    assert scenario["stored_revenue_cents"] == 1900
+    assert scenario["projected_sessions_milli"] == 1900
+    assert scenario["projected_energy_mwh"] == 38_000_000
+    assert scenario["projected_energy_revenue_cents"] == 1900
+    assert scenario["projected_fee_revenue_cents"] == 95
+    assert scenario["projected_revenue_cents"] == 1995
+    assert scenario["revenue_delta_cents"] == 95
+    cut = pricing_quality.elasticity_simulation(
+        conn, scenario_tariff_id, *DEC, rate_delta_bps=-2000,
+        elasticity_bps=5000)
+    assert cut["new_rate_cents_per_kwh"] == 36
+    assert cut["demand_factor_bps"] == 11000
+    assert cut["projected_energy_mwh"] == 44_000_000
+    with pytest.raises(ValidationError):
+        pricing_quality.elasticity_simulation(
+            conn, scenario_tariff_id, DEC[0], DEC[1], rate_delta_bps=10001)
+    with pytest.raises(ValidationError):
+        pricing_quality.elasticity_simulation(
+            conn, scenario_tariff_id, DEC[0], DEC[1],
+            rate_delta_bps=10000, elasticity_bps=30000)
