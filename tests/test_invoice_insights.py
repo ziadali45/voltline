@@ -7,29 +7,17 @@ from datetime import date
 
 import pytest
 
-from conftest import ACTOR, DEC, completed_session, make
+from conftest import ACTOR, DEC, completed_session, issued_invoice, make
 from voltline.domain import invoice_insights, invoicing
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
 
 
-def _issued(conn: sqlite3.Connection, network: dict[str, Record], *,
-            customer: Record | None = None, day: int = 10,
-            period: tuple[date, date] = DEC, **kw: object) -> Record:
-    """One completed session claimed by an issued invoice (950 cents)."""
-    billed = customer or network["customer"]
-    completed_session(conn, network, day=day, customer=billed)
-    invoice = invoicing.generate_invoice(
-        conn, actor=ACTOR, customer_id=rid(billed),
-        period_start=period[0], period_end=period[1], **kw)  # type: ignore[arg-type]
-    return invoicing.issue_invoice(conn, rid(invoice), actor=ACTOR)
-
-
 def test_invoice_aging(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    aging_first = _issued(conn, network, day=10, due_days=0)
+    aging_first = issued_invoice(conn, network, day=10, due_days=0)
     assert aging_first["status"] == "issued"
     later = make(conn, "customer")
-    _issued(conn, network, customer=later, day=11, due_days=60)
+    issued_invoice(conn, network, customer=later, day=11, due_days=60)
     draft_customer = make(conn, "customer")
     completed_session(conn, network, day=12, customer=draft_customer)
     invoicing.generate_invoice(conn, actor=ACTOR, customer_id=rid(draft_customer),
@@ -46,8 +34,8 @@ def test_invoice_aging(conn: sqlite3.Connection, network: dict[str, Record]) -> 
 
 
 def test_allocation_preview(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    first = _issued(conn, network, day=10, due_days=0)
-    second = _issued(conn, network, day=11, due_days=30)
+    first = issued_invoice(conn, network, day=10, due_days=0)
+    second = issued_invoice(conn, network, day=11, due_days=30)
     preview = invoice_insights.payment_allocation_preview(
         conn, rid(network["customer"]), 1200)
     assert [row["invoice_id"] for row in preview["allocations"]] == [
@@ -68,7 +56,7 @@ def test_allocation_preview(conn: sqlite3.Connection, network: dict[str, Record]
 
 
 def test_credit_note_preview(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    taxed = _issued(conn, network, day=10, tax_bps=1000)
+    taxed = issued_invoice(conn, network, day=10, tax_bps=1000)
     assert (taxed["subtotal_cents"], taxed["tax_cents"],
             taxed["total_cents"]) == (950, 95, 1045)
     preview = invoice_insights.credit_note_preview(conn, rid(taxed), 209)
@@ -87,7 +75,7 @@ def test_credit_note_preview(conn: sqlite3.Connection, network: dict[str, Record
 
 
 def test_balance_audit(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    invoice = _issued(conn, network, day=10)
+    invoice = issued_invoice(conn, network, day=10)
     audited_id = rid(network["customer"])
     payment = invoicing.record_payment(
         conn, actor=ACTOR, customer_id=audited_id,
@@ -115,7 +103,7 @@ def test_balance_audit(conn: sqlite3.Connection, network: dict[str, Record]) -> 
 def test_invoice_detail(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     first_claimed = completed_session(conn, network, day=10)
     assert first_claimed["status"] == "completed"
-    invoice = _issued(conn, network, day=11)
+    invoice = issued_invoice(conn, network, day=11)
     invoicing.record_payment(
         conn, actor=ACTOR, customer_id=rid(network["customer"]), amount_cents=400,
         method="bank_transfer", invoice_id=rid(invoice),
@@ -136,13 +124,13 @@ def test_invoice_detail(conn: sqlite3.Connection, network: dict[str, Record]) ->
 
 
 def test_dunning_plan(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    reminder_invoice = _issued(conn, network, day=10, due_days=0)
+    reminder_invoice = issued_invoice(conn, network, day=10, due_days=0)
     assert reminder_invoice["due_on"] == "2026-12-31"
     escalated = make(conn, "customer")
-    _issued(conn, network, customer=escalated, day=11,
+    issued_invoice(conn, network, customer=escalated, day=11,
             period=(date(2026, 12, 1), date(2026, 12, 11)), due_days=0)
     in_grace = make(conn, "customer")
-    _issued(conn, network, customer=in_grace, day=12, due_days=18)
+    issued_invoice(conn, network, customer=in_grace, day=12, due_days=18)
     plan = invoice_insights.dunning_plan(conn, date(2027, 1, 20), grace_days=3)
     assert plan["customer_count"] == 2
     assert plan["invoice_count"] == 2
