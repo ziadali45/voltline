@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from voltline.cli import main
-from voltline.domain import campaigns, charging, invoicing, reservations, roaming
+from voltline.domain import campaigns, charging, faults, invoicing, loadmgmt, reservations, roaming
 from voltline.specs import get_entity
 from voltline.store import Record, connect, create_record, initialise, rid
 from voltline.timeutil import UTC
@@ -247,3 +247,45 @@ def make_campaign(conn: object, name: str = "Winter rollout") -> Record:
         conn, actor=ACTOR, name=name, target_version="2.0.0",  # type: ignore[arg-type]
         scheduled_for=date(2026, 12, 28),
     )
+
+
+def second_connector(conn: object, network: dict[str, Record],
+                     label: str = "B", kw: int = 150) -> Record:
+    """Another plug on the seeded charge point."""
+    return make(conn, "connector", charge_point_id=rid(network["charge_point"]),
+                label=label, max_power_kw=kw)
+
+
+def seeded_fault(conn: object, charge_point_id: int, code: str,
+                 severity: str, reported: datetime) -> Record:
+    return faults.open_fault(
+        conn, actor=ACTOR, charge_point_id=charge_point_id, code=code,  # type: ignore[arg-type]
+        severity=severity, reported_at=reported)
+
+
+def seeded_job(conn: object, charge_point_id: int, title: str,
+               scheduled_for: date, technician: str | None,
+               estimated: int) -> Record:
+    return faults.schedule_maintenance(
+        conn, actor=ACTOR, charge_point_id=charge_point_id, title=title,  # type: ignore[arg-type]
+        scheduled_for=scheduled_for, technician=technician,
+        estimated_cost_cents=estimated)
+
+
+def issued_invoice(conn: object, network: dict[str, Record], *,
+                   customer: Record | None = None, day: int = 10,
+                   period: tuple[date, date] = DEC, **kw: object) -> Record:
+    """One completed session claimed by an issued invoice (950 cents)."""
+    billed = customer or network["customer"]
+    completed_session(conn, network, day=day, customer=billed)
+    invoice = invoicing.generate_invoice(
+        conn, actor=ACTOR, customer_id=rid(billed),  # type: ignore[arg-type]
+        period_start=period[0], period_end=period[1], **kw)  # type: ignore[arg-type]
+    return invoicing.issue_invoice(conn, rid(invoice), actor=ACTOR)  # type: ignore[arg-type]
+
+
+def load_event(conn: object, network: dict[str, Record],
+               starts: datetime, ends: datetime, cap_kw: int) -> Record:
+    return loadmgmt.create_load_event(
+        conn, actor=ACTOR, site_id=rid(network["site"]), starts_at=starts,  # type: ignore[arg-type]
+        ends_at=ends, cap_kw=cap_kw, reason="peak_shaving")

@@ -142,9 +142,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          invoice_insights.invoice_detail, with_id=True,
          actor=False, args=(arg("--limit", int, default=100),)),
     Verb("invoice", "dunning-plan", "overdue actions by customer",
-         invoice_insights.dunning_plan, actor=False, args=(
-             arg("--today", date_arg, required=True, positional=True),
-             arg("--grace-days", int, default=3))),
+         invoice_insights.dunning_plan, actor=False,
+         args=(*_TODAY, arg("--grace-days", int, default=3))),
     Verb("fault", "sla-report", "open faults against severity SLAs",
          fault_insights.fault_sla_report, actor=False, at=True,
          at_param="moment", at_now=True),
