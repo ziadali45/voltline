@@ -7,19 +7,13 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from conftest import ACTOR, make
+from conftest import ACTOR, make, second_connector
 from voltline.domain import charging, loadmgmt
 from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
 T0 = datetime(2026, 12, 25, 17, 0, tzinfo=UTC)
-
-
-def _second_connector(conn: sqlite3.Connection, network: dict[str, Record],
-                      label: str = "B", kw: int = 150) -> Record:
-    return make(conn, "connector", charge_point_id=network["charge_point"]["id"],
-                label=label, max_power_kw=kw)
 
 
 def _charge(conn: sqlite3.Connection, network: dict[str, Record],
@@ -64,7 +58,7 @@ def test_grid_cap_blocks_session_start(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     _charge(conn, network, network["connector"]["id"])
-    second = _second_connector(conn, network, kw=300)
+    second = second_connector(conn, network, kw=300)
     other_customer = make(conn, "customer")
     with pytest.raises(ConflictError) as excinfo:
         _charge(conn, network, second["id"], other_customer["id"])
@@ -111,7 +105,7 @@ def test_curtailment_plan_sums_to_cap(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     _charge(conn, network, network["connector"]["id"])
-    second = _second_connector(conn, network)
+    second = second_connector(conn, network)
     other = make(conn, "customer")
     _charge(conn, network, second["id"], other["id"])
     loadmgmt.create_load_event(
@@ -132,11 +126,11 @@ def test_curtailment_plan_sums_to_cap(
 def test_curtailment_redistributes_surplus_from_small_draws(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    small = _second_connector(conn, network, label="S", kw=10)
+    small = second_connector(conn, network, label="S", kw=10)
     _charge(conn, network, small["id"])
     _charge(conn, network, network["connector"]["id"],
             make(conn, "customer")["id"])
-    third = _second_connector(conn, network, label="C")
+    third = second_connector(conn, network, label="C")
     _charge(conn, network, third["id"], make(conn, "customer")["id"])
     loadmgmt.create_load_event(
         conn, actor=ACTOR, site_id=rid(network["site"]),

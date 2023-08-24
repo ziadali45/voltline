@@ -7,33 +7,28 @@ from datetime import datetime
 
 import pytest
 
-from conftest import ACTOR, DEC, completed_session, make, start_session
-from voltline.domain import charging, load_audit, load_insights, loadmgmt
+from conftest import (
+    ACTOR,
+    DEC,
+    completed_session,
+    load_event,
+    make,
+    second_connector,
+    start_session,
+)
+from voltline.domain import charging, load_audit, load_insights
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
 
-def _event(conn: sqlite3.Connection, network: dict[str, Record],
-           starts: datetime, ends: datetime, cap_kw: int) -> Record:
-    return loadmgmt.create_load_event(
-        conn, actor=ACTOR, site_id=rid(network["site"]), starts_at=starts,
-        ends_at=ends, cap_kw=cap_kw, reason="peak_shaving")
-
-
-def _second_plug(conn: sqlite3.Connection, network: dict[str, Record],
-                 label: str) -> Record:
-    return make(conn, "connector",
-                charge_point_id=rid(network["charge_point"]), label=label)
-
-
 def test_headroom_timeline(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     start_session(conn, network, started_at=datetime(2026, 12, 26, 9, 0, tzinfo=UTC))
     cap_end = datetime(2026, 12, 26, 18, 0, tzinfo=UTC)
-    timeline_cap = _event(conn, network, datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+    timeline_cap = load_event(conn, network, datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
                           cap_end, 100)
     assert timeline_cap["cap_kw"] == 100
-    _event(conn, network, datetime(2026, 12, 26, 18, 0, tzinfo=UTC),
+    load_event(conn, network, datetime(2026, 12, 26, 18, 0, tzinfo=UTC),
            datetime(2026, 12, 27, 6, 0, tzinfo=UTC), 200)
     timeline = load_insights.headroom_timeline(
         conn, rid(network["site"]), datetime(2026, 12, 26, 10, 0, tzinfo=UTC))
@@ -53,12 +48,12 @@ def test_headroom_timeline(conn: sqlite3.Connection, network: dict[str, Record])
 
 
 def test_curtailment_impact(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    curtailment_second = _second_plug(conn, network, "B")
+    curtailment_second = second_connector(conn, network, "B")
     start_session(conn, network,
                   started_at=datetime(2026, 12, 26, 11, 0, tzinfo=UTC))
     start_session(conn, network, connector_id=rid(curtailment_second),
                   started_at=datetime(2026, 12, 26, 11, 5, tzinfo=UTC))
-    _event(conn, network, datetime(2026, 12, 26, 10, 0, tzinfo=UTC),
+    load_event(conn, network, datetime(2026, 12, 26, 10, 0, tzinfo=UTC),
            datetime(2026, 12, 26, 14, 0, tzinfo=UTC), 200)
     impact = load_insights.curtailment_impact(
         conn, rid(network["site"]), datetime(2026, 12, 26, 12, 0, tzinfo=UTC))
@@ -80,7 +75,7 @@ def test_curtailment_impact(conn: sqlite3.Connection, network: dict[str, Record]
 def test_demand_charge_estimate(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     demand_first = completed_session(conn, network, day=10)
     assert demand_first["status"] == "completed"
-    demand_second = _second_plug(conn, network, "B")
+    demand_second = second_connector(conn, network, "B")
     overlap = start_session(
         conn, network, connector_id=rid(demand_second),
         started_at=datetime(2026, 12, 10, 10, 30, tzinfo=UTC))
@@ -103,12 +98,12 @@ def test_demand_charge_estimate(conn: sqlite3.Connection, network: dict[str, Rec
 
 
 def test_load_event_audit(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    audit_cap = _event(conn, network, datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
+    audit_cap = load_event(conn, network, datetime(2026, 12, 26, 12, 0, tzinfo=UTC),
                        datetime(2026, 12, 26, 18, 0, tzinfo=UTC), 100)
     assert audit_cap["cap_kw"] == 100
-    _event(conn, network, datetime(2026, 12, 26, 17, 0, tzinfo=UTC),
+    load_event(conn, network, datetime(2026, 12, 26, 17, 0, tzinfo=UTC),
            datetime(2026, 12, 26, 20, 0, tzinfo=UTC), 200)
-    _event(conn, network, datetime(2026, 12, 28, 12, 0, tzinfo=UTC),
+    load_event(conn, network, datetime(2026, 12, 28, 12, 0, tzinfo=UTC),
            datetime(2026, 12, 28, 13, 0, tzinfo=UTC), 300)
     audit = load_audit.load_event_audit(conn, rid(network["site"]), *DEC)
     assert audit["event_count"] == 3
@@ -155,7 +150,7 @@ def test_cap_compliance(conn: sqlite3.Connection, network: dict[str, Record]) ->
     breached = completed_session(conn, network, day=10)
     compliant = completed_session(conn, network, day=11)
     assert compliant["status"] == "completed"
-    _event(conn, network, datetime(2026, 12, 10, 9, 0, tzinfo=UTC),
+    load_event(conn, network, datetime(2026, 12, 10, 9, 0, tzinfo=UTC),
            datetime(2026, 12, 10, 12, 0, tzinfo=UTC), 100)
     compliance = load_audit.cap_compliance(conn, rid(network["site"]), *DEC)
     assert compliance["checked_sessions"] == 2
