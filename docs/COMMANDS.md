@@ -295,3 +295,5 @@ write in their help text and require `--actor` like every mutation.
 - `tariff elasticity-simulation ID --from DATE --to DATE`
   `[--rate-delta-bps] [--elasticity-bps]` — exact demand-scaled
   revenue scenario at the new base rate.
+- `reservation no-show-risk [--at TS] [--horizon-hours] [--limit]` —
+  upcoming bookings scored from history, fee, length and timing.
