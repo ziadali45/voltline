@@ -25,6 +25,7 @@ from voltline.domain import (
     billing_insights,
     campaign_insights,
     customer_insights,
+    customer_quality,
     fault_insights,
     finance_insights,
     invoice_insights,
@@ -37,6 +38,7 @@ from voltline.domain import (
     pricing_quality,
     pricing_simulation,
     reservation_insights,
+    reservation_quality,
     roaming_insights,
     session_insights,
     session_quality,
@@ -274,6 +276,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          pricing_quality.elasticity_simulation, with_id=True, actor=False,
          args=(*_PERIOD, arg("--rate-delta-bps", int, default=1000),
                arg("--elasticity-bps", int, default=5000))),
+    Verb("reservation", "no-show-risk", "upcoming bookings by risk score",
+         reservation_quality.no_show_risk, at=True, at_param="moment", at_now=True,
+         actor=False, args=(arg("--horizon-hours", int, default=48), *_LIMIT)),
 )
 
 
