@@ -93,3 +93,85 @@ def no_show_risk(conn: sqlite3.Connection, moment: datetime,
                         for t in ("high", "medium", "low")},
         "bookings": risk_scored[:limit], "limit": limit, "truncated": len(risk_scored) > limit,
     }
+
+
+def booking_cadence(conn: sqlite3.Connection, cadence_start: date,
+                    cadence_end: date, limit: int = 20) -> Record:
+    """Per-customer booking rhythm for reservations starting in period.
+
+    Cadence is the mean gap between a customer's booking booking_start in
+    milli-days; single-booking customers report zero rather than a
+    fabricated interval. Outcome counts ride alongside.
+    """
+    validate_limit(limit, maximum=127)
+    bounds = period_bounds(cadence_start, cadence_end)
+    cadence_rows = conn.execute(
+        "SELECT booking.customer_id AS customer_id, booker.name AS customer_name,"
+        " booking.connector_id AS connector_id, booking.status AS status,"
+        " booking.starts_at AS starts_at, booking.ends_at AS ends_at,"
+        " booking.hold_fee_cents AS hold_fee_cents"
+        " FROM reservations booking JOIN customers booker"
+        " ON booker.id = booking.customer_id"
+        " WHERE booking.starts_at >= ? AND booking.starts_at < ?"
+        " ORDER BY booking.customer_id, booking.starts_at, booking.id", bounds).fetchall()
+    customers: dict[int, Record] = {}
+    starts_by_customer: dict[int, list[datetime]] = {}
+    plugs_by_customer: dict[int, set[int]] = {}
+    for cadence_row in cadence_rows:
+        customer_id = int(cadence_row["customer_id"])
+        cadence_entry = customers.setdefault(customer_id, {
+            "customer_id": customer_id, "customer_name": cadence_row["customer_name"],
+            "bookings": 0, "completed": 0, "no_show": 0, "cancelled": 0,
+            "expired": 0, "booked": 0, "checked_in": 0,
+            "duration_minutes": 0, "hold_fee_cents": 0,
+            "first_start": cadence_row["starts_at"],
+            "last_start": cadence_row["starts_at"]})
+        cadence_entry["bookings"] = as_int(cadence_entry, "bookings") + 1
+        status = str(cadence_row["status"])
+        if status in ("completed", "no_show", "cancelled", "expired",
+                      "booked", "checked_in"):
+            cadence_entry[status] = as_int(cadence_entry, status) + 1
+        booking_start = parse_ts(str(cadence_row["starts_at"]))
+        booking_end = parse_ts(str(cadence_row["ends_at"]))
+        cadence_entry["duration_minutes"] = (
+            as_int(cadence_entry, "duration_minutes")
+            + int((booking_end - booking_start).total_seconds() // 60))
+        cadence_entry["hold_fee_cents"] = (as_int(cadence_entry, "hold_fee_cents")
+                                   + int(cadence_row["hold_fee_cents"]))
+        plugs_by_customer.setdefault(customer_id, set()).add(
+            int(cadence_row["connector_id"]))
+        cadence_entry["last_start"] = cadence_row["starts_at"]
+        starts_by_customer.setdefault(customer_id, []).append(booking_start)
+    cadence_ordered: list[Record] = []
+    for customer_id, cadence_entry in customers.items():
+        booking_starts = starts_by_customer[customer_id]
+        gaps_milli_days = [
+            int((later - earlier).total_seconds() * 1000 // 86400)
+            for earlier, later in pairwise(booking_starts)]
+        cadence_bookings = as_int(cadence_entry, "bookings")
+        cadence_ordered.append({
+            "customer_id": customer_id, "customer_name": cadence_entry["customer_name"],
+            "bookings": cadence_bookings,
+            "completed": cadence_entry["completed"], "no_show": cadence_entry["no_show"],
+            "cancelled": cadence_entry["cancelled"], "expired": cadence_entry["expired"],
+            "booked": cadence_entry["booked"], "checked_in": cadence_entry["checked_in"],
+            "distinct_connectors": len(plugs_by_customer[customer_id]),
+            "duration_minutes": cadence_entry["duration_minutes"],
+            "average_duration_milli_minutes": average_milli(
+                as_int(cadence_entry, "duration_minutes"), cadence_bookings),
+            "hold_fee_cents": cadence_entry["hold_fee_cents"],
+            "first_start": cadence_entry["first_start"],
+            "last_start": cadence_entry["last_start"],
+            "mean_gap_milli_days": (
+                round_ratio(sum(gaps_milli_days), len(gaps_milli_days))
+                if gaps_milli_days else 0),
+            "no_show_permille": round_ratio(as_int(cadence_entry, "no_show") * 1000,
+                                            cadence_bookings)})
+    cadence_ordered.sort(key=lambda cadence_entry: (-as_int(cadence_entry, "bookings"),
+                                    as_int(cadence_entry, "customer_id")))
+    return {
+        "period": period_pair(cadence_start, cadence_end), "customers": cadence_ordered[:limit],
+        "customer_count": len(cadence_ordered),
+        "bookings": len(cadence_rows), "limit": limit,
+        "truncated": len(cadence_ordered) > limit,
+    }
