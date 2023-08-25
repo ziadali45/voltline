@@ -79,3 +79,35 @@ def test_no_show_risk(conn: sqlite3.Connection, network: dict[str, Record]) -> N
     with pytest.raises(ValidationError):
         reservation_quality.no_show_risk(
             conn, datetime(2026, 12, 26, 9, tzinfo=UTC), horizon_hours=0)
+
+
+def test_booking_cadence(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    regular = network["customer"]
+    second_plug = second_connector(conn, network, label="CAD")
+    for day, status, plug in ((2, "completed", network["connector"]),
+                              (9, "completed", second_plug),
+                              (16, "no_show", network["connector"]),
+                              (23, "booked", second_plug)):
+        _booking(conn, network, regular,
+                 datetime(2026, 12, day, 10, tzinfo=UTC),
+                 datetime(2026, 12, day, 12, tzinfo=UTC), status=status,
+                 hold_fee=250, connector=plug)
+    occasional = make(conn, "customer")
+    _booking(conn, network, occasional, datetime(2026, 12, 5, 9, tzinfo=UTC),
+             datetime(2026, 12, 5, 10, tzinfo=UTC), status="cancelled")
+    cadence = reservation_quality.booking_cadence(conn, *DEC)
+    assert cadence["bookings"] == 5 and cadence["customer_count"] == 2
+    top = cadence["customers"][0]
+    assert top["customer_id"] == rid(regular)
+    assert top["bookings"] == 4
+    assert top["completed"] == 2 and top["no_show"] == 1
+    assert top["booked"] == 1
+    assert top["distinct_connectors"] == 2
+    assert top["duration_minutes"] == 480
+    assert top["average_duration_milli_minutes"] == 120_000
+    assert top["hold_fee_cents"] == 1000
+    assert top["mean_gap_milli_days"] == 7000 and top["no_show_permille"] == 250
+    second = cadence["customers"][1]
+    assert second["bookings"] == 1
+    assert second["mean_gap_milli_days"] == 0
+    assert second["cancelled"] == 1

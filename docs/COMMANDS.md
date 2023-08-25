@@ -297,3 +297,5 @@ write in their help text and require `--actor` like every mutation.
   revenue scenario at the new base rate.
 - `reservation no-show-risk [--at TS] [--horizon-hours] [--limit]` —
   upcoming bookings scored from history, fee, length and timing.
+- `reservation booking-cadence --from DATE --to DATE [--limit]` —
+  bookings, outcomes, duration and mean gap per customer.

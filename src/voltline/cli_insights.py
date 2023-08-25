@@ -279,6 +279,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("reservation", "no-show-risk", "upcoming bookings by risk score",
          reservation_quality.no_show_risk, at=True, at_param="moment", at_now=True,
          actor=False, args=(arg("--horizon-hours", int, default=48), *_LIMIT)),
+    Verb("reservation", "booking-cadence", "per-customer booking rhythm",
+         reservation_quality.booking_cadence, actor=False, args=(*_PERIOD, *_LIMIT)),
 )
 
 
