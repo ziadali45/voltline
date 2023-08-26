@@ -284,6 +284,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("reservation", "hold-fee-refund-preview", "refund if cancelled now",
          reservation_quality.hold_fee_refund_preview, with_id=True,
          actor=False, at=True, at_param="moment", at_now=True),
+    Verb("customer", "dormancy-risk", "days since last activity by tier",
+         customer_quality.dormancy_risk, actor=False, args=(*_TODAY, *_LIMIT,
+         arg("--dormant-days", int, default=91))),
 )
 
 
