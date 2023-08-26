@@ -175,3 +175,42 @@ def booking_cadence(conn: sqlite3.Connection, cadence_start: date,
         "bookings": len(cadence_rows), "limit": limit,
         "truncated": len(cadence_ordered) > limit,
     }
+
+
+def hold_fee_refund_preview(
+        conn: sqlite3.Connection, reservation_id: int, moment: datetime) -> Record:
+    """What cancelling now would refund_value from the hold preview_fee.
+
+    Stated policy: full refund_value at least 24 hours before start, half
+    from 4 to 24 hours, none inside 4 hours or after start. Only a
+    booked reservation can be cancelled; other states preview as
+    not refundable with the preview_reason named. Nothing is written.
+    """
+    preview_booking = load(conn, "reservation", reservation_id)
+    preview_starts = parse_ts(str(preview_booking["starts_at"]))
+    preview_fee = as_int(preview_booking, "hold_fee_cents")
+    minutes_until_start = int((preview_starts - moment).total_seconds() // 60)
+    if preview_booking["status"] != "booked":
+        refund_permille, preview_verdict = 0, "not_refundable"
+        preview_reason = f"reservation is {preview_booking['status']}, not booked"
+    elif minutes_until_start >= 24 * 60:
+        refund_permille = 1000
+        preview_verdict = "full_refund"
+        preview_reason = "at least 24 hours before start"
+    elif minutes_until_start >= 4 * 60:
+        refund_permille = 500
+        preview_verdict = "half_refund"
+        preview_reason = "between 4 and 24 hours before start"
+    else:
+        refund_permille, preview_verdict = 0, "no_refund"
+        preview_reason = "inside 4 hours of start or already started"
+    refund_value = round_ratio(preview_fee * refund_permille, 1000)
+    return {
+        "reservation_id": reservation_id, "status": preview_booking["status"],
+        "starts_at": preview_booking["starts_at"], "ends_at": preview_booking["ends_at"],
+        "at": format_ts(moment), "minutes_until_start": minutes_until_start,
+        "hold_fee_cents": preview_fee, "refund_permille": refund_permille,
+        "refund_cents": refund_value, "retained_cents": preview_fee - refund_value,
+        "verdict": preview_verdict, "reason": preview_reason,
+        "policy": "full >=24h, half 4-24h, none <4h; booked only",
+    }
