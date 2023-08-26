@@ -299,3 +299,5 @@ write in their help text and require `--actor` like every mutation.
   upcoming bookings scored from history, fee, length and timing.
 - `reservation booking-cadence --from DATE --to DATE [--limit]` —
   bookings, outcomes, duration and mean gap per customer.
+- `reservation hold-fee-refund-preview ID [--at TS]` — full/half/
+  no refund by hours to start, exact cents, read-only.

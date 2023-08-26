@@ -281,6 +281,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          actor=False, args=(arg("--horizon-hours", int, default=48), *_LIMIT)),
     Verb("reservation", "booking-cadence", "per-customer booking rhythm",
          reservation_quality.booking_cadence, actor=False, args=(*_PERIOD, *_LIMIT)),
+    Verb("reservation", "hold-fee-refund-preview", "refund if cancelled now",
+         reservation_quality.hold_fee_refund_preview, with_id=True,
+         actor=False, at=True, at_param="moment", at_now=True),
 )
 
 
