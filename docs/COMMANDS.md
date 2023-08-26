@@ -301,3 +301,5 @@ write in their help text and require `--actor` like every mutation.
   bookings, outcomes, duration and mean gap per customer.
 - `reservation hold-fee-refund-preview ID [--at TS]` — full/half/
   no refund by hours to start, exact cents, read-only.
+- `customer dormancy-risk --today DATE [--dormant-days] [--limit]` —
+  dormant/watch/active/no-activity from last session/payment/booking.
