@@ -148,3 +148,35 @@ def test_hold_fee_refund_preview(conn: sqlite3.Connection, network: dict[str, Re
         conn, rid(done), moment)
     assert done_preview["verdict"] == "not_refundable"
     assert "completed" in done_preview["reason"]
+
+
+def test_dormancy_risk(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    recent_session = completed_session(conn, network, day=20)
+    assert recent_session["status"] == "completed"
+    dormant = make(conn, "customer", joined_on="2026-08-01")
+    dormant_plug = rid(network["connector"])
+    started = charging.start_session(
+        conn, actor=ACTOR, connector_id=dormant_plug, tariff_id=rid(network["tariff"]),
+        customer_id=rid(dormant), start_meter_mwh=1_000_000,
+        started_at=datetime(2026, 9, 1, 10, 0, tzinfo=UTC))
+    charging.stop_session(conn, rid(started), actor=ACTOR, end_meter_mwh=21_000_000,
+                          ended_at=datetime(2026, 9, 1, 11, 0, tzinfo=UTC))
+    never = make(conn, "customer", joined_on="2026-11-01")
+    closed_customer = make(conn, "customer", status="closed")
+    assert closed_customer["status"] == "closed"
+    report = customer_quality.dormancy_risk(
+        conn, date(2026, 12, 25), dormant_days=90)
+    assert report["customers_considered"] == 3 and report["excluded_closed"] == 1
+    assert report["tier_counts"] == {"dormant": 1, "watch": 0,
+                                      "active": 1, "no_activity": 1}
+    by_id = {row["customer_id"]: row for row in report["customers"]}
+    assert by_id[rid(dormant)]["tier"] == "dormant"
+    assert by_id[rid(dormant)]["days_since_activity"] == 115
+    assert by_id[rid(network["customer"])]["tier"] == "active"
+    assert by_id[rid(network["customer"])]["days_since_activity"] == 5
+    assert by_id[rid(never)]["tier"] == "no_activity"
+    assert by_id[rid(never)]["joined_days_ago"] == 54
+    assert report["customers"][0]["customer_id"] == rid(dormant)
+    with pytest.raises(ValidationError):
+        customer_quality.dormancy_risk(conn, date(2026, 12, 25),
+                                       dormant_days=6)
