@@ -111,3 +111,40 @@ def test_booking_cadence(conn: sqlite3.Connection, network: dict[str, Record]) -
     assert second["bookings"] == 1
     assert second["mean_gap_milli_days"] == 0
     assert second["cancelled"] == 1
+
+
+def test_hold_fee_refund_preview(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    customer = network["customer"]
+    full = _booking(conn, network, customer,
+                    datetime(2026, 12, 27, 10, tzinfo=UTC),
+                    datetime(2026, 12, 27, 11, tzinfo=UTC), hold_fee=1000)
+    half = _booking(conn, network, customer,
+                    datetime(2026, 12, 26, 20, tzinfo=UTC),
+                    datetime(2026, 12, 26, 21, tzinfo=UTC), hold_fee=999,
+                    connector=second_connector(conn, network, label="HALF"))
+    late = _booking(conn, network, customer,
+                    datetime(2026, 12, 26, 11, tzinfo=UTC),
+                    datetime(2026, 12, 26, 12, tzinfo=UTC), hold_fee=1000,
+                    connector=second_connector(conn, network, label="LATE"))
+    done = _booking(conn, network, customer,
+                    datetime(2026, 12, 20, 10, tzinfo=UTC),
+                    datetime(2026, 12, 20, 11, tzinfo=UTC),
+                    status="completed", hold_fee=1000,
+                    connector=second_connector(conn, network, label="DONE"))
+    moment = datetime(2026, 12, 26, 9, tzinfo=UTC)
+    full_preview = reservation_quality.hold_fee_refund_preview(
+        conn, rid(full), moment)
+    assert full_preview["verdict"] == "full_refund"
+    assert full_preview["refund_cents"] == 1000 and full_preview["retained_cents"] == 0
+    assert full_preview["minutes_until_start"] == 25 * 60
+    half_preview = reservation_quality.hold_fee_refund_preview(
+        conn, rid(half), moment)
+    assert half_preview["verdict"] == "half_refund"
+    assert half_preview["refund_cents"] == 500 and half_preview["retained_cents"] == 499
+    late_preview = reservation_quality.hold_fee_refund_preview(
+        conn, rid(late), moment)
+    assert late_preview["verdict"] == "no_refund" and late_preview["refund_cents"] == 0
+    done_preview = reservation_quality.hold_fee_refund_preview(
+        conn, rid(done), moment)
+    assert done_preview["verdict"] == "not_refundable"
+    assert "completed" in done_preview["reason"]
