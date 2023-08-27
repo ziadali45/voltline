@@ -287,6 +287,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("customer", "dormancy-risk", "days since last activity by tier",
          customer_quality.dormancy_risk, actor=False, args=(*_TODAY, *_LIMIT,
          arg("--dormant-days", int, default=91))),
+    Verb("customer", "credit-limit-recommendation", "heuristic limit advice",
+         customer_quality.credit_limit_recommendation, with_id=True, actor=False),
 )
 
 

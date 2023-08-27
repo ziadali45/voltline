@@ -86,3 +86,69 @@ def dormancy_risk(conn: sqlite3.Connection, today: date,
         "customers": dormancy_entries[:limit], "limit": limit,
         "truncated": len(dormancy_entries) > limit, "basis": "latest activity",
     }
+
+
+def credit_limit_recommendation(conn: sqlite3.Connection,
+                                customer_id: int) -> Record:
+    """A stated-heuristic credit limit for one customer.
+
+    Target headroom is twenty average completed credit_sessions, rounded up
+    to the nearest 1000 cents, halved while an invoice is overdue.
+    The recommendation never drops below the current credit_balance plus
+    one average session, and a suspended account is capped at its
+    current limit. Action is increase, keep or reduce-review.
+    """
+    credit_customer = load(conn, "customer", customer_id)
+    credit_row = conn.execute(
+        "SELECT (SELECT COUNT(*) FROM sessions WHERE customer_id = ?"
+        "   AND status = 'completed') AS completed_sessions,"
+        " (SELECT COALESCE(SUM(amount_cents), 0) FROM sessions WHERE customer_id = ?"
+        "   AND status = 'completed') AS revenue_cents,"
+        " (SELECT COUNT(*) FROM payments WHERE customer_id = ? AND status = 'completed')"
+        "   AS payments,"
+        " (SELECT COALESCE(SUM(amount_cents), 0) FROM payments WHERE customer_id = ?"
+        "   AND status = 'completed') AS paid_cents,"
+        " (SELECT COUNT(*) FROM invoices WHERE customer_id = ? AND status = 'overdue')"
+        "   AS overdue,"
+        " (SELECT COALESCE(SUM(total_cents - paid_cents), 0) FROM invoices WHERE customer_id = ?"
+        "   AND status IN ('issued', 'overdue')) AS outstanding_cents",
+        (customer_id,) * 6).fetchone()
+    credit_sessions = int(credit_row["completed_sessions"])
+    average_session_cents_value = (round_ratio(int(credit_row["revenue_cents"]), credit_sessions)
+                       if credit_sessions else 0)
+    target_headroom = average_session_cents_value * 20
+    overdue_count = int(credit_row["overdue"])
+    if overdue_count:
+        target_headroom = round_ratio(target_headroom, 2)
+    credit_balance = as_int(credit_customer, "balance_cents")
+    current_limit_value = as_int(credit_customer, "credit_limit_cents")
+    limit_floor = credit_balance + average_session_cents_value
+    recommended_limit = max(target_headroom, limit_floor, 1000)
+    recommended_limit = ((recommended_limit + 999) // 1000) * 1000
+    if credit_customer["status"] == "suspended":
+        recommended_limit = (min(recommended_limit, current_limit_value)
+                             if current_limit_value else 0)
+    if recommended_limit > current_limit_value:
+        credit_action = "increase"
+    elif recommended_limit < current_limit_value:
+        credit_action = "reduce_review"
+    else:
+        credit_action = "keep"
+    return {
+        "customer_id": customer_id, "customer_name": credit_customer["name"],
+        "joined_on": credit_customer["joined_on"], "status": credit_customer["status"],
+        "balance_cents": credit_balance,
+        "current_limit_cents": current_limit_value,
+        "utilisation_permille": (round_ratio(credit_balance * 1000, current_limit_value)
+                                 if current_limit_value else 0),
+        "completed_sessions": credit_sessions,
+        "revenue_cents": int(credit_row["revenue_cents"]),
+        "average_session_cents": average_session_cents_value,
+        "payments": int(credit_row["payments"]),
+        "paid_cents": int(credit_row["paid_cents"]),
+        "overdue_invoices": overdue_count,
+        "outstanding_cents": int(credit_row["outstanding_cents"]),
+        "target_headroom_cents": target_headroom,
+        "recommended_limit_cents": recommended_limit, "action": credit_action,
+        "basis": "20 average sessions, halved if overdue, rounded up to 1000",
+    }
