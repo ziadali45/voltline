@@ -305,3 +305,5 @@ write in their help text and require `--actor` like every mutation.
   dormant/watch/active/no-activity from last session/payment/booking.
 - `customer credit-limit-recommendation ID` — twenty-average-
   session headroom, overdue/suspended adjustments, action.
+- `vehicle efficiency --from DATE --to DATE [--limit]` — per-
+  vehicle energy, average power and acceptance use.
