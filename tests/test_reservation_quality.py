@@ -180,3 +180,30 @@ def test_dormancy_risk(conn: sqlite3.Connection, network: dict[str, Record]) -> 
     with pytest.raises(ValidationError):
         customer_quality.dormancy_risk(conn, date(2026, 12, 25),
                                        dormant_days=6)
+
+
+def test_credit_limit_recommendation(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    tight = make(conn, "customer", credit_limit_cents=1000)
+    completed_session(conn, network, day=10, customer=tight)
+    advice = customer_quality.credit_limit_recommendation(conn, rid(tight))
+    assert advice["completed_sessions"] == 1 and advice["average_session_cents"] == 950
+    assert advice["balance_cents"] == 950
+    assert advice["utilisation_permille"] == 950
+    assert advice["target_headroom_cents"] == 19_000
+    assert advice["recommended_limit_cents"] == 19_000
+    assert advice["action"] == "increase" and advice["overdue_invoices"] == 0
+    roomy = network["customer"]
+    roomy_session = completed_session(conn, network, day=11)
+    assert roomy_session["amount_cents"] == 950
+    roomy_advice = customer_quality.credit_limit_recommendation(
+        conn, rid(roomy))
+    assert roomy_advice["current_limit_cents"] == 100_000
+    assert roomy_advice["recommended_limit_cents"] == 19_000
+    assert roomy_advice["action"] == "reduce_review"
+    suspended = make(conn, "customer", credit_limit_cents=5000,
+                     status="suspended")
+    suspended_advice = customer_quality.credit_limit_recommendation(
+        conn, rid(suspended))
+    assert suspended_advice["completed_sessions"] == 0
+    assert suspended_advice["recommended_limit_cents"] == 1000
+    assert suspended_advice["action"] == "reduce_review"

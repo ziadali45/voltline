@@ -303,3 +303,5 @@ write in their help text and require `--actor` like every mutation.
   no refund by hours to start, exact cents, read-only.
 - `customer dormancy-risk --today DATE [--dormant-days] [--limit]` —
   dormant/watch/active/no-activity from last session/payment/booking.
+- `customer credit-limit-recommendation ID` — twenty-average-
+  session headroom, overdue/suspended adjustments, action.
