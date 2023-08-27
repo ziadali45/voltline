@@ -207,3 +207,31 @@ def test_credit_limit_recommendation(conn: sqlite3.Connection, network: dict[str
     assert suspended_advice["completed_sessions"] == 0
     assert suspended_advice["recommended_limit_cents"] == 1000
     assert suspended_advice["action"] == "reduce_review"
+
+
+def test_vehicle_efficiency(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    fast_vehicle = make(conn, "vehicle", customer_id=rid(network["customer"]),
+                        max_charge_kw=100, battery_capacity_kwh=50)
+    _vehicle_session(conn, network, fast_vehicle, 10, 21_000_000)
+    _vehicle_session(conn, network, fast_vehicle, 11, 11_000_000)
+    slow_vehicle = make(conn, "vehicle", customer_id=rid(network["customer"]),
+                        max_charge_kw=None,
+                        battery_capacity_kwh=None, plate="SLOW-1")
+    _vehicle_session(conn, network, slow_vehicle, 12, 6_000_000, hours=2)
+    vehicleless = completed_session(conn, network, day=13)
+    assert vehicleless["vehicle_id"] is None
+    report = customer_quality.vehicle_efficiency(conn, *DEC)
+    assert report["vehicle_count"] == 2 and report["sessions"] == 3
+    assert report["energy_mwh"] == 35_000_000
+    fast = report["vehicles"][0]
+    assert fast["vehicle_id"] == rid(fast_vehicle)
+    assert fast["sessions"] == 2 and fast["energy_mwh"] == 30_000_000
+    assert fast["duration_minutes"] == 120
+    assert fast["average_session_energy_mwh"] == 15_000_000
+    assert fast["average_power_milli_kw"] == 15_000
+    assert fast["acceptance_use_permille"] == 150
+    assert fast["energy_per_battery_permille"] == 600 and fast["revenue_cents"] == 1450
+    slow = report["vehicles"][1]
+    assert slow["vehicle_id"] == rid(slow_vehicle)
+    assert slow["average_power_milli_kw"] == 2500 and slow["acceptance_use_permille"] is None
+    assert slow["energy_per_battery_permille"] is None
