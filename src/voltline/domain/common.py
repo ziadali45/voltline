@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterable
 from datetime import date
 from typing import cast
 
@@ -14,6 +15,20 @@ from voltline.store import Record, create_record, get_record, update_record
 def period_pair(period_start: date, period_end: date) -> list[str]:
     """The [start, end] ISO pair every period report echoes back."""
     return [period_start.isoformat(), period_end.isoformat()]
+
+
+def count_by(values: Iterable[object],
+             labels: tuple[str, ...] = ()) -> dict[str, int]:
+    """Count values by label, seeding known labels at zero.
+
+    Reports use this for tier/status tallies so a label with no rows
+    still appears instead of vanishing from the breakdown.
+    """
+    tally = dict.fromkeys(labels, 0)
+    for value in values:
+        label = str(value)
+        tally[label] = tally.get(label, 0) + 1
+    return tally
 
 
 def validate_limit(limit: int, maximum: int = 1000) -> None:

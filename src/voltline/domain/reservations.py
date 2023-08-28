@@ -55,12 +55,12 @@ def book_reservation(
     if hold_fee_cents < 0:
         raise ValidationError("hold fee must not be negative", code="negative_fee")
     with transaction(conn):
-        connector = load(conn, "connector", connector_id)
+        booked_connector = load(conn, "connector", connector_id)
         require_status(
-            connector, "connector", ("available", "reserved", "charging"), "reserve"
+            booked_connector, "connector", ("available", "reserved", "charging"), "reserve"
         )
-        customer = load(conn, "customer", customer_id)
-        require_status(customer, "customer", ("active",), "reserve for")
+        booking_customer = load(conn, "customer", customer_id)
+        require_status(booking_customer, "customer", ("active",), "reserve for")
         conflicts = conflicting_reservations(conn, connector_id, starts_at, ends_at)
         if conflicts:
             first = conflicts[0]
@@ -109,8 +109,8 @@ def check_in(
                 code="window_passed",
             )
         connector_id = as_int(reservation, "connector_id")
-        connector = load(conn, "connector", connector_id)
-        if connector["status"] == "available":
+        checkin_connector = load(conn, "connector", connector_id)
+        if checkin_connector["status"] == "available":
             apply(conn, "connector", connector_id, actor, status="reserved")
         session = start_session(
             conn,

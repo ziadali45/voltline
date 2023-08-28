@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date, datetime, timedelta
 from itertools import pairwise
 
-from voltline.domain.common import as_int, load, period_pair, validate_limit
+from voltline.domain.common import as_int, count_by, load, period_pair, validate_limit
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record
@@ -89,8 +89,8 @@ def no_show_risk(conn: sqlite3.Connection, moment: datetime,
         "at": format_ts(moment), "horizon_hours": horizon_hours, "basis": "stated points",
         "horizon_end": format_ts(horizon_end),
         "upcoming_bookings": len(risk_scored),
-        "tier_counts": {t: sum(1 for e in risk_scored if e["risk_tier"] == t)
-                        for t in ("high", "medium", "low")},
+        "tier_counts": count_by((e["risk_tier"] for e in risk_scored),
+                                ("high", "medium", "low")),
         "bookings": risk_scored[:limit], "limit": limit, "truncated": len(risk_scored) > limit,
     }
 

@@ -3,52 +3,37 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 import pytest
 
-from conftest import ACTOR, DEC, completed_session, make, second_connector
+from conftest import (
+    ACTOR,
+    DEC,
+    completed_session,
+    make,
+    second_connector,
+    seeded_booking,
+    vehicle_session,
+)
 from voltline.domain import charging, customer_quality, reservation_quality, reservations
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
 
-def _booking(conn: sqlite3.Connection, network: dict[str, Record],
-             customer: Record, starts: datetime, ends: datetime,
-             status: str = "booked", hold_fee: int = 0,
-             connector: Record | None = None) -> Record:
-    return make(
-        conn, "reservation", connector_id=rid(connector or network["connector"]),
-        customer_id=rid(customer), starts_at=starts.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        ends_at=ends.strftime("%Y-%m-%dT%H:%M:%SZ"), status=status, hold_fee_cents=hold_fee)
-
-
-def _vehicle_session(conn: sqlite3.Connection, network: dict[str, Record],
-                     vehicle: Record, day: int, end_meter: int,
-                     hours: int = 1) -> Record:
-    vehicle_started = datetime(2026, 12, day, 10, 0, tzinfo=UTC)
-    vehicle_session = charging.start_session(
-        conn, actor=ACTOR, connector_id=rid(network["connector"]), tariff_id=rid(network["tariff"]),
-        customer_id=rid(network["customer"]), vehicle_id=rid(vehicle), start_meter_mwh=1_000_000,
-        started_at=vehicle_started)
-    return charging.stop_session(
-        conn, rid(vehicle_session), actor=ACTOR, end_meter_mwh=end_meter,
-        ended_at=vehicle_started + timedelta(hours=hours))
-
-
 def test_no_show_risk(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     risky = make(conn, "customer")
     for day, status in ((20, "no_show"), (21, "no_show"), (22, "cancelled"),
                         (23, "cancelled"), (24, "completed")):
-        _booking(conn, network, risky, datetime(2026, 12, day, 10, tzinfo=UTC),
+        seeded_booking(conn, network, risky, datetime(2026, 12, day, 10, tzinfo=UTC),
                  datetime(2026, 12, day, 11, tzinfo=UTC), status=status)
     risky_booking = reservations.book_reservation(
         conn, actor=ACTOR, connector_id=rid(network["connector"]), customer_id=rid(risky),
         starts_at=datetime(2026, 12, 26, 10, tzinfo=UTC),
         ends_at=datetime(2026, 12, 26, 15, tzinfo=UTC))
     safe = make(conn, "customer")
-    _booking(conn, network, safe, datetime(2026, 12, 20, 10, tzinfo=UTC),
+    seeded_booking(conn, network, safe, datetime(2026, 12, 20, 10, tzinfo=UTC),
              datetime(2026, 12, 20, 11, tzinfo=UTC), status="completed",
              connector=second_connector(conn, network, label="SAFE"))
     safe_plug = second_connector(conn, network, label="SAFE2")
@@ -88,12 +73,12 @@ def test_booking_cadence(conn: sqlite3.Connection, network: dict[str, Record]) -
                               (9, "completed", second_plug),
                               (16, "no_show", network["connector"]),
                               (23, "booked", second_plug)):
-        _booking(conn, network, regular,
+        seeded_booking(conn, network, regular,
                  datetime(2026, 12, day, 10, tzinfo=UTC),
                  datetime(2026, 12, day, 12, tzinfo=UTC), status=status,
                  hold_fee=250, connector=plug)
     occasional = make(conn, "customer")
-    _booking(conn, network, occasional, datetime(2026, 12, 5, 9, tzinfo=UTC),
+    seeded_booking(conn, network, occasional, datetime(2026, 12, 5, 9, tzinfo=UTC),
              datetime(2026, 12, 5, 10, tzinfo=UTC), status="cancelled")
     cadence = reservation_quality.booking_cadence(conn, *DEC)
     assert cadence["bookings"] == 5 and cadence["customer_count"] == 2
@@ -115,18 +100,18 @@ def test_booking_cadence(conn: sqlite3.Connection, network: dict[str, Record]) -
 
 def test_hold_fee_refund_preview(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     customer = network["customer"]
-    full = _booking(conn, network, customer,
+    full = seeded_booking(conn, network, customer,
                     datetime(2026, 12, 27, 10, tzinfo=UTC),
                     datetime(2026, 12, 27, 11, tzinfo=UTC), hold_fee=1000)
-    half = _booking(conn, network, customer,
+    half = seeded_booking(conn, network, customer,
                     datetime(2026, 12, 26, 20, tzinfo=UTC),
                     datetime(2026, 12, 26, 21, tzinfo=UTC), hold_fee=999,
                     connector=second_connector(conn, network, label="HALF"))
-    late = _booking(conn, network, customer,
+    late = seeded_booking(conn, network, customer,
                     datetime(2026, 12, 26, 11, tzinfo=UTC),
                     datetime(2026, 12, 26, 12, tzinfo=UTC), hold_fee=1000,
                     connector=second_connector(conn, network, label="LATE"))
-    done = _booking(conn, network, customer,
+    done = seeded_booking(conn, network, customer,
                     datetime(2026, 12, 20, 10, tzinfo=UTC),
                     datetime(2026, 12, 20, 11, tzinfo=UTC),
                     status="completed", hold_fee=1000,
@@ -212,12 +197,12 @@ def test_credit_limit_recommendation(conn: sqlite3.Connection, network: dict[str
 def test_vehicle_efficiency(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     fast_vehicle = make(conn, "vehicle", customer_id=rid(network["customer"]),
                         max_charge_kw=100, battery_capacity_kwh=50)
-    _vehicle_session(conn, network, fast_vehicle, 10, 21_000_000)
-    _vehicle_session(conn, network, fast_vehicle, 11, 11_000_000)
+    vehicle_session(conn, network, fast_vehicle, 10, 21_000_000)
+    vehicle_session(conn, network, fast_vehicle, 11, 11_000_000)
     slow_vehicle = make(conn, "vehicle", customer_id=rid(network["customer"]),
                         max_charge_kw=None,
                         battery_capacity_kwh=None, plate="SLOW-1")
-    _vehicle_session(conn, network, slow_vehicle, 12, 6_000_000, hours=2)
+    vehicle_session(conn, network, slow_vehicle, 12, 6_000_000, hours=2)
     vehicleless = completed_session(conn, network, day=13)
     assert vehicleless["vehicle_id"] is None
     report = customer_quality.vehicle_efficiency(conn, *DEC)

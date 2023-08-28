@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, load, period_pair, validate_limit
+from voltline.domain.common import as_int, count_by, load, period_pair, validate_limit
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record
@@ -81,8 +81,8 @@ def dormancy_risk(conn: sqlite3.Connection, today: date,
         "as_of": today.isoformat(), "dormant_days": dormant_days,
         "customers_considered": len(dormancy_entries),
         "excluded_closed": int(closed_row["n"]),
-        "tier_counts": {t: sum(1 for e in dormancy_entries if e["tier"] == t)
-                        for t in ("dormant", "watch", "active", "no_activity")},
+        "tier_counts": count_by((e["tier"] for e in dormancy_entries),
+                                ("dormant", "watch", "active", "no_activity")),
         "customers": dormancy_entries[:limit], "limit": limit,
         "truncated": len(dormancy_entries) > limit, "basis": "latest activity",
     }

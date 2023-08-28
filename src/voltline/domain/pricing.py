@@ -57,7 +57,7 @@ def select_band(
     Overlapping bands are a configuration error surfaced loudly when
     they would both apply, rather than silently picking one.
     """
-    tariff = load(conn, "tariff", tariff_id)
+    band_tariff = load(conn, "tariff", tariff_id)
     bands, _ = list_records(
         conn, get_entity("tariff_band"), filters={"tariff_id": tariff_id}, limit=1000
     )
@@ -77,7 +77,7 @@ def select_band(
         )
     if matches:
         return as_int(matches[0], "rate_cents_per_kwh"), str(matches[0]["label"])
-    return as_int(tariff, "energy_rate_cents_per_kwh"), None
+    return as_int(band_tariff, "energy_rate_cents_per_kwh"), None
 
 
 def quote(
@@ -92,9 +92,9 @@ def quote(
         raise ValidationError("energy must not be negative", code="negative_energy")
     if idle_minutes < 0:
         raise ValidationError("idle minutes must not be negative", code="negative_idle")
-    tariff = load(conn, "tariff", tariff_id)
+    quoted_tariff = load(conn, "tariff", tariff_id)
     rate, band_label = select_band(conn, tariff_id, started_at)
-    return price_for(tariff, rate, band_label, energy_mwh=energy_mwh,
+    return price_for(quoted_tariff, rate, band_label, energy_mwh=energy_mwh,
                      idle_minutes=idle_minutes)
 
 
