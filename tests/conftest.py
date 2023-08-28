@@ -12,7 +12,7 @@ import itertools
 import json
 from collections.abc import Callable, Iterator
 from contextlib import redirect_stderr, redirect_stdout
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -289,3 +289,27 @@ def load_event(conn: object, network: dict[str, Record],
     return loadmgmt.create_load_event(
         conn, actor=ACTOR, site_id=rid(network["site"]), starts_at=starts,  # type: ignore[arg-type]
         ends_at=ends, cap_kw=cap_kw, reason="peak_shaving")
+
+
+def seeded_booking(conn: object, network: dict[str, Record], customer: Record,
+                   starts: datetime, ends: datetime, status: str = "booked",
+                   hold_fee: int = 0, connector: Record | None = None) -> Record:
+    """A reservation row in any status, for history-shaped reports."""
+    return make(
+        conn, "reservation", connector_id=rid(connector or network["connector"]),
+        customer_id=rid(customer), starts_at=starts.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        ends_at=ends.strftime("%Y-%m-%dT%H:%M:%SZ"), status=status,
+        hold_fee_cents=hold_fee)
+
+
+def vehicle_session(conn: object, network: dict[str, Record], vehicle: Record,
+                    day: int, end_meter: int, hours: int = 1) -> Record:
+    """A completed December session for one vehicle on the seeded plug."""
+    vehicle_started = datetime(2026, 12, day, 10, 0, tzinfo=UTC)
+    started = charging.start_session(
+        conn, actor=ACTOR, connector_id=rid(network["connector"]), tariff_id=rid(network["tariff"]),  # type: ignore[arg-type]
+        customer_id=rid(network["customer"]), vehicle_id=rid(vehicle),
+        start_meter_mwh=1_000_000, started_at=vehicle_started)
+    return charging.stop_session(
+        conn, rid(started), actor=ACTOR, end_meter_mwh=end_meter,  # type: ignore[arg-type]
+        ended_at=vehicle_started + timedelta(hours=hours))

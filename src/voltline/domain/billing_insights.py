@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import as_int, period_pair
+from voltline.domain.common import as_int, count_by, period_pair
 from voltline.errors import ValidationError
 from voltline.money import bps_of, round_ratio
 from voltline.store import Record
@@ -33,12 +33,10 @@ def invoice_tax_reconciliation(conn: sqlite3.Connection, invoice_start: date,
         " inv.tax_cents, inv.total_cents, inv.paid_cents ORDER BY inv.id",
         (invoice_start.isoformat(), invoice_end.isoformat())).fetchall()
     groups: dict[int, Record] = {}
-    invoice_status_counts: dict[str, int] = {}
+    invoice_status_counts = count_by(row["status"] for row in rows)
     excluded_void = 0
     for row in rows:
         invoice_status = str(row["status"])
-        invoice_status_counts[invoice_status] = (
-            invoice_status_counts.get(invoice_status, 0) + 1)
         if invoice_status == "void":
             excluded_void += 1
             continue  # void invoices counted above, excluded from money

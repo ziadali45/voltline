@@ -9,7 +9,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from voltline.domain.common import as_int, period_pair, validate_limit
+from voltline.domain.common import as_int, count_by, period_pair, validate_limit
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
 from voltline.specs_people import API_KEY_SCOPES
@@ -87,10 +87,8 @@ def credit_risk_report(conn: sqlite3.Connection, limit: int = 20) -> Record:
     return {
         "customers_considered": len(ranked),
         "excluded_closed": int(closed["n"]),
-        "tier_counts": {label: sum(1 for account in ranked
-                                   if account["risk_tier"] == label)
-                        for label in _RISK_TIERS},
-        "total_balance_cents": sum(as_int(account, "balance_cents") for account in ranked),
+        "tier_counts": count_by((a["risk_tier"] for a in ranked), _RISK_TIERS),
+        "total_balance_cents": sum(as_int(a, "balance_cents") for a in ranked),
         "total_overdue_cents": sum(as_int(account, "overdue_cents") for account in ranked),
         "customers": ranked[:limit], "limit": limit,
         "truncated": len(ranked) > limit,
@@ -119,11 +117,9 @@ def api_key_expiry_report(
         " key_row.id").fetchall()
     horizon_end = moment + timedelta(days=horizon_days)
     buckets = {"expired": 0, "expiring": 0, "later": 0, "never": 0}
-    status_counts: dict[str, int] = {}
+    status_counts = count_by(row["status"] for row in rows)
     attention_rows: list[Record] = []
     for row in rows:
-        status_counts[str(row["status"])] = (
-            status_counts.get(str(row["status"]), 0) + 1)
         if str(row["status"]) != "active":
             continue  # counted above; only active keys get expiry buckets
         expires = parse_ts(str(row["expires_at"])) if row["expires_at"] else None

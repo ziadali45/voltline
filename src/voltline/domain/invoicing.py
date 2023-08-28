@@ -117,7 +117,7 @@ def record_payment(
     """Record money received; allocates to an invoice and cuts the balance."""
     require_positive_cents(amount_cents, "payment amount")
     with transaction(conn):
-        customer = load(conn, "customer", customer_id)
+        paying_customer = load(conn, "customer", customer_id)
         invoice = None
         if invoice_id is not None:
             invoice = load(conn, "invoice", invoice_id)
@@ -139,7 +139,7 @@ def record_payment(
             method=method, status="completed", reference=reference,
             received_at=format_ts(received_at or now_utc()))
         apply(conn, "customer", customer_id, actor,
-            balance_cents=as_int(customer, "balance_cents") - amount_cents)
+            balance_cents=as_int(paying_customer, "balance_cents") - amount_cents)
         if invoice is not None:
             paid = as_int(invoice, "paid_cents") + amount_cents
             status = "paid" if paid >= as_int(invoice, "total_cents") else invoice["status"]
@@ -154,9 +154,9 @@ def refund_payment(conn: sqlite3.Connection, payment_id: int, *, actor: str) -> 
         require_status(payment, "payment", ("completed",), "refund")
         amount = as_int(payment, "amount_cents")
         customer_id = as_int(payment, "customer_id")
-        customer = load(conn, "customer", customer_id)
+        refunded_customer = load(conn, "customer", customer_id)
         apply(conn, "customer", customer_id, actor,
-            balance_cents=as_int(customer, "balance_cents") + amount)
+            balance_cents=as_int(refunded_customer, "balance_cents") + amount)
         invoice_id = as_opt_int(payment, "invoice_id")
         if invoice_id is not None:
             invoice = load(conn, "invoice", invoice_id)
@@ -168,7 +168,7 @@ def refund_payment(conn: sqlite3.Connection, payment_id: int, *, actor: str) -> 
 
 def customer_statement(conn: sqlite3.Connection, customer_id: int) -> Record:
     """Balance, open invoices and recent activity totals for one customer."""
-    customer = load(conn, "customer", customer_id)
+    statement_customer = load(conn, "customer", customer_id)
     row = conn.execute(
         "SELECT"
         " (SELECT COUNT(*) FROM sessions WHERE customer_id = ?"
@@ -183,10 +183,10 @@ def customer_statement(conn: sqlite3.Connection, customer_id: int) -> Record:
     ).fetchone()
     return {
         "customer_id": customer_id,
-        "name": customer["name"],
-        "status": customer["status"],
-        "balance_cents": as_int(customer, "balance_cents"),
-        "credit_limit_cents": as_int(customer, "credit_limit_cents"),
+        "name": statement_customer["name"],
+        "status": statement_customer["status"],
+        "balance_cents": as_int(statement_customer, "balance_cents"),
+        "credit_limit_cents": as_int(statement_customer, "credit_limit_cents"),
         "completed_sessions": int(row["sessions"]),
         "energy_mwh": int(row["energy"]),
         "outstanding_cents": int(row["outstanding"]),
