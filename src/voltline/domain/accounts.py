@@ -35,8 +35,8 @@ def set_customer_status(
     if target not in allowed:
         raise ValidationError(f"unknown customer target {target!r}", code="bad_target")
     with transaction(conn):
-        customer = load(conn, "customer", customer_id)
-        require_status(customer, "customer", allowed[target], f"mark {target}")
+        status_customer = load(conn, "customer", customer_id)
+        require_status(status_customer, "customer", allowed[target], f"mark {target}")
         if target == "closed":
             active = conn.execute(
                 "SELECT COUNT(*) AS n FROM sessions"
@@ -74,8 +74,8 @@ def issue_api_key(
     secret = KEY_PREFIX + secrets.token_urlsafe(32)
     with transaction(conn):
         if customer_id is not None:
-            customer = load(conn, "customer", customer_id)
-            require_status(customer, "customer", ("active",), "issue keys for")
+            key_owner = load(conn, "customer", customer_id)
+            require_status(key_owner, "customer", ("active",), "issue keys for")
         # Display prefix derived from the hash, never from the secret
         # itself: it identifies the key without carrying secret material.
         record = insert(conn, "api_key", actor, hidden=True,

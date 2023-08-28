@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from voltline.domain.common import as_int, load, validate_limit
+from voltline.domain.common import as_int, count_by, load, validate_limit
 from voltline.money import round_ratio
 from voltline.specs_platform import TARGET_STATUSES
 from voltline.store import Record
@@ -46,16 +46,14 @@ def _campaign_summary(campaign: Record) -> Record:
 def rollout_progress(conn: sqlite3.Connection, campaign_id: int) -> Record:
     """Target outcomes for one campaign, with who is still outstanding."""
     progress_campaign, targets = _campaign_and_targets(conn, campaign_id)
-    status_counts = dict.fromkeys(TARGET_STATUSES, 0)
-    previous_versions: dict[str, int] = {}
+    status_counts = count_by((t["status"] for t in targets), TARGET_STATUSES)
+    previous_versions = count_by(
+        str(t["previous_version"] or "unknown") for t in targets)
     sites: dict[int, Record] = {}
     remaining: list[Record] = []
     reported: list[str] = []
     for target in targets:
         status = str(target["status"])
-        status_counts[status] = status_counts.get(status, 0) + 1
-        previous = str(target["previous_version"] or "unknown")
-        previous_versions[previous] = previous_versions.get(previous, 0) + 1
         site_entry = sites.setdefault(as_int(target, "site_id"), {
             "site_id": target["site_id"], "site_code": target["site_code"],
             "targets": 0, "decided": 0, "updated": 0, "failed": 0,
