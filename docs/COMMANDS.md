@@ -307,3 +307,5 @@ write in their help text and require `--actor` like every mutation.
   session headroom, overdue/suspended adjustments, action.
 - `vehicle efficiency --from DATE --to DATE [--limit]` — per-
   vehicle energy, average power and acceptance use.
+- `audit reference-scan [--limit]` — orphans per declared
+  reference field plus SQLite foreign-key check; exit 1 if broken.
