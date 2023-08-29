@@ -45,3 +45,71 @@ def reference_scan(conn: sqlite3.Connection, limit: int = 20) -> Record:
         "sound": orphan_total == 0 and reference_fk_count == 0,
         "limit": limit, "truncated": len(broken) > limit,
     }
+
+
+_STALE_CHECKS = (
+    ("booked_reservation_past_end",
+     "SELECT id, ends_at AS stamp FROM reservations"
+     " WHERE status = 'booked' AND ends_at < ? ORDER BY ends_at, id"),
+    ("active_session_over_24h",
+     "SELECT id, started_at AS stamp FROM sessions"
+     " WHERE status = 'active' AND started_at < ? ORDER BY started_at, id"),
+    ("open_fault_past_stale_days",
+     "SELECT id, reported_at AS stamp FROM faults"
+     " WHERE status IN ('open', 'acknowledged', 'in_progress') AND reported_at < ?"
+     " ORDER BY reported_at, id"),
+    ("maintenance_job_overdue",
+     "SELECT id, scheduled_for AS stamp FROM maintenance_jobs"
+     " WHERE status IN ('scheduled', 'in_progress')"
+     " AND scheduled_for < ? ORDER BY scheduled_for, id"),
+    ("issued_invoice_past_due",
+     "SELECT id, due_on AS stamp FROM invoices"
+     " WHERE status = 'issued' AND due_on IS NOT NULL AND due_on < ?"
+     " ORDER BY due_on, id"),
+    ("active_api_key_expired",
+     "SELECT id, expires_at AS stamp FROM api_keys"
+     " WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at <= ?"
+     " ORDER BY expires_at, id"),
+    ("queued_notification_past_stale_days",
+     "SELECT id, created_at AS stamp FROM notifications"
+     " WHERE status = 'queued' AND created_at < ? ORDER BY created_at, id"),
+)
+
+
+def stale_record_scan(conn: sqlite3.Connection, moment: datetime,
+                      stale_days: int = 30, limit: int = 5) -> Record:
+    """Operational records a sweep should have moved on, by kind.
+
+    Each check names its own clock: bookings past their end, sessions
+    active over 24 hours, faults and queued notifications older than
+    ``stale_days``, jobs scheduled before that horizon, issued
+    invoices past due and active keys past expiry. Sample ids are
+    capped at ``limit``; counts are exact.
+    """
+    if stale_days not in range(1, 731):
+        raise ValidationError(
+            "stale days must be 1 to 730", code="bad_stale_days")
+    validate_limit(limit, maximum=97)
+    horizon = moment - timedelta(days=stale_days)
+    thresholds = (
+        format_ts(moment), format_ts(moment - timedelta(hours=24)),
+        format_ts(horizon), horizon.date().isoformat(),
+        moment.date().isoformat(), format_ts(moment), format_ts(horizon))
+    stale_checks: list[Record] = []
+    for (check_name, check_sql), threshold in zip(
+            _STALE_CHECKS, thresholds, strict=True):
+        stale_rows = conn.execute(check_sql, (threshold,)).fetchall()
+        stale_checks.append({
+            "check": check_name, "threshold": threshold,
+            "stale": len(stale_rows),
+            "oldest": stale_rows[0]["stamp"] if stale_rows else None,
+            "sample_ids": [int(stale_row["id"])
+                           for stale_row in stale_rows[:limit]]})
+    stale_total = sum(as_int(check, "stale") for check in stale_checks)
+    return {
+        "at": format_ts(moment), "stale_days": stale_days,
+        "checks": stale_checks, "checks_with_stale": sum(
+            1 for check in stale_checks if as_int(check, "stale")),
+        "stale_total": stale_total, "clean": stale_total == 0,
+        "sample_limit": limit,
+    }

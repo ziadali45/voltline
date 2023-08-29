@@ -36,3 +36,48 @@ def test_reference_scan(conn: sqlite3.Connection, network: dict[str, Record]) ->
     assert broken_report["broken_references"] == [{
         "entity": "connector", "field": "charge_point_id",
         "parent": "charge_point", "orphans": 1}]
+
+
+def test_stale_record_scan(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    seeded_booking(conn, network, network["customer"], datetime(2026, 12, 20, 10, tzinfo=UTC),
+                   datetime(2026, 12, 20, 11, tzinfo=UTC))
+    seeded_booking(conn, network, network["customer"], datetime(2026, 12, 27, 10, tzinfo=UTC),
+                   datetime(2026, 12, 27, 11, tzinfo=UTC),
+                   connector=make(conn, "connector", label="FRESH",
+                                  charge_point_id=rid(network["charge_point"])))
+    stuck = charging.start_session(
+        conn, actor=ACTOR, connector_id=rid(network["connector"]), tariff_id=rid(network["tariff"]),
+        customer_id=rid(network["customer"]), start_meter_mwh=1_000_000,
+        started_at=datetime(2026, 12, 20, 10, 0, tzinfo=UTC))
+    assert stuck["status"] == "active"
+    seeded_fault(conn, rid(network["charge_point"]), "OLD-1", "low",
+                 datetime(2026, 9, 1, 9, 0, tzinfo=UTC))
+    seeded_job(conn, rid(network["charge_point"]), "Old job",
+               date(2026, 9, 1), "Ada", 5_000)
+    make(conn, "invoice", customer_id=rid(network["customer"]),
+         status="issued", due_on="2026-12-01",
+         period_start="2026-11-01", period_end="2026-11-30")
+    make(conn, "api_key", customer_id=rid(network["customer"]),
+         label="expired key", status="active",
+         expires_at="2026-12-01T00:00:00Z")
+    queued = make(conn, "notification",
+                  customer_id=rid(network["customer"]), channel="email",
+                  template="welcome")
+    # Backdated around the domain: created_at is operation-owned.
+    conn.execute("UPDATE notifications SET created_at = ? WHERE id = ?",
+                 ("2026-11-01T09:00:00Z", rid(queued)))
+    scan = platform_quality.stale_record_scan(
+        conn, datetime(2026, 12, 26, 9, 0, tzinfo=UTC), stale_days=30)
+    assert scan["stale_total"] == 7 and scan["checks_with_stale"] == 7
+    assert scan["clean"] is False and scan["stale_days"] == 30
+    by_check = {check["check"]: check for check in scan["checks"]}
+    assert by_check["booked_reservation_past_end"]["stale"] == 1
+    assert by_check["active_session_over_24h"]["oldest"] == "2026-12-20T10:00:00Z"
+    assert by_check["open_fault_past_stale_days"]["stale"] == 1
+    assert by_check["maintenance_job_overdue"]["oldest"] == "2026-09-01"
+    assert by_check["issued_invoice_past_due"]["stale"] == 1
+    assert by_check["active_api_key_expired"]["stale"] == 1
+    assert by_check["queued_notification_past_stale_days"]["sample_ids"] == [rid(queued)]
+    with pytest.raises(ValidationError):
+        platform_quality.stale_record_scan(
+            conn, datetime(2026, 12, 26, 9, 0, tzinfo=UTC), stale_days=0)
