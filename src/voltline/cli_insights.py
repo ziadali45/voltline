@@ -295,6 +295,10 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          customer_quality.vehicle_efficiency, actor=False, args=(*_PERIOD, *_LIMIT)),
     Verb("audit", "reference-scan", "orphan count per declared reference",
          platform_quality.reference_scan, actor=False, args=_LIMIT, exit_from="sound"),
+    Verb("audit", "stale-record-scan", "records a sweep should have moved",
+         platform_quality.stale_record_scan, at=True, at_param="moment",
+         at_now=True, actor=False,
+         args=(arg("--stale-days", int, default=30), *_LIMIT), exit_from="clean"),
 )
 
 
