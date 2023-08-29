@@ -13,7 +13,7 @@ import sqlite3
 from voltline.errors import ConflictError
 from voltline.schema import ident
 from voltline.spec import Entity
-from voltline.specs import ENTITIES
+from voltline.specs import BY_NAME, ENTITIES
 from voltline.store import Record, visible_record
 from voltline.validation import validate_record
 
@@ -101,6 +101,32 @@ def list_audit(
         }
         for row in rows
     ]
+
+
+def reference_orphans(conn: sqlite3.Connection) -> list[Record]:
+    """Orphan count per declared reference, in one UNION query.
+
+    Identifiers come only from entity specs through ``ident`` (the
+    closed allowlist); there are no caller-supplied values to bind.
+    """
+    selects: list[str] = []
+    for entity in ENTITIES:
+        for field in entity.references():
+            if field.ref is None:
+                raise ConflictError(
+                    f"reference {entity.name}.{field.name} has no target",
+                    code="bad_reference")
+            parent = BY_NAME[field.ref]
+            selects.append(
+                f"SELECT '{entity.name}' AS entity, '{field.name}' AS field,"
+                f" '{parent.name}' AS parent, COUNT(*) AS orphans"
+                f" FROM {ident(entity.table)} child"
+                f" LEFT JOIN {ident(parent.table)} parent_row"
+                f" ON parent_row.id = child.{ident(field.name)}"
+                f" WHERE child.{ident(field.name)} IS NOT NULL"
+                " AND parent_row.id IS NULL")
+    return [dict(row) for row in
+            conn.execute(" UNION ALL ".join(selects)).fetchall()]
 
 
 def counts_by_entity(conn: sqlite3.Connection) -> dict[str, int]:

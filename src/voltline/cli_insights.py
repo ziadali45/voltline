@@ -22,6 +22,7 @@ from voltline.domain import (
     account_insights,
     asset_insights,
     audit_insights,
+    audit_quality,
     billing_insights,
     campaign_insights,
     customer_insights,
@@ -34,6 +35,7 @@ from voltline.domain import (
     network_insights,
     operations_insights,
     platform_insights,
+    platform_quality,
     pricing_insights,
     pricing_quality,
     pricing_simulation,
@@ -291,6 +293,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          customer_quality.credit_limit_recommendation, with_id=True, actor=False),
     Verb("vehicle", "efficiency", "energy, pace and acceptance use",
          customer_quality.vehicle_efficiency, actor=False, args=(*_PERIOD, *_LIMIT)),
+    Verb("audit", "reference-scan", "orphan count per declared reference",
+         platform_quality.reference_scan, actor=False, args=_LIMIT, exit_from="sound"),
 )
 
 
