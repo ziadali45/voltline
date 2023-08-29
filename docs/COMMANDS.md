@@ -309,3 +309,5 @@ write in their help text and require `--actor` like every mutation.
   vehicle energy, average power and acceptance use.
 - `audit reference-scan [--limit]` — orphans per declared
   reference field plus SQLite foreign-key check; exit 1 if broken.
+- `audit stale-record-scan [--at TS] [--stale-days] [--limit]` —
+  past-end bookings, stuck sessions, old faults/jobs/invoices/keys.
