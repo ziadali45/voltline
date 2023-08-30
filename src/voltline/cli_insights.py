@@ -299,6 +299,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          platform_quality.stale_record_scan, at=True, at_param="moment",
          at_now=True, actor=False,
          args=(arg("--stale-days", int, default=30), *_LIMIT), exit_from="clean"),
+    Verb("transfer", "export-size", "export bytes split by entity",
+         platform_quality.export_size_estimate, actor=False),
 )
 
 
