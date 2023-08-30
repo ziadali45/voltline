@@ -81,3 +81,23 @@ def test_stale_record_scan(conn: sqlite3.Connection, network: dict[str, Record])
     with pytest.raises(ValidationError):
         platform_quality.stale_record_scan(
             conn, datetime(2026, 12, 26, 9, 0, tzinfo=UTC), stale_days=0)
+
+
+def test_export_size_estimate(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    first_export_session = completed_session(conn, network, day=10)
+    second_export_session = completed_session(conn, network, day=11)
+    assert first_export_session["amount_cents"] == second_export_session["amount_cents"]
+    estimate = platform_quality.export_size_estimate(conn)
+    assert estimate["format"] == "voltline-transfer"
+    assert estimate["document_bytes"] > estimate["compact_entity_bytes"] > 0
+    assert estimate["entity_count"] == 21
+    by_entity = {entry["entity"]: entry for entry in estimate["entities"]}
+    assert by_entity["session"]["records"] == 2
+    assert by_entity["site"]["records"] == 1
+    assert by_entity["session"]["compact_bytes"] > by_entity["site"]["compact_bytes"]
+    assert by_entity["session"]["bytes_per_record"] > 0
+    shares = sum(entry["share_permille"] for entry in estimate["entities"])
+    assert 990 <= shares <= 1010
+    assert estimate["largest_entity"] == estimate["entities"][0]["entity"]
+    assert estimate["total_records"] == sum(
+        entry["records"] for entry in estimate["entities"])

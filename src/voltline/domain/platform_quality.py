@@ -113,3 +113,55 @@ def stale_record_scan(conn: sqlite3.Connection, moment: datetime,
         "stale_total": stale_total, "clean": stale_total == 0,
         "sample_limit": limit,
     }
+
+
+def export_size_estimate(conn: sqlite3.Connection) -> Record:
+    """Byte size of the transfer export, split by entity.
+
+    The estimate encodes the real export document exactly as
+    ``write_export`` writes it (indent 2, sorted keys), so the total
+    is the file size an operator would get; per-entity bytes are the
+    compact encoding of that entity's record list. Protected and
+    hidden fields never enter the document, so they add no bytes.
+    """
+    document = export_data(conn)
+    document_bytes = len(
+        (json.dumps(document, indent=2, sort_keys=True) + "\n").encode())
+    export_entities = document["entities"]
+    if not isinstance(export_entities, dict):
+        raise StateError("export document has no entity map", code="bad_export")
+    entity_sizes: list[Record] = []
+    for entity in ENTITIES:
+        records = export_entities.get(entity.name, [])
+        if not isinstance(records, list):
+            raise StateError(f"export records for {entity.name} malformed",
+                             code="bad_export")
+        compact = json.dumps(records, sort_keys=True,
+                             separators=(",", ":")).encode()
+        entity_sizes.append({
+            "entity": entity.name, "records": len(records),
+            "exported_fields": 1 + len(entity.writable_fields()),
+            "compact_bytes": len(compact),
+            "bytes_per_record": (round_ratio(len(compact), len(records))
+                                 if records else 0)})
+    entity_sizes.sort(key=lambda entry: (-as_int(entry, "compact_bytes"),
+                                         str(entry["entity"])))
+    compact_total = sum(as_int(entry, "compact_bytes")
+                        for entry in entity_sizes)
+    for entry in entity_sizes:
+        entry["share_permille"] = (
+            round_ratio(as_int(entry, "compact_bytes") * 1000, compact_total)
+            if compact_total else 0)
+    largest = entity_sizes[0] if entity_sizes else None
+    return {
+        "format": document["format"],
+        "format_version": document["format_version"],
+        "document_bytes": document_bytes,
+        "compact_entity_bytes": compact_total,
+        "total_records": sum(as_int(entry, "records")
+                             for entry in entity_sizes),
+        "entities": entity_sizes, "entity_count": len(entity_sizes),
+        "largest_entity": largest["entity"] if largest else None,
+        "largest_entity_bytes": as_int(largest, "compact_bytes") if largest else 0,
+        "basis": "real export document, indent-2 sorted JSON",
+    }
