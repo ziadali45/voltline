@@ -311,3 +311,5 @@ write in their help text and require `--actor` like every mutation.
   reference field plus SQLite foreign-key check; exit 1 if broken.
 - `audit stale-record-scan [--at TS] [--stale-days] [--limit]` —
   past-end bookings, stuck sessions, old faults/jobs/invoices/keys.
+- `transfer export-size` — real export document bytes, per-
+  entity compact bytes, share and largest contributor.
