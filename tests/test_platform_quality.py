@@ -128,3 +128,19 @@ def test_audit_retention_plan(conn: sqlite3.Connection, network: dict[str, Recor
     assert plan["archive_share_permille"] > 0
     with pytest.raises(ValidationError):
         audit_quality.audit_retention_plan(conn, date(2026, 12, 25), retain_days=29)
+
+
+def test_index_report(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    report = audit_quality.index_report(conn)
+    assert report["sound"] is True
+    assert report["missing_indexes"] == []
+    assert report["declared_present"] == report["expected_declared_indexes"]
+    assert report["expected_declared_indexes"] > 20
+    assert report["unique_fields_with_autoindex"] >= 8
+    assert "idx_audit_entity" in report["system_indexes"]
+    assert report["indexes_by_table"]["sessions"] >= 3
+    conn.execute("DROP INDEX idx_connectors_charge_point_id")
+    damaged = audit_quality.index_report(conn)
+    assert damaged["sound"] is False
+    assert damaged["missing_indexes"] == ["idx_connectors_charge_point_id"]
+    assert damaged["indexes_present"] == report["indexes_present"] - 1

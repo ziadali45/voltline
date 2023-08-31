@@ -315,3 +315,5 @@ write in their help text and require `--actor` like every mutation.
   entity compact bytes, share and largest contributor.
 - `audit retention-plan --today DATE [--retain-days]` — rows
   and payload bytes past cutoff, by entity/action, read-only.
+- `audit index-report` — declared indexes present/missing,
+  unique autoindexes and system indexes; exit 1 if missing.
