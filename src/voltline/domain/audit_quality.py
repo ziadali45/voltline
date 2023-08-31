@@ -56,3 +56,44 @@ def audit_retention_plan(conn: sqlite3.Connection, today: date,
         "verdict": "archive_due" if expired else "within_retention",
         "basis": "recorded_at before cutoff; payload lengths only",
     }
+
+
+def index_report(conn: sqlite3.Connection) -> Record:
+    """Indexes present versus the indexed fields the specs declare.
+
+    Expected names follow the schema builder's ``idx_<table>_<field>``
+    convention for indexed non-unique fields. Unique fields carry
+    their own autoindex and are counted separately; audit/schema
+    system indexes are listed as system, not as surprises.
+    """
+    index_rows = conn.execute(
+        "SELECT name, tbl_name FROM sqlite_master WHERE type = 'index'"
+        " ORDER BY name").fetchall()
+    present = {str(index_row["name"]): str(index_row["tbl_name"])
+               for index_row in index_rows}
+    expected: dict[str, str] = {}
+    unique_fields = 0
+    for entity in ENTITIES:
+        for field in entity.fields:
+            if field.unique:
+                unique_fields += 1
+            elif field.indexed:
+                expected[f"idx_{entity.table}_{field.name}"] = entity.table
+    missing = sorted(name for name in expected if name not in present)
+    system = sorted(name for name in present
+                    if name.startswith(("idx_audit_", "sqlite_autoindex")))
+    unexpected = sorted(name for name in present
+                        if name not in expected and name not in system)
+    by_table = count_by(present.values())
+    return {
+        "indexes_present": len(present),
+        "expected_declared_indexes": len(expected),
+        "declared_present": len(expected) - len(missing),
+        "missing_indexes": missing,
+        "unique_fields_with_autoindex": unique_fields,
+        "system_indexes": system, "unexpected_indexes": unexpected,
+        "indexes_by_table": by_table,
+        "tables_with_indexes": len(by_table),
+        "sound": not missing,
+        "basis": "idx_<table>_<field> for indexed non-unique spec fields",
+    }
