@@ -301,6 +301,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          args=(arg("--stale-days", int, default=30), *_LIMIT), exit_from="clean"),
     Verb("transfer", "export-size", "export bytes split by entity",
          platform_quality.export_size_estimate, actor=False),
+    Verb("audit", "retention-plan", "archive rows past the retention window",
+         audit_quality.audit_retention_plan, actor=False,
+         args=(*_TODAY, arg("--retain-days", int, default=365))),
 )
 
 
