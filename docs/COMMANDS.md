@@ -313,3 +313,5 @@ write in their help text and require `--actor` like every mutation.
   past-end bookings, stuck sessions, old faults/jobs/invoices/keys.
 - `transfer export-size` — real export document bytes, per-
   entity compact bytes, share and largest contributor.
+- `audit retention-plan --today DATE [--retain-days]` — rows
+  and payload bytes past cutoff, by entity/action, read-only.
