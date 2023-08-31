@@ -101,3 +101,30 @@ def test_export_size_estimate(conn: sqlite3.Connection, network: dict[str, Recor
     assert estimate["largest_entity"] == estimate["entities"][0]["entity"]
     assert estimate["total_records"] == sum(
         entry["records"] for entry in estimate["entities"])
+
+
+def test_audit_retention_plan(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    # Historical rows seeded directly: recorded_at cannot be backdated
+    # through the domain, which is the point of an archive plan.
+    for recorded, entity, action, payload in (
+            ("2024-01-01T09:00:00Z", "customer", "update", '{"name":"Ada"}'),
+            ("2024-06-01T09:00:00Z", "session", "create", '{"id":7}'),
+            ("2026-01-01T09:00:00Z", "customer", "create", '{"id":9}')):
+        conn.execute(
+            "INSERT INTO audit_log (recorded_at, actor, action, entity, entity_id,"
+            " before_json, after_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (recorded, "history", action, entity, 1, None, payload))
+    plan = audit_quality.audit_retention_plan(conn, date(2026, 12, 25),
+                                              retain_days=365)
+    assert plan["cutoff"] == "2025-12-25"
+    assert plan["archive_rows"] == 2
+    assert plan["deep_archive_rows"] == 2
+    assert plan["archive_by_entity"] == {"customer": 1, "session": 1}
+    assert plan["archive_by_action"] == {"update": 1, "create": 1}
+    assert plan["archive_payload_bytes"] == len('{"name":"Ada"}') + len('{"id":7}')
+    assert plan["oldest_recorded_at"] == "2024-01-01T09:00:00Z"
+    assert plan["verdict"] == "archive_due"
+    assert plan["retained_rows"] == plan["total_rows"] - 2
+    assert plan["archive_share_permille"] > 0
+    with pytest.raises(ValidationError):
+        audit_quality.audit_retention_plan(conn, date(2026, 12, 25), retain_days=29)
