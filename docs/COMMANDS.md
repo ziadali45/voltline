@@ -319,3 +319,5 @@ write in their help text and require `--actor` like every mutation.
   unique autoindexes and system indexes; exit 1 if missing.
 - `audit duplicate-candidates [--limit]` — case-insensitive
   natural-key groups with record ids; exit 1 if any found.
+- `connector downtime --from DATE --to DATE [--limit]` — merged
+  fault intervals per plug; point faults down every plug.
