@@ -144,3 +144,26 @@ def test_index_report(conn: sqlite3.Connection, network: dict[str, Record]) -> N
     assert damaged["sound"] is False
     assert damaged["missing_indexes"] == ["idx_connectors_charge_point_id"]
     assert damaged["indexes_present"] == report["indexes_present"] - 1
+
+
+def test_duplicate_candidates(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    clean = audit_quality.duplicate_candidates(conn)
+    assert clean["clean"] is True
+    assert clean["group_count"] == 0
+    first_customer = make(conn, "customer", email="Ada@Example.com")
+    second_customer = make(conn, "customer", email="ada@example.com")
+    make(conn, "site", name="North Depot", city="Giza")
+    make(conn, "site", name="north depot", city="giza")
+    make(conn, "tariff", name="Peak")
+    make(conn, "tariff", name="peak")
+    scan = audit_quality.duplicate_candidates(conn)
+    assert scan["clean"] is False and scan["group_count"] == 3
+    assert scan["records_involved"] == 6
+    assert scan["entities_checked"] == 7
+    by_entity = {group["entity"]: group
+                 for group in scan["candidate_groups"]}
+    assert by_entity["customer"]["candidate_key"] == "ada@example.com"
+    assert by_entity["customer"]["record_ids"] == sorted(
+        [rid(first_customer), rid(second_customer)])
+    assert by_entity["site"]["candidate_key"] == "north depot|giza"
+    assert by_entity["tariff"]["records"] == 2

@@ -97,3 +97,65 @@ def index_report(conn: sqlite3.Connection) -> Record:
         "sound": not missing,
         "basis": "idx_<table>_<field> for indexed non-unique spec fields",
     }
+
+
+_CANDIDATE_KEYS = (
+    ("customer", "lower(email)",
+     "SELECT lower(email) AS candidate_key, GROUP_CONCAT(id) AS ids,"
+     " COUNT(*) AS n FROM customers GROUP BY lower(email) HAVING COUNT(*) > 1"),
+    ("site", "lower(name)+lower(city)",
+     "SELECT lower(name) || '|' || lower(coalesce(city, ''))"
+     " AS candidate_key, GROUP_CONCAT(id) AS ids, COUNT(*) AS n"
+     " FROM sites GROUP BY lower(name), lower(coalesce(city, ''))"
+     " HAVING n > 1"),
+    ("charge_point", "lower(serial)",
+     "SELECT lower(serial) AS candidate_key, GROUP_CONCAT(id) AS ids,"
+     " COUNT(*) AS n FROM charge_points GROUP BY lower(serial) HAVING n > 1"),
+    ("vehicle", "lower(plate)",
+     "SELECT lower(plate) AS candidate_key, GROUP_CONCAT(id) AS ids,"
+     " COUNT(*) AS n FROM vehicles GROUP BY lower(plate) HAVING COUNT(*) > 1"),
+    ("tariff", "lower(name)",
+     "SELECT lower(name) AS candidate_key, GROUP_CONCAT(id) AS ids,"
+     " COUNT(*) AS n FROM tariffs GROUP BY lower(name) HAVING COUNT(*) > 1"),
+    ("roaming_partner", "lower(name)",
+     "SELECT lower(name) AS candidate_key, GROUP_CONCAT(id) AS ids,"
+     " COUNT(*) AS n FROM roaming_partners GROUP BY lower(name) HAVING n > 1"),
+    ("connector", "charge_point_id+lower(label)",
+     "SELECT charge_point_id || '|' || lower(label) AS candidate_key,"
+     " GROUP_CONCAT(id) AS ids, COUNT(*) AS n FROM connectors"
+     " GROUP BY charge_point_id, lower(label) HAVING n > 1"),
+)
+
+
+def duplicate_candidates(conn: sqlite3.Connection, limit: int = 20) -> Record:
+    """Likely duplicate records under case-insensitive natural keys.
+
+    Unique constraints are case-sensitive, so ``Ada@x`` and ``ada@x``
+    can coexist; this scan groups the natural keys operators actually
+    recognise, case-folded, and lists the record ids in each group.
+    Candidates are for review, never merged automatically.
+    """
+    validate_limit(limit, maximum=131)
+    groups: list[Record] = []
+    for entity_name, key_label, candidate_sql in _CANDIDATE_KEYS:
+        for candidate_row in conn.execute(candidate_sql).fetchall():
+            member_ids = [int(part) for part in
+                          str(candidate_row["ids"]).split(",")]
+            groups.append({
+                "entity": entity_name, "key": key_label,
+                "candidate_key": candidate_row["candidate_key"],
+                "records": int(candidate_row["n"]),
+                "record_ids": sorted(member_ids)})
+    groups.sort(key=lambda entry: (-as_int(entry, "records"),
+                                   str(entry["entity"]),
+                                   str(entry["candidate_key"])))
+    return {
+        "candidate_groups": groups[:limit],
+        "group_count": len(groups),
+        "records_involved": sum(as_int(entry, "records")
+                                for entry in groups),
+        "entities_checked": len(_CANDIDATE_KEYS),
+        "clean": not groups, "limit": limit,
+        "truncated": len(groups) > limit,
+        "basis": "case-insensitive natural keys; review, never auto-merge",
+    }

@@ -317,3 +317,5 @@ write in their help text and require `--actor` like every mutation.
   and payload bytes past cutoff, by entity/action, read-only.
 - `audit index-report` — declared indexes present/missing,
   unique autoindexes and system indexes; exit 1 if missing.
+- `audit duplicate-candidates [--limit]` — case-insensitive
+  natural-key groups with record ids; exit 1 if any found.

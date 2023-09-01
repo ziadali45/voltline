@@ -306,6 +306,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          args=(*_TODAY, arg("--retain-days", int, default=365))),
     Verb("audit", "index-report", "indexes present versus declared fields",
          audit_quality.index_report, actor=False, exit_from="sound", args=()),
+    Verb("audit", "duplicate-candidates", "case-insensitive natural key dupes",
+         audit_quality.duplicate_candidates, actor=False, args=_LIMIT, exit_from="clean"),
 )
 
 
