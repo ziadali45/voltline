@@ -21,6 +21,7 @@ from voltline.cli_common import (
 from voltline.domain import (
     account_insights,
     asset_insights,
+    asset_quality,
     audit_insights,
     audit_quality,
     billing_insights,
@@ -33,6 +34,7 @@ from voltline.domain import (
     load_audit,
     load_insights,
     network_insights,
+    network_quality,
     operations_insights,
     platform_insights,
     platform_quality,
@@ -308,6 +310,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          audit_quality.index_report, actor=False, exit_from="sound", args=()),
     Verb("audit", "duplicate-candidates", "case-insensitive natural key dupes",
          audit_quality.duplicate_candidates, actor=False, args=_LIMIT, exit_from="clean"),
+    Verb("connector", "downtime", "fault downtime and availability by plug",
+         network_quality.connector_downtime, actor=False, args=(*_PERIOD, *_LIMIT)),
 )
 
 
