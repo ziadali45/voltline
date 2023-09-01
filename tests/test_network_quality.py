@@ -1,0 +1,65 @@
+"""Network and asset quality reports over seeded fleet state."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date, datetime, timedelta
+
+from conftest import ACTOR, DEC, completed_session, make, second_connector, seeded_fault
+from voltline.domain import asset_quality, charging, faults, network_quality
+from voltline.store import Record, rid
+from voltline.timeutil import UTC
+
+
+def _point(conn: sqlite3.Connection, network: dict[str, Record], **overrides: object) -> Record:
+    return make(conn, "charge_point",
+                **{"site_id": rid(network["site"]), **overrides})
+
+
+def _attach_fault(conn: sqlite3.Connection, fault: Record, plug: Record) -> None:
+    conn.execute("UPDATE faults SET connector_id = ? WHERE id = ?",
+                 (rid(plug), rid(fault)))
+
+
+def _plug_session(conn: sqlite3.Connection, network: dict[str, Record],
+                  plug: Record, day: int, end_meter: int) -> Record:
+    plug_started = datetime(2026, 12, day, 10, 0, tzinfo=UTC)
+    plug_session = charging.start_session(
+        conn, actor=ACTOR, connector_id=rid(plug), tariff_id=rid(network["tariff"]),
+        customer_id=rid(network["customer"]), start_meter_mwh=1_000_000,
+        started_at=plug_started)
+    return charging.stop_session(
+        conn, rid(plug_session), actor=ACTOR, end_meter_mwh=end_meter,
+        ended_at=plug_started + timedelta(hours=1))
+
+
+def test_connector_downtime(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    plug_b = second_connector(conn, network, label="B")
+    plug_fault = seeded_fault(
+        conn, rid(network["charge_point"]), "PLUG-1", "high",
+        datetime(2026, 12, 10, 10, 0, tzinfo=UTC))
+    # seeded_fault opens on the point; attach it to plug A directly so
+    # the connector-scoped path is exercised as the domain would.
+    _attach_fault(conn, plug_fault, network["connector"])
+    faults.resolve_fault(conn, rid(plug_fault), actor=ACTOR,
+                         moment=datetime(2026, 12, 10, 12, 0, tzinfo=UTC))  # 2h
+    point_fault = seeded_fault(conn, rid(network["charge_point"]), "POINT-1",
+                               "medium", datetime(2026, 12, 11, 10, 0, tzinfo=UTC))
+    faults.resolve_fault(conn, rid(point_fault), actor=ACTOR,
+                         moment=datetime(2026, 12, 11, 11, 0, tzinfo=UTC))  # 1h
+    open_fault = seeded_fault(
+        conn, rid(network["charge_point"]), "OPEN-1", "low",
+        datetime(2026, 12, 30, 10, 0, tzinfo=UTC))
+    _attach_fault(conn, open_fault, plug_b)
+    report = network_quality.connector_downtime(conn, *DEC)
+    assert report["connector_count"] == 2
+    assert report["connectors_with_downtime"] == 2
+    by_label = {row["label"]: row for row in report["connectors"]}
+    assert by_label["A"]["downtime_minutes"] == 180
+    assert by_label["A"]["connector_faults"] == 1
+    assert by_label["A"]["charge_point_faults"] == 1
+    assert by_label["A"]["availability_permille"] == 996
+    assert by_label["B"]["downtime_minutes"] == 60 + 2280
+    assert by_label["B"]["open_faults"] == 1
+    assert report["total_downtime_minutes"] == 180 + 2340
+    assert report["connectors"][0]["label"] == "B"
