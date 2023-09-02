@@ -312,6 +312,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          audit_quality.duplicate_candidates, actor=False, args=_LIMIT, exit_from="clean"),
     Verb("connector", "downtime", "fault downtime and availability by plug",
          network_quality.connector_downtime, actor=False, args=(*_PERIOD, *_LIMIT)),
+    Verb("charge-point", "firmware-distribution", "fleet grouped by firmware",
+         network_quality.firmware_distribution, actor=False, args=_LIMIT),
 )
 
 
