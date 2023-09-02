@@ -63,3 +63,30 @@ def test_connector_downtime(conn: sqlite3.Connection, network: dict[str, Record]
     assert by_label["B"]["open_faults"] == 1
     assert report["total_downtime_minutes"] == 180 + 2340
     assert report["connectors"][0]["label"] == "B"
+
+
+def test_firmware_distribution(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    _point(conn, network, vendor="Acme", firmware_version="1.0.0",
+           model="Fast", status="online", installed_on="2024-03-01",
+           last_heartbeat_at="2026-12-25T09:00:00Z")
+    _point(conn, network, firmware_version="1.0.0", vendor="Acme",
+           model="Slow", status="offline", installed_on="2023-03-01")
+    _point(conn, network, firmware_version="2.0.0", vendor="Beta", model="Fast",
+           status="online", installed_on="2025-03-01",
+           last_heartbeat_at="2026-12-25T10:00:00Z")
+    _point(conn, network, firmware_version=None, vendor=None, model=None,
+           status="faulted")
+    report = network_quality.firmware_distribution(conn)
+    assert report["charge_points"] == 5 and report["unknown_firmware"] >= 1
+    by_version = {row["firmware_version"]: row for row in report["versions"]}
+    assert by_version["1.0.0"]["charge_points"] == 3
+    assert by_version["1.0.0"]["vendors"] == {"Acme": 2, "unknown": 1}
+    assert by_version["1.0.0"]["model_count"] == 3
+    assert by_version["1.0.0"]["statuses"] == {"online": 2, "offline": 1}
+    assert by_version["1.0.0"]["oldest_installed_on"] == "2023-03-01"
+    assert by_version["1.0.0"]["with_heartbeat"] == 1
+    assert by_version["1.0.0"]["without_heartbeat"] == 2
+    assert by_version["1.0.0"]["share_permille"] == 600
+    assert by_version["2.0.0"]["share_permille"] == 200
+    assert by_version["unknown"]["charge_points"] >= 1
+    assert report["largest_version"] == "1.0.0"

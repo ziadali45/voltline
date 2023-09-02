@@ -97,3 +97,64 @@ def connector_downtime(conn: sqlite3.Connection, downtime_start: date,
         "limit": limit, "truncated": len(downtime_ordered) > limit,
         "basis": "fault intervals merged; point faults down every plug",
     }
+
+
+def firmware_distribution(conn: sqlite3.Connection, limit: int = 22) -> Record:
+    """Charge points grouped by firmware version, unknowns named.
+
+    Each version carries its fleet share, vendor/model spread, status
+    mix, oldest install and how many points have ever heartbeat, so a
+    rollout target can be judged against what is actually deployed.
+    """
+    validate_limit(limit, maximum=137)
+    firmware_rows = conn.execute(
+        "SELECT COALESCE(firmware_version, 'unknown') AS version,"
+        " COALESCE(vendor, 'unknown') AS vendor,"
+        " COALESCE(model, 'unknown') AS model, status,"
+        " installed_on, last_heartbeat_at FROM charge_points"
+        " ORDER BY version, id").fetchall()
+    firmware_versions: dict[str, Record] = {}
+    for firmware_row in firmware_rows:
+        version = str(firmware_row["version"])
+        version_entry = firmware_versions.setdefault(version, {
+            "firmware_version": version, "charge_points": 0,
+            "vendors": {}, "models": {}, "statuses": {},
+            "oldest_installed_on": None, "with_heartbeat": 0,
+            "without_heartbeat": 0})
+        version_entry["charge_points"] = as_int(version_entry, "charge_points") + 1
+        for tally_key, row_key in (("vendors", "vendor"),
+                                   ("models", "model"),
+                                   ("statuses", "status")):
+            tally = version_entry[tally_key]
+            if not isinstance(tally, dict):
+                raise ValidationError("firmware tally malformed", code="bad_tally")
+            label = str(firmware_row[row_key])
+            tally[label] = int(tally.get(label, 0)) + 1
+        installed = firmware_row["installed_on"]
+        if installed and (version_entry["oldest_installed_on"] is None
+                          or str(installed) < str(version_entry["oldest_installed_on"])):
+            version_entry["oldest_installed_on"] = installed
+        heartbeat_key = ("with_heartbeat" if firmware_row["last_heartbeat_at"]
+                         else "without_heartbeat")
+        version_entry[heartbeat_key] = as_int(version_entry, heartbeat_key) + 1
+    fleet_total = len(firmware_rows)
+    firmware_ordered = sorted(firmware_versions.values(),
+                     key=lambda version_entry: (-as_int(version_entry, "charge_points"),
+                                        str(version_entry["firmware_version"])))
+    for version_entry in firmware_ordered:
+        version_entry["share_permille"] = (
+            round_ratio(as_int(version_entry, "charge_points") * 1000, fleet_total)
+            if fleet_total else 0)
+        version_entry["vendor_count"] = len(version_entry["vendors"])  # type: ignore[arg-type]
+        version_entry["model_count"] = len(version_entry["models"])  # type: ignore[arg-type]
+    known = [version_entry for version_entry in firmware_ordered
+             if version_entry["firmware_version"] != "unknown"]
+    return {
+        "versions": firmware_ordered[:limit], "version_count": len(firmware_ordered),
+        "known_versions": len(known), "charge_points": fleet_total,
+        "unknown_firmware": sum(
+            as_int(version_entry, "charge_points") for version_entry in firmware_ordered
+            if version_entry["firmware_version"] == "unknown"),
+        "largest_version": firmware_ordered[0]["firmware_version"] if firmware_ordered else None,
+        "limit": limit, "truncated": len(firmware_ordered) > limit,
+    }
