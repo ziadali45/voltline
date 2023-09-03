@@ -314,6 +314,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          network_quality.connector_downtime, actor=False, args=(*_PERIOD, *_LIMIT)),
     Verb("charge-point", "firmware-distribution", "fleet grouped by firmware",
          network_quality.firmware_distribution, actor=False, args=_LIMIT),
+    Verb("charge-point", "age-profile", "installed-age buckets and oldest",
+         network_quality.asset_age_profile, actor=False, args=(*_TODAY, *_LIMIT)),
 )
 
 
