@@ -316,6 +316,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          network_quality.firmware_distribution, actor=False, args=_LIMIT),
     Verb("charge-point", "age-profile", "installed-age buckets and oldest",
          network_quality.asset_age_profile, actor=False, args=(*_TODAY, *_LIMIT)),
+    Verb("connector", "utilisation-by-standard", "charging split by plug type",
+         asset_quality.utilisation_by_standard, actor=False, args=_PERIOD),
 )
 
 
