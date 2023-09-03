@@ -110,3 +110,28 @@ def test_asset_age_profile(conn: sqlite3.Connection, network: dict[str, Record])
     assert profile["vendor_average_age_milli_days"]["Acme"] > 0
     assert profile["average_age_milli_days"] > 0
     assert profile["dated"] + profile["unknown_installed"] == 5
+
+
+def test_utilisation_by_standard(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    first_ccs = completed_session(conn, network, day=10)
+    second_ccs = completed_session(conn, network, day=11)
+    assert first_ccs["amount_cents"] == second_ccs["amount_cents"] == 950
+    type2_plug = make(conn, "connector", charge_point_id=rid(network["charge_point"]),
+                      label="T2", standard="type2", max_power_kw=22)
+    _plug_session(conn, network, type2_plug, 12, 6_000_000)
+    make(conn, "connector", charge_point_id=rid(network["charge_point"]), label="IDLE",
+         standard="chademo", max_power_kw=50)
+    report = asset_quality.utilisation_by_standard(conn, *DEC)
+    assert report["period_minutes"] == 31 * 1440
+    assert report["sessions"] == 3 and report["standard_count"] == 3
+    by_standard = {row["standard"]: row for row in report["standards"]}
+    assert by_standard["ccs"]["sessions"] == 2
+    assert by_standard["ccs"]["energy_mwh"] == 40_000_000
+    assert by_standard["ccs"]["duration_minutes"] == 120
+    assert by_standard["ccs"]["average_power_milli_kw"] == 20_000
+    assert by_standard["type2"]["sessions"] == 1
+    assert by_standard["type2"]["energy_mwh"] == 5_000_000
+    assert by_standard["chademo"]["sessions"] == 0
+    assert by_standard["chademo"]["utilisation_permille"] == 0
+    assert by_standard["ccs"]["utilisation_permille"] == 3
+    assert report["standards"][0]["standard"] == "ccs"

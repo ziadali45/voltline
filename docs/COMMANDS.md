@@ -325,3 +325,5 @@ write in their help text and require `--actor` like every mutation.
   vendor/model/status mix and heartbeat coverage per version.
 - `charge-point age-profile --today DATE [--limit]` — age
   buckets, vendor average age and oldest points with faults.
+- `connector utilisation-by-standard --from DATE --to DATE` —
+  sessions, energy, utilisation and pace per standard.
