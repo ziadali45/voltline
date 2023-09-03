@@ -90,3 +90,23 @@ def test_firmware_distribution(conn: sqlite3.Connection, network: dict[str, Reco
     assert by_version["2.0.0"]["share_permille"] == 200
     assert by_version["unknown"]["charge_points"] >= 1
     assert report["largest_version"] == "1.0.0"
+
+
+def test_asset_age_profile(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    old_point = _point(conn, network, vendor="Acme", installed_on="2020-12-25", status="online")
+    _point(conn, network, vendor="Acme", installed_on="2023-12-25", status="online")
+    _point(conn, network, vendor="Beta", installed_on="2026-06-25", status="online")
+    _point(conn, network, vendor="Beta", installed_on=None, status="offline")
+    seeded_fault(conn, rid(old_point), "AGE-1", "low", datetime(2026, 12, 20, 9, 0, tzinfo=UTC))
+    profile = network_quality.asset_age_profile(conn, date(2026, 12, 25))
+    assert profile["charge_points"] == 5
+    assert profile["bucket_counts"]["5y_plus"] == 1
+    assert profile["bucket_counts"]["3_5y"] == 1
+    assert profile["bucket_counts"]["under_1y"] == 1
+    assert profile["bucket_counts"]["unknown"] >= 1
+    assert profile["oldest"][0]["charge_point_id"] == rid(old_point)
+    assert profile["oldest"][0]["age_days"] == 2191
+    assert profile["oldest"][0]["open_faults"] == 1
+    assert profile["vendor_average_age_milli_days"]["Acme"] > 0
+    assert profile["average_age_milli_days"] > 0
+    assert profile["dated"] + profile["unknown_installed"] == 5
