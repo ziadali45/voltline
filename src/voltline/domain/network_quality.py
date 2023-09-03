@@ -158,3 +158,82 @@ def firmware_distribution(conn: sqlite3.Connection, limit: int = 22) -> Record:
         "largest_version": firmware_ordered[0]["firmware_version"] if firmware_ordered else None,
         "limit": limit, "truncated": len(firmware_ordered) > limit,
     }
+
+
+_AGE_BUCKETS = ("under_1y", "1_3y", "3_5y", "5y_plus", "unknown")
+
+
+def age_days_on(today: date, installed: object) -> int | None:
+    """Whole days from an installed_on value, None when undated."""
+    if not installed:
+        return None
+    return (today - date.fromisoformat(str(installed))).days
+
+
+def _age_bucket(age_days: int | None) -> str:
+    if age_days is None: return "unknown"  # noqa: E701 - bucket guard
+    if age_days < 365:
+        return "under_1y"
+    if age_days < 3 * 365:
+        return "1_3y"
+    if age_days < 5 * 365:
+        return "3_5y"
+    return "5y_plus"
+
+
+def asset_age_profile(conn: sqlite3.Connection, today: date, limit: int = 23) -> Record:
+    """Installed-age buckets plus the oldest charge points by name.
+
+    Age is whole days from ``installed_on`` to ``today``; points with
+    no install date are bucketed unknown rather than aged from their
+    creation row. Vendor averages use milli-days over dated points.
+    """
+    validate_limit(limit, maximum=139)
+    age_rows = conn.execute(
+        "SELECT aged.id AS charge_point_id, aged.serial AS serial,"
+        " aged.vendor AS vendor, aged.model AS model,"
+        " aged.status AS status, aged.installed_on AS installed_on,"
+        " aged.firmware_version AS firmware_version, depot.code AS site_code,"
+        " (SELECT COUNT(*) FROM faults age_defect"
+        "   WHERE age_defect.charge_point_id = aged.id"
+        "   AND age_defect.status IN ('open', 'acknowledged', 'in_progress')) AS open_faults,"
+        " (SELECT COUNT(*) FROM sessions age_charging"
+        "   JOIN connectors age_plug ON age_plug.id = age_charging.connector_id"
+        "   WHERE age_plug.charge_point_id = aged.id"
+        "   AND age_charging.status = 'completed') AS completed_sessions"
+        " FROM charge_points aged JOIN sites depot"
+        " ON depot.id = aged.site_id ORDER BY aged.id").fetchall()
+    assets: list[Record] = []
+    vendor_ages: dict[str, list[int]] = {}
+    for age_row in age_rows:
+        installed = age_row["installed_on"]
+        age_days = age_days_on(today, installed)
+        vendor = str(age_row["vendor"] or "unknown")
+        if age_days is not None:
+            vendor_ages.setdefault(vendor, []).append(age_days)
+        assets.append({
+            "charge_point_id": age_row["charge_point_id"],
+            "serial": age_row["serial"], "vendor": vendor,
+            "model": age_row["model"], "status": age_row["status"],
+            "site_code": age_row["site_code"],
+            "firmware_version": age_row["firmware_version"],
+            "installed_on": installed, "age_days": age_days,
+            "age_bucket": _age_bucket(age_days),
+            "open_faults": age_row["open_faults"],
+            "completed_sessions": age_row["completed_sessions"]})
+    dated = [entry for entry in assets if entry["age_days"] is not None]
+    oldest = sorted(dated, key=lambda aged_entry: (-as_int(aged_entry, "age_days"),
+                                                   as_int(aged_entry, "charge_point_id")))
+    return {
+        "as_of": today.isoformat(), "charge_points": len(assets),
+        "dated": len(dated), "unknown_installed": len(assets) - len(dated),
+        "bucket_counts": count_by(
+            (entry["age_bucket"] for entry in assets), _AGE_BUCKETS),
+        "average_age_milli_days": average_milli(
+            sum(as_int(entry, "age_days") for entry in dated), len(dated)),
+        "vendor_average_age_milli_days": {
+            vendor: average_milli(sum(ages), len(ages))
+            for vendor, ages in sorted(vendor_ages.items())},
+        "oldest": oldest[:limit], "limit": limit,
+        "truncated": len(oldest) > limit,
+    }

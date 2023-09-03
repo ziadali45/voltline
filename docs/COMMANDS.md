@@ -323,3 +323,5 @@ write in their help text and require `--actor` like every mutation.
   fault intervals per plug; point faults down every plug.
 - `charge-point firmware-distribution [--limit]` — share,
   vendor/model/status mix and heartbeat coverage per version.
+- `charge-point age-profile --today DATE [--limit]` — age
+  buckets, vendor average age and oldest points with faults.
