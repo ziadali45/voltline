@@ -318,6 +318,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          network_quality.asset_age_profile, actor=False, args=(*_TODAY, *_LIMIT)),
     Verb("connector", "utilisation-by-standard", "charging split by plug type",
          asset_quality.utilisation_by_standard, actor=False, args=_PERIOD),
+    Verb("charge-point", "replacement-candidates", "age/fault/use score by point",
+         asset_quality.replacement_candidates, actor=False, args=(*_TODAY, *_LIMIT)),
 )
 
 
