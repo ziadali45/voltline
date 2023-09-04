@@ -79,3 +79,91 @@ def utilisation_by_standard(conn: sqlite3.Connection, util_start: date,
         "energy_mwh": sum(as_int(e, "energy_mwh") for e in standard_ordered),
         "basis": "plugged minutes over connector-minutes in period",
     }
+
+
+def replacement_candidates(conn: sqlite3.Connection, today: date, limit: int = 24) -> Record:
+    """Charge points scored for replacement, factors stated.
+
+    Points: age five years or more 40, three to five 25, unknown
+    install date 10; an open high/critical fault 30, any other open
+    fault 15; no completed session in ninety days 20; faulted or
+    offline status 10. Replace at 60, plan at 35, otherwise monitor.
+    """
+    validate_limit(limit, maximum=141)
+    recent_since = format_ts(
+        datetime.combine(today - timedelta(days=90),
+                         datetime.min.time()).replace(tzinfo=UTC))
+    candidate_rows = conn.execute(
+        "SELECT candidate.id AS charge_point_id, candidate.serial AS serial,"
+        " candidate.vendor AS vendor, candidate.status AS status,"
+        " candidate.installed_on AS installed_on,"
+        " candidate.firmware_version AS firmware_version, depot.code AS site_code,"
+        " (SELECT COUNT(*) FROM faults cand_defect"
+        "   WHERE cand_defect.charge_point_id = candidate.id"
+        "   AND cand_defect.status IN ('open', 'acknowledged', 'in_progress')) AS open_faults,"
+        " (SELECT COUNT(*) FROM faults cand_severe"
+        "   WHERE cand_severe.charge_point_id = candidate.id"
+        "   AND cand_severe.severity IN ('high', 'critical')"
+        "   AND cand_severe.status IN ('open', 'acknowledged', 'in_progress'))"
+        "   AS severe_open_faults,"
+        " (SELECT COUNT(*) FROM sessions cand_charging"
+        "   JOIN connectors cand_plug ON cand_plug.id = cand_charging.connector_id"
+        "   WHERE cand_plug.charge_point_id = candidate.id"
+        "   AND cand_charging.status = 'completed' AND cand_charging.ended_at >= ?)"
+        "   AS recent_sessions"
+        " FROM charge_points candidate JOIN sites depot"
+        " ON depot.id = candidate.site_id ORDER BY candidate.id",
+        (recent_since,)).fetchall()
+    replacement_list: list[Record] = []
+    for candidate_row in candidate_rows:
+        installed = candidate_row["installed_on"]
+        age_days = age_days_on(today, installed)
+        factors: list[str] = []
+        score = 0
+
+        def score_factor(points: int, factor: str,
+                 bucket: list[str] = factors) -> None:
+            nonlocal score
+            score += points
+            bucket.append(factor)
+
+        if age_days is None:
+            score_factor(10, "unknown_install_date")
+        elif age_days >= 5 * 365:
+            score_factor(40, "age_5y_plus")
+        elif age_days >= 3 * 365:
+            score_factor(25, "age_3_5y")
+        if int(candidate_row["severe_open_faults"]):
+            score_factor(30, "severe_open_fault")
+        elif int(candidate_row["open_faults"]):
+            score_factor(15, "open_fault")
+        if not int(candidate_row["recent_sessions"]):
+            score_factor(20, "no_recent_sessions")
+        if candidate_row["status"] in ("faulted", "offline"):
+            score_factor(10, "faulted_or_offline")
+        tier = ("replace" if score >= 60 else
+                "plan" if score >= 35 else "monitor")
+        replacement_list.append({
+            "charge_point_id": candidate_row["charge_point_id"],
+            "serial": candidate_row["serial"],
+            "vendor": candidate_row["vendor"],
+            "status": candidate_row["status"],
+            "site_code": candidate_row["site_code"],
+            "firmware_version": candidate_row["firmware_version"],
+            "installed_on": installed, "age_days": age_days,
+            "open_faults": candidate_row["open_faults"],
+            "severe_open_faults": candidate_row["severe_open_faults"],
+            "recent_sessions": candidate_row["recent_sessions"],
+            "score": score, "tier": tier, "factors": factors})
+    replacement_list.sort(key=lambda cand_entry: (-as_int(cand_entry, "score"),
+                                                  as_int(cand_entry, "charge_point_id")))
+    return {
+        "as_of": today.isoformat(), "recent_since": recent_since,
+        "candidates": replacement_list[:limit],
+        "charge_points": len(replacement_list),
+        "tier_counts": {tier: sum(1 for entry in replacement_list
+                                  if entry["tier"] == tier)
+                        for tier in ("replace", "plan", "monitor")},
+        "limit": limit, "truncated": len(replacement_list) > limit,
+        "basis": "age, open faults, ninety-day use and status points",
+    }

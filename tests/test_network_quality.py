@@ -135,3 +135,27 @@ def test_utilisation_by_standard(conn: sqlite3.Connection, network: dict[str, Re
     assert by_standard["chademo"]["utilisation_permille"] == 0
     assert by_standard["ccs"]["utilisation_permille"] == 3
     assert report["standards"][0]["standard"] == "ccs"
+
+
+def test_replacement_candidates(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=20)
+    old_point = _point(conn, network, vendor="Acme",
+                       installed_on="2020-01-01", status="faulted")
+    seeded_fault(conn, rid(old_point), "OLD-CRIT", "critical",
+                 datetime(2026, 12, 20, 9, 30, tzinfo=UTC))
+    mid_point = _point(conn, network, vendor="Beta",
+                       installed_on="2023-01-01", status="online")
+    make(conn, "connector", charge_point_id=rid(mid_point), label="M1",
+         standard="ccs", max_power_kw=50)
+    report = asset_quality.replacement_candidates(conn, date(2026, 12, 25))
+    by_id = {row["charge_point_id"]: row for row in report["candidates"]}
+    assert by_id[rid(old_point)]["score"] == 100
+    assert by_id[rid(old_point)]["tier"] == "replace"
+    assert set(by_id[rid(old_point)]["factors"]) == {
+        "age_5y_plus", "severe_open_fault", "no_recent_sessions",
+        "faulted_or_offline"}
+    assert by_id[rid(mid_point)]["score"] == 45
+    assert by_id[rid(mid_point)]["tier"] == "plan"
+    assert by_id[rid(network["charge_point"])]["recent_sessions"] == 1
+    assert report["candidates"][0]["charge_point_id"] == rid(old_point)
+    assert report["tier_counts"]["replace"] == 1
