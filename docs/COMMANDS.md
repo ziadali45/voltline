@@ -327,3 +327,5 @@ write in their help text and require `--actor` like every mutation.
   buckets, vendor average age and oldest points with faults.
 - `connector utilisation-by-standard --from DATE --to DATE` —
   sessions, energy, utilisation and pace per standard.
+- `charge-point replacement-candidates --today DATE [--limit]` —
+  stated points for age, severe faults, disuse and status.
