@@ -1,0 +1,85 @@
+"""Charging and roaming quality reports over seeded sessions."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import datetime, timedelta
+
+import pytest
+
+from conftest import ACTOR, DEC, completed_session, make, second_connector, vehicle_session
+from voltline.domain import charging, charging_quality, roaming, roaming_quality
+from voltline.errors import ValidationError
+from voltline.store import Record, rid
+from voltline.timeutil import UTC
+
+
+def _partner_session(conn: sqlite3.Connection, network: dict[str, Record],
+                     partner: Record, month: int, day: int,
+                     external: str) -> Record:
+    partner_started = datetime(2026, month, day, 10, 0, tzinfo=UTC)
+    partner_session = roaming.authorize_roaming_session(
+        conn, actor=ACTOR, partner_id=rid(partner), connector_id=rid(network["connector"]),
+        tariff_id=rid(network["tariff"]), start_meter_mwh=1_000_000, external_id=external,
+        started_at=partner_started)
+    return charging.stop_session(
+        conn, rid(partner_session), actor=ACTOR, end_meter_mwh=21_000_000,
+        ended_at=partner_started + timedelta(hours=1))
+
+
+def _idle_session(conn: sqlite3.Connection, network: dict[str, Record],
+                  tariff: Record, day: int, idle: int) -> Record:
+    idle_started = datetime(2026, 12, day, 10, 0, tzinfo=UTC)
+    idle_session = charging.start_session(
+        conn, actor=ACTOR, connector_id=rid(network["connector"]), tariff_id=rid(tariff),
+        customer_id=rid(network["customer"]), start_meter_mwh=1_000_000, started_at=idle_started)
+    return charging.stop_session(
+        conn, rid(idle_session), actor=ACTOR, end_meter_mwh=21_000_000,
+        idle_minutes=idle, ended_at=idle_started + timedelta(hours=2))
+
+
+
+def _orphan_partner_session(conn: sqlite3.Connection, session: Record,
+                            partner: Record) -> None:
+    """Partner attribution without external id, around the domain."""
+    conn.execute(
+        "UPDATE sessions SET roaming_partner_id = ?, external_id = NULL"
+        " WHERE id = ?", (rid(partner), rid(session)))
+
+
+def _start_on(conn: sqlite3.Connection, network: dict[str, Record],
+              plug: Record, funnel_day: int) -> Record:
+    return charging.start_session(
+        conn, actor=ACTOR, connector_id=rid(plug), tariff_id=rid(network["tariff"]),
+        customer_id=rid(network["customer"]), start_meter_mwh=1_000_000, started_at=datetime(
+            2026, 12, funnel_day, 10, 0, tzinfo=UTC))
+
+
+def test_completion_funnel(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    funnel_first = completed_session(conn, network, day=10)
+    assert funnel_first["amount_cents"] == 950
+    funnel_partner = make(conn, "roaming_partner")
+    _partner_session(conn, network, funnel_partner, 12, 11, "FUNNEL-EXT")
+    vehicle = make(conn, "vehicle", customer_id=rid(network["customer"]))
+    vehicle_session(conn, network, vehicle, 12, 21_000_000)
+    _start_on(conn, network, second_connector(conn, network, label="ACT"), 13)
+    cancelled = _start_on(
+        conn, network, second_connector(conn, network, label="CAN"), 14)
+    charging.cancel_session(conn, rid(cancelled), actor=ACTOR)
+    faulted = _start_on(
+        conn, network, second_connector(conn, network, label="FLT"), 15)
+    charging.fault_session(conn, rid(faulted), actor=ACTOR)
+    funnel = charging_quality.completion_funnel(conn, *DEC)
+    assert funnel["started"] == 6 and funnel["still_active"] == 1
+    assert funnel["status_counts"] == {
+        "active": 1, "completed": 3, "cancelled": 1, "faulted": 1}
+    assert funnel["completion_permille"] == 500
+    assert funnel["faulted_permille"] == 167
+    assert funnel["completed_energy_mwh"] == 60_000_000
+    assert funnel["completed_revenue_cents"] == 2850
+    assert funnel["average_completed_duration_milli_minutes"] == 60_000
+    assert funnel["linkage"]["with_vehicle"] == 1
+    assert funnel["linkage"]["with_roaming_partner"] == 1
+    assert funnel["linkage"]["with_external_id"] == 1
+    assert funnel["linkage"]["with_customer"] == 5
+    assert funnel["linkage_permille"]["with_customer"] == 833

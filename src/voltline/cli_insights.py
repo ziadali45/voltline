@@ -26,6 +26,7 @@ from voltline.domain import (
     audit_quality,
     billing_insights,
     campaign_insights,
+    charging_quality,
     customer_insights,
     customer_quality,
     fault_insights,
@@ -44,6 +45,7 @@ from voltline.domain import (
     reservation_insights,
     reservation_quality,
     roaming_insights,
+    roaming_quality,
     session_insights,
     session_quality,
 )
@@ -322,6 +324,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          asset_quality.replacement_candidates, actor=False, args=(*_TODAY, *_LIMIT)),
     Verb("site", "power-capacity-audit", "plug nameplate versus grid cap",
          asset_quality.power_capacity_audit, actor=False, args=_LIMIT),
+    Verb("session", "completion-funnel", "started sessions by outcome",
+         charging_quality.completion_funnel, actor=False, args=_PERIOD),
 )
 
 

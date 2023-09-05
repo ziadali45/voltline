@@ -8,6 +8,7 @@ from datetime import date
 from typing import cast
 
 from voltline.errors import StateError, ValidationError
+from voltline.money import round_ratio
 from voltline.specs import get_entity
 from voltline.store import Record, create_record, get_record, update_record
 
@@ -29,6 +30,15 @@ def count_by(values: Iterable[object],
         label = str(value)
         tally[label] = tally.get(label, 0) + 1
     return tally
+
+
+def permille_of(part: int, total: int) -> int:
+    """Part as permille of total, zero when there is no total.
+
+    Reports use this for shares so an empty period reads 0 rather
+    than dividing by zero or inventing a denominator.
+    """
+    return round_ratio(part * 1000, total) if total else 0
 
 
 def validate_limit(limit: int, maximum: int = 1000) -> None:
