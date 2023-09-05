@@ -167,3 +167,78 @@ def replacement_candidates(conn: sqlite3.Connection, today: date, limit: int = 2
         "limit": limit, "truncated": len(replacement_list) > limit,
         "basis": "age, open faults, ninety-day use and status points",
     }
+
+
+def power_capacity_audit(conn: sqlite3.Connection, limit: int = 25) -> Record:
+    """Nameplate plug power versus site grid and charge-point caps.
+
+    Oversubscribed means summed connector nameplate exceeds the site
+    grid connection; tight is above eighty percent of it. Charge
+    points whose plugs exceed the point's own cap are named too,
+    since load management must then curtail below nameplate.
+    """
+    validate_limit(limit, maximum=128)
+    site_rows = conn.execute(
+        "SELECT depot.id AS site_id, depot.code AS site_code,"
+        " depot.name AS site_name, depot.status AS site_status, depot.grid_capacity_kw,"
+        " COUNT(DISTINCT site_unit.id) AS charge_points,"
+        " COUNT(site_plug.id) AS connectors,"
+        " COALESCE(SUM(site_plug.max_power_kw), 0) AS connector_kw,"
+        " COALESCE(MAX(site_plug.max_power_kw), 0) AS largest_connector_kw"
+        " FROM sites depot LEFT JOIN charge_points site_unit"
+        " ON site_unit.site_id = depot.id"
+        " LEFT JOIN connectors site_plug ON site_plug.charge_point_id = site_unit.id"
+        " GROUP BY depot.id ORDER BY depot.id").fetchall()
+    capacity_sites: list[Record] = []
+    for site_row in site_rows:
+        grid_kw = int(site_row["grid_capacity_kw"])
+        connector_kw = int(site_row["connector_kw"])
+        ratio = round_ratio(connector_kw * 1000, grid_kw)
+        verdict = ("oversubscribed" if connector_kw > grid_kw else
+                   "tight" if ratio > 800 else "ok")
+        capacity_sites.append({
+            "site_id": site_row["site_id"], "site_code": site_row["site_code"],
+            "site_name": site_row["site_name"],
+            "site_status": site_row["site_status"],
+            "grid_capacity_kw": grid_kw,
+            "charge_points": site_row["charge_points"],
+            "connectors": site_row["connectors"],
+            "connector_nameplate_kw": connector_kw,
+            "largest_connector_kw": site_row["largest_connector_kw"],
+            "headroom_kw": grid_kw - connector_kw,
+            "nameplate_ratio_permille": ratio, "verdict": verdict})
+    point_rows = conn.execute(
+        "SELECT capped.id AS charge_point_id, capped.serial AS serial,"
+        " capped.max_power_kw AS point_cap_kw, depot.code AS site_code,"
+        " COUNT(capped_plug.id) AS connectors,"
+        " COALESCE(SUM(capped_plug.max_power_kw), 0) AS connector_kw"
+        " FROM charge_points capped JOIN sites depot"
+        " ON depot.id = capped.site_id"
+        " LEFT JOIN connectors capped_plug ON capped_plug.charge_point_id = capped.id"
+        " GROUP BY capped.id ORDER BY capped.id").fetchall()
+    capped_points = [{
+        "charge_point_id": point_row["charge_point_id"],
+        "serial": point_row["serial"], "site_code": point_row["site_code"],
+        "point_cap_kw": point_row["point_cap_kw"],
+        "connectors": point_row["connectors"],
+        "connector_nameplate_kw": point_row["connector_kw"],
+        "excess_kw": int(point_row["connector_kw"])
+        - int(point_row["point_cap_kw"]),
+    } for point_row in point_rows
+        if int(point_row["connector_kw"]) > int(point_row["point_cap_kw"])]
+    capacity_sites.sort(key=lambda site_entry: (-as_int(site_entry, "nameplate_ratio_permille"),
+                                                as_int(site_entry, "site_id")))
+    return {
+        "sites": capacity_sites[:limit], "site_count": len(capacity_sites),
+        "verdict_counts": {verdict: sum(1 for entry in capacity_sites
+                                        if entry["verdict"] == verdict)
+                           for verdict in ("oversubscribed", "tight", "ok")},
+        "total_grid_kw": sum(as_int(entry, "grid_capacity_kw")
+                             for entry in capacity_sites),
+        "total_connector_nameplate_kw": sum(
+            as_int(entry, "connector_nameplate_kw") for entry in capacity_sites),
+        "points_over_own_cap": capped_points,
+        "points_over_own_cap_count": len(capped_points),
+        "limit": limit, "truncated": len(capacity_sites) > limit,
+        "basis": "summed connector nameplate versus grid and point caps",
+    }

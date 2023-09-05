@@ -320,6 +320,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          asset_quality.utilisation_by_standard, actor=False, args=_PERIOD),
     Verb("charge-point", "replacement-candidates", "age/fault/use score by point",
          asset_quality.replacement_candidates, actor=False, args=(*_TODAY, *_LIMIT)),
+    Verb("site", "power-capacity-audit", "plug nameplate versus grid cap",
+         asset_quality.power_capacity_audit, actor=False, args=_LIMIT),
 )
 
 
