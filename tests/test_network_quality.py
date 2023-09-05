@@ -159,3 +159,31 @@ def test_replacement_candidates(conn: sqlite3.Connection, network: dict[str, Rec
     assert by_id[rid(network["charge_point"])]["recent_sessions"] == 1
     assert report["candidates"][0]["charge_point_id"] == rid(old_point)
     assert report["tier_counts"]["replace"] == 1
+
+
+def test_power_capacity_audit(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    second_connector(conn, network, label="B", kw=150)
+    small_site = make(conn, "site", grid_capacity_kw=100, status="active")
+    small_point = make(conn, "charge_point", site_id=rid(small_site),
+                       max_power_kw=100, status="online")
+    make(conn, "connector", charge_point_id=rid(small_point), label="S1",
+         standard="ccs", max_power_kw=150)
+    audit = asset_quality.power_capacity_audit(conn)
+    by_site = {row["site_id"]: row for row in audit["sites"]}
+    seeded_site = by_site[rid(network["site"])]
+    assert seeded_site["connector_nameplate_kw"] == 300
+    assert seeded_site["grid_capacity_kw"] == 400
+    assert seeded_site["headroom_kw"] == 100
+    assert seeded_site["nameplate_ratio_permille"] == 750
+    assert seeded_site["verdict"] == "ok"
+    small = by_site[rid(small_site)]
+    assert small["nameplate_ratio_permille"] == 1500
+    assert small["headroom_kw"] == -50
+    assert small["verdict"] == "oversubscribed"
+    assert audit["sites"][0]["site_id"] == rid(small_site)
+    assert audit["verdict_counts"]["oversubscribed"] == 1
+    over_cap = {row["charge_point_id"]: row
+                for row in audit["points_over_own_cap"]}
+    assert over_cap[rid(small_point)]["excess_kw"] == 50
+    assert audit["total_grid_kw"] == 500
+    assert audit["total_connector_nameplate_kw"] == 450
