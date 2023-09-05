@@ -331,3 +331,5 @@ write in their help text and require `--actor` like every mutation.
   stated points for age, severe faults, disuse and status.
 - `site power-capacity-audit [--limit]` — connector nameplate
   versus grid capacity, plus points over their own cap.
+- `session completion-funnel --from DATE --to DATE` — outcomes,
+  completion share, completed energy/revenue and linkage.
