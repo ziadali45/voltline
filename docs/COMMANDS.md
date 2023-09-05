@@ -329,3 +329,5 @@ write in their help text and require `--actor` like every mutation.
   sessions, energy, utilisation and pace per standard.
 - `charge-point replacement-candidates --today DATE [--limit]` —
   stated points for age, severe faults, disuse and status.
+- `site power-capacity-audit [--limit]` — connector nameplate
+  versus grid capacity, plus points over their own cap.
