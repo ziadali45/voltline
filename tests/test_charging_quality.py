@@ -83,3 +83,30 @@ def test_completion_funnel(conn: sqlite3.Connection, network: dict[str, Record])
     assert funnel["linkage"]["with_external_id"] == 1
     assert funnel["linkage"]["with_customer"] == 5
     assert funnel["linkage_permille"]["with_customer"] == 833
+
+
+def test_external_id_audit(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    audit_partner = make(conn, "roaming_partner")
+    _partner_session(conn, network, audit_partner, 12, 10, "EXT-1")
+    _partner_session(conn, network, audit_partner, 12, 11, "ext-1")
+    missing = completed_session(conn, network, day=12)
+    # Partner attribution without an external id cannot be authorised
+    # through the domain; written around it to exercise the audit.
+    _orphan_partner_session(conn, missing, audit_partner)
+    short_id = completed_session(conn, network, day=13)
+    conn.execute("UPDATE sessions SET external_id = 'ABC' WHERE id = ?",
+                 (rid(short_id),))
+    plain_session = completed_session(conn, network, day=14)
+    assert plain_session["external_id"] is None
+    audit = charging_quality.external_id_audit(conn, *DEC)
+    assert audit["completed_sessions"] == 5 and audit["with_external_id"] == 3
+    assert audit["missing_external_id"] == 2
+    assert audit["external_coverage_permille"] == 600
+    assert audit["partner_sessions"] == 3
+    assert audit["partner_missing_external_id"] == 1
+    assert audit["partner_missing_session_ids"] == [rid(missing)]
+    assert audit["case_duplicate_group_count"] == 1
+    assert audit["case_duplicate_groups"][0]["folded_external_id"] == "ext-1"
+    assert audit["case_duplicate_groups"][0]["sessions"] == 2
+    assert audit["length_buckets"] == {"short": 1, "medium": 2, "long": 0}
+    assert audit["clean"] is False and audit["truncated"] is False

@@ -326,6 +326,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          asset_quality.power_capacity_audit, actor=False, args=_LIMIT),
     Verb("session", "completion-funnel", "started sessions by outcome",
          charging_quality.completion_funnel, actor=False, args=_PERIOD),
+    Verb("session", "external-id-audit", "external id coverage and case dupes",
+         charging_quality.external_id_audit, actor=False, args=(*_PERIOD, *_LIMIT),
+         exit_from="clean"),
 )
 
 
