@@ -329,6 +329,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("session", "external-id-audit", "external id coverage and case dupes",
          charging_quality.external_id_audit, actor=False, args=(*_PERIOD, *_LIMIT),
          exit_from="clean"),
+    Verb("site", "energy-by-site", "completed energy share per site",
+         charging_quality.energy_by_site, actor=False, args=(*_PERIOD, *_LIMIT)),
 )
 
 
