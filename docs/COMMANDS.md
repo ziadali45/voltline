@@ -335,3 +335,5 @@ write in their help text and require `--actor` like every mutation.
   completion share, completed energy/revenue and linkage.
 - `session external-id-audit --from DATE --to DATE [--limit]` —
   partner sessions missing ids, case-duplicate groups; exit 1 if dirty.
+- `site energy-by-site --from DATE --to DATE [--limit]` —
+  sessions, energy share, revenue and silent sites included.

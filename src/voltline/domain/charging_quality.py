@@ -120,3 +120,67 @@ def external_id_audit(conn: sqlite3.Connection, audit_start: date,
         or len(duplicate_groups) > limit,
         "basis": "completed sessions by ended_at; ids case-folded",
     }
+
+
+def energy_by_site(conn: sqlite3.Connection, site_start: date,
+                   site_end: date, limit: int = 20) -> Record:
+    """Completed charging per site, with share of fleet energy.
+
+    Sites with no completed sessions still appear with zero energy,
+    so a silent site is distinguishable from a missing one. Energy
+    per connector divides by every plug installed at the site.
+    """
+    validate_limit(limit, maximum=140)
+    bounds = period_bounds(site_start, site_end)
+    site_rows = conn.execute(
+        "SELECT depot.id AS site_id, depot.code AS site_code, depot.name AS site_name,"
+        " depot.city AS city, depot.status AS site_status, depot.grid_capacity_kw,"
+        " COUNT(DISTINCT unit.id) AS charge_points,"
+        " COUNT(DISTINCT plug.id) AS connectors,"
+        " COUNT(site_session.id) AS sessions,"
+        " COALESCE(SUM(site_session.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(site_session.amount_cents), 0) AS revenue_cents,"
+        " COALESCE(SUM(CAST(ROUND((julianday(site_session.ended_at)"
+        "   - julianday(site_session.started_at)) * 1440) AS INTEGER)), 0)"
+        "   AS duration_minutes,"
+        " COUNT(DISTINCT site_session.customer_id) AS customers,"
+        " COUNT(DISTINCT site_session.connector_id) AS active_connectors"
+        " FROM sites depot LEFT JOIN charge_points unit ON unit.site_id = depot.id"
+        " LEFT JOIN connectors plug ON plug.charge_point_id = unit.id"
+        " LEFT JOIN sessions site_session ON site_session.connector_id = plug.id"
+        " AND site_session.status = 'completed'"
+        " AND site_session.ended_at >= ? AND site_session.ended_at < ?"
+        " GROUP BY depot.id ORDER BY depot.id", bounds).fetchall()
+    site_entries: list[Record] = []
+    total_energy = sum(int(row["energy_mwh"]) for row in site_rows)
+    for site_row in site_rows:
+        connectors = int(site_row["connectors"])
+        energy = int(site_row["energy_mwh"])
+        site_entries.append({
+            "site_id": site_row["site_id"], "city": site_row["city"],
+            "site_code": site_row["site_code"], "site_name": site_row["site_name"],
+            "site_status": site_row["site_status"], "connectors": connectors,
+            "grid_capacity_kw": site_row["grid_capacity_kw"],
+            "charge_points": site_row["charge_points"], "sessions": site_row["sessions"],
+            "active_connectors": site_row["active_connectors"],
+            "energy_mwh": energy, "revenue_cents": site_row["revenue_cents"],
+            "duration_minutes": site_row["duration_minutes"], "customers": site_row["customers"],
+            "energy_share_permille": permille_of(energy, total_energy),
+            "energy_per_connector_mwh": (round_ratio(energy, connectors)
+                                         if connectors else 0),
+            "revenue_per_session_cents": (
+                round_ratio(int(site_row["revenue_cents"]),
+                            int(site_row["sessions"]))
+                if int(site_row["sessions"]) else 0)})
+    site_entries.sort(key=lambda e: (-as_int(e, "energy_mwh"), as_int(e, "site_id")))
+    return {
+        "period": period_pair(site_start, site_end),
+        "sites": site_entries[:limit], "site_count": len(site_entries),
+        "sites_with_sessions": sum(1 for site_entry in site_entries
+                                   if as_int(site_entry, "sessions")),
+        "sessions": sum(as_int(site_entry, "sessions") for site_entry in site_entries),
+        "energy_mwh": total_energy, "revenue_cents": sum(
+            as_int(e, "revenue_cents") for e in site_entries),
+        "limit": limit, "truncated": len(site_entries) > limit,
+        "basis": "completed sessions by ended_at; silent sites included",
+    }
