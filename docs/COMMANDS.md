@@ -333,3 +333,5 @@ write in their help text and require `--actor` like every mutation.
   versus grid capacity, plus points over their own cap.
 - `session completion-funnel --from DATE --to DATE` — outcomes,
   completion share, completed energy/revenue and linkage.
+- `session external-id-audit --from DATE --to DATE [--limit]` —
+  partner sessions missing ids, case-duplicate groups; exit 1 if dirty.

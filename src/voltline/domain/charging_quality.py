@@ -62,3 +62,61 @@ def completion_funnel(conn: sqlite3.Connection, funnel_start: date,
                              for label, count in linkage.items()},
         "basis": "sessions by started_at in period",
     }
+
+
+def external_id_audit(conn: sqlite3.Connection, audit_start: date,
+                      audit_end: date, limit: int = 20) -> Record:
+    """External-id coverage and case-insensitive duplicates.
+
+    Roaming sessions should always carry the partner's external id;
+    exact duplicates are refused by the unique constraint, but ids
+    differing only by case can coexist and confuse reconciliation,
+    so those groups are named with their session ids.
+    """
+    validate_limit(limit, maximum=152)
+    audit_bounds = period_bounds(audit_start, audit_end)
+    audit_rows = conn.execute(
+        "SELECT audit_session.id AS session_id, audit_session.external_id AS external_id,"
+        " audit_session.roaming_partner_id AS partner_id,"
+        " partner.name AS partner_name, audit_session.ended_at AS ended_at"
+        " FROM sessions audit_session"
+        " LEFT JOIN roaming_partners partner"
+        " ON partner.id = audit_session.roaming_partner_id"
+        " WHERE audit_session.status = 'completed'"
+        " AND audit_session.ended_at >= ? AND audit_session.ended_at < ?"
+        " ORDER BY audit_session.id", audit_bounds).fetchall()
+    with_external = [row for row in audit_rows if row["external_id"]]
+    partner_rows = [row for row in audit_rows if row["partner_id"]]
+    partner_missing = [int(audit_row["session_id"]) for audit_row in partner_rows
+                       if not audit_row["external_id"]]
+    folded: dict[str, list[int]] = {}
+    for audit_row in with_external:
+        folded.setdefault(str(audit_row["external_id"]).lower(),
+                          []).append(int(audit_row["session_id"]))
+    duplicate_groups = [{
+        "folded_external_id": folded_id, "sessions": len(session_ids),
+        "session_ids": sorted(session_ids),
+    } for folded_id, session_ids in sorted(folded.items())
+        if len(session_ids) > 1]
+    length_buckets = count_by(
+        ("short" if len(str(row["external_id"])) < 4 else
+         "medium" if len(str(row["external_id"])) <= 16 else "long"
+         for row in with_external), ("short", "medium", "long"))
+    total = len(audit_rows)
+    return {
+        "period": period_pair(audit_start, audit_end), "completed_sessions": total,
+        "with_external_id": len(with_external),
+        "missing_external_id": total - len(with_external),
+        "external_coverage_permille": permille_of(len(with_external), total),
+        "partner_sessions": len(partner_rows),
+        "partner_missing_external_id": len(partner_missing),
+        "partner_missing_session_ids": partner_missing[:limit],
+        "case_duplicate_groups": duplicate_groups[:limit],
+        "case_duplicate_group_count": len(duplicate_groups),
+        "length_buckets": length_buckets,
+        "clean": not partner_missing and not duplicate_groups,
+        "limit": limit,
+        "truncated": len(partner_missing) > limit
+        or len(duplicate_groups) > limit,
+        "basis": "completed sessions by ended_at; ids case-folded",
+    }
