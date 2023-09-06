@@ -110,3 +110,38 @@ def test_external_id_audit(conn: sqlite3.Connection, network: dict[str, Record])
     assert audit["case_duplicate_groups"][0]["sessions"] == 2
     assert audit["length_buckets"] == {"short": 1, "medium": 2, "long": 0}
     assert audit["clean"] is False and audit["truncated"] is False
+
+
+def test_energy_by_site(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    site_first = completed_session(conn, network, day=10)
+    site_second = completed_session(conn, network, day=11)
+    assert site_first["energy_mwh"] == site_second["energy_mwh"]
+    other_site = make(conn, "site", city="Giza", status="active")
+    other_point = make(conn, "charge_point", site_id=rid(other_site),
+                       status="online")
+    other_plug = make(conn, "connector", charge_point_id=rid(other_point),
+                      label="O1", standard="ccs", max_power_kw=50)
+    other_started = datetime(2026, 12, 12, 10, 0, tzinfo=UTC)
+    other_session = charging.start_session(
+        conn, actor=ACTOR, connector_id=rid(other_plug), tariff_id=rid(network["tariff"]),
+        customer_id=rid(network["customer"]), start_meter_mwh=1_000_000,
+        started_at=other_started)
+    charging.stop_session(conn, rid(other_session), actor=ACTOR,
+                          end_meter_mwh=11_000_000,
+                          ended_at=other_started + timedelta(hours=1))
+    make(conn, "site", city="Luxor", status="planned")
+    report = charging_quality.energy_by_site(conn, *DEC)
+    assert report["site_count"] == 3 and report["sites_with_sessions"] == 2
+    assert report["sessions"] == 3 and report["energy_mwh"] == 50_000_000
+    by_site = {row["site_id"]: row for row in report["sites"]}
+    seeded = by_site[rid(network["site"])]
+    assert seeded["sessions"] == 2
+    assert seeded["energy_mwh"] == 40_000_000
+    assert seeded["energy_share_permille"] == 800
+    assert seeded["duration_minutes"] == 120
+    assert seeded["revenue_per_session_cents"] == 950
+    other = by_site[rid(other_site)]
+    assert other["energy_share_permille"] == 200
+    assert other["energy_per_connector_mwh"] == 10_000_000
+    assert report["sites"][0]["site_id"] == rid(network["site"])
+    assert report["sites"][-1]["sessions"] == 0
