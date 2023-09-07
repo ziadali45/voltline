@@ -145,3 +145,30 @@ def test_energy_by_site(conn: sqlite3.Connection, network: dict[str, Record]) ->
     assert other["energy_per_connector_mwh"] == 10_000_000
     assert report["sites"][0]["site_id"] == rid(network["site"])
     assert report["sites"][-1]["sessions"] == 0
+
+
+def test_idle_fee_simulation(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    idle_tariff = make(conn, "tariff", idle_fee_cents_per_min=10, idle_grace_min=5)
+    _idle_session(conn, network, idle_tariff, 10, 20)
+    _idle_session(conn, network, idle_tariff, 11, 3)
+    _idle_session(conn, network, network["tariff"], 12, 30)
+    no_idle = completed_session(conn, network, day=13)
+    assert no_idle["idle_minutes"] == 0
+    simulation = charging_quality.idle_fee_simulation(
+        conn, *DEC, fee_cents_per_minute=20, grace_minutes=10)
+    assert simulation["sessions"] == 4 and simulation["idle_minutes"] == 53
+    assert simulation["max_idle_minutes"] == 30
+    assert simulation["buckets"] == {
+        "no_idle": 1, "within_grace": 1, "billable": 2}
+    assert simulation["affected_sessions"] == 2
+    assert simulation["current_idle_fee_cents"] == 150
+    assert simulation["scenario_idle_fee_cents"] == 600
+    assert simulation["delta_cents"] == 450
+    by_tariff = {row["tariff_id"]: row for row in simulation["by_tariff"]}
+    assert by_tariff[rid(idle_tariff)]["current_fee_cents"] == 150
+    assert by_tariff[rid(idle_tariff)]["scenario_fee_cents"] == 200
+    with pytest.raises(ValidationError):
+        charging_quality.idle_fee_simulation(
+            conn, *DEC, fee_cents_per_minute=-1)
+    with pytest.raises(ValidationError):
+        charging_quality.idle_fee_simulation(conn, *DEC, grace_minutes=1441)
