@@ -331,6 +331,10 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          exit_from="clean"),
     Verb("site", "energy-by-site", "completed energy share per site",
          charging_quality.energy_by_site, actor=False, args=(*_PERIOD, *_LIMIT)),
+    Verb("tariff", "idle-fee-simulation", "reprice idle minutes under a scenario",
+         charging_quality.idle_fee_simulation, actor=False,
+         args=(*_PERIOD, arg("--fee-cents-per-minute", int, default=20),
+               arg("--grace-minutes", int, default=10))),
 )
 
 

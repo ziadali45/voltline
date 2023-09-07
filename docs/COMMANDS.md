@@ -337,3 +337,5 @@ write in their help text and require `--actor` like every mutation.
   partner sessions missing ids, case-duplicate groups; exit 1 if dirty.
 - `site energy-by-site --from DATE --to DATE [--limit]` —
   sessions, energy share, revenue and silent sites included.
+- `tariff idle-fee-simulation --from DATE --to DATE
+  [--fee-cents-per-minute] [--grace-minutes]` — scenario vs current fees.

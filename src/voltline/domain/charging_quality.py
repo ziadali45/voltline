@@ -184,3 +184,85 @@ def energy_by_site(conn: sqlite3.Connection, site_start: date,
         "limit": limit, "truncated": len(site_entries) > limit,
         "basis": "completed sessions by ended_at; silent sites included",
     }
+
+
+def idle_fee_simulation(conn: sqlite3.Connection, idle_start: date,
+                        idle_end: date, fee_cents_per_minute: int = 20,
+                        grace_minutes: int = 10) -> Record:
+    """Reprice stored idle minutes under a scenario fee and grace.
+
+    Current-policy fees are recomputed from each session's tariff
+    idle fee/grace, exactly as pricing applied them; the scenario
+    applies one fee/grace pair to every completed session. This is
+    a scenario calculator over stored idle minutes, not a forecast
+    of how drivers would change behaviour.
+    """
+    if fee_cents_per_minute not in range(10_001):
+        raise ValidationError(
+            "idle fee must be 0 to 10000 cents", code="bad_idle_fee")
+    if grace_minutes not in range(1441):
+        raise ValidationError(
+            "idle grace must be 0 to 1440 minutes", code="bad_idle_grace")
+    bounds = period_bounds(idle_start, idle_end)
+    idle_rows = conn.execute(
+        "SELECT idle_session.id AS session_id,"
+        " idle_session.idle_minutes AS idle_minutes, idle_session.amount_cents,"
+        " tariff.id AS tariff_id, tariff.name AS tariff_name,"
+        " tariff.idle_fee_cents_per_min AS tariff_fee,"
+        " tariff.idle_grace_min AS tariff_grace"
+        " FROM sessions idle_session JOIN tariffs tariff"
+        " ON tariff.id = idle_session.tariff_id"
+        " WHERE idle_session.status = 'completed'"
+        " AND idle_session.ended_at >= ? AND idle_session.ended_at < ?"
+        " ORDER BY idle_session.id", bounds).fetchall()  # idle rows
+    current_total = 0
+    scenario_total = 0
+    affected = 0
+    idle_total = 0
+    max_idle = 0
+    buckets = {"no_idle": 0, "within_grace": 0, "billable": 0}
+    by_tariff: dict[int, Record] = {}
+    for idle_row in idle_rows:
+        idle = int(idle_row["idle_minutes"])
+        idle_total += idle
+        max_idle = max(max_idle, idle)
+        current_fee = (max(0, idle - int(idle_row["tariff_grace"]))
+                       * int(idle_row["tariff_fee"]))
+        scenario_fee = max(0, idle - grace_minutes) * fee_cents_per_minute
+        current_total += current_fee
+        scenario_total += scenario_fee
+        if scenario_fee:
+            affected += 1
+            buckets["billable"] += 1
+        elif idle:
+            buckets["within_grace"] += 1
+        else:
+            buckets["no_idle"] += 1
+        tariff_entry = by_tariff.setdefault(int(idle_row["tariff_id"]), {
+            "tariff_id": idle_row["tariff_id"],
+            "tariff_name": idle_row["tariff_name"], "sessions": 0,
+            "idle_minutes": 0, "current_fee_cents": 0,
+            "scenario_fee_cents": 0})
+        tariff_entry["sessions"] = as_int(tariff_entry, "sessions") + 1
+        tariff_entry["idle_minutes"] = as_int(tariff_entry, "idle_minutes") + idle
+        tariff_entry["current_fee_cents"] = (
+            as_int(tariff_entry, "current_fee_cents") + current_fee)
+        tariff_entry["scenario_fee_cents"] = (
+            as_int(tariff_entry, "scenario_fee_cents") + scenario_fee)
+    sessions = len(idle_rows)
+    return {
+        "period": period_pair(idle_start, idle_end),
+        "scenario_fee_cents_per_minute": fee_cents_per_minute,
+        "scenario_grace_minutes": grace_minutes,
+        "sessions": sessions, "idle_minutes": idle_total,
+        "average_idle_milli_minutes": (average_milli(idle_total, sessions)
+                                       if sessions else 0),
+        "max_idle_minutes": max_idle, "buckets": buckets,
+        "affected_sessions": affected,
+        "current_idle_fee_cents": current_total,
+        "scenario_idle_fee_cents": scenario_total,
+        "delta_cents": scenario_total - current_total,
+        "by_tariff": sorted(by_tariff.values(),
+                            key=lambda entry: as_int(entry, "tariff_id")),
+        "basis": "stored idle minutes repriced; behaviour not modelled",
+    }
