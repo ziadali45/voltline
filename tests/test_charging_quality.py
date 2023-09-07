@@ -172,3 +172,34 @@ def test_idle_fee_simulation(conn: sqlite3.Connection, network: dict[str, Record
             conn, *DEC, fee_cents_per_minute=-1)
     with pytest.raises(ValidationError):
         charging_quality.idle_fee_simulation(conn, *DEC, grace_minutes=1441)
+
+
+def test_settlement_readiness(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    ready_partner = make(conn, "roaming_partner", commission_bps=1000)
+    _partner_session(conn, network, ready_partner, 12, 10, "READY-1")
+    _partner_session(conn, network, ready_partner, 12, 11, "READY-2")
+    readiness = roaming_quality.settlement_readiness(conn, rid(ready_partner), *DEC)
+    assert readiness["ready"] is True and readiness["blockers"] == []
+    assert readiness["sessions"] == 2
+    assert readiness["gross_cents"] == 1900
+    assert readiness["commission_cents"] == 190
+    assert readiness["net_cents"] == 1710
+    assert readiness["energy_mwh"] == 40_000_000
+    roaming.generate_settlement(conn, actor=ACTOR, partner_id=rid(ready_partner),
+                                period_start=DEC[0], period_end=DEC[1], due_days=30)
+    blocked = roaming_quality.settlement_readiness(conn, rid(ready_partner), *DEC)
+    assert blocked["ready"] is False
+    assert blocked["blockers"] == ["existing_settlement"]
+    assert blocked["existing_settlements"][0]["status"] == "draft"
+    suspended = make(conn, "roaming_partner", status="suspended")
+    orphan = completed_session(conn, network, day=12)
+    _orphan_partner_session(conn, orphan, suspended)
+    suspended_ready = roaming_quality.settlement_readiness(
+        conn, rid(suspended), *DEC)
+    assert suspended_ready["ready"] is False
+    assert suspended_ready["blockers"] == [
+        "partner_not_active", "missing_external_ids"]
+    empty = make(conn, "roaming_partner", settlement_currency="CHF")
+    empty_ready = roaming_quality.settlement_readiness(conn, rid(empty), *DEC)
+    assert empty_ready["blockers"] == ["no_completed_sessions"]
+    assert empty_ready["gross_cents"] == 0

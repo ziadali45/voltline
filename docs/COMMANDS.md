@@ -339,3 +339,5 @@ write in their help text and require `--actor` like every mutation.
   sessions, energy share, revenue and silent sites included.
 - `tariff idle-fee-simulation --from DATE --to DATE
   [--fee-cents-per-minute] [--grace-minutes]` — scenario vs current fees.
+- `roaming-partner settlement-readiness ID --from DATE --to DATE` —
+  preview money plus blockers; exit 1 when not ready.

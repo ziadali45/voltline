@@ -335,6 +335,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          charging_quality.idle_fee_simulation, actor=False,
          args=(*_PERIOD, arg("--fee-cents-per-minute", int, default=20),
                arg("--grace-minutes", int, default=10))),
+    Verb("roaming-partner", "settlement-readiness", "can this period settle cleanly",
+         roaming_quality.settlement_readiness, with_id=True, actor=False,
+         args=_PERIOD, exit_from="ready"),
 )
 
 
