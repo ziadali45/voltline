@@ -338,6 +338,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("roaming-partner", "settlement-readiness", "can this period settle cleanly",
          roaming_quality.settlement_readiness, with_id=True, actor=False,
          args=_PERIOD, exit_from="ready"),
+    Verb("roaming-partner", "growth", "gross versus previous equal period",
+         roaming_quality.partner_growth, actor=False, args=(*_PERIOD, *_LIMIT)),
 )
 
 
