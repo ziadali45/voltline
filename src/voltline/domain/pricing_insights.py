@@ -50,7 +50,7 @@ def band_coverage(conn: sqlite3.Connection, tariff_id: int) -> Record:
     start. Uncovered minutes fall back to the tariff base rate, which
     is reported alongside so the fallback is never implicit.
     """
-    tariff = load(conn, "tariff", tariff_id)
+    coverage_tariff = load(conn, "tariff", tariff_id)
     bands = _bands(conn, tariff_id)
     covered: set[tuple[int, int]] = set()
     overlaps: list[Record] = []
@@ -74,7 +74,7 @@ def band_coverage(conn: sqlite3.Connection, tariff_id: int) -> Record:
                                  "shared_weekly_minutes": shared})
     return {
         "tariff_id": tariff_id, "base_rate_cents_per_kwh":
-            as_int(tariff, "energy_rate_cents_per_kwh"),
+            as_int(coverage_tariff, "energy_rate_cents_per_kwh"),
         "bands": band_rows, "overlaps": overlaps,
         "covered_weekly_minutes": len(covered),
         "uncovered_weekly_minutes": MINUTES_PER_WEEK - len(covered),
@@ -105,11 +105,11 @@ def compare_tariffs(
     when = started_at or now_utc()
     rows: list[Record] = []
     for tariff_id in ids:
-        tariff = load(conn, "tariff", tariff_id)
+        compared_tariff = load(conn, "tariff", tariff_id)
         price = quote(conn, tariff_id, energy_mwh=energy_mwh,
                       idle_minutes=idle_minutes, started_at=when)
-        rows.append({"tariff_id": tariff_id, "name": tariff["name"],
-                     "status": tariff["status"], **price.as_dict()})
+        rows.append({"tariff_id": tariff_id, "name": compared_tariff["name"],
+                     "status": compared_tariff["status"], **price.as_dict()})
     rows.sort(key=lambda row: (as_int(row, "total_cents"), as_int(row, "tariff_id")))
     cheapest = as_int(rows[0], "total_cents")
     dearest = as_int(rows[-1], "total_cents")
