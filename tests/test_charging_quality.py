@@ -203,3 +203,35 @@ def test_settlement_readiness(conn: sqlite3.Connection, network: dict[str, Recor
     empty_ready = roaming_quality.settlement_readiness(conn, rid(empty), *DEC)
     assert empty_ready["blockers"] == ["no_completed_sessions"]
     assert empty_ready["gross_cents"] == 0
+
+
+def test_partner_growth(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    growing = make(conn, "roaming_partner")
+    _partner_session(conn, network, growing, 11, 15, "GROW-NOV")
+    _partner_session(conn, network, growing, 12, 10, "GROW-DEC-1")
+    _partner_session(conn, network, growing, 12, 11, "GROW-DEC-2")
+    dormant = make(conn, "roaming_partner", settlement_currency="EUR")
+    _partner_session(conn, network, dormant, 11, 16, "DORMANT-NOV")
+    new_partner = make(conn, "roaming_partner")
+    _partner_session(conn, network, new_partner, 12, 12, "NEW-DEC")
+    inactive_partner = make(conn, "roaming_partner", settlement_currency="GBP")
+    assert inactive_partner["status"] == "active"
+    growth = roaming_quality.partner_growth(conn, *DEC)
+    assert growth["period_days"] == 31
+    assert growth["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert growth["current_gross_cents"] == 2850
+    assert growth["previous_gross_cents"] == 1900 and growth["partner_count"] == 4
+    by_partner = {row["roaming_partner_id"]: row
+                  for row in growth["partners"]}
+    assert by_partner[rid(growing)]["classification"] == "growing"
+    assert by_partner[rid(growing)]["growth_permille"] == 1000
+    assert by_partner[rid(growing)]["current_sessions"] == 2
+    assert by_partner[rid(growing)]["previous_sessions"] == 1
+    assert by_partner[rid(dormant)]["classification"] == "dormant"
+    assert by_partner[rid(dormant)]["growth_permille"] == -1000
+    assert by_partner[rid(new_partner)]["classification"] == "new"
+    assert by_partner[rid(new_partner)]["growth_permille"] is None
+    assert growth["classification_counts"] == {
+        "new": 1, "growing": 1, "flat": 0, "shrinking": 0,
+        "dormant": 1, "inactive": 1}
+    assert growth["partners"][0]["roaming_partner_id"] == rid(growing)

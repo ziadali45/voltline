@@ -341,3 +341,5 @@ write in their help text and require `--actor` like every mutation.
   [--fee-cents-per-minute] [--grace-minutes]` — scenario vs current fees.
 - `roaming-partner settlement-readiness ID --from DATE --to DATE` —
   preview money plus blockers; exit 1 when not ready.
+- `roaming-partner growth --from DATE --to DATE [--limit]` —
+  current vs previous equal window, new/dormant named.
