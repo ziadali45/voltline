@@ -31,9 +31,9 @@ def record_heartbeat(
 ) -> Record:
     moment = moment or now_utc()
     with transaction(conn):
-        charge_point = load(conn, "charge_point", charge_point_id)
+        heartbeat_point = load(conn, "charge_point", charge_point_id)
         require_status(
-            charge_point, "charge_point",
+            heartbeat_point, "charge_point",
             ("online", "offline", "faulted", "maintenance"), "heartbeat",
         )
         values: dict[str, object] = {"last_heartbeat_at": format_ts(moment)}
@@ -43,7 +43,7 @@ def record_heartbeat(
                     "firmware version must not be blank", code="blank_value"
                 )
             values["firmware_version"] = firmware_version.strip()
-        if charge_point["status"] == "offline":
+        if heartbeat_point["status"] == "offline":
             values["status"] = "online"
         return apply(conn, "charge_point", charge_point_id, actor, **values)
 

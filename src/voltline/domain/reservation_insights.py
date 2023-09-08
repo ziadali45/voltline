@@ -44,7 +44,7 @@ def availability_window(
                               code="bad_slot")
     validate_window(starts_at, ends_at, field="availability window",
                     max_minutes=7 * 24 * 60)
-    connector = load(conn, "connector", connector_id)
+    window_connector = load(conn, "connector", connector_id)
     busy = _busy(conn, connector_id, starts_at, ends_at)
     slots: list[Record] = []
     cursor = starts_at
@@ -62,8 +62,8 @@ def availability_window(
                for s in slots if s["status"] == "free")
     total = int((ends_at - starts_at).total_seconds()) // 60
     return {
-        "connector_id": connector_id, "label": connector["label"],
-        "connector_status": connector["status"], "slot_minutes": slot_minutes,
+        "connector_id": connector_id, "label": window_connector["label"],
+        "connector_status": window_connector["status"], "slot_minutes": slot_minutes,
         "slots": slots, "free_minutes": free, "busy_minutes": total - free,
         "free_permille": round_ratio(free * 1000, total) if total else 0,
     }
@@ -87,10 +87,10 @@ def earliest_slot(
     if not 1 <= search_days <= 30:
         raise ValidationError("search days must be between 1 and 30",
                               code="bad_search")
-    connector = load(conn, "connector", connector_id)
-    if connector["status"] in {"faulted", "offline"}:
+    slot_connector = load(conn, "connector", connector_id)
+    if slot_connector["status"] in {"faulted", "offline"}:
         raise StateError(
-            f"connector {connector_id} is {connector['status']};"
+            f"connector {connector_id} is {slot_connector['status']};"
             " no slot can be promised",
             code="connector_unavailable",
         )
@@ -180,7 +180,7 @@ def customer_reservation_profile(
     The favourite connector is where they book most, ties broken by
     connector id so the answer is stable.
     """
-    customer = load(conn, "customer", customer_id)
+    profile_customer = load(conn, "customer", customer_id)
     as_of = moment or now_utc()
     by_status = _status_totals(conn,
         "SELECT status, COUNT(*) AS n, COALESCE(SUM(hold_fee_cents), 0) AS fees"
@@ -202,8 +202,8 @@ def customer_reservation_profile(
         (customer_id, format_ts(as_of)),
     ).fetchone()
     return {
-        "customer_id": customer_id, "name": customer["name"],
-        "status": customer["status"], "by_status": by_status,
+        "customer_id": customer_id, "name": profile_customer["name"],
+        "status": profile_customer["status"], "by_status": by_status,
         "total_reservations": sum(v["reservations"] for v in by_status.values()),
         "hold_fees_cents": sum(v["hold_fees_cents"] for v in by_status.values()),
         "no_show_permille": round_ratio(no_shows * 1000, decided) if decided else 0,
