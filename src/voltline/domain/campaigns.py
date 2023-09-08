@@ -39,8 +39,8 @@ def enrol_charge_point(
     with transaction(conn):
         campaign = load(conn, "firmware_campaign", campaign_id)
         require_status(campaign, "firmware_campaign", ("draft", "rolling"), "enrol into")
-        charge_point = load(conn, "charge_point", charge_point_id)
-        if charge_point.get("firmware_version") == campaign["target_version"]:
+        enrolled_point = load(conn, "charge_point", charge_point_id)
+        if enrolled_point.get("firmware_version") == campaign["target_version"]:
             raise ConflictError(
                 f"charge point {charge_point_id} already runs"
                 f" {campaign['target_version']}",
@@ -48,7 +48,7 @@ def enrol_charge_point(
             )
         return insert(conn, "campaign_target", actor,
             campaign_id=campaign_id, charge_point_id=charge_point_id, status="pending",
-            previous_version=as_opt_str(charge_point, "firmware_version"))
+            previous_version=as_opt_str(enrolled_point, "firmware_version"))
 
 
 def roll_out_campaign(conn: sqlite3.Connection, campaign_id: int, *, actor: str) -> Record:

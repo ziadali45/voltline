@@ -34,7 +34,7 @@ def meter_series(
     """
     if gap_minutes < 1:
         raise ValidationError("gap minutes must be positive", code="bad_gap")
-    session = load(conn, "session", session_id)
+    metered_session = load(conn, "session", session_id)
     rows = conn.execute(
         "SELECT recorded_at, meter_mwh, power_kw_milli FROM meter_readings"
         " WHERE session_id = ? ORDER BY recorded_at, id",
@@ -60,7 +60,7 @@ def meter_series(
         last = parse_ts(str(rows[-1]["recorded_at"]))
         span = int((last - first).total_seconds()) // 60
     return {
-        "session_id": session_id, "status": session["status"],
+        "session_id": session_id, "status": metered_session["status"],
         "readings": len(rows), "energy_mwh": energy, "span_minutes": span,
         "peak_power_kw_milli": peak_power,
         "avg_power_kw_milli": round_ratio(energy * 60, span * 1000) if span else 0,
@@ -237,7 +237,7 @@ def connector_history(
     plug" gets both the shape and the specifics in one answer.
     """
     validate_limit(limit, 200)
-    connector = load(conn, "connector", connector_id)
+    history_connector = load(conn, "connector", connector_id)
     counts = {
         str(row["status"]): int(row["n"]) for row in conn.execute(
             "SELECT status, COUNT(*) AS n FROM sessions"
@@ -257,7 +257,7 @@ def connector_history(
         (connector_id, limit),
     ).fetchall()]
     return {
-        "connector_id": connector_id, "label": connector["label"],
-        "status": connector["status"], "total_sessions": sum(counts.values()),
+        "connector_id": connector_id, "label": history_connector["label"],
+        "status": history_connector["status"], "total_sessions": sum(counts.values()),
         "by_status": counts, "recent": rows,
     }

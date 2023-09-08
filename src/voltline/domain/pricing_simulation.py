@@ -40,9 +40,9 @@ def break_even(
     moment = started_at or now_utc()
     sides = []
     for candidate in (tariff_id, other_id):
-        tariff = load(conn, "tariff", candidate)
+        candidate_tariff = load(conn, "tariff", candidate)
         rate, label = select_band(conn, candidate, moment)
-        sides.append((candidate, tariff, rate, label))
+        sides.append((candidate, candidate_tariff, rate, label))
 
     def totals(energy: int) -> tuple[int, int]:
         first = price_for(sides[0][1], sides[0][2], sides[0][3],
@@ -132,15 +132,15 @@ def simulate_tariff_change(
     A delta that would drive a rate or fee below zero is refused
     rather than clamped, since a clamped simulation lies quietly.
     """
-    tariff = load(conn, "tariff", tariff_id)
-    base_rate = as_int(tariff, "energy_rate_cents_per_kwh")
-    new_fee = as_int(tariff, "session_fee_cents") + session_fee_delta_cents
+    simulated_tariff = load(conn, "tariff", tariff_id)
+    base_rate = as_int(simulated_tariff, "energy_rate_cents_per_kwh")
+    new_fee = as_int(simulated_tariff, "session_fee_cents") + session_fee_delta_cents
     if base_rate + rate_delta_cents < 0 or new_fee < 0:
         raise ValidationError(
             "deltas would drive the rate or session fee below zero",
             code="negative_price",
         )
-    adjusted = {**tariff, "session_fee_cents": new_fee}
+    adjusted = {**simulated_tariff, "session_fee_cents": new_fee}
     rows = conn.execute(
         "SELECT started_at, energy_mwh, amount_cents, idle_minutes"
         " FROM sessions WHERE tariff_id = ? AND status = 'completed'"
