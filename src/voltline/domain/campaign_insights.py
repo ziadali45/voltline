@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from voltline.domain.common import as_int, count_by, load, validate_limit
-from voltline.money import round_ratio
+from voltline.domain.common import as_int, count_by, load, permille_of, validate_limit
 from voltline.specs_platform import TARGET_STATUSES
 from voltline.store import Record
 
@@ -78,9 +77,8 @@ def rollout_progress(conn: sqlite3.Connection, campaign_id: int) -> Record:
         **_campaign_summary(progress_campaign), "targets": total,
         "status_counts": status_counts, "decided": decided,
         "remaining": len(remaining),
-        "completion_permille": round_ratio(decided * 1000, total) if total else 0,
-        "success_permille": (round_ratio(status_counts["updated"] * 1000, decided)
-                             if decided else 0),
+        "completion_permille": permille_of(decided, total),
+        "success_permille": permille_of(status_counts["updated"], decided),
         "previous_versions": [{"version": version, "targets": count}
                               for version, count in sorted(previous_versions.items())],
         "by_site": [sites[key] for key in sorted(sites)],
@@ -113,7 +111,7 @@ def failure_clusters(conn: sqlite3.Connection, campaign_id: int) -> Record:
         **_campaign_summary(failure_campaign), "targets": len(targets),
         "decided": decided, "failed": len(failed),
         "updated": sum(1 for target in targets if target["status"] == "updated"),
-        "failure_permille": round_ratio(len(failed) * 1000, decided) if decided else 0,
+        "failure_permille": permille_of(len(failed), decided),
         "by_site": _failure_cluster(failed, "site_code"),
         "by_vendor": _failure_cluster(failed, "vendor"),
         "by_model": _failure_cluster(failed, "model"),

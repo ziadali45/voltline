@@ -13,7 +13,7 @@ import sqlite3
 from datetime import date, datetime, timedelta
 
 from voltline.domain.charging import fault_session
-from voltline.domain.common import load, period_pair, validate_limit
+from voltline.domain.common import load, period_pair, permille_of, validate_limit
 from voltline.domain.pricing import quote
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
@@ -179,7 +179,7 @@ def idle_analysis(
     return {
         "period": period_pair(period_start, period_end), "sessions": sessions,
         "with_idle": with_idle,
-        "with_idle_permille": round_ratio(with_idle * 1000, sessions) if sessions else 0,
+        "with_idle_permille": permille_of(with_idle, sessions),
         "idle_minutes": int(total["idle_minutes"]),
         "avg_idle_minutes_milli": average_milli(
             int(total["idle_minutes"]), sessions) if sessions else 0,

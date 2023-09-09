@@ -10,8 +10,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair
-from voltline.money import average_milli, round_ratio
+from voltline.domain.common import as_int, period_pair, permille_of
+from voltline.money import average_milli
 from voltline.specs_finance import PAYMENT_METHODS
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -117,8 +117,7 @@ def payment_method_mix(conn: sqlite3.Connection, mix_start: date,
     for entry in ordered:
         completed = as_int(entry, "completed_cents")
         count = as_int(entry, "completed_count")
-        entry["share_permille"] = (round_ratio(completed * 1000, completed_total)
-                                   if completed_total else 0)
+        entry["share_permille"] = permille_of(completed, completed_total)
         entry["average_completed_milli_cents"] = (
             average_milli(completed, count) if count else 0)
     return {
@@ -175,8 +174,7 @@ def refund_audit(conn: sqlite3.Connection, refund_start: date,
         "period": period_pair(refund_start, refund_end),
         "refunds": refunds, "refund_count": len(refunds),
         "refunded_cents": refunded_total, "completed_cents": completed_total,
-        "refund_rate_permille": (round_ratio(refunded_total * 1000, decided_total)
-                                 if decided_total else 0),
+        "refund_rate_permille": permille_of(refunded_total, decided_total),
         "by_method": [by_method[name] for name in sorted(by_method)],
         "by_customer": sorted(by_customer.values(),
                               key=lambda entry: (-as_int(entry, "refunded_cents"),

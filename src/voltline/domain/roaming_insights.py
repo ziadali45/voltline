@@ -9,9 +9,9 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, load, period_pair, validate_limit
+from voltline.domain.common import as_int, load, period_pair, permille_of, validate_limit
 from voltline.domain.roaming import settlement_preview
-from voltline.money import average_milli, bps_of, round_ratio
+from voltline.money import average_milli, bps_of
 from voltline.store import Record
 from voltline.timeutil import parse_date, period_bounds
 
@@ -70,8 +70,7 @@ def partner_scorecard(conn: sqlite3.Connection, partner_id: int,
         "average_energy_milli_mwh": (
             average_milli(int(row["energy"]), done) if done else 0),
         "network_gross_cents": network_gross,
-        "share_of_network_permille": (
-            round_ratio(gross * 1000, network_gross) if network_gross else 0),
+        "share_of_network_permille": permille_of(gross, network_gross),
         "connectors_used": int(row["connectors"]),
         "sites_used": int(sites["sites"]),
         "first_started_at": row["first_started"],
@@ -227,9 +226,8 @@ def partner_site_mix(
     total_gross = sum(as_int(row, "gross_cents") for row in site_rows)
     for site_row in site_rows:
         site_sessions = as_int(site_row, "sessions")
-        site_row["share_permille"] = (
-            round_ratio(as_int(site_row, "gross_cents") * 1000, total_gross)
-            if total_gross else 0)
+        site_row["share_permille"] = permille_of(
+            as_int(site_row, "gross_cents"), total_gross)
         site_row["average_amount_milli_cents"] = average_milli(
             as_int(site_row, "gross_cents"), site_sessions)
     return {

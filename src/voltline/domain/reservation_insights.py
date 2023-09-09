@@ -11,7 +11,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from voltline.domain.common import as_int, load, period_pair
+from voltline.domain.common import as_int, load, period_pair, permille_of
 from voltline.domain.reservations import conflicting_reservations
 from voltline.errors import StateError, ValidationError
 from voltline.money import round_ratio
@@ -65,7 +65,7 @@ def availability_window(
         "connector_id": connector_id, "label": window_connector["label"],
         "connector_status": window_connector["status"], "slot_minutes": slot_minutes,
         "slots": slots, "free_minutes": free, "busy_minutes": total - free,
-        "free_permille": round_ratio(free * 1000, total) if total else 0,
+        "free_permille": permille_of(free, total),
     }
 
 
@@ -206,7 +206,7 @@ def customer_reservation_profile(
         "status": profile_customer["status"], "by_status": by_status,
         "total_reservations": sum(v["reservations"] for v in by_status.values()),
         "hold_fees_cents": sum(v["hold_fees_cents"] for v in by_status.values()),
-        "no_show_permille": round_ratio(no_shows * 1000, decided) if decided else 0,
+        "no_show_permille": permille_of(no_shows, decided),
         "favourite_connector_id": int(favourite["connector_id"]) if favourite else None,
         "next_booking": dict(upcoming) if upcoming else None,
     }

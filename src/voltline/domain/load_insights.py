@@ -12,7 +12,7 @@ import sqlite3
 from datetime import date, datetime, timedelta
 from typing import cast
 
-from voltline.domain.common import as_int, load, period_pair
+from voltline.domain.common import as_int, load, period_pair, permille_of
 from voltline.domain.loadmgmt import curtailment_plan, site_load_kw
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
@@ -100,7 +100,7 @@ def curtailment_impact(conn: sqlite3.Connection, site_id: int,
             "session_id": session_id, "connector_id": int(rates[session_id]["connector_id"]),
             "started_at": rates[session_id]["started_at"],
             "draw_kw": draw, "cap_kw": cap, "reduction_kw": reduction,
-            "reduction_permille": round_ratio(reduction * 1000, draw) if draw else 0,
+            "reduction_permille": permille_of(reduction, draw),
             "hourly_shortfall_kwh": reduction,
             "hourly_revenue_impact_cents": reduction * rate})
     return {

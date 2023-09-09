@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import as_int, count_by, period_pair
+from voltline.domain.common import as_int, count_by, period_pair, permille_of
 from voltline.errors import ValidationError
 from voltline.money import bps_of, round_ratio
 from voltline.store import Record
@@ -183,7 +183,7 @@ def cash_collection_forecast(
                       for bucket in buckets.values())
     billed = int(history["billed_cents"])
     paid = int(history["paid_cents"])
-    collection_permille = round_ratio(paid * 1000, billed) if billed else 0
+    collection_permille = permille_of(paid, billed)
     return {
         "horizon_days": horizon_days, "horizon_end": horizon_end.isoformat(),
         "as_of": today.isoformat(),

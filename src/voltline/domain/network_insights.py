@@ -9,9 +9,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from voltline.domain.common import as_int, period_pair
+from voltline.domain.common import as_int, period_pair, permille_of
 from voltline.errors import ValidationError
-from voltline.money import round_ratio
 from voltline.store import Record
 from voltline.timeutil import format_ts, parse_ts, period_bounds
 
@@ -128,7 +127,7 @@ def firmware_compliance(conn: sqlite3.Connection, target_version: str) -> Record
     return {
         "target_version": target, "eligible_charge_points": len(rows),
         "compliant": compliant, "noncompliant": len(noncompliant),
-        "compliance_permille": round_ratio(compliant * 1000, len(rows)) if rows else 0,
+        "compliance_permille": permille_of(compliant, len(rows)),
         "excluded_decommissioned": int(excluded["n"]),
         "by_status": firmware_by_status, "versions": ordered_versions,
         "noncompliant_charge_points": noncompliant,
@@ -164,8 +163,7 @@ def connector_heatmap(conn: sqlite3.Connection, heat_start: date,
             "hour": int(row["hour"]), "sessions": int(row["sessions"]),
             "energy_mwh": int(row["energy_mwh"]), "revenue_cents": int(row["revenue_cents"]),
             "idle_minutes": int(row["idle_minutes"]),
-            "energy_share_permille": round_ratio(int(row["energy_mwh"]) * 1000,
-                                                 total_energy) if total_energy else 0}
+            "energy_share_permille": permille_of(int(row["energy_mwh"]), total_energy)}
         cells.append(cell)
         totals = weekday_totals[weekday]
         totals["sessions"] = as_int(totals, "sessions") + as_int(cell, "sessions")

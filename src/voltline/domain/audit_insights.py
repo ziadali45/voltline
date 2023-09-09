@@ -9,8 +9,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, validate_limit
-from voltline.money import round_ratio
+from voltline.domain.common import as_int, period_pair, permille_of, validate_limit
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -90,8 +89,7 @@ def entity_activity(conn: sqlite3.Connection, period_start: date,
         "entity": row["entity"], "mutations": int(row["mutations"]),
         "actors": int(row["actors"]), "records": int(row["records"]),
         "last_at": row["last_at"],
-        "share_permille": (round_ratio(int(row["mutations"]) * 1000, total)
-                           if total else 0),
+        "share_permille": permille_of(int(row["mutations"]), total),
         "by_action": actions_by_entity.get(str(row["entity"]), {}),
     } for row in rows]
     return {

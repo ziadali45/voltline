@@ -5,9 +5,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import as_int, count_by, validate_limit
+from voltline.domain.common import as_int, count_by, permille_of, validate_limit
 from voltline.errors import ValidationError
-from voltline.money import round_ratio
 from voltline.specs import ENTITIES
 from voltline.store import Record
 
@@ -45,7 +44,7 @@ def audit_retention_plan(conn: sqlite3.Connection, today: date,
         "total_rows": total, "retained_rows": total - expired,
         "archive_rows": expired,
         "deep_archive_rows": int(summary["deep_expired"]),
-        "archive_share_permille": round_ratio(expired * 1000, total) if total else 0,
+        "archive_share_permille": permille_of(expired, total),
         "archive_payload_bytes": int(summary["archive_payload_bytes"]),
         "oldest_recorded_at": summary["oldest"],
         "newest_recorded_at": summary["newest"],
