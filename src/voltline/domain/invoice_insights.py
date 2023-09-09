@@ -10,7 +10,13 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import as_int, load, require_positive_cents, validate_limit
+from voltline.domain.common import (
+    as_int,
+    load,
+    permille_of,
+    require_positive_cents,
+    validate_limit,
+)
 from voltline.errors import ValidationError
 from voltline.money import round_ratio
 from voltline.store import Record
@@ -163,7 +169,7 @@ def customer_balance_audit(conn: sqlite3.Connection, customer_id: int) -> Record
         "refunded_cents": int(payment_row["refunded"]),
         "invoice_outstanding_cents": int(invoice_row["outstanding"]),
         "credit_limit_cents": limit, "credit_headroom_cents": limit - stored,
-        "credit_used_permille": round_ratio(stored * 1000, limit) if limit else 0,
+        "credit_used_permille": permille_of(stored, limit),
         "over_credit_limit": stored > limit,
     }
 
@@ -203,7 +209,7 @@ def invoice_detail(conn: sqlite3.Connection, invoice_id: int, limit: int = 100) 
             "tax_cents": as_int(detailed, "tax_cents"),
             "total_cents": total, "paid_cents": paid,
             "outstanding_cents": total - paid,
-            "paid_permille": round_ratio(paid * 1000, total) if total else 0,
+            "paid_permille": permille_of(paid, total),
         },
         "customer": {"id": as_int(customer, "id"), "name": customer["name"],
                      "email": customer["email"], "status": customer["status"]},

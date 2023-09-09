@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from voltline.domain.common import as_int, load, validate_limit
-from voltline.money import round_ratio
+from voltline.domain.common import as_int, load, permille_of, validate_limit
 from voltline.store import Record
 
 
@@ -135,7 +134,7 @@ def notification_backlog(conn: sqlite3.Connection, limit: int = 20) -> Record:
     return {
         "total_notifications": len(rows), "status_totals": status_totals,
         "queued": len(queued), "sent": sent, "failed": failed,
-        "failure_permille": round_ratio(failed * 1000, decided) if decided else 0,
+        "failure_permille": permille_of(failed, decided),
         "by_channel": [channels[key] for key in sorted(channels)],
         "by_template": [templates[key] for key in sorted(templates)],
         "queued_by_customer": sorted(
