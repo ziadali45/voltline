@@ -37,6 +37,7 @@ from voltline.domain import (
     network_insights,
     network_quality,
     operations_insights,
+    operations_quality,
     platform_insights,
     platform_quality,
     pricing_insights,
@@ -340,6 +341,9 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          args=_PERIOD, exit_from="ready"),
     Verb("roaming-partner", "growth", "gross versus previous equal period",
          roaming_quality.partner_growth, actor=False, args=(*_PERIOD, *_LIMIT)),
+    Verb("maintenance-job", "backlog-burndown", "open jobs by urgency and rate",
+         operations_quality.maintenance_backlog_burndown, actor=False,
+         args=(*_TODAY, arg("--horizon-days", int, default=14, dest="backlog_horizon_days"))),
 )
 
 

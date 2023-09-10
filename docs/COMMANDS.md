@@ -343,3 +343,5 @@ write in their help text and require `--actor` like every mutation.
   preview money plus blockers; exit 1 when not ready.
 - `roaming-partner growth --from DATE --to DATE [--limit]` —
   current vs previous equal window, new/dormant named.
+- `maintenance-job backlog-burndown --today DATE [--horizon-days]` —
+  overdue/horizon/later jobs, cost and required clearing rate.
