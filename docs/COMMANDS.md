@@ -347,3 +347,5 @@ write in their help text and require `--actor` like every mutation.
   overdue/horizon/later jobs, cost and required clearing rate.
 - `notification delivery-audit --from DATE --to DATE [--limit]` —
   status, failure share, delivery lag, channel/template mix.
+- `firmware-campaign target-audit ID [--limit]` — target
+  outcomes, previous versions, remaining and blocked points.
