@@ -70,3 +70,72 @@ def maintenance_backlog_burndown(conn: sqlite3.Connection, today: date,
         if clearing_cost else 0,
         "basis": "scheduled/in-progress jobs; rate clears overdue+horizon",
     }
+
+
+def notification_delivery_audit(conn: sqlite3.Connection, audit_start: date,
+                                audit_end: date, limit: int = 21) -> Record:
+    """Notifications created in period, by outcome, channel and template.
+
+    Delivery lag is created_at to sent_at for sent messages. Payload
+    summaries are never selected: this is delivery shape, not content.
+    Failure share is failed over decided (sent plus failed).
+    """
+    validate_limit(limit, maximum=153)
+    delivery_bounds = period_bounds(audit_start, audit_end)
+    delivery_rows = conn.execute(
+        "SELECT id, channel, template, status, created_at, sent_at,"
+        " customer_id FROM notifications"
+        " WHERE created_at >= ? AND created_at < ? ORDER BY id", delivery_bounds).fetchall()
+    status_counts = count_by(
+        (row["status"] for row in delivery_rows),
+        ("queued", "sent", "failed"))
+    delivery_channels: dict[str, Record] = {}
+    delivery_templates: dict[str, Record] = {}
+    lag_minutes: list[int] = []
+    queued_oldest: str | None = None
+    for delivery_row in delivery_rows:
+        for tally, key in ((delivery_channels, "channel"), (delivery_templates, "template")):
+            label = str(delivery_row[key])
+            tally_entry = tally.setdefault(label, {
+                key: label, "total": 0, "queued": 0, "sent": 0, "failed": 0})
+            tally_entry["total"] = as_int(tally_entry, "total") + 1
+            status = str(delivery_row["status"])
+            tally_entry[status] = as_int(tally_entry, status) + 1
+        if delivery_row["status"] == "sent" and delivery_row["sent_at"]:
+            lag_minutes.append(int((
+                parse_ts(str(delivery_row["sent_at"]))
+                - parse_ts(str(delivery_row["created_at"])))
+                .total_seconds() // 60))
+        if delivery_row["status"] == "queued" and (
+                queued_oldest is None
+                or str(delivery_row["created_at"]) < queued_oldest):
+            queued_oldest = str(delivery_row["created_at"])
+    decided = status_counts["sent"] + status_counts["failed"]
+    channel_rows = sorted(delivery_channels.values(),
+                          key=lambda ch: (-as_int(ch, "total"), str(ch["channel"])))
+    template_rows = sorted(delivery_templates.values(),
+                           key=lambda tp: (-as_int(tp, "total"), str(tp["template"])))
+    for tally_entry in channel_rows + template_rows:
+        tally_entry["failure_permille"] = permille_of(
+            as_int(tally_entry, "failed"),
+            as_int(tally_entry, "sent") + as_int(tally_entry, "failed"))
+    return {
+        "period": period_pair(audit_start, audit_end), "notifications": len(delivery_rows),
+        "status_counts": status_counts,
+        "failure_permille": permille_of(status_counts["failed"], decided),
+        "sent_with_lag": len(lag_minutes),
+        "average_lag_milli_minutes": (average_milli(sum(lag_minutes),
+                                                    len(lag_minutes))
+                                      if lag_minutes else 0),
+        "max_lag_minutes": max(lag_minutes, default=0),
+        "queued_oldest_created_at": queued_oldest,
+        "by_channel": channel_rows[:limit],
+        "by_template": template_rows[:limit],
+        "channel_count": len(channel_rows),
+        "template_count": len(template_rows),
+        "customers_notified": len({int(row["customer_id"])
+                                   for row in delivery_rows}),
+        "limit": limit, "truncated": len(channel_rows) > limit
+        or len(template_rows) > limit,
+        "basis": "notifications by created_at; payloads never selected",
+    }

@@ -345,3 +345,5 @@ write in their help text and require `--actor` like every mutation.
   current vs previous equal window, new/dormant named.
 - `maintenance-job backlog-burndown --today DATE [--horizon-days]` —
   overdue/horizon/later jobs, cost and required clearing rate.
+- `notification delivery-audit --from DATE --to DATE [--limit]` —
+  status, failure share, delivery lag, channel/template mix.
