@@ -346,6 +346,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          args=(*_TODAY, arg("--horizon-days", int, default=14, dest="backlog_horizon_days"))),
     Verb("notification", "delivery-audit", "outcomes by channel and template",
          operations_quality.notification_delivery_audit, actor=False, args=(*_PERIOD, *_LIMIT)),
+    Verb("firmware-campaign", "target-audit", "outcomes, remaining and blocked",
+         operations_quality.campaign_target_audit, with_id=True, actor=False, args=_LIMIT),
 )
 
 
