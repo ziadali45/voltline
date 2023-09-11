@@ -41,3 +41,41 @@ def test_maintenance_backlog_burndown(conn: sqlite3.Connection, network: dict[st
     with pytest.raises(ValidationError):
         operations_quality.maintenance_backlog_burndown(
             conn, date(2026, 12, 25), backlog_horizon_days=0)
+
+
+def test_notification_delivery_audit(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    sent = campaigns.queue_notification(
+        conn, actor=ACTOR, customer_id=rid(network["customer"]), channel="email",
+        template="welcome")
+    second_customer = make(conn, "customer")
+    failed = campaigns.queue_notification(
+        conn, actor=ACTOR, customer_id=rid(second_customer), channel="sms",
+        template="receipt")
+    queued = campaigns.queue_notification(
+        conn, actor=ACTOR, customer_id=rid(second_customer),
+        channel="push", template="invoice")
+    # Creation times are operation-owned; backdated around the domain
+    # so the period window and delivery lag are deterministic.
+    for delivery_note, created_stamp in (
+            (sent, "2026-12-10T10:00:00Z"), (failed, "2026-12-11T10:00:00Z"),
+            (queued, "2026-12-12T10:00:00Z")):
+        conn.execute(
+            "UPDATE notifications SET created_at = ? WHERE id = ?",
+            (created_stamp, rid(delivery_note)))  # deterministic seed
+    campaigns.mark_notification(conn, rid(sent), "sent", actor=ACTOR,
+                                moment=datetime(2026, 12, 10, 11, 0, tzinfo=UTC))
+    campaigns.mark_notification(conn, rid(failed), "failed", actor=ACTOR,
+                                moment=datetime(2026, 12, 11, 11, 5, tzinfo=UTC))
+    audit = operations_quality.notification_delivery_audit(conn, *DEC)
+    assert audit["notifications"] == 3 and audit["customers_notified"] == 1
+    assert audit["status_counts"] == {"queued": 1, "sent": 1, "failed": 1}
+    assert audit["failure_permille"] == 500
+    assert audit["average_lag_milli_minutes"] == 60_000
+    assert audit["max_lag_minutes"] == 60
+    assert audit["queued_oldest_created_at"] == "2026-12-12T10:00:00Z"
+    by_channel = {row["channel"]: row for row in audit["by_channel"]}
+    assert by_channel["email"]["total"] == 1
+    assert by_channel["push"]["queued"] == 1
+    assert by_channel["sms"]["failure_permille"] == 1000
+    by_template = {row["template"]: row for row in audit["by_template"]}
+    assert by_template["invoice"]["total"] == 1
