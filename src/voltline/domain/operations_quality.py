@@ -139,3 +139,60 @@ def notification_delivery_audit(conn: sqlite3.Connection, audit_start: date,
         or len(template_rows) > limit,
         "basis": "notifications by created_at; payloads never selected",
     }
+
+
+def campaign_target_audit(conn: sqlite3.Connection, campaign_id: int, limit: int = 22) -> Record:
+    """One campaign's targets: outcomes, remaining points, blockers.
+
+    Remaining targets on faulted or offline charge points are named
+    as blocked, since rolling firmware to them is unlikely to land
+    until the point recovers. Previous-version mix shows what the
+    fleet is being moved from.
+    """
+    validate_limit(limit, maximum=142)
+    audit_campaign = load(conn, "firmware_campaign", campaign_id)
+    target_rows = conn.execute(
+        "SELECT ct.id AS target_id, ct.status AS target_status,"
+        " ct.previous_version AS previous_version, ct.reported_at AS reported_at,"
+        " target_unit.id AS charge_point_id, target_unit.serial AS serial,"
+        " target_unit.status AS charge_point_status,"
+        " target_unit.firmware_version AS firmware_version, depot.code AS site_code"
+        " FROM campaign_targets ct JOIN charge_points target_unit"
+        " ON target_unit.id = ct.charge_point_id JOIN sites depot"
+        " ON depot.id = target_unit.site_id"
+        " WHERE ct.campaign_id = ? ORDER BY ct.id",
+        (campaign_id,)).fetchall()
+    status_counts = count_by(
+        (row["target_status"] for row in target_rows),
+        ("pending", "updating", "updated", "failed", "rolled_back"))
+    remaining = [{
+        "target_id": row["target_id"], "charge_point_id": row["charge_point_id"],
+        "serial": row["serial"], "site_code": row["site_code"], "target_status": row["target_status"],
+        "charge_point_status": row["charge_point_status"],
+        "previous_version": row["previous_version"],
+        "blocked": row["charge_point_status"] in ("faulted", "offline"),
+    } for row in target_rows
+        if row["target_status"] in ("pending", "updating")]
+    decided = (status_counts["updated"] + status_counts["failed"]
+               + status_counts["rolled_back"])
+    return {
+        "campaign_id": campaign_id, "name": audit_campaign["name"],
+        "target_version": audit_campaign["target_version"],
+        "campaign_status": audit_campaign["status"],
+        "scheduled_for": audit_campaign["scheduled_for"],
+        "targets": len(target_rows), "status_counts": status_counts,
+        "decided": decided, "remaining": len(remaining),
+        "updated_permille_of_targets": permille_of(
+            status_counts["updated"], len(target_rows)),
+        "success_permille_of_decided": permille_of(
+            status_counts["updated"], decided),
+        "previous_versions": count_by(
+            str(row["previous_version"] or "unknown")
+            for row in target_rows),
+        "sites": count_by(row["site_code"] for row in target_rows),
+        "remaining_targets": remaining[:limit],
+        "blocked_remaining": sum(1 for entry in remaining
+                                 if entry["blocked"]),
+        "limit": limit, "truncated": len(remaining) > limit,
+        "basis": "targets joined to charge point and site state",
+    }

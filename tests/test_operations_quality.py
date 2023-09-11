@@ -79,3 +79,35 @@ def test_notification_delivery_audit(conn: sqlite3.Connection, network: dict[str
     assert by_channel["sms"]["failure_permille"] == 1000
     by_template = {row["template"]: row for row in audit["by_template"]}
     assert by_template["invoice"]["total"] == 1
+
+
+def test_campaign_target_audit(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    campaign = make_campaign(conn)
+    first_target = campaigns.enrol_charge_point(
+        conn, rid(campaign), rid(network["charge_point"]), actor=ACTOR)
+    second_point = make(conn, "charge_point", site_id=rid(network["site"]),
+                        firmware_version="1.5.0", status="faulted")
+    second_target = campaigns.enrol_charge_point(
+        conn, rid(campaign), rid(second_point), actor=ACTOR)
+    third_point = make(conn, "charge_point", site_id=rid(network["site"]),
+                       firmware_version="1.9.0", status="online")
+    third_target = campaigns.enrol_charge_point(
+        conn, rid(campaign), rid(third_point), actor=ACTOR)
+    campaigns.roll_out_campaign(conn, rid(campaign), actor=ACTOR)
+    campaigns.report_target(conn, rid(first_target), "updated", actor=ACTOR,
+                            moment=datetime(2026, 12, 26, 10, 0, tzinfo=UTC))
+    campaigns.report_target(conn, rid(third_target), "failed", actor=ACTOR,
+                            moment=datetime(2026, 12, 26, 11, 0, tzinfo=UTC))
+    audit = operations_quality.campaign_target_audit(conn, rid(campaign))
+    assert audit["targets"] == 3 and audit["campaign_status"] == "rolling"
+    assert audit["status_counts"] == {"pending": 0, "updating": 1,
+        "updated": 1, "failed": 1, "rolled_back": 0}
+    assert audit["decided"] == 2
+    assert audit["remaining"] == 1
+    assert audit["updated_permille_of_targets"] == 333
+    assert audit["success_permille_of_decided"] == 500
+    assert audit["previous_versions"] == {
+        "1.0.0": 1, "1.5.0": 1, "1.9.0": 1}
+    assert audit["remaining_targets"][0]["target_id"] == rid(second_target)
+    assert audit["remaining_targets"][0]["blocked"] is True
+    assert audit["blocked_remaining"] == 1
