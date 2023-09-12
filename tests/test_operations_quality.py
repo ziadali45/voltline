@@ -111,3 +111,33 @@ def test_campaign_target_audit(conn: sqlite3.Connection, network: dict[str, Reco
     assert audit["remaining_targets"][0]["target_id"] == rid(second_target)
     assert audit["remaining_targets"][0]["blocked"] is True
     assert audit["blocked_remaining"] == 1
+
+
+def test_tariff_catalogue_audit(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    catalogue_session = completed_session(conn, network, day=10)
+    assert catalogue_session["amount_cents"] == 950
+    peak_tariff = make(conn, "tariff", currency="EUR", status="active",
+                       energy_rate_cents_per_kwh=60)
+    make_band(conn, rid(peak_tariff), label="peak", start_minute=1020,
+              end_minute=1140, rate_cents_per_kwh=80)
+    make_band(conn, rid(peak_tariff), label="night", start_minute=0,
+              end_minute=360, rate_cents_per_kwh=30)
+    make(conn, "tariff", currency="GBP", status="draft",
+         energy_rate_cents_per_kwh=30)
+    make(conn, "tariff", currency="USD", status="retired",
+         energy_rate_cents_per_kwh=45)
+    audit = operations_quality.tariff_catalogue_audit(conn)
+    assert audit["tariff_count"] == 4 and audit["bands_total"] == 2
+    assert audit["status_counts"] == {"draft": 1, "active": 2, "retired": 1}
+    assert audit["currencies"] == {"USD": 2, "EUR": 1, "GBP": 1}
+    assert audit["rate_min_cents"] == 30
+    assert audit["rate_max_cents"] == 60
+    assert audit["sessions"] == 1
+    assert audit["revenue_cents"] == 950
+    by_id = {row["tariff_id"]: row for row in audit["tariffs"]}
+    assert by_id[rid(peak_tariff)]["bands"] == 2
+    assert by_id[rid(peak_tariff)]["flat_all_day"] is False
+    assert by_id[rid(network["tariff"])]["sessions"] == 1
+    assert by_id[rid(network["tariff"])]["flat_all_day"] is True
+    assert audit["active_without_bands"] == [network["tariff"]["name"]]
+    assert audit["tariffs"][0]["tariff_id"] == rid(network["tariff"])
