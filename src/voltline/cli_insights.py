@@ -348,6 +348,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          operations_quality.notification_delivery_audit, actor=False, args=(*_PERIOD, *_LIMIT)),
     Verb("firmware-campaign", "target-audit", "outcomes, remaining and blocked",
          operations_quality.campaign_target_audit, with_id=True, actor=False, args=_LIMIT),
+    Verb("tariff", "catalogue-audit", "status, currency, bands and use",
+         operations_quality.tariff_catalogue_audit, actor=False, args=_LIMIT),
 )
 
 

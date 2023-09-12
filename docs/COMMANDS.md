@@ -349,3 +349,5 @@ write in their help text and require `--actor` like every mutation.
   status, failure share, delivery lag, channel/template mix.
 - `firmware-campaign target-audit ID [--limit]` — target
   outcomes, previous versions, remaining and blocked points.
+- `tariff catalogue-audit [--limit]` — status/currency mix,
+  band counts, rate spread and all-time completed use.
