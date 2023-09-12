@@ -167,9 +167,10 @@ def campaign_target_audit(conn: sqlite3.Connection, campaign_id: int, limit: int
         ("pending", "updating", "updated", "failed", "rolled_back"))
     remaining = [{
         "target_id": row["target_id"], "charge_point_id": row["charge_point_id"],
-        "serial": row["serial"], "site_code": row["site_code"], "target_status": row["target_status"],
+        "serial": row["serial"], "site_code": row["site_code"],
+        "target_status": row["target_status"],
         "charge_point_status": row["charge_point_status"],
-        "previous_version": row["previous_version"],
+        "previous_version": row["previous_version"], "firmware": row["firmware_version"],
         "blocked": row["charge_point_status"] in ("faulted", "offline"),
     } for row in target_rows
         if row["target_status"] in ("pending", "updating")]
