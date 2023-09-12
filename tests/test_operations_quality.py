@@ -67,7 +67,7 @@ def test_notification_delivery_audit(conn: sqlite3.Connection, network: dict[str
     campaigns.mark_notification(conn, rid(failed), "failed", actor=ACTOR,
                                 moment=datetime(2026, 12, 11, 11, 5, tzinfo=UTC))
     audit = operations_quality.notification_delivery_audit(conn, *DEC)
-    assert audit["notifications"] == 3 and audit["customers_notified"] == 1
+    assert audit["notifications"] == 3 and audit["customers_notified"] == 2
     assert audit["status_counts"] == {"queued": 1, "sent": 1, "failed": 1}
     assert audit["failure_permille"] == 500
     assert audit["average_lag_milli_minutes"] == 60_000
@@ -141,3 +141,20 @@ def test_tariff_catalogue_audit(conn: sqlite3.Connection, network: dict[str, Rec
     assert by_id[rid(network["tariff"])]["flat_all_day"] is True
     assert audit["active_without_bands"] == [network["tariff"]["name"]]
     assert audit["tariffs"][0]["tariff_id"] == rid(network["tariff"])
+
+
+def test_operations_quality_empty_reports(
+        conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    burndown = operations_quality.maintenance_backlog_burndown(
+        conn, date(2026, 12, 25), backlog_horizon_days=7)
+    assert burndown["open_jobs"] == 0
+    assert burndown["required_milli_jobs_per_day"] == 0
+    assert burndown["oldest_scheduled_for"] is None
+    delivery = operations_quality.notification_delivery_audit(
+        conn, date(2027, 1, 1), date(2027, 1, 31))
+    assert delivery["notifications"] == 0
+    assert delivery["failure_permille"] == 0
+    assert delivery["by_channel"] == []
+    catalogue = operations_quality.tariff_catalogue_audit(conn, limit=1)
+    assert catalogue["tariff_count"] == 1
+    assert catalogue["active_without_bands"] == [network["tariff"]["name"]]
