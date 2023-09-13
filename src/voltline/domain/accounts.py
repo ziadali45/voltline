@@ -144,5 +144,3 @@ def expire_api_keys(
         for row in rows:
             apply(conn, "api_key", int(row["id"]), actor, status="expired")
     return {"expired": len(rows), "at": stamp}
-
-
