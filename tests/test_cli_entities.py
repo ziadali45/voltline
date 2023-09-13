@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from conftest import cli_json, cli_ok, run_cli, run_json
+from voltline import __version__
 from voltline.cli import build_parser, leaf_commands
 from voltline.specs import ENTITIES
 
@@ -122,7 +123,7 @@ def test_list_paging_flags(db_path: Path) -> None:
 
 def test_version_and_init(db_path: Path) -> None:
     code, out, _ = run_cli(db_path, "version")
-    assert code == 0 and "0.1.0" in out
+    assert code == 0 and __version__ in out
     payload = cli_json(db_path, "init")
     assert payload["initialised"] is True
 

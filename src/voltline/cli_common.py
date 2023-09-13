@@ -93,7 +93,6 @@ def date_arg(text: str) -> date:
 
 
 
-
 @dataclass(frozen=True)
 class Arg:
     """One CLI argument and where its value goes in the domain call."""
