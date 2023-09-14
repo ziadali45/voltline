@@ -92,7 +92,6 @@ def date_arg(text: str) -> date:
         raise argparse.ArgumentTypeError(exc.message) from exc
 
 
-
 @dataclass(frozen=True)
 class Arg:
     """One CLI argument and where its value goes in the domain call."""
@@ -118,6 +117,15 @@ class Arg:
 def arg(flag: str, type_: Callable[[str], object] | None = None, **kw: object) -> Arg:
     """Compact Arg constructor for verb tables."""
     return Arg(flag, type_, **kw)  # type: ignore[arg-type]
+
+
+# Shared insight argument shapes, declared once for both verb tables.
+PERIOD_ARGS = (arg("--from", date_arg, required=True, dest="period_start",
+                   positional=True),
+               arg("--to", date_arg, required=True, dest="period_end",
+                   positional=True))
+LIMIT_ARGS = (arg("--limit", int, default=20),)
+TODAY_ARGS = (arg("--today", date_arg, required=True, positional=True),)
 
 
 @dataclass(frozen=True)
