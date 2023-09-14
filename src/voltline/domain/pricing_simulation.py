@@ -11,7 +11,7 @@ import sqlite3
 from datetime import date, datetime
 
 from voltline.domain.common import as_int, load, period_pair
-from voltline.domain.pricing import price_for, select_band
+from voltline.domain.pricing import price_for, select_band, select_band_from, tariff_bands
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record
@@ -26,6 +26,10 @@ def break_even(
     """First whole-kWh energy where the cheaper of two tariffs flips.
 
     Scans exact quotes at 1 kWh steps with both tariffs loaded once.
+    The scan is deliberate: minimum charges and tax rounding make the
+    cheaper side non-monotonic by a cent near equality, so a binary
+    search could skip the first flip; at most 1000 pure integer
+    pricings, no queries inside the loop.
     Fees and minimum charges dominate small charges while the energy
     rate dominates large ones, so the flip point is where a driver
     profile stops suiting one plan and starts suiting the other.
@@ -87,7 +91,8 @@ def band_earnings(
     edited since, the split reflects today's configuration and the
     stored amounts still sum to the tariff's actual revenue.
     """
-    load(conn, "tariff", tariff_id)
+    earnings_tariff = load(conn, "tariff", tariff_id)
+    earnings_bands = tariff_bands(conn, tariff_id)
     rows = conn.execute(
         "SELECT started_at, energy_mwh, amount_cents FROM sessions"
         " WHERE tariff_id = ? AND status = 'completed'"
@@ -95,14 +100,14 @@ def band_earnings(
         (tariff_id, *period_bounds(period_start, period_end)),
     ).fetchall()
     buckets: dict[str, dict[str, int]] = {}
-    for row in rows:
-        _rate, label = select_band(conn, tariff_id,
-                                   parse_ts(str(row["started_at"])))
+    for earnings_row in rows:
+        _rate, label = select_band_from(earnings_tariff, earnings_bands,
+                                        parse_ts(str(earnings_row["started_at"])))
         bucket = buckets.setdefault(
             label or "base", {"sessions": 0, "energy_mwh": 0, "revenue_cents": 0})
         bucket["sessions"] += 1
-        bucket["energy_mwh"] += int(row["energy_mwh"])
-        bucket["revenue_cents"] += int(row["amount_cents"])
+        bucket["energy_mwh"] += int(earnings_row["energy_mwh"])
+        bucket["revenue_cents"] += int(earnings_row["amount_cents"])
     total_revenue = sum(b["revenue_cents"] for b in buckets.values())
     bands = [{
         "band_label": label, **values,
@@ -141,6 +146,7 @@ def simulate_tariff_change(
             code="negative_price",
         )
     adjusted = {**simulated_tariff, "session_fee_cents": new_fee}
+    simulation_bands = tariff_bands(conn, tariff_id)
     rows = conn.execute(
         "SELECT started_at, energy_mwh, amount_cents, idle_minutes"
         " FROM sessions WHERE tariff_id = ? AND status = 'completed'"
@@ -148,18 +154,18 @@ def simulate_tariff_change(
         (tariff_id, *period_bounds(period_start, period_end)),
     ).fetchall()
     stored = simulated = 0
-    for row in rows:
-        rate, label = select_band(conn, tariff_id,
-                                  parse_ts(str(row["started_at"])))
+    for simulation_row in rows:
+        rate, label = select_band_from(simulated_tariff, simulation_bands,
+                                       parse_ts(str(simulation_row["started_at"])))
         if rate + rate_delta_cents < 0:
             raise ValidationError(
                 f"band {label!r} rate would go below zero",
                 code="negative_price",
             )
         price = price_for(adjusted, rate + rate_delta_cents, label,
-                          energy_mwh=int(row["energy_mwh"]),
-                          idle_minutes=int(row["idle_minutes"]))
-        stored += int(row["amount_cents"])
+                          energy_mwh=int(simulation_row["energy_mwh"]),
+                          idle_minutes=int(simulation_row["idle_minutes"]))
+        stored += int(simulation_row["amount_cents"])
         simulated += price.total_cents
     return {
         "tariff_id": tariff_id, "rate_delta_cents": rate_delta_cents,
