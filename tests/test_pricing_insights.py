@@ -9,13 +9,12 @@ from pathlib import Path
 import pytest
 
 from conftest import DEC, cli_json, completed_session, make, make_band
-from voltline.domain import pricing_insights, pricing_simulation
+from voltline.domain import pricing_insights, pricing_quality, pricing_simulation, session_insights
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
 MORNING = datetime(2026, 12, 25, 10, 0, tzinfo=UTC)
-
 
 
 def test_band_coverage_counts_week_minutes_and_overlaps(
@@ -183,3 +182,27 @@ def test_simulate_refuses_negative_prices(
     with pytest.raises(ValidationError):
         pricing_simulation.simulate_tariff_change(
             conn, refused_id, *DEC, session_fee_delta_cents=-51)
+
+
+def test_band_reports_preload_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    preload_tariff_id = rid(network["tariff"])
+    make_band(conn, preload_tariff_id, label="peak", start_minute=9 * 60,
+              end_minute=12 * 60, rate_cents_per_kwh=90)  # morning peak
+    for day in (10, 11, 12):
+        completed_session(conn, network, day=day)
+    statements: list[str] = []
+    conn.set_trace_callback(statements.append)
+    try:
+        earnings = pricing_simulation.band_earnings(conn, preload_tariff_id, *DEC)
+        simulation = pricing_simulation.simulate_tariff_change(
+            conn, preload_tariff_id, *DEC, rate_delta_cents=5)
+        impact = pricing_quality.minimum_charge_impact(conn, preload_tariff_id, *DEC)
+        reconcile = session_insights.reconcile_sessions(conn, *DEC)
+    finally:
+        conn.set_trace_callback(None)
+    band_queries = [sql for sql in statements if "tariff_bands" in sql]
+    assert earnings["sessions"] == simulation["sessions"] == 3
+    assert impact["sessions"] == reconcile["checked"] == 3
+    assert reconcile["clean"] is True and earnings["revenue_cents"] == 5550
+    # One band load per report, however many sessions it reprices.
+    assert len(band_queries) == 4

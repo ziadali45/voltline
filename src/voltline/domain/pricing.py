@@ -15,8 +15,6 @@ from datetime import datetime
 from voltline.domain.common import as_int, load
 from voltline.errors import StateError, ValidationError
 from voltline.money import bps_of, energy_charge_cents
-from voltline.queries import list_records
-from voltline.specs import get_entity
 from voltline.store import Record
 from voltline.timeutil import band_contains, day_mask_bit, minute_of_day
 
@@ -49,18 +47,24 @@ class PriceBreakdown:
         }
 
 
-def select_band(
-    conn: sqlite3.Connection, tariff_id: int, moment: datetime
-) -> tuple[int, str | None]:
-    """Rate and band label for a moment, falling back to the tariff rate.
+def tariff_bands(conn: sqlite3.Connection, tariff_id: int) -> list[Record]:
+    """All bands for one tariff, loaded once for report loops."""
+    band_rows = conn.execute(
+        "SELECT * FROM tariff_bands WHERE tariff_id = ? ORDER BY id LIMIT 1000",
+        (tariff_id,)).fetchall()
+    return [dict(band_row) for band_row in band_rows]
+
+
+def select_band_from(tariff: Record, bands: list[Record],
+                     moment: datetime) -> tuple[int, str | None]:
+    """Rate and band label from a loaded tariff and its bands.
 
     Overlapping bands are a configuration error surfaced loudly when
-    they would both apply, rather than silently picking one.
+    they would both apply, rather than silently picking one. Report
+    loops preload tariff and bands once and call this per session,
+    so pricing a period is two queries, not two per row.
     """
-    band_tariff = load(conn, "tariff", tariff_id)
-    bands, _ = list_records(
-        conn, get_entity("tariff_band"), filters={"tariff_id": tariff_id}, limit=1000
-    )
+    tariff_id = as_int(tariff, "id")
     minute = minute_of_day(moment)
     bit = day_mask_bit(moment)
     matches = [
@@ -77,7 +81,15 @@ def select_band(
         )
     if matches:
         return as_int(matches[0], "rate_cents_per_kwh"), str(matches[0]["label"])
-    return as_int(band_tariff, "energy_rate_cents_per_kwh"), None
+    return as_int(tariff, "energy_rate_cents_per_kwh"), None
+
+
+def select_band(
+    conn: sqlite3.Connection, tariff_id: int, moment: datetime
+) -> tuple[int, str | None]:
+    """Rate and band label for a moment, loading tariff and bands."""
+    return select_band_from(
+        load(conn, "tariff", tariff_id), tariff_bands(conn, tariff_id), moment)
 
 
 def quote(
