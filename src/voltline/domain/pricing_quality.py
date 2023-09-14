@@ -7,7 +7,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import as_int, load, period_pair, validate_limit
-from voltline.domain.pricing import price_for, select_band
+from voltline.domain.pricing import price_for, select_band_from, tariff_bands
 from voltline.errors import ValidationError
 from voltline.money import average_milli, bps_of, energy_charge_cents, round_ratio
 from voltline.store import Record
@@ -30,6 +30,7 @@ def minimum_charge_impact(conn: sqlite3.Connection, tariff_id: int,
     subtotal. Stored amounts are compared, never rewritten.
     """
     minimum_tariff = load(conn, "tariff", tariff_id)
+    minimum_bands = tariff_bands(conn, tariff_id)
     minimum_cents = as_int(minimum_tariff, "min_charge_cents")
     bounds = period_bounds(impact_start, impact_end)
     rows = conn.execute(
@@ -43,24 +44,25 @@ def minimum_charge_impact(conn: sqlite3.Connection, tariff_id: int,
     affected: list[Record] = []
     stored_total = 0
     no_minimum_total = 0
-    for row in rows:
-        rate, label = select_band(
-            conn, tariff_id, parse_ts(str(row["started_at"])))
+    for impact_row in rows:
+        rate, label = select_band_from(minimum_tariff, minimum_bands,
+                                       parse_ts(str(impact_row["started_at"])))
         priced = price_for(minimum_tariff, rate, label,
-                           energy_mwh=int(row["energy_mwh"]), idle_minutes=int(row["idle_minutes"]))
+                           energy_mwh=int(impact_row["energy_mwh"]),
+                           idle_minutes=int(impact_row["idle_minutes"]))
         subtotal_before_minimum = (priced.energy_cents + priced.session_fee_cents
                                    + priced.idle_cents)
         uplift = max(0, minimum_cents - subtotal_before_minimum)
-        stored_total += int(row["amount_cents"])
+        stored_total += int(impact_row["amount_cents"])
         no_minimum_total += (subtotal_before_minimum
                              + bps_of(subtotal_before_minimum,
                                       as_int(minimum_tariff, "tax_bps")))
         if uplift:
             affected.append({
-                "session_id": row["session_id"], "energy_mwh": row["energy_mwh"],
+                "session_id": impact_row["session_id"], "energy_mwh": impact_row["energy_mwh"],
                 "band_label": label,
                 "subtotal_before_minimum_cents": subtotal_before_minimum,
-                "uplift_cents": uplift, "amount_cents": row["amount_cents"]})
+                "uplift_cents": uplift, "amount_cents": impact_row["amount_cents"]})
     affected.sort(key=lambda entry: (-as_int(entry, "uplift_cents"), as_int(entry, "session_id")))
     uplift_total = sum(as_int(entry, "uplift_cents") for entry in affected)
     return {

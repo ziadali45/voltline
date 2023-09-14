@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 
 from voltline.domain.charging import fault_session
 from voltline.domain.common import load, period_pair, permille_of, validate_limit
-from voltline.domain.pricing import quote
+from voltline.domain.pricing import price_for, select_band_from, tariff_bands
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record, transaction
@@ -86,27 +86,34 @@ def reconcile_sessions(
         " ORDER BY id",
         period_bounds(period_start, period_end),
     ).fetchall()
+    # Tariffs and bands preload once; repricing each session is then
+    # pure arithmetic, not a tariff query per completed row.
+    tariffs = {int(checked_row["id"]): dict(checked_row) for checked_row in conn.execute(
+        "SELECT * FROM tariffs ORDER BY id").fetchall()}
+    bands_by_tariff = {tariff_id: tariff_bands(conn, tariff_id)
+                       for tariff_id in tariffs}
     price_mismatches: list[Record] = []
     energy_mismatches: list[Record] = []
-    for row in rows:
-        expected_energy = int(row["end_meter_mwh"]) - int(row["start_meter_mwh"])
-        if expected_energy != int(row["energy_mwh"]):
+    for checked_row in rows:
+        expected_energy = int(checked_row["end_meter_mwh"]) - int(checked_row["start_meter_mwh"])
+        if expected_energy != int(checked_row["energy_mwh"]):
             energy_mismatches.append({
-                "session_id": int(row["id"]),
-                "stored_energy_mwh": int(row["energy_mwh"]),
+                "session_id": int(checked_row["id"]),
+                "stored_energy_mwh": int(checked_row["energy_mwh"]),
                 "expected_energy_mwh": expected_energy,
             })
-        price = quote(
-            conn, int(row["tariff_id"]), energy_mwh=int(row["energy_mwh"]),
-            idle_minutes=int(row["idle_minutes"]),
-            started_at=parse_ts(str(row["started_at"])),
-        )
-        if price.total_cents != int(row["amount_cents"]):
+        session_tariff = tariffs[int(checked_row["tariff_id"])]
+        checked_bands = bands_by_tariff[int(checked_row["tariff_id"])]
+        rate, label = select_band_from(
+            session_tariff, checked_bands, parse_ts(str(checked_row["started_at"])))
+        price = price_for(session_tariff, rate, label, energy_mwh=int(checked_row["energy_mwh"]),
+                          idle_minutes=int(checked_row["idle_minutes"]))
+        if price.total_cents != int(checked_row["amount_cents"]):
             price_mismatches.append({
-                "session_id": int(row["id"]),
-                "stored_amount_cents": int(row["amount_cents"]),
+                "session_id": int(checked_row["id"]),
+                "stored_amount_cents": int(checked_row["amount_cents"]),
                 "recomputed_amount_cents": price.total_cents,
-                "diff_cents": int(row["amount_cents"]) - price.total_cents,
+                "diff_cents": int(checked_row["amount_cents"]) - price.total_cents,
             })
     return {
         "period": period_pair(period_start, period_end), "checked": len(rows),
