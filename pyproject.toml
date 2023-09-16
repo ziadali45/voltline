@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "voltline"
-version = "0.1.0"
+version = "0.2.0"
 description = "EV charging network operations CLI: sites, charge points, sessions, tariffs, roaming, faults, settlement and load management."
 readme = "README.md"
 license = { text = "MIT" }
@@ -83,7 +83,7 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 skip_covered = false
-fail_under = 96
+fail_under = 97
 exclude_lines = [
   "pragma: no cover",
   "if TYPE_CHECKING:",

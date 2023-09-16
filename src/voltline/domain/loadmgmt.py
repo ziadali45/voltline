@@ -168,17 +168,9 @@ def create_load_event(
             raise ValidationError(
                 "load event cap exceeds the site grid capacity", code="cap_above_grid"
             )
-        return insert(conn, "load_event",
-            {
-                "site_id": site_id,
-                "starts_at": format_ts(starts_at),
-                "ends_at": format_ts(ends_at),
-                "cap_kw": cap_kw,
-                "reason": reason,
-                "status": "scheduled",
-            },
-            actor=actor,
-        )
+        return insert(conn, "load_event", actor,
+            site_id=site_id, starts_at=format_ts(starts_at), ends_at=format_ts(ends_at),
+            cap_kw=cap_kw, reason=reason, status="scheduled")
 
 
 def set_load_event_status(
@@ -194,8 +186,7 @@ def set_load_event_status(
     with transaction(conn):
         event = load(conn, "load_event", event_id)
         require_status(event, "load_event", allowed[target], f"mark {target}")
-        return apply(conn, "load_event", event_id, {"status": target}, actor=actor
-        )
+        return apply(conn, "load_event", event_id, actor, status=target)
 
 
 def sweep_load_events(conn: sqlite3.Connection, *, actor: str, moment: datetime) -> Record:
@@ -213,13 +204,9 @@ def sweep_load_events(conn: sqlite3.Connection, *, actor: str, moment: datetime)
             (stamp,),
         ).fetchall()
         for row in due:
-            apply(conn, "load_event", int(row["id"]),
-                {"status": "active"}, actor=actor,
-            )
+            apply(conn, "load_event", int(row["id"]), actor, status="active")
         for row in elapsed:
-            apply(conn, "load_event", int(row["id"]),
-                {"status": "completed"}, actor=actor,
-            )
+            apply(conn, "load_event", int(row["id"]), actor, status="completed")
     return {"activated": len(due), "completed": len(elapsed), "at": stamp}
 
 

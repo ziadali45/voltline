@@ -28,16 +28,9 @@ def create_campaign(
     scheduled_for: date | None = None,
     notes: str | None = None,
 ) -> Record:
-    return insert(conn, "firmware_campaign",
-        {
-            "name": name,
-            "target_version": target_version,
-            "status": "draft",
-            "scheduled_for": scheduled_for.isoformat() if scheduled_for else None,
-            "notes": notes,
-        },
-        actor=actor,
-    )
+    return insert(conn, "firmware_campaign", actor,
+        name=name, target_version=target_version, status="draft",
+        scheduled_for=scheduled_for.isoformat() if scheduled_for else None, notes=notes)
 
 
 def enrol_charge_point(
@@ -46,23 +39,16 @@ def enrol_charge_point(
     with transaction(conn):
         campaign = load(conn, "firmware_campaign", campaign_id)
         require_status(campaign, "firmware_campaign", ("draft", "rolling"), "enrol into")
-        charge_point = load(conn, "charge_point", charge_point_id)
-        if charge_point.get("firmware_version") == campaign["target_version"]:
+        enrolled_point = load(conn, "charge_point", charge_point_id)
+        if enrolled_point.get("firmware_version") == campaign["target_version"]:
             raise ConflictError(
                 f"charge point {charge_point_id} already runs"
                 f" {campaign['target_version']}",
                 code="already_current",
             )
-        return insert(conn, "campaign_target",
-            {
-                "campaign_id": campaign_id,
-                "charge_point_id": charge_point_id,
-                "status": "pending",
-                "previous_version": as_opt_str(charge_point, "firmware_version"),
-            },
-            actor=actor,
-            protected=True,
-        )
+        return insert(conn, "campaign_target", actor,
+            campaign_id=campaign_id, charge_point_id=charge_point_id, status="pending",
+            previous_version=as_opt_str(enrolled_point, "firmware_version"))
 
 
 def roll_out_campaign(conn: sqlite3.Connection, campaign_id: int, *, actor: str) -> Record:
@@ -79,12 +65,8 @@ def roll_out_campaign(conn: sqlite3.Connection, campaign_id: int, *, actor: str)
                 f"campaign {campaign_id} has no pending targets", code="no_targets"
             )
         for row in targets:
-            apply(conn, "campaign_target", int(row["id"]),
-                {"status": "updating"}, actor=actor,
-            )
-        updated = apply(conn, "firmware_campaign", campaign_id,
-            {"status": "rolling"}, actor=actor,
-        )
+            apply(conn, "campaign_target", int(row["id"]), actor, status="updating")
+        updated = apply(conn, "firmware_campaign", campaign_id, actor, status="rolling")
     return {**updated, "targets_updating": len(targets)}
 
 
@@ -103,27 +85,19 @@ def report_target(
         target = load(conn, "campaign_target", target_id)
         require_status(target, "campaign_target", ("updating", "pending"), "report")
         campaign = load(conn, "firmware_campaign", as_int(target, "campaign_id"))
-        updated = apply(conn, "campaign_target",
-            target_id,
-            {"status": outcome, "reported_at": format_ts(moment or now_utc())},
-            actor=actor,
-            protected=True,
-        )
+        updated = apply(conn, "campaign_target", target_id, actor,
+            status=outcome, reported_at=format_ts(moment or now_utc()))
         if outcome == "updated":
-            apply(conn, "charge_point",
-                as_int(target, "charge_point_id"),
-                {"firmware_version": campaign["target_version"]},
-                actor=actor,
-            )
+            apply(conn, "charge_point", as_int(target, "charge_point_id"), actor,
+                firmware_version=campaign["target_version"])
         remaining = conn.execute(
             "SELECT COUNT(*) AS n FROM campaign_targets WHERE campaign_id = ?"
             " AND status IN ('pending', 'updating')",
             (as_int(target, "campaign_id"),),
         ).fetchone()
         if int(remaining["n"]) == 0 and campaign["status"] == "rolling":
-            apply(conn, "firmware_campaign", as_int(target, "campaign_id"),
-                {"status": "completed"}, actor=actor,
-            )
+            apply(conn, "firmware_campaign", as_int(target, "campaign_id"), actor,
+                status="completed")
     return updated
 
 
@@ -140,17 +114,10 @@ def roll_back_campaign(conn: sqlite3.Connection, campaign_id: int, *, actor: str
             (campaign_id,),
         ).fetchall()
         for row in targets:
-            apply(conn, "charge_point",
-                int(row["charge_point_id"]),
-                {"firmware_version": row["previous_version"]},
-                actor=actor,
-            )
-            apply(conn, "campaign_target", int(row["id"]),
-                {"status": "rolled_back"}, actor=actor,
-            )
-        updated = apply(conn, "firmware_campaign", campaign_id,
-            {"status": "rolled_back"}, actor=actor,
-        )
+            apply(conn, "charge_point", int(row["charge_point_id"]), actor,
+                firmware_version=row["previous_version"])
+            apply(conn, "campaign_target", int(row["id"]), actor, status="rolled_back")
+        updated = apply(conn, "firmware_campaign", campaign_id, actor, status="rolled_back")
     return {**updated, "targets_rolled_back": len(targets)}
 
 
@@ -165,16 +132,9 @@ def queue_notification(
 ) -> Record:
     with transaction(conn):
         load(conn, "customer", customer_id)
-        return insert(conn, "notification",
-            {
-                "customer_id": customer_id,
-                "channel": channel,
-                "template": template,
-                "status": "queued",
-                "payload_summary": payload_summary,
-            },
-            actor=actor,
-        )
+        return insert(conn, "notification", actor,
+            customer_id=customer_id, channel=channel, template=template, status="queued",
+            payload_summary=payload_summary)
 
 
 def mark_notification(
@@ -193,6 +153,4 @@ def mark_notification(
         values: dict[str, object] = {"status": outcome}
         if outcome == "sent":
             values["sent_at"] = format_ts(moment or now_utc())
-        return apply(conn, "notification", notification_id, values,
-            actor=actor, protected=True,
-        )
+        return apply(conn, "notification", notification_id, actor, **values)

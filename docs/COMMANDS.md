@@ -132,3 +132,222 @@ reports: `revenue-by-site`, `revenue-by-tariff`, `revenue-by-day`,
 - `audit list [--entity] [--actor-filter] [--limit]`
 - `healthcheck` — exit 1 when degraded or failed.
 - `metrics` — Prometheus exposition format.
+
+## Insights and reconciliation
+
+Read-model verbs over existing records; the mutating ones name the
+write in their help text and require `--actor` like every mutation.
+- `session meter-series ID [--gap-minutes]` — reading count, energy,
+  span, peak/average power and telemetry gaps over the threshold.
+- `session reconcile --from DATE --to DATE` — recompute completed
+  prices against current tariffs; flag amount/energy mismatches.
+- `session sweep-stuck [--at TS] [--max-hours]` — fault abandoned
+  active sessions and take their connectors out of service.
+- `session idle-analysis --from DATE --to DATE` — idle dwell totals,
+  share with any idle time, and the per-tariff split.
+- `session duration-distribution --from DATE --to DATE
+  [--bucket-minutes]` — completed durations in fixed buckets.
+- `connector history ID [--limit]` — lifetime status counts plus the
+  newest sessions with payer identity.
+- `tariff band-coverage ID` — weekly minutes per band, overlaps that
+  would refuse pricing, and uncovered fallback time.
+- `tariff compare --tariff-ids 1,2 --energy-mwh [--idle-minutes]
+  [--at TS]` — ranked quotes with saving versus the dearest.
+- `tariff price-curve ID --max-energy-mwh [--steps] [--idle-minutes]
+  [--at TS]` — exact totals from zero to the maximum energy.
+- `tariff break-even ID --other-id [--idle-minutes] [--at TS]
+  [--max-energy-mwh]` — first whole kWh where cheaper flips.
+- `tariff band-earnings ID --from DATE --to DATE` — completed
+  revenue split by the band covering each session start.
+- `tariff simulate ID --from DATE --to DATE [--rate-delta-cents]
+  [--session-fee-delta-cents]` — repriced revenue, nothing written.
+- `connector availability-window ID --starts-at TS --ends-at TS
+  [--slot-minutes]` — free/busy slots naming blocking bookings.
+- `connector earliest-slot ID --not-before TS --duration-minutes
+  [--search-days]` — true earliest fit between held bookings.
+- `reservation utilisation --from DATE --to DATE` — held minutes,
+  occupancy permille and outcomes per connector.
+- `customer reservation-profile ID [--at TS]` — outcomes, hold fees,
+  no-show rate, favourite connector and next booking.
+- `connector conflict-check ID --starts-at TS --ends-at TS` — every
+  overlapping booking with overlap minutes, plus neighbours.
+- `reservation hold-fees --from DATE --to DATE` — fees kept,
+  released and pending, by outcome and by site.
+- `roaming-partner scorecard ID --from DATE --to DATE` — outcomes,
+  gross/commission/net and share of network gross.
+- `settlement reconcile ID` — recompute from sessions, diff stored
+  amounts; exit 1 when they no longer match.
+- `roaming-partner commission-simulate ID --from DATE --to DATE
+  --commission-bps N` — commission/net deltas, nothing written.
+- `settlement aging --today DATE` — issued/disputed settlements
+  bucketed by days overdue, ids listed per bucket.
+- `roaming-partner site-mix ID --from DATE --to DATE` — completed
+  sessions, energy and gross share per site.
+- `settlement dispute-pack ID [--limit]` — stored amounts, session
+  totals and evidence rows, truncation stated.
+- `invoice aging --today DATE` — issued/overdue invoices bucketed
+  by days overdue on outstanding money only.
+- `customer payment-allocation ID --amount-cents N` — oldest-due
+  first spread over open invoices, remainder stated.
+- `invoice credit-note-preview ID --credit-cents N` — proportional
+  tax share and new outstanding, nothing written.
+- `customer balance-audit ID` — stored versus recomputed balance;
+  exit 1 on drift, credit headroom included.
+- `invoice detail ID [--limit]` — claimed sessions, payments,
+  outstanding and paid permille, truncation stated.
+- `invoice dunning-plan --today DATE [--grace-days]` — overdue
+  invoices grouped by customer with a stage per age.
+- `fault sla-report [--at TS]` — open faults against per-severity
+  SLA hours, breaches with overdue minutes.
+- `fault mttr --from DATE --to DATE` — mean/median repair minutes
+  per severity for faults resolved in the period.
+- `fault recurrence --from DATE --to DATE [--min-count]` — codes
+  repeating on one charge point, share of all faults.
+- `maintenance-job technician-workload --today DATE
+  [--horizon-days]` — open jobs, overdue and estimates per tech.
+- `maintenance-job cost-rollup --from DATE --to DATE` — completed
+  spend versus estimates per site, variance included.
+- `fault age-buckets [--at TS]` — open faults by exact age bucket
+  with severity split and blocking count.
+- `site headroom-timeline ID --starts-at TS [--hours]` — cap and
+  headroom segments across load-event windows.
+- `site curtailment-impact ID [--at TS]` — per-session kW
+  reduction and hourly revenue impact at tariff rate.
+- `site demand-charge ID --from DATE --to DATE
+  --demand-rate-cents-per-kw N` — concurrent peak, charge,
+  load factor from exact draw-minutes.
+- `site load-event-audit ID --from DATE --to DATE` — overlapping
+  events, union capped minutes and strictest cap.
+- `site peak-profile ID --from DATE --to DATE` — sessions, energy
+  and revenue for all 24 start hours, peak named.
+- `site cap-compliance ID --from DATE --to DATE` — concurrent
+  draw versus effective cap at every session start.
+- `charge-point staleness-report [--at TS] [--stale-minutes]` —
+  fresh/aging/stale/silent/never tiers with attention list.
+- `charge-point firmware-compliance --target-version V` — eligible
+  fleet compliance permille, versions and laggards.
+- `connector heatmap --from DATE --to DATE` — weekday/hour cells
+  with energy share, weekday totals and peak cell.
+- `site scorecard ID --from DATE --to DATE` — assets, charging,
+  bookings, faults and upkeep for one site period.
+- `charge-point reliability ID --from DATE --to DATE` — faults,
+  MTTR, maintenance and charging for one unit.
+- `connector standard-mix --from DATE --to DATE` — installed
+  connectors, vehicle demand and charging per plug standard.
+- `customer credit-risk [--limit]` — open accounts ranked by
+  over-limit, overdue and utilisation risk tiers.
+- `api-key expiry-report [--at TS] [--horizon-days]` — expired and
+  expiring active keys by prefix, never the hash.
+- `api-key scope-audit [--at TS]` — scope counts, combinations,
+  admin/service keys and expired-but-active keys.
+- `customer cohort --from DATE --to DATE` — joined-month cohorts
+  with period sessions, revenue and balances.
+- `vehicle compatibility ID` — matching/available connectors,
+  fastest plug and exact 10-to-80 percent estimate.
+- `notification backlog [--limit]` — queued messages by channel,
+  template and customer, failure permille included.
+- `firmware-campaign rollout-progress ID` — decided/remaining
+  targets, completion and success permille, by site.
+- `firmware-campaign failure-clusters ID` — failed targets by
+  site, vendor, model and previous version.
+- `firmware-campaign readiness ID [--limit]` — eligible and
+  unknown-firmware candidates, blockers counted by reason.
+- `audit actor-activity --from DATE --to DATE [--limit]` —
+  mutations, breadth and action mix per actor.
+- `audit entity-activity --from DATE --to DATE` — mutations,
+  actors, records and share permille per entity.
+- `audit trail-check --from DATE --to DATE` — missing entity
+  ids, unknown actions and payload gaps; exit 1 if unsound.
+- `invoice revenue-recognition --from DATE --to DATE` — gross,
+  tax, net, roaming and uninvoiced revenue by currency, plus cash.
+- `payment method-mix --from DATE --to DATE` — completed share
+  and average by method, refunded/pending/failed beside it.
+- `payment refund-audit --from DATE --to DATE` — refunded
+  receipts by method/customer, rate and largest refund.
+- `invoice tax-reconciliation --from DATE --to DATE` — stored
+  versus expected tax by rate, void excluded.
+- `settlement currency-exposure --today DATE` — open gross,
+  commission and net payable by partner currency.
+- `invoice collection-forecast --today DATE [--horizon-days]` —
+  overdue/due-soon/later outstanding with history-based expectation.
+- `audit data-quality` — missing optional fields per entity
+  with completeness permille and worst checks.
+- `audit schema-stats` — schema version, per-entity rows,
+  database objects and page usage; exit 1 on version drift.
+- `transfer manifest` — per-entity record counts with exported
+  versus protected/hidden excluded fields.
+- `maintenance-job schedule-plan --today DATE [--horizon-days]` —
+  open jobs by bucket/technician/day plus uncovered equipment.
+- `site expansion-ranking --from DATE --to DATE` — sessions and
+  energy per connector, grid headroom, expand/watch/hold.
+- `site energy-forecast --today DATE [--history-days]`
+  `[--forecast-days]` — expected sessions/energy by weekday.
+- `session anomaly-scan --from DATE --to DATE [--limit]` —
+  zero-energy, tax, meter, duration and idle invariant breaks.
+- `session meter-quality --from DATE --to DATE [--limit]` —
+  backwards/duplicate/outside readings, gaps, missing power.
+- `session idle-fee-audit --from DATE --to DATE` — billable idle
+  minutes and recomputed idle cents by tariff.
+- `tariff minimum-charge-impact ID --from DATE --to DATE` —
+  affected sessions, uplift and revenue without the minimum.
+- `tariff band-overlap-repair ID [--limit]` — overlap minutes
+  per weekday with a trim/manual-review suggestion per pair.
+- `tariff elasticity-simulation ID --from DATE --to DATE`
+  `[--rate-delta-bps] [--elasticity-bps]` — exact demand-scaled
+  revenue scenario at the new base rate.
+- `reservation no-show-risk [--at TS] [--horizon-hours] [--limit]` —
+  upcoming bookings scored from history, fee, length and timing.
+- `reservation booking-cadence --from DATE --to DATE [--limit]` —
+  bookings, outcomes, duration and mean gap per customer.
+- `reservation hold-fee-refund-preview ID [--at TS]` — full/half/
+  no refund by hours to start, exact cents, read-only.
+- `customer dormancy-risk --today DATE [--dormant-days] [--limit]` —
+  dormant/watch/active/no-activity from last session/payment/booking.
+- `customer credit-limit-recommendation ID` — twenty-average-
+  session headroom, overdue/suspended adjustments, action.
+- `vehicle efficiency --from DATE --to DATE [--limit]` — per-
+  vehicle energy, average power and acceptance use.
+- `audit reference-scan [--limit]` — orphans per declared
+  reference field plus SQLite foreign-key check; exit 1 if broken.
+- `audit stale-record-scan [--at TS] [--stale-days] [--limit]` —
+  past-end bookings, stuck sessions, old faults/jobs/invoices/keys.
+- `transfer export-size` — real export document bytes, per-
+  entity compact bytes, share and largest contributor.
+- `audit retention-plan --today DATE [--retain-days]` — rows
+  and payload bytes past cutoff, by entity/action, read-only.
+- `audit index-report` — declared indexes present/missing,
+  unique autoindexes and system indexes; exit 1 if missing.
+- `audit duplicate-candidates [--limit]` — case-insensitive
+  natural-key groups with record ids; exit 1 if any found.
+- `connector downtime --from DATE --to DATE [--limit]` — merged
+  fault intervals per plug; point faults down every plug.
+- `charge-point firmware-distribution [--limit]` — share,
+  vendor/model/status mix and heartbeat coverage per version.
+- `charge-point age-profile --today DATE [--limit]` — age
+  buckets, vendor average age and oldest points with faults.
+- `connector utilisation-by-standard --from DATE --to DATE` —
+  sessions, energy, utilisation and pace per standard.
+- `charge-point replacement-candidates --today DATE [--limit]` —
+  stated points for age, severe faults, disuse and status.
+- `site power-capacity-audit [--limit]` — connector nameplate
+  versus grid capacity, plus points over their own cap.
+- `session completion-funnel --from DATE --to DATE` — outcomes,
+  completion share, completed energy/revenue and linkage.
+- `session external-id-audit --from DATE --to DATE [--limit]` —
+  partner sessions missing ids, case-duplicate groups; exit 1 if dirty.
+- `site energy-by-site --from DATE --to DATE [--limit]` —
+  sessions, energy share, revenue and silent sites included.
+- `tariff idle-fee-simulation --from DATE --to DATE
+  [--fee-cents-per-minute] [--grace-minutes]` — scenario vs current fees.
+- `roaming-partner settlement-readiness ID --from DATE --to DATE` —
+  preview money plus blockers; exit 1 when not ready.
+- `roaming-partner growth --from DATE --to DATE [--limit]` —
+  current vs previous equal window, new/dormant named.
+- `maintenance-job backlog-burndown --today DATE [--horizon-days]` —
+  overdue/horizon/later jobs, cost and required clearing rate.
+- `notification delivery-audit --from DATE --to DATE [--limit]` —
+  status, failure share, delivery lag, channel/template mix.
+- `firmware-campaign target-audit ID [--limit]` — target
+  outcomes, previous versions, remaining and blocked points.
+- `tariff catalogue-audit [--limit]` — status/currency mix,
+  band counts, rate spread and all-time completed use.

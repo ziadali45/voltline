@@ -35,8 +35,8 @@ def set_customer_status(
     if target not in allowed:
         raise ValidationError(f"unknown customer target {target!r}", code="bad_target")
     with transaction(conn):
-        customer = load(conn, "customer", customer_id)
-        require_status(customer, "customer", allowed[target], f"mark {target}")
+        status_customer = load(conn, "customer", customer_id)
+        require_status(status_customer, "customer", allowed[target], f"mark {target}")
         if target == "closed":
             active = conn.execute(
                 "SELECT COUNT(*) AS n FROM sessions"
@@ -47,8 +47,7 @@ def set_customer_status(
                 raise ConflictError(
                     f"customer {customer_id} has an active session", code="session_active"
                 )
-        return apply(conn, "customer", customer_id, {"status": target}, actor=actor
-        )
+        return apply(conn, "customer", customer_id, actor, status=target)
 
 
 def _hash_key(secret: str) -> str:
@@ -75,25 +74,14 @@ def issue_api_key(
     secret = KEY_PREFIX + secrets.token_urlsafe(32)
     with transaction(conn):
         if customer_id is not None:
-            customer = load(conn, "customer", customer_id)
-            require_status(customer, "customer", ("active",), "issue keys for")
-        record = insert(conn, "api_key",
-            {
-                "customer_id": customer_id,
-                "label": label,
-                "key_hash": _hash_key(secret),
-                # Display prefix derived from the hash, never from the
-                # secret itself: it identifies the key in listings and
-                # exports without carrying secret material.
-                "key_prefix": KEY_PREFIX + _hash_key(secret)[:8],
-                "status": "active",
-                "scopes": ",".join(scopes),
-                "expires_at": format_ts(expires_at) if expires_at else None,
-            },
-            actor=actor,
-            protected=True,
-            hidden=True,
-        )
+            key_owner = load(conn, "customer", customer_id)
+            require_status(key_owner, "customer", ("active",), "issue keys for")
+        # Display prefix derived from the hash, never from the secret
+        # itself: it identifies the key without carrying secret material.
+        record = insert(conn, "api_key", actor, hidden=True,
+            customer_id=customer_id, label=label, key_hash=_hash_key(secret),
+            key_prefix=KEY_PREFIX + _hash_key(secret)[:8], status="active",
+            scopes=",".join(scopes), expires_at=format_ts(expires_at) if expires_at else None)
     # The secret is returned exactly once, here; it is never stored.
     return {**record, "secret": secret}
 
@@ -140,8 +128,7 @@ def revoke_api_key(conn: sqlite3.Connection, key_id: int, *, actor: str) -> Reco
     with transaction(conn):
         key = load(conn, "api_key", key_id)
         require_status(key, "api_key", ("active",), "revoke")
-        return apply(conn, "api_key", key_id, {"status": "revoked"}, actor=actor
-        )
+        return apply(conn, "api_key", key_id, actor, status="revoked")
 
 
 def expire_api_keys(
@@ -155,9 +142,5 @@ def expire_api_keys(
             (stamp,),
         ).fetchall()
         for row in rows:
-            apply(conn, "api_key", int(row["id"]),
-                {"status": "expired"}, actor=actor,
-            )
+            apply(conn, "api_key", int(row["id"]), actor, status="expired")
     return {"expired": len(rows), "at": stamp}
-
-
