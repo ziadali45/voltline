@@ -8,7 +8,7 @@ from datetime import datetime
 import pytest
 
 from conftest import ACTOR, DEC, book, completed_session, make, start_session
-from voltline.domain import asset_insights, charging, faults, network_insights
+from voltline.domain import asset_insights, asset_mix, charging, faults, network_insights
 from voltline.domain.network import record_heartbeat
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
@@ -176,7 +176,7 @@ def test_standard_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> N
     charging.stop_session(
         conn, rid(type2_session), actor=ACTOR, end_meter_mwh=21_000_000,
         ended_at=datetime(2026, 12, 11, 11, 0, tzinfo=UTC))
-    mix = asset_insights.standard_mix(conn, *DEC)
+    mix = asset_mix.standard_mix(conn, *DEC)
     by_standard = {row["standard"]: row for row in mix["standards"]}
     assert mix["connectors"] == 2
     assert mix["installed_kw"] == 300
