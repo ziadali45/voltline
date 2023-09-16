@@ -15,6 +15,7 @@ from voltline.cli_common import Verb, arg
 from voltline.domain import (
     account_insights,
     asset_insights,
+    asset_mix,
     asset_quality,
     audit_insights,
     audit_quality,
@@ -52,7 +53,7 @@ OPS_VERBS: tuple[Verb, ...] = (
          asset_insights.charge_point_reliability, with_id=True, actor=False,
          args=_PERIOD),
     Verb("connector", "standard-mix", "standards: assets, vehicles, use",
-         asset_insights.standard_mix, actor=False, args=_PERIOD),
+         asset_mix.standard_mix, actor=False, args=_PERIOD),
     Verb("customer", "credit-risk", "accounts ranked by credit risk",
          account_insights.credit_risk_report, actor=False,
          args=_LIMIT),
