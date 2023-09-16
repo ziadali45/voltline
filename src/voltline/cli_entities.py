@@ -83,14 +83,19 @@ def _parse_filters(entity: Entity, raw: list[str]) -> dict[str, object]:
     return filters
 
 
+def _refuse_generic(entity: Entity, action: str) -> None:
+    """Operational records change through domain verbs, never generically."""
+    if entity.domain_writes_only:
+        raise StateError(
+            f"{entity.cli_name} records {action}; see docs/COMMANDS.md",
+            code="domain_writes_only",
+        )
+
+
 def _entity_handlers(entity: Entity) -> dict[str, Handler]:
     def create(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        if entity.domain_writes_only:
-            raise StateError(
-                f"{entity.cli_name} records are created by operational commands,"
-                " not generic create; see docs/COMMANDS.md",
-                code="domain_writes_only",
-            )
+        _refuse_generic(entity, "are created by operational commands,"
+                        " not generic create")
         record = create_record(
             ctx.conn, entity, _collected(entity, args), actor=ctx.require_actor()
         )
@@ -111,24 +116,16 @@ def _entity_handlers(entity: Entity) -> dict[str, Handler]:
         return {"rows": rows, "total": total, "limit": args.limit, "offset": args.offset}, 0
 
     def update(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        if entity.domain_writes_only:
-            raise StateError(
-                f"{entity.cli_name} records change through operational commands,"
-                " not generic update; see docs/COMMANDS.md",
-                code="domain_writes_only",
-            )
+        _refuse_generic(entity, "change through operational commands,"
+                        " not generic update")
         record = update_record(
             ctx.conn, entity, args.id, _collected(entity, args), actor=ctx.require_actor()
         )
         return record, 0
 
     def delete(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        if entity.domain_writes_only:
-            raise StateError(
-                f"{entity.cli_name} records are retained for audit and cannot be"
-                " deleted generically",
-                code="domain_writes_only",
-            )
+        _refuse_generic(entity, "are retained for audit and cannot be"
+                        " deleted generically")
         record = delete_record(ctx.conn, entity, args.id, actor=ctx.require_actor())
         return {"deleted": record}, 0
 

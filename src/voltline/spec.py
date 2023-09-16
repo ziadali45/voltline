@@ -119,3 +119,31 @@ def stamp(name: str, **kw: object) -> Field:
 
 def day(name: str, **kw: object) -> Field:
     return Field(name, "date", **kw)  # type: ignore[arg-type]
+
+
+def kw(name: str, **kw: object) -> Field:
+    return Field(name, "kw", **kw)  # type: ignore[arg-type]
+
+
+def mwh(name: str, **kw: object) -> Field:
+    return Field(name, "mwh", **kw)  # type: ignore[arg-type]
+
+
+def status(choices: tuple[str, ...], default: str) -> Field:
+    """The indexed lifecycle status field every operational entity has."""
+    return Field("status", "enum", choices=choices, default=default, indexed=True)
+
+
+def entity(
+    name: str,
+    table: str,
+    description: str,
+    *fields: Field,
+    domain_writes_only: bool = False,
+    unique_together: tuple[tuple[str, ...], ...] = (),
+) -> Entity:
+    """Declare an entity without repeating the keyword scaffolding."""
+    return Entity(
+        name=name, table=table, description=description, fields=fields,
+        domain_writes_only=domain_writes_only, unique_together=unique_together,
+    )

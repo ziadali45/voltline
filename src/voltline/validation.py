@@ -21,9 +21,16 @@ from voltline.errors import (
 from voltline.spec import Entity, Field
 from voltline.timeutil import normalise_ts, parse_date
 
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-COUNTRY_RE = re.compile(r"^[A-Z]{2}$")
-CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
+# Field-name pattern rules: (names, regex, message, code). The email
+# rule also applies to any *_email field, handled in _validate_text.
+_TEXT_PATTERNS = (
+    ({"email"}, re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$"),
+     "is not a valid email address", "bad_email"),
+    ({"country_code"}, re.compile(r"^[A-Z]{2}$"),
+     "must be a two-letter uppercase code", "bad_country_code"),
+    ({"currency", "settlement_currency"}, re.compile(r"^[A-Z]{3}$"),
+     "must be a three-letter uppercase code", "bad_currency"),
+)
 
 
 def _fail(field: Field, message: str, code: str) -> ValidationError:
@@ -64,14 +71,10 @@ def _validate_text(field: Field, value: object) -> str:
     if field.kind == "enum" and text not in field.choices:
         allowed = ", ".join(field.choices)
         raise _fail(field, f"must be one of: {allowed}", "bad_choice")
-    if (field.name == "email" or field.name.endswith("_email")) and text \
-            and not EMAIL_RE.match(text):
-        raise _fail(field, "is not a valid email address", "bad_email")
-    if field.name == "country_code" and text and not COUNTRY_RE.match(text):
-        raise _fail(field, "must be a two-letter uppercase code", "bad_country_code")
-    if field.name in {"currency", "settlement_currency"} and text \
-            and not CURRENCY_RE.match(text):
-        raise _fail(field, "must be a three-letter uppercase code", "bad_currency")
+    for names, pattern, message, code in _TEXT_PATTERNS:
+        if text and (field.name in names or (field.name.endswith("_email")
+                     and "email" in names)) and not pattern.match(text):
+            raise _fail(field, message, code)
     return text
 
 

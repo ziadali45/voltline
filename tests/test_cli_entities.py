@@ -8,14 +8,17 @@ from pathlib import Path
 import pytest
 
 from conftest import cli_json, cli_ok, run_cli, run_json
+from voltline import __version__
 from voltline.cli import build_parser, leaf_commands
 from voltline.specs import ENTITIES
 
 
 def test_leaf_command_count_pinned() -> None:
     commands = leaf_commands(build_parser())
-    assert len(commands) == 177
+    assert len(commands) == 283
     assert len(ENTITIES) == 21
+    for insight in ("rollout-progress", "failure-clusters", "readiness"):
+        assert f"firmware-campaign {insight}" in commands
     for entity in ENTITIES:
         for verb in ("create", "list", "show", "update", "delete"):
             assert f"{entity.cli_name} {verb}" in commands
@@ -120,7 +123,7 @@ def test_list_paging_flags(db_path: Path) -> None:
 
 def test_version_and_init(db_path: Path) -> None:
     code, out, _ = run_cli(db_path, "version")
-    assert code == 0 and "0.1.0" in out
+    assert code == 0 and __version__ in out
     payload = cli_json(db_path, "init")
     assert payload["initialised"] is True
 

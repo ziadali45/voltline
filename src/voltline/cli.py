@@ -2,7 +2,8 @@
 
 Entity record commands are generated from the specs (one table-driven
 scaffolding for all 21 entities); operational commands live in
-``cli_ops`` and ``cli_finance`` and call the domain layer. Handlers
+``cli_ops``, ``cli_finance``, ``cli_platform`` and ``cli_insights``
+and call the domain layer. Handlers
 return ``(payload, exit_code)``; rendering and error mapping happen
 once, here, so the exit-code contract cannot drift per handler.
 """
@@ -17,6 +18,7 @@ from voltline import __version__
 from voltline.cli_common import Context, Handler
 from voltline.cli_entities import register_entity_commands
 from voltline.cli_finance import register_finance_commands
+from voltline.cli_insights import register_insight_commands
 from voltline.cli_ops import register_ops_commands
 from voltline.cli_platform import register_platform_commands
 from voltline.errors import PartialError, VoltlineError
@@ -62,6 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_ops_commands(subparsers)
     register_finance_commands(subparsers)
     register_platform_commands(subparsers)
+    register_insight_commands(subparsers)
     return parser
 
 
