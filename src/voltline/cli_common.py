@@ -1,4 +1,11 @@
-"""Shared CLI registration helpers for operational command modules."""
+"""Shared CLI registration: one declarative verb table per module.
+
+Operational commands are data, not hand-written handler scaffolding:
+each :class:`Verb` names its group, domain function and arguments,
+and :func:`register_verbs` derives the parser and the dispatch
+closure (actor requirement, ``--at`` mapping, rows wrapping) once,
+so that behaviour cannot drift between verbs.
+"""
 
 from __future__ import annotations
 
@@ -11,7 +18,7 @@ from typing import cast
 
 from voltline.errors import ValidationError
 from voltline.store import require_actor
-from voltline.timeutil import parse_date, parse_ts
+from voltline.timeutil import now_utc, parse_date, parse_ts
 
 
 @dataclass
@@ -85,8 +92,153 @@ def date_arg(text: str) -> date:
         raise argparse.ArgumentTypeError(exc.message) from exc
 
 
-def add_period(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--from", dest="period_start", type=date_arg, required=True,
-                        help="period start date YYYY-MM-DD")
-    parser.add_argument("--to", dest="period_end", type=date_arg, required=True,
-                        help="period end date YYYY-MM-DD (inclusive)")
+@dataclass(frozen=True)
+class Arg:
+    """One CLI argument and where its value goes in the domain call."""
+
+    flag: str
+    type: Callable[[str], object] | None = None
+    required: bool = False
+    default: object = None
+    choices: tuple[str, ...] | None = None
+    dest: str | None = None
+    # Domain keyword name; defaults to dest. "" parses but never passes
+    # (custom handlers read it); positional passes after conn/id instead.
+    param: str | None = None
+    positional: bool = False
+    help: str | None = None
+    metavar: str | None = None
+
+    @property
+    def dest_name(self) -> str:
+        return self.dest or self.flag.lstrip("-").replace("-", "_")
+
+
+def arg(flag: str, type_: Callable[[str], object] | None = None, **kw: object) -> Arg:
+    """Compact Arg constructor for verb tables."""
+    return Arg(flag, type_, **kw)  # type: ignore[arg-type]
+
+
+# Shared insight argument shapes, declared once for both verb tables.
+PERIOD_ARGS = (arg("--from", date_arg, required=True, dest="period_start",
+                   positional=True),
+               arg("--to", date_arg, required=True, dest="period_end",
+                   positional=True))
+LIMIT_ARGS = (arg("--limit", int, default=20),)
+TODAY_ARGS = (arg("--today", date_arg, required=True, positional=True),)
+
+
+@dataclass(frozen=True)
+class Verb:
+    """One operational command: group, name, domain function, arguments.
+
+    ``with_id`` adds the positional record id (passed after ``conn``,
+    or as ``id_param`` keyword); ``at`` adds ``--at`` (passed as
+    ``at_param``, substituting now when ``at_now``); ``actor`` verbs
+    require ``--actor`` and pass it unless ``pass_actor`` is false.
+    ``handler`` overrides dispatch for the few verbs that transform
+    input or output; their arguments still come from the table.
+    """
+
+    group: str
+    name: str
+    help: str
+    func: Callable[..., object] | None = None
+    args: tuple[Arg, ...] = ()
+    with_id: bool = False
+    at: bool = False
+    actor: bool = True
+    pass_actor: bool = True
+    id_param: str | None = None
+    at_param: str | None = None
+    at_now: bool = False
+    fixed: tuple[tuple[str, object], ...] = ()
+    fixed_positional: tuple[object, ...] = ()
+    rows: bool = False
+    exit_from: str | None = None
+    handler: Handler | None = None
+
+
+def _verb_handler(verb: Verb) -> Handler:
+    if verb.handler is not None:
+        return verb.handler
+    func = verb.func
+    if func is None:
+        raise RuntimeError(f"verb {verb.group} {verb.name} has no function or handler")
+
+    def handler(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
+        positional: list[object] = [ctx.conn]
+        kwargs: dict[str, object] = {}
+        if verb.with_id:
+            if verb.id_param:
+                kwargs[verb.id_param] = args.id
+            else:
+                positional.append(args.id)
+        positional.extend(verb.fixed_positional)
+        for spec in verb.args:
+            value = getattr(args, spec.dest_name)
+            if spec.positional:
+                positional.append(value)
+            elif spec.param != "":
+                kwargs[spec.param or spec.dest_name] = value
+        if verb.at and verb.at_param:
+            kwargs[verb.at_param] = (args.at or now_utc()) if verb.at_now else args.at
+        if verb.actor:
+            actor = ctx.require_actor()
+            if verb.pass_actor:
+                kwargs["actor"] = actor
+        kwargs.update(dict(verb.fixed))
+        result = func(*positional, **kwargs)
+        if verb.rows:
+            rows = cast("list[object]", result)
+            return {"rows": rows, "total": len(rows)}, 0
+        if verb.exit_from:
+            verdict = cast("dict[str, object]", result)
+            return result, 0 if verdict[verb.exit_from] else 1
+        return result, 0
+
+    return handler
+
+
+def _add_arg(parser: argparse.ArgumentParser, spec: Arg) -> None:
+    options: dict[str, object] = {}
+    if spec.type is not None:
+        options["type"] = spec.type
+    if spec.choices is not None:
+        options["choices"] = list(spec.choices)
+    if spec.help is not None:
+        options["help"] = spec.help
+    if spec.metavar is not None:
+        options["metavar"] = spec.metavar
+    if spec.flag.startswith("-"):
+        if spec.required:
+            options["required"] = True
+        elif spec.default is not None:
+            options["default"] = spec.default
+        if spec.dest is not None:
+            options["dest"] = spec.dest
+    parser.add_argument(spec.flag, **options)  # type: ignore[arg-type]
+
+
+def register_verbs(
+    subparsers: argparse._SubParsersAction,  # type: ignore[type-arg]
+    verbs: tuple[Verb, ...],
+    *,
+    group_help: dict[str, str] | None = None,
+) -> None:
+    """Register a verb table; unknown groups are created from group_help."""
+    cache: dict[str, argparse._SubParsersAction] = {}  # type: ignore[type-arg]
+    for verb in verbs:
+        if verb.group not in cache:
+            if verb.group in subparsers.choices:
+                cache[verb.group] = group_verbs(subparsers, verb.group)
+            elif group_help and verb.group in group_help:
+                cache[verb.group] = add_group(subparsers, verb.group, group_help[verb.group])
+            else:
+                raise RuntimeError(f"verb group {verb.group!r} is not registered")
+        parser = add_verb(
+            cache[verb.group], verb.group, verb.name, verb.help,
+            _verb_handler(verb), with_id=verb.with_id, at=verb.at,
+        )
+        for spec in verb.args:
+            _add_arg(parser, spec)

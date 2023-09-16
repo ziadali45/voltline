@@ -3,42 +3,83 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterable
+from datetime import date
+from typing import cast
 
-from voltline.errors import StateError
+from voltline.errors import StateError, ValidationError
+from voltline.money import round_ratio
 from voltline.specs import get_entity
 from voltline.store import Record, create_record, get_record, update_record
+
+
+def period_pair(period_start: date, period_end: date) -> list[str]:
+    """The [start, end] ISO pair every period report echoes back."""
+    return [period_start.isoformat(), period_end.isoformat()]
+
+
+def count_by(values: Iterable[object],
+             labels: tuple[str, ...] = ()) -> dict[str, int]:
+    """Count values by label, seeding known labels at zero.
+
+    Reports use this for tier/status tallies so a label with no rows
+    still appears instead of vanishing from the breakdown.
+    """
+    tally = dict.fromkeys(labels, 0)
+    for value in values:
+        label = str(value)
+        tally[label] = tally.get(label, 0) + 1
+    return tally
+
+
+def permille_of(part: int, total: int) -> int:
+    """Part as permille of total, zero when there is no total.
+
+    Reports use this for shares so an empty period reads 0 rather
+    than dividing by zero or inventing a denominator.
+    """
+    return round_ratio(part * 1000, total) if total else 0
+
+
+def validate_limit(limit: int, maximum: int = 1000) -> None:
+    """Refuse a list limit outside 1..maximum instead of clamping it."""
+    if not 1 <= limit <= maximum:
+        raise ValidationError(
+            f"limit must be between 1 and {maximum}", code="bad_limit")
+
+
+def require_positive_cents(amount_cents: int, label: str = "amount") -> None:
+    """Refuse a non-positive money amount instead of clamping it."""
+    if amount_cents <= 0:
+        raise ValidationError(f"{label} must be positive", code="bad_amount")
 
 
 def load(conn: sqlite3.Connection, entity_name: str, record_id: int) -> Record:
     return get_record(conn, get_entity(entity_name), record_id)
 
 
-def as_int(record: Record, name: str) -> int:
+def _typed(record: Record, name: str, kind: type, label: str) -> object:
     value = record[name]
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise StateError(f"record field {name} is not an integer: {value!r}", code="bad_record")
+    if isinstance(value, bool) or not isinstance(value, kind):
+        raise StateError(f"record field {name} is not {label}: {value!r}",
+                         code="bad_record")
     return value
+
+
+def as_int(record: Record, name: str) -> int:
+    return cast(int, _typed(record, name, int, "an integer"))
 
 
 def as_opt_int(record: Record, name: str) -> int | None:
-    value = record.get(name)
-    if value is None:
-        return None
-    return as_int(record, name)
+    return None if record.get(name) is None else as_int(record, name)
 
 
 def as_str(record: Record, name: str) -> str:
-    value = record[name]
-    if not isinstance(value, str):
-        raise StateError(f"record field {name} is not text: {value!r}", code="bad_record")
-    return value
+    return cast(str, _typed(record, name, str, "text"))
 
 
 def as_opt_str(record: Record, name: str) -> str | None:
-    value = record.get(name)
-    if value is None:
-        return None
-    return as_str(record, name)
+    return None if record.get(name) is None else as_str(record, name)
 
 
 def require_status(record: Record, entity_name: str, allowed: tuple[str, ...], verb: str) -> str:
@@ -52,32 +93,32 @@ def require_status(record: Record, entity_name: str, allowed: tuple[str, ...], v
 
 
 def apply(
-    conn: sqlite3.Connection,
-    entity_name: str,
-    record_id: int,
-    values: dict[str, object],
-    *,
-    actor: str,
-    protected: bool = False,
+    conn: sqlite3.Connection, entity_name: str, record_id: int, actor: str,
+    **values: object,
 ) -> Record:
-    """Update a record by entity name: the one home for this call shape."""
+    """Update a record by entity name with computed field values.
+
+    The domain layer is the one writer allowed to set protected
+    fields (amounts, balances, operation timestamps): generic CLI
+    writes and JSON import still refuse them in validation. Callers
+    pass values they computed, never a user-supplied mapping.
+    """
     return update_record(
         conn, get_entity(entity_name), record_id, values,
-        actor=actor, allow_protected=protected,
+        actor=actor, allow_protected=True,
     )
 
 
 def insert(
-    conn: sqlite3.Connection,
-    entity_name: str,
-    values: dict[str, object],
-    *,
-    actor: str,
-    protected: bool = False,
-    hidden: bool = False,
+    conn: sqlite3.Connection, entity_name: str, actor: str,
+    *, hidden: bool = False, **values: object,
 ) -> Record:
-    """Create a record by entity name, mirroring :func:`apply`."""
+    """Create a record by entity name, mirroring :func:`apply`.
+
+    ``hidden`` additionally permits hidden fields (the API-key hash);
+    it exists for that one caller and stays explicit at the call site.
+    """
     return create_record(
         conn, get_entity(entity_name), values,
-        actor=actor, allow_protected=protected, allow_hidden=hidden,
+        actor=actor, allow_protected=True, allow_hidden=hidden,
     )

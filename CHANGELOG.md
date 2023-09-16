@@ -5,6 +5,35 @@ Keep a Changelog; versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.2.0] - 2024-12-25
+
+### Added
+
+- Insight and quality reports across sessions, pricing, reservations,
+  roaming, invoicing, faults, load, network assets, accounts, campaigns,
+  audit, finance, platform data, charging and operations, including
+  completion funnels, external-id and delivery audits, backlog burn-down,
+  settlement readiness, partner growth and tariff catalogue audit.
+- Exact scenario calculators for tariff changes, break-even, elasticity,
+  idle fees, minimum charges, commissions and credit limits, each stating
+  its basis and what it does not model.
+
+### Changed
+
+- CLI insight verbs are declared in one table; domain writes use keyword
+  values with protected fields confined to the domain layer; entity specs
+  share declaration helpers; share calculations share one permille helper.
+
+### Fixed
+
+- Curtailment allocation sums to the required reduction; transfer export
+  pages through every record instead of truncating; database initialisation
+  no longer takes a write lock on every invocation; import row failures are
+  typed; restore closes the live connection before replacing the database;
+  metrics are database-derived gauges with no per-process counter; API key
+  secrets are read from stdin in the documented form and key prefixes carry
+  no secret material.
+
 ## [0.1.0] - 2024-12-25
 
 ### Added

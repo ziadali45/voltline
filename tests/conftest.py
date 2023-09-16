@@ -12,13 +12,13 @@ import itertools
 import json
 from collections.abc import Callable, Iterator
 from contextlib import redirect_stderr, redirect_stdout
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 from voltline.cli import main
-from voltline.domain import charging, roaming
+from voltline.domain import campaigns, charging, faults, invoicing, loadmgmt, reservations, roaming
 from voltline.specs import get_entity
 from voltline.store import Record, connect, create_record, initialise, rid
 from voltline.timeutil import UTC
@@ -199,3 +199,117 @@ def completed_session(
         conn, rid(session), actor=ACTOR,  # type: ignore[arg-type]
         end_meter_mwh=end_meter, ended_at=ended,
     )
+
+
+def start_session(conn: object, network: dict[str, Record], **kw: object) -> Record:
+    """Start a session on the seeded network; overrides win."""
+    values: dict[str, object] = {
+        "actor": ACTOR, "connector_id": rid(network["connector"]),
+        "tariff_id": rid(network["tariff"]),
+        "customer_id": rid(network["customer"]),
+        "start_meter_mwh": 1_000_000,
+        "started_at": datetime(2026, 12, 25, 10, 0, tzinfo=UTC),
+    }
+    values.update(kw)
+    return charging.start_session(conn, **values)  # type: ignore[arg-type]
+
+
+def make_band(conn: object, tariff_id: int, **overrides: object) -> Record:
+    """A tariff band with whole-day defaults; overrides win."""
+    values: dict[str, object] = {
+        "tariff_id": tariff_id, "label": "band", "start_minute": 0,
+        "end_minute": 0, "rate_cents_per_kwh": 30,
+    }
+    values.update(overrides)
+    return make(conn, "tariff_band", **values)
+
+
+def book(conn: object, network: dict[str, Record], start: datetime,
+         end: datetime, **kw: object) -> Record:
+    """Book the seeded connector for the seeded customer."""
+    return reservations.book_reservation(
+        conn, actor=ACTOR, connector_id=rid(network["connector"]),  # type: ignore[arg-type]
+        customer_id=rid(network["customer"]), starts_at=start, ends_at=end, **kw,
+    )
+
+
+def generated_invoice(conn: object, network: dict[str, Record], **kw: object) -> Record:
+    """December invoice for the seeded customer; overrides win."""
+    return invoicing.generate_invoice(
+        conn, actor=ACTOR, customer_id=rid(network["customer"]),  # type: ignore[arg-type]
+        period_start=DEC[0], period_end=DEC[1], **kw,  # type: ignore[arg-type]
+    )
+
+
+def make_campaign(conn: object, name: str = "Winter rollout") -> Record:
+    """A scheduled firmware campaign targeting version 2.0.0."""
+    return campaigns.create_campaign(
+        conn, actor=ACTOR, name=name, target_version="2.0.0",  # type: ignore[arg-type]
+        scheduled_for=date(2026, 12, 28),
+    )
+
+
+def second_connector(conn: object, network: dict[str, Record],
+                     label: str = "B", kw: int = 150) -> Record:
+    """Another plug on the seeded charge point."""
+    return make(conn, "connector", charge_point_id=rid(network["charge_point"]),
+                label=label, max_power_kw=kw)
+
+
+def seeded_fault(conn: object, charge_point_id: int, code: str,
+                 severity: str, reported: datetime) -> Record:
+    return faults.open_fault(
+        conn, actor=ACTOR, charge_point_id=charge_point_id, code=code,  # type: ignore[arg-type]
+        severity=severity, reported_at=reported)
+
+
+def seeded_job(conn: object, charge_point_id: int, title: str,
+               scheduled_for: date, technician: str | None,
+               estimated: int) -> Record:
+    return faults.schedule_maintenance(
+        conn, actor=ACTOR, charge_point_id=charge_point_id, title=title,  # type: ignore[arg-type]
+        scheduled_for=scheduled_for, technician=technician,
+        estimated_cost_cents=estimated)
+
+
+def issued_invoice(conn: object, network: dict[str, Record], *,
+                   customer: Record | None = None, day: int = 10,
+                   period: tuple[date, date] = DEC, **kw: object) -> Record:
+    """One completed session claimed by an issued invoice (950 cents)."""
+    billed = customer or network["customer"]
+    completed_session(conn, network, day=day, customer=billed)
+    invoice = invoicing.generate_invoice(
+        conn, actor=ACTOR, customer_id=rid(billed),  # type: ignore[arg-type]
+        period_start=period[0], period_end=period[1], **kw)  # type: ignore[arg-type]
+    return invoicing.issue_invoice(conn, rid(invoice), actor=ACTOR)  # type: ignore[arg-type]
+
+
+def load_event(conn: object, network: dict[str, Record],
+               starts: datetime, ends: datetime, cap_kw: int) -> Record:
+    return loadmgmt.create_load_event(
+        conn, actor=ACTOR, site_id=rid(network["site"]), starts_at=starts,  # type: ignore[arg-type]
+        ends_at=ends, cap_kw=cap_kw, reason="peak_shaving")
+
+
+def seeded_booking(conn: object, network: dict[str, Record], customer: Record,
+                   starts: datetime, ends: datetime, status: str = "booked",
+                   hold_fee: int = 0, connector: Record | None = None) -> Record:
+    """A reservation row in any status, for history-shaped reports."""
+    return make(
+        conn, "reservation", connector_id=rid(connector or network["connector"]),
+        customer_id=rid(customer), starts_at=starts.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        ends_at=ends.strftime("%Y-%m-%dT%H:%M:%SZ"), status=status,
+        hold_fee_cents=hold_fee)
+
+
+def vehicle_session(conn: object, network: dict[str, Record], vehicle: Record,
+                    day: int, end_meter: int, hours: int = 1) -> Record:
+    """A completed December session for one vehicle on the seeded plug."""
+    vehicle_started = datetime(2026, 12, day, 10, 0, tzinfo=UTC)
+    started = charging.start_session(
+        conn, actor=ACTOR, connector_id=rid(network["connector"]), tariff_id=rid(network["tariff"]),  # type: ignore[arg-type]
+        customer_id=rid(network["customer"]), vehicle_id=rid(vehicle),
+        start_meter_mwh=1_000_000, started_at=vehicle_started)
+    return charging.stop_session(
+        conn, rid(started), actor=ACTOR, end_meter_mwh=end_meter,  # type: ignore[arg-type]
+        ended_at=vehicle_started + timedelta(hours=hours))
