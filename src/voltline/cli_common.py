@@ -159,6 +159,37 @@ class Verb:
     handler: Handler | None = None
 
 
+def period_verb(group: str, name: str, help_text: str,
+                func: Callable[..., object], *, with_id: bool = False,
+                extra: tuple[Arg, ...] = ()) -> Verb:
+    """A read-only period report verb (--from/--to, no actor).
+
+    Most insight verbs share exactly this shape; naming it once keeps
+    the tables declarative and stops the argument shape drifting.
+    """
+    return Verb(group, name, help_text, func, with_id=with_id,
+                actor=False, args=(*PERIOD_ARGS, *extra))
+
+
+def record_verb(group: str, name: str, help_text: str,
+                func: Callable[..., object]) -> Verb:
+    """A read-only verb over one record id, with no other arguments."""
+    return Verb(group, name, help_text, func, with_id=True, actor=False)
+
+
+def limit_verb(group: str, name: str, help_text: str,
+               func: Callable[..., object], *, with_id: bool = False) -> Verb:
+    """A read-only list verb bounded by the shared --limit argument."""
+    return Verb(group, name, help_text, func, with_id=with_id,
+                actor=False, args=LIMIT_ARGS)
+
+
+def today_verb(group: str, name: str, help_text: str,
+               func: Callable[..., object]) -> Verb:
+    """A read-only aging verb anchored on an explicit --today date."""
+    return Verb(group, name, help_text, func, actor=False, args=TODAY_ARGS)
+
+
 def _verb_handler(verb: Verb) -> Handler:
     if verb.handler is not None:
         return verb.handler
