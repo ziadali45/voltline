@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 
+from voltline.cli_analysis import ANALYSIS_VERBS
 from voltline.cli_common import (
     LIMIT_ARGS,
     PERIOD_ARGS,
@@ -164,6 +165,7 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          load_audit.peak_profile, with_id=True),
     period_verb("site", "cap-compliance", "draw versus cap at session starts",
          load_audit.cap_compliance, with_id=True),
+    *ANALYSIS_VERBS,
     *OPS_VERBS,
 )
 
