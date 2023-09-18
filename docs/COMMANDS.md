@@ -351,3 +351,5 @@ write in their help text and require `--actor` like every mutation.
   outcomes, previous versions, remaining and blocked points.
 - `tariff catalogue-audit [--limit]` — status/currency mix,
   band counts, rate spread and all-time completed use.
+- `session hourly-profile --from DATE --to DATE` — completed
+  charging by start hour, all 24 hours, peak hour named.
