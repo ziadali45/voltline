@@ -353,3 +353,5 @@ write in their help text and require `--actor` like every mutation.
   band counts, rate spread and all-time completed use.
 - `session hourly-profile --from DATE --to DATE` — completed
   charging by start hour, all 24 hours, peak hour named.
+- `session energy-bands --from DATE --to DATE` — completed
+  sessions by delivered-energy band with average amounts.
