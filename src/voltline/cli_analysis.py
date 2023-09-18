@@ -1,0 +1,19 @@
+"""Analysis CLI verbs: deeper period read models by operating area.
+
+Third verb table beside cli_insights and cli_insights_ops; same
+declarative Verb/period_verb shapes from cli_common, read-only, no
+actor. Functions live in the domain ``*_analysis`` modules.
+"""
+
+from __future__ import annotations
+
+from voltline.cli_common import Verb, period_verb
+from voltline.domain import (
+    session_analysis,
+)
+
+ANALYSIS_VERBS: tuple[Verb, ...] = (
+    period_verb("session", "hourly-profile", "completed charging by start hour",
+                session_analysis.hourly_profile),
+    # __VERBS__
+)
