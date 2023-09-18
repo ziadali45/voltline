@@ -11,6 +11,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import as_int, period_pair, permille_of
+from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -52,4 +53,48 @@ def hourly_profile(conn: sqlite3.Connection, profile_start: date,
         "revenue_cents": sum(as_int(row, "revenue_cents") for row in hours),
         "peak_hour": as_int(peak, "hour") if total_energy else None,
         "peak_energy_mwh": as_int(peak, "energy_mwh"),
+    }
+
+
+def energy_bands(conn: sqlite3.Connection, band_start: date,
+                 band_end: date) -> Record:
+    """Completed sessions by delivered-energy band, edges half-open.
+
+    Bands are under 5 kWh, 5-20, 20-50 and 50-plus; a session landing
+    exactly on an edge belongs to the higher band, stated here so the
+    counts reconcile with the hourly profile totals.
+    """
+    band_bounds = period_bounds(band_start, band_end)
+    rows = conn.execute(
+        "SELECT CASE WHEN energy_mwh < 5000000 THEN 'under_5kwh'"
+        " WHEN energy_mwh < 20000000 THEN '5_to_20kwh'"
+        " WHEN energy_mwh < 50000000 THEN '20_to_50kwh'"
+        " ELSE '50kwh_plus' END AS band, COUNT(*) AS sessions,"
+        " COALESCE(SUM(energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(amount_cents), 0) AS revenue_cents,"
+        " COALESCE(SUM(idle_minutes), 0) AS idle_minutes"
+        " FROM sessions WHERE status = 'completed'"
+        " AND started_at >= ? AND started_at < ? GROUP BY band",
+        band_bounds).fetchall()
+    found = {str(row["band"]): dict(row) for row in rows}
+    total_sessions = sum(as_int(row, "sessions") for row in found.values())
+    bands: list[Record] = []
+    for label in ("under_5kwh", "5_to_20kwh", "20_to_50kwh", "50kwh_plus"):
+        cell = found.get(label, {"sessions": 0, "energy_mwh": 0,
+                                 "revenue_cents": 0, "idle_minutes": 0})
+        cell_sessions = as_int(cell, "sessions")
+        bands.append({
+            "band": label, "sessions": cell_sessions,
+            "energy_mwh": as_int(cell, "energy_mwh"),
+            "revenue_cents": as_int(cell, "revenue_cents"),
+            "idle_minutes": as_int(cell, "idle_minutes"),
+            "session_share_permille": permille_of(cell_sessions, total_sessions),
+            "average_amount_milli_cents": average_milli(
+                as_int(cell, "revenue_cents"), cell_sessions)
+            if cell_sessions else 0})
+    return {
+        "period": period_pair(band_start, band_end), "bands": bands,
+        "sessions": total_sessions,
+        "energy_mwh": sum(as_int(row, "energy_mwh") for row in bands),
+        "revenue_cents": sum(as_int(row, "revenue_cents") for row in bands),
     }

@@ -23,3 +23,17 @@ def test_hourly_profile(conn: sqlite3.Connection,
     empty = session_analysis.hourly_profile(
         conn, DEC[0].replace(month=11), DEC[0].replace(month=11, day=30))
     assert empty["peak_hour"] is None and empty["sessions"] == 0
+
+
+def test_energy_bands(conn: sqlite3.Connection,
+                      network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=10)
+    completed_session(conn, network, day=11, end_meter=3_000_000)
+    report = session_analysis.energy_bands(conn, *DEC)
+    by_band = {row["band"]: row for row in report["bands"]}
+    assert report["sessions"] == 2
+    assert by_band["20_to_50kwh"]["sessions"] == 1
+    assert by_band["20_to_50kwh"]["average_amount_milli_cents"] == 950_000
+    assert by_band["under_5kwh"]["sessions"] == 1
+    assert by_band["under_5kwh"]["energy_mwh"] == 2_000_000
+    assert by_band["50kwh_plus"]["session_share_permille"] == 0
