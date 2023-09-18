@@ -15,5 +15,7 @@ from voltline.domain import (
 ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("session", "hourly-profile", "completed charging by start hour",
                 session_analysis.hourly_profile),
+    period_verb("session", "energy-bands", "completed sessions by energy band",
+                session_analysis.energy_bands),
     # __VERBS__
 )
