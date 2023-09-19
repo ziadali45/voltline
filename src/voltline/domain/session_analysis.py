@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of
+from voltline.domain.common import as_int, period_pair, permille_of, validate_limit
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -97,4 +97,53 @@ def energy_bands(conn: sqlite3.Connection, band_start: date,
         "sessions": total_sessions,
         "energy_mwh": sum(as_int(row, "energy_mwh") for row in bands),
         "revenue_cents": sum(as_int(row, "revenue_cents") for row in bands),
+    }
+
+
+def customer_concentration(conn: sqlite3.Connection, conc_start: date,
+                           conc_end: date, limit: int = 20) -> Record:
+    """Revenue concentration across customers, Herfindahl-style index.
+
+    Shares are permille of completed revenue in the period; the index
+    sums squared shares scaled back to permille, so one customer
+    taking everything reads 1000 and an even split reads near zero.
+    Roaming sessions carry no customer and are reported separately
+    rather than silently dropped from the denominator.
+    """
+    validate_limit(limit, maximum=250)
+    conc_bounds = period_bounds(conc_start, conc_end)
+    totals = conn.execute(
+        "SELECT COALESCE(SUM(amount_cents), 0) AS revenue_cents,"
+        " COALESCE(SUM(amount_cents * (customer_id IS NULL)), 0)"
+        " AS roaming_cents, COUNT(*) AS sessions FROM sessions"
+        " WHERE status = 'completed' AND started_at >= ?"
+        " AND started_at < ?", conc_bounds).fetchone()
+    rows = conn.execute(
+        "SELECT s.customer_id AS customer_id, c.name AS customer_name,"
+        " COUNT(*) AS sessions, COALESCE(SUM(s.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(s.amount_cents), 0) AS revenue_cents"
+        " FROM sessions s JOIN customers c ON c.id = s.customer_id"
+        " WHERE s.status = 'completed' AND s.started_at >= ?"
+        " AND s.started_at < ? GROUP BY s.customer_id, c.name"
+        " ORDER BY revenue_cents DESC, s.customer_id LIMIT ?",
+        (*conc_bounds, limit)).fetchall()
+    revenue = int(totals["revenue_cents"])
+    customers: list[Record] = []
+    index = 0
+    for row in rows:
+        share = permille_of(int(row["revenue_cents"]), revenue)
+        index += share * share // 1000
+        customers.append({
+            "customer_id": int(row["customer_id"]),
+            "customer_name": str(row["customer_name"]),
+            "sessions": int(row["sessions"]),
+            "energy_mwh": int(row["energy_mwh"]),
+            "revenue_cents": int(row["revenue_cents"]),
+            "revenue_share_permille": share})
+    return {
+        "period": period_pair(conc_start, conc_end),
+        "revenue_cents": revenue, "sessions": int(totals["sessions"]),
+        "roaming_revenue_cents": int(totals["roaming_cents"]),
+        "concentration_index_permille": index, "customers": customers,
+        "limit": limit,
     }

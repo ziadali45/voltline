@@ -7,7 +7,8 @@ actor. Functions live in the domain ``*_analysis`` modules.
 
 from __future__ import annotations
 
-from voltline.cli_common import Verb, period_verb
+from voltline.cli_common import PERIOD_ARGS as _PERIOD
+from voltline.cli_common import Verb, arg, period_verb
 from voltline.domain import (
     session_analysis,
 )
@@ -17,5 +18,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 session_analysis.hourly_profile),
     period_verb("session", "energy-bands", "completed sessions by energy band",
                 session_analysis.energy_bands),
+    Verb("session", "customer-concentration", "revenue concentration by customer",
+         session_analysis.customer_concentration, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20))),
     # __VERBS__
 )
