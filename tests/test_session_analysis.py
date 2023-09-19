@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 
-from conftest import DEC, completed_session
+import pytest
+
+from conftest import DEC, completed_session, make
 from voltline.domain import session_analysis
+from voltline.errors import ValidationError
 from voltline.store import Record
 
 
@@ -37,3 +40,17 @@ def test_energy_bands(conn: sqlite3.Connection,
     assert by_band["under_5kwh"]["sessions"] == 1
     assert by_band["under_5kwh"]["energy_mwh"] == 2_000_000
     assert by_band["50kwh_plus"]["session_share_permille"] == 0
+
+
+def test_customer_concentration(conn: sqlite3.Connection,
+                                network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=10)
+    rival = make(conn, "customer")
+    completed_session(conn, network, day=11, customer=rival)
+    report = session_analysis.customer_concentration(conn, *DEC)
+    assert report["revenue_cents"] == 1900
+    assert report["roaming_revenue_cents"] == 0
+    assert report["concentration_index_permille"] == 500
+    assert [row["revenue_share_permille"] for row in report["customers"]] == [500, 500]
+    with pytest.raises(ValidationError):
+        session_analysis.customer_concentration(conn, *DEC, limit=0)

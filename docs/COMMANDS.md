@@ -355,3 +355,5 @@ write in their help text and require `--actor` like every mutation.
   charging by start hour, all 24 hours, peak hour named.
 - `session energy-bands --from DATE --to DATE` — completed
   sessions by delivered-energy band with average amounts.
+- `session customer-concentration --from DATE --to DATE
+  [--limit]` — customer revenue shares and concentration index.
