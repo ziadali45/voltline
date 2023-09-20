@@ -10,9 +10,9 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from voltline.domain.common import as_int, load, period_pair
+from voltline.domain.common import as_int, hourly_buckets, load, period_pair
 from voltline.domain.load_insights import site_sessions
-from voltline.money import average_milli, round_ratio
+from voltline.money import round_ratio
 from voltline.store import Record
 from voltline.timeutil import parse_ts, period_bounds
 
@@ -101,27 +101,14 @@ def peak_profile(conn: sqlite3.Connection, site_id: int, start_date: date,
         " AND s.ended_at >= ? AND s.ended_at < ? GROUP BY hour",
         (site_id, peak_start, peak_end)).fetchall()
     found = {int(row["hour"]): dict(row) for row in rows}
-    total_energy = sum(as_int(row, "energy_mwh") for row in found.values())
-    hours = []
-    for hour in range(24):
-        entry = found.get(hour, {"hour": hour, "sessions": 0, "energy_mwh": 0,
-                                 "revenue_cents": 0, "idle_minutes": 0})
-        sessions = as_int(entry, "sessions")
-        entry["average_amount_milli_cents"] = average_milli(
-            as_int(entry, "revenue_cents"), sessions) if sessions else 0
-        entry["energy_share_permille"] = round_ratio(
-            as_int(entry, "energy_mwh") * 1000, total_energy) if total_energy else 0
-        hours.append(entry)
-    peak = max(hours, key=lambda row: (as_int(row, "energy_mwh"),
-                                       -as_int(row, "hour")))
+    hours, totals = hourly_buckets(found)
     return {
         "site_id": site_id, "site_code": peak_site["code"],
         "period": period_pair(start_date, end_date), "hours": hours,
-        "sessions": sum(as_int(row, "sessions") for row in hours),
-        "energy_mwh": total_energy,
-        "revenue_cents": sum(as_int(row, "revenue_cents") for row in hours),
-        "peak_hour": as_int(peak, "hour") if total_energy else None,
-        "peak_hour_energy_mwh": as_int(peak, "energy_mwh"),
+        "sessions": totals["sessions"], "energy_mwh": totals["energy_mwh"],
+        "revenue_cents": totals["revenue_cents"],
+        "peak_hour": totals["peak_hour"],
+        "peak_hour_energy_mwh": totals["peak_energy_mwh"],
     }
 
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of, validate_limit
+from voltline.domain.common import as_int, hourly_buckets, period_pair, permille_of, validate_limit
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -32,27 +32,13 @@ def hourly_profile(conn: sqlite3.Connection, profile_start: date,
         " FROM sessions WHERE status = 'completed'"
         " AND started_at >= ? AND started_at < ? GROUP BY start_hour",
         hour_bounds).fetchall()}
-    total_energy = sum(as_int(row, "energy_mwh") for row in grouped.values())
-    hours: list[Record] = []
-    for hour in range(24):
-        bucket = grouped.get(hour, {"sessions": 0, "energy_mwh": 0,
-                                    "revenue_cents": 0, "idle_minutes": 0})
-        hours.append({
-            "hour": hour, "sessions": as_int(bucket, "sessions"),
-            "energy_mwh": as_int(bucket, "energy_mwh"),
-            "revenue_cents": as_int(bucket, "revenue_cents"),
-            "idle_minutes": as_int(bucket, "idle_minutes"),
-            "energy_share_permille": permille_of(
-                as_int(bucket, "energy_mwh"), total_energy)})
-    peak = max(hours, key=lambda row: (as_int(row, "energy_mwh"),
-                                       -as_int(row, "hour")))
+    hours, totals = hourly_buckets(grouped)
     return {
         "period": period_pair(profile_start, profile_end), "hours": hours,
-        "sessions": sum(as_int(row, "sessions") for row in hours),
-        "energy_mwh": total_energy,
-        "revenue_cents": sum(as_int(row, "revenue_cents") for row in hours),
-        "peak_hour": as_int(peak, "hour") if total_energy else None,
-        "peak_energy_mwh": as_int(peak, "energy_mwh"),
+        "sessions": totals["sessions"], "energy_mwh": totals["energy_mwh"],
+        "revenue_cents": totals["revenue_cents"],
+        "peak_hour": totals["peak_hour"],
+        "peak_energy_mwh": totals["peak_energy_mwh"],
     }
 
 
