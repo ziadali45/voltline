@@ -9,7 +9,7 @@ import pytest
 from conftest import DEC, completed_session, make
 from voltline.domain import session_analysis
 from voltline.errors import ValidationError
-from voltline.store import Record
+from voltline.store import Record, rid
 
 
 def test_hourly_profile(conn: sqlite3.Connection,
@@ -54,3 +54,17 @@ def test_customer_concentration(conn: sqlite3.Connection,
     assert [row["revenue_share_permille"] for row in report["customers"]] == [500, 500]
     with pytest.raises(ValidationError):
         session_analysis.customer_concentration(conn, *DEC, limit=0)
+
+
+def test_connector_yield(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=9)
+    idle_plug = make(conn, "connector",
+                     charge_point_id=rid(network["charge_point"]), label="B")
+    report = session_analysis.connector_yield(conn, *DEC)
+    assert report["connector_total"] == 2
+    best = report["connectors"][0]
+    assert best["connector_id"] == rid(network["connector"])
+    assert best["revenue_per_kw_milli_cents"] == 6333
+    assert best["energy_per_kw_milli_mwh"] == 133_333_333
+    assert report["connectors"][1]["connector_id"] == rid(idle_plug)
+    assert report["connectors"][1]["revenue_cents"] == 0

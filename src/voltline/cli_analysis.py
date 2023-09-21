@@ -21,5 +21,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("session", "customer-concentration", "revenue concentration by customer",
          session_analysis.customer_concentration, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20))),
+    Verb("connector", "yield", "revenue and energy per installed kW",
+         session_analysis.connector_yield, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20))),
     # __VERBS__
 )
