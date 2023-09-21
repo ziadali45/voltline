@@ -24,5 +24,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("connector", "yield", "revenue and energy per installed kW",
          session_analysis.connector_yield, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20))),
+    period_verb("session", "day-type-mix", "weekday against weekend charging",
+                session_analysis.day_type_mix),
     # __VERBS__
 )
