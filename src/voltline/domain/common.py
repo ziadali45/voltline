@@ -13,6 +13,19 @@ from voltline.specs import get_entity
 from voltline.store import Record, create_record, get_record, update_record
 
 
+def typed_row(row: sqlite3.Row, *, ints: tuple[str, ...] = (),
+              strs: tuple[str, ...] = ()) -> Record:
+    """One aggregate SQL row as a record with declared field types.
+
+    Reports name the integer and text columns they selected instead
+    of repeating int()/str() casts per field; computed shares and
+    averages are added by the caller on the returned record.
+    """
+    typed: Record = {name: int(row[name]) for name in ints}
+    typed.update({name: str(row[name]) for name in strs})
+    return typed
+
+
 def period_pair(period_start: date, period_end: date) -> list[str]:
     """The [start, end] ISO pair every period report echoes back."""
     return [period_start.isoformat(), period_end.isoformat()]

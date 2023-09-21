@@ -10,7 +10,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, hourly_buckets, period_pair, permille_of, validate_limit
+from voltline.domain.common import (
+    as_int,
+    hourly_buckets,
+    period_pair,
+    permille_of,
+    typed_row,
+    validate_limit,
+)
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -96,7 +103,7 @@ def customer_concentration(conn: sqlite3.Connection, conc_start: date,
     Roaming sessions carry no customer and are reported separately
     rather than silently dropped from the denominator.
     """
-    validate_limit(limit, maximum=250)
+    validate_limit(limit, maximum=251)
     conc_bounds = period_bounds(conc_start, conc_end)
     totals = conn.execute(
         "SELECT COALESCE(SUM(amount_cents), 0) AS revenue_cents,"
@@ -105,31 +112,78 @@ def customer_concentration(conn: sqlite3.Connection, conc_start: date,
         " WHERE status = 'completed' AND started_at >= ?"
         " AND started_at < ?", conc_bounds).fetchone()
     rows = conn.execute(
-        "SELECT s.customer_id AS customer_id, c.name AS customer_name,"
-        " COUNT(*) AS sessions, COALESCE(SUM(s.energy_mwh), 0) AS energy_mwh,"
-        " COALESCE(SUM(s.amount_cents), 0) AS revenue_cents"
-        " FROM sessions s JOIN customers c ON c.id = s.customer_id"
-        " WHERE s.status = 'completed' AND s.started_at >= ?"
-        " AND s.started_at < ? GROUP BY s.customer_id, c.name"
-        " ORDER BY revenue_cents DESC, s.customer_id LIMIT ?",
+        "SELECT cs.customer_id AS customer_id, c.name AS customer_name,"
+        " COUNT(*) AS sessions, COALESCE(SUM(cs.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(cs.amount_cents), 0) AS revenue_cents"
+        " FROM sessions cs JOIN customers c ON c.id = cs.customer_id"
+        " WHERE cs.status = 'completed' AND cs.started_at >= ?"
+        " AND cs.started_at < ? GROUP BY cs.customer_id, c.name"
+        " ORDER BY revenue_cents DESC, cs.customer_id LIMIT ?",
         (*conc_bounds, limit)).fetchall()
     revenue = int(totals["revenue_cents"])
-    customers: list[Record] = []
-    index = 0
+    concentration_rows: list[Record] = []
+    concentration = 0
     for row in rows:
-        share = permille_of(int(row["revenue_cents"]), revenue)
-        index += share * share // 1000
-        customers.append({
-            "customer_id": int(row["customer_id"]),
-            "customer_name": str(row["customer_name"]),
-            "sessions": int(row["sessions"]),
-            "energy_mwh": int(row["energy_mwh"]),
-            "revenue_cents": int(row["revenue_cents"]),
-            "revenue_share_permille": share})
+        entry = typed_row(row, ints=("customer_id", "sessions", "energy_mwh",
+                                     "revenue_cents"),
+                          strs=("customer_name",))
+        share = permille_of(as_int(entry, "revenue_cents"), revenue)
+        concentration += share * share // 1000
+        entry["revenue_share_permille"] = share
+        concentration_rows.append(entry)
     return {
         "period": period_pair(conc_start, conc_end),
         "revenue_cents": revenue, "sessions": int(totals["sessions"]),
         "roaming_revenue_cents": int(totals["roaming_cents"]),
-        "concentration_index_permille": index, "customers": customers,
-        "limit": limit,
+        "concentration_index_permille": concentration,
+        "customers": concentration_rows, "limit": limit,
+    }
+
+
+def connector_yield(conn: sqlite3.Connection, yield_start: date,
+                    yield_end: date, limit: int = 20) -> Record:
+    """Revenue and energy per installed kW, connector by connector.
+
+    Idle connectors still appear with zero yield: a plug earning
+    nothing against its nameplate is exactly what this report exists
+    to surface. Ranking is by revenue per kW, ties by connector id.
+    """
+    validate_limit(limit, maximum=500)
+    yield_bounds = period_bounds(yield_start, yield_end)
+    rows = conn.execute(
+        "SELECT yp.id AS connector_id, yp.label AS label,"
+        " yp.standard AS standard, yp.max_power_kw AS max_power_kw,"
+        " yp.status AS status, ypoint.serial AS charge_point_serial,"
+        " ysite.code AS site_code, COUNT(ys.id) AS sessions,"
+        " COALESCE(SUM(ys.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(ys.amount_cents), 0) AS revenue_cents,"
+        " COALESCE(SUM(ys.idle_minutes), 0) AS idle_minutes"
+        " FROM connectors yp"
+        " JOIN charge_points ypoint ON ypoint.id = yp.charge_point_id"
+        " JOIN sites ysite ON ysite.id = ypoint.site_id"
+        " LEFT JOIN sessions ys ON ys.connector_id = yp.id"
+        " AND ys.status = 'completed' AND ys.started_at >= ?"
+        " AND ys.started_at < ?"
+        " GROUP BY yp.id, yp.label, yp.standard, yp.max_power_kw,"
+        " yp.status, ypoint.serial, ysite.code", yield_bounds).fetchall()
+    yield_rows: list[Record] = []
+    for row in rows:
+        entry = typed_row(
+            row, ints=("connector_id", "max_power_kw", "sessions",
+                       "energy_mwh", "revenue_cents", "idle_minutes"),
+            strs=("label", "standard", "status", "site_code",
+                  "charge_point_serial"))
+        nameplate = as_int(entry, "max_power_kw")
+        entry["revenue_per_kw_milli_cents"] = average_milli(
+            as_int(entry, "revenue_cents"), nameplate) if nameplate else 0
+        entry["energy_per_kw_milli_mwh"] = average_milli(
+            as_int(entry, "energy_mwh"), nameplate) if nameplate else 0
+        yield_rows.append(entry)
+    yield_rows.sort(key=lambda r: (-as_int(r, "revenue_per_kw_milli_cents"),
+                                   as_int(r, "connector_id")))
+    return {
+        "period": period_pair(yield_start, yield_end),
+        "connectors": yield_rows[:limit], "connector_total": len(yield_rows),
+        "truncated": len(yield_rows) > limit, "limit": limit,
+        "revenue_cents": sum(as_int(r, "revenue_cents") for r in yield_rows),
     }
