@@ -48,7 +48,7 @@ def test_customer_concentration(conn: sqlite3.Connection,
     rival = make(conn, "customer")
     completed_session(conn, network, day=11, customer=rival)
     report = session_analysis.customer_concentration(conn, *DEC)
-    assert report["revenue_cents"] == 1900
+    assert report["revenue_cents"] == 1900 and report["sessions"] == 2
     assert report["roaming_revenue_cents"] == 0
     assert report["concentration_index_permille"] == 500
     assert [row["revenue_share_permille"] for row in report["customers"]] == [500, 500]
@@ -68,3 +68,15 @@ def test_connector_yield(conn: sqlite3.Connection, network: dict[str, Record]) -
     assert best["energy_per_kw_milli_mwh"] == 133_333_333
     assert report["connectors"][1]["connector_id"] == rid(idle_plug)
     assert report["connectors"][1]["revenue_cents"] == 0
+
+
+def test_day_type_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=8, end_meter=21_000_000)
+    completed_session(conn, network, day=13, end_meter=21_000_000)
+    report = session_analysis.day_type_mix(conn, *DEC)
+    by_type = {row["day_type"]: row for row in report["day_types"]}
+    assert by_type["weekday"]["sessions"] == 1
+    assert by_type["weekend"]["sessions"] == 1
+    assert by_type["weekday"]["revenue_share_permille"] == 500
+    assert by_type["weekend"]["sessions_per_active_day_milli"] == 1000
+    assert report["revenue_cents"] == 1900 and report["sessions"] == 2
