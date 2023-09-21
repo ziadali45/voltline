@@ -357,3 +357,5 @@ write in their help text and require `--actor` like every mutation.
   sessions by delivered-energy band with average amounts.
 - `session customer-concentration --from DATE --to DATE
   [--limit]` — customer revenue shares and concentration index.
+- `connector yield --from DATE --to DATE [--limit]` — revenue
+  and energy per installed kW, idle plugs included.
