@@ -359,3 +359,5 @@ write in their help text and require `--actor` like every mutation.
   [--limit]` — customer revenue shares and concentration index.
 - `connector yield --from DATE --to DATE [--limit]` — revenue
   and energy per installed kW, idle plugs included.
+- `session day-type-mix --from DATE --to DATE` — weekday versus
+  weekend charging per active day.

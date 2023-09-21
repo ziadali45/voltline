@@ -187,3 +187,50 @@ def connector_yield(conn: sqlite3.Connection, yield_start: date,
         "truncated": len(yield_rows) > limit, "limit": limit,
         "revenue_cents": sum(as_int(r, "revenue_cents") for r in yield_rows),
     }
+
+
+def day_type_mix(conn: sqlite3.Connection, daytype_start: date,
+                 daytype_end: date) -> Record:
+    """Weekday against weekend completed charging, per active day.
+
+    Averages divide by days that actually saw a completed session of
+    that type, not calendar days, so a network closed on Sundays is
+    not diluted by days it never traded.
+    """
+    daytype_bounds = period_bounds(daytype_start, daytype_end)
+    rows = conn.execute(
+        "SELECT CASE WHEN strftime('%w', dt.started_at) IN ('0', '6')"
+        " THEN 'weekend' ELSE 'weekday' END AS day_type,"
+        " COUNT(*) AS sessions,"
+        " COUNT(DISTINCT substr(dt.started_at, 1, 10)) AS active_days,"
+        " COALESCE(SUM(dt.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(dt.amount_cents), 0) AS revenue_cents,"
+        " COALESCE(SUM(dt.idle_minutes), 0) AS idle_minutes"
+        " FROM sessions dt WHERE dt.status = 'completed'"
+        " AND dt.started_at >= ? AND dt.started_at < ? GROUP BY day_type",
+        daytype_bounds).fetchall()
+    found = {str(row["day_type"]): dict(row) for row in rows}
+    total_revenue = sum(as_int(row, "revenue_cents") for row in found.values())
+    kinds: list[Record] = []
+    for label in ("weekday", "weekend"):
+        cell = found.get(label, {"sessions": 0, "active_days": 0,
+                                 "energy_mwh": 0, "revenue_cents": 0,
+                                 "idle_minutes": 0})
+        active = as_int(cell, "active_days")
+        kinds.append({
+            "day_type": label, "sessions": as_int(cell, "sessions"),
+            "active_days": active, "energy_mwh": as_int(cell, "energy_mwh"),
+            "revenue_cents": as_int(cell, "revenue_cents"),
+            "idle_minutes": as_int(cell, "idle_minutes"), "traded": active > 0,
+            "revenue_share_permille": permille_of(
+                as_int(cell, "revenue_cents"), total_revenue),
+            "sessions_per_active_day_milli": average_milli(
+                as_int(cell, "sessions"), active) if active else 0,
+            "revenue_per_active_day_milli_cents": average_milli(
+                as_int(cell, "revenue_cents"), active) if active else 0})
+    return {
+        "period": period_pair(daytype_start, daytype_end), "day_types": kinds,
+        "sessions": sum(as_int(row, "sessions") for row in kinds),
+        "revenue_cents": total_revenue, "day_type_count": len(kinds),
+        "energy_mwh": sum(as_int(row, "energy_mwh") for row in kinds),
+    }
