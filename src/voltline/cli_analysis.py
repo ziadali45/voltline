@@ -11,6 +11,7 @@ from voltline.cli_common import PERIOD_ARGS as _PERIOD
 from voltline.cli_common import Verb, arg, period_verb
 from voltline.domain import (
     session_analysis,
+    tariff_analysis,
 )
 
 ANALYSIS_VERBS: tuple[Verb, ...] = (
@@ -26,5 +27,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          args=(*_PERIOD, arg("--limit", int, default=20))),
     period_verb("session", "day-type-mix", "weekday against weekend charging",
                 session_analysis.day_type_mix),
+    Verb("tariff", "revenue-mix", "completed revenue share per tariff",
+         tariff_analysis.revenue_mix, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20))),
     # __VERBS__
 )

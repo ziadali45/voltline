@@ -361,3 +361,5 @@ write in their help text and require `--actor` like every mutation.
   and energy per installed kW, idle plugs included.
 - `session day-type-mix --from DATE --to DATE` — weekday versus
   weekend charging per active day.
+- `tariff revenue-mix --from DATE --to DATE [--limit]` — revenue
+  and energy share per tariff, unused tariffs included.
