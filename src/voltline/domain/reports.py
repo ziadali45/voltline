@@ -37,8 +37,7 @@ def query_one(conn: sqlite3.Connection, sql: str, params: tuple[object, ...]) ->
 def revenue_by_site(
     conn: sqlite3.Connection, period_start: date, period_end: date
 ) -> list[Record]:
-    return period_rows(conn, """
-        SELECT si.id AS site_id, si.code AS site_code, si.name AS site_name,
+    return period_rows(conn, """SELECT si.id AS site_id, si.code AS site_code, si.name AS site_name,
                COUNT(s.id) AS sessions,
                COALESCE(SUM(s.energy_mwh), 0) AS energy_mwh,
                COALESCE(SUM(s.amount_cents), 0) AS revenue_cents,
@@ -56,8 +55,7 @@ def revenue_by_site(
 def revenue_by_tariff(
     conn: sqlite3.Connection, period_start: date, period_end: date
 ) -> list[Record]:
-    return period_rows(conn, """
-        SELECT t.id AS tariff_id, t.name AS tariff_name,
+    return period_rows(conn, """SELECT t.id AS tariff_id, t.name AS tariff_name,
                COUNT(s.id) AS sessions,
                COALESCE(SUM(s.energy_mwh), 0) AS energy_mwh,
                COALESCE(SUM(s.amount_cents), 0) AS revenue_cents
@@ -72,8 +70,7 @@ def revenue_by_tariff(
 def revenue_by_day(
     conn: sqlite3.Connection, period_start: date, period_end: date
 ) -> list[Record]:
-    return period_rows(conn, """
-        SELECT substr(ended_at, 1, 10) AS day, COUNT(*) AS sessions,
+    return period_rows(conn, """SELECT substr(ended_at, 1, 10) AS day, COUNT(*) AS sessions,
                SUM(energy_mwh) AS energy_mwh, SUM(amount_cents) AS revenue_cents
         FROM sessions
         WHERE status = 'completed' AND ended_at >= ? AND ended_at < ?
@@ -82,8 +79,8 @@ def revenue_by_day(
 
 
 def connector_status_counts(conn: sqlite3.Connection) -> list[Record]:
-    return query_rows(conn, """
-        SELECT c.status AS status, c.standard AS standard, COUNT(*) AS connectors
+    return query_rows(conn, """SELECT c.status AS status, c.standard AS standard,
+               COUNT(*) AS connectors
         FROM connectors c GROUP BY c.status, c.standard
         ORDER BY c.status, c.standard
         """,
