@@ -10,14 +10,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import (
-    as_int,
-    hourly_buckets,
-    period_pair,
-    permille_of,
-    typed_row,
-    validate_limit,
-)
+from voltline.domain.common import as_int, hourly_buckets, period_pair, permille_of, typed_row, validate_limit
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
