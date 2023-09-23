@@ -10,8 +10,9 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from voltline.domain.common import as_int, hourly_buckets, load, period_pair
+from voltline.domain.common import as_int, load, period_pair
 from voltline.domain.load_insights import site_sessions
+from voltline.domain.session_analysis import hourly_buckets
 from voltline.money import round_ratio
 from voltline.store import Record
 from voltline.timeutil import parse_ts, period_bounds
