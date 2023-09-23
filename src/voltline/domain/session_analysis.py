@@ -10,10 +10,46 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, hourly_buckets, period_pair, permille_of, typed_row, validate_limit
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
+
+
+def hourly_buckets(found: dict[int, Record]) -> tuple[list[Record], Record]:
+    """All 24 start-hour buckets from grouped completed-session rows.
+
+    ``found`` maps hour to a row carrying sessions, energy_mwh,
+    revenue_cents and idle_minutes. Empty hours read as explicit
+    zeros; each bucket gains its energy share and average amount.
+    Returns the buckets and a totals record (sessions, energy,
+    revenue, peak hour and its energy; peak is None on an empty
+    period). Site peak profile and network hourly profile share
+    this one transform instead of each re-deriving it.
+    """
+    total_energy = sum(as_int(row, "energy_mwh") for row in found.values())
+    buckets: list[Record] = []
+    for hour in range(24):
+        source = found.get(hour, {})
+        bucket_sessions = as_int(source, "sessions") if source else 0
+        bucket_energy = as_int(source, "energy_mwh") if source else 0
+        bucket_revenue = as_int(source, "revenue_cents") if source else 0
+        buckets.append({
+            "hour": hour, "sessions": bucket_sessions,
+            "energy_mwh": bucket_energy, "revenue_cents": bucket_revenue,
+            "idle_minutes": as_int(source, "idle_minutes") if source else 0,
+            "energy_share_permille": permille_of(bucket_energy, total_energy),
+            "average_amount_milli_cents": average_milli(
+                bucket_revenue, bucket_sessions) if bucket_sessions else 0})
+    peak = max(buckets, key=lambda row: (as_int(row, "energy_mwh"),
+                                         -as_int(row, "hour")))
+    totals: Record = {
+        "sessions": sum(as_int(row, "sessions") for row in buckets),
+        "energy_mwh": total_energy,
+        "revenue_cents": sum(as_int(row, "revenue_cents") for row in buckets),
+        "peak_hour": as_int(peak, "hour") if total_energy else None,
+        "peak_energy_mwh": as_int(peak, "energy_mwh")}
+    return buckets, totals
 
 
 def hourly_profile(conn: sqlite3.Connection, profile_start: date,
