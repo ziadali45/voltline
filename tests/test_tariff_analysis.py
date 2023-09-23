@@ -13,7 +13,7 @@ from voltline.store import Record, rid
 
 
 def test_revenue_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=7)
+    completed_session(conn, network, day=5, end_meter=21_000_000)
     make(conn, "tariff", name="Draft peak", status="draft")
     report = tariff_analysis.revenue_mix(conn, *DEC)
     assert report["tariff_total"] == 2
