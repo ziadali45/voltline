@@ -363,3 +363,5 @@ write in their help text and require `--actor` like every mutation.
   weekend charging per active day.
 - `tariff revenue-mix --from DATE --to DATE [--limit]` — revenue
   and energy share per tariff, unused tariffs included.
+- `tariff idle-burden --from DATE --to DATE` — idle dwell versus
+  session duration per tariff.

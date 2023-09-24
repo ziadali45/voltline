@@ -30,5 +30,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("tariff", "revenue-mix", "completed revenue share per tariff",
          tariff_analysis.revenue_mix, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20))),
+    period_verb("tariff", "idle-burden", "idle dwell against duration by tariff",
+                tariff_analysis.idle_burden),
     # __VERBS__
 )
