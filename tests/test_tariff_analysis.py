@@ -25,3 +25,15 @@ def test_revenue_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> No
     assert report["tariffs"][1]["status"] == "draft"
     with pytest.raises(ValidationError):
         tariff_analysis.revenue_mix(conn, *DEC, limit=212)
+
+
+def test_idle_burden(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=4, end_meter=21_000_000)
+    report = tariff_analysis.idle_burden(conn, *DEC)
+    seeded = report["tariffs"][0]
+    assert seeded["tariff_id"] == rid(network["tariff"])
+    assert seeded["sessions"] == 1
+    assert seeded["duration_minutes"] == 60
+    assert seeded["idle_minutes"] == 0
+    assert seeded["idle_share_permille"] == 0
+    assert report["sessions_with_idle"] == 0
