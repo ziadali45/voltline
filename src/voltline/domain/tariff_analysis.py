@@ -106,3 +106,54 @@ def idle_burden(conn: sqlite3.Connection, burden_start: date,
         "sessions_with_idle": sum(
             as_int(row, "sessions_with_idle") for row in burden_rows),
     }
+
+
+def band_depth(conn: sqlite3.Connection, limit: int = 20) -> Record:
+    """Time-of-use band depth per tariff: coverage and rate spread.
+
+    Bands are preloaded once and grouped in Python; a wrapping band
+    (end before start) covers through midnight, and start equal to
+    end covers the whole day. Covered minutes are summed per band,
+    so overlapping bands can exceed a week and that excess is the
+    overlap signal, reported rather than normalised away.
+    """
+    validate_limit(limit, maximum=223)
+    tariffs = conn.execute(
+        "SELECT id, name, status, energy_rate_cents_per_kwh"
+        " FROM tariffs ORDER BY id").fetchall()
+    bands_by_tariff: dict[int, list[Record]] = {}
+    for band in conn.execute(
+            "SELECT tariff_id, start_minute, end_minute, days_mask,"
+            " rate_cents_per_kwh FROM tariff_bands ORDER BY tariff_id, id"):
+        bands_by_tariff.setdefault(int(band["tariff_id"]), []).append(
+            dict(band))
+    depth: list[Record] = []
+    for tariff in tariffs:
+        tariff_bands = bands_by_tariff.get(int(tariff["id"]), [])
+        covered = 0
+        rates: list[int] = []
+        for band in tariff_bands:
+            start_minute = as_int(band, "start_minute")
+            end_minute = as_int(band, "end_minute")
+            span = (end_minute - start_minute) % 1440 or 1440
+            covered += span * bin(as_int(band, "days_mask") & 0x7F).count("1")
+            rates.append(as_int(band, "rate_cents_per_kwh"))
+        depth.append({
+            "tariff_id": int(tariff["id"]),
+            "tariff_name": str(tariff["name"]),
+            "status": str(tariff["status"]),
+            "base_rate_cents_per_kwh": int(tariff["energy_rate_cents_per_kwh"]),
+            "bands": len(tariff_bands), "covered_minutes_per_week": covered,
+            "week_minutes": 7 * 1440,
+            "coverage_permille": permille_of(covered, 7 * 1440),
+            "cheapest_band_rate_cents": min(rates) if rates else None,
+            "dearest_band_rate_cents": max(rates) if rates else None,
+            "rate_spread_cents": (max(rates) - min(rates)) if rates else 0})
+    depth.sort(key=lambda row: (-as_int(row, "covered_minutes_per_week"),
+                                as_int(row, "tariff_id")))
+    return {
+        "tariffs": depth[:limit], "tariff_total": len(depth),
+        "truncated": len(depth) > limit, "limit": limit,
+        "tariffs_without_bands": sum(1 for row in depth if not row["bands"]),
+        "bands_total": sum(as_int(row, "bands") for row in depth),
+    }

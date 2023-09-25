@@ -6,7 +6,7 @@ import sqlite3
 
 import pytest
 
-from conftest import DEC, completed_session, make
+from conftest import DEC, completed_session, make, make_band
 from voltline.domain import tariff_analysis
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
@@ -37,3 +37,18 @@ def test_idle_burden(conn: sqlite3.Connection, network: dict[str, Record]) -> No
     assert seeded["idle_minutes"] == 0
     assert seeded["idle_share_permille"] == 0
     assert report["sessions_with_idle"] == 0
+
+
+def test_band_depth(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    depth_tariff = rid(network["tariff"])
+    make_band(conn, depth_tariff, label="night", start_minute=1320,
+              end_minute=360, days_mask=0x7F, rate_cents_per_kwh=30)
+    make_band(conn, depth_tariff, label="peak", start_minute=1020,
+              end_minute=1200, days_mask=0x1F, rate_cents_per_kwh=60)
+    report = tariff_analysis.band_depth(conn)
+    depth_row = report["tariffs"][0]
+    assert depth_row["bands"] == 2
+    assert depth_row["covered_minutes_per_week"] == 480 * 7 + 180 * 5
+    assert depth_row["rate_spread_cents"] == 30
+    assert depth_row["cheapest_band_rate_cents"] == 30
+    assert report["bands_total"] == 2
