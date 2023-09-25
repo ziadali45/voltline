@@ -8,7 +8,7 @@ from datetime import date
 import pytest
 
 from conftest import ACTOR, DEC, completed_session, issued_invoice, make
-from voltline.domain import invoice_insights, invoicing
+from voltline.domain import collections_insights, invoice_insights, invoicing
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
 
@@ -108,7 +108,7 @@ def test_invoice_detail(conn: sqlite3.Connection, network: dict[str, Record]) ->
         conn, actor=ACTOR, customer_id=rid(network["customer"]), amount_cents=400,
         method="bank_transfer", invoice_id=rid(invoice),
         reference="PAY-1")
-    detail = invoice_insights.invoice_detail(conn, rid(invoice), limit=1)
+    detail = collections_insights.invoice_detail(conn, rid(invoice), limit=1)
     assert detail["sessions_total"] == 2
     assert detail["sessions_returned"] == 1
     assert detail["truncated"] is True
@@ -120,7 +120,7 @@ def test_invoice_detail(conn: sqlite3.Connection, network: dict[str, Record]) ->
     assert detail["payments"][0]["reference"] == "PAY-1"
     assert detail["customer"]["id"] == rid(network["customer"])
     with pytest.raises(ValidationError):
-        invoice_insights.invoice_detail(conn, rid(invoice), limit=0)
+        collections_insights.invoice_detail(conn, rid(invoice), limit=0)
 
 
 def test_dunning_plan(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -131,7 +131,7 @@ def test_dunning_plan(conn: sqlite3.Connection, network: dict[str, Record]) -> N
             period=(date(2026, 12, 1), date(2026, 12, 11)), due_days=0)
     in_grace = make(conn, "customer")
     issued_invoice(conn, network, customer=in_grace, day=12, due_days=18)
-    plan = invoice_insights.dunning_plan(conn, date(2027, 1, 20), grace_days=3)
+    plan = collections_insights.dunning_plan(conn, date(2027, 1, 20), grace_days=3)
     assert plan["customer_count"] == 2
     assert plan["invoice_count"] == 2
     assert plan["outstanding_cents"] == 1900
@@ -142,4 +142,4 @@ def test_dunning_plan(conn: sqlite3.Connection, network: dict[str, Record]) -> N
     assert plan["customers"][1]["max_days_overdue"] == 20
     assert plan["customers"][1]["invoices"][0]["stage"] == "reminder_2"
     with pytest.raises(ValidationError):
-        invoice_insights.dunning_plan(conn, date(2027, 1, 20), grace_days=-1)
+        collections_insights.dunning_plan(conn, date(2027, 1, 20), grace_days=-1)

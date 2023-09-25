@@ -26,6 +26,7 @@ from voltline.cli_common import (
 )
 from voltline.cli_insights_ops import OPS_VERBS
 from voltline.domain import (
+    collections_insights,
     fault_insights,
     invoice_insights,
     load_audit,
@@ -129,10 +130,10 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     Verb("customer", "balance-audit", "recompute balance from activity",
          invoice_insights.customer_balance_audit, with_id=True, actor=False, exit_from="matches"),
     Verb("invoice", "detail", "invoice with sessions and payments",
-         invoice_insights.invoice_detail, with_id=True,
+         collections_insights.invoice_detail, with_id=True,
          actor=False, args=(arg("--limit", int, default=100),)),
     Verb("invoice", "dunning-plan", "overdue actions by customer",
-         invoice_insights.dunning_plan, actor=False,
+         collections_insights.dunning_plan, actor=False,
          args=(*_TODAY, arg("--grace-days", int, default=3))),
     Verb("fault", "sla-report", "open faults against severity SLAs",
          fault_insights.fault_sla_report, actor=False, at=True,
