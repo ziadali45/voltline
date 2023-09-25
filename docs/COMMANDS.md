@@ -365,3 +365,5 @@ write in their help text and require `--actor` like every mutation.
   and energy share per tariff, unused tariffs included.
 - `tariff idle-burden --from DATE --to DATE` — idle dwell versus
   session duration per tariff.
+- `tariff band-depth [--limit]` — band coverage minutes per week
+  and rate spread per tariff.
