@@ -36,6 +36,7 @@ from voltline.domain import (
     reservation_insights,
     roaming_insights,
     session_insights,
+    settlement_insights,
 )
 
 _PERIOD, _LIMIT, _TODAY = PERIOD_ARGS, LIMIT_ARGS, TODAY_ARGS
@@ -107,17 +108,17 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     period_verb("roaming-partner", "scorecard", "partner period scorecard",
          roaming_insights.partner_scorecard, with_id=True),
     Verb("settlement", "reconcile", "recompute and diff a settlement",
-         roaming_insights.settlement_reconcile, with_id=True, actor=False,
+         settlement_insights.settlement_reconcile, with_id=True, actor=False,
          exit_from="matches"),
     Verb("roaming-partner", "commission-simulate", "settle at another rate",
          roaming_insights.simulate_commission, with_id=True, actor=False,
          args=(*_PERIOD, arg("--commission-bps", int, required=True))),
     today_verb("settlement", "aging", "open settlements by days overdue",
-         roaming_insights.settlement_aging),
+         settlement_insights.settlement_aging),
     period_verb("roaming-partner", "site-mix", "partner gross split by site",
          roaming_insights.partner_site_mix, with_id=True),
     Verb("settlement", "dispute-pack", "settlement evidence and sessions",
-         roaming_insights.settlement_dispute_pack, with_id=True, actor=False,
+         settlement_insights.settlement_dispute_pack, with_id=True, actor=False,
          args=(arg("--limit", int, default=100),)),
     today_verb("invoice", "aging", "open invoices by days overdue",
          invoice_insights.invoice_aging),
