@@ -367,3 +367,5 @@ write in their help text and require `--actor` like every mutation.
   session duration per tariff.
 - `tariff band-depth [--limit]` — band coverage minutes per week
   and rate spread per tariff.
+- `roaming-partner commission-yield --from DATE --to DATE
+  [--limit]` — gross, commission and net per partner.
