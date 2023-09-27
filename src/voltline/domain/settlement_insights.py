@@ -14,6 +14,8 @@ from voltline.domain.roaming import settlement_preview
 from voltline.store import Record
 from voltline.timeutil import parse_date, period_bounds
 
+_AGING_BUCKETS = ("current", "1_30", "31_60", "61_90", "over_90", "no_due_date")
+
 
 def settlement_reconcile(conn: sqlite3.Connection, settlement_id: int) -> Record:
     """Recompute a settlement from its sessions and diff every amount.
