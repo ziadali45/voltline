@@ -10,6 +10,7 @@ from __future__ import annotations
 from voltline.cli_common import PERIOD_ARGS as _PERIOD
 from voltline.cli_common import Verb, arg, limit_verb, period_verb
 from voltline.domain import (
+    roaming_analysis,
     session_analysis,
     tariff_analysis,
 )
@@ -34,5 +35,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 tariff_analysis.idle_burden),
     limit_verb("tariff", "band-depth", "band coverage and rate spread per tariff",
                tariff_analysis.band_depth),
+    Verb("roaming-partner", "commission-yield", "gross commission net per partner",
+         roaming_analysis.commission_yield, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20, help="partners to show"))),
     # __VERBS__
 )
