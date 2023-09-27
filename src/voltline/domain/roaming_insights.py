@@ -106,9 +106,6 @@ def simulate_commission(conn: sqlite3.Connection, partner_id: int,
     }
 
 
-_AGING_BUCKETS = ("current", "1_30", "31_60", "61_90", "over_90", "no_due_date")
-
-
 def partner_site_mix(
         conn: sqlite3.Connection, partner_id: int, period_start: date,
         period_end: date) -> Record:
