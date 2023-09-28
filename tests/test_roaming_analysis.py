@@ -40,3 +40,17 @@ def test_settlement_cycle(conn: sqlite3.Connection, network: dict[str, Record]) 
     assert draft["average_terms_milli_days"] == 30_000
     assert draft["net_share_permille"] == 1000
     assert report["without_due_date"] == 0
+
+
+def test_partner_session_quality(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    quality_partner = make(conn, "roaming_partner")
+    completed_session(conn, network, day=14, partner=quality_partner,
+                      external_id="Q-1")
+    completed_session(conn, network, day=15, partner=quality_partner,
+                      external_id="Q-2")
+    report = roaming_analysis.partner_session_quality(conn, *DEC)
+    quality_lead = report["partners"][0]
+    assert (quality_lead["started"], quality_lead["completed"]) == (2, 2)
+    assert quality_lead["completion_permille"] == 1000
+    assert quality_lead["average_energy_milli_mwh"] == 20_000_000_000
+    assert report["missing_external_id"] == 0
