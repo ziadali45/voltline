@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import date
 
 import pytest
 
-from conftest import DEC, completed_session, make
-from voltline.domain import roaming_analysis
+from conftest import ACTOR, DEC, completed_session, make
+from voltline.domain import roaming, roaming_analysis
 from voltline.errors import ValidationError
-from voltline.store import Record
+from voltline.store import Record, rid
 
 
 def test_commission_yield(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -24,3 +25,18 @@ def test_commission_yield(conn: sqlite3.Connection, network: dict[str, Record]) 
     assert report["net_cents"] == 855 and report["partner_total"] == 2
     with pytest.raises(ValidationError):
         roaming_analysis.commission_yield(conn, *DEC, limit=228)
+
+
+def test_settlement_cycle(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    cycling = make(conn, "roaming_partner")
+    completed_session(conn, network, day=2, partner=cycling, external_id="C-1")
+    roaming.generate_settlement(conn, actor=ACTOR, partner_id=rid(cycling),
+                                period_start=date(2026, 12, 1),
+                                period_end=date(2026, 12, 31), due_days=30)
+    report = roaming_analysis.settlement_cycle(conn)
+    draft = report["statuses"][0]
+    assert draft["status"] == "draft" and draft["settlements"] == 1
+    assert (draft["gross_cents"], draft["net_cents"]) == (950, 855)
+    assert draft["average_terms_milli_days"] == 30_000
+    assert draft["net_share_permille"] == 1000
+    assert report["without_due_date"] == 0

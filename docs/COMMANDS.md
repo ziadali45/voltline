@@ -369,3 +369,5 @@ write in their help text and require `--actor` like every mutation.
   and rate spread per tariff.
 - `roaming-partner commission-yield --from DATE --to DATE
   [--limit]` — gross, commission and net per partner.
+- `settlement cycle [--limit]` — settlement counts, money and
+  payment terms by status.
