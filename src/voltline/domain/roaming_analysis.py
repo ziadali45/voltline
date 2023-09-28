@@ -111,3 +111,55 @@ def settlement_cycle(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         "net_cents": total_net, "limit": limit,
         "without_due_date": sum(as_int(r, "without_due_date") for r in cycle_rows),
     }
+
+
+def partner_session_quality(conn: sqlite3.Connection, quality_start: date,
+                            quality_end: date, *, limit: int = 20) -> Record:
+    """Roaming session outcomes per partner, faults included.
+
+    Completion share divides by every started roaming session, so a
+    partner whose drivers keep faulting cannot look clean by only
+    counting the sessions that finished. Missing external ids are
+    counted because settlement evidence needs them.
+    """
+    validate_limit(limit, maximum=233)
+    quality_window = period_bounds(quality_start, quality_end)
+    quality_source = conn.execute(
+        "SELECT qp.id AS partner_id, qp.code AS partner_code,"
+        " COUNT(qs.id) AS started,"
+        " COALESCE(SUM(qs.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(qs.status = 'faulted'), 0) AS faulted,"
+        " COALESCE(SUM(qs.status = 'cancelled'), 0) AS cancelled,"
+        " COALESCE(SUM(qs.status = 'active'), 0) AS active,"
+        " COALESCE(SUM(qs.external_id IS NULL"
+        " OR qs.external_id = ''), 0) AS missing_external_id,"
+        " COALESCE(SUM(qs.energy_mwh * (qs.status = 'completed')), 0) AS energy_mwh,"
+        " COALESCE(SUM(qs.idle_minutes), 0) AS idle_minutes"
+        " FROM roaming_partners qp"
+        " LEFT JOIN sessions qs ON qs.roaming_partner_id = qp.id"
+        " AND qs.started_at >= ? AND qs.started_at < ?"
+        " GROUP BY qp.id, qp.code ORDER BY started DESC, qp.id",
+        quality_window).fetchall()
+    quality_rows: list[Record] = []
+    for row in quality_source[:limit]:
+        entry = typed_row(
+            row, ints=("partner_id", "started", "completed", "faulted",
+                       "cancelled", "active", "missing_external_id",
+                       "energy_mwh", "idle_minutes"),
+            strs=("partner_code",))
+        entry["completion_permille"] = permille_of(
+            as_int(entry, "completed"), as_int(entry, "started"))
+        entry["faulted_permille"] = permille_of(
+            as_int(entry, "faulted"), as_int(entry, "started"))
+        entry["average_energy_milli_mwh"] = average_milli(
+            as_int(entry, "energy_mwh"),
+            as_int(entry, "completed")) if entry["completed"] else 0
+        quality_rows.append(entry)
+    return {
+        "period": period_pair(quality_start, quality_end), "partners": quality_rows,
+        "partner_total": len(quality_source), "shown_partners": len(quality_rows),
+        "started": sum(as_int(r, "started") for r in quality_rows),
+        "completed": sum(as_int(r, "completed") for r in quality_rows),
+        "missing_external_id": sum(
+            as_int(r, "missing_external_id") for r in quality_rows),
+    }
