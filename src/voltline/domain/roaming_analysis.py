@@ -65,3 +65,49 @@ def commission_yield(conn: sqlite3.Connection, yield_start: date,
         "commission_cents": sum(as_int(r, "commission_cents") for r in commission_rows),
         "net_cents": sum(as_int(r, "net_cents") for r in commission_rows),
     }
+
+
+def settlement_cycle(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
+    """Settlement counts and money by status, with payment terms.
+
+    Terms are whole days from period end to due date; a settlement
+    with no due date counts separately instead of skewing the
+    average with an invented zero.
+    """
+    validate_limit(limit, maximum=229)
+    cycle_source = conn.execute(
+        "SELECT st.status AS status, COUNT(*) AS settlements,"
+        " COALESCE(SUM(st.gross_cents), 0) AS gross_cents,"
+        " COALESCE(SUM(st.commission_cents), 0) AS commission_cents,"
+        " COALESCE(SUM(st.net_cents), 0) AS net_cents,"
+        " COALESCE(SUM(st.session_count), 0) AS session_count,"
+        " COALESCE(SUM(st.due_on IS NULL), 0) AS without_due_date,"
+        " COALESCE(SUM(CAST(julianday(st.due_on)"
+        " - julianday(st.period_end) AS INTEGER)), 0) AS terms_days_total,"
+        " COUNT(DISTINCT st.roaming_partner_id) AS partners"
+        " FROM settlements st GROUP BY st.status"
+        " ORDER BY net_cents DESC, st.status").fetchall()
+    cycle_rows: list[Record] = []
+    for row in cycle_source[:limit]:
+        entry = typed_row(
+            row, ints=("settlements", "gross_cents", "commission_cents",
+                       "net_cents", "session_count", "without_due_date",
+                       "terms_days_total", "partners"),
+            strs=("status",))
+        dated = as_int(entry, "settlements") - as_int(entry, "without_due_date")
+        entry["average_terms_milli_days"] = average_milli(
+            as_int(entry, "terms_days_total"), dated) if dated else 0
+        entry["average_net_milli_cents"] = average_milli(
+            as_int(entry, "net_cents"), as_int(entry, "settlements"))
+        cycle_rows.append(entry)
+    total_net = sum(as_int(r, "net_cents") for r in cycle_rows)
+    for entry in cycle_rows:
+        entry["net_share_permille"] = permille_of(
+            as_int(entry, "net_cents"), total_net)
+    return {
+        "statuses": cycle_rows, "status_total": len(cycle_source),
+        "settlements": sum(as_int(r, "settlements") for r in cycle_rows),
+        "gross_cents": sum(as_int(r, "gross_cents") for r in cycle_rows),
+        "net_cents": total_net, "limit": limit,
+        "without_due_date": sum(as_int(r, "without_due_date") for r in cycle_rows),
+    }

@@ -38,5 +38,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("roaming-partner", "commission-yield", "gross commission net per partner",
          roaming_analysis.commission_yield, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20, help="partners to show"))),
+    limit_verb("settlement", "cycle", "settlements and terms by status",
+               roaming_analysis.settlement_cycle),
     # __VERBS__
 )
