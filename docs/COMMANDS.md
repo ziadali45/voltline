@@ -371,3 +371,5 @@ write in their help text and require `--actor` like every mutation.
   [--limit]` — gross, commission and net per partner.
 - `settlement cycle [--limit]` — settlement counts, money and
   payment terms by status.
+- `roaming-partner session-quality --from DATE --to DATE
+  [--limit]` — roaming outcomes and missing external ids.
