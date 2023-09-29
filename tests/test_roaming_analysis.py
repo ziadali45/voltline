@@ -54,3 +54,17 @@ def test_partner_session_quality(conn: sqlite3.Connection, network: dict[str, Re
     assert quality_lead["completion_permille"] == 1000
     assert quality_lead["average_energy_milli_mwh"] == 20_000_000_000
     assert report["missing_external_id"] == 0
+
+
+def test_partner_concentration(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    big_partner = make(conn, "roaming_partner")
+    small_partner = make(conn, "roaming_partner")
+    completed_session(conn, network, day=16, partner=big_partner, external_id="B-1")
+    completed_session(conn, network, day=17, partner=big_partner, external_id="B-2")
+    completed_session(conn, network, day=18, partner=small_partner, external_id="B-3")
+    report = roaming_analysis.partner_concentration(conn, *DEC)
+    assert report["gross_cents"] == 2850
+    assert report["top_partner_share_permille"] == 667
+    assert report["top_three_share_permille"] == 1000
+    assert report["concentration_index_permille"] == 667 * 667 // 1000 + 333 * 333 // 1000
+    assert report["partner_total"] == 2
