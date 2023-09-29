@@ -68,3 +68,21 @@ def test_partner_concentration(conn: sqlite3.Connection, network: dict[str, Reco
     assert report["top_three_share_permille"] == 1000
     assert report["concentration_index_permille"] == 667 * 667 // 1000 + 333 * 333 // 1000
     assert report["partner_total"] == 2
+
+
+def test_settlement_exposure(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    exposed = make(conn, "roaming_partner")
+    completed_session(conn, network, day=19, partner=exposed, external_id="E-1")
+    exposed_settlement = roaming.generate_settlement(
+        conn, actor=ACTOR, partner_id=rid(exposed),
+        period_start=date(2026, 12, 1), period_end=date(2026, 12, 31))
+    draft_only = roaming_analysis.settlement_exposure(conn, date(2027, 3, 1))
+    assert draft_only["open_net_cents"] == 0
+    assert draft_only["draft_net_cents"] == 855
+    roaming.set_settlement_status(conn, rid(exposed_settlement), "issued",
+                                  actor=ACTOR)
+    report = roaming_analysis.settlement_exposure(conn, date(2027, 3, 1))
+    assert report["open_net_cents"] == 855
+    assert report["overdue_net_cents"] == 855
+    assert report["partners"][0]["overdue_share_permille"] == 1000
+    assert report["partners"][0]["oldest_due_on"] == "2027-01-30"
