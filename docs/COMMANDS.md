@@ -373,3 +373,5 @@ write in their help text and require `--actor` like every mutation.
   payment terms by status.
 - `roaming-partner session-quality --from DATE --to DATE
   [--limit]` — roaming outcomes and missing external ids.
+- `roaming-partner concentration --from DATE --to DATE` —
+  roaming gross dependency on the largest partners.
