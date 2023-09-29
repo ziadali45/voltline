@@ -43,5 +43,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("roaming-partner", "session-quality", "roaming outcomes per partner",
          roaming_analysis.partner_session_quality, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20, help="statuses to show"))),
+    period_verb("roaming-partner", "concentration", "roaming gross dependency",
+                roaming_analysis.partner_concentration),
     # __VERBS__
 )

@@ -163,3 +163,44 @@ def partner_session_quality(conn: sqlite3.Connection, quality_start: date,
         "missing_external_id": sum(
             as_int(r, "missing_external_id") for r in quality_rows),
     }
+
+
+def partner_concentration(conn: sqlite3.Connection, conc_start: date,
+                          conc_end: date) -> Record:
+    """How much roaming gross depends on the largest partners.
+
+    Shares are permille of completed roaming gross; the index sums
+    squared shares back to permille like the customer report, and
+    the top-one/top-three shares name the dependency directly.
+    """
+    conc_window = period_bounds(conc_start, conc_end)
+    rows = conn.execute(
+        "SELECT cp.id AS partner_id, cp.code AS partner_code,"
+        " COUNT(cs.id) AS sessions,"
+        " COALESCE(SUM(cs.amount_cents), 0) AS gross_cents,"
+        " COALESCE(SUM(cs.energy_mwh), 0) AS energy_mwh"
+        " FROM roaming_partners cp"
+        " JOIN sessions cs ON cs.roaming_partner_id = cp.id"
+        " AND cs.status = 'completed' AND cs.started_at >= ?"
+        " AND cs.started_at < ?"
+        " GROUP BY cp.id, cp.code ORDER BY gross_cents DESC, cp.id",
+        conc_window).fetchall()
+    total_gross = sum(int(r["gross_cents"]) for r in rows)
+    conc_rows: list[Record] = []
+    conc_index = 0
+    for row in rows:
+        entry = typed_row(row, strs=("partner_code",),
+                          ints=("partner_id", "sessions", "gross_cents", "energy_mwh"))
+        share = permille_of(as_int(entry, "gross_cents"), total_gross)
+        conc_index += share * share // 1000
+        entry["gross_share_permille"] = share
+        conc_rows.append(entry)
+    shares = [as_int(r, "gross_share_permille") for r in conc_rows]
+    return {
+        "period": period_pair(conc_start, conc_end), "partners": conc_rows,
+        "partner_total": len(conc_rows), "gross_cents": total_gross,
+        "concentration_index_permille": conc_index,
+        "top_partner_share_permille": shares[0] if shares else 0,
+        "top_three_share_permille": sum(shares[:3]),
+        "sessions": sum(as_int(r, "sessions") for r in conc_rows),
+    }
