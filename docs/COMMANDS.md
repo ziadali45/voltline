@@ -375,3 +375,5 @@ write in their help text and require `--actor` like every mutation.
   [--limit]` — roaming outcomes and missing external ids.
 - `roaming-partner concentration --from DATE --to DATE` —
   roaming gross dependency on the largest partners.
+- `settlement exposure --today DATE` — open issued/disputed
+  settlement money by partner, drafts apart.
