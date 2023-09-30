@@ -377,3 +377,5 @@ write in their help text and require `--actor` like every mutation.
   roaming gross dependency on the largest partners.
 - `settlement exposure --today DATE` — open issued/disputed
   settlement money by partner, drafts apart.
+- `reservation duration-bands --from DATE --to DATE` — bookings
+  by held-window length with outcomes per band.
