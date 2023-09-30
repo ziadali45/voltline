@@ -10,6 +10,7 @@ from __future__ import annotations
 from voltline.cli_common import PERIOD_ARGS as _PERIOD
 from voltline.cli_common import Verb, arg, limit_verb, period_verb, today_verb
 from voltline.domain import (
+    reservation_analysis,
     roaming_analysis,
     session_analysis,
     tariff_analysis,
@@ -47,5 +48,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 roaming_analysis.partner_concentration),
     today_verb("settlement", "exposure", "open issued settlement exposure",
                roaming_analysis.settlement_exposure),
+    period_verb("reservation", "duration-bands", "bookings by held-window length",
+                reservation_analysis.duration_bands),
     # __VERBS__
 )
