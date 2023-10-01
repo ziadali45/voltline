@@ -37,7 +37,7 @@ def duration_bands(conn: sqlite3.Connection, duration_start: date,
         " COALESCE(SUM(rb.status = 'completed'), 0) AS completed,"
         " COALESCE(SUM(rb.hold_fee_cents), 0) AS hold_fees_cents FROM ("
         " SELECT status, hold_fee_cents,"
-        " CAST((julianday(ends_at) - julianday(starts_at)) * 1440"
+        " CAST(ROUND((julianday(ends_at) - julianday(starts_at)) * 1440)"
         " AS INTEGER) AS held FROM reservations"
         " WHERE starts_at >= ? AND starts_at < ?) rb GROUP BY band",
         duration_window).fetchall()
@@ -86,7 +86,7 @@ def connector_density(conn: sqlite3.Connection, density_start: date,
         " COALESCE(SUM(dr.status = 'no_show'), 0) AS no_show,"
         " COALESCE(SUM(dr.status = 'cancelled'), 0) AS cancelled,"
         " COALESCE(SUM(CASE WHEN dr.status = 'cancelled' THEN 0 ELSE"
-        " CAST((julianday(dr.ends_at) - julianday(dr.starts_at)) * 1440"
+        " CAST(ROUND((julianday(dr.ends_at) - julianday(dr.starts_at)) * 1440)"
         " AS INTEGER) END), 0) AS held_minutes,"
         " COALESCE(SUM(dr.hold_fee_cents), 0) AS hold_fees_cents"
         " FROM connectors dp"
