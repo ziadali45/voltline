@@ -50,5 +50,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                roaming_analysis.settlement_exposure),
     period_verb("reservation", "duration-bands", "bookings by held-window length",
                 reservation_analysis.duration_bands),
+    Verb("connector", "booking-density", "booking pressure per connector",
+         reservation_analysis.connector_density, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20, help="partners to rank"))),
     # __VERBS__
 )
