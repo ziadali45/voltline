@@ -379,3 +379,5 @@ write in their help text and require `--actor` like every mutation.
   settlement money by partner, drafts apart.
 - `reservation duration-bands --from DATE --to DATE` — bookings
   by held-window length with outcomes per band.
+- `connector booking-density --from DATE --to DATE [--limit]` —
+  held minutes and no-show share per connector.

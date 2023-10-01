@@ -11,7 +11,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -65,4 +65,53 @@ def duration_bands(conn: sqlite3.Connection, duration_start: date,
         "bookings": total_bookings,
         "held_minutes": sum(as_int(r, "held_minutes") for r in duration_rows),
         "hold_fees_cents": sum(as_int(r, "hold_fees_cents") for r in duration_rows),
+    }
+
+
+def connector_density(conn: sqlite3.Connection, density_start: date,
+                      density_end: date, *, limit: int = 20) -> Record:
+    """Booking pressure per connector: held minutes and no-shows.
+
+    Every connector appears, including never-booked plugs, because
+    zero density against installed capacity is the expansion signal.
+    Held minutes exclude cancelled bookings, which released the plug.
+    """
+    validate_limit(limit, maximum=239)
+    density_window = period_bounds(density_start, density_end)
+    density_source = conn.execute(
+        "SELECT dp.id AS connector_id, dp.label AS label,"
+        " dp.standard AS standard, dpoint.serial AS charge_point_serial,"
+        " dsite.code AS site_code, COUNT(dr.id) AS bookings,"
+        " COALESCE(SUM(dr.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(dr.status = 'no_show'), 0) AS no_show,"
+        " COALESCE(SUM(dr.status = 'cancelled'), 0) AS cancelled,"
+        " COALESCE(SUM(CASE WHEN dr.status = 'cancelled' THEN 0 ELSE"
+        " CAST((julianday(dr.ends_at) - julianday(dr.starts_at)) * 1440"
+        " AS INTEGER) END), 0) AS held_minutes,"
+        " COALESCE(SUM(dr.hold_fee_cents), 0) AS hold_fees_cents"
+        " FROM connectors dp"
+        " JOIN charge_points dpoint ON dpoint.id = dp.charge_point_id"
+        " JOIN sites dsite ON dsite.id = dpoint.site_id"
+        " LEFT JOIN reservations dr ON dr.connector_id = dp.id"
+        " AND dr.starts_at >= ? AND dr.starts_at < ?"
+        " GROUP BY dp.id, dp.label, dp.standard, dpoint.serial, dsite.code"
+        " ORDER BY held_minutes DESC, dp.id", density_window).fetchall()
+    period_days = (density_end - density_start).days + 1
+    density_rows: list[Record] = []
+    for row in density_source[:limit]:
+        entry = typed_row(
+            row, ints=("connector_id", "bookings", "completed", "no_show",
+                       "cancelled", "held_minutes", "hold_fees_cents"),
+            strs=("label", "standard", "charge_point_serial", "site_code"))
+        entry["held_share_of_period_permille"] = permille_of(
+            as_int(entry, "held_minutes"), period_days * 1440)
+        entry["no_show_permille"] = permille_of(
+            as_int(entry, "no_show"), as_int(entry, "bookings"))
+        density_rows.append(entry)
+    return {
+        "period": period_pair(density_start, density_end),
+        "period_days": period_days, "connectors": density_rows,
+        "connector_total": len(density_source), "truncated": len(density_source) > limit,
+        "held_minutes": sum(as_int(r, "held_minutes") for r in density_rows),
+        "bookings": sum(as_int(r, "bookings") for r in density_rows),
     }
