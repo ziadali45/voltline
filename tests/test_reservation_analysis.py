@@ -5,9 +5,12 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from conftest import DEC, seeded_booking
+import pytest
+
+from conftest import DEC, make, seeded_booking
 from voltline.domain import reservation_analysis
-from voltline.store import Record
+from voltline.errors import ValidationError
+from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
 
@@ -25,3 +28,20 @@ def test_duration_bands(conn: sqlite3.Connection, network: dict[str, Record]) ->
     assert duration_by_band["60_to_180m"]["held_minutes"] == 60
     assert duration_by_band["under_30m"]["cancelled"] == 1
     assert report["bookings"] == 2 and report["hold_fees_cents"] == 150
+
+
+def test_connector_density(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    seeded_booking(conn, network, network["customer"], datetime(2026, 12, 22, 9, tzinfo=UTC),
+                   datetime(2026, 12, 22, 11, tzinfo=UTC), status="completed")
+    seeded_booking(conn, network, network["customer"], datetime(2026, 12, 23, 9, tzinfo=UTC),
+                   datetime(2026, 12, 23, 10, tzinfo=UTC), status="no_show")
+    make(conn, "connector", charge_point_id=rid(network["charge_point"]),
+         label="quiet")
+    report = reservation_analysis.connector_density(conn, *DEC)
+    lead = report["connectors"][0]
+    assert lead["connector_id"] == rid(network["connector"])
+    assert (lead["bookings"], lead["held_minutes"]) == (2, 180)
+    assert lead["no_show_permille"] == 500
+    assert report["connectors"][1]["bookings"] == 0
+    with pytest.raises(ValidationError):
+        reservation_analysis.connector_density(conn, *DEC, limit=240)
