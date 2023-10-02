@@ -383,3 +383,5 @@ write in their help text and require `--actor` like every mutation.
   held minutes and no-show share per connector.
 - `customer booking-value --from DATE --to DATE [--limit]` —
   booking outcomes, conversion and hold fees per customer.
+- `reservation status-funnel --from DATE --to DATE` — booking
+  outcomes with completion share of decided bookings.
