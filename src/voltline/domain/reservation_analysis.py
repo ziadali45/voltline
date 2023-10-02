@@ -164,3 +164,47 @@ def customer_booking_value(conn: sqlite3.Connection, value_start: date,
         "converted": sum(as_int(r, "converted") for r in value_rows),
         "hold_fees_cents": sum(as_int(r, "hold_fees_cents") for r in value_rows),
     }
+
+
+def status_funnel(conn: sqlite3.Connection, funnel_start: date, funnel_end: date) -> Record:
+    """Reservation outcomes as a funnel over final statuses.
+
+    Final status is all history keeps, so conversion here means the
+    share of period bookings that ended completed, checked in or
+    no-show; still-booked rows are named so a young period does not
+    read as mass cancellation.
+    """
+    funnel_window = period_bounds(funnel_start, funnel_end)
+    rows = conn.execute(
+        "SELECT fr.status AS status, COUNT(*) AS bookings,"
+        " COALESCE(SUM(fr.hold_fee_cents), 0) AS hold_fees_cents,"
+        " COALESCE(SUM(fr.session_id IS NOT NULL), 0) AS converted,"
+        " COALESCE(SUM(CAST(ROUND((julianday(fr.ends_at) - julianday(fr.starts_at))"
+        " * 1440) AS INTEGER)), 0) AS held_minutes"
+        " FROM reservations fr WHERE fr.starts_at >= ? AND fr.starts_at < ?"
+        " GROUP BY fr.status", funnel_window).fetchall()
+    found = {str(row["status"]): dict(row) for row in rows}
+    total_bookings = sum(as_int(row, "bookings") for row in found.values())
+    funnel_rows: list[Record] = []
+    for label in ("booked", "checked_in", "completed", "cancelled",
+                  "no_show", "expired"):
+        cell = found.get(label, {"bookings": 0, "hold_fees_cents": 0,
+                                 "converted": 0, "held_minutes": 0})
+        funnel_rows.append({
+            "status": label, "bookings": as_int(cell, "bookings"),
+            "hold_fees_cents": as_int(cell, "hold_fees_cents"),
+            "decided": label not in ("booked", "checked_in"),
+            "converted": as_int(cell, "converted"), "held_minutes": as_int(cell, "held_minutes"),
+            "share_permille": permille_of(as_int(cell, "bookings"),
+                                         total_bookings)})
+    by_status = {str(r["status"]): as_int(r, "bookings") for r in funnel_rows}
+    decided = total_bookings - by_status["booked"] - by_status["checked_in"]
+    return {
+        "period": period_pair(funnel_start, funnel_end), "statuses": funnel_rows,
+        "bookings": total_bookings, "status_count": len(funnel_rows),
+        "decided": decided,
+        "completion_of_decided_permille": permille_of(
+            by_status["completed"], decided),
+        "no_show_of_decided_permille": permille_of(by_status["no_show"], decided),
+        "hold_fees_cents": sum(as_int(r, "hold_fees_cents") for r in funnel_rows),
+    }

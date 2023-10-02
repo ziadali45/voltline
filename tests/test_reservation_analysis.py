@@ -60,3 +60,17 @@ def test_customer_booking_value(conn: sqlite3.Connection, network: dict[str, Rec
     assert (lead["bookings"], lead["no_show_permille"]) == (2, 500)
     assert lead["average_held_milli_minutes"] == 60_000
     assert report["hold_fees_cents"] == 400
+
+
+def test_status_funnel(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    for offset, outcome in enumerate(("completed", "completed", "no_show",
+                                      "cancelled", "booked")):
+        seeded_booking(conn, network, network["customer"],
+                       datetime(2026, 12, 20 + offset, 7, tzinfo=UTC),
+                       datetime(2026, 12, 20 + offset, 8, tzinfo=UTC),
+                       status=outcome, hold_fee=10)
+    report = reservation_analysis.status_funnel(conn, *DEC)
+    assert report["bookings"] == 5 and report["decided"] == 4
+    assert report["completion_of_decided_permille"] == 500
+    assert report["no_show_of_decided_permille"] == 250
+    assert report["hold_fees_cents"] == 50
