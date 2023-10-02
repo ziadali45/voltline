@@ -56,5 +56,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("customer", "booking-value", "booking outcomes and fees per customer",
          reservation_analysis.customer_booking_value, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20, help="connectors to show"))),
+    period_verb("reservation", "status-funnel", "booking outcomes as a funnel",
+                reservation_analysis.status_funnel),
     # __VERBS__
 )
