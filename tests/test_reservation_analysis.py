@@ -45,3 +45,18 @@ def test_connector_density(conn: sqlite3.Connection, network: dict[str, Record])
     assert report["connectors"][1]["bookings"] == 0
     with pytest.raises(ValidationError):
         reservation_analysis.connector_density(conn, *DEC, limit=240)
+
+
+def test_customer_booking_value(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    seeded_booking(conn, network, network["customer"], datetime(2026, 12, 24, 8, tzinfo=UTC),
+                   datetime(2026, 12, 24, 9, tzinfo=UTC),
+                   status="completed", hold_fee=200)
+    seeded_booking(conn, network, network["customer"], datetime(2026, 12, 25, 8, tzinfo=UTC),
+                   datetime(2026, 12, 25, 9, tzinfo=UTC),
+                   status="no_show", hold_fee=200)
+    report = reservation_analysis.customer_booking_value(conn, *DEC)
+    lead = report["customers"][0]
+    assert lead["customer_id"] == rid(network["customer"])
+    assert (lead["bookings"], lead["no_show_permille"]) == (2, 500)
+    assert lead["average_held_milli_minutes"] == 60_000
+    assert report["hold_fees_cents"] == 400

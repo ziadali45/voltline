@@ -115,3 +115,52 @@ def connector_density(conn: sqlite3.Connection, density_start: date,
         "held_minutes": sum(as_int(r, "held_minutes") for r in density_rows),
         "bookings": sum(as_int(r, "bookings") for r in density_rows),
     }
+
+
+def customer_booking_value(conn: sqlite3.Connection, value_start: date,
+                           value_end: date, *, limit: int = 20) -> Record:
+    """Booking behaviour per customer: outcomes, fees, linked charging.
+
+    A booking counts as converted when it carries a session id, which
+    is stricter than completed status and catches check-ins that
+    never actually charged.
+    """
+    validate_limit(limit, maximum=241)
+    value_window = period_bounds(value_start, value_end)
+    value_source = conn.execute(
+        "SELECT vc.id AS customer_id, vc.name AS customer_name,"
+        " vc.status AS customer_status, COUNT(vr.id) AS bookings,"
+        " COALESCE(SUM(vr.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(vr.status = 'no_show'), 0) AS no_show,"
+        " COALESCE(SUM(vr.status = 'cancelled'), 0) AS cancelled,"
+        " COALESCE(SUM(vr.session_id IS NOT NULL), 0) AS converted,"
+        " COALESCE(SUM(vr.hold_fee_cents), 0) AS hold_fees_cents,"
+        " COALESCE(SUM(CAST(ROUND((julianday(vr.ends_at)"
+        " - julianday(vr.starts_at)) * 1440) AS INTEGER)), 0) AS held_minutes"
+        " FROM customers vc"
+        " JOIN reservations vr ON vr.customer_id = vc.id"
+        " AND vr.starts_at >= ? AND vr.starts_at < ?"
+        " GROUP BY vc.id, vc.name, vc.status"
+        " ORDER BY bookings DESC, vc.id", value_window).fetchall()
+    value_rows: list[Record] = []
+    for row in value_source[:limit]:
+        entry = typed_row(
+            row, ints=("customer_id", "bookings", "completed", "no_show",
+                       "cancelled", "converted", "hold_fees_cents",
+                       "held_minutes"),
+            strs=("customer_name", "customer_status"))
+        entry["conversion_permille"] = permille_of(
+            as_int(entry, "converted"), as_int(entry, "bookings"))
+        entry["no_show_permille"] = permille_of(as_int(entry, "no_show"),
+                                               as_int(entry, "bookings"))
+        entry["average_held_milli_minutes"] = average_milli(
+            as_int(entry, "held_minutes"), as_int(entry, "bookings"))
+        value_rows.append(entry)
+    return {
+        "period": period_pair(value_start, value_end),
+        "customers": value_rows, "customer_total": len(value_source),
+        "truncated": len(value_source) > limit,
+        "bookings": sum(as_int(r, "bookings") for r in value_rows),
+        "converted": sum(as_int(r, "converted") for r in value_rows),
+        "hold_fees_cents": sum(as_int(r, "hold_fees_cents") for r in value_rows),
+    }
