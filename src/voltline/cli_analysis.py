@@ -53,5 +53,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("connector", "booking-density", "booking pressure per connector",
          reservation_analysis.connector_density, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20, help="partners to rank"))),
+    Verb("customer", "booking-value", "booking outcomes and fees per customer",
+         reservation_analysis.customer_booking_value, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20, help="connectors to show"))),
     # __VERBS__
 )
