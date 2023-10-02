@@ -15,7 +15,7 @@ from voltline.specs import ENTITIES
 
 def test_leaf_command_count_pinned() -> None:
     commands = leaf_commands(build_parser())
-    assert len(commands) == 298
+    assert len(commands) == 299
     assert len(ENTITIES) == 21
     for insight in ("rollout-progress", "failure-clusters", "readiness"):
         assert f"firmware-campaign {insight}" in commands

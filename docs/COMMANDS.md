@@ -381,3 +381,5 @@ write in their help text and require `--actor` like every mutation.
   by held-window length with outcomes per band.
 - `connector booking-density --from DATE --to DATE [--limit]` —
   held minutes and no-show share per connector.
+- `customer booking-value --from DATE --to DATE [--limit]` —
+  booking outcomes, conversion and hold fees per customer.
