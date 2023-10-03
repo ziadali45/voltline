@@ -208,3 +208,45 @@ def status_funnel(conn: sqlite3.Connection, funnel_start: date, funnel_end: date
         "no_show_of_decided_permille": permille_of(by_status["no_show"], decided),
         "hold_fees_cents": sum(as_int(r, "hold_fees_cents") for r in funnel_rows),
     }
+
+
+def start_hour_profile(conn: sqlite3.Connection, profile_start: date, profile_end: date) -> Record:
+    """Bookings by start hour, all 24 hours always present.
+
+    Held minutes follow the start hour even when a booking runs past
+    midnight, which is how staffing and hold-fee policy see demand.
+    Cancelled bookings count toward demand but their held minutes
+    are reported apart from live holds.
+    """
+    profile_window = period_bounds(profile_start, profile_end)
+    hour_grouped = {int(r["start_hour"]): dict(r) for r in conn.execute(
+        "SELECT CAST(strftime('%H', rh.starts_at) AS INTEGER) AS start_hour,"
+        " COUNT(*) AS bookings,"
+        " COALESCE(SUM(rh.status = 'cancelled'), 0) AS cancelled,"
+        " COALESCE(SUM(rh.status = 'no_show'), 0) AS no_show,"
+        " COALESCE(SUM(CAST(ROUND((julianday(rh.ends_at) - julianday(rh.starts_at))"
+        " * 1440 AS INTEGER)), 0) AS held_minutes,"
+        " COALESCE(SUM(rh.hold_fee_cents), 0) AS hold_fees_cents"
+        " FROM reservations rh WHERE rh.starts_at >= ? AND rh.starts_at < ?"
+        " GROUP BY start_hour", profile_window).fetchall()}
+    total_bookings = sum(as_int(r, "bookings") for r in hour_grouped.values())
+    hour_rows: list[Record] = []
+    for hour in list(range(24)):
+        cell = hour_grouped.get(hour, {"bookings": 0, "cancelled": 0, "no_show": 0,
+                                  "held_minutes": 0, "hold_fees_cents": 0})
+        hour_rows.append({
+            "hour": hour, "bookings": as_int(cell, "bookings"),
+            "cancelled": as_int(cell, "cancelled"), "no_show": as_int(cell, "no_show"),
+            "held_minutes": as_int(cell, "held_minutes"), "traded": as_int(cell, "bookings") > 0,
+            "booking_share_permille": permille_of(
+                as_int(cell, "bookings"), total_bookings),
+            "hold_fees_cents": as_int(cell, "hold_fees_cents")})
+    peak = max(hour_rows, key=lambda r: (as_int(r, "bookings"),
+                                         -as_int(r, "hour")))
+    return {
+        "period": period_pair(profile_start, profile_end), "hours": hour_rows,
+        "bookings": total_bookings, "hour_count": len(hour_rows),
+        "held_minutes": sum(as_int(r, "held_minutes") for r in hour_rows),
+        "peak_hour": as_int(peak, "hour") if total_bookings else None,
+        "peak_bookings": as_int(peak, "bookings"),
+    }
