@@ -58,5 +58,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          args=(*_PERIOD, arg("--limit", int, default=20, help="connectors to show"))),
     period_verb("reservation", "status-funnel", "booking outcomes as a funnel",
                 reservation_analysis.status_funnel),
+    period_verb("reservation", "start-hour-profile", "bookings by start hour",
+                reservation_analysis.start_hour_profile),
     # __VERBS__
 )

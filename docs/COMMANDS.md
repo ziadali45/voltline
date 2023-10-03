@@ -385,3 +385,5 @@ write in their help text and require `--actor` like every mutation.
   booking outcomes, conversion and hold fees per customer.
 - `reservation status-funnel --from DATE --to DATE` — booking
   outcomes with completion share of decided bookings.
+- `reservation start-hour-profile --from DATE --to DATE` —
+  bookings and held minutes by start hour.
