@@ -74,3 +74,18 @@ def test_status_funnel(conn: sqlite3.Connection, network: dict[str, Record]) -> 
     assert report["completion_of_decided_permille"] == 500
     assert report["no_show_of_decided_permille"] == 250
     assert report["hold_fees_cents"] == 50
+
+
+def test_start_hour_profile(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    seeded_booking(conn, network, network["customer"], datetime(2026, 12, 26, 17, tzinfo=UTC),
+                   datetime(2026, 12, 26, 18, tzinfo=UTC), status="completed")
+    seeded_booking(conn, network, network["customer"], datetime(2026, 12, 27, 17, tzinfo=UTC),
+                   datetime(2026, 12, 27, 19, tzinfo=UTC), status="booked")
+    seeded_booking(conn, network, network["customer"], datetime(2026, 12, 28, 9, tzinfo=UTC),
+                   datetime(2026, 12, 28, 10, tzinfo=UTC), status="cancelled")
+    report = reservation_analysis.start_hour_profile(conn, *DEC)
+    assert len(report["hours"]) == 24
+    assert report["peak_hour"] == 17 and report["peak_bookings"] == 2
+    assert report["hours"][17]["held_minutes"] == 180
+    assert report["hours"][17]["booking_share_permille"] == 667
+    assert report["hours"][9]["cancelled"] == 1
