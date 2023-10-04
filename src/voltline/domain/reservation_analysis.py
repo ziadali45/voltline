@@ -225,7 +225,7 @@ def start_hour_profile(conn: sqlite3.Connection, profile_start: date, profile_en
         " COALESCE(SUM(rh.status = 'cancelled'), 0) AS cancelled,"
         " COALESCE(SUM(rh.status = 'no_show'), 0) AS no_show,"
         " COALESCE(SUM(CAST(ROUND((julianday(rh.ends_at) - julianday(rh.starts_at))"
-        " * 1440 AS INTEGER)), 0) AS held_minutes,"
+        " * 1440) AS INTEGER)), 0) AS held_minutes,"
         " COALESCE(SUM(rh.hold_fee_cents), 0) AS hold_fees_cents"
         " FROM reservations rh WHERE rh.starts_at >= ? AND rh.starts_at < ?"
         " GROUP BY start_hour", profile_window).fetchall()}
