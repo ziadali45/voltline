@@ -8,7 +8,7 @@ from datetime import date, datetime
 import pytest
 
 from conftest import ACTOR, DEC, make, seeded_fault, seeded_job
-from voltline.domain import fault_insights, faults
+from voltline.domain import fault_insights, faults, maintenance_insights
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -96,7 +96,7 @@ def test_technician_workload(conn: sqlite3.Connection, network: dict[str, Record
     faults.complete_maintenance(
         conn, rid(done), actor=ACTOR, actual_cost_cents=3_100,
         moment=datetime(2026, 12, 26, 9, 0, tzinfo=UTC))
-    workload = fault_insights.technician_workload(conn, date(2026, 12, 26))
+    workload = maintenance_insights.technician_workload(conn, date(2026, 12, 26))
     assert workload["jobs"] == 3
     assert workload["overdue_jobs"] == 1
     assert workload["estimated_cost_cents"] == 22_000
@@ -108,7 +108,7 @@ def test_technician_workload(conn: sqlite3.Connection, network: dict[str, Record
     assert by_name["unassigned"]["overdue_jobs"] == 1
     assert "Bea" not in by_name
     with pytest.raises(ValidationError):
-        fault_insights.technician_workload(conn, date(2026, 12, 26), horizon_days=366)
+        maintenance_insights.technician_workload(conn, date(2026, 12, 26), horizon_days=366)
 
 
 def test_maintenance_cost_rollup(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -129,7 +129,7 @@ def test_maintenance_cost_rollup(conn: sqlite3.Connection, network: dict[str, Re
     faults.complete_maintenance(
         conn, rid(depot_job), actor=ACTOR, actual_cost_cents=20_000,
         moment=datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
-    rollup = fault_insights.maintenance_cost_rollup(conn, *DEC)
+    rollup = maintenance_insights.maintenance_cost_rollup(conn, *DEC)
     assert rollup["totals"] == {"jobs": 3, "estimated_cents": 35_000,
                                 "actual_cents": 36_000, "variance_cents": 1_000}
     home = next(row for row in rollup["sites"]
