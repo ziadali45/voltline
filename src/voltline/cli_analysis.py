@@ -10,6 +10,7 @@ from __future__ import annotations
 from voltline.cli_common import PERIOD_ARGS as _PERIOD
 from voltline.cli_common import Verb, arg, limit_verb, period_verb, today_verb
 from voltline.domain import (
+    fault_analysis,
     reservation_analysis,
     roaming_analysis,
     session_analysis,
@@ -60,5 +61,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 reservation_analysis.status_funnel),
     period_verb("reservation", "start-hour-profile", "bookings by start hour",
                 reservation_analysis.start_hour_profile),
+    period_verb("fault", "severity-mix", "faults and open share by severity",
+                fault_analysis.severity_mix),
     # __VERBS__
 )
