@@ -387,3 +387,5 @@ write in their help text and require `--actor` like every mutation.
   outcomes with completion share of decided bookings.
 - `reservation start-hour-profile --from DATE --to DATE` —
   bookings and held minutes by start hour.
+- `fault severity-mix --from DATE --to DATE` — faults, open
+  share and repair time by severity.
