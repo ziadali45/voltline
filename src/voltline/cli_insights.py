@@ -26,6 +26,7 @@ from voltline.cli_common import (
 )
 from voltline.cli_insights_ops import OPS_VERBS
 from voltline.domain import (
+    booking_slots,
     collections_insights,
     fault_insights,
     invoice_insights,
@@ -86,12 +87,12 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          args=(*_PERIOD, arg("--rate-delta-cents", int, default=0),
                arg("--session-fee-delta-cents", int, default=0))),
     Verb("connector", "availability-window", "free/busy slots in a window",
-         reservation_insights.availability_window, with_id=True, actor=False,
+         booking_slots.availability_window, with_id=True, actor=False,
          args=(arg("--starts-at", ts_arg, required=True),
                arg("--ends-at", ts_arg, required=True),
                arg("--slot-minutes", int, default=30))),
     Verb("connector", "earliest-slot", "first gap fitting a duration",
-         reservation_insights.earliest_slot, with_id=True, actor=False,
+         booking_slots.earliest_slot, with_id=True, actor=False,
          args=(arg("--not-before", ts_arg, required=True),
                arg("--duration-minutes", int, required=True),
                arg("--search-days", int, default=7))),
@@ -101,7 +102,7 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          reservation_insights.customer_reservation_profile, with_id=True,
          at=True, at_param="moment", actor=False),
     Verb("connector", "conflict-check", "what blocks a booking window",
-         reservation_insights.conflict_check, with_id=True, actor=False,
+         booking_slots.conflict_check, with_id=True, actor=False,
          args=(arg("--starts-at", ts_arg, required=True),
                arg("--ends-at", ts_arg, required=True))),
     period_verb("reservation", "hold-fees", "hold fees kept, released, pending",
