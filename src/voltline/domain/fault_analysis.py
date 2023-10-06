@@ -11,7 +11,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -57,4 +57,49 @@ def severity_mix(conn: sqlite3.Connection, severity_start: date, severity_end: d
         "faults": total_faults,
         "open_faults": sum(as_int(r, "open_faults") for r in severity_rows),
         "blocking_open": sum(as_int(r, "open_faults") for r in severity_rows[:2]),
+    }
+
+
+def source_mix(conn: sqlite3.Connection, source_start: date,
+               source_end: date) -> Record:
+    """Where fault reports come from, and how severe each source is.
+
+    A source that only ever reports low faults is noise; a source
+    whose faults are mostly critical is a sensor worth trusting.
+    Severe share makes that distinction per source.
+    """
+    source_window = period_bounds(source_start, source_end)
+    rows = conn.execute(
+        "SELECT fs.source AS source, COUNT(*) AS faults,"
+        " COALESCE(SUM(fs.severity IN ('high', 'critical')), 0) AS severe,"
+        " COALESCE(SUM(fs.status IN ('open', 'acknowledged', 'in_progress')), 0) AS open_faults,"
+        " COALESCE(SUM(fs.connector_id IS NOT NULL), 0) AS connector_faults,"
+        " COUNT(DISTINCT fs.charge_point_id) AS charge_points,"
+        " COUNT(DISTINCT fs.code) AS distinct_codes"
+        " FROM faults fs WHERE fs.reported_at >= ? AND fs.reported_at < ?"
+        " GROUP BY fs.source ORDER BY faults DESC, fs.source",
+        source_window).fetchall()
+    total_faults = sum(int(r["faults"]) for r in rows)
+    source_rows: list[Record] = []
+    for row in rows:
+        entry = typed_row(row, ints=("faults", "severe", "open_faults",
+                                     "connector_faults", "charge_points",
+                                     "distinct_codes"),
+                          strs=("source",))
+        entry["share_permille"] = permille_of(as_int(entry, "faults"),
+                                              total_faults)
+        entry["severe_share_permille"] = permille_of(
+            as_int(entry, "severe"), as_int(entry, "faults"))
+        source_rows.append(entry)
+    for label in ("telemetry", "customer", "operator", "inspection"):
+        if all(r["source"] != label for r in source_rows):
+            source_rows.append({
+                "source": label, "faults": 0, "severe": 0, "open_faults": 0,
+                "connector_faults": 0, "charge_points": 0, "distinct_codes": 0,
+                "share_permille": 0, "severe_share_permille": 0})
+    return {
+        "period": period_pair(source_start, source_end), "sources": source_rows,
+        "faults": total_faults, "source_count": len(source_rows),
+        "severe": sum(as_int(r, "severe") for r in source_rows),
+        "open_faults": sum(as_int(r, "open_faults") for r in source_rows),
     }
