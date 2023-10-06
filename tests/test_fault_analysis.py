@@ -22,3 +22,16 @@ def test_severity_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> N
     assert by_severity["critical"]["share_permille"] == 333
     assert by_severity["medium"]["faults"] == 0
     assert by_severity["high"]["open_share_permille"] == 1000
+
+
+def test_source_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    source_morning = datetime(2026, 12, 8, 7, tzinfo=UTC)
+    seeded_fault(conn, rid(network["charge_point"]), "SO-1", "critical", source_morning)
+    seeded_fault(conn, rid(network["charge_point"]), "SO-2", "low", source_morning)
+    report = fault_analysis.source_mix(conn, *DEC)
+    by_source = {row["source"]: row for row in report["sources"]}
+    assert len(report["sources"]) == 4
+    assert by_source["operator"]["faults"] == 2
+    assert by_source["operator"]["severe_share_permille"] == 500
+    assert by_source["telemetry"]["faults"] == 0
+    assert report["severe"] == 1

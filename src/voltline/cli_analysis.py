@@ -63,5 +63,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 reservation_analysis.start_hour_profile),
     period_verb("fault", "severity-mix", "faults and open share by severity",
                 fault_analysis.severity_mix),
+    period_verb("fault", "source-mix", "fault origin and severe share",
+                fault_analysis.source_mix),
     # __VERBS__
 )
