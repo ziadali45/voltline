@@ -389,3 +389,5 @@ write in their help text and require `--actor` like every mutation.
   bookings and held minutes by start hour.
 - `fault severity-mix --from DATE --to DATE` — faults, open
   share and repair time by severity.
+- `fault source-mix --from DATE --to DATE` — fault origin,
+  severe share and distinct codes per source.
