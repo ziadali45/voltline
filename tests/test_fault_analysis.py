@@ -5,8 +5,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from conftest import DEC, seeded_fault
-from voltline.domain import fault_analysis
+from conftest import ACTOR, DEC, seeded_fault
+from voltline.domain import fault_analysis, faults
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -47,3 +47,20 @@ def test_charge_point_density(conn: sqlite3.Connection, network: dict[str, Recor
     assert (lead["faults"], lead["severe"], lead["distinct_codes"]) == (2, 1, 2)
     assert lead["severe_share_permille"] == 500
     assert lead["last_reported_at"] == "2026-12-07T06:00:00Z"
+
+
+def test_repair_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    repair_reported = datetime(2026, 12, 6, 5, tzinfo=UTC)
+    fast = seeded_fault(conn, rid(network["charge_point"]), "RB-1", "high", repair_reported)
+    faults.resolve_fault(conn, rid(fast), actor=ACTOR,
+                         moment=datetime(2026, 12, 6, 5, 30, tzinfo=UTC))
+    slow = seeded_fault(conn, rid(network["charge_point"]), "RB-2", "low", repair_reported)
+    faults.resolve_fault(conn, rid(slow), actor=ACTOR,
+                         moment=datetime(2026, 12, 7, 6, tzinfo=UTC))
+    seeded_fault(conn, rid(network["charge_point"]), "RB-3", "medium", repair_reported)
+    report = fault_analysis.repair_bands(conn, *DEC)
+    repair_by_band = {row["band"]: row for row in report["bands"]}
+    assert repair_by_band["under_1h"]["resolved"] == 1
+    assert repair_by_band["under_1h"]["mean_repair_milli_minutes"] == 30_000
+    assert repair_by_band["over_24h"]["repair_minutes"] == 1500
+    assert report["resolved"] == 2 and report["open_faults"] == 1

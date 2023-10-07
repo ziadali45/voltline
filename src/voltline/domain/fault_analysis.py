@@ -145,3 +145,51 @@ def charge_point_density(conn: sqlite3.Connection, fdensity_start: date,
         "faults": sum(as_int(r, "faults") for r in fdensity_rows),
         "severe": sum(as_int(r, "severe") for r in fdensity_rows),
     }
+
+
+def repair_bands(conn: sqlite3.Connection, repair_start: date,
+                 repair_end: date) -> Record:
+    """Resolved faults by repair duration, edges half-open in minutes.
+
+    Bands are under an hour, 1-4 hours, 4-24 hours and over a day,
+    selected by resolution time. Still-open faults are counted
+    apart so a growing backlog cannot hide inside a fast median.
+    """
+    repair_window = period_bounds(repair_start, repair_end)
+    rows = conn.execute(
+        "SELECT CASE WHEN repair < 60 THEN 'under_1h'"
+        " WHEN repair < 240 THEN '1_to_4h'"
+        " WHEN repair < 1440 THEN '4_to_24h' ELSE 'over_24h' END AS band,"
+        " COUNT(*) AS resolved, COALESCE(SUM(repair), 0) AS repair_minutes,"
+        " COALESCE(SUM(severity IN ('high', 'critical')), 0) AS severe"
+        " FROM (SELECT severity,"
+        " CAST(ROUND((julianday(resolved_at) - julianday(reported_at))"
+        " * 1440) AS INTEGER) AS repair FROM faults"
+        " WHERE resolved_at >= ? AND resolved_at < ?)"
+        " GROUP BY band", repair_window).fetchall()
+    open_row = conn.execute(
+        "SELECT COUNT(*) AS open_faults FROM faults rf"
+        " WHERE rf.status IN ('open', 'acknowledged', 'in_progress')"
+        " AND rf.reported_at >= ? AND rf.reported_at < ?",
+        repair_window).fetchone()
+    found = {str(r["band"]): dict(r) for r in rows}
+    total_resolved = sum(as_int(r, "resolved") for r in found.values())
+    repair_rows: list[Record] = []
+    for label in ("under_1h", "1_to_4h", "4_to_24h", "over_24h"):
+        cell = found.get(label, {"resolved": 0, "repair_minutes": 0,
+                                 "severe": 0})
+        repair_rows.append({
+            "band": label, "resolved": as_int(cell, "resolved"),
+            "repair_minutes": as_int(cell, "repair_minutes"),
+            "severe": as_int(cell, "severe"),
+            "share_permille": permille_of(as_int(cell, "resolved"),
+                                          total_resolved),
+            "mean_repair_milli_minutes": average_milli(
+                as_int(cell, "repair_minutes"), as_int(cell, "resolved"),
+            ) if cell["resolved"] else 0})
+    return {
+        "period": period_pair(repair_start, repair_end), "bands": repair_rows,
+        "resolved": total_resolved,
+        "open_faults": int(open_row["open_faults"]),
+        "repair_minutes": sum(as_int(r, "repair_minutes") for r in repair_rows),
+    }
