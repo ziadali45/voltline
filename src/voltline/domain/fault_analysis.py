@@ -11,7 +11,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -102,4 +102,46 @@ def source_mix(conn: sqlite3.Connection, source_start: date,
         "faults": total_faults, "source_count": len(source_rows),
         "severe": sum(as_int(r, "severe") for r in source_rows),
         "open_faults": sum(as_int(r, "open_faults") for r in source_rows),
+    }
+
+
+def charge_point_density(conn: sqlite3.Connection, fdensity_start: date,
+                         fdensity_end: date, *, limit: int = 20) -> Record:
+    """Fault pressure per charge point, quiet points included.
+
+    Ranking is by severe faults first, then total, so a point with
+    one critical fault outranks a point with five low ones.
+    """
+    validate_limit(limit, maximum=257)
+    fdensity_window = period_bounds(fdensity_start, fdensity_end)
+    fdensity_source = conn.execute(
+        "SELECT dp.id AS charge_point_id, dp.serial AS serial,"
+        " dp.status AS status, dsite.code AS site_code,"
+        " COUNT(df.id) AS faults,"
+        " COALESCE(SUM(df.severity IN ('high', 'critical')), 0) AS severe,"
+        " COALESCE(SUM(df.status IN ('open', 'acknowledged', 'in_progress')), 0) AS open_faults,"
+        " COALESCE(SUM(df.status IN ('resolved', 'closed')), 0) AS resolved,"
+        " COUNT(DISTINCT df.code) AS distinct_codes,"
+        " MAX(df.reported_at) AS last_reported_at"
+        " FROM charge_points dp JOIN sites dsite ON dsite.id = dp.site_id"
+        " LEFT JOIN faults df ON df.charge_point_id = dp.id"
+        " AND df.reported_at >= ? AND df.reported_at < ?"
+        " GROUP BY dp.id, dp.serial, dp.status, dsite.code"
+        " ORDER BY severe DESC, faults DESC, dp.id", fdensity_window).fetchall()
+    fdensity_rows: list[Record] = []
+    for row in fdensity_source[:limit]:
+        entry = typed_row(row, ints=("charge_point_id", "faults", "severe",
+                                     "open_faults", "resolved",
+                                     "distinct_codes"), strs=("serial", "status", "site_code"))
+        entry["last_reported_at"] = row["last_reported_at"]
+        entry["severe_share_permille"] = permille_of(as_int(entry, "severe"),
+                                                    as_int(entry, "faults"))
+        fdensity_rows.append(entry)
+    return {
+        "period": period_pair(fdensity_start, fdensity_end),
+        "charge_points": fdensity_rows,
+        "charge_point_total": len(fdensity_source),
+        "truncated": len(fdensity_source) > limit,
+        "faults": sum(as_int(r, "faults") for r in fdensity_rows),
+        "severe": sum(as_int(r, "severe") for r in fdensity_rows),
     }

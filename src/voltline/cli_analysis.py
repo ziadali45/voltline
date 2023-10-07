@@ -65,5 +65,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 fault_analysis.severity_mix),
     period_verb("fault", "source-mix", "fault origin and severe share",
                 fault_analysis.source_mix),
+    Verb("charge-point", "fault-density", "fault pressure per charge point",
+         fault_analysis.charge_point_density, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20, help="points to show"))),
     # __VERBS__
 )
