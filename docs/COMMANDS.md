@@ -393,3 +393,5 @@ write in their help text and require `--actor` like every mutation.
   severe share and distinct codes per source.
 - `charge-point fault-density --from DATE --to DATE [--limit]`
   — fault pressure per charge point, severe first.
+- `fault repair-bands --from DATE --to DATE` — resolved faults
+  by repair duration, open backlog apart.
