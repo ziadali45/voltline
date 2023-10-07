@@ -391,3 +391,5 @@ write in their help text and require `--actor` like every mutation.
   share and repair time by severity.
 - `fault source-mix --from DATE --to DATE` — fault origin,
   severe share and distinct codes per source.
+- `charge-point fault-density --from DATE --to DATE [--limit]`
+  — fault pressure per charge point, severe first.
