@@ -35,3 +35,15 @@ def test_source_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
     assert by_source["operator"]["severe_share_permille"] == 500
     assert by_source["telemetry"]["faults"] == 0
     assert report["severe"] == 1
+
+
+def test_charge_point_density(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    fdensity_morning = datetime(2026, 12, 7, 6, tzinfo=UTC)
+    seeded_fault(conn, rid(network["charge_point"]), "FD-1", "critical", fdensity_morning)
+    seeded_fault(conn, rid(network["charge_point"]), "FD-2", "low", fdensity_morning)
+    report = fault_analysis.charge_point_density(conn, *DEC)
+    lead = report["charge_points"][0]
+    assert lead["charge_point_id"] == rid(network["charge_point"])
+    assert (lead["faults"], lead["severe"], lead["distinct_codes"]) == (2, 1, 2)
+    assert lead["severe_share_permille"] == 500
+    assert lead["last_reported_at"] == "2026-12-07T06:00:00Z"
