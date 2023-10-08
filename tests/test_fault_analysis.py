@@ -64,3 +64,17 @@ def test_repair_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> N
     assert repair_by_band["under_1h"]["mean_repair_milli_minutes"] == 30_000
     assert repair_by_band["over_24h"]["repair_minutes"] == 1500
     assert report["resolved"] == 2 and report["open_faults"] == 1
+
+
+def test_code_recurrence(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    code_morning = datetime(2026, 12, 5, 4, tzinfo=UTC)
+    seeded_fault(conn, rid(network["charge_point"]), "E-42", "high", code_morning)
+    seeded_fault(conn, rid(network["charge_point"]), "E-42", "high",
+                 datetime(2026, 12, 6, 4, tzinfo=UTC))
+    seeded_fault(conn, rid(network["charge_point"]), "E-7", "low", code_morning)
+    report = fault_analysis.code_recurrence(conn, *DEC)
+    lead = report["codes"][0]
+    assert lead["code"] == "E-42" and lead["faults"] == 2
+    assert lead["repeat"] is True and lead["faults_per_point_milli"] == 2000
+    assert report["recurring_codes"] == 1 and report["code_total"] == 2
+    assert lead["first_reported_at"] == "2026-12-05T04:00:00Z"
