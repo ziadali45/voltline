@@ -11,6 +11,7 @@ from voltline.cli_common import PERIOD_ARGS as _PERIOD
 from voltline.cli_common import Verb, arg, limit_verb, period_verb, today_verb
 from voltline.domain import (
     fault_analysis,
+    load_analysis,
     reservation_analysis,
     roaming_analysis,
     session_analysis,
@@ -73,5 +74,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("fault", "code-recurrence", "fault codes that keep coming back",
          fault_analysis.code_recurrence, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20, help="codes to show"))),
+    Verb("site", "cap-utilisation", "energy and revenue per grid kW",
+         load_analysis.site_cap_utilisation, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20, help="sites to show"))),
     # __VERBS__
 )
