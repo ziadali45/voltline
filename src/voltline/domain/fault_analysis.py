@@ -193,3 +193,42 @@ def repair_bands(conn: sqlite3.Connection, repair_start: date,
         "open_faults": int(open_row["open_faults"]),
         "repair_minutes": sum(as_int(r, "repair_minutes") for r in repair_rows),
     }
+
+
+def code_recurrence(conn: sqlite3.Connection, code_start: date,
+                    code_end: date, *, limit: int = 20) -> Record:
+    """Fault codes that keep coming back, across the whole network.
+
+    A code seen on many charge points points at firmware or a batch
+    defect; a code seen repeatedly on one point points at that unit.
+    Both counts are reported so the two patterns separate.
+    """
+    validate_limit(limit, maximum=263)
+    code_window = period_bounds(code_start, code_end)
+    code_source = conn.execute(
+        "SELECT cf.code AS code, COUNT(*) AS faults,"
+        " COUNT(DISTINCT cf.charge_point_id) AS charge_points,"
+        " COALESCE(SUM(cf.severity IN ('high', 'critical')), 0) AS severe,"
+        " COALESCE(SUM(cf.status IN ('open', 'acknowledged', 'in_progress')), 0)"
+        " AS open_faults, MIN(cf.reported_at) AS first_reported_at,"
+        " MAX(cf.reported_at) AS last_reported_at"
+        " FROM faults cf WHERE cf.reported_at >= ? AND cf.reported_at < ?"
+        " GROUP BY cf.code ORDER BY faults DESC, cf.code",
+        code_window).fetchall()
+    code_rows: list[Record] = []
+    for row in code_source[:limit]:
+        entry = typed_row(row, ints=("faults", "charge_points", "severe",
+                                     "open_faults"),
+                          strs=("code",))
+        entry["first_reported_at"] = row["first_reported_at"]
+        entry["last_reported_at"] = row["last_reported_at"] or row["first_reported_at"]
+        entry["repeat"] = as_int(entry, "faults") > 1
+        entry["faults_per_point_milli"] = average_milli(
+            as_int(entry, "faults"), as_int(entry, "charge_points"))
+        code_rows.append(entry)
+    return {
+        "period": period_pair(code_start, code_end), "codes": code_rows,
+        "code_total": len(code_source), "truncated": len(code_source) > limit,
+        "recurring_codes": sum(1 for r in code_rows if r["repeat"]),
+        "faults": sum(as_int(r, "faults") for r in code_rows),
+    }
