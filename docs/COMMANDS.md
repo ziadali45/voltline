@@ -397,3 +397,5 @@ write in their help text and require `--actor` like every mutation.
   by repair duration, open backlog apart.
 - `fault code-recurrence --from DATE --to DATE [--limit]` —
   recurring fault codes across points and units.
+- `site cap-utilisation --from DATE --to DATE [--limit]` —
+  energy and revenue per grid kW, oversubscription named.
