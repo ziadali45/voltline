@@ -395,3 +395,5 @@ write in their help text and require `--actor` like every mutation.
   — fault pressure per charge point, severe first.
 - `fault repair-bands --from DATE --to DATE` — resolved faults
   by repair duration, open backlog apart.
+- `fault code-recurrence --from DATE --to DATE [--limit]` —
+  recurring fault codes across points and units.

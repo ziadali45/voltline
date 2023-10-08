@@ -70,5 +70,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          args=(*_PERIOD, arg("--limit", int, default=20, help="points to show"))),
     period_verb("fault", "repair-bands", "resolved faults by repair duration",
                 fault_analysis.repair_bands),
+    Verb("fault", "code-recurrence", "fault codes that keep coming back",
+         fault_analysis.code_recurrence, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20, help="codes to show"))),
     # __VERBS__
 )
