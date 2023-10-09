@@ -399,3 +399,5 @@ write in their help text and require `--actor` like every mutation.
   recurring fault codes across points and units.
 - `site cap-utilisation --from DATE --to DATE [--limit]` —
   energy and revenue per grid kW, oversubscription named.
+- `site load-event-impact --from DATE --to DATE` — capped
+  minutes and cap depth by load-event reason.
