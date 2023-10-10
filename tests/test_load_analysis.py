@@ -35,3 +35,17 @@ def test_load_event_impact(conn: sqlite3.Connection, network: dict[str, Record])
     assert by_reason["peak_shaving"]["cap_depth_permille"] == 375
     assert by_reason["emergency"]["events"] == 0
     assert report["capped_minutes"] == 180
+
+
+def test_curtailment_exposure(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    load_event(conn, network, datetime(2027, 1, 5, 17, tzinfo=UTC),
+               datetime(2027, 1, 5, 19, tzinfo=UTC), 160)
+    load_event(conn, network, datetime(2026, 12, 1, 17, tzinfo=UTC),
+               datetime(2026, 12, 1, 18, tzinfo=UTC), 80)
+    report = load_analysis.curtailment_exposure(conn, DEC[1])
+    assert report["site_total"] == 1 and report["exposed_sites"] == 1
+    exposure_lead = report["sites"][0]
+    assert exposure_lead["strictest_cap_kw"] == 160
+    assert exposure_lead["strictest_cap_permille"] == 400
+    assert exposure_lead["capped_minutes"] == 120
+    assert exposure_lead["next_starts_at"] == "2027-01-05T17:00:00Z"
