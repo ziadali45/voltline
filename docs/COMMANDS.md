@@ -403,3 +403,5 @@ write in their help text and require `--actor` like every mutation.
   minutes and cap depth by load-event reason.
 - `site curtailment-exposure --today DATE` — strictest upcoming
   cap per site against grid capacity.
+- `session power-bands --from DATE --to DATE` — completed
+  sessions by average charging power band.

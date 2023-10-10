@@ -49,3 +49,15 @@ def test_curtailment_exposure(conn: sqlite3.Connection, network: dict[str, Recor
     assert exposure_lead["strictest_cap_permille"] == 400
     assert exposure_lead["capped_minutes"] == 120
     assert exposure_lead["next_starts_at"] == "2027-01-05T17:00:00Z"
+
+
+def test_session_power_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=14, end_meter=21_000_000)
+    completed_session(conn, network, day=15, end_meter=4_000_000)
+    report = load_analysis.session_power_bands(conn, *DEC)
+    power_by_band = {row["band"]: row for row in report["bands"]}
+    assert power_by_band["7_to_22kw"]["sessions"] == 1
+    assert power_by_band["7_to_22kw"]["average_power_milli_kw"] == 20_000
+    assert power_by_band["under_7kw"]["sessions"] == 1
+    assert power_by_band["under_7kw"]["average_power_milli_kw"] == 3_000
+    assert report["sessions"] == 2 and report["energy_mwh"] == 23_000_000
