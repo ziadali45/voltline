@@ -12,7 +12,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
-from voltline.money import average_milli
+from voltline.money import average_milli, round_ratio
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -156,4 +156,50 @@ def curtailment_exposure(conn: sqlite3.Connection, today: date) -> Record:
         "exposed_sites": sum(1 for r in curtail_rows if r["exposed"]),
         "upcoming_events": sum(as_int(r, "upcoming_events") for r in curtail_rows),
         "capped_minutes": sum(as_int(r, "capped_minutes") for r in curtail_rows),
+    }
+
+
+def session_power_bands(conn: sqlite3.Connection, power_start: date,
+                        power_end: date) -> Record:
+    """Completed sessions by average charging power band.
+
+    Average power is energy over whole session minutes, in milli-kW
+    computed in SQL from integers: energy_mwh * 3 / (50 * minutes) gives
+    milli-kW exactly before banding. Bands are under 7 kW, 7-22,
+    22-50 and 50-plus, the usual AC/DC split points.
+    """
+    power_window = period_bounds(power_start, power_end)
+    power_source = conn.execute(
+        "SELECT CASE WHEN milli_kw < 7000 THEN 'under_7kw'"
+        " WHEN milli_kw < 22000 THEN '7_to_22kw'"
+        " WHEN milli_kw < 50000 THEN '22_to_50kw' ELSE '50kw_plus' END AS band,"
+        " COUNT(*) AS sessions, COALESCE(SUM(ps.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(ps.amount_cents), 0) AS revenue_cents,"
+        " COALESCE(SUM(ps.milli_kw), 0) AS milli_kw_total FROM ("
+        " SELECT pss.energy_mwh, pss.amount_cents,"
+        " pss.energy_mwh * 3 / (50 * MAX(1, CAST(ROUND((julianday(pss.ended_at)"
+        " - julianday(pss.started_at)) * 1440) AS INTEGER))) AS milli_kw"
+        " FROM sessions pss WHERE pss.status = 'completed'"
+        " AND pss.started_at >= ? AND pss.started_at < ?) ps GROUP BY band",
+        power_window).fetchall()
+    power_found = {str(r["band"]): dict(r) for r in power_source}
+    total_sessions = sum(as_int(r, "sessions") for r in power_found.values())
+    power_rows: list[Record] = []
+    for label in ("under_7kw", "7_to_22kw", "22_to_50kw", "50kw_plus"):
+        cell = power_found.get(label, {"sessions": 0, "energy_mwh": 0,
+                                 "revenue_cents": 0, "milli_kw_total": 0})
+        power_rows.append({
+            "band": label, "energy_mwh": as_int(cell, "energy_mwh"),
+            "sessions": as_int(cell, "sessions"),
+            "revenue_cents": as_int(cell, "revenue_cents"), "live": as_int(cell, "sessions") > 0,
+            "share_permille": permille_of(as_int(cell, "sessions"),
+                                          total_sessions),
+            "average_power_milli_kw": round_ratio(
+                as_int(cell, "milli_kw_total"),
+                as_int(cell, "sessions")) if cell["sessions"] else 0})
+    return {
+        "period": period_pair(power_start, power_end), "bands": power_rows,
+        "sessions": total_sessions, "band_count": len(power_rows),
+        "energy_mwh": sum(as_int(r, "energy_mwh") for r in power_rows),
+        "revenue_cents": sum(as_int(r, "revenue_cents") for r in power_rows),
     }
