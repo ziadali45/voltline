@@ -115,3 +115,45 @@ def load_event_impact(conn: sqlite3.Connection, impact_start: date,
         "capped_minutes": sum(as_int(r, "capped_minutes") for r in impact_rows),
         "cancelled": sum(as_int(r, "cancelled") for r in impact_rows),
     }
+
+
+def curtailment_exposure(conn: sqlite3.Connection, today: date) -> Record:
+    """Sites facing scheduled or active caps from today onward.
+
+    Exposure is the strictest upcoming cap per site against grid
+    capacity; a site whose strictest cap is its full grid capacity
+    is listed but reads as unexposed.
+    """
+    exposure_source = conn.execute(
+        "SELECT xs.id AS site_id, xs.code AS site_code,"
+        " xs.grid_capacity_kw AS grid_capacity_kw,"
+        " COUNT(xe.id) AS upcoming_events, MIN(xe.cap_kw) AS strictest_cap_kw,"
+        " MIN(xe.starts_at) AS next_starts_at,"
+        " COALESCE(SUM(CAST(ROUND((julianday(xe.ends_at)"
+        " - julianday(xe.starts_at)) * 1440) AS INTEGER)), 0)"
+        " AS capped_minutes"
+        " FROM sites xs JOIN load_events xe ON xe.site_id = xs.id"
+        " AND xe.status IN ('scheduled', 'active')"
+        " AND xe.ends_at >= ?"
+        " GROUP BY xs.id, xs.code, xs.grid_capacity_kw"
+        " ORDER BY strictest_cap_kw, xs.id",
+        (today.isoformat(),)).fetchall()
+    curtail_rows: list[Record] = []
+    for row in exposure_source:
+        entry = typed_row(row, strs=("site_code",),
+                          ints=("site_id", "grid_capacity_kw", "upcoming_events",
+                                "strictest_cap_kw", "capped_minutes"))
+        entry["next_starts_at"] = row["next_starts_at"]
+        entry["strictest_cap_permille"] = permille_of(
+            as_int(entry, "strictest_cap_kw"),
+            as_int(entry, "grid_capacity_kw"))
+        entry["exposed"] = (
+            as_int(entry, "strictest_cap_kw") < as_int(entry, "grid_capacity_kw"))
+        curtail_rows.append(entry)
+    return {
+        "today": today.isoformat(), "sites": curtail_rows,
+        "site_total": len(curtail_rows),
+        "exposed_sites": sum(1 for r in curtail_rows if r["exposed"]),
+        "upcoming_events": sum(as_int(r, "upcoming_events") for r in curtail_rows),
+        "capped_minutes": sum(as_int(r, "capped_minutes") for r in curtail_rows),
+    }
