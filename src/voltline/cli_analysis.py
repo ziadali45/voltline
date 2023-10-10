@@ -81,5 +81,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 load_analysis.load_event_impact),
     today_verb("site", "curtailment-exposure", "upcoming caps against grid",
                load_analysis.curtailment_exposure),
+    period_verb("session", "power-bands", "completed sessions by average power",
+                load_analysis.session_power_bands),
     # __VERBS__
 )
