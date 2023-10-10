@@ -79,5 +79,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          args=(*_PERIOD, arg("--limit", int, default=20, help="sites to show"))),
     period_verb("site", "load-event-impact", "capped minutes by event reason",
                 load_analysis.load_event_impact),
+    today_verb("site", "curtailment-exposure", "upcoming caps against grid",
+               load_analysis.curtailment_exposure),
     # __VERBS__
 )

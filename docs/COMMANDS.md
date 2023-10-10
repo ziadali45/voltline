@@ -401,3 +401,5 @@ write in their help text and require `--actor` like every mutation.
   energy and revenue per grid kW, oversubscription named.
 - `site load-event-impact --from DATE --to DATE` — capped
   minutes and cap depth by load-event reason.
+- `site curtailment-exposure --today DATE` — strictest upcoming
+  cap per site against grid capacity.
