@@ -9,7 +9,7 @@ oversubscribed sites cannot flatter their utilisation.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
 from voltline.money import average_milli, round_ratio
@@ -202,4 +202,67 @@ def session_power_bands(conn: sqlite3.Connection, power_start: date,
         "sessions": total_sessions, "band_count": len(power_rows),
         "energy_mwh": sum(as_int(r, "energy_mwh") for r in power_rows),
         "revenue_cents": sum(as_int(r, "revenue_cents") for r in power_rows),
+    }
+
+
+def site_demand_growth(conn: sqlite3.Connection, growth_start: date,
+                       growth_end: date, *, limit: int = 20) -> Record:
+    """Site energy and revenue against the previous equal window.
+
+    The previous window is the same number of days ending the day
+    before the period starts. Growth permille is signed and exact;
+    a site with no previous energy reports growth as null rather
+    than an invented percentage.
+    """
+    validate_limit(limit, maximum=271)
+    growth_days = (growth_end - growth_start).days + 1
+    prior_end = growth_start - timedelta(days=1)
+    prior_start = prior_end - timedelta(days=growth_days - 1)
+    current = period_bounds(growth_start, growth_end)
+    previous = period_bounds(prior_start, prior_end)
+    growth_source = conn.execute(
+        "WITH cur AS (SELECT gp.site_id AS site_id, COUNT(*) AS sessions,"
+        " COALESCE(SUM(cs.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(cs.amount_cents), 0) AS revenue_cents"
+        " FROM sessions cs JOIN connectors cplug ON cplug.id = cs.connector_id"
+        " JOIN charge_points gp ON gp.id = cplug.charge_point_id"
+        " WHERE cs.status = 'completed' AND cs.started_at >= ?"
+        " AND cs.started_at < ? GROUP BY gp.site_id),"
+        " prior AS (SELECT pp.site_id AS site_id,"
+        " COALESCE(SUM(ps.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(ps.amount_cents), 0) AS revenue_cents"
+        " FROM sessions ps JOIN connectors pplug ON pplug.id = ps.connector_id"
+        " JOIN charge_points pp ON pp.id = pplug.charge_point_id"
+        " WHERE ps.status = 'completed' AND ps.started_at >= ?"
+        " AND ps.started_at < ? GROUP BY pp.site_id)"
+        " SELECT gs.id AS site_id, gs.code AS site_code,"
+        " COALESCE(cur.energy_mwh, 0) AS energy_mwh,"
+        " COALESCE(prior.energy_mwh, 0) AS previous_energy_mwh,"
+        " COALESCE(cur.revenue_cents, 0) AS revenue_cents,"
+        " COALESCE(prior.revenue_cents, 0) AS previous_revenue_cents,"
+        " COALESCE(cur.sessions, 0) AS sessions"
+        " FROM sites gs LEFT JOIN cur ON cur.site_id = gs.id"
+        " LEFT JOIN prior ON prior.site_id = gs.id"
+        " ORDER BY energy_mwh DESC, gs.id",
+        (*current, *previous)).fetchall()
+    growth_rows: list[Record] = []
+    for row in growth_source[:limit]:
+        entry = typed_row(row, ints=("site_id", "energy_mwh",
+                                     "previous_energy_mwh", "revenue_cents",
+                                     "previous_revenue_cents", "sessions"),
+                          strs=("site_code",))
+        previous_energy = as_int(entry, "previous_energy_mwh")
+        entry["energy_growth_permille"] = (
+            permille_of(as_int(entry, "energy_mwh") - previous_energy,
+                        previous_energy) if previous_energy else None)
+        entry["energy_delta_mwh"] = as_int(entry, "energy_mwh") - previous_energy
+        growth_rows.append(entry)
+    return {
+        "period": period_pair(growth_start, growth_end), "growth_days": growth_days,
+        "previous_period": period_pair(prior_start, prior_end),
+        "sites": growth_rows, "site_total": len(growth_source),
+        "truncated": len(growth_source) > limit,
+        "energy_mwh": sum(as_int(r, "energy_mwh") for r in growth_rows),
+        "previous_energy_mwh": sum(
+            as_int(r, "previous_energy_mwh") for r in growth_rows),
     }

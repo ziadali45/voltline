@@ -83,5 +83,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                load_analysis.curtailment_exposure),
     period_verb("session", "power-bands", "completed sessions by average power",
                 load_analysis.session_power_bands),
+    Verb("site", "demand-growth", "site energy against previous window",
+         load_analysis.site_demand_growth, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20, help="sites to rank"))),
     # __VERBS__
 )
