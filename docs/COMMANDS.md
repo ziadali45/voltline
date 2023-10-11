@@ -405,3 +405,5 @@ write in their help text and require `--actor` like every mutation.
   cap per site against grid capacity.
 - `session power-bands --from DATE --to DATE` — completed
   sessions by average charging power band.
+- `site demand-growth --from DATE --to DATE [--limit]` — site
+  energy and revenue against the previous equal window.
