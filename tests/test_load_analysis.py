@@ -61,3 +61,15 @@ def test_session_power_bands(conn: sqlite3.Connection, network: dict[str, Record
     assert power_by_band["under_7kw"]["sessions"] == 1
     assert power_by_band["under_7kw"]["average_power_milli_kw"] == 3_000
     assert report["sessions"] == 2 and report["energy_mwh"] == 23_000_000
+
+
+def test_site_demand_growth(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=16, end_meter=21_000_000)
+    completed_session(conn, network, day=17, end_meter=21_000_000)
+    report = load_analysis.site_demand_growth(conn, DEC[0], DEC[1])
+    growth_lead = report["sites"][0]
+    assert growth_lead["energy_mwh"] == 40_000_000
+    assert growth_lead["previous_energy_mwh"] == 0
+    assert growth_lead["energy_growth_permille"] is None
+    assert growth_lead["energy_delta_mwh"] == 40_000_000
+    assert report["previous_period"] == ["2026-10-31", "2026-11-30"]
