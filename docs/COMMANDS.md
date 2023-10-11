@@ -407,3 +407,5 @@ write in their help text and require `--actor` like every mutation.
   sessions by average charging power band.
 - `site demand-growth --from DATE --to DATE [--limit]` — site
   energy and revenue against the previous equal window.
+- `invoice collection-rate --from DATE --to DATE [--limit]` —
+  billed against collected per customer, drafts apart.

@@ -11,6 +11,7 @@ from voltline.cli_common import PERIOD_ARGS as _PERIOD
 from voltline.cli_common import Verb, arg, limit_verb, period_verb, today_verb
 from voltline.domain import (
     fault_analysis,
+    invoicing_analysis,
     load_analysis,
     reservation_analysis,
     roaming_analysis,
@@ -86,5 +87,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("site", "demand-growth", "site energy against previous window",
          load_analysis.site_demand_growth, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20, help="sites to rank"))),
+    Verb("invoice", "collection-rate", "billed against collected per customer",
+         invoicing_analysis.collection_rate, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20, help="customers to rank"))),
     # __VERBS__
 )
