@@ -23,3 +23,20 @@ def test_collection_rate(conn: sqlite3.Connection, network: dict[str, Record]) -
     assert collection_lead["collection_permille"] == 500
     assert report["outstanding_cents"] == 475
     assert report["draft_invoices"] == 0 and report["void_invoices"] == 0
+
+
+def test_payment_behaviour(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    behaviour_invoice = issued_invoice(conn, network, day=13)
+    behaviour_payer = rid(network["customer"])
+    invoicing.record_payment(conn, actor=ACTOR, customer_id=behaviour_payer,
+                             amount_cents=950, method="bank_transfer",
+                             invoice_id=rid(behaviour_invoice),
+                             reference="PB-1",
+                             received_at=datetime(2026, 12, 20, 9, tzinfo=UTC))
+    report = invoicing_analysis.payment_behaviour(
+        conn, DEC[0], DEC[1])
+    behaviour_lead = report["customers"][0]
+    assert behaviour_lead["payments"] == 1 and behaviour_lead["bank_payments"] == 1
+    assert behaviour_lead["paid_cents"] == 950 and behaviour_lead["unallocated"] == 0
+    assert behaviour_lead["average_late_milli_days"] == -25_000
+    assert report["paid_cents"] == 950
