@@ -90,5 +90,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("invoice", "collection-rate", "billed against collected per customer",
          invoicing_analysis.collection_rate, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20, help="customers to rank"))),
+    Verb("customer", "payment-behaviour", "method mix and lateness per customer",
+         invoicing_analysis.payment_behaviour, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20, help="payers to rank"))),
     # __VERBS__
 )
