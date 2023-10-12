@@ -409,3 +409,5 @@ write in their help text and require `--actor` like every mutation.
   energy and revenue against the previous equal window.
 - `invoice collection-rate --from DATE --to DATE [--limit]` —
   billed against collected per customer, drafts apart.
+- `customer payment-behaviour --from DATE --to DATE [--limit]`
+  — payment method mix, lateness and unallocated money.
