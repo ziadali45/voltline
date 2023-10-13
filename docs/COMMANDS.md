@@ -413,3 +413,5 @@ write in their help text and require `--actor` like every mutation.
   — payment method mix, lateness and unallocated money.
 - `invoice tax-rate-mix --from DATE --to DATE` — subtotal, tax
   and collection by applied invoice tax rate.
+- `invoice partial-profile --from DATE --to DATE` — open
+  invoices by paid-share band with money at risk.

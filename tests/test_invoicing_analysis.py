@@ -51,3 +51,19 @@ def test_tax_rate_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> N
     assert rate_row["total_cents"] == 950
     assert rate_row["subtotal_cents"] + rate_row["tax_cents"] == 950
     assert report["total_cents"] == 950
+
+
+def test_partial_payment_profile(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    partial_invoice = issued_invoice(conn, network, day=15)
+    partial_payer = rid(network["customer"])
+    invoicing.record_payment(conn, actor=ACTOR, customer_id=partial_payer,
+                             amount_cents=800, method="card",
+                             invoice_id=rid(partial_invoice), reference="PP-1",
+                             received_at=datetime(2026, 12, 21, 9, tzinfo=UTC))
+    report = invoicing_analysis.partial_payment_profile(conn, *DEC)
+    partial_by_band = {row["band"]: row for row in report["bands"]}
+    assert partial_by_band["half_to_full"]["invoices"] == 1
+    assert partial_by_band["half_to_full"]["outstanding_cents"] == 150
+    assert partial_by_band["half_to_full"]["paid_share_permille"] == 842
+    assert partial_by_band["unpaid"]["invoices"] == 0
+    assert report["open_invoices"] == 1 and report["paid_invoices"] == 0
