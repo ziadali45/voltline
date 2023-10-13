@@ -95,5 +95,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          args=(*_PERIOD, arg("--limit", int, default=20, help="payers to rank"))),
     period_verb("invoice", "tax-rate-mix", "invoice tax by applied rate",
                 invoicing_analysis.tax_rate_mix),
+    period_verb("invoice", "partial-profile", "open invoices by paid share",
+                invoicing_analysis.partial_payment_profile),
     # __VERBS__
 )

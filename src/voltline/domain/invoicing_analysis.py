@@ -155,3 +155,50 @@ def tax_rate_mix(conn: sqlite3.Connection, tax_start: date,
         "tax_cents": sum(as_int(r, "tax_cents") for r in tax_rows),
         "total_cents": sum(as_int(r, "total_cents") for r in tax_rows),
     }
+
+
+def partial_payment_profile(conn: sqlite3.Connection, partial_start: date,
+                            partial_end: date) -> Record:
+    """Open invoices by paid share band, money still at risk.
+
+    Bands are unpaid, under half, half to under-full; fully paid
+    invoices are excluded because they are no longer exposure, and
+    their count is reported so the denominator is visible.
+    """
+    partial_window = (partial_start.isoformat(), partial_end.isoformat())
+    partial_source = conn.execute(
+        "SELECT CASE WHEN pi.paid_cents = 0 THEN 'unpaid'"
+        " WHEN pi.paid_cents * 2 < pi.total_cents THEN 'under_half'"
+        " ELSE 'half_to_full' END AS band, COUNT(*) AS invoices,"
+        " COALESCE(SUM(pi.total_cents), 0) AS billed_cents,"
+        " COALESCE(SUM(pi.paid_cents), 0) AS paid_cents,"
+        " COALESCE(SUM(pi.total_cents - pi.paid_cents), 0) AS outstanding_cents,"
+        " COUNT(DISTINCT pi.customer_id) AS customers"
+        " FROM invoices pi WHERE pi.status IN ('issued', 'overdue')"
+        " AND pi.period_end >= ? AND pi.period_end <= ? GROUP BY band",
+        partial_window).fetchall()
+    settled = conn.execute(
+        "SELECT COUNT(*) AS paid_invoices FROM invoices"
+        " WHERE status = 'paid' AND period_end >= ? AND period_end <= ?",
+        partial_window).fetchone()
+    partial_found = {str(r["band"]): dict(r) for r in partial_source}
+    partial_rows: list[Record] = []
+    for label in ("unpaid", "under_half", "half_to_full"):
+        cell = partial_found.get(label, {"invoices": 0, "billed_cents": 0, "paid_cents": 0,
+                                 "outstanding_cents": 0, "customers": 0})
+        partial_rows.append({
+            "band": label, "invoices": as_int(cell, "invoices"),
+            "billed_cents": as_int(cell, "billed_cents"),
+            "paid_cents": as_int(cell, "paid_cents"),
+            "outstanding_cents": as_int(cell, "outstanding_cents"),
+            "customers": as_int(cell, "customers"),
+            "paid_share_permille": permille_of(
+                as_int(cell, "paid_cents"), as_int(cell, "billed_cents"))})
+    return {
+        "period": period_pair(partial_start, partial_end),
+        "bands": partial_rows,
+        "open_invoices": sum(as_int(r, "invoices") for r in partial_rows),
+        "outstanding_cents": sum(
+            as_int(r, "outstanding_cents") for r in partial_rows),
+        "paid_invoices": int(settled["paid_invoices"]),
+    }
