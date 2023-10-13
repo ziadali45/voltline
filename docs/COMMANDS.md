@@ -411,3 +411,5 @@ write in their help text and require `--actor` like every mutation.
   billed against collected per customer, drafts apart.
 - `customer payment-behaviour --from DATE --to DATE [--limit]`
   — payment method mix, lateness and unallocated money.
+- `invoice tax-rate-mix --from DATE --to DATE` — subtotal, tax
+  and collection by applied invoice tax rate.
