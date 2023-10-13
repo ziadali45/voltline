@@ -40,3 +40,14 @@ def test_payment_behaviour(conn: sqlite3.Connection, network: dict[str, Record])
     assert behaviour_lead["paid_cents"] == 950 and behaviour_lead["unallocated"] == 0
     assert behaviour_lead["average_late_milli_days"] == -25_000
     assert report["paid_cents"] == 950
+
+
+def test_tax_rate_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    issued_invoice(conn, network, day=14)
+    report = invoicing_analysis.tax_rate_mix(conn, *DEC)
+    assert report["invoices"] == 1
+    rate_row = report["rates"][0]
+    assert rate_row["tax_bps"] == 0
+    assert rate_row["total_cents"] == 950
+    assert rate_row["subtotal_cents"] + rate_row["tax_cents"] == 950
+    assert report["total_cents"] == 950

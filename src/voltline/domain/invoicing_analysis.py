@@ -117,3 +117,41 @@ def payment_behaviour(conn: sqlite3.Connection, behaviour_start: date,
         "paid_cents": sum(as_int(r, "paid_cents") for r in behaviour_rows),
         "unallocated": sum(as_int(r, "unallocated") for r in behaviour_rows),
     }
+
+
+def tax_rate_mix(conn: sqlite3.Connection, tax_start: date,
+                 tax_end: date) -> Record:
+    """Invoice tax by applied rate, with effective tax share.
+
+    Session-level tax already inside amounts surfaces as rate zero
+    with non-zero tax; that row is labelled by its rate so finance
+    can see how much tax arrived through tariffs instead.
+    """
+    tax_window = (tax_start.isoformat(), tax_end.isoformat())
+    tax_source = conn.execute(
+        "SELECT ti.tax_bps AS tax_bps, COUNT(*) AS invoices,"
+        " COALESCE(SUM(ti.subtotal_cents), 0) AS subtotal_cents,"
+        " COALESCE(SUM(ti.tax_cents), 0) AS tax_cents,"
+        " COALESCE(SUM(ti.total_cents), 0) AS total_cents,"
+        " COALESCE(SUM(ti.paid_cents), 0) AS paid_cents,"
+        " COUNT(DISTINCT ti.customer_id) AS customers"
+        " FROM invoices ti WHERE ti.status IN ('issued', 'overdue', 'paid')"
+        " AND ti.period_end >= ? AND ti.period_end <= ?"
+        " GROUP BY ti.tax_bps ORDER BY ti.tax_bps", tax_window).fetchall()
+    tax_rows: list[Record] = []
+    for row in tax_source:
+        entry = typed_row(row, ints=("tax_bps", "invoices", "subtotal_cents",
+                                     "tax_cents", "total_cents",
+                                     "paid_cents", "customers"))
+        entry["effective_tax_permille"] = permille_of(
+            as_int(entry, "tax_cents"), as_int(entry, "subtotal_cents"))
+        entry["collection_permille"] = permille_of(as_int(entry, "paid_cents"),
+                                                  as_int(entry, "total_cents"))
+        tax_rows.append(entry)
+    return {
+        "period": period_pair(tax_start, tax_end), "rates": tax_rows,
+        "invoices": sum(as_int(r, "invoices") for r in tax_rows),
+        "subtotal_cents": sum(as_int(r, "subtotal_cents") for r in tax_rows),
+        "tax_cents": sum(as_int(r, "tax_cents") for r in tax_rows),
+        "total_cents": sum(as_int(r, "total_cents") for r in tax_rows),
+    }
