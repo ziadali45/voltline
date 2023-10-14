@@ -417,3 +417,5 @@ write in their help text and require `--actor` like every mutation.
   invoices by paid-share band with money at risk.
 - `invoice size-bands --from DATE --to DATE` — billed invoices
   by size band with per-band collection.
+- `customer credit-headroom [--limit]` — credit utilisation
+  and headroom per customer, tightest first.
