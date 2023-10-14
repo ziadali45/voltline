@@ -10,6 +10,7 @@ from __future__ import annotations
 from voltline.cli_common import PERIOD_ARGS as _PERIOD
 from voltline.cli_common import Verb, arg, limit_verb, period_verb, today_verb
 from voltline.domain import (
+    customer_analysis,
     fault_analysis,
     invoicing_analysis,
     load_analysis,
@@ -99,5 +100,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 invoicing_analysis.partial_payment_profile),
     period_verb("invoice", "size-bands", "billed invoices by total size",
                 invoicing_analysis.invoice_size_bands),
+    limit_verb("customer", "credit-headroom", "credit utilisation, tightest first",
+               customer_analysis.credit_headroom),
     # __VERBS__
 )
