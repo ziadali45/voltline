@@ -67,3 +67,19 @@ def test_partial_payment_profile(conn: sqlite3.Connection, network: dict[str, Re
     assert partial_by_band["half_to_full"]["paid_share_permille"] == 842
     assert partial_by_band["unpaid"]["invoices"] == 0
     assert report["open_invoices"] == 1 and report["paid_invoices"] == 0
+
+
+def test_invoice_size_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    size_invoice = issued_invoice(conn, network, day=16)
+    size_payer = rid(network["customer"])
+    invoicing.record_payment(conn, actor=ACTOR, customer_id=size_payer,
+                             amount_cents=950, method="wallet",
+                             invoice_id=rid(size_invoice), reference="SB-1",
+                             received_at=datetime(2026, 12, 22, 9, tzinfo=UTC))
+    report = invoicing_analysis.invoice_size_bands(conn, *DEC)
+    size_by_band = {row["band"]: row for row in report["bands"]}
+    assert size_by_band["under_10"]["invoices"] == 1
+    assert size_by_band["under_10"]["collection_permille"] == 1000
+    assert size_by_band["under_10"]["average_total_milli_cents"] == 950_000
+    assert size_by_band["200_plus"]["invoices"] == 0
+    assert report["invoices"] == 1 and report["billed_cents"] == 950
