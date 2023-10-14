@@ -97,5 +97,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 invoicing_analysis.tax_rate_mix),
     period_verb("invoice", "partial-profile", "open invoices by paid share",
                 invoicing_analysis.partial_payment_profile),
+    period_verb("invoice", "size-bands", "billed invoices by total size",
+                invoicing_analysis.invoice_size_bands),
     # __VERBS__
 )

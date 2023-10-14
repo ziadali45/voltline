@@ -202,3 +202,52 @@ def partial_payment_profile(conn: sqlite3.Connection, partial_start: date,
             as_int(r, "outstanding_cents") for r in partial_rows),
         "paid_invoices": int(settled["paid_invoices"]),
     }
+
+
+def invoice_size_bands(conn: sqlite3.Connection, size_start: date,
+                       size_end: date) -> Record:
+    """Billed invoices by total size, collection per band.
+
+    Bands are under 10, 10-50, 50-200 and 200-plus in major units
+    (cents thresholds stated in the query). Small-invoice collection
+    problems hide inside averages; per-band collection exposes them.
+    """
+    size_window = (size_start.isoformat(), size_end.isoformat())
+    size_source = conn.execute(
+        "SELECT CASE WHEN total_cents < 1000 THEN 'under_10'"
+        " WHEN total_cents < 5000 THEN '10_to_50'"
+        " WHEN total_cents < 20000 THEN '50_to_200'"
+        " ELSE '200_plus' END AS band, COUNT(*) AS invoices,"
+        " COALESCE(SUM(total_cents), 0) AS billed_cents,"
+        " COALESCE(SUM(paid_cents), 0) AS collected_cents,"
+        " COALESCE(SUM(status = 'overdue'), 0) AS overdue_invoices,"
+        " COUNT(DISTINCT customer_id) AS customers"
+        " FROM invoices WHERE status IN ('issued', 'overdue', 'paid')"
+        " AND period_end >= ? AND period_end <= ? GROUP BY band",
+        size_window).fetchall()
+    size_found = {str(r["band"]): dict(r) for r in size_source}
+    total_invoices = sum(as_int(r, "invoices") for r in size_found.values())
+    size_rows: list[Record] = []
+    for label in ("under_10", "10_to_50", "50_to_200", "200_plus"):
+        cell = size_found.get(label, {"invoices": 0, "billed_cents": 0,
+                                 "collected_cents": 0, "overdue_invoices": 0,
+                                 "customers": 0})
+        size_rows.append({
+            "invoices": as_int(cell, "invoices"), "band": label,
+            "billed_cents": as_int(cell, "billed_cents"), "live": as_int(cell, "invoices") > 0,
+            "collected_cents": as_int(cell, "collected_cents"),
+            "overdue_invoices": as_int(cell, "overdue_invoices"),
+            "customers": as_int(cell, "customers"), "band_label": label,
+            "invoice_share_permille": permille_of(
+                as_int(cell, "invoices"), total_invoices),
+            "collection_permille": permille_of(
+                as_int(cell, "collected_cents"), as_int(cell, "billed_cents")),
+            "average_total_milli_cents": average_milli(
+                as_int(cell, "billed_cents"),
+                as_int(cell, "invoices")) if cell["invoices"] else 0})
+    return {
+        "period": period_pair(size_start, size_end), "bands": size_rows,
+        "invoices": total_invoices,
+        "billed_cents": sum(as_int(r, "billed_cents") for r in size_rows),
+        "collected_cents": sum(as_int(r, "collected_cents") for r in size_rows),
+    }
