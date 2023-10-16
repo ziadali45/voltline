@@ -421,3 +421,5 @@ write in their help text and require `--actor` like every mutation.
   and headroom per customer, tightest first.
 - `customer spend-tiers --from DATE --to DATE` — customers by
   completed charging spend, dormant base included.
+- `customer session-cadence --from DATE --to DATE [--limit]` —
+  active days and session pace per customer.
