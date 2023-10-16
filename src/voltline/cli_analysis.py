@@ -104,5 +104,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                customer_analysis.credit_headroom),
     period_verb("customer", "spend-tiers", "customers by charging spend tier",
                 customer_analysis.spend_tiers),
+    Verb("customer", "session-cadence", "charging rhythm per customer",
+         customer_analysis.session_cadence, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20, help="cadence customers to rank"))),
     # __VERBS__
 )

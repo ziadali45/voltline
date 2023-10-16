@@ -101,3 +101,48 @@ def spend_tiers(conn: sqlite3.Connection, tier_start: date,
         "spend_cents": sum(as_int(r, "spend_cents") for r in tier_rows),
         "active_customers": total_customers - as_int(tier_rows[0], "customers"),
     }
+
+
+def session_cadence(conn: sqlite3.Connection, cadence_start: date,
+                    cadence_end: date, *, limit: int = 20) -> Record:
+    """Charging rhythm per customer: active days and session pace.
+
+    Pace divides sessions by distinct charging days, so a customer
+    who charges twice every Saturday reads differently from one who
+    charges once on fourteen days.
+    """
+    validate_limit(limit, maximum=293)
+    cadence_window = period_bounds(cadence_start, cadence_end)
+    cadence_source = conn.execute(
+        "SELECT kc.id AS customer_id, kc.name AS customer_name,"
+        " COUNT(ks.id) AS sessions,"
+        " COUNT(DISTINCT substr(ks.started_at, 1, 10)) AS active_days,"
+        " COALESCE(SUM(ks.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(ks.amount_cents), 0) AS spend_cents,"
+        " COALESCE(SUM(ks.idle_minutes), 0) AS idle_minutes,"
+        " MIN(ks.started_at) AS first_session_at,"
+        " MAX(ks.started_at) AS last_session_at"
+        " FROM customers kc JOIN sessions ks ON ks.customer_id = kc.id"
+        " AND ks.status = 'completed' AND ks.started_at >= ?"
+        " AND ks.started_at < ?"
+        " GROUP BY kc.id, kc.name ORDER BY sessions DESC, kc.id",
+        cadence_window).fetchall()
+    cadence_rows: list[Record] = []
+    for row in cadence_source[:limit]:
+        entry = typed_row(row, ints=("customer_id", "sessions", "active_days",
+                                     "energy_mwh", "spend_cents",
+                                     "idle_minutes"), strs=("customer_name",))
+        entry["first_session_at"] = row["first_session_at"]
+        entry["last_session_at"] = row["last_session_at"]
+        entry["sessions_per_active_day_milli"] = average_milli(
+            as_int(entry, "sessions"), as_int(entry, "active_days"))
+        entry["average_energy_milli_mwh"] = average_milli(as_int(entry, "energy_mwh"),
+                                                          as_int(entry, "sessions"))
+        cadence_rows.append(entry)
+    return {
+        "period": period_pair(cadence_start, cadence_end),
+        "customers": cadence_rows, "customer_total": len(cadence_source),
+        "truncated": len(cadence_source) > limit,
+        "sessions": sum(as_int(r, "sessions") for r in cadence_rows),
+        "spend_cents": sum(as_int(r, "spend_cents") for r in cadence_rows),
+    }
