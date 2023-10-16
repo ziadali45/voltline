@@ -35,3 +35,16 @@ def test_spend_tiers(conn: sqlite3.Connection, network: dict[str, Record]) -> No
     assert by_tier["no_spend"]["customers"] == 2
     assert report["customers"] == 3 and report["active_customers"] == 1
     assert by_tier["no_spend"]["customer_share_permille"] == 667
+
+
+def test_session_cadence(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=19, end_meter=21_000_000)
+    completed_session(conn, network, day=19, end_meter=11_000_000)
+    completed_session(conn, network, day=21, end_meter=21_000_000)
+    report = customer_analysis.session_cadence(conn, *DEC)
+    cadence_lead = report["customers"][0]
+    assert (cadence_lead["sessions"], cadence_lead["active_days"]) == (3, 2)
+    assert cadence_lead["sessions_per_active_day_milli"] == 1500
+    assert cadence_lead["first_session_at"] == "2026-12-19T10:00:00Z"
+    assert cadence_lead["last_session_at"] == "2026-12-21T10:00:00Z"
+    assert report["sessions"] == 3 and report["spend_cents"] == 2400
