@@ -419,3 +419,5 @@ write in their help text and require `--actor` like every mutation.
   by size band with per-band collection.
 - `customer credit-headroom [--limit]` — credit utilisation
   and headroom per customer, tightest first.
+- `customer spend-tiers --from DATE --to DATE` — customers by
+  completed charging spend, dormant base included.
