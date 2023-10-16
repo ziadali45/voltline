@@ -102,5 +102,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 invoicing_analysis.invoice_size_bands),
     limit_verb("customer", "credit-headroom", "credit utilisation, tightest first",
                customer_analysis.credit_headroom),
+    period_verb("customer", "spend-tiers", "customers by charging spend tier",
+                customer_analysis.spend_tiers),
     # __VERBS__
 )
