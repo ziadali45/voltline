@@ -423,3 +423,5 @@ write in their help text and require `--actor` like every mutation.
   completed charging spend, dormant base included.
 - `customer session-cadence --from DATE --to DATE [--limit]` —
   active days and session pace per customer.
+- `vehicle fleet-mix [--limit]` — vehicles by connector
+  standard and battery band against installed plugs.

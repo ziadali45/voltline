@@ -48,3 +48,21 @@ def test_session_cadence(conn: sqlite3.Connection, network: dict[str, Record]) -
     assert cadence_lead["first_session_at"] == "2026-12-19T10:00:00Z"
     assert cadence_lead["last_session_at"] == "2026-12-21T10:00:00Z"
     assert report["sessions"] == 3 and report["spend_cents"] == 2400
+
+
+def test_fleet_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    fleet_owner = rid(network["customer"])
+    make(conn, "vehicle", customer_id=fleet_owner, connector_standard="ccs",
+         battery_capacity_kwh=75, max_charge_kw=150)
+    make(conn, "vehicle", customer_id=fleet_owner, plate="FLEET-2",
+         connector_standard="ccs", battery_capacity_kwh=40, max_charge_kw=100)
+    make(conn, "vehicle", customer_id=fleet_owner, connector_standard="chademo",
+         battery_capacity_kwh=30, max_charge_kw=50, plate="FLEET-3")
+    report = customer_analysis.fleet_mix(conn)
+    fleet_by_standard = {row["standard"]: row for row in report["standards"]}
+    assert fleet_by_standard["ccs"]["vehicles"] == 2
+    assert fleet_by_standard["ccs"]["connectors"] == 1
+    assert fleet_by_standard["ccs"]["vehicles_per_connector_milli"] == 2000
+    assert fleet_by_standard["ccs"]["average_battery_milli_kwh"] == 57_500
+    assert fleet_by_standard["chademo"]["vehicles_per_connector_milli"] == 0
+    assert report["vehicles"] == 3
