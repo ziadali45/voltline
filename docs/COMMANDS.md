@@ -425,3 +425,5 @@ write in their help text and require `--actor` like every mutation.
   active days and session pace per customer.
 - `vehicle fleet-mix [--limit]` — vehicles by connector
   standard and battery band against installed plugs.
+- `api-key posture --today DATE` — key estate by status, scope
+  and expiry horizon, hashes never rendered.
