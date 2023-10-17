@@ -193,3 +193,51 @@ def fleet_mix(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         "vehicles": sum(as_int(r, "vehicles") for r in fleet_rows),
         "owners": sum(as_int(r, "owners") for r in fleet_rows), "limit": limit,
     }
+
+
+def api_key_posture(conn: sqlite3.Connection, today: date) -> Record:
+    """API key estate by status, scope and expiry horizon.
+
+    Key hashes and prefixes never leave the store: this report
+    counts keys and scopes only. Active keys expiring within 30
+    days are named by count so rotation can be planned.
+    """
+    posture_source = conn.execute(
+        "SELECT ak.status AS status, COUNT(*) AS keys,"
+        " COUNT(DISTINCT ak.customer_id) AS customers,"
+        " COALESCE(SUM(ak.scopes LIKE '%read%'), 0) AS read_keys,"
+        " COALESCE(SUM(ak.scopes LIKE '%charge%'), 0) AS charge_keys,"
+        " COALESCE(SUM(ak.scopes LIKE '%admin%'), 0) AS admin_keys,"
+        " COALESCE(SUM(ak.expires_at IS NULL), 0) AS never_expires,"
+        " COALESCE(SUM(ak.expires_at IS NOT NULL"
+        " AND substr(ak.expires_at, 1, 10) < ?), 0) AS expired_by_date,"
+        " COALESCE(SUM(ak.last_used_at IS NULL), 0) AS never_used"
+        " FROM api_keys ak GROUP BY ak.status ORDER BY ak.status",
+        (today.isoformat(),)).fetchall()
+    horizon = conn.execute(
+        "SELECT COUNT(*) AS expiring_30d FROM api_keys"
+        " WHERE status = 'active' AND expires_at IS NOT NULL"
+        " AND substr(expires_at, 1, 10) >= ?"
+        " AND substr(expires_at, 1, 10) <= date(?, '+30 days')",
+        (today.isoformat(), today.isoformat())).fetchone()
+    posture_rows: list[Record] = []
+    for row in posture_source:
+        entry = typed_row(row, ints=("keys", "customers", "read_keys",
+                                     "charge_keys", "admin_keys",
+                                     "never_expires", "expired_by_date",
+                                     "never_used"), strs=("status",))
+        posture_rows.append(entry)
+    for label in ("active", "revoked", "expired"):
+        if all(r["status"] != label for r in posture_rows):
+            posture_rows.append({
+                "status": label, "keys": 0, "customers": 0, "read_keys": 0,
+                "charge_keys": 0, "admin_keys": 0, "never_expires": 0,
+                "expired_by_date": 0, "never_used": 0})
+    return {
+        "today": today.isoformat(), "statuses": posture_rows,
+        "keys": sum(as_int(r, "keys") for r in posture_rows),
+        "active_keys": sum(as_int(r, "keys") for r in posture_rows
+                           if r["status"] == "active"),
+        "expiring_within_30d": int(horizon["expiring_30d"]),
+        "never_used": sum(as_int(r, "never_used") for r in posture_rows),
+    }

@@ -109,5 +109,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          args=(*_PERIOD, arg("--limit", int, default=20, help="cadence customers to rank"))),
     limit_verb("vehicle", "fleet-mix", "vehicles by standard and battery band",
                customer_analysis.fleet_mix),
+    today_verb("api-key", "posture", "key estate by status scope expiry",
+               customer_analysis.api_key_posture),
     # __VERBS__
 )

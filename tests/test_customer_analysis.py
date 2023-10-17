@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime
 
-from conftest import DEC, completed_session, make
-from voltline.domain import customer_analysis
+from conftest import ACTOR, DEC, completed_session, make
+from voltline.domain import accounts, customer_analysis
 from voltline.store import Record, rid
+from voltline.timeutil import UTC
 
 
 def test_credit_headroom(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -66,3 +68,19 @@ def test_fleet_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None
     assert fleet_by_standard["ccs"]["average_battery_milli_kwh"] == 57_500
     assert fleet_by_standard["chademo"]["vehicles_per_connector_milli"] == 0
     assert report["vehicles"] == 3
+
+
+def test_api_key_posture(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    key_owner = rid(network["customer"])
+    accounts.issue_api_key(conn, actor=ACTOR, label="posture-read", customer_id=key_owner,
+                           scopes=("read",), expires_at=datetime(2027, 1, 15, tzinfo=UTC))
+    accounts.issue_api_key(conn, actor=ACTOR, label="posture-admin", customer_id=key_owner,
+                           scopes=("read", "admin"))
+    report = customer_analysis.api_key_posture(conn, DEC[1])
+    by_status = {row["status"]: row for row in report["statuses"]}
+    assert report["keys"] == 2 and report["active_keys"] == 2
+    assert by_status["active"]["admin_keys"] == 1
+    assert by_status["active"]["never_expires"] == 1
+    assert report["expiring_within_30d"] == 1
+    assert report["never_used"] == 2
+    assert "key_hash" not in str(report) and "key_prefix" not in str(report)
