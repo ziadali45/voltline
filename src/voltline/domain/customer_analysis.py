@@ -146,3 +146,50 @@ def session_cadence(conn: sqlite3.Connection, cadence_start: date,
         "sessions": sum(as_int(r, "sessions") for r in cadence_rows),
         "spend_cents": sum(as_int(r, "spend_cents") for r in cadence_rows),
     }
+
+
+def fleet_mix(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
+    """Registered vehicles by connector standard and battery size.
+
+    Battery bands are under 40, 40-70, 70-100 and 100-plus kWh.
+    Standards with vehicles but no installed connectors still appear
+    through the vehicle side; connector counts come from a separate
+    grouped query merged in Python, never a per-row lookup.
+    """
+    validate_limit(limit, maximum=307)
+    vehicle_rows = conn.execute(
+        "SELECT connector_standard AS standard, COUNT(*) AS vehicles,"
+        " COUNT(DISTINCT customer_id) AS owners,"
+        " COALESCE(SUM(battery_capacity_kwh), 0) AS battery_kwh_total,"
+        " COALESCE(SUM(battery_capacity_kwh < 40), 0) AS under_40kwh,"
+        " COALESCE(SUM(battery_capacity_kwh >= 40"
+        " AND battery_capacity_kwh < 70), 0) AS from_40_to_70kwh,"
+        " COALESCE(SUM(battery_capacity_kwh >= 70"
+        " AND battery_capacity_kwh < 100), 0) AS from_70_to_100kwh,"
+        " COALESCE(SUM(battery_capacity_kwh >= 100), 0) AS over_100kwh,"
+        " COALESCE(MAX(max_charge_kw), 0) AS fastest_charge_kw"
+        " FROM vehicles GROUP BY connector_standard"
+        " ORDER BY vehicles DESC, connector_standard").fetchall()
+    plug_rows = conn.execute(
+        "SELECT standard AS plug_standard, COUNT(*) AS connectors"
+        " FROM connectors GROUP BY standard").fetchall()
+    plug_counts = {str(r["plug_standard"]): int(r["connectors"]) for r in plug_rows}
+    fleet_rows: list[Record] = []
+    for row in vehicle_rows[:limit]:
+        entry = typed_row(row, ints=("vehicles", "owners",
+                                     "battery_kwh_total", "under_40kwh",
+                                     "from_40_to_70kwh", "from_70_to_100kwh",
+                                     "over_100kwh", "fastest_charge_kw"),
+                          strs=("standard",))
+        entry["connectors"] = plug_counts.get(str(entry["standard"]), 0)
+        entry["vehicles_per_connector_milli"] = average_milli(
+            as_int(entry, "vehicles"),
+            as_int(entry, "connectors")) if entry["connectors"] else 0
+        entry["average_battery_milli_kwh"] = average_milli(
+            as_int(entry, "battery_kwh_total"), as_int(entry, "vehicles"))
+        fleet_rows.append(entry)
+    return {
+        "standards": fleet_rows, "standard_total": len(vehicle_rows),
+        "vehicles": sum(as_int(r, "vehicles") for r in fleet_rows),
+        "owners": sum(as_int(r, "owners") for r in fleet_rows), "limit": limit,
+    }

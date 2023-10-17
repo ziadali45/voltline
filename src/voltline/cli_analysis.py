@@ -107,5 +107,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("customer", "session-cadence", "charging rhythm per customer",
          customer_analysis.session_cadence, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20, help="cadence customers to rank"))),
+    limit_verb("vehicle", "fleet-mix", "vehicles by standard and battery band",
+               customer_analysis.fleet_mix),
     # __VERBS__
 )
