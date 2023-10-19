@@ -8,8 +8,8 @@ from datetime import date, datetime
 import pytest
 
 from conftest import ACTOR, DEC, completed_session, generated_invoice, make
-from voltline.domain import accounts, charging, faults, invoicing
-from voltline.domain import forecast_insights, operations_insights as ops
+from voltline.domain import accounts, charging, faults, forecast_insights, invoicing
+from voltline.domain import operations_insights as ops
 from voltline.domain import platform_insights as platform
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
