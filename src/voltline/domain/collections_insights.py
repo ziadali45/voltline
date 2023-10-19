@@ -9,17 +9,9 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import (
-    as_int,
-    load,
-    permille_of,
-    validate_limit,
-)
+from voltline.domain.common import as_int, load, permille_of, validate_limit
 from voltline.errors import ValidationError
 from voltline.store import Record
-
-_AGING_ORDER = ("current", "1_30", "31_60", "61_90", "over_90", "no_due_date")
-
 
 _DUNNING_STAGES = ((7, "reminder_1"), (30, "reminder_2"),
                    (60, "escalation"), (None, "collections"))

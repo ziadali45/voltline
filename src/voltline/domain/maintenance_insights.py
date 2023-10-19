@@ -14,9 +14,6 @@ from voltline.money import average_milli, round_ratio
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
-SEVERITIES = ("critical", "high", "medium", "low")
-SLA_HOURS = {"critical": 4, "high": 24, "medium": 72, "low": 168}
-
 
 def technician_workload(conn: sqlite3.Connection, today: date,
                         horizon_days: int = 30) -> Record:
