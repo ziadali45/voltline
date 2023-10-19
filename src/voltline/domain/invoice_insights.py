@@ -10,12 +10,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import (
-    as_int,
-    load,
-    permille_of,
-    require_positive_cents,
-)
+from voltline.domain.common import as_int, load, permille_of, require_positive_cents
 from voltline.errors import ValidationError
 from voltline.money import round_ratio
 from voltline.store import Record
