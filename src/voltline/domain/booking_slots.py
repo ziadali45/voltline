@@ -15,8 +15,6 @@ from voltline.errors import StateError, ValidationError
 from voltline.store import Record
 from voltline.timeutil import format_ts, parse_ts, validate_window
 
-HELD_STATUSES = ("booked", "checked_in")
-
 
 def _busy(conn: sqlite3.Connection, connector_id: int,
           starts: datetime, ends: datetime) -> list[tuple[int, datetime, datetime]]:
