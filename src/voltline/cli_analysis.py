@@ -10,6 +10,7 @@ from __future__ import annotations
 from voltline.cli_common import PERIOD_ARGS as _PERIOD
 from voltline.cli_common import Verb, arg, limit_verb, period_verb, today_verb
 from voltline.domain import (
+    campaign_analysis,
     customer_analysis,
     fault_analysis,
     invoicing_analysis,
@@ -111,5 +112,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                customer_analysis.fleet_mix),
     today_verb("api-key", "posture", "key estate by status scope expiry",
                customer_analysis.api_key_posture),
+    today_verb("firmware-campaign", "status-mix", "campaign portfolio by status",
+               campaign_analysis.status_mix),
     # __VERBS__
 )
