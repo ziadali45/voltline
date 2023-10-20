@@ -427,3 +427,5 @@ write in their help text and require `--actor` like every mutation.
   standard and battery band against installed plugs.
 - `api-key posture --today DATE` — key estate by status, scope
   and expiry horizon, hashes never rendered.
+- `firmware-campaign status-mix --today DATE` — campaign
+  portfolio by lifecycle status with target outcomes.
