@@ -33,3 +33,25 @@ def test_campaign_status_mix(conn: sqlite3.Connection, network: dict[str, Record
     assert mix_by_status["completed"]["campaigns"] == 0
     assert mix_report["campaigns"] == 2 and mix_report["targets"] == 3
     assert mix_report["target_status_totals"]["failed"] == 1
+
+
+def test_campaign_version_adoption(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    adoption_campaign = make(conn, "firmware_campaign", name="Adoption wave",
+                             target_version="2.0.0", status="rolling",
+                             scheduled_for="2026-12-15")
+    adoption_point = make(conn, "charge_point", site_id=rid(network["site"]),
+                          serial="ADOPT-CP-2", firmware_version="2.0.0")
+    seeded_adoption_point = rid(network["charge_point"])
+    make(conn, "campaign_target", campaign_id=rid(adoption_campaign), status="updated",
+         charge_point_id=seeded_adoption_point)
+    make(conn, "campaign_target", status="failed", campaign_id=rid(adoption_campaign),
+         charge_point_id=rid(adoption_point))
+    adoption_report = campaign_analysis.version_adoption(conn)
+    adoption_lead = adoption_report["versions"][0]
+    assert adoption_lead["target_version"] == "2.0.0"
+    assert adoption_lead["campaigns"] == 1 and adoption_lead["targets"] == 2
+    assert adoption_lead["success_permille"] == 500
+    assert adoption_lead["charge_points_on_version"] == 1
+    assert adoption_lead["fleet_adoption_permille"] == 500
+    assert adoption_report["fleet_charge_points"] == 2
+    assert adoption_report["open_targets"] == 0
