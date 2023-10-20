@@ -114,5 +114,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                customer_analysis.api_key_posture),
     today_verb("firmware-campaign", "status-mix", "campaign portfolio by status",
                campaign_analysis.status_mix),
+    limit_verb("firmware-campaign", "version-adoption", "versions by outcome and adoption",
+               campaign_analysis.version_adoption),
     # __VERBS__
 )

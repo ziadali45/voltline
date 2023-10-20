@@ -429,3 +429,5 @@ write in their help text and require `--actor` like every mutation.
   and expiry horizon, hashes never rendered.
 - `firmware-campaign status-mix --today DATE` — campaign
   portfolio by lifecycle status with target outcomes.
+- `firmware-campaign version-adoption [--limit]` — target
+  versions by rollout success and fleet adoption.
