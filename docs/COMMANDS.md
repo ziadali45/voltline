@@ -431,3 +431,5 @@ write in their help text and require `--actor` like every mutation.
   portfolio by lifecycle status with target outcomes.
 - `firmware-campaign version-adoption [--limit]` — target
   versions by rollout success and fleet adoption.
+- `site campaign-exposure [--limit]` — campaign target
+  exposure, failures and remaining work per site.

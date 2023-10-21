@@ -55,3 +55,25 @@ def test_campaign_version_adoption(conn: sqlite3.Connection, network: dict[str, 
     assert adoption_lead["fleet_adoption_permille"] == 500
     assert adoption_report["fleet_charge_points"] == 2
     assert adoption_report["open_targets"] == 0
+
+
+def test_campaign_site_exposure(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    exposure_campaign = make_campaign(conn, name="Exposure wave")
+    quiet_site = make(conn, "site", name="Quiet depot", code="QUIET-1")
+    make(conn, "charge_point", site_id=rid(quiet_site), serial="QUIET-CP-1")
+    exposure_point = make(conn, "charge_point", site_id=rid(network["site"]),
+                          serial="EXPOSE-CP-2")
+    seeded_exposure_point = rid(network["charge_point"])
+    make(conn, "campaign_target", campaign_id=rid(exposure_campaign), status="pending",
+         charge_point_id=seeded_exposure_point)
+    make(conn, "campaign_target", status="failed", campaign_id=rid(exposure_campaign),
+         charge_point_id=rid(exposure_point))
+    exposure_report = campaign_analysis.site_exposure(conn)
+    exposure_by_code = {row["site_code"]: row for row in exposure_report["sites"]}
+    seeded_exposure = exposure_by_code[network["site"]["code"]]
+    assert seeded_exposure["targets"] == 2 and seeded_exposure["open_targets"] == 1
+    assert seeded_exposure["failure_permille"] == 1000
+    assert seeded_exposure["remaining_permille"] == 500
+    assert seeded_exposure["targets_per_charge_point_milli"] == 1000
+    assert exposure_by_code["QUIET-1"]["targets"] == 0
+    assert exposure_report["untouched_sites"] == 1
