@@ -12,6 +12,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import as_int, permille_of, typed_row, validate_limit
+from voltline.money import average_milli
 from voltline.store import Record
 
 
@@ -128,4 +129,52 @@ def version_adoption(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         "fleet_charge_points": fleet_total,
         "targets": sum(as_int(r, "targets") for r in adoption_rows),
         "open_targets": sum(as_int(r, "open_targets") for r in adoption_rows),
+    }
+
+
+def site_exposure(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
+    """Campaign target exposure per site, quiet sites included.
+
+    Sites with no targets remain listed with zero exposure: rollout
+    planning needs to see untouched depots beside saturated ones.
+    Remaining share is open targets over all targets at the site.
+    """
+    validate_limit(limit, maximum=313)
+    exposure_source = conn.execute(
+        "SELECT st.id AS site_id, st.code AS site_code, st.status AS site_status,"
+        " COUNT(DISTINCT cp.id) AS charge_points,"
+        " COUNT(xt.id) AS targets, COUNT(DISTINCT xt.campaign_id) AS campaigns,"
+        " COALESCE(SUM(xt.status = 'updated'), 0) AS updated_targets,"
+        " COALESCE(SUM(xt.status = 'failed'), 0) AS failed_targets,"
+        " COALESCE(SUM(xt.status IN ('pending', 'updating')), 0) AS open_targets,"
+        " COUNT(DISTINCT xf.target_version) AS target_versions"
+        " FROM sites st"
+        " LEFT JOIN charge_points cp ON cp.site_id = st.id"
+        " LEFT JOIN campaign_targets xt ON xt.charge_point_id = cp.id"
+        " LEFT JOIN firmware_campaigns xf ON xf.id = xt.campaign_id"
+        " GROUP BY st.id, st.code, st.status"
+        " ORDER BY open_targets DESC, targets DESC, st.id").fetchall()
+    site_exposure_rows: list[Record] = []
+    for exposure_row in exposure_source[:limit]:
+        exposure_entry = typed_row(
+            exposure_row, ints=("site_id", "charge_points", "targets", "campaigns",
+                                "updated_targets", "failed_targets", "open_targets",
+                                "target_versions"),
+            strs=("site_code", "site_status"))
+        decided_exposure = (as_int(exposure_entry, "updated_targets")
+                            + as_int(exposure_entry, "failed_targets"))
+        exposure_entry["decided_targets"] = decided_exposure
+        exposure_entry["failure_permille"] = permille_of(
+            as_int(exposure_entry, "failed_targets"), decided_exposure)
+        exposure_entry["remaining_permille"] = permille_of(
+            as_int(exposure_entry, "open_targets"), as_int(exposure_entry, "targets"))
+        exposure_entry["targets_per_charge_point_milli"] = average_milli(
+            as_int(exposure_entry, "targets"), as_int(exposure_entry, "charge_points"))
+        site_exposure_rows.append(exposure_entry)
+    return {
+        "sites": site_exposure_rows, "site_total": len(exposure_source),
+        "truncated": len(exposure_source) > limit, "limit": limit,
+        "targets": sum(as_int(r, "targets") for r in site_exposure_rows),
+        "open_targets": sum(as_int(r, "open_targets") for r in site_exposure_rows),
+        "untouched_sites": sum(1 for r in site_exposure_rows if as_int(r, "targets") == 0),
     }
