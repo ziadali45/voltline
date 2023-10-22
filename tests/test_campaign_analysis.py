@@ -77,3 +77,23 @@ def test_campaign_site_exposure(conn: sqlite3.Connection, network: dict[str, Rec
     assert seeded_exposure["targets_per_charge_point_milli"] == 1000
     assert exposure_by_code["QUIET-1"]["targets"] == 0
     assert exposure_report["untouched_sites"] == 1
+
+
+def test_campaign_vendor_outcomes(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    vendor_campaign = make_campaign(conn, name="Vendor wave")
+    acme_point = make(conn, "charge_point", site_id=rid(network["site"]),
+                      serial="ACME-CP-1", vendor="Acme", model="VoltBox")
+    acme_second = make(conn, "charge_point", site_id=rid(network["site"]),
+                       serial="ACME-CP-2", vendor="Acme", model="VoltBox")
+    make(conn, "campaign_target", campaign_id=rid(vendor_campaign),
+         charge_point_id=rid(acme_point), status="updated")
+    make(conn, "campaign_target", status="failed", campaign_id=rid(vendor_campaign),
+         charge_point_id=rid(acme_second))
+    vendor_report = campaign_analysis.vendor_outcomes(conn)
+    vendor_by_name = {row["vendor"]: row for row in vendor_report["vendor_models"]}
+    assert vendor_by_name["Acme"]["charge_points"] == 2
+    assert vendor_by_name["Acme"]["targets"] == 2
+    assert vendor_by_name["Acme"]["success_permille"] == 500
+    assert vendor_by_name["unknown"]["targets"] == 0
+    assert vendor_report["failed_targets"] == 1
+    assert vendor_report["unknown_groups"] == 1

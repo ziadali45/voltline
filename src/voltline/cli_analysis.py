@@ -118,5 +118,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                campaign_analysis.version_adoption),
     limit_verb("site", "campaign-exposure", "campaign targets and failures per site",
                campaign_analysis.site_exposure),
+    limit_verb("charge-point", "campaign-vendor-outcomes", "rollout outcomes by vendor model",
+               campaign_analysis.vendor_outcomes),
     # __VERBS__
 )
