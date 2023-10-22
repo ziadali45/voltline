@@ -433,3 +433,5 @@ write in their help text and require `--actor` like every mutation.
   versions by rollout success and fleet adoption.
 - `site campaign-exposure [--limit]` — campaign target
   exposure, failures and remaining work per site.
+- `charge-point campaign-vendor-outcomes [--limit]` —
+  rollout success and open work by vendor and model.
