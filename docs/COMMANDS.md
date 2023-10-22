@@ -435,3 +435,5 @@ write in their help text and require `--actor` like every mutation.
   exposure, failures and remaining work per site.
 - `charge-point campaign-vendor-outcomes [--limit]` —
   rollout success and open work by vendor and model.
+- `firmware-campaign schedule-horizon --today DATE` —
+  open campaigns bucketed by scheduled-date horizon.
