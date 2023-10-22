@@ -97,3 +97,24 @@ def test_campaign_vendor_outcomes(conn: sqlite3.Connection, network: dict[str, R
     assert vendor_by_name["unknown"]["targets"] == 0
     assert vendor_report["failed_targets"] == 1
     assert vendor_report["unknown_groups"] == 1
+
+
+def test_campaign_schedule_horizon(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    overdue_campaign = make(conn, "firmware_campaign", name="Horizon overdue",
+                            target_version="3.0.0", status="rolling", scheduled_for="2026-12-20")
+    make(conn, "firmware_campaign", name="Horizon soon", target_version="3.1.0",
+         status="draft", scheduled_for="2027-01-05")
+    make(conn, "firmware_campaign", name="Horizon unscheduled",
+         target_version="3.2.0", status="draft")
+    make(conn, "firmware_campaign", name="Horizon done", target_version="2.9.0",
+         status="completed", scheduled_for="2026-12-01")
+    make(conn, "campaign_target", campaign_id=rid(overdue_campaign),
+         charge_point_id=rid(network["charge_point"]), status="updating")
+    horizon_report = campaign_analysis.schedule_horizon(conn, date(2026, 12, 31))
+    horizon_by_label = {row["horizon"]: row for row in horizon_report["horizons"]}
+    assert horizon_by_label["overdue"]["campaigns"] == 1
+    assert horizon_by_label["overdue"]["open_targets"] == 1
+    assert horizon_by_label["next_7_days"]["campaigns"] == 1
+    assert horizon_by_label["unscheduled"]["campaigns"] == 1
+    assert horizon_report["open_campaigns"] == 3
+    assert horizon_report["scheduled_permille"] == 667
