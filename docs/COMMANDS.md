@@ -439,3 +439,5 @@ write in their help text and require `--actor` like every mutation.
   open campaigns bucketed by scheduled-date horizon.
 - `notification channel-mix` — queued, sent and failed
   messages by channel, empty channels included.
+- `notification template-outcomes [--limit]` — templates
+  ranked by failures with channel spread and share.
