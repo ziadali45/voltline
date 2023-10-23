@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from conftest import ACTOR
+from conftest import ACTOR, make
 from voltline.domain import campaigns, notification_analysis
 from voltline.store import Record, rid
 
@@ -31,3 +31,24 @@ def test_notification_channel_mix(conn: sqlite3.Connection, network: dict[str, R
     assert channel_by_name["push"]["notifications"] == 0
     assert channel_report["notifications"] == 3
     assert channel_report["active_channels"] == 2
+
+
+def test_template_outcomes(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    template_customer = rid(network["customer"])
+    make(conn, "notification", customer_id=template_customer, channel="email",
+         template="invoice_ready", status="failed", payload_summary="Invoice 9")
+    make(conn, "notification", customer_id=template_customer, channel="sms",
+         template="invoice_ready", status="sent")
+    make(conn, "notification", customer_id=template_customer, channel="push",
+         template="invoice_ready", status="queued")
+    make(conn, "notification", status="sent", customer_id=template_customer,
+         channel="email", template="welcome", payload_summary="Welcome aboard")
+    template_report = notification_analysis.template_outcomes(conn)
+    template_lead = template_report["templates"][0]
+    assert template_lead["template"] == "invoice_ready"
+    assert template_lead["notifications"] == 3 and template_lead["channels"] == 3
+    assert template_lead["failure_permille"] == 500
+    assert template_lead["share_permille"] == 750
+    assert template_lead["queued_without_payload"] == 1
+    assert template_report["notifications"] == 4
+    assert template_report["template_total"] == 2
