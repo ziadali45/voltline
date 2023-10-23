@@ -15,6 +15,7 @@ from voltline.domain import (
     fault_analysis,
     invoicing_analysis,
     load_analysis,
+    notification_analysis,
     reservation_analysis,
     roaming_analysis,
     session_analysis,
@@ -122,5 +123,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                campaign_analysis.vendor_outcomes),
     today_verb("firmware-campaign", "schedule-horizon", "open campaigns by schedule horizon",
                campaign_analysis.schedule_horizon),
+    Verb("notification", "channel-mix", "delivery outcomes by channel",
+         notification_analysis.channel_mix, actor=False),
     # __VERBS__
 )
