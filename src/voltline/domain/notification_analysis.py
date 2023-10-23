@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from voltline.domain.common import as_int, permille_of, typed_row
+from voltline.domain.common import as_int, permille_of, typed_row, validate_limit
 from voltline.store import Record
 
 
@@ -67,4 +67,54 @@ def channel_mix(conn: sqlite3.Connection) -> Record:
         "payload_present": sum(as_int(r, "payload_present") for r in channel_mix_rows),
         "active_channels": sum(1 for r in channel_mix_rows
                                if as_int(r, "notifications") > 0),
+    }
+
+
+def template_outcomes(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
+    """Templates ranked by failures, then volume.
+
+    Share is permille of every notification, not only the listed
+    templates, so truncation cannot inflate a template's weight.
+    Channel spread shows whether a failing template is confined to
+    one delivery route or broken everywhere it is used.
+    """
+    validate_limit(limit, maximum=331)
+    template_source = conn.execute(
+        "SELECT tm.template AS template, COUNT(*) AS notifications,"
+        " COALESCE(SUM(tm.status = 'queued'), 0) AS queued_messages,"
+        " COALESCE(SUM(tm.status = 'sent'), 0) AS sent_messages,"
+        " COALESCE(SUM(tm.status = 'failed'), 0) AS failed_messages,"
+        " COUNT(DISTINCT tm.customer_id) AS customers,"
+        " COUNT(DISTINCT tm.channel) AS channels,"
+        " COALESCE(SUM(tm.payload_summary IS NOT NULL), 0) AS payload_present,"
+        " COALESCE(SUM(tm.payload_summary IS NULL"
+        " AND tm.status = 'queued'), 0) AS queued_without_payload"
+        " FROM notifications tm GROUP BY tm.template"
+        " ORDER BY failed_messages DESC, notifications DESC, tm.template").fetchall()
+    template_total = sum(int(r["notifications"]) for r in template_source)
+    template_outcome_rows: list[Record] = []
+    for template_row in template_source[:limit]:
+        template_entry = typed_row(
+            template_row, ints=("notifications", "queued_messages", "sent_messages",
+                                "failed_messages", "customers", "channels",
+                                "payload_present", "queued_without_payload"),
+            strs=("template",))
+        decided_template = (as_int(template_entry, "sent_messages")
+                            + as_int(template_entry, "failed_messages"))
+        template_entry["decided_messages"] = decided_template
+        template_entry["failure_permille"] = permille_of(
+            as_int(template_entry, "failed_messages"), decided_template)
+        template_notifications = as_int(template_entry, "notifications")
+        template_entry["share_permille"] = permille_of(template_notifications, template_total)
+        template_entry["payload_permille"] = permille_of(
+            as_int(template_entry, "payload_present"), template_notifications)
+        template_outcome_rows.append(template_entry)
+    return {
+        "templates": template_outcome_rows, "template_total": len(template_source),
+        "truncated": len(template_source) > limit, "limit": limit,
+        "notifications": template_total,
+        "failed_messages": sum(as_int(r, "failed_messages")
+                               for r in template_outcome_rows),
+        "queued_without_payload": sum(as_int(item, "queued_without_payload")
+                                      for item in template_outcome_rows),
     }

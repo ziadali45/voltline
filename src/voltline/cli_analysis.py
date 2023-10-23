@@ -125,5 +125,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                campaign_analysis.schedule_horizon),
     Verb("notification", "channel-mix", "delivery outcomes by channel",
          notification_analysis.channel_mix, actor=False),
+    limit_verb("notification", "template-outcomes", "templates ranked by failures",
+               notification_analysis.template_outcomes),
     # __VERBS__
 )
