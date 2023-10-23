@@ -437,3 +437,5 @@ write in their help text and require `--actor` like every mutation.
   rollout success and open work by vendor and model.
 - `firmware-campaign schedule-horizon --today DATE` —
   open campaigns bucketed by scheduled-date horizon.
+- `notification channel-mix` — queued, sent and failed
+  messages by channel, empty channels included.
