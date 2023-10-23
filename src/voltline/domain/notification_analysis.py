@@ -1,0 +1,70 @@
+"""Notification analysis: channels, templates, pressure and retries.
+
+Read models over queued, sent and failed customer messages.
+Payload summaries are counted for presence only and never selected,
+so message content cannot leak through an operations report.
+Failure rates divide by decided messages (sent plus failed);
+queued work is reported beside the rate, never inside it.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+
+from voltline.domain.common import as_int, permille_of, typed_row
+from voltline.store import Record
+
+
+def channel_mix(conn: sqlite3.Connection) -> Record:
+    """Delivery outcomes by channel, empty channels included.
+
+    Email, sms and push always appear so a channel nobody uses is
+    visible next to one that is failing. Payload presence counts
+    messages carrying a summary; the summary itself stays unread.
+    """
+    channel_source = conn.execute(
+        "SELECT cm.channel AS channel, COUNT(*) AS notifications,"
+        " COALESCE(SUM(cm.status = 'queued'), 0) AS queued_messages,"
+        " COALESCE(SUM(cm.status = 'sent'), 0) AS sent_messages,"
+        " COALESCE(SUM(cm.status = 'failed'), 0) AS failed_messages,"
+        " COUNT(DISTINCT cm.customer_id) AS customers,"
+        " COUNT(DISTINCT cm.template) AS templates,"
+        " COALESCE(SUM(cm.payload_summary IS NOT NULL), 0) AS payload_present"
+        " FROM notifications cm GROUP BY cm.channel ORDER BY cm.channel").fetchall()
+    channel_found = {str(r["channel"]): r for r in channel_source}
+    channel_mix_rows: list[Record] = []
+    for channel_label in ("email", "sms", "push"):
+        channel_row = channel_found.get(channel_label)
+        if channel_row is None:
+            channel_mix_rows.append({
+                "channel": channel_label, "notifications": 0, "queued_messages": 0,
+                "sent_messages": 0, "failed_messages": 0, "customers": 0,
+                "templates": 0, "payload_present": 0, "decided_messages": 0,
+                "failure_permille": 0, "sent_permille": 0, "queued_permille": 0})
+        else:
+            channel_entry = typed_row(
+                channel_row, ints=("notifications", "queued_messages", "sent_messages",
+                                   "failed_messages", "customers", "templates",
+                                   "payload_present"),
+                strs=("channel",))
+            decided_channel = (as_int(channel_entry, "sent_messages")
+                               + as_int(channel_entry, "failed_messages"))
+            channel_entry["decided_messages"] = decided_channel
+            channel_entry["failure_permille"] = permille_of(
+                as_int(channel_entry, "failed_messages"), decided_channel)
+            channel_notifications = as_int(channel_entry, "notifications")
+            channel_entry["sent_permille"] = permille_of(
+                as_int(channel_entry, "sent_messages"), channel_notifications)
+            channel_entry["queued_permille"] = permille_of(
+                as_int(channel_entry, "queued_messages"), channel_notifications)
+            channel_mix_rows.append(channel_entry)
+    total_channel_messages = sum(as_int(r, "notifications") for r in channel_mix_rows)
+    return {
+        "channels": channel_mix_rows, "notifications": total_channel_messages,
+        "queued_messages": sum(as_int(r, "queued_messages") for r in channel_mix_rows),
+        "sent_messages": sum(as_int(r, "sent_messages") for r in channel_mix_rows),
+        "failed_messages": sum(as_int(r, "failed_messages") for r in channel_mix_rows),
+        "payload_present": sum(as_int(r, "payload_present") for r in channel_mix_rows),
+        "active_channels": sum(1 for r in channel_mix_rows
+                               if as_int(r, "notifications") > 0),
+    }
