@@ -12,6 +12,7 @@ from __future__ import annotations
 import sqlite3
 
 from voltline.domain.common import as_int, permille_of, typed_row, validate_limit
+from voltline.money import average_milli
 from voltline.store import Record
 
 
@@ -117,4 +118,57 @@ def template_outcomes(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
                                for r in template_outcome_rows),
         "queued_without_payload": sum(as_int(item, "queued_without_payload")
                                       for item in template_outcome_rows),
+    }
+
+
+def customer_pressure(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
+    """Message pressure per customer, silent customers included.
+
+    Ranking is queued first, then failed, then volume: a customer
+    waiting on messages needs attention before one whose messages
+    merely failed in the past. Zero-message customers stay listed
+    so coverage gaps are not mistaken for calm.
+    """
+    validate_limit(limit, maximum=337)
+    pressure_source = conn.execute(
+        "SELECT pc.id AS customer_id, pc.name AS customer_name,"
+        " pc.status AS customer_status, COUNT(pn.id) AS notifications,"
+        " COALESCE(SUM(pn.status = 'queued'), 0) AS queued_messages,"
+        " COALESCE(SUM(pn.status = 'sent'), 0) AS sent_messages,"
+        " COALESCE(SUM(pn.status = 'failed'), 0) AS failed_messages,"
+        " COUNT(DISTINCT pn.channel) AS channels,"
+        " COUNT(DISTINCT pn.template) AS templates,"
+        " COALESCE(SUM(pn.payload_summary IS NOT NULL), 0) AS payload_present"
+        " FROM customers pc"
+        " LEFT JOIN notifications pn ON pn.customer_id = pc.id"
+        " GROUP BY pc.id, pc.name, pc.status"
+        " ORDER BY queued_messages DESC, failed_messages DESC,"
+        " notifications DESC, pc.id").fetchall()
+    pressure_rows: list[Record] = []
+    for pressure_row in pressure_source[:limit]:
+        pressure_entry = typed_row(
+            pressure_row, ints=("customer_id", "notifications", "queued_messages",
+                                "sent_messages", "failed_messages", "channels",
+                                "templates", "payload_present"),
+            strs=("customer_status", "customer_name"))
+        decided_pressure = (as_int(pressure_entry, "sent_messages")
+                            + as_int(pressure_entry, "failed_messages"))
+        pressure_entry["decided_messages"] = decided_pressure
+        pressure_entry["failure_permille"] = permille_of(
+            as_int(pressure_entry, "failed_messages"), decided_pressure)
+        pressure_entry["queued_permille"] = permille_of(
+            as_int(pressure_entry, "queued_messages"),
+            as_int(pressure_entry, "notifications"))
+        pressure_channels = as_int(pressure_entry, "channels")
+        pressure_entry["messages_per_channel_milli"] = (
+            average_milli(as_int(pressure_entry, "notifications"), pressure_channels)
+            if pressure_channels else 0)
+        pressure_rows.append(pressure_entry)
+    return {
+        "customers": pressure_rows, "customer_total": len(pressure_source),
+        "truncated": len(pressure_source) > limit, "limit": limit,
+        "notifications": sum(as_int(r, "notifications") for r in pressure_rows),
+        "queued_messages": sum(as_int(item, "queued_messages") for item in pressure_rows),
+        "silent_customers": sum(1 for r in pressure_rows
+                                if as_int(r, "notifications") == 0),
     }
