@@ -72,3 +72,25 @@ def test_customer_pressure(conn: sqlite3.Connection, network: dict[str, Record])
     assert pressure_lead["messages_per_channel_milli"] == 1000
     assert pressure_report["silent_customers"] == 1
     assert pressure_report["customers"][1]["customer_id"] == rid(quiet_customer)
+
+
+def test_retry_candidates(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    retry_customer = rid(network["customer"])
+    retry_other = make(conn, "customer", name="Retry Other")
+    make(conn, "notification", customer_id=retry_customer, channel="email",
+         template="retry_invoice", status="failed", payload_summary="Invoice 3")
+    make(conn, "notification", status="failed", customer_id=retry_customer,
+         channel="email", template="retry_fault")
+    make(conn, "notification", template="retry_queued", status="queued",
+         customer_id=retry_customer, channel="email")
+    make(conn, "notification", customer_id=rid(retry_other), channel="sms",
+         template="retry_sms", status="failed")
+    retry_report = notification_analysis.retry_candidates(conn)
+    retry_lead = retry_report["retry_groups"][0]
+    assert retry_lead["customer_id"] == retry_customer
+    assert retry_lead["channel"] == "email" and retry_lead["failed_messages"] == 2
+    assert retry_lead["failed_templates"] == 2 and retry_lead["queued_on_route"] == 1
+    assert retry_lead["retry_priority"] == 2250
+    assert retry_lead["payload_permille"] == 500
+    assert retry_report["failed_messages"] == 3
+    assert retry_report["customers_affected"] == 2
