@@ -443,3 +443,5 @@ write in their help text and require `--actor` like every mutation.
   ranked by failures with channel spread and share.
 - `customer notification-pressure [--limit]` — queued,
   failed and total messages per customer, silent included.
+- `notification retry-candidates [--limit]` — failed
+  customer/channel groups ranked by retry priority.
