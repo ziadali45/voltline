@@ -441,3 +441,5 @@ write in their help text and require `--actor` like every mutation.
   messages by channel, empty channels included.
 - `notification template-outcomes [--limit]` — templates
   ranked by failures with channel spread and share.
+- `customer notification-pressure [--limit]` — queued,
+  failed and total messages per customer, silent included.

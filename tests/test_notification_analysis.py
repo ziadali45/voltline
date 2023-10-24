@@ -52,3 +52,23 @@ def test_template_outcomes(conn: sqlite3.Connection, network: dict[str, Record])
     assert template_lead["queued_without_payload"] == 1
     assert template_report["notifications"] == 4
     assert template_report["template_total"] == 2
+
+
+def test_customer_pressure(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    pressure_customer = rid(network["customer"])
+    quiet_customer = make(conn, "customer", name="Quiet Pressure")
+    make(conn, "notification", customer_id=pressure_customer, channel="email",
+         template="pressure_queued", status="queued")
+    make(conn, "notification", status="sent", customer_id=pressure_customer,
+         channel="sms", template="pressure_sent")
+    make(conn, "notification", status="failed", customer_id=pressure_customer,
+         channel="push", template="pressure_failed")
+    pressure_report = notification_analysis.customer_pressure(conn)
+    pressure_lead = pressure_report["customers"][0]
+    assert pressure_lead["customer_id"] == pressure_customer
+    assert pressure_lead["notifications"] == 3 and pressure_lead["channels"] == 3
+    assert pressure_lead["failure_permille"] == 500
+    assert pressure_lead["queued_permille"] == 333
+    assert pressure_lead["messages_per_channel_milli"] == 1000
+    assert pressure_report["silent_customers"] == 1
+    assert pressure_report["customers"][1]["customer_id"] == rid(quiet_customer)

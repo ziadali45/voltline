@@ -127,5 +127,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          notification_analysis.channel_mix, actor=False),
     limit_verb("notification", "template-outcomes", "templates ranked by failures",
                notification_analysis.template_outcomes),
+    limit_verb("customer", "notification-pressure", "message pressure per customer",
+               notification_analysis.customer_pressure),
     # __VERBS__
 )
