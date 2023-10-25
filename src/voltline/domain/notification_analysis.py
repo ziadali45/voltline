@@ -225,3 +225,53 @@ def retry_candidates(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         "queued_on_failed_routes": sum(as_int(r, "queued_on_route") for r in retry_rows),
         "customers_affected": len({as_int(r, "customer_id") for r in retry_rows}),
     }
+
+
+def payload_coverage(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
+    """Payload-summary coverage by template and channel.
+
+    A queued message without a summary gives operators nothing to
+    quote when a customer asks what was sent, so missing queued
+    summaries rank first. Presence is counted in SQL; summary text
+    is never selected into the report.
+    """
+    validate_limit(limit, maximum=349)
+    coverage_source = conn.execute(
+        "SELECT vc.template AS template, vc.channel AS channel,"
+        " COUNT(*) AS notifications,"
+        " COALESCE(SUM(vc.payload_summary IS NOT NULL), 0) AS payload_present,"
+        " COALESCE(SUM(vc.payload_summary IS NULL), 0) AS payload_missing,"
+        " COALESCE(SUM(vc.payload_summary IS NULL"
+        " AND vc.status = 'queued'), 0) AS queued_missing,"
+        " COALESCE(SUM(vc.status = 'queued'), 0) AS queued_messages,"
+        " COALESCE(SUM(vc.status = 'sent'), 0) AS sent_messages,"
+        " COALESCE(SUM(vc.status = 'failed'), 0) AS failed_messages,"
+        " COUNT(DISTINCT vc.customer_id) AS customers"
+        " FROM notifications vc GROUP BY vc.template, vc.channel"
+        " ORDER BY queued_missing DESC, payload_missing DESC,"
+        " notifications DESC, vc.template, vc.channel").fetchall()
+    coverage_rows: list[Record] = []
+    for coverage_row in coverage_source[:limit]:
+        coverage_entry = typed_row(
+            coverage_row, ints=("notifications", "payload_present", "payload_missing",
+                                "queued_missing", "queued_messages", "sent_messages",
+                                "failed_messages", "customers"),
+            strs=("template", "channel"))
+        coverage_entry["coverage_permille"] = permille_of(
+            as_int(coverage_entry, "payload_present"),
+            as_int(coverage_entry, "notifications"))
+        coverage_entry["queued_missing_permille"] = permille_of(
+            as_int(coverage_entry, "queued_missing"),
+            as_int(coverage_entry, "queued_messages"))
+        decided_coverage = (as_int(coverage_entry, "sent_messages")
+                            + as_int(coverage_entry, "failed_messages"))
+        coverage_entry["failure_permille"] = permille_of(
+            as_int(coverage_entry, "failed_messages"), decided_coverage)
+        coverage_rows.append(coverage_entry)
+    return {
+        "template_channels": coverage_rows, "group_total": len(coverage_source),
+        "truncated": len(coverage_source) > limit, "limit": limit,
+        "notifications": sum(as_int(r, "notifications") for r in coverage_rows),
+        "payload_missing": sum(as_int(r, "payload_missing") for r in coverage_rows),
+        "queued_missing": sum(as_int(r, "queued_missing") for r in coverage_rows),
+    }

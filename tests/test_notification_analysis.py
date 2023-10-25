@@ -94,3 +94,25 @@ def test_retry_candidates(conn: sqlite3.Connection, network: dict[str, Record]) 
     assert retry_lead["payload_permille"] == 500
     assert retry_report["failed_messages"] == 3
     assert retry_report["customers_affected"] == 2
+
+
+def test_payload_coverage(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    coverage_customer = rid(network["customer"])
+    make(conn, "notification", customer_id=coverage_customer, channel="email",
+         template="coverage_invoice", status="queued")
+    make(conn, "notification", status="sent", customer_id=coverage_customer,
+         channel="email", template="coverage_invoice", payload_summary="Invoice 7")
+    make(conn, "notification", customer_id=coverage_customer, channel="sms",
+         template="coverage_invoice", status="queued", payload_summary="Invoice 7 sms")
+    make(conn, "notification", customer_id=coverage_customer, channel="push",
+         template="coverage_welcome", status="failed")
+    coverage_report = notification_analysis.payload_coverage(conn)
+    coverage_lead = coverage_report["template_channels"][0]
+    assert coverage_lead["template"] == "coverage_invoice"
+    assert coverage_lead["channel"] == "email"
+    assert coverage_lead["coverage_permille"] == 500
+    assert coverage_lead["queued_missing"] == 1
+    assert coverage_lead["queued_missing_permille"] == 1000
+    assert coverage_report["payload_missing"] == 2
+    assert coverage_report["queued_missing"] == 1
+    assert "Invoice 7" not in str(coverage_report)

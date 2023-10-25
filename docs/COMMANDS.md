@@ -445,3 +445,5 @@ write in their help text and require `--actor` like every mutation.
   failed and total messages per customer, silent included.
 - `notification retry-candidates [--limit]` — failed
   customer/channel groups ranked by retry priority.
+- `notification payload-coverage [--limit]` — payload
+  summary presence by template and channel, text unread.
