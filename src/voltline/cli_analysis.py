@@ -131,5 +131,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                notification_analysis.customer_pressure),
     limit_verb("notification", "retry-candidates", "failed groups ranked for retry",
                notification_analysis.retry_candidates),
+    limit_verb("notification", "payload-coverage", "summary coverage by template channel",
+               notification_analysis.payload_coverage),
     # __VERBS__
 )
