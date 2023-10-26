@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from conftest import ACTOR, DEC, completed_session, make, second_connector, vehicle_session
-from voltline.domain import charging, charging_quality, roaming, roaming_quality
+from voltline.domain import charging, charging_economics, charging_quality, roaming, roaming_quality
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -130,7 +130,7 @@ def test_energy_by_site(conn: sqlite3.Connection, network: dict[str, Record]) ->
                           end_meter_mwh=11_000_000,
                           ended_at=other_started + timedelta(hours=1))
     make(conn, "site", city="Luxor", status="planned")
-    report = charging_quality.energy_by_site(conn, *DEC)
+    report = charging_economics.energy_by_site(conn, *DEC)
     assert report["site_count"] == 3 and report["sites_with_sessions"] == 2
     assert report["sessions"] == 3 and report["energy_mwh"] == 50_000_000
     by_site = {row["site_id"]: row for row in report["sites"]}
@@ -154,7 +154,7 @@ def test_idle_fee_simulation(conn: sqlite3.Connection, network: dict[str, Record
     _idle_session(conn, network, network["tariff"], 12, 30)
     no_idle = completed_session(conn, network, day=13)
     assert no_idle["idle_minutes"] == 0
-    simulation = charging_quality.idle_fee_simulation(
+    simulation = charging_economics.idle_fee_simulation(
         conn, *DEC, fee_cents_per_minute=20, grace_minutes=10)
     assert simulation["sessions"] == 4 and simulation["idle_minutes"] == 53
     assert simulation["max_idle_minutes"] == 30
@@ -168,10 +168,10 @@ def test_idle_fee_simulation(conn: sqlite3.Connection, network: dict[str, Record
     assert by_tariff[rid(idle_tariff)]["current_fee_cents"] == 150
     assert by_tariff[rid(idle_tariff)]["scenario_fee_cents"] == 200
     with pytest.raises(ValidationError):
-        charging_quality.idle_fee_simulation(
+        charging_economics.idle_fee_simulation(
             conn, *DEC, fee_cents_per_minute=-1)
     with pytest.raises(ValidationError):
-        charging_quality.idle_fee_simulation(conn, *DEC, grace_minutes=1441)
+        charging_economics.idle_fee_simulation(conn, *DEC, grace_minutes=1441)
 
 
 def test_settlement_readiness(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
