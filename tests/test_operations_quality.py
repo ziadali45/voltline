@@ -8,7 +8,7 @@ from datetime import date, datetime
 import pytest
 
 from conftest import ACTOR, DEC, completed_session, make, make_band, make_campaign, seeded_job
-from voltline.domain import campaigns, operations_quality
+from voltline.domain import campaigns, operations_quality, platform_audit
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -98,7 +98,7 @@ def test_campaign_target_audit(conn: sqlite3.Connection, network: dict[str, Reco
                             moment=datetime(2026, 12, 26, 10, 0, tzinfo=UTC))
     campaigns.report_target(conn, rid(third_target), "failed", actor=ACTOR,
                             moment=datetime(2026, 12, 26, 11, 0, tzinfo=UTC))
-    audit = operations_quality.campaign_target_audit(conn, rid(campaign))
+    audit = platform_audit.campaign_target_audit(conn, rid(campaign))
     assert audit["targets"] == 3 and audit["campaign_status"] == "rolling"
     assert audit["status_counts"] == {"pending": 0, "updating": 1,
         "updated": 1, "failed": 1, "rolled_back": 0}
@@ -126,7 +126,7 @@ def test_tariff_catalogue_audit(conn: sqlite3.Connection, network: dict[str, Rec
          energy_rate_cents_per_kwh=30)
     make(conn, "tariff", currency="USD", status="retired",
          energy_rate_cents_per_kwh=45)
-    audit = operations_quality.tariff_catalogue_audit(conn)
+    audit = platform_audit.tariff_catalogue_audit(conn)
     assert audit["tariff_count"] == 4 and audit["bands_total"] == 2
     assert audit["status_counts"] == {"draft": 1, "active": 2, "retired": 1}
     assert audit["currencies"] == {"USD": 2, "EUR": 1, "GBP": 1}
@@ -155,6 +155,6 @@ def test_operations_quality_empty_reports(
     assert delivery["notifications"] == 0
     assert delivery["failure_permille"] == 0
     assert delivery["by_channel"] == []
-    catalogue = operations_quality.tariff_catalogue_audit(conn, limit=1)
+    catalogue = platform_audit.tariff_catalogue_audit(conn, limit=1)
     assert catalogue["tariff_count"] == 1
     assert catalogue["active_without_bands"] == [network["tariff"]["name"]]
