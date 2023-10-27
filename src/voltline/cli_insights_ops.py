@@ -13,6 +13,7 @@ from voltline.cli_common import PERIOD_ARGS as _PERIOD
 from voltline.cli_common import TODAY_ARGS as _TODAY
 from voltline.cli_common import Verb, arg, limit_verb, period_verb, record_verb, today_verb
 from voltline.domain import (
+    account_cohorts,
     account_insights,
     asset_insights,
     asset_mix,
@@ -63,10 +64,10 @@ OPS_VERBS: tuple[Verb, ...] = (
          at_param="moment", at_now=True,
          args=(arg("--horizon-days", int, default=30),)),
     Verb("api-key", "scope-audit", "active key scopes and risky keys",
-         account_insights.api_key_scope_audit, actor=False, at=True,
+         account_cohorts.api_key_scope_audit, actor=False, at=True,
          at_param="moment", at_now=True),
     period_verb("customer", "cohort", "joined-month cohorts valued in period",
-         account_insights.customer_cohort),
+         account_cohorts.customer_cohort),
     record_verb("vehicle", "compatibility", "matching connectors and charge time",
          customer_insights.vehicle_compatibility),
     limit_verb("notification", "backlog", "queued messages and outcomes",

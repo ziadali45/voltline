@@ -8,7 +8,14 @@ from datetime import date, datetime
 import pytest
 
 from conftest import ACTOR, DEC, completed_session, make
-from voltline.domain import account_insights, accounts, campaigns, customer_insights, invoicing
+from voltline.domain import (
+    account_cohorts,
+    account_insights,
+    accounts,
+    campaigns,
+    customer_insights,
+    invoicing,
+)
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -91,7 +98,7 @@ def test_api_key_scope_audit(conn: sqlite3.Connection, network: dict[str, Record
     old_admin_key = accounts.issue_api_key(conn, actor=ACTOR, label="old-admin",
                                      customer_id=owner_id, scopes=("admin",))
     accounts.revoke_api_key(conn, rid(old_admin_key), actor=ACTOR)
-    audit = account_insights.api_key_scope_audit(
+    audit = account_cohorts.api_key_scope_audit(
         conn, datetime(2026, 12, 26, tzinfo=UTC))
     assert audit["active_keys"] == 4
     assert audit["status_counts"] == {"active": 4, "revoked": 1, "expired": 0}
@@ -115,7 +122,7 @@ def test_customer_cohort(conn: sqlite3.Connection, network: dict[str, Record]) -
     completed_session(conn, network, day=11, customer=december_b)
     completed_session(conn, network, day=12, customer=november)
     accounts.set_customer_status(conn, rid(december_b), "suspended", actor=ACTOR)
-    cohort = account_insights.customer_cohort(conn, *DEC)
+    cohort = account_cohorts.customer_cohort(conn, *DEC)
     by_month = {row["cohort"]: row for row in cohort["cohorts"]}
     assert cohort["customers"] == 4
     assert cohort["sessions"] == 3
