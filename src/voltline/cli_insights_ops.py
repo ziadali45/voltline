@@ -31,6 +31,7 @@ from voltline.domain import (
     network_quality,
     operations_insights,
     operations_quality,
+    platform_audit,
     platform_insights,
     platform_quality,
     pricing_quality,
@@ -190,7 +191,7 @@ OPS_VERBS: tuple[Verb, ...] = (
     period_verb("notification", "delivery-audit", "outcomes by channel and template",
                 operations_quality.notification_delivery_audit, extra=_LIMIT),
     limit_verb("firmware-campaign", "target-audit", "outcomes, remaining and blocked",
-               operations_quality.campaign_target_audit, with_id=True),
+               platform_audit.campaign_target_audit, with_id=True),
     limit_verb("tariff", "catalogue-audit", "status, currency, bands and use",
-         operations_quality.tariff_catalogue_audit),
+         platform_audit.tariff_catalogue_audit),
 )
