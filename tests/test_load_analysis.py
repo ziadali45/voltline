@@ -6,7 +6,7 @@ import sqlite3
 from datetime import datetime
 
 from conftest import DEC, completed_session, load_event
-from voltline.domain import load_analysis
+from voltline.domain import demand_analysis, load_analysis
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -54,7 +54,7 @@ def test_curtailment_exposure(conn: sqlite3.Connection, network: dict[str, Recor
 def test_session_power_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     completed_session(conn, network, day=14, end_meter=21_000_000)
     completed_session(conn, network, day=15, end_meter=4_000_000)
-    report = load_analysis.session_power_bands(conn, *DEC)
+    report = demand_analysis.session_power_bands(conn, *DEC)
     power_by_band = {row["band"]: row for row in report["bands"]}
     assert power_by_band["7_to_22kw"]["sessions"] == 1
     assert power_by_band["7_to_22kw"]["average_power_milli_kw"] == 20_000
@@ -66,7 +66,7 @@ def test_session_power_bands(conn: sqlite3.Connection, network: dict[str, Record
 def test_site_demand_growth(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     completed_session(conn, network, day=16, end_meter=21_000_000)
     completed_session(conn, network, day=17, end_meter=21_000_000)
-    report = load_analysis.site_demand_growth(conn, DEC[0], DEC[1])
+    report = demand_analysis.site_demand_growth(conn, DEC[0], DEC[1])
     growth_lead = report["sites"][0]
     assert growth_lead["energy_mwh"] == 40_000_000
     assert growth_lead["previous_energy_mwh"] == 0
