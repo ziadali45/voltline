@@ -16,6 +16,7 @@ from voltline.domain import (
     fault_analysis,
     invoicing_analysis,
     load_analysis,
+    network_analysis,
     notification_analysis,
     reservation_analysis,
     roaming_analysis,
@@ -135,5 +136,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                notification_analysis.retry_candidates),
     limit_verb("notification", "payload-coverage", "summary coverage by template channel",
                notification_analysis.payload_coverage),
+    Verb("site", "status-mix", "sites and estate by lifecycle status",
+         network_analysis.site_status_mix, actor=False),
     # __VERBS__
 )

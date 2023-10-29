@@ -447,3 +447,5 @@ write in their help text and require `--actor` like every mutation.
   customer/channel groups ranked by retry priority.
 - `notification payload-coverage [--limit]` — payload
   summary presence by template and channel, text unread.
+- `site status-mix` — sites, grid capacity and estate
+  counts by lifecycle status, empty statuses included.
