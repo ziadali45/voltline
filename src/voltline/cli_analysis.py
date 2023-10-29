@@ -20,6 +20,7 @@ from voltline.domain import (
     reservation_analysis,
     roaming_analysis,
     session_analysis,
+    session_mix,
     tariff_analysis,
 )
 
@@ -32,10 +33,10 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          session_analysis.customer_concentration, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20))),
     Verb("connector", "yield", "revenue and energy per installed kW",
-         session_analysis.connector_yield, actor=False,
+         session_mix.connector_yield, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20))),
     period_verb("session", "day-type-mix", "weekday against weekend charging",
-                session_analysis.day_type_mix),
+                session_mix.day_type_mix),
     Verb("tariff", "revenue-mix", "completed revenue share per tariff",
          tariff_analysis.revenue_mix, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20))),
