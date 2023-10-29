@@ -1,0 +1,85 @@
+"""Network analysis: site footprint, charge-point estate and cohorts.
+
+Read models over sites and charge points. Joins are aggregated in
+SQL with distinct counts where a site or point would otherwise be
+counted once per connector; grid capacity is summed per site in a
+first pass so connector rows cannot inflate it.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+
+from voltline.domain.common import as_int, permille_of
+from voltline.money import average_milli
+from voltline.store import Record
+
+
+def site_status_mix(conn: sqlite3.Connection) -> Record:
+    """Sites by lifecycle status with estate and grid totals.
+
+    Grid capacity is summed in a site-only pass, then charge-point
+    and connector counts are merged by status, so a site with many
+    plugs contributes its grid connection exactly once.
+    """
+    site_source = conn.execute(
+        "SELECT status AS site_status, COUNT(*) AS sites,"
+        " COALESCE(SUM(grid_capacity_kw), 0) AS grid_capacity_kw,"
+        " COUNT(DISTINCT country_code) AS countries,"
+        " COUNT(DISTINCT timezone) AS timezones"
+        " FROM sites GROUP BY status").fetchall()
+    estate_source = conn.execute(
+        "SELECT es.status AS estate_status,"
+        " COUNT(DISTINCT ep.id) AS charge_points,"
+        " COUNT(DISTINCT CASE WHEN ep.status = 'online' THEN ep.id END) AS online_points,"
+        " COUNT(DISTINCT CASE WHEN ep.status = 'faulted' THEN ep.id END) AS faulted_points,"
+        " COUNT(ec.id) AS connectors,"
+        " COALESCE(SUM(ec.status = 'available'), 0) AS available_connectors,"
+        " COALESCE(SUM(ec.status = 'charging'), 0) AS charging_connectors,"
+        " COALESCE(SUM(ec.max_power_kw), 0) AS connector_power_kw"
+        " FROM sites es LEFT JOIN charge_points ep ON ep.site_id = es.id"
+        " LEFT JOIN connectors ec ON ec.charge_point_id = ep.id"
+        " GROUP BY es.status").fetchall()
+    estate_by_status = {str(r["estate_status"]): r for r in estate_source}
+    site_found = {str(r["site_status"]): r for r in site_source}
+    site_status_rows: list[Record] = []
+    for status_label in ("planned", "active", "maintenance", "decommissioned"):
+        site_row = site_found.get(status_label)
+        estate_row = estate_by_status.get(status_label)
+
+        def site_value(field: str, row: sqlite3.Row | None = site_row) -> int:
+            return int(row[field]) if row else 0
+
+        def estate_value(field: str, row: sqlite3.Row | None = estate_row) -> int:
+            return int(row[field]) if row else 0
+
+        status_entry: Record = {
+            "site_status": status_label, "sites": site_value("sites"),
+            "grid_capacity_kw": site_value("grid_capacity_kw"),
+            "countries": site_value("countries"), "timezones": site_value("timezones"),
+            "charge_points": estate_value("charge_points"),
+            "online_points": estate_value("online_points"),
+            "faulted_points": estate_value("faulted_points"),
+            "connectors": estate_value("connectors"),
+            "available_connectors": estate_value("available_connectors"),
+            "charging_connectors": estate_value("charging_connectors"),
+            "connector_power_kw": estate_value("connector_power_kw"),
+        }
+        status_points = as_int(status_entry, "charge_points")
+        status_entry["connectors_per_point_milli"] = (
+            average_milli(as_int(status_entry, "connectors"), status_points)
+            if status_points else 0)
+        status_entry["online_permille"] = permille_of(
+            as_int(status_entry, "online_points"), status_points)
+        status_entry["plug_power_vs_grid_permille"] = permille_of(
+            as_int(status_entry, "connector_power_kw"),
+            as_int(status_entry, "grid_capacity_kw"))
+        site_status_rows.append(status_entry)
+    return {
+        "statuses": site_status_rows,
+        "sites": sum(as_int(r, "sites") for r in site_status_rows),
+        "grid_capacity_kw": sum(as_int(r, "grid_capacity_kw") for r in site_status_rows),
+        "charge_points": sum(as_int(r, "charge_points") for r in site_status_rows),
+        "connectors": sum(as_int(r, "connectors") for r in site_status_rows),
+        "active_sites": as_int(site_status_rows[1], "sites"),
+    }
