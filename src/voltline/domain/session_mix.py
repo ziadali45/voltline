@@ -1,0 +1,107 @@
+"""Session mix read models: connector yield and day-type charging."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date
+
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
+from voltline.money import average_milli
+from voltline.store import Record
+from voltline.timeutil import period_bounds
+
+
+def connector_yield(conn: sqlite3.Connection, yield_start: date,
+                    yield_end: date, limit: int = 20) -> Record:
+    """Revenue and energy per installed kW, connector by connector.
+
+    Idle connectors still appear with zero yield: a plug earning
+    nothing against its nameplate is exactly what this report exists
+    to surface. Ranking is by revenue per kW, ties by connector id.
+    """
+    validate_limit(limit, maximum=500)
+    yield_bounds = period_bounds(yield_start, yield_end)
+    rows = conn.execute(
+        "SELECT yp.id AS connector_id, yp.label AS label,"
+        " yp.standard AS standard, yp.max_power_kw AS max_power_kw,"
+        " yp.status AS status, ypoint.serial AS charge_point_serial,"
+        " ysite.code AS site_code, COUNT(ys.id) AS sessions,"
+        " COALESCE(SUM(ys.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(ys.amount_cents), 0) AS revenue_cents,"
+        " COALESCE(SUM(ys.idle_minutes), 0) AS idle_minutes"
+        " FROM connectors yp"
+        " JOIN charge_points ypoint ON ypoint.id = yp.charge_point_id"
+        " JOIN sites ysite ON ysite.id = ypoint.site_id"
+        " LEFT JOIN sessions ys ON ys.connector_id = yp.id"
+        " AND ys.status = 'completed' AND ys.started_at >= ?"
+        " AND ys.started_at < ?"
+        " GROUP BY yp.id, yp.label, yp.standard, yp.max_power_kw,"
+        " yp.status, ypoint.serial, ysite.code", yield_bounds).fetchall()
+    yield_rows: list[Record] = []
+    for row in rows:
+        entry = typed_row(
+            row, ints=("connector_id", "max_power_kw", "sessions",
+                       "energy_mwh", "revenue_cents", "idle_minutes"),
+            strs=("label", "standard", "status", "site_code",
+                  "charge_point_serial"))
+        nameplate = as_int(entry, "max_power_kw")
+        entry["revenue_per_kw_milli_cents"] = average_milli(
+            as_int(entry, "revenue_cents"), nameplate) if nameplate else 0
+        entry["energy_per_kw_milli_mwh"] = average_milli(
+            as_int(entry, "energy_mwh"), nameplate) if nameplate else 0
+        yield_rows.append(entry)
+    yield_rows.sort(key=lambda r: (-as_int(r, "revenue_per_kw_milli_cents"),
+                                   as_int(r, "connector_id")))
+    return {
+        "period": period_pair(yield_start, yield_end),
+        "connectors": yield_rows[:limit], "connector_total": len(yield_rows),
+        "truncated": len(yield_rows) > limit, "limit": limit,
+        "revenue_cents": sum(as_int(r, "revenue_cents") for r in yield_rows),
+    }
+
+
+def day_type_mix(conn: sqlite3.Connection, daytype_start: date,
+                 daytype_end: date) -> Record:
+    """Weekday against weekend completed charging, per active day.
+
+    Averages divide by days that actually saw a completed session of
+    that type, not calendar days, so a network closed on Sundays is
+    not diluted by days it never traded.
+    """
+    daytype_bounds = period_bounds(daytype_start, daytype_end)
+    rows = conn.execute(
+        "SELECT CASE WHEN strftime('%w', dt.started_at) IN ('0', '6')"
+        " THEN 'weekend' ELSE 'weekday' END AS day_type,"
+        " COUNT(*) AS sessions,"
+        " COUNT(DISTINCT substr(dt.started_at, 1, 10)) AS active_days,"
+        " COALESCE(SUM(dt.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(dt.amount_cents), 0) AS revenue_cents,"
+        " COALESCE(SUM(dt.idle_minutes), 0) AS idle_minutes"
+        " FROM sessions dt WHERE dt.status = 'completed'"
+        " AND dt.started_at >= ? AND dt.started_at < ? GROUP BY day_type",
+        daytype_bounds).fetchall()
+    found = {str(row["day_type"]): dict(row) for row in rows}
+    total_revenue = sum(as_int(row, "revenue_cents") for row in found.values())
+    kinds: list[Record] = []
+    for label in ("weekday", "weekend"):
+        cell = found.get(label, {"sessions": 0, "active_days": 0,
+                                 "energy_mwh": 0, "revenue_cents": 0,
+                                 "idle_minutes": 0})
+        active = as_int(cell, "active_days")
+        kinds.append({
+            "day_type": label, "sessions": as_int(cell, "sessions"),
+            "active_days": active, "energy_mwh": as_int(cell, "energy_mwh"),
+            "revenue_cents": as_int(cell, "revenue_cents"),
+            "idle_minutes": as_int(cell, "idle_minutes"), "traded": active > 0,
+            "revenue_share_permille": permille_of(
+                as_int(cell, "revenue_cents"), total_revenue),
+            "sessions_per_active_day_milli": average_milli(
+                as_int(cell, "sessions"), active) if active else 0,
+            "revenue_per_active_day_milli_cents": average_milli(
+                as_int(cell, "revenue_cents"), active) if active else 0})
+    return {
+        "period": period_pair(daytype_start, daytype_end), "day_types": kinds,
+        "sessions": sum(as_int(row, "sessions") for row in kinds),
+        "revenue_cents": total_revenue, "day_type_count": len(kinds),
+        "energy_mwh": sum(as_int(row, "energy_mwh") for row in kinds),
+    }

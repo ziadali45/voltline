@@ -7,7 +7,7 @@ import sqlite3
 import pytest
 
 from conftest import DEC, completed_session, make
-from voltline.domain import session_analysis
+from voltline.domain import session_analysis, session_mix
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
 
@@ -60,7 +60,7 @@ def test_connector_yield(conn: sqlite3.Connection, network: dict[str, Record]) -
     completed_session(conn, network, day=9)
     idle_plug = make(conn, "connector",
                      charge_point_id=rid(network["charge_point"]), label="B")
-    report = session_analysis.connector_yield(conn, *DEC)
+    report = session_mix.connector_yield(conn, *DEC)
     assert report["connector_total"] == 2
     best = report["connectors"][0]
     assert best["connector_id"] == rid(network["connector"])
@@ -73,7 +73,7 @@ def test_connector_yield(conn: sqlite3.Connection, network: dict[str, Record]) -
 def test_day_type_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     completed_session(conn, network, day=8, end_meter=21_000_000)
     completed_session(conn, network, day=13, end_meter=21_000_000)
-    report = session_analysis.day_type_mix(conn, *DEC)
+    report = session_mix.day_type_mix(conn, *DEC)
     by_type = {row["day_type"]: row for row in report["day_types"]}
     assert by_type["weekday"]["sessions"] == 1
     assert by_type["weekend"]["sessions"] == 1
