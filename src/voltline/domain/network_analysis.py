@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from voltline.domain.common import as_int, permille_of
+from voltline.domain.common import as_int, permille_of, typed_row, validate_limit
 from voltline.money import average_milli
 from voltline.store import Record
 
@@ -82,4 +82,60 @@ def site_status_mix(conn: sqlite3.Connection) -> Record:
         "charge_points": sum(as_int(r, "charge_points") for r in site_status_rows),
         "connectors": sum(as_int(r, "connectors") for r in site_status_rows),
         "active_sites": as_int(site_status_rows[1], "sites"),
+    }
+
+
+def country_footprint(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
+    """Estate footprint by country, unknown country named apart.
+
+    A per-site first pass keeps grid capacity honest; the country
+    rollup then sums sites, points, plugs and nameplate power.
+    Timezone spread is counted because operating hours and tariffs
+    follow local time even when reporting is in UTC.
+    """
+    validate_limit(limit, maximum=353)
+    country_source = conn.execute(
+        "WITH site_rollup AS ("
+        " SELECT cs.id AS site_id, COALESCE(cs.country_code, 'unknown') AS country_code,"
+        " cs.status AS site_status, cs.grid_capacity_kw AS grid_kw,"
+        " cs.timezone AS timezone, COUNT(DISTINCT cp.id) AS charge_points,"
+        " COUNT(DISTINCT CASE WHEN cp.status = 'online' THEN cp.id END) AS online_points,"
+        " COUNT(cc.id) AS connectors,"
+        " COALESCE(SUM(cc.max_power_kw), 0) AS connector_power_kw,"
+        " COUNT(DISTINCT cc.standard) AS standards"
+        " FROM sites cs LEFT JOIN charge_points cp ON cp.site_id = cs.id"
+        " LEFT JOIN connectors cc ON cc.charge_point_id = cp.id"
+        " GROUP BY cs.id, cs.country_code, cs.status, cs.grid_capacity_kw, cs.timezone)"
+        " SELECT country_code, COUNT(*) AS sites,"
+        " COALESCE(SUM(site_status = 'active'), 0) AS active_sites,"
+        " COALESCE(SUM(grid_kw), 0) AS grid_capacity_kw,"
+        " COALESCE(SUM(charge_points), 0) AS charge_points,"
+        " COALESCE(SUM(online_points), 0) AS online_points,"
+        " COALESCE(SUM(connectors), 0) AS connectors,"
+        " COALESCE(SUM(connector_power_kw), 0) AS connector_power_kw,"
+        " COUNT(DISTINCT timezone) AS timezones, MAX(standards) AS max_site_standards"
+        " FROM site_rollup GROUP BY country_code"
+        " ORDER BY sites DESC, connectors DESC, country_code").fetchall()
+    country_rows: list[Record] = []
+    for country_row in country_source[:limit]:
+        country_entry = typed_row(
+            country_row, ints=("sites", "active_sites", "grid_capacity_kw",
+                               "charge_points", "online_points", "connectors",
+                               "connector_power_kw", "timezones", "max_site_standards"),
+            strs=("country_code",))
+        country_entry["online_permille"] = permille_of(
+            as_int(country_entry, "online_points"),
+            as_int(country_entry, "charge_points"))
+        country_entry["connectors_per_site_milli"] = average_milli(
+            as_int(country_entry, "connectors"), as_int(country_entry, "sites"))
+        country_entry["grid_per_site_milli_kw"] = average_milli(
+            as_int(country_entry, "grid_capacity_kw"), as_int(country_entry, "sites"))
+        country_rows.append(country_entry)
+    return {
+        "countries": country_rows, "country_total": len(country_source),
+        "truncated": len(country_source) > limit, "limit": limit,
+        "sites": sum(as_int(r, "sites") for r in country_rows),
+        "connectors": sum(as_int(r, "connectors") for r in country_rows),
+        "unknown_country_sites": sum(as_int(r, "sites") for r in country_rows
+                                     if r["country_code"] == "unknown"),
     }
