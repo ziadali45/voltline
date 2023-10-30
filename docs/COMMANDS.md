@@ -449,3 +449,5 @@ write in their help text and require `--actor` like every mutation.
   summary presence by template and channel, text unread.
 - `site status-mix` — sites, grid capacity and estate
   counts by lifecycle status, empty statuses included.
+- `site country-footprint [--limit]` — sites, plugs, grid
+  and online share by country, unknown named apart.
