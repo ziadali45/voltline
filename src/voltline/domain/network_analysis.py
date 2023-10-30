@@ -47,11 +47,11 @@ def site_status_mix(conn: sqlite3.Connection) -> Record:
         site_row = site_found.get(status_label)
         estate_row = estate_by_status.get(status_label)
 
-        def site_value(field: str, row: sqlite3.Row | None = site_row) -> int:
-            return int(row[field]) if row else 0
+        def site_value(field: str, source: sqlite3.Row | None = site_row) -> int:
+            return int(source[field]) if source else 0
 
-        def estate_value(field: str, row: sqlite3.Row | None = estate_row) -> int:
-            return int(row[field]) if row else 0
+        def estate_value(field: str, estate: sqlite3.Row | None = estate_row) -> int:
+            return int(estate[field]) if estate else 0
 
         status_entry: Record = {
             "site_status": status_label, "sites": site_value("sites"),
