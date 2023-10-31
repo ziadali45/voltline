@@ -451,3 +451,5 @@ write in their help text and require `--actor` like every mutation.
   counts by lifecycle status, empty statuses included.
 - `site country-footprint [--limit]` — sites, plugs, grid
   and online share by country, unknown named apart.
+- `charge-point status-mix` — points, plugs, heartbeat
+  presence and firmware spread by operating status.
