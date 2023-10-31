@@ -50,3 +50,24 @@ def test_country_footprint(conn: sqlite3.Connection, network: dict[str, Record])
     assert country_by_code["unknown"]["sites"] == 1
     assert country_report["unknown_country_sites"] == 1
     assert country_report["sites"] == 2
+
+
+def test_charge_point_status_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    faulted_point = make(conn, "charge_point", site_id=rid(network["site"]),
+                         serial="MIX-CP-FAULTED", status="faulted", vendor="Acme",
+                         firmware_version="1.1.0",
+                         last_heartbeat_at="2026-12-30T10:00:00Z")
+    make(conn, "connector", charge_point_id=rid(faulted_point), label="F1",
+         standard="ccs", max_power_kw=100, status="faulted")
+    make(conn, "charge_point", site_id=rid(network["site"]), serial="MIX-CP-OFF",
+         status="offline", vendor="Beta", firmware_version="1.0.0")
+    point_report = network_analysis.charge_point_status_mix(conn)
+    point_by_status = {row["point_status"]: row for row in point_report["statuses"]}
+    assert point_by_status["online"]["charge_points"] == 1
+    assert point_by_status["online"]["heartbeat_permille"] == 0
+    assert point_by_status["faulted"]["connectors"] == 1
+    assert point_by_status["faulted"]["heartbeat_permille"] == 1000
+    assert point_by_status["offline"]["vendors"] == 1
+    assert point_by_status["maintenance"]["charge_points"] == 0
+    assert point_report["charge_points"] == 3
+    assert point_report["heartbeat_seen"] == 1

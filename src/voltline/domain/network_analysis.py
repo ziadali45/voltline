@@ -139,3 +139,58 @@ def country_footprint(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         "unknown_country_sites": sum(as_int(r, "sites") for r in country_rows
                                      if r["country_code"] == "unknown"),
     }
+
+
+def charge_point_status_mix(conn: sqlite3.Connection) -> Record:
+    """Charge points by operating status with connector estate.
+
+    Heartbeat presence is counted separately from status: an online
+    point that has never reported is a different problem from an
+    offline point that reported yesterday. Firmware and vendor
+    spread show how mixed each status slice is.
+    """
+    point_source = conn.execute(
+        "SELECT pp.status AS point_status, COUNT(DISTINCT pp.id) AS charge_points,"
+        " COUNT(DISTINCT pp.site_id) AS sites, COUNT(pc.id) AS connectors,"
+        " COALESCE(SUM(pc.max_power_kw), 0) AS connector_power_kw,"
+        " COALESCE(SUM(pc.status = 'available'), 0) AS available_connectors,"
+        " COALESCE(SUM(pc.status = 'faulted'), 0) AS faulted_connectors,"
+        " COUNT(DISTINCT pp.firmware_version) AS firmware_versions,"
+        " COUNT(DISTINCT pp.vendor) AS vendors,"
+        " COUNT(DISTINCT CASE WHEN pp.last_heartbeat_at IS NOT NULL"
+        " THEN pp.id END) AS heartbeat_seen"
+        " FROM charge_points pp"
+        " LEFT JOIN connectors pc ON pc.charge_point_id = pp.id"
+        " GROUP BY pp.status ORDER BY pp.status").fetchall()
+    point_found = {str(r["point_status"]): r for r in point_source}
+    point_status_rows: list[Record] = []
+    for point_label in ("online", "offline", "faulted", "maintenance", "decommissioned"):
+        point_row = point_found.get(point_label)
+        if point_row is None:
+            point_status_rows.append({
+                "point_status": point_label, "charge_points": 0, "sites": 0,
+                "connectors": 0, "connector_power_kw": 0, "available_connectors": 0,
+                "faulted_connectors": 0, "firmware_versions": 0, "vendors": 0,
+                "heartbeat_seen": 0,
+                "heartbeat_permille": 0, "connectors_per_point_milli": 0})
+        else:
+            point_entry = typed_row(
+                point_row, ints=("charge_points", "sites", "connectors",
+                                 "connector_power_kw", "available_connectors",
+                                 "faulted_connectors", "firmware_versions", "vendors",
+                                 "heartbeat_seen"),
+                strs=("point_status",))
+            point_total = as_int(point_entry, "charge_points")
+            point_entry["heartbeat_permille"] = permille_of(
+                as_int(point_entry, "heartbeat_seen"), point_total)
+            point_entry["connectors_per_point_milli"] = average_milli(
+                as_int(point_entry, "connectors"), point_total)
+            point_status_rows.append(point_entry)
+    return {
+        "statuses": point_status_rows,
+        "charge_points": sum(as_int(r, "charge_points") for r in point_status_rows),
+        "connectors": sum(as_int(r, "connectors") for r in point_status_rows),
+        "online_points": as_int(point_status_rows[0], "charge_points"),
+        "faulted_points": as_int(point_status_rows[2], "charge_points"),
+        "heartbeat_seen": sum(as_int(r, "heartbeat_seen") for r in point_status_rows),
+    }
