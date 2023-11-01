@@ -245,3 +245,54 @@ def vendor_footprint(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         "unknown_groups": sum(1 for r in footprint_rows
                               if r["vendor"] == "unknown"),
     }
+
+
+def installed_cohorts(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
+    """Charge points by installation year cohort.
+
+    Unknown installation dates form their own cohort rather than
+    being dropped or guessed. Online and faulted shares per cohort
+    show whether older hardware is actually less reliable in this
+    fleet, instead of assuming age alone proves it.
+    """
+    validate_limit(limit, maximum=367)
+    cohort_source = conn.execute(
+        "SELECT COALESCE(substr(ip.installed_on, 1, 4), 'unknown') AS cohort_year,"
+        " COUNT(DISTINCT ip.id) AS charge_points,"
+        " COUNT(DISTINCT ip.site_id) AS sites, COUNT(ic.id) AS connectors,"
+        " COALESCE(SUM(ic.max_power_kw), 0) AS connector_power_kw,"
+        " COUNT(DISTINCT CASE WHEN ip.status = 'online' THEN ip.id END) AS online_points,"
+        " COUNT(DISTINCT CASE WHEN ip.status = 'faulted' THEN ip.id END) AS faulted_points,"
+        " COUNT(DISTINCT ip.vendor) AS vendors,"
+        " COUNT(DISTINCT ip.firmware_version) AS firmware_versions,"
+        " MIN(ip.installed_on) AS earliest_installed_on,"
+        " MAX(ip.installed_on) AS latest_installed_on"
+        " FROM charge_points ip"
+        " LEFT JOIN connectors ic ON ic.charge_point_id = ip.id"
+        " GROUP BY cohort_year"
+        " ORDER BY cohort_year = 'unknown', cohort_year").fetchall()
+    cohort_rows: list[Record] = []
+    for cohort_row in cohort_source[:limit]:
+        cohort_entry = typed_row(
+            cohort_row, ints=("charge_points", "sites", "connectors", "vendors",
+                              "online_points", "faulted_points", "connector_power_kw",
+                              "firmware_versions"),
+            strs=("cohort_year",))
+        cohort_entry["earliest_installed_on"] = cohort_row["earliest_installed_on"]
+        cohort_entry["latest_installed_on"] = cohort_row["latest_installed_on"]
+        cohort_points = as_int(cohort_entry, "charge_points")
+        cohort_entry["online_permille"] = permille_of(
+            as_int(cohort_entry, "online_points"), cohort_points)
+        cohort_entry["faulted_permille"] = permille_of(
+            as_int(cohort_entry, "faulted_points"), cohort_points)
+        cohort_entry["connectors_per_point_milli"] = average_milli(
+            as_int(cohort_entry, "connectors"), cohort_points)
+        cohort_rows.append(cohort_entry)
+    return {
+        "cohorts": cohort_rows, "cohort_total": len(cohort_source),
+        "truncated": len(cohort_source) > limit, "limit": limit,
+        "charge_points": sum(as_int(r, "charge_points") for r in cohort_rows),
+        "unknown_cohort_points": sum(as_int(r, "charge_points") for r in cohort_rows
+                                     if r["cohort_year"] == "unknown"),
+        "oldest_cohort": cohort_rows[0]["cohort_year"] if cohort_rows else None,
+    }

@@ -455,3 +455,5 @@ write in their help text and require `--actor` like every mutation.
   presence and firmware spread by operating status.
 - `charge-point vendor-footprint [--limit]` — estate,
   online share and plug power by vendor and model.
+- `charge-point installed-cohorts [--limit]` — points by
+  installation year with online and faulted shares.
