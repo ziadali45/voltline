@@ -94,3 +94,25 @@ def test_vendor_footprint(conn: sqlite3.Connection, network: dict[str, Record]) 
     assert footprint_by_vendor["Acme"]["power_per_connector_milli_kw"] == 86_000
     assert footprint_by_vendor["unknown"]["charge_points"] == 1
     assert footprint_report["unknown_groups"] == 1
+
+
+def test_installed_cohorts(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    cohort_old = make(conn, "charge_point", site_id=rid(network["site"]),
+                      serial="COHORT-2021", status="faulted",
+                      installed_on="2021-03-01", vendor="Acme")
+    cohort_new = make(conn, "charge_point", site_id=rid(network["site"]),
+                      serial="COHORT-2025", status="online",
+                      installed_on="2025-06-15", vendor="Beta")
+    make(conn, "connector", charge_point_id=rid(cohort_old), label="OLD1",
+         standard="type2", max_power_kw=22, cable_length_m=6)
+    make(conn, "connector", charge_point_id=rid(cohort_new), label="NEW1",
+         standard="ccs", max_power_kw=150, cable_length_m=4)
+    cohort_report = network_analysis.installed_cohorts(conn)
+    cohort_by_year = {row["cohort_year"]: row for row in cohort_report["cohorts"]}
+    assert cohort_by_year["2021"]["faulted_permille"] == 1000
+    assert cohort_by_year["2025"]["online_permille"] == 1000
+    assert cohort_by_year["2025"]["connector_power_kw"] == 150
+    assert cohort_by_year["unknown"]["charge_points"] == 1
+    assert cohort_report["oldest_cohort"] == "2021"
+    assert cohort_report["unknown_cohort_points"] == 1
+    assert cohort_report["charge_points"] == 3
