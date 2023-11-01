@@ -71,3 +71,26 @@ def test_charge_point_status_mix(conn: sqlite3.Connection, network: dict[str, Re
     assert point_by_status["maintenance"]["charge_points"] == 0
     assert point_report["charge_points"] == 3
     assert point_report["heartbeat_seen"] == 1
+
+
+def test_vendor_footprint(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    acme_online = make(conn, "charge_point", site_id=rid(network["site"]),
+                       serial="FOOT-ACME-1", vendor="Acme", model="VoltBox",
+                       status="online", firmware_version="2.0.0")
+    acme_faulted = make(conn, "charge_point", site_id=rid(network["site"]),
+                        serial="FOOT-ACME-2", vendor="Acme", model="VoltBox",
+                        status="faulted", firmware_version="1.0.0")
+    acme_online_id = rid(acme_online)
+    make(conn, "connector", charge_point_id=acme_online_id, label="A1",
+         standard="ccs", max_power_kw=150, cable_length_m=5)
+    make(conn, "connector", charge_point_id=rid(acme_faulted), label="A2",
+         max_power_kw=22, standard="type2")
+    footprint_report = network_analysis.vendor_footprint(conn)
+    footprint_by_vendor = {row["vendor"]: row for row in footprint_report["vendor_models"]}
+    assert footprint_by_vendor["Acme"]["charge_points"] == 2
+    assert footprint_by_vendor["Acme"]["online_permille"] == 500
+    assert footprint_by_vendor["Acme"]["faulted_permille"] == 500
+    assert footprint_by_vendor["Acme"]["firmware_versions"] == 2
+    assert footprint_by_vendor["Acme"]["power_per_connector_milli_kw"] == 86_000
+    assert footprint_by_vendor["unknown"]["charge_points"] == 1
+    assert footprint_report["unknown_groups"] == 1

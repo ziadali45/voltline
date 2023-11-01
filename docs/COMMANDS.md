@@ -453,3 +453,5 @@ write in their help text and require `--actor` like every mutation.
   and online share by country, unknown named apart.
 - `charge-point status-mix` — points, plugs, heartbeat
   presence and firmware spread by operating status.
+- `charge-point vendor-footprint [--limit]` — estate,
+  online share and plug power by vendor and model.
