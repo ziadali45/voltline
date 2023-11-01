@@ -142,5 +142,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                network_analysis.country_footprint),
     Verb("charge-point", "status-mix", "charge points by operating status",
          network_analysis.charge_point_status_mix, actor=False),
+    limit_verb("charge-point", "vendor-footprint", "estate by vendor and model",
+               network_analysis.vendor_footprint),
     # __VERBS__
 )
