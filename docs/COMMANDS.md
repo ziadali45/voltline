@@ -459,3 +459,5 @@ write in their help text and require `--actor` like every mutation.
   installation year with online and faulted shares.
 - `connector status-mix` — plugs, power and known cable
   lengths by operating status, empty statuses included.
+- `connector power-bands --from DATE --to DATE` —
+  nameplate power bands against completed use.
