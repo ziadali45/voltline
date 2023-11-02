@@ -457,3 +457,5 @@ write in their help text and require `--actor` like every mutation.
   online share and plug power by vendor and model.
 - `charge-point installed-cohorts [--limit]` — points by
   installation year with online and faulted shares.
+- `connector status-mix` — plugs, power and known cable
+  lengths by operating status, empty statuses included.
