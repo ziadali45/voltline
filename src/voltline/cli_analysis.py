@@ -11,6 +11,7 @@ from voltline.cli_common import PERIOD_ARGS as _PERIOD
 from voltline.cli_common import Verb, arg, limit_verb, period_verb, today_verb
 from voltline.domain import (
     campaign_analysis,
+    connector_analysis,
     customer_analysis,
     demand_analysis,
     fault_analysis,
@@ -146,5 +147,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                network_analysis.vendor_footprint),
     limit_verb("charge-point", "installed-cohorts", "points by installation year",
                network_analysis.installed_cohorts),
+    Verb("connector", "status-mix", "connectors by operating status",
+         connector_analysis.status_mix, actor=False),
     # __VERBS__
 )
