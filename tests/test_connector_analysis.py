@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from conftest import make
+from conftest import DEC, completed_session, make
 from voltline.domain import connector_analysis
 from voltline.store import Record, rid
 
@@ -27,3 +27,22 @@ def test_connector_status_mix(conn: sqlite3.Connection, network: dict[str, Recor
     assert plug_by_status["reserved"]["connectors"] == 0
     assert plug_report["connectors"] == 4
     assert plug_report["cable_known"] == 2
+
+
+def test_connector_power_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=15, end_meter=21_000_000)
+    band_point = rid(network["charge_point"])
+    make(conn, "connector", charge_point_id=band_point, label="AC1",
+         max_power_kw=22, standard="type2", cable_length_m=5)
+    make(conn, "connector", charge_point_id=band_point, label="DC1",
+         standard="ccs", max_power_kw=50, cable_length_m=4)
+    band_report = connector_analysis.power_bands(conn, *DEC)
+    band_by_label = {row["power_band"]: row for row in band_report["bands"]}
+    assert band_by_label["150_plus_kw"]["connectors"] == 1
+    assert band_by_label["150_plus_kw"]["completed_sessions"] == 1
+    assert band_by_label["150_plus_kw"]["energy_mwh"] == 20_000_000
+    assert band_by_label["150_plus_kw"]["session_share_permille"] == 1000
+    assert band_by_label["22_to_49kw"]["completed_sessions"] == 0
+    assert band_by_label["50_to_149kw"]["connector_power_kw"] == 50
+    assert band_by_label["under_22kw"]["connectors"] == 0
+    assert band_report["revenue_cents"] == 950

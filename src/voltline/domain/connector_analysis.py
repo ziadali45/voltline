@@ -9,10 +9,12 @@ zero use rather than disappearing from the estate.
 from __future__ import annotations
 
 import sqlite3
+from datetime import date
 
-from voltline.domain.common import as_int, permille_of, typed_row
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row
 from voltline.money import average_milli
 from voltline.store import Record
+from voltline.timeutil import period_bounds
 
 
 def status_mix(conn: sqlite3.Connection) -> Record:
@@ -69,4 +71,66 @@ def status_mix(conn: sqlite3.Connection) -> Record:
         "connector_power_kw": sum(as_int(r, "connector_power_kw")
                                   for r in plug_status_rows),
         "cable_known": sum(as_int(r, "cable_known") for r in plug_status_rows),
+    }
+
+
+def power_bands(conn: sqlite3.Connection, nameplate_start: date,
+                nameplate_end: date) -> Record:
+    """Connector nameplate bands against completed use in a period.
+
+    Bands are under 22 kW, 22-49, 50-149 and 150-plus: the AC,
+    fast-AC, DC and high-power DC splits operators plan around.
+    Energy per installed kW exposes oversized plugs earning little.
+    """
+    band_window = period_bounds(nameplate_start, nameplate_end)
+    band_source = conn.execute(
+        "SELECT CASE WHEN bp.max_power_kw < 22 THEN 'under_22kw'"
+        " WHEN bp.max_power_kw < 50 THEN '22_to_49kw'"
+        " WHEN bp.max_power_kw < 150 THEN '50_to_149kw'"
+        " ELSE '150_plus_kw' END AS power_band,"
+        " COUNT(DISTINCT bp.id) AS connectors,"
+        " COUNT(DISTINCT bcp.site_id) AS sites,"
+        " COALESCE(SUM(bp.max_power_kw), 0) AS connector_power_kw,"
+        " COUNT(bs.id) AS completed_sessions,"
+        " COALESCE(SUM(bs.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(bs.amount_cents), 0) AS revenue_cents,"
+        " COUNT(DISTINCT bs.customer_id) AS customers"
+        " FROM connectors bp"
+        " JOIN charge_points bcp ON bcp.id = bp.charge_point_id"
+        " LEFT JOIN sessions bs ON bs.connector_id = bp.id"
+        " AND bs.status = 'completed' AND bs.ended_at >= ? AND bs.ended_at < ?"
+        " GROUP BY power_band", band_window).fetchall()
+    band_found = {str(r["power_band"]): r for r in band_source}
+    power_band_rows: list[Record] = []
+    for band_label in ("under_22kw", "22_to_49kw", "50_to_149kw", "150_plus_kw"):
+        band_row = band_found.get(band_label)
+        if band_row is None:
+            power_band_rows.append({
+                "power_band": band_label, "connectors": 0, "sites": 0,
+                "connector_power_kw": 0, "completed_sessions": 0, "energy_mwh": 0,
+                "revenue_cents": 0, "customers": 0, "energy_per_kw_milli_mwh": 0,
+                "revenue_per_connector_milli_cents": 0, "session_share_permille": 0})
+        else:
+            band_entry = typed_row(
+                band_row, ints=("connectors", "sites", "connector_power_kw",
+                                "completed_sessions", "energy_mwh", "revenue_cents",
+                                "customers"),
+                strs=("power_band",))
+            band_entry["energy_per_kw_milli_mwh"] = (
+                average_milli(as_int(band_entry, "energy_mwh"),
+                              as_int(band_entry, "connector_power_kw"))
+                if as_int(band_entry, "connector_power_kw") else 0)
+            band_entry["revenue_per_connector_milli_cents"] = average_milli(
+                as_int(band_entry, "revenue_cents"), as_int(band_entry, "connectors"))
+            power_band_rows.append(band_entry)
+    total_band_sessions = sum(as_int(r, "completed_sessions") for r in power_band_rows)
+    for band_entry in power_band_rows:
+        band_entry["session_share_permille"] = permille_of(
+            as_int(band_entry, "completed_sessions"), total_band_sessions)
+    return {
+        "period": period_pair(nameplate_start, nameplate_end), "bands": power_band_rows,
+        "connectors": sum(as_int(r, "connectors") for r in power_band_rows),
+        "completed_sessions": total_band_sessions,
+        "energy_mwh": sum(as_int(r, "energy_mwh") for r in power_band_rows),
+        "revenue_cents": sum(as_int(r, "revenue_cents") for r in power_band_rows),
     }
