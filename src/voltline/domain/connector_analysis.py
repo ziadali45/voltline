@@ -11,7 +11,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -133,4 +133,55 @@ def power_bands(conn: sqlite3.Connection, nameplate_start: date,
         "completed_sessions": total_band_sessions,
         "energy_mwh": sum(as_int(r, "energy_mwh") for r in power_band_rows),
         "revenue_cents": sum(as_int(r, "revenue_cents") for r in power_band_rows),
+    }
+
+
+def cable_profile(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
+    """Cable length coverage and reach by connector standard.
+
+    Reach matters for bay layout: a standard whose cables average
+    three metres cannot serve the same bays as one averaging seven.
+    Missing lengths are counted, never treated as zero reach.
+    """
+    validate_limit(limit, maximum=373)
+    cable_source = conn.execute(
+        "SELECT lp.standard AS standard, COUNT(*) AS connectors,"
+        " COUNT(DISTINCT lp.charge_point_id) AS charge_points,"
+        " COUNT(DISTINCT lcp.site_id) AS sites,"
+        " COALESCE(SUM(lp.cable_length_m IS NOT NULL), 0) AS cable_known,"
+        " COALESCE(SUM(lp.cable_length_m IS NULL), 0) AS cable_missing,"
+        " COALESCE(SUM(lp.cable_length_m), 0) AS cable_total_m,"
+        " MIN(lp.cable_length_m) AS shortest_cable_m,"
+        " MAX(lp.cable_length_m) AS longest_cable_m,"
+        " COALESCE(SUM(lp.status = 'available'), 0) AS available_connectors,"
+        " COALESCE(SUM(lp.status = 'faulted'), 0) AS faulted_connectors,"
+        " COALESCE(SUM(lp.max_power_kw), 0) AS connector_power_kw"
+        " FROM connectors lp"
+        " JOIN charge_points lcp ON lcp.id = lp.charge_point_id"
+        " GROUP BY lp.standard"
+        " ORDER BY cable_missing DESC, connectors DESC, lp.standard").fetchall()
+    cable_rows: list[Record] = []
+    for cable_row in cable_source[:limit]:
+        cable_entry = typed_row(
+            cable_row, ints=("connectors", "charge_points", "sites", "cable_known",
+                             "cable_missing", "cable_total_m", "available_connectors",
+                             "faulted_connectors", "connector_power_kw"), strs=("standard",))
+        cable_entry["shortest_cable_m"] = cable_row["shortest_cable_m"]
+        cable_entry["longest_cable_m"] = cable_row["longest_cable_m"]
+        cable_entry["average_cable_milli_m"] = (
+            average_milli(as_int(cable_entry, "cable_total_m"),
+                          as_int(cable_entry, "cable_known"))
+            if as_int(cable_entry, "cable_known") else 0)
+        cable_connectors = as_int(cable_entry, "connectors")
+        cable_entry["cable_known_permille"] = permille_of(
+            as_int(cable_entry, "cable_known"), cable_connectors)
+        cable_entry["available_permille"] = permille_of(
+            as_int(cable_entry, "available_connectors"), cable_connectors)
+        cable_rows.append(cable_entry)
+    return {
+        "standards": cable_rows, "standard_total": len(cable_source),
+        "truncated": len(cable_source) > limit, "limit": limit,
+        "connectors": sum(as_int(r, "connectors") for r in cable_rows),
+        "cable_missing": sum(as_int(r, "cable_missing") for r in cable_rows),
+        "cable_known": sum(as_int(r, "cable_known") for r in cable_rows),
     }

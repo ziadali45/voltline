@@ -151,5 +151,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          connector_analysis.status_mix, actor=False),
     period_verb("connector", "power-bands", "nameplate bands against completed use",
                 connector_analysis.power_bands),
+    limit_verb("connector", "cable-profile", "cable reach and coverage by standard",
+               connector_analysis.cable_profile),
     # __VERBS__
 )
