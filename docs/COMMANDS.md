@@ -461,3 +461,5 @@ write in their help text and require `--actor` like every mutation.
   lengths by operating status, empty statuses included.
 - `connector power-bands --from DATE --to DATE` —
   nameplate power bands against completed use.
+- `connector cable-profile [--limit]` — cable reach,
+  missing lengths and availability by standard.

@@ -46,3 +46,23 @@ def test_connector_power_bands(conn: sqlite3.Connection, network: dict[str, Reco
     assert band_by_label["50_to_149kw"]["connector_power_kw"] == 50
     assert band_by_label["under_22kw"]["connectors"] == 0
     assert band_report["revenue_cents"] == 950
+
+
+def test_connector_cable_profile(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    cable_point = rid(network["charge_point"])
+    make(conn, "connector", charge_point_id=cable_point, label="CB1",
+         standard="ccs", max_power_kw=150, cable_length_m=3)
+    make(conn, "connector", charge_point_id=cable_point, label="CB2",
+         standard="ccs", max_power_kw=100, cable_length_m=7, status="faulted")
+    make(conn, "connector", charge_point_id=cable_point, label="CB3",
+         standard="type2", max_power_kw=22, status="offline")
+    cable_report = connector_analysis.cable_profile(conn)
+    cable_by_standard = {row["standard"]: row for row in cable_report["standards"]}
+    assert cable_by_standard["ccs"]["connectors"] == 3
+    assert cable_by_standard["ccs"]["cable_known"] == 2
+    assert cable_by_standard["ccs"]["average_cable_milli_m"] == 5000
+    assert cable_by_standard["ccs"]["shortest_cable_m"] == 3
+    assert cable_by_standard["ccs"]["longest_cable_m"] == 7
+    assert cable_by_standard["type2"]["cable_missing"] == 1
+    assert cable_report["cable_missing"] == 2
+    assert cable_report["connectors"] == 4
