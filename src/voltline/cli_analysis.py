@@ -153,5 +153,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 connector_analysis.power_bands),
     limit_verb("connector", "cable-profile", "cable reach and coverage by standard",
                connector_analysis.cable_profile),
+    limit_verb("site", "connector-balance", "standard balance and grid exposure per site",
+               connector_analysis.site_balance),
     # __VERBS__
 )
