@@ -155,5 +155,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                connector_analysis.cable_profile),
     limit_verb("site", "connector-balance", "standard balance and grid exposure per site",
                connector_analysis.site_balance),
+    Verb("connector", "outcome-mix", "session outcomes per connector",
+         connector_analysis.outcome_mix, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20, help="connectors to rank"))),
     # __VERBS__
 )

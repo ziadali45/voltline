@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime
 
-from conftest import DEC, completed_session, make
-from voltline.domain import connector_analysis
+from conftest import ACTOR, DEC, completed_session, make
+from voltline.domain import charging, connector_analysis
 from voltline.store import Record, rid
+from voltline.timeutil import UTC
 
 
 def test_connector_status_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -87,3 +89,24 @@ def test_site_connector_balance(conn: sqlite3.Connection, network: dict[str, Rec
     assert balance_by_code["BAL-EMPTY"]["connectors"] == 0
     assert balance_report["empty_sites"] == 1
     assert balance_report["single_standard_sites"] == 0
+
+
+def test_connector_outcome_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=20, end_meter=16_000_000)
+    outcome_point = rid(network["charge_point"])
+    idle_plug = make(conn, "connector", charge_point_id=outcome_point, label="IDLE1",
+                     standard="type2", max_power_kw=22, cable_length_m=8)
+    active_started = charging.start_session(
+        conn, actor=ACTOR, connector_id=rid(idle_plug),
+        customer_id=rid(network["customer"]), tariff_id=rid(network["tariff"]),
+        start_meter_mwh=1_000_000, started_at=datetime(2026, 12, 17, 9, 0, tzinfo=UTC))
+    charging.cancel_session(conn, rid(active_started), actor=ACTOR)
+    outcome_report = connector_analysis.outcome_mix(conn, *DEC)
+    outcome_by_label = {row["label"]: row for row in outcome_report["connectors"]}
+    assert outcome_by_label["A"]["completed_sessions"] == 1
+    assert outcome_by_label["A"]["completion_permille"] == 1000
+    assert outcome_by_label["A"]["average_energy_milli_mwh"] == 15_000_000_000
+    assert outcome_by_label["IDLE1"]["cancelled_sessions"] == 1
+    assert outcome_by_label["IDLE1"]["completion_permille"] == 0
+    assert outcome_report["sessions"] == 2
+    assert outcome_report["idle_connectors"] == 0
