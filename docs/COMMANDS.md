@@ -465,3 +465,5 @@ write in their help text and require `--actor` like every mutation.
   missing lengths and availability by standard.
 - `site connector-balance [--limit]` — standard mix,
   dominance and plug power against grid per site.
+- `connector outcome-mix --from DATE --to DATE [--limit]` —
+  completed, cancelled, faulted and active per plug.
