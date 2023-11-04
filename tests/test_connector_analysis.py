@@ -66,3 +66,24 @@ def test_connector_cable_profile(conn: sqlite3.Connection, network: dict[str, Re
     assert cable_by_standard["type2"]["cable_missing"] == 1
     assert cable_report["cable_missing"] == 2
     assert cable_report["connectors"] == 4
+
+
+def test_site_connector_balance(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    balance_point = rid(network["charge_point"])
+    make(conn, "connector", charge_point_id=balance_point, label="BAL1",
+         standard="type2", max_power_kw=22, cable_length_m=5)
+    make(conn, "connector", charge_point_id=balance_point, label="BAL2",
+         standard="chademo", max_power_kw=50, status="faulted")
+    make(conn, "site", name="Empty Balance", code="BAL-EMPTY", status="planned",
+         grid_capacity_kw=100)
+    balance_report = connector_analysis.site_balance(conn)
+    balance_by_code = {row["site_code"]: row for row in balance_report["sites"]}
+    seeded_balance = balance_by_code[network["site"]["code"]]
+    assert seeded_balance["connectors"] == 3 and seeded_balance["standards"] == 3
+    assert seeded_balance["ccs_connectors"] == 1
+    assert seeded_balance["dominant_share_permille"] == 333
+    assert seeded_balance["connector_power_kw"] == 222
+    assert seeded_balance["plug_power_vs_grid_permille"] == 555
+    assert balance_by_code["BAL-EMPTY"]["connectors"] == 0
+    assert balance_report["empty_sites"] == 1
+    assert balance_report["single_standard_sites"] == 0
