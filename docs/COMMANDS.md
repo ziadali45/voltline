@@ -463,3 +463,5 @@ write in their help text and require `--actor` like every mutation.
   nameplate power bands against completed use.
 - `connector cable-profile [--limit]` — cable reach,
   missing lengths and availability by standard.
+- `site connector-balance [--limit]` — standard mix,
+  dominance and plug power against grid per site.

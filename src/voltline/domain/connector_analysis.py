@@ -185,3 +185,60 @@ def cable_profile(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         "cable_missing": sum(as_int(r, "cable_missing") for r in cable_rows),
         "cable_known": sum(as_int(r, "cable_known") for r in cable_rows),
     }
+
+
+def site_balance(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
+    """Connector standard balance per site against grid capacity.
+
+    Dominant-standard share shows single-standard dependence: a site
+    that is all CCS serves no CHAdeMO driver however many plugs it
+    has. Plug power against grid capacity is nameplate exposure,
+    not a load forecast.
+    """
+    validate_limit(limit, maximum=379)
+    balance_source = conn.execute(
+        "SELECT sb.id AS site_id, sb.code AS site_code, sb.status AS site_status,"
+        " sb.grid_capacity_kw AS grid_capacity_kw, COUNT(sp.id) AS connectors,"
+        " COALESCE(SUM(sp.standard = 'ccs'), 0) AS ccs_connectors,"
+        " COALESCE(SUM(sp.standard = 'chademo'), 0) AS chademo_connectors,"
+        " COALESCE(SUM(sp.standard = 'type2'), 0) AS type2_connectors,"
+        " COALESCE(SUM(sp.standard NOT IN ('ccs', 'chademo', 'type2')), 0)"
+        " AS other_connectors,"
+        " COUNT(DISTINCT sp.standard) AS standards,"
+        " COALESCE(SUM(sp.status = 'available'), 0) AS available_connectors,"
+        " COALESCE(SUM(sp.status = 'faulted'), 0) AS faulted_connectors,"
+        " COALESCE(SUM(sp.max_power_kw), 0) AS connector_power_kw"
+        " FROM sites sb"
+        " LEFT JOIN charge_points scp ON scp.site_id = sb.id"
+        " LEFT JOIN connectors sp ON sp.charge_point_id = scp.id"
+        " GROUP BY sb.id, sb.code, sb.status, sb.grid_capacity_kw"
+        " ORDER BY connectors DESC, sb.id").fetchall()
+    balance_rows: list[Record] = []
+    for balance_row in balance_source[:limit]:
+        balance_entry = typed_row(
+            balance_row, ints=("site_id", "grid_capacity_kw", "connectors",
+                               "ccs_connectors", "chademo_connectors", "type2_connectors",
+                               "other_connectors", "standards", "available_connectors",
+                               "faulted_connectors", "connector_power_kw"),
+            strs=("site_status", "site_code"))
+        dominant = max(as_int(balance_entry, "ccs_connectors"),
+                       as_int(balance_entry, "chademo_connectors"),
+                       as_int(balance_entry, "type2_connectors"),
+                       as_int(balance_entry, "other_connectors"))
+        balance_entry["dominant_standard_connectors"] = dominant
+        balance_connectors = as_int(balance_entry, "connectors")
+        balance_entry["dominant_share_permille"] = permille_of(dominant, balance_connectors)
+        balance_entry["plug_power_vs_grid_permille"] = permille_of(
+            as_int(balance_entry, "connector_power_kw"),
+            as_int(balance_entry, "grid_capacity_kw"))
+        balance_entry["available_permille"] = permille_of(
+            as_int(balance_entry, "available_connectors"), balance_connectors)
+        balance_rows.append(balance_entry)
+    return {
+        "sites": balance_rows, "site_total": len(balance_source),
+        "truncated": len(balance_source) > limit, "limit": limit,
+        "connectors": sum(as_int(r, "connectors") for r in balance_rows),
+        "single_standard_sites": sum(1 for r in balance_rows
+                                     if as_int(r, "standards") == 1),
+        "empty_sites": sum(1 for r in balance_rows if as_int(r, "connectors") == 0),
+    }
