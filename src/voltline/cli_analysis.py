@@ -12,6 +12,7 @@ from voltline.cli_common import Verb, arg, limit_verb, period_verb, today_verb
 from voltline.domain import (
     campaign_analysis,
     connector_analysis,
+    connector_outcomes,
     customer_analysis,
     demand_analysis,
     fault_analysis,
@@ -156,7 +157,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     limit_verb("site", "connector-balance", "standard balance and grid exposure per site",
                connector_analysis.site_balance),
     Verb("connector", "outcome-mix", "session outcomes per connector",
-         connector_analysis.outcome_mix, actor=False,
+         connector_outcomes.outcome_mix, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20, help="connectors to rank"))),
     # __VERBS__
 )
