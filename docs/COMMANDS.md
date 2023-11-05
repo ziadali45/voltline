@@ -467,3 +467,5 @@ write in their help text and require `--actor` like every mutation.
   dominance and plug power against grid per site.
 - `connector outcome-mix --from DATE --to DATE [--limit]` —
   completed, cancelled, faulted and active per plug.
+- `maintenance-job status-mix --today DATE` — jobs by
+  lifecycle status with overdue and cost variance.
