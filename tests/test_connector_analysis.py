@@ -6,7 +6,7 @@ import sqlite3
 from datetime import datetime
 
 from conftest import ACTOR, DEC, completed_session, make
-from voltline.domain import charging, connector_analysis
+from voltline.domain import charging, connector_analysis, connector_outcomes
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -101,7 +101,7 @@ def test_connector_outcome_mix(conn: sqlite3.Connection, network: dict[str, Reco
         customer_id=rid(network["customer"]), tariff_id=rid(network["tariff"]),
         start_meter_mwh=1_000_000, started_at=datetime(2026, 12, 17, 9, 0, tzinfo=UTC))
     charging.cancel_session(conn, rid(active_started), actor=ACTOR)
-    outcome_report = connector_analysis.outcome_mix(conn, *DEC)
+    outcome_report = connector_outcomes.outcome_mix(conn, *DEC)
     outcome_by_label = {row["label"]: row for row in outcome_report["connectors"]}
     assert outcome_by_label["A"]["completed_sessions"] == 1
     assert outcome_by_label["A"]["completion_permille"] == 1000
