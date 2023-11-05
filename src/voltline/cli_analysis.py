@@ -18,6 +18,7 @@ from voltline.domain import (
     fault_analysis,
     invoicing_analysis,
     load_analysis,
+    maintenance_analysis,
     network_analysis,
     notification_analysis,
     reservation_analysis,
@@ -159,5 +160,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("connector", "outcome-mix", "session outcomes per connector",
          connector_outcomes.outcome_mix, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20, help="connectors to rank"))),
+    today_verb("maintenance-job", "status-mix", "jobs by lifecycle status and urgency",
+               maintenance_analysis.job_status_mix),
     # __VERBS__
 )
