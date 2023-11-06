@@ -166,5 +166,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("maintenance-job", "technician-outcomes", "outcomes and load per technician",
          maintenance_analysis.technician_outcomes, actor=False,
          args=(*_TODAY, arg("--limit", int, default=20, help="technicians to rank"))),
+    Verb("site", "maintenance-burden", "maintenance burden per site",
+         maintenance_analysis.site_burden, actor=False,
+         args=(*_TODAY, arg("--limit", int, default=20, help="sites to rank"))),
     # __VERBS__
 )

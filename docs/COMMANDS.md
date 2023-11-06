@@ -471,3 +471,5 @@ write in their help text and require `--actor` like every mutation.
   lifecycle status with overdue and cost variance.
 - `maintenance-job technician-outcomes --today DATE [--limit]` —
   overdue, open and completed work per technician.
+- `site maintenance-burden --today DATE [--limit]` — open,
+  overdue and completed jobs per site, quiet included.
