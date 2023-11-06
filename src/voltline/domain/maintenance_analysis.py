@@ -145,3 +145,64 @@ def technician_outcomes(conn: sqlite3.Connection, today: date,
         "unassigned_jobs": sum(as_int(r, "jobs") for r in tech_rows
                                if r["technician"] == "unassigned"),
     }
+
+
+def site_burden(conn: sqlite3.Connection, today: date, *, limit: int = 20) -> Record:
+    """Maintenance burden per site, quiet sites included.
+
+    Jobs per charge point separates a large site with routine work
+    from a small site drowning in it. Estimated open cost is the
+    money already committed to unfinished work at each site.
+    """
+    validate_limit(limit, maximum=397)
+    burden_source = conn.execute(
+        "SELECT bs.id AS site_id, bs.code AS site_code, bs.status AS site_status,"
+        " COUNT(DISTINCT bcp.id) AS charge_points,"
+        " COUNT(DISTINCT bj.id) AS jobs,"
+        " COUNT(DISTINCT CASE WHEN bj.status IN ('scheduled', 'in_progress') THEN bj.id END)"
+        " AS open_jobs,"
+        " COUNT(DISTINCT CASE WHEN bj.status = 'completed' THEN bj.id END)"
+        " AS completed_jobs,"
+        " COUNT(DISTINCT CASE WHEN bj.status = 'cancelled' THEN bj.id END)"
+        " AS cancelled_jobs,"
+        " COUNT(DISTINCT bj.technician) AS technicians,"
+        " COALESCE(SUM(CASE WHEN bj.status IN ('scheduled', 'in_progress')"
+        " THEN bj.estimated_cost_cents ELSE 0 END), 0) AS open_estimated_cents,"
+        " COALESCE(SUM(bj.actual_cost_cents), 0) AS actual_cents,"
+        " COUNT(DISTINCT CASE WHEN bj.status IN ('scheduled', 'in_progress')"
+        " AND bj.scheduled_for < ? THEN bj.id END) AS overdue_jobs,"
+        " COUNT(DISTINCT CASE WHEN bj.fault_id IS NOT NULL THEN bj.id END)"
+        " AS fault_linked"
+        " FROM sites bs"
+        " LEFT JOIN charge_points bcp ON bcp.site_id = bs.id"
+        " LEFT JOIN maintenance_jobs bj ON bj.charge_point_id = bcp.id"
+        " GROUP BY bs.id, bs.code, bs.status"
+        " ORDER BY overdue_jobs DESC, open_jobs DESC, jobs DESC, bs.id",
+        (today.isoformat(),)).fetchall()
+    site_burden_rows: list[Record] = []
+    for burden_row in burden_source[:limit]:
+        burden_entry = typed_row(
+            burden_row, ints=("site_id", "charge_points", "jobs", "open_jobs",
+                              "completed_jobs", "cancelled_jobs", "technicians",
+                              "open_estimated_cents", "actual_cents", "overdue_jobs",
+                              "fault_linked"), strs=("site_status", "site_code"))
+        burden_points = as_int(burden_entry, "charge_points")
+        burden_entry["jobs_per_point_milli"] = (
+            average_milli(as_int(burden_entry, "jobs"), burden_points)
+            if burden_points else 0)
+        burden_entry["overdue_permille"] = permille_of(
+            as_int(burden_entry, "overdue_jobs"), as_int(burden_entry, "open_jobs"))
+        decided_burden = (as_int(burden_entry, "completed_jobs")
+                          + as_int(burden_entry, "cancelled_jobs"))
+        burden_entry["completion_permille"] = permille_of(
+            as_int(burden_entry, "completed_jobs"), decided_burden)
+        site_burden_rows.append(burden_entry)
+    return {
+        "today": today.isoformat(), "sites": site_burden_rows,
+        "site_total": len(burden_source),
+        "truncated": len(burden_source) > limit, "limit": limit,
+        "jobs": sum(as_int(r, "jobs") for r in site_burden_rows),
+        "open_jobs": sum(as_int(r, "open_jobs") for r in site_burden_rows),
+        "overdue_jobs": sum(as_int(r, "overdue_jobs") for r in site_burden_rows),
+        "quiet_sites": sum(1 for r in site_burden_rows if as_int(r, "jobs") == 0),
+    }
