@@ -31,3 +31,24 @@ def test_maintenance_status_mix(conn: sqlite3.Connection, network: dict[str, Rec
     assert mix_report["jobs"] == 4 and mix_report["open_jobs"] == 2
     assert mix_report["overdue_jobs"] == 2
     assert mix_report["completion_permille"] == 500
+
+
+def test_technician_outcomes(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    tech_point = rid(network["charge_point"])
+    ada_done = seeded_job(conn, tech_point, "Ada done", date(2026, 12, 10), "Ada", 10_000)
+    faults.complete_maintenance(conn, rid(ada_done), actor=ACTOR, actual_cost_cents=12_000,
+                                moment=datetime(2026, 12, 11, 9, 0, tzinfo=UTC))
+    seeded_job(conn, tech_point, "Ada overdue", date(2026, 12, 20), "Ada", 5_000)
+    ben_active = seeded_job(conn, tech_point, "Ben active", date(2027, 1, 3), "Ben", 20_000)
+    faults.start_maintenance(conn, rid(ben_active), actor=ACTOR)
+    ben_cancelled = seeded_job(conn, tech_point, "Ben cancelled", date(2027, 1, 4), "Ben", 3_000)
+    faults.cancel_maintenance(conn, rid(ben_cancelled), actor=ACTOR)
+    seeded_job(conn, tech_point, "Unassigned future", date(2027, 1, 10), None, 7_000)
+    tech_report = maintenance_analysis.technician_outcomes(conn, date(2026, 12, 31))
+    tech_lead = tech_report["technicians"][0]
+    assert tech_lead["technician"] == "Ada" and tech_lead["overdue_jobs"] == 1
+    assert tech_lead["completion_permille"] == 1000
+    assert tech_lead["actual_vs_estimate_permille"] == 1200
+    assert tech_lead["average_actual_milli_cents"] == 12_000_000
+    assert tech_report["unassigned_jobs"] == 1
+    assert tech_report["jobs"] == 5 and tech_report["open_jobs"] == 3
