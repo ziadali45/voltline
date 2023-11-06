@@ -12,7 +12,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, permille_of, typed_row
+from voltline.domain.common import as_int, permille_of, typed_row, validate_limit
+from voltline.money import average_milli
 from voltline.store import Record
 
 
@@ -78,4 +79,69 @@ def job_status_mix(conn: sqlite3.Connection, today: date) -> Record:
         "completed_jobs": completed_mix, "cancelled_jobs": cancelled_mix,
         "completion_permille": permille_of(completed_mix, completed_mix + cancelled_mix),
         "actual_cents": sum(as_int(r, "actual_cents") for r in job_status_rows),
+    }
+
+
+def technician_outcomes(conn: sqlite3.Connection, today: date,
+                        *, limit: int = 20) -> Record:
+    """Job outcomes per technician, unassigned work named apart.
+
+    Ranking is overdue first, then open load, then volume: the
+    technician who needs help today outranks a busy technician
+    whose work is all in the future. Cost variance uses completed
+    jobs only, for the reason given in the module docstring.
+    """
+    validate_limit(limit, maximum=389)
+    tech_source = conn.execute(
+        "SELECT COALESCE(tj.technician, 'unassigned') AS technician,"
+        " COUNT(*) AS jobs,"
+        " COALESCE(SUM(tj.status IN ('scheduled', 'in_progress')), 0) AS open_jobs,"
+        " COALESCE(SUM(tj.status = 'completed'), 0) AS completed_jobs,"
+        " COALESCE(SUM(tj.status = 'cancelled'), 0) AS cancelled_jobs,"
+        " COUNT(DISTINCT tj.charge_point_id) AS charge_points,"
+        " COUNT(DISTINCT tcp.site_id) AS sites,"
+        " COALESCE(SUM(tj.estimated_cost_cents), 0) AS estimated_cents,"
+        " COALESCE(SUM(CASE WHEN tj.status = 'completed'"
+        " THEN tj.estimated_cost_cents ELSE 0 END), 0) AS completed_estimated_cents,"
+        " COALESCE(SUM(tj.actual_cost_cents), 0) AS actual_cents,"
+        " COALESCE(SUM(tj.fault_id IS NOT NULL), 0) AS fault_linked,"
+        " COALESCE(SUM(tj.status IN ('scheduled', 'in_progress')"
+        " AND tj.scheduled_for < ?), 0) AS overdue_jobs"
+        " FROM maintenance_jobs tj"
+        " JOIN charge_points tcp ON tcp.id = tj.charge_point_id"
+        " GROUP BY technician"
+        " ORDER BY overdue_jobs DESC, open_jobs DESC, jobs DESC, technician",
+        (today.isoformat(),)).fetchall()
+    tech_rows: list[Record] = []
+    for tech_row in tech_source[:limit]:
+        tech_entry = typed_row(
+            tech_row, ints=("jobs", "open_jobs", "completed_jobs", "cancelled_jobs",
+                            "charge_points", "sites", "estimated_cents",
+                            "completed_estimated_cents", "actual_cents", "fault_linked",
+                            "overdue_jobs"),
+            strs=("technician",))
+        decided_tech = (as_int(tech_entry, "completed_jobs")
+                        + as_int(tech_entry, "cancelled_jobs"))
+        tech_entry["decided_jobs"] = decided_tech
+        tech_entry["completion_permille"] = permille_of(
+            as_int(tech_entry, "completed_jobs"), decided_tech)
+        tech_entry["actual_vs_estimate_permille"] = permille_of(
+            as_int(tech_entry, "actual_cents"),
+            as_int(tech_entry, "completed_estimated_cents"))
+        tech_entry["overdue_permille"] = permille_of(
+            as_int(tech_entry, "overdue_jobs"), as_int(tech_entry, "open_jobs"))
+        tech_entry["average_actual_milli_cents"] = (
+            average_milli(as_int(tech_entry, "actual_cents"),
+                          as_int(tech_entry, "completed_jobs"))
+            if as_int(tech_entry, "completed_jobs") else 0)
+        tech_rows.append(tech_entry)
+    return {
+        "today": today.isoformat(), "technicians": tech_rows,
+        "technician_total": len(tech_source),
+        "truncated": len(tech_source) > limit, "limit": limit,
+        "jobs": sum(as_int(r, "jobs") for r in tech_rows),
+        "open_jobs": sum(as_int(r, "open_jobs") for r in tech_rows),
+        "overdue_jobs": sum(as_int(r, "overdue_jobs") for r in tech_rows),
+        "unassigned_jobs": sum(as_int(r, "jobs") for r in tech_rows
+                               if r["technician"] == "unassigned"),
     }
