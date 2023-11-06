@@ -8,6 +8,7 @@ actor. Functions live in the domain ``*_analysis`` modules.
 from __future__ import annotations
 
 from voltline.cli_common import PERIOD_ARGS as _PERIOD
+from voltline.cli_common import TODAY_ARGS as _TODAY
 from voltline.cli_common import Verb, arg, limit_verb, period_verb, today_verb
 from voltline.domain import (
     campaign_analysis,
@@ -162,5 +163,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          args=(*_PERIOD, arg("--limit", int, default=20, help="connectors to rank"))),
     today_verb("maintenance-job", "status-mix", "jobs by lifecycle status and urgency",
                maintenance_analysis.job_status_mix),
+    Verb("maintenance-job", "technician-outcomes", "outcomes and load per technician",
+         maintenance_analysis.technician_outcomes, actor=False,
+         args=(*_TODAY, arg("--limit", int, default=20, help="technicians to rank"))),
     # __VERBS__
 )

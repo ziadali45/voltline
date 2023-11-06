@@ -469,3 +469,5 @@ write in their help text and require `--actor` like every mutation.
   completed, cancelled, faulted and active per plug.
 - `maintenance-job status-mix --today DATE` — jobs by
   lifecycle status with overdue and cost variance.
+- `maintenance-job technician-outcomes --today DATE [--limit]` —
+  overdue, open and completed work per technician.
