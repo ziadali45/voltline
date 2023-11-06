@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from conftest import ACTOR, seeded_job
+from conftest import ACTOR, make, seeded_job
 from voltline.domain import faults, maintenance_analysis
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -52,3 +52,26 @@ def test_technician_outcomes(conn: sqlite3.Connection, network: dict[str, Record
     assert tech_lead["average_actual_milli_cents"] == 12_000_000
     assert tech_report["unassigned_jobs"] == 1
     assert tech_report["jobs"] == 5 and tech_report["open_jobs"] == 3
+
+
+def test_site_maintenance_burden(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    burden_point = rid(network["charge_point"])
+    seeded_job(conn, burden_point, "Burden overdue", date(2026, 12, 20), "Ada", 10_000)
+    burden_done = seeded_job(conn, burden_point, "Burden done", date(2026, 12, 10), "Ada", 8_000)
+    faults.complete_maintenance(conn, rid(burden_done), actor=ACTOR, actual_cost_cents=9_000,
+                                moment=datetime(2026, 12, 12, 9, 0, tzinfo=UTC))
+    other_site = make(conn, "site", name="Burden Other", code="BURDEN-OTHER",
+                      status="active", grid_capacity_kw=200)
+    other_point = make(conn, "charge_point", site_id=rid(other_site), serial="BURDEN-CP-2")
+    seeded_job(conn, rid(other_point), "Burden future", date(2027, 1, 10), "Ben", 4_000)
+    make(conn, "site", name="Burden Quiet", code="BURDEN-QUIET", status="planned",
+         grid_capacity_kw=100, country_code="EG")
+    burden_report = maintenance_analysis.site_burden(conn, date(2026, 12, 31))
+    burden_lead = burden_report["sites"][0]
+    assert burden_lead["site_code"] == network["site"]["code"]
+    assert burden_lead["jobs"] == 2 and burden_lead["overdue_jobs"] == 1
+    assert burden_lead["jobs_per_point_milli"] == 2000
+    assert burden_lead["open_estimated_cents"] == 10_000
+    assert burden_lead["completion_permille"] == 1000
+    assert burden_report["quiet_sites"] == 1
+    assert burden_report["jobs"] == 3
