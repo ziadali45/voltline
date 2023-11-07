@@ -473,3 +473,5 @@ write in their help text and require `--actor` like every mutation.
   overdue, open and completed work per technician.
 - `site maintenance-burden --today DATE [--limit]` — open,
   overdue and completed jobs per site, quiet included.
+- `maintenance-job fault-linkage --from DATE --to DATE` —
+  scheduled jobs by linked fault severity, unlinked apart.
