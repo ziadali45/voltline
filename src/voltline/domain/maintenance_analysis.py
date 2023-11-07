@@ -12,7 +12,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, permille_of, typed_row, validate_limit
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
 from voltline.money import average_milli
 from voltline.store import Record
 
@@ -205,4 +205,69 @@ def site_burden(conn: sqlite3.Connection, today: date, *, limit: int = 20) -> Re
         "open_jobs": sum(as_int(r, "open_jobs") for r in site_burden_rows),
         "overdue_jobs": sum(as_int(r, "overdue_jobs") for r in site_burden_rows),
         "quiet_sites": sum(1 for r in site_burden_rows if as_int(r, "jobs") == 0),
+    }
+
+
+def fault_linkage(conn: sqlite3.Connection, link_start: date,
+                  link_end: date) -> Record:
+    """Jobs scheduled in a period by linked fault severity.
+
+    Unlinked jobs are their own row: preventive work should not be
+    averaged into fault response. Resolved faults are counted
+    distinctly so one fault with three jobs reads as one fault.
+    """
+    linkage_source = conn.execute(
+        "SELECT COALESCE(lf.severity, 'unlinked') AS severity, COUNT(*) AS jobs,"
+        " COALESCE(SUM(lj.status IN ('scheduled', 'in_progress')), 0) AS open_jobs,"
+        " COALESCE(SUM(lj.status = 'completed'), 0) AS completed_jobs,"
+        " COALESCE(SUM(lj.status = 'cancelled'), 0) AS cancelled_jobs,"
+        " COUNT(DISTINCT lj.charge_point_id) AS charge_points,"
+        " COUNT(DISTINCT lcp.site_id) AS sites, COUNT(DISTINCT lj.technician) AS technicians,"
+        " COALESCE(SUM(lj.estimated_cost_cents), 0) AS estimated_cents,"
+        " COALESCE(SUM(CASE WHEN lj.status = 'completed'"
+        " THEN lj.estimated_cost_cents ELSE 0 END), 0) AS completed_estimated_cents,"
+        " COALESCE(SUM(lj.actual_cost_cents), 0) AS actual_cents,"
+        " COUNT(DISTINCT lf.id) AS faults,"
+        " COUNT(DISTINCT CASE WHEN lf.status IN ('resolved', 'closed')"
+        " THEN lf.id END) AS resolved_faults"
+        " FROM maintenance_jobs lj"
+        " JOIN charge_points lcp ON lcp.id = lj.charge_point_id"
+        " LEFT JOIN faults lf ON lf.id = lj.fault_id"
+        " WHERE lj.scheduled_for >= ? AND lj.scheduled_for <= ?"
+        " GROUP BY severity"
+        " ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1"
+        " WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END",
+        (link_start.isoformat(), link_end.isoformat())).fetchall()
+    total_link_jobs = sum(int(r["jobs"]) for r in linkage_source)
+    linkage_rows: list[Record] = []
+    for linkage_row in linkage_source:
+        linkage_entry = typed_row(
+            linkage_row, ints=("jobs", "open_jobs", "completed_jobs", "cancelled_jobs",
+                               "charge_points", "sites", "technicians",
+                               "estimated_cents", "completed_estimated_cents",
+                               "actual_cents", "faults", "resolved_faults"),
+            strs=("severity",))
+        decided_link = (as_int(linkage_entry, "completed_jobs")
+                        + as_int(linkage_entry, "cancelled_jobs"))
+        linkage_entry["share_permille"] = permille_of(
+            as_int(linkage_entry, "jobs"), total_link_jobs)
+        linkage_entry["completion_permille"] = permille_of(
+            as_int(linkage_entry, "completed_jobs"), decided_link)
+        linkage_entry["actual_vs_estimate_permille"] = permille_of(
+            as_int(linkage_entry, "actual_cents"),
+            as_int(linkage_entry, "completed_estimated_cents"))
+        linkage_entry["jobs_per_fault_milli"] = (
+            average_milli(as_int(linkage_entry, "jobs"),
+                          as_int(linkage_entry, "faults"))
+            if as_int(linkage_entry, "faults") else 0)
+        linkage_rows.append(linkage_entry)
+    return {
+        "period": period_pair(link_start, link_end), "severities": linkage_rows,
+        "jobs": total_link_jobs,
+        "fault_linked_jobs": sum(as_int(r, "jobs") for r in linkage_rows
+                                 if r["severity"] != "unlinked"),
+        "unlinked_jobs": sum(as_int(r, "jobs") for r in linkage_rows
+                             if r["severity"] == "unlinked"),
+        "faults": sum(as_int(r, "faults") for r in linkage_rows),
+        "actual_cents": sum(as_int(r, "actual_cents") for r in linkage_rows),
     }
