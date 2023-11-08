@@ -477,3 +477,5 @@ write in their help text and require `--actor` like every mutation.
   scheduled jobs by linked fault severity, unlinked apart.
 - `maintenance-job cost-bands --from DATE --to DATE` —
   completed jobs by actual-cost band with estimate variance.
+- `session meter-power-bands --from DATE --to DATE` —
+  readings by instantaneous power band, unknown apart.

@@ -20,6 +20,7 @@ from voltline.domain import (
     invoicing_analysis,
     load_analysis,
     maintenance_analysis,
+    meter_analysis,
     network_analysis,
     notification_analysis,
     reservation_analysis,
@@ -173,5 +174,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 maintenance_analysis.fault_linkage),
     period_verb("maintenance-job", "cost-bands", "completed jobs by actual cost band",
                 maintenance_analysis.cost_bands),
+    period_verb("session", "meter-power-bands", "readings by instantaneous power band",
+                meter_analysis.power_bands),
     # __VERBS__
 )
