@@ -171,5 +171,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          args=(*_TODAY, arg("--limit", int, default=20, help="sites to rank"))),
     period_verb("maintenance-job", "fault-linkage", "jobs by linked fault severity",
                 maintenance_analysis.fault_linkage),
+    period_verb("maintenance-job", "cost-bands", "completed jobs by actual cost band",
+                maintenance_analysis.cost_bands),
     # __VERBS__
 )

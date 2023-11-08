@@ -106,3 +106,25 @@ def test_maintenance_fault_linkage(conn: sqlite3.Connection, network: dict[str, 
     assert link_report["fault_linked_jobs"] == 2
     assert link_report["unlinked_jobs"] == 1
     assert link_report["faults"] == 2
+
+
+def test_maintenance_cost_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    cost_point = rid(network["charge_point"])
+    band_specs = (("Band zero", 5_000, 0, 10), ("Band small", 10_000, 7_500, 11),
+                  ("Band mid", 20_000, 25_000, 12), ("Band large", 50_000, 60_000, 13))
+    for band_title, band_estimate, band_actual, band_day in band_specs:
+        band_job = seeded_job(conn, cost_point, band_title,
+                              date(2026, 12, band_day), "Ada", band_estimate)
+        faults.complete_maintenance(
+            conn, rid(band_job), actor=ACTOR, actual_cost_cents=band_actual,
+            moment=datetime(2026, 12, band_day, 12, 0, tzinfo=UTC))
+    cost_report = maintenance_analysis.cost_bands(conn, date(2026, 12, 1), date(2026, 12, 31))
+    cost_by_band = {row["cost_band"]: row for row in cost_report["bands"]}
+    assert cost_by_band["zero"]["jobs"] == 1
+    assert cost_by_band["under_100"]["variance_cents"] == -2_500
+    assert cost_by_band["100_to_499"]["over_estimate_permille"] == 1000
+    assert cost_by_band["500_plus"]["average_actual_milli_cents"] == 60_000_000
+    assert cost_report["jobs"] == 4
+    assert cost_report["estimated_cents"] == 85_000
+    assert cost_report["actual_cents"] == 92_500
+    assert cost_report["over_estimate_jobs"] == 2

@@ -475,3 +475,5 @@ write in their help text and require `--actor` like every mutation.
   overdue and completed jobs per site, quiet included.
 - `maintenance-job fault-linkage --from DATE --to DATE` —
   scheduled jobs by linked fault severity, unlinked apart.
+- `maintenance-job cost-bands --from DATE --to DATE` —
+  completed jobs by actual-cost band with estimate variance.
