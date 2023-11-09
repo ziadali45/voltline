@@ -152,3 +152,72 @@ def session_coverage(conn: sqlite3.Connection, coverage_start: date,
         "covered_sessions": sum(1 for r in session_session_coverage_rows
                                 if r["coverage_status"] == "covered"),
     }
+
+
+def connector_metering(conn: sqlite3.Connection, metering_start: date,
+                       metering_end: date, *, limit: int = 20) -> Record:
+    """Metering volume and span per connector, idle plugs included.
+
+    Span is summed from per-session max-minus-min readings, never
+    from the connector's global min and max, which would invent
+    energy between unrelated sessions. Average power divides by
+    readings that actually carry power.
+    """
+    validate_limit(limit, maximum=409)
+    metering_window = period_bounds(metering_start, metering_end)
+    metering_source = conn.execute(
+        "WITH session_span AS ("
+        " SELECT gms.connector_id AS span_connector_id, gms.id AS span_session_id,"
+        " gms.customer_id AS span_customer_id, COUNT(gmr.id) AS span_readings,"
+        " MAX(gmr.meter_mwh) - MIN(gmr.meter_mwh) AS span_mwh,"
+        " COALESCE(SUM(gmr.power_kw_milli), 0) AS span_power_total,"
+        " COALESCE(SUM(gmr.power_kw_milli IS NOT NULL), 0) AS span_power_known,"
+        " COALESCE(MAX(gmr.power_kw_milli), 0) AS span_peak_power"
+        " FROM sessions gms JOIN meter_readings gmr ON gmr.session_id = gms.id"
+        " WHERE gmr.recorded_at >= ? AND gmr.recorded_at < ?"
+        " GROUP BY gms.connector_id, gms.id, gms.customer_id)"
+        " SELECT gmc.id AS connector_id, gmc.label AS label, gmc.standard AS standard,"
+        " gmc.status AS plug_status, gcp.serial AS charge_point_serial,"
+        " gst.code AS site_code, COUNT(gss.span_session_id) AS sessions,"
+        " COUNT(DISTINCT gss.span_customer_id) AS customers,"
+        " COALESCE(SUM(gss.span_readings), 0) AS readings,"
+        " COALESCE(SUM(gss.span_mwh), 0) AS meter_span_mwh,"
+        " COALESCE(SUM(gss.span_power_total), 0) AS power_total_milli_kw,"
+        " COALESCE(SUM(gss.span_power_known), 0) AS power_known,"
+        " COALESCE(MAX(gss.span_peak_power), 0) AS peak_power_milli_kw"
+        " FROM connectors gmc"
+        " JOIN charge_points gcp ON gcp.id = gmc.charge_point_id"
+        " JOIN sites gst ON gst.id = gcp.site_id"
+        " LEFT JOIN session_span gss ON gss.span_connector_id = gmc.id"
+        " GROUP BY gmc.id, gmc.label, gmc.standard, gmc.status, gcp.serial, gst.code"
+        " ORDER BY readings DESC, gmc.id", metering_window).fetchall()
+    metering_rows: list[Record] = []
+    for metering_row in metering_source[:limit]:
+        metering_entry = typed_row(
+            metering_row, ints=("connector_id", "sessions", "customers", "readings",
+                                "meter_span_mwh", "power_total_milli_kw", "power_known",
+                                "peak_power_milli_kw"),
+            strs=("site_code", "charge_point_serial", "plug_status", "standard", "label"))
+        metering_sessions = as_int(metering_entry, "sessions")
+        metering_readings = as_int(metering_entry, "readings")
+        metering_span = as_int(metering_entry, "meter_span_mwh")
+        metering_entry["readings_per_session_milli"] = (
+            average_milli(metering_readings, metering_sessions) if metering_sessions else 0)
+        metering_entry["span_per_session_milli_mwh"] = (
+            average_milli(metering_span, metering_sessions) if metering_sessions else 0)
+        metering_power_known = as_int(metering_entry, "power_known")
+        metering_entry["average_power_milli_kw"] = (
+            round_ratio(as_int(metering_entry, "power_total_milli_kw"),
+                        metering_power_known) if metering_power_known else 0)
+        metering_entry["power_known_permille"] = permille_of(
+            metering_power_known, as_int(metering_entry, "readings"))
+        metering_rows.append(metering_entry)
+    return {
+        "period": period_pair(metering_start, metering_end),
+        "connectors": metering_rows, "connector_total": len(metering_source),
+        "truncated": len(metering_source) > limit, "limit": limit,
+        "readings": sum(as_int(r, "readings") for r in metering_rows),
+        "meter_span_mwh": sum(as_int(r, "meter_span_mwh") for r in metering_rows),
+        "unmetered_connectors": sum(1 for r in metering_rows
+                                    if as_int(r, "readings") == 0),
+    }
