@@ -32,3 +32,26 @@ def test_meter_power_bands(conn: sqlite3.Connection, network: dict[str, Record])
     assert power_by_band["unknown"]["readings"] == 1
     assert power_report["readings"] == 5 and power_report["power_known"] == 4
     assert power_report["peak_power_milli_kw"] == 60_000
+
+
+def test_meter_session_coverage(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    covered_session = completed_session(conn, network, day=14, end_meter=21_000_000)
+    covered_id = rid(covered_session)
+    make(conn, "meter_reading", session_id=covered_id,
+         recorded_at="2026-12-14T10:00:00Z", meter_mwh=1_000_000, power_kw_milli=20_000)
+    make(conn, "meter_reading", recorded_at="2026-12-14T10:30:00Z",
+         session_id=covered_id, meter_mwh=11_000_000, power_kw_milli=20_000)
+    make(conn, "meter_reading", meter_mwh=21_000_000, session_id=covered_id,
+         recorded_at="2026-12-14T11:00:00Z", power_kw_milli=20_000)
+    completed_session(conn, network, day=15, end_meter=11_000_000)
+    coverage_report = meter_analysis.session_coverage(conn, *DEC)
+    coverage_lead = coverage_report["sessions"][0]
+    covered_row = coverage_report["sessions"][1]
+    assert coverage_lead["readings"] == 0
+    assert coverage_lead["coverage_status"] == "missing"
+    assert covered_row["readings"] == 3 and covered_row["coverage_status"] == "covered"
+    assert covered_row["meter_span_mwh"] == 20_000_000
+    assert covered_row["span_minus_energy_mwh"] == 0
+    assert covered_row["readings_per_hour_milli"] == 3000
+    assert coverage_report["missing_sessions"] == 1
+    assert coverage_report["covered_sessions"] == 1

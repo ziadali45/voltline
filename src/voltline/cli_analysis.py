@@ -176,5 +176,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 maintenance_analysis.cost_bands),
     period_verb("session", "meter-power-bands", "readings by instantaneous power band",
                 meter_analysis.power_bands),
+    Verb("session", "meter-coverage", "meter coverage per completed session",
+         meter_analysis.session_coverage, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20, help="sessions to rank"))),
     # __VERBS__
 )
