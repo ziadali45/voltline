@@ -479,3 +479,5 @@ write in their help text and require `--actor` like every mutation.
   completed jobs by actual-cost band with estimate variance.
 - `session meter-power-bands --from DATE --to DATE` —
   readings by instantaneous power band, unknown apart.
+- `session meter-coverage --from DATE --to DATE [--limit]` —
+  readings, span and coverage status per completed session.

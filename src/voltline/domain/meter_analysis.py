@@ -12,8 +12,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row
-from voltline.money import round_ratio
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
+from voltline.money import average_milli, round_ratio
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -77,4 +77,78 @@ def power_bands(conn: sqlite3.Connection, meter_power_start: date,
         "peak_power_milli_kw": max((as_int(r, "peak_power_milli_kw")
                                     for r in meter_power_rows), default=0),
         "unknown_power_readings": as_int(meter_power_rows[0], "readings"),
+    }
+
+
+def session_coverage(conn: sqlite3.Connection, coverage_start: date,
+                     coverage_end: date, *, limit: int = 20) -> Record:
+    """Meter coverage per completed session, missing readings first.
+
+    Coverage is missing at zero readings, sparse at one or two and
+    covered at three or more. Meter span is compared with stored
+    energy: a covered session whose span disagrees with its billed
+    energy is a reconciliation problem, not a metering success.
+    """
+    validate_limit(limit, maximum=401)
+    session_coverage_window = period_bounds(coverage_start, coverage_end)
+    session_coverage_source = conn.execute(
+        "SELECT mcs.id AS session_id, mcc.label AS connector_label,"
+        " mcc.standard AS standard, mst.code AS site_code,"
+        " mcu.name AS customer_name, mcs.started_at AS started_at,"
+        " mcs.ended_at AS ended_at, mcs.energy_mwh AS energy_mwh,"
+        " mcs.amount_cents AS amount_cents, COUNT(mcm.id) AS readings,"
+        " MIN(mcm.recorded_at) AS first_recorded_at,"
+        " MAX(mcm.recorded_at) AS last_recorded_at,"
+        " MIN(mcm.meter_mwh) AS meter_min_mwh, MAX(mcm.meter_mwh) AS meter_max_mwh,"
+        " COALESCE(SUM(mcm.power_kw_milli IS NOT NULL), 0) AS power_known,"
+        " COALESCE(MAX(mcm.power_kw_milli), 0) AS peak_power_milli_kw,"
+        " CAST(ROUND((julianday(mcs.ended_at) - julianday(mcs.started_at)) * 1440)"
+        " AS INTEGER) AS duration_minutes"
+        " FROM sessions mcs"
+        " JOIN connectors mcc ON mcc.id = mcs.connector_id"
+        " JOIN charge_points mcp ON mcp.id = mcc.charge_point_id"
+        " JOIN sites mst ON mst.id = mcp.site_id"
+        " LEFT JOIN customers mcu ON mcu.id = mcs.customer_id"
+        " LEFT JOIN meter_readings mcm ON mcm.session_id = mcs.id"
+        " WHERE mcs.status = 'completed' AND mcs.started_at >= ?"
+        " AND mcs.started_at < ?"
+        " GROUP BY mcs.id, mcc.label, mcc.standard, mst.code, mcu.name,"
+        " mcs.started_at, mcs.ended_at, mcs.energy_mwh, mcs.amount_cents"
+        " ORDER BY readings ASC, mcs.started_at, mcs.id", session_coverage_window).fetchall()
+    session_session_coverage_rows: list[Record] = []
+    for session_coverage_row in session_coverage_source[:limit]:
+        session_coverage_entry = typed_row(
+            session_coverage_row, ints=("session_id", "energy_mwh", "amount_cents", "readings",
+                                "power_known", "peak_power_milli_kw",
+                                "duration_minutes"),
+            strs=("connector_label", "standard", "site_code"))
+        session_coverage_entry["customer_name"] = session_coverage_row["customer_name"]
+        session_coverage_entry["started_at"] = session_coverage_row["started_at"]
+        session_coverage_entry["ended_at"] = session_coverage_row["ended_at"]
+        session_coverage_entry["first_recorded_at"] = session_coverage_row["first_recorded_at"]
+        session_coverage_entry["last_recorded_at"] = session_coverage_row["last_recorded_at"]
+        reading_count = as_int(session_coverage_entry, "readings")
+        meter_span = (int(session_coverage_row["meter_max_mwh"])
+                      - int(session_coverage_row["meter_min_mwh"])) if reading_count else 0
+        session_coverage_entry["meter_span_mwh"] = meter_span
+        session_coverage_entry["span_minus_energy_mwh"] = (
+            meter_span - as_int(session_coverage_entry, "energy_mwh"))
+        duration = as_int(session_coverage_entry, "duration_minutes")
+        session_coverage_entry["readings_per_hour_milli"] = (
+            average_milli(reading_count * 60, duration) if duration else 0)
+        session_coverage_entry["coverage_status"] = (
+            "missing" if reading_count == 0
+            else "sparse" if reading_count < 3 else "covered")
+        session_session_coverage_rows.append(session_coverage_entry)
+    return {
+        "period": period_pair(coverage_start, coverage_end),
+        "sessions": session_session_coverage_rows, "session_total": len(session_coverage_source),
+        "truncated": len(session_coverage_source) > limit, "limit": limit,
+        "readings": sum(as_int(r, "readings") for r in session_session_coverage_rows),
+        "missing_sessions": sum(1 for r in session_session_coverage_rows
+                                if r["coverage_status"] == "missing"),
+        "sparse_sessions": sum(1 for r in session_session_coverage_rows
+                               if r["coverage_status"] == "sparse"),
+        "covered_sessions": sum(1 for r in session_session_coverage_rows
+                                if r["coverage_status"] == "covered"),
     }
