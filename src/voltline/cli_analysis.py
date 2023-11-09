@@ -179,5 +179,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("session", "meter-coverage", "meter coverage per completed session",
          meter_analysis.session_coverage, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20, help="sessions to rank"))),
+    Verb("connector", "metering", "meter volume and span per connector",
+         meter_analysis.connector_metering, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20, help="plugs to rank"))),
     # __VERBS__
 )

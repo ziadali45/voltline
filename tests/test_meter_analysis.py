@@ -55,3 +55,25 @@ def test_meter_session_coverage(conn: sqlite3.Connection, network: dict[str, Rec
     assert covered_row["readings_per_hour_milli"] == 3000
     assert coverage_report["missing_sessions"] == 1
     assert coverage_report["covered_sessions"] == 1
+
+
+def test_connector_metering(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    metering_session = completed_session(conn, network, day=16, end_meter=21_000_000)
+    metering_id = rid(metering_session)
+    make(conn, "meter_reading", session_id=metering_id,
+         recorded_at="2026-12-16T10:00:00Z", meter_mwh=1_000_000, power_kw_milli=10_000)
+    make(conn, "meter_reading", recorded_at="2026-12-16T10:30:00Z",
+         session_id=metering_id, meter_mwh=11_000_000, power_kw_milli=20_000)
+    make(conn, "meter_reading", meter_mwh=21_000_000, session_id=metering_id,
+         recorded_at="2026-12-16T11:00:00Z")
+    make(conn, "connector", charge_point_id=rid(network["charge_point"]), label="METER-IDLE",
+         standard="type2", max_power_kw=22, cable_length_m=9)
+    metering_report = meter_analysis.connector_metering(conn, *DEC)
+    metering_lead = metering_report["connectors"][0]
+    assert metering_lead["label"] == "A" and metering_lead["readings"] == 3
+    assert metering_lead["sessions"] == 1
+    assert metering_lead["meter_span_mwh"] == 20_000_000
+    assert metering_lead["readings_per_session_milli"] == 3000
+    assert metering_lead["average_power_milli_kw"] == 15_000
+    assert metering_lead["power_known_permille"] == 667
+    assert metering_report["unmetered_connectors"] == 1
