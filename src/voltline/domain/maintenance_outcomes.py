@@ -1,0 +1,143 @@
+"""Maintenance outcomes: fault linkage and completed-job cost bands."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date
+
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row
+from voltline.money import average_milli
+from voltline.store import Record
+from voltline.timeutil import period_bounds
+
+
+def fault_linkage(conn: sqlite3.Connection, link_start: date,
+                  link_end: date) -> Record:
+    """Jobs scheduled in a period by linked fault severity.
+
+    Unlinked jobs are their own row: preventive work should not be
+    averaged into fault response. Resolved faults are counted
+    distinctly so one fault with three jobs reads as one fault.
+    """
+    linkage_source = conn.execute(
+        "SELECT COALESCE(lf.severity, 'unlinked') AS severity, COUNT(*) AS jobs,"
+        " COALESCE(SUM(lj.status IN ('scheduled', 'in_progress')), 0) AS open_jobs,"
+        " COALESCE(SUM(lj.status = 'completed'), 0) AS completed_jobs,"
+        " COALESCE(SUM(lj.status = 'cancelled'), 0) AS cancelled_jobs,"
+        " COUNT(DISTINCT lj.charge_point_id) AS charge_points,"
+        " COUNT(DISTINCT lcp.site_id) AS sites, COUNT(DISTINCT lj.technician) AS technicians,"
+        " COALESCE(SUM(lj.estimated_cost_cents), 0) AS estimated_cents,"
+        " COALESCE(SUM(CASE WHEN lj.status = 'completed'"
+        " THEN lj.estimated_cost_cents ELSE 0 END), 0) AS completed_estimated_cents,"
+        " COALESCE(SUM(lj.actual_cost_cents), 0) AS actual_cents,"
+        " COUNT(DISTINCT lf.id) AS faults,"
+        " COUNT(DISTINCT CASE WHEN lf.status IN ('resolved', 'closed')"
+        " THEN lf.id END) AS resolved_faults"
+        " FROM maintenance_jobs lj"
+        " JOIN charge_points lcp ON lcp.id = lj.charge_point_id"
+        " LEFT JOIN faults lf ON lf.id = lj.fault_id"
+        " WHERE lj.scheduled_for >= ? AND lj.scheduled_for <= ?"
+        " GROUP BY severity"
+        " ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1"
+        " WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END",
+        (link_start.isoformat(), link_end.isoformat())).fetchall()
+    total_link_jobs = sum(int(r["jobs"]) for r in linkage_source)
+    linkage_rows: list[Record] = []
+    for linkage_row in linkage_source:
+        linkage_entry = typed_row(
+            linkage_row, ints=("jobs", "open_jobs", "completed_jobs", "cancelled_jobs",
+                               "charge_points", "sites", "technicians",
+                               "estimated_cents", "completed_estimated_cents",
+                               "actual_cents", "faults", "resolved_faults"),
+            strs=("severity",))
+        decided_link = (as_int(linkage_entry, "completed_jobs")
+                        + as_int(linkage_entry, "cancelled_jobs"))
+        linkage_entry["share_permille"] = permille_of(
+            as_int(linkage_entry, "jobs"), total_link_jobs)
+        linkage_entry["completion_permille"] = permille_of(
+            as_int(linkage_entry, "completed_jobs"), decided_link)
+        linkage_entry["actual_vs_estimate_permille"] = permille_of(
+            as_int(linkage_entry, "actual_cents"),
+            as_int(linkage_entry, "completed_estimated_cents"))
+        linkage_entry["jobs_per_fault_milli"] = (
+            average_milli(as_int(linkage_entry, "jobs"),
+                          as_int(linkage_entry, "faults"))
+            if as_int(linkage_entry, "faults") else 0)
+        linkage_rows.append(linkage_entry)
+    return {
+        "period": period_pair(link_start, link_end), "severities": linkage_rows,
+        "jobs": total_link_jobs,
+        "fault_linked_jobs": sum(as_int(r, "jobs") for r in linkage_rows
+                                 if r["severity"] != "unlinked"),
+        "unlinked_jobs": sum(as_int(r, "jobs") for r in linkage_rows
+                             if r["severity"] == "unlinked"),
+        "faults": sum(as_int(r, "faults") for r in linkage_rows),
+        "actual_cents": sum(as_int(r, "actual_cents") for r in linkage_rows),
+    }
+
+
+def cost_bands(conn: sqlite3.Connection, cost_start: date,
+               cost_end: date) -> Record:
+    """Completed jobs by actual-cost band in a period.
+
+    Bands are zero, under 100, 100-499 and 500-plus major units.
+    Over-estimate share per band shows whether small jobs or large
+    jobs are the ones whose estimates cannot be trusted.
+    """
+    cost_window = period_bounds(cost_start, cost_end)
+    cost_source = conn.execute(
+        "SELECT CASE WHEN cj.actual_cost_cents = 0 THEN 'zero'"
+        " WHEN cj.actual_cost_cents < 10000 THEN 'under_100'"
+        " WHEN cj.actual_cost_cents < 50000 THEN '100_to_499'"
+        " ELSE '500_plus' END AS cost_band, COUNT(*) AS jobs,"
+        " COALESCE(SUM(cj.estimated_cost_cents), 0) AS estimated_cents,"
+        " COALESCE(SUM(cj.actual_cost_cents), 0) AS actual_cents,"
+        " COALESCE(SUM(cj.actual_cost_cents > cj.estimated_cost_cents), 0)"
+        " AS over_estimate_jobs,"
+        " COUNT(DISTINCT cj.charge_point_id) AS charge_points,"
+        " COUNT(DISTINCT ccp.site_id) AS sites,"
+        " COUNT(DISTINCT cj.technician) AS technicians,"
+        " COUNT(DISTINCT cj.fault_id) AS linked_faults"
+        " FROM maintenance_jobs cj"
+        " JOIN charge_points ccp ON ccp.id = cj.charge_point_id"
+        " WHERE cj.status = 'completed' AND cj.completed_at >= ?"
+        " AND cj.completed_at < ? GROUP BY cost_band", cost_window).fetchall()
+    cost_found = {str(r["cost_band"]): r for r in cost_source}
+    total_cost_jobs = sum(int(r["jobs"]) for r in cost_source)
+    cost_band_rows: list[Record] = []
+    for cost_label in ("zero", "under_100", "100_to_499", "500_plus"):
+        cost_row = cost_found.get(cost_label)
+        if cost_row is None:
+            cost_band_rows.append({
+                "cost_band": cost_label, "jobs": 0, "estimated_cents": 0,
+                "actual_cents": 0, "over_estimate_jobs": 0, "charge_points": 0,
+                "sites": 0, "technicians": 0, "linked_faults": 0,
+                "variance_cents": 0, "average_actual_milli_cents": 0,
+                "actual_vs_estimate_permille": 0, "over_estimate_permille": 0,
+                "share_permille": 0})
+        else:
+            cost_entry = typed_row(
+                cost_row, ints=("jobs", "estimated_cents", "actual_cents",
+                                "over_estimate_jobs", "charge_points", "sites",
+                                "technicians", "linked_faults"),
+                strs=("cost_band",))
+            cost_jobs = as_int(cost_entry, "jobs")
+            cost_entry["variance_cents"] = (as_int(cost_entry, "actual_cents")
+                                            - as_int(cost_entry, "estimated_cents"))
+            cost_entry["average_actual_milli_cents"] = average_milli(
+                as_int(cost_entry, "actual_cents"), cost_jobs)
+            cost_entry["actual_vs_estimate_permille"] = permille_of(
+                as_int(cost_entry, "actual_cents"),
+                as_int(cost_entry, "estimated_cents"))
+            cost_entry["over_estimate_permille"] = permille_of(
+                as_int(cost_entry, "over_estimate_jobs"), cost_jobs)
+            cost_entry["share_permille"] = permille_of(cost_jobs, total_cost_jobs)
+            cost_band_rows.append(cost_entry)
+    return {
+        "period": period_pair(cost_start, cost_end), "bands": cost_band_rows,
+        "jobs": total_cost_jobs,
+        "estimated_cents": sum(as_int(r, "estimated_cents") for r in cost_band_rows),
+        "actual_cents": sum(as_int(r, "actual_cents") for r in cost_band_rows),
+        "over_estimate_jobs": sum(as_int(r, "over_estimate_jobs")
+                                  for r in cost_band_rows),
+    }
