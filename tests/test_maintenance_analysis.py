@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date, datetime
 
 from conftest import ACTOR, make, seeded_fault, seeded_job
-from voltline.domain import faults, maintenance_analysis
+from voltline.domain import faults, maintenance_analysis, maintenance_outcomes
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -97,7 +97,7 @@ def test_maintenance_fault_linkage(conn: sqlite3.Connection, network: dict[str, 
     unlinked_job = seeded_job(conn, link_point, "Preventive check",
                               date(2026, 12, 9), "Ada", 2_000)
     faults.cancel_maintenance(conn, rid(unlinked_job), actor=ACTOR)
-    link_report = maintenance_analysis.fault_linkage(
+    link_report = maintenance_outcomes.fault_linkage(
         conn, date(2026, 12, 1), date(2026, 12, 31))
     link_lead = link_report["severities"][0]
     assert link_lead["severity"] == "critical" and link_lead["jobs"] == 1
@@ -118,7 +118,7 @@ def test_maintenance_cost_bands(conn: sqlite3.Connection, network: dict[str, Rec
         faults.complete_maintenance(
             conn, rid(band_job), actor=ACTOR, actual_cost_cents=band_actual,
             moment=datetime(2026, 12, band_day, 12, 0, tzinfo=UTC))
-    cost_report = maintenance_analysis.cost_bands(conn, date(2026, 12, 1), date(2026, 12, 31))
+    cost_report = maintenance_outcomes.cost_bands(conn, date(2026, 12, 1), date(2026, 12, 31))
     cost_by_band = {row["cost_band"]: row for row in cost_report["bands"]}
     assert cost_by_band["zero"]["jobs"] == 1
     assert cost_by_band["under_100"]["variance_cents"] == -2_500
