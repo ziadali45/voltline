@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 
 from conftest import make
-from voltline.domain import network_analysis
+from voltline.domain import network_analysis, network_footprint
 from voltline.store import Record, rid
 
 
@@ -85,7 +85,7 @@ def test_vendor_footprint(conn: sqlite3.Connection, network: dict[str, Record]) 
          standard="ccs", max_power_kw=150, cable_length_m=5)
     make(conn, "connector", charge_point_id=rid(acme_faulted), label="A2",
          max_power_kw=22, standard="type2")
-    footprint_report = network_analysis.vendor_footprint(conn)
+    footprint_report = network_footprint.vendor_footprint(conn)
     footprint_by_vendor = {row["vendor"]: row for row in footprint_report["vendor_models"]}
     assert footprint_by_vendor["Acme"]["charge_points"] == 2
     assert footprint_by_vendor["Acme"]["online_permille"] == 500
@@ -107,7 +107,7 @@ def test_installed_cohorts(conn: sqlite3.Connection, network: dict[str, Record])
          standard="type2", max_power_kw=22, cable_length_m=6)
     make(conn, "connector", charge_point_id=rid(cohort_new), label="NEW1",
          standard="ccs", max_power_kw=150, cable_length_m=4)
-    cohort_report = network_analysis.installed_cohorts(conn)
+    cohort_report = network_footprint.installed_cohorts(conn)
     cohort_by_year = {row["cohort_year"]: row for row in cohort_report["cohorts"]}
     assert cohort_by_year["2021"]["faulted_permille"] == 1000
     assert cohort_by_year["2025"]["online_permille"] == 1000
