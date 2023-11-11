@@ -12,6 +12,7 @@ from voltline.cli_common import TODAY_ARGS as _TODAY
 from voltline.cli_common import Verb, arg, limit_verb, period_verb, today_verb
 from voltline.domain import (
     campaign_analysis,
+    campaign_schedule,
     connector_analysis,
     connector_outcomes,
     customer_analysis,
@@ -130,9 +131,9 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     limit_verb("site", "campaign-exposure", "campaign targets and failures per site",
                campaign_analysis.site_exposure),
     limit_verb("charge-point", "campaign-vendor-outcomes", "rollout outcomes by vendor model",
-               campaign_analysis.vendor_outcomes),
+               campaign_schedule.vendor_outcomes),
     today_verb("firmware-campaign", "schedule-horizon", "open campaigns by schedule horizon",
-               campaign_analysis.schedule_horizon),
+               campaign_schedule.schedule_horizon),
     Verb("notification", "channel-mix", "delivery outcomes by channel",
          notification_analysis.channel_mix, actor=False),
     limit_verb("notification", "template-outcomes", "templates ranked by failures",

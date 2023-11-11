@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 
 from conftest import make, make_campaign
-from voltline.domain import campaign_analysis
+from voltline.domain import campaign_analysis, campaign_schedule
 from voltline.store import Record, rid
 
 
@@ -89,7 +89,7 @@ def test_campaign_vendor_outcomes(conn: sqlite3.Connection, network: dict[str, R
          charge_point_id=rid(acme_point), status="updated")
     make(conn, "campaign_target", status="failed", campaign_id=rid(vendor_campaign),
          charge_point_id=rid(acme_second))
-    vendor_report = campaign_analysis.vendor_outcomes(conn)
+    vendor_report = campaign_schedule.vendor_outcomes(conn)
     vendor_by_name = {row["vendor"]: row for row in vendor_report["vendor_models"]}
     assert vendor_by_name["Acme"]["charge_points"] == 2
     assert vendor_by_name["Acme"]["targets"] == 2
@@ -110,7 +110,7 @@ def test_campaign_schedule_horizon(conn: sqlite3.Connection, network: dict[str, 
          status="completed", scheduled_for="2026-12-01")
     make(conn, "campaign_target", campaign_id=rid(overdue_campaign),
          charge_point_id=rid(network["charge_point"]), status="updating")
-    horizon_report = campaign_analysis.schedule_horizon(conn, date(2026, 12, 31))
+    horizon_report = campaign_schedule.schedule_horizon(conn, date(2026, 12, 31))
     horizon_by_label = {row["horizon"]: row for row in horizon_report["horizons"]}
     assert horizon_by_label["overdue"]["campaigns"] == 1
     assert horizon_by_label["overdue"]["open_targets"] == 1
