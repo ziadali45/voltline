@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 
 from conftest import ACTOR, make
-from voltline.domain import campaigns, notification_analysis
+from voltline.domain import campaigns, notification_analysis, notification_delivery
 from voltline.store import Record, rid
 
 
@@ -85,7 +85,7 @@ def test_retry_candidates(conn: sqlite3.Connection, network: dict[str, Record]) 
          customer_id=retry_customer, channel="email")
     make(conn, "notification", customer_id=rid(retry_other), channel="sms",
          template="retry_sms", status="failed")
-    retry_report = notification_analysis.retry_candidates(conn)
+    retry_report = notification_delivery.retry_candidates(conn)
     retry_lead = retry_report["retry_groups"][0]
     assert retry_lead["customer_id"] == retry_customer
     assert retry_lead["channel"] == "email" and retry_lead["failed_messages"] == 2
@@ -106,7 +106,7 @@ def test_payload_coverage(conn: sqlite3.Connection, network: dict[str, Record]) 
          template="coverage_invoice", status="queued", payload_summary="Invoice 7 sms")
     make(conn, "notification", customer_id=coverage_customer, channel="push",
          template="coverage_welcome", status="failed")
-    coverage_report = notification_analysis.payload_coverage(conn)
+    coverage_report = notification_delivery.payload_coverage(conn)
     coverage_lead = coverage_report["template_channels"][0]
     assert coverage_lead["template"] == "coverage_invoice"
     assert coverage_lead["channel"] == "email"
