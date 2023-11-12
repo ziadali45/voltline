@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from voltline.domain.common import as_int, period_pair
+from voltline.domain.common import as_int, bump, period_pair
 from voltline.money import average_milli
 from voltline.specs_people import API_KEY_SCOPES
 from voltline.store import Record
@@ -96,12 +96,12 @@ def customer_cohort(conn: sqlite3.Connection, from_day: date, to_day: date) -> R
             "cohort": joined, "customers": 0, "active": 0, "suspended": 0,
             "closed": 0, "sessions": 0, "energy_mwh": 0, "revenue_cents": 0,
             "balance_cents": 0})
-        cohort_entry["customers"] = as_int(cohort_entry, "customers") + 1
+        bump(cohort_entry, "customers")
         row_status = str(row["status"])
         if row_status in ("active", "suspended", "closed"):
             cohort_entry[row_status] = as_int(cohort_entry, row_status) + 1
-        cohort_entry["sessions"] = as_int(cohort_entry, "sessions") + int(row["sessions"])
-        cohort_entry["energy_mwh"] = as_int(cohort_entry, "energy_mwh") + int(row["energy_mwh"])
+        bump(cohort_entry, "sessions", int(row["sessions"]))
+        bump(cohort_entry, "energy_mwh", int(row["energy_mwh"]))
         cohort_entry["revenue_cents"] = (
             as_int(cohort_entry, "revenue_cents") + int(row["revenue_cents"]))
         cohort_entry["balance_cents"] = (
