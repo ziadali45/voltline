@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from voltline.domain.common import as_int, count_by, load, permille_of, validate_limit
+from voltline.domain.common import as_int, bump, count_by, load, permille_of, validate_limit
 from voltline.specs_platform import TARGET_STATUSES
 from voltline.store import Record
 
@@ -57,13 +57,13 @@ def rollout_progress(conn: sqlite3.Connection, campaign_id: int) -> Record:
             "site_id": target["site_id"], "site_code": target["site_code"],
             "targets": 0, "decided": 0, "updated": 0, "failed": 0,
             "remaining": 0})
-        site_entry["targets"] = as_int(site_entry, "targets") + 1
+        bump(site_entry, "targets")
         if status in _DECIDED:
-            site_entry["decided"] = as_int(site_entry, "decided") + 1
+            bump(site_entry, "decided")
         if status in ("updated", "failed"):
             site_entry[status] = as_int(site_entry, status) + 1
         if status in ("pending", "updating"):
-            site_entry["remaining"] = as_int(site_entry, "remaining") + 1
+            bump(site_entry, "remaining")
             remaining.append({
                 "target_id": target["target_id"], "serial": target["serial"],
                 "site_code": target["site_code"], "status": status,
@@ -182,7 +182,7 @@ def campaign_readiness(conn: sqlite3.Connection, campaign_id: int,
             site_entry = eligible_by_site.setdefault(int(row["site_id"]), {
                 "site_id": row["site_id"], "site_code": row["site_code"],
                 "candidates": 0})
-            site_entry["candidates"] = as_int(site_entry, "candidates") + 1
+            bump(site_entry, "candidates")
     return {
         **_campaign_summary(cluster_campaign), "fleet": len(fleet),
         "counts": counts, "candidates_total": len(candidates),

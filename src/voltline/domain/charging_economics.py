@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of, validate_limit
+from voltline.domain.common import as_int, bump, period_pair, permille_of, validate_limit
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record
@@ -133,8 +133,8 @@ def idle_fee_simulation(conn: sqlite3.Connection, idle_start: date,
             "tariff_name": idle_row["tariff_name"], "sessions": 0,
             "idle_minutes": 0, "current_fee_cents": 0,
             "scenario_fee_cents": 0})
-        tariff_entry["sessions"] = as_int(tariff_entry, "sessions") + 1
-        tariff_entry["idle_minutes"] = as_int(tariff_entry, "idle_minutes") + idle
+        bump(tariff_entry, "sessions")
+        bump(tariff_entry, "idle_minutes", idle)
         tariff_entry["current_fee_cents"] = (
             as_int(tariff_entry, "current_fee_cents") + current_fee)
         tariff_entry["scenario_fee_cents"] = (

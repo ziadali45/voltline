@@ -55,6 +55,16 @@ def permille_of(part: int, total: int) -> int:
 
 
 
+def bump(record: Record, field: str, amount: int = 1) -> None:
+    """Add amount to an integer record field in place.
+
+    Aggregation loops seed zeroed entries then bump counters and
+    money totals; this is that read-add-write in one home instead
+    of an as_int round-trip spelled out at every site.
+    """
+    record[field] = as_int(record, field) + amount
+
+
 def validate_limit(limit: int, maximum: int = 1000) -> None:
     """Refuse a list limit outside 1..maximum instead of clamping it."""
     if not 1 <= limit <= maximum:
