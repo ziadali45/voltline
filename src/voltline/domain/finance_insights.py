@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of
+from voltline.domain.common import as_int, bump, period_pair, permille_of
 from voltline.money import average_milli
 from voltline.specs_finance import PAYMENT_METHODS
 from voltline.store import Record
@@ -157,14 +157,14 @@ def refund_audit(conn: sqlite3.Connection, refund_start: date,
         refunds.append(dict(row))
         method_entry = by_method.setdefault(str(row["method"]), {
             "method": row["method"], "refunds": 0, "refunded_cents": 0})
-        method_entry["refunds"] = as_int(method_entry, "refunds") + 1
+        bump(method_entry, "refunds")
         method_entry["refunded_cents"] = (
             as_int(method_entry, "refunded_cents") + int(row["amount_cents"]))
         customer_entry = by_customer.setdefault(int(row["customer_id"]), {
             "customer_id": row["customer_id"], "customer_name": row["customer_name"],
             "refunds": 0,
             "refunded_cents": 0})
-        customer_entry["refunds"] = as_int(customer_entry, "refunds") + 1
+        bump(customer_entry, "refunds")
         customer_entry["refunded_cents"] = (
             as_int(customer_entry, "refunded_cents") + int(row["amount_cents"]))
     refunded_total = decided_amounts.get("refunded", 0)

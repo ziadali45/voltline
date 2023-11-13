@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from voltline.domain.common import as_int, period_pair, validate_limit
+from voltline.domain.common import as_int, bump, period_pair, validate_limit
 from voltline.domain.network_quality import age_days_on
 from voltline.money import round_ratio
 from voltline.store import Record
@@ -43,18 +43,18 @@ def utilisation_by_standard(conn: sqlite3.Connection, util_start: date,
         plug_set = seen_plugs.setdefault(standard, set())
         if int(util_row["connector_id"]) not in plug_set:
             plug_set.add(int(util_row["connector_id"]))
-            standard_entry["connectors"] = as_int(standard_entry, "connectors") + 1
+            bump(standard_entry, "connectors")
         if util_row["session_id"] is None:
             continue  # standard with plugs but no completed session
         duration = int((parse_ts(str(util_row["ended_at"]))
                         - parse_ts(str(util_row["started_at"])))
                        .total_seconds() // 60)
-        standard_entry["sessions"] = as_int(standard_entry, "sessions") + 1
+        bump(standard_entry, "sessions")
         standard_entry["energy_mwh"] = (as_int(standard_entry, "energy_mwh")
                                + int(util_row["energy_mwh"]))
         standard_entry["revenue_cents"] = (as_int(standard_entry, "revenue_cents")
                                   + int(util_row["amount_cents"]))
-        standard_entry["duration_minutes"] = as_int(standard_entry, "duration_minutes") + duration
+        bump(standard_entry, "duration_minutes", duration)
     standard_ordered: list[Record] = []
     for standard_entry in standards.values():
         connectors = as_int(standard_entry, "connectors")
