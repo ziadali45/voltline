@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from voltline.domain.common import as_int, period_pair
+from voltline.domain.common import as_int, bump, period_pair
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record
@@ -44,7 +44,7 @@ def fault_sla_report(conn: sqlite3.Connection, moment: datetime) -> Record:
         age = int((moment - parse_ts(str(row["reported_at"]))).total_seconds()) // 60
         severity = str(row["severity"])
         entry = by_severity[severity]
-        entry["open"] = as_int(entry, "open") + 1
+        bump(entry, "open")
         oldest = entry["oldest_age_minutes"]
         entry["oldest_age_minutes"] = age if oldest is None else max(
             as_int(entry, "oldest_age_minutes"), age)
@@ -52,7 +52,7 @@ def fault_sla_report(conn: sqlite3.Connection, moment: datetime) -> Record:
             future += 1
         sla_minutes = SLA_HOURS[severity] * 60
         if age > sla_minutes:
-            entry["breached"] = as_int(entry, "breached") + 1
+            bump(entry, "breached")
             breaches.append({
                 "fault_id": int(row["fault_id"]), "code": row["code"],
                 "severity": severity, "status": row["status"],

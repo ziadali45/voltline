@@ -8,7 +8,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import as_int, period_pair
+from voltline.domain.common import as_int, bump, period_pair
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record
@@ -42,15 +42,15 @@ def technician_workload(conn: sqlite3.Connection, today: date,
             "earliest_scheduled_for": row["scheduled_for"],
             "latest_scheduled_for": row["scheduled_for"]})
         job_ids.setdefault(name, []).append(int(row["id"]))
-        entry["jobs"] = as_int(entry, "jobs") + 1
+        bump(entry, "jobs")
         entry["estimated_cost_cents"] = (
             as_int(entry, "estimated_cost_cents")
             + int(row["estimated_cost_cents"]))
         entry["latest_scheduled_for"] = row["scheduled_for"]
         if row["status"] == "in_progress":
-            entry["in_progress_jobs"] = as_int(entry, "in_progress_jobs") + 1
+            bump(entry, "in_progress_jobs")
         elif str(row["scheduled_for"]) < today.isoformat():
-            entry["overdue_jobs"] = as_int(entry, "overdue_jobs") + 1
+            bump(entry, "overdue_jobs")
     technicians = sorted(
         grouped.values(),
         key=lambda item: (-as_int(item, "overdue_jobs"), -as_int(item, "jobs"),

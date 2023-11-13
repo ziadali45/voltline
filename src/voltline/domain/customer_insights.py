@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from voltline.domain.common import as_int, load, permille_of, validate_limit
+from voltline.domain.common import as_int, bump, load, permille_of, validate_limit
 from voltline.store import Record
 
 
@@ -114,7 +114,7 @@ def notification_backlog(conn: sqlite3.Connection, limit: int = 20) -> Record:
                            (templates, str(row["template"]))):
             entry = group.setdefault(key, {
                 "name": key, "total": 0, "queued": 0, "sent": 0, "failed": 0})
-            entry["total"] = as_int(entry, "total") + 1
+            bump(entry, "total")
             if message_status in ("queued", "sent", "failed"):
                 entry[message_status] = as_int(entry, message_status) + 1
         if message_status == "queued":
@@ -128,7 +128,7 @@ def notification_backlog(conn: sqlite3.Connection, limit: int = 20) -> Record:
                     "customer_id": int(row["customer_id"]),
                     "customer_name": row["customer_name"], "queued": 0})
             # one queue entry per customer, however many messages wait
-            customer_entry["queued"] = as_int(customer_entry, "queued") + 1
+            bump(customer_entry, "queued")
     sent, failed = status_totals.get("sent", 0), status_totals.get("failed", 0)
     decided = sent + failed
     return {
