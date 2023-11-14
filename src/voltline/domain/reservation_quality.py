@@ -136,8 +136,7 @@ def booking_cadence(conn: sqlite3.Connection, cadence_start: date,
         cadence_entry["duration_minutes"] = (
             as_int(cadence_entry, "duration_minutes")
             + int((booking_end - booking_start).total_seconds() // 60))
-        cadence_entry["hold_fee_cents"] = (as_int(cadence_entry, "hold_fee_cents")
-                                   + int(cadence_row["hold_fee_cents"]))
+        bump(cadence_entry, "hold_fee_cents", int(cadence_row["hold_fee_cents"]))
         plugs_by_customer.setdefault(customer_id, set()).add(
             int(cadence_row["connector_id"]))
         cadence_entry["last_start"] = cadence_row["starts_at"]

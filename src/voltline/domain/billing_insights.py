@@ -177,8 +177,7 @@ def cash_collection_forecast(
             label = "due_later"
         bucket = buckets[label]
         bump(bucket, "invoices")
-        bucket["outstanding_cents"] = (as_int(bucket, "outstanding_cents")
-                                       + int(row["outstanding_cents"]))
+        bump(bucket, "outstanding_cents", int(row["outstanding_cents"]))
     outstanding = sum(as_int(bucket, "outstanding_cents")
                       for bucket in buckets.values())
     billed = int(history["billed_cents"])
