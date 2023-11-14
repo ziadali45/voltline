@@ -50,10 +50,8 @@ def utilisation_by_standard(conn: sqlite3.Connection, util_start: date,
                         - parse_ts(str(util_row["started_at"])))
                        .total_seconds() // 60)
         bump(standard_entry, "sessions")
-        standard_entry["energy_mwh"] = (as_int(standard_entry, "energy_mwh")
-                               + int(util_row["energy_mwh"]))
-        standard_entry["revenue_cents"] = (as_int(standard_entry, "revenue_cents")
-                                  + int(util_row["amount_cents"]))
+        bump(standard_entry, "energy_mwh", int(util_row["energy_mwh"]))
+        bump(standard_entry, "revenue_cents", int(util_row["amount_cents"]))
         bump(standard_entry, "duration_minutes", duration)
     standard_ordered: list[Record] = []
     for standard_entry in standards.values():

@@ -203,8 +203,7 @@ def idle_fee_audit(conn: sqlite3.Connection, audit_start: date,
             "billable_minutes": 0, "expected_idle_cents": 0,
             "fee_per_min": row["fee_per_min"], "grace_min": row["grace_min"]})
         bump(entry, "sessions")
-        entry["sessions_with_idle"] = (as_int(entry, "sessions_with_idle")
-                                       + (1 if idle else 0))
+        bump(entry, "sessions_with_idle", (1 if idle else 0))
         bump(entry, "idle_minutes", idle)
         bump(entry, "billable_minutes", billable)
         entry["expected_idle_cents"] = (as_int(entry, "expected_idle_cents")

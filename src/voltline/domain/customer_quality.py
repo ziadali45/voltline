@@ -194,14 +194,11 @@ def vehicle_efficiency(conn: sqlite3.Connection, efficiency_start: date,
         vehicle_duration = int((parse_ts(str(efficiency_row["ended_at"]))
                         - parse_ts(str(efficiency_row["started_at"]))).total_seconds() // 60)
         bump(vehicle_entry, "sessions")
-        vehicle_entry["energy_mwh"] = (as_int(vehicle_entry, "energy_mwh")
-                                       + int(efficiency_row["energy_mwh"]))
-        vehicle_entry["revenue_cents"] = (as_int(vehicle_entry, "revenue_cents")
-                                  + int(efficiency_row["amount_cents"]))
+        bump(vehicle_entry, "energy_mwh", int(efficiency_row["energy_mwh"]))
+        bump(vehicle_entry, "revenue_cents", int(efficiency_row["amount_cents"]))
         vehicle_entry["duration_minutes"] = (
             as_int(vehicle_entry, "duration_minutes") + vehicle_duration)
-        vehicle_entry["idle_minutes"] = (as_int(vehicle_entry, "idle_minutes")
-                                 + int(efficiency_row["idle_minutes"]))
+        bump(vehicle_entry, "idle_minutes", int(efficiency_row["idle_minutes"]))
     efficiency_ordered: list[Record] = []
     for vehicle_entry in vehicle_totals.values():
         vehicle_sessions = as_int(vehicle_entry, "sessions")
