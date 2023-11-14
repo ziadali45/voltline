@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import as_int, count_by, period_pair, permille_of, validate_limit
+from voltline.domain.common import as_int, bump, count_by, period_pair, permille_of, validate_limit
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record
@@ -39,7 +39,7 @@ def maintenance_backlog_burndown(conn: sqlite3.Connection, today: date,
         label = ("overdue" if scheduled < today else
                  "due_horizon" if scheduled <= horizon_end else "later")
         backlog_bucket = buckets[label]
-        backlog_bucket["jobs"] = as_int(backlog_bucket, "jobs") + 1
+        bump(backlog_bucket, "jobs")
         backlog_bucket["estimated_cost_cents"] = (
             as_int(backlog_bucket, "estimated_cost_cents")
             + int(backlog_row["estimated_cost_cents"]))
@@ -47,7 +47,7 @@ def maintenance_backlog_burndown(conn: sqlite3.Connection, today: date,
         if technician:
             technicians[str(technician)] = technicians.get(str(technician), 0) + 1
         else:
-            backlog_bucket["unassigned"] = as_int(backlog_bucket, "unassigned") + 1
+            bump(backlog_bucket, "unassigned")
     clearing_jobs = (as_int(buckets["overdue"], "jobs")
                      + as_int(buckets["due_horizon"], "jobs"))
     clearing_cost = (as_int(buckets["overdue"], "estimated_cost_cents")
@@ -98,7 +98,7 @@ def notification_delivery_audit(conn: sqlite3.Connection, audit_start: date,
             label = str(delivery_row[key])
             tally_entry = tally.setdefault(label, {
                 key: label, "total": 0, "queued": 0, "sent": 0, "failed": 0})
-            tally_entry["total"] = as_int(tally_entry, "total") + 1
+            bump(tally_entry, "total")
             status = str(delivery_row["status"])
             tally_entry[status] = as_int(tally_entry, status) + 1
         if delivery_row["status"] == "sent" and delivery_row["sent_at"]:

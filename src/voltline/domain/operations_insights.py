@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import as_int, period_pair
+from voltline.domain.common import as_int, bump, period_pair
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record
@@ -42,7 +42,7 @@ def maintenance_schedule_plan(conn: sqlite3.Connection, today: date,
     jobs: list[Record] = []
 
     def add_estimate(entry: Record, amount: int) -> None:
-        entry["estimated_cost_cents"] = as_int(entry, "estimated_cost_cents") + amount
+        bump(entry, "estimated_cost_cents", amount)
 
     for row in job_rows:
         scheduled = str(row["scheduled_for"])
@@ -56,20 +56,20 @@ def maintenance_schedule_plan(conn: sqlite3.Connection, today: date,
         else:
             bucket_label = "later"
         bucket = plan_buckets[bucket_label]
-        bucket["jobs"] = as_int(bucket, "jobs") + 1
+        bump(bucket, "jobs")
         add_estimate(bucket, int(row["estimated_cost_cents"]))
         technician = str(row["technician"] or "unassigned")
         tech_entry = technicians.setdefault(technician, {
             "technician": technician, "jobs": 0, "overdue": 0,
             "estimated_cost_cents": 0})
-        tech_entry["jobs"] = as_int(tech_entry, "jobs") + 1
+        bump(tech_entry, "jobs")
         add_estimate(tech_entry, int(row["estimated_cost_cents"]))
         if bucket_label == "overdue":
-            tech_entry["overdue"] = as_int(tech_entry, "overdue") + 1
+            bump(tech_entry, "overdue")
         if bucket_label in ("overdue", "due_within_horizon", "in_progress"):
             day_entry = days.setdefault(scheduled, {
                 "date": scheduled, "jobs": 0, "estimated_cost_cents": 0})
-            day_entry["jobs"] = as_int(day_entry, "jobs") + 1
+            bump(day_entry, "jobs")
             add_estimate(day_entry, int(row["estimated_cost_cents"]))
         jobs.append({**dict(row), "bucket": bucket_label})
     uncovered_units = [dict(row) for row in conn.execute(
