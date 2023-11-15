@@ -8,7 +8,7 @@ from datetime import date
 import pytest
 
 from conftest import ACTOR, DEC, completed_session, make
-from voltline.domain import roaming, roaming_analysis
+from voltline.domain import roaming, roaming_analysis, roaming_exposure
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
 
@@ -62,7 +62,7 @@ def test_partner_concentration(conn: sqlite3.Connection, network: dict[str, Reco
     completed_session(conn, network, day=16, partner=big_partner, external_id="B-1")
     completed_session(conn, network, day=17, partner=big_partner, external_id="B-2")
     completed_session(conn, network, day=18, partner=small_partner, external_id="B-3")
-    report = roaming_analysis.partner_concentration(conn, *DEC)
+    report = roaming_exposure.partner_concentration(conn, *DEC)
     assert report["gross_cents"] == 2850
     assert report["top_partner_share_permille"] == 667
     assert report["top_three_share_permille"] == 1000
@@ -76,12 +76,12 @@ def test_settlement_exposure(conn: sqlite3.Connection, network: dict[str, Record
     exposed_settlement = roaming.generate_settlement(
         conn, actor=ACTOR, partner_id=rid(exposed),
         period_start=date(2026, 12, 1), period_end=date(2026, 12, 31))
-    draft_only = roaming_analysis.settlement_exposure(conn, date(2027, 3, 1))
+    draft_only = roaming_exposure.settlement_exposure(conn, date(2027, 3, 1))
     assert draft_only["open_net_cents"] == 0
     assert draft_only["draft_net_cents"] == 855
     roaming.set_settlement_status(conn, rid(exposed_settlement), "issued",
                                   actor=ACTOR)
-    report = roaming_analysis.settlement_exposure(conn, date(2027, 3, 1))
+    report = roaming_exposure.settlement_exposure(conn, date(2027, 3, 1))
     assert report["open_net_cents"] == 855
     assert report["overdue_net_cents"] == 855
     assert report["partners"][0]["overdue_share_permille"] == 1000
