@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, make
+from conftest import ACTOR, make, open_db
 from voltline.backup import create_backup, restore_backup, verify_database
 from voltline.errors import EnvironmentError_, ValidationError
 from voltline.queries import list_records
@@ -37,11 +37,10 @@ def test_backup_and_restore_roundtrip(tmp_path: Path) -> None:
     conn.close()
     restored = restore_backup(backup, path)
     assert restored["ok"] is True
-    check = connect(path)
-    rows, total = list_records(check, get_entity("site"))
+    with open_db(path, initialise_db=False) as check:
+        rows, total = list_records(check, get_entity("site"))
     assert total == 1
     assert rows[0]["code"] == "MAIN"
-    check.close()
 
 
 def test_backup_refuses_existing_destination(tmp_path: Path) -> None:
@@ -99,9 +98,8 @@ def test_actor_recorded_in_backup_audit(tmp_path: Path) -> None:
     backup = tmp_path / "backup.db"
     create_backup(conn, backup)
     conn.close()
-    restored = connect(backup)
-    rows = restored.execute(
-        "SELECT actor, action FROM audit_log WHERE entity = 'site'"
-    ).fetchall()
+    with open_db(backup, initialise_db=False) as restored:
+        rows = restored.execute(
+            "SELECT actor, action FROM audit_log WHERE entity = 'site'"
+        ).fetchall()
     assert [(row[0], row[1]) for row in rows] == [(ACTOR, "create")]
-    restored.close()

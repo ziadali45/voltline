@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import cli_json, cli_ok, make, run_cli
+from conftest import cli_json, cli_ok, make, open_db, run_cli
 from voltline import observability
 from voltline.backup import create_backup, restore_backup
 from voltline.errors import EnvironmentError_, ValidationError
@@ -167,12 +167,10 @@ def test_initialise_fast_path_takes_no_write_lock(tmp_path: Path) -> None:
 
 
 def test_initialise_refuses_unknown_schema_version(tmp_path: Path) -> None:
-    conn = connect(tmp_path / "future.db")
-    initialise(conn)
-    conn.execute(
-        "UPDATE schema_meta SET value = '99' WHERE key = 'schema_version'"
-    )
-    with pytest.raises(EnvironmentError_) as excinfo:
-        initialise(conn)
-    assert excinfo.value.code == "bad_schema_version"
-    conn.close()
+    with open_db(tmp_path / "future.db") as conn:
+        conn.execute(
+            "UPDATE schema_meta SET value = '99' WHERE key = 'schema_version'"
+        )
+        with pytest.raises(EnvironmentError_) as excinfo:
+            initialise(conn)
+        assert excinfo.value.code == "bad_schema_version"
