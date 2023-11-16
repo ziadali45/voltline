@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from voltline.domain.common import apply, as_int, load, require_status
 from voltline.errors import ValidationError
 from voltline.store import Record, transaction
-from voltline.timeutil import format_ts, now_utc
+from voltline.timeutil import format_ts, resolve_moment
 
 DEFAULT_STALE_MINUTES = 30
 
@@ -29,7 +29,7 @@ def record_heartbeat(
     moment: datetime | None = None,
     firmware_version: str | None = None,
 ) -> Record:
-    moment = moment or now_utc()
+    moment = resolve_moment(moment)
     with transaction(conn):
         heartbeat_point = load(conn, "charge_point", charge_point_id)
         require_status(
@@ -58,7 +58,7 @@ def sweep_stale_charge_points(
     """Take online charge points with a stale heartbeat offline."""
     if stale_minutes < 1:
         raise ValidationError("stale threshold must be positive", code="bad_threshold")
-    moment = moment or now_utc()
+    moment = resolve_moment(moment)
     cutoff = format_ts(moment - timedelta(minutes=stale_minutes))
     with transaction(conn):
         rows = conn.execute(

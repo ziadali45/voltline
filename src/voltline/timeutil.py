@@ -23,6 +23,15 @@ def now_utc() -> datetime:
     return datetime.now(UTC)
 
 
+def resolve_moment(moment: datetime | None) -> datetime:
+    """The caller's moment, or now when they did not pin one.
+
+    Operations accept an optional moment so tests and backfills can
+    pin time; every one of them resolved the default the same way.
+    """
+    return moment if moment is not None else now_utc()
+
+
 def format_ts(moment: datetime) -> str:
     if moment.tzinfo is None:
         raise ValidationError("timestamp must carry a timezone", code="naive_timestamp")
