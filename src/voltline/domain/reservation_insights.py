@@ -14,7 +14,7 @@ from datetime import date, datetime
 from voltline.domain.common import load, period_pair, permille_of
 from voltline.money import round_ratio
 from voltline.store import Record
-from voltline.timeutil import format_ts, now_utc, period_bounds
+from voltline.timeutil import format_ts, period_bounds, resolve_moment
 
 HELD_STATUSES = ("booked", "checked_in")
 
@@ -89,7 +89,7 @@ def customer_reservation_profile(
     connector id so the answer is stable.
     """
     profile_customer = load(conn, "customer", customer_id)
-    as_of = moment or now_utc()
+    as_of = resolve_moment(moment)
     by_status = _status_totals(conn,
         "SELECT status, COUNT(*) AS n, COALESCE(SUM(hold_fee_cents), 0) AS fees"
         " FROM reservations WHERE customer_id = ? GROUP BY status",
