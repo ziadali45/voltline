@@ -18,7 +18,7 @@ from voltline.domain.pricing import price_for, select_band_from, tariff_bands
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record, transaction
-from voltline.timeutil import format_ts, now_utc, parse_ts, period_bounds
+from voltline.timeutil import format_ts, parse_ts, period_bounds, resolve_moment
 
 
 def meter_series(
@@ -138,7 +138,7 @@ def sweep_stuck_sessions(
     if not 1 <= max_hours <= 720:
         raise ValidationError("max hours must be between 1 and 720",
                               code="bad_max_hours")
-    now = moment or now_utc()
+    now = resolve_moment(moment)
     cutoff = format_ts(now - timedelta(hours=max_hours))
     with transaction(conn):
         rows = conn.execute(

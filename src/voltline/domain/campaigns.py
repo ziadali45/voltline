@@ -16,7 +16,7 @@ from datetime import date, datetime
 from voltline.domain.common import apply, as_int, as_opt_str, insert, load, require_status
 from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, transaction
-from voltline.timeutil import format_ts, now_utc
+from voltline.timeutil import format_ts, resolve_moment
 
 
 def create_campaign(
@@ -86,7 +86,7 @@ def report_target(
         require_status(target, "campaign_target", ("updating", "pending"), "report")
         campaign = load(conn, "firmware_campaign", as_int(target, "campaign_id"))
         updated = apply(conn, "campaign_target", target_id, actor,
-            status=outcome, reported_at=format_ts(moment or now_utc()))
+            status=outcome, reported_at=format_ts(resolve_moment(moment)))
         if outcome == "updated":
             apply(conn, "charge_point", as_int(target, "charge_point_id"), actor,
                 firmware_version=campaign["target_version"])
@@ -152,5 +152,5 @@ def mark_notification(
         require_status(notification, "notification", ("queued",), "mark")
         values: dict[str, object] = {"status": outcome}
         if outcome == "sent":
-            values["sent_at"] = format_ts(moment or now_utc())
+            values["sent_at"] = format_ts(resolve_moment(moment))
         return apply(conn, "notification", notification_id, actor, **values)
