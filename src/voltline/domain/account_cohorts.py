@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from voltline.domain.common import as_int, bump, period_pair
+from voltline.domain.common import as_int, bump, period_pair, totals_of
 from voltline.money import average_milli
 from voltline.specs_people import API_KEY_SCOPES
 from voltline.store import Record
@@ -119,6 +119,5 @@ def customer_cohort(conn: sqlite3.Connection, from_day: date, to_day: date) -> R
     return {
         "period": period_pair(from_day, to_day), "cohorts": ordered,
         "customers": len(rows),
-        "sessions": sum(as_int(entry, "sessions") for entry in ordered),
-        "revenue_cents": sum(as_int(entry, "revenue_cents") for entry in ordered),
+        **totals_of(ordered, ("sessions", "revenue_cents")),
     }

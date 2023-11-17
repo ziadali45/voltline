@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from voltline.domain.common import as_int, bump, period_pair, validate_limit
+from voltline.domain.common import as_int, bump, period_pair, totals_of, validate_limit
 from voltline.domain.network_quality import age_days_on
 from voltline.money import round_ratio
 from voltline.store import Record
@@ -72,9 +72,7 @@ def utilisation_by_standard(conn: sqlite3.Connection, util_start: date,
         "period": period_pair(util_start, util_end), "period_minutes": period_minutes,
         "standards": standard_ordered,
         "standard_count": len(standard_ordered),
-        "connectors": sum(as_int(e, "connectors") for e in standard_ordered),
-        "sessions": sum(as_int(e, "sessions") for e in standard_ordered),
-        "energy_mwh": sum(as_int(e, "energy_mwh") for e in standard_ordered),
+        **totals_of(standard_ordered, ("connectors", "sessions", "energy_mwh")),
         "basis": "plugged minutes over connector-minutes in period",
     }
 
