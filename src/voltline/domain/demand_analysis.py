@@ -5,7 +5,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
+from voltline.domain.common import (
+    as_int,
+    period_pair,
+    permille_of,
+    totals_of,
+    typed_row,
+    validate_limit,
+)
 from voltline.money import round_ratio
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -52,8 +59,7 @@ def session_power_bands(conn: sqlite3.Connection, power_start: date,
     return {
         "period": period_pair(power_start, power_end), "bands": power_rows,
         "sessions": total_sessions, "band_count": len(power_rows),
-        "energy_mwh": sum(as_int(r, "energy_mwh") for r in power_rows),
-        "revenue_cents": sum(as_int(r, "revenue_cents") for r in power_rows),
+        **totals_of(power_rows, ("energy_mwh", "revenue_cents")),
     }
 
 

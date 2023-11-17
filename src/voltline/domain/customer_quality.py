@@ -5,7 +5,15 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, bump, count_by, load, period_pair, validate_limit
+from voltline.domain.common import (
+    as_int,
+    bump,
+    count_by,
+    load,
+    period_pair,
+    totals_of,
+    validate_limit,
+)
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record
@@ -223,8 +231,7 @@ def vehicle_efficiency(conn: sqlite3.Connection, efficiency_start: date,
     return {
         "period": period_pair(efficiency_start, efficiency_end),
         "vehicles": efficiency_ordered[:limit], "vehicle_count": len(efficiency_ordered),
-        "sessions": sum(as_int(v, "sessions") for v in efficiency_ordered),
-        "energy_mwh": sum(as_int(v, "energy_mwh") for v in efficiency_ordered),
+        **totals_of(efficiency_ordered, ("sessions", "energy_mwh")),
         "revenue_cents": sum(as_int(vehicle_entry, "revenue_cents")
                              for vehicle_entry in efficiency_ordered),
         "limit": limit, "truncated": len(efficiency_ordered) > limit, "basis": "ended_at in period",

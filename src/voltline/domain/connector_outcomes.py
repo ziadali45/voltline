@@ -5,7 +5,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
+from voltline.domain.common import (
+    as_int,
+    period_pair,
+    permille_of,
+    totals_of,
+    typed_row,
+    validate_limit,
+)
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -67,7 +74,6 @@ def outcome_mix(conn: sqlite3.Connection, outcome_start: date,
         "period": period_pair(outcome_start, outcome_end),
         "connectors": outcome_rows, "connector_total": len(outcome_source),
         "truncated": len(outcome_source) > limit, "limit": limit,
-        "sessions": sum(as_int(r, "sessions") for r in outcome_rows),
-        "completed_sessions": sum(as_int(r, "completed_sessions") for r in outcome_rows),
+        **totals_of(outcome_rows, ("sessions", "completed_sessions")),
         "idle_connectors": sum(1 for r in outcome_rows if as_int(r, "sessions") == 0),
     }

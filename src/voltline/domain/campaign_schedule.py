@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, permille_of, typed_row, validate_limit
+from voltline.domain.common import as_int, permille_of, totals_of, typed_row, validate_limit
 from voltline.money import average_milli
 from voltline.store import Record
 
@@ -53,8 +53,7 @@ def vendor_outcomes(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
     return {
         "vendor_models": vendor_outcome_rows, "group_total": len(vendor_source),
         "truncated": len(vendor_source) > limit, "limit": limit,
-        "targets": sum(as_int(r, "targets") for r in vendor_outcome_rows),
-        "failed_targets": sum(as_int(r, "failed_targets") for r in vendor_outcome_rows),
+        **totals_of(vendor_outcome_rows, ("targets", "failed_targets")),
         "unknown_groups": sum(1 for r in vendor_outcome_rows if r["vendor"] == "unknown"),
     }
 
