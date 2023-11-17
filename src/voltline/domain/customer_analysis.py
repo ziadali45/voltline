@@ -11,7 +11,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
+from voltline.domain.common import (
+    as_int,
+    period_pair,
+    permille_of,
+    totals_of,
+    typed_row,
+    validate_limit,
+)
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -51,8 +58,7 @@ def credit_headroom(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         "customers": headroom_rows, "customer_total": len(headroom_source),
         "truncated": len(headroom_source) > limit, "limit": limit,
         "over_limit_customers": sum(1 for r in headroom_rows if r["over_limit"]),
-        "balance_cents": sum(as_int(r, "balance_cents") for r in headroom_rows),
-        "outstanding_cents": sum(as_int(r, "outstanding_cents") for r in headroom_rows),
+        **totals_of(headroom_rows, ("balance_cents", "outstanding_cents")),
     }
 
 
@@ -143,8 +149,7 @@ def session_cadence(conn: sqlite3.Connection, cadence_start: date,
         "period": period_pair(cadence_start, cadence_end),
         "customers": cadence_rows, "customer_total": len(cadence_source),
         "truncated": len(cadence_source) > limit,
-        "sessions": sum(as_int(r, "sessions") for r in cadence_rows),
-        "spend_cents": sum(as_int(r, "spend_cents") for r in cadence_rows),
+        **totals_of(cadence_rows, ("sessions", "spend_cents")),
     }
 
 

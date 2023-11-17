@@ -11,7 +11,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
+from voltline.domain.common import (
+    as_int,
+    period_pair,
+    permille_of,
+    totals_of,
+    typed_row,
+    validate_limit,
+)
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -131,8 +138,7 @@ def power_bands(conn: sqlite3.Connection, nameplate_start: date,
         "period": period_pair(nameplate_start, nameplate_end), "bands": power_band_rows,
         "connectors": sum(as_int(r, "connectors") for r in power_band_rows),
         "completed_sessions": total_band_sessions,
-        "energy_mwh": sum(as_int(r, "energy_mwh") for r in power_band_rows),
-        "revenue_cents": sum(as_int(r, "revenue_cents") for r in power_band_rows),
+        **totals_of(power_band_rows, ("energy_mwh", "revenue_cents")),
     }
 
 
@@ -181,9 +187,7 @@ def cable_profile(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
     return {
         "standards": cable_rows, "standard_total": len(cable_source),
         "truncated": len(cable_source) > limit, "limit": limit,
-        "connectors": sum(as_int(r, "connectors") for r in cable_rows),
-        "cable_missing": sum(as_int(r, "cable_missing") for r in cable_rows),
-        "cable_known": sum(as_int(r, "cable_known") for r in cable_rows),
+        **totals_of(cable_rows, ("connectors", "cable_missing", "cable_known")),
     }
 
 
