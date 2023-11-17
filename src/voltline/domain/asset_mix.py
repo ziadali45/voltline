@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair
+from voltline.domain.common import as_int, period_pair, totals_of
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -72,9 +72,6 @@ def standard_mix(conn: sqlite3.Connection, start_day: date,
                 as_int(use, "revenue_cents"), sessions) if sessions else 0})
     return {
         "period": period_pair(start_day, end_day), "standards": standards,
-        "connectors": sum(as_int(row, "connectors") for row in standards),
-        "installed_kw": sum(as_int(row, "installed_kw") for row in standards),
-        "vehicles": sum(as_int(row, "vehicles") for row in standards),
-        "sessions": sum(as_int(row, "sessions") for row in standards),
+        **totals_of(standards, ("connectors", "installed_kw", "vehicles", "sessions")),
         "energy_mwh": total_energy, "revenue_cents": total_revenue,
     }

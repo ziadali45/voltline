@@ -11,7 +11,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, permille_of, typed_row, validate_limit
+from voltline.domain.common import as_int, permille_of, totals_of, typed_row, validate_limit
 from voltline.money import average_milli
 from voltline.store import Record
 
@@ -68,10 +68,7 @@ def status_mix(conn: sqlite3.Connection, today: date) -> Record:
             status_mix_rows.append(mix_entry)
     return {
         "today": today.isoformat(), "statuses": status_mix_rows,
-        "campaigns": sum(as_int(r, "campaigns") for r in status_mix_rows),
-        "targets": sum(as_int(r, "targets") for r in status_mix_rows),
-        "open_targets": sum(as_int(r, "open_targets") for r in status_mix_rows),
-        "overdue_campaigns": sum(as_int(r, "overdue_campaigns") for r in status_mix_rows),
+        **totals_of(status_mix_rows, ("campaigns", "targets", "open_targets", "overdue_campaigns")),
         "target_status_totals": {label: target_totals.get(label, 0) for label in
                                  ("pending", "updating", "updated", "failed", "rolled_back")},
     }
@@ -127,8 +124,7 @@ def version_adoption(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         "versions": adoption_rows, "version_total": len(adoption_source),
         "truncated": len(adoption_source) > limit, "limit": limit,
         "fleet_charge_points": fleet_total,
-        "targets": sum(as_int(r, "targets") for r in adoption_rows),
-        "open_targets": sum(as_int(r, "open_targets") for r in adoption_rows),
+        **totals_of(adoption_rows, ("targets", "open_targets")),
     }
 
 
@@ -174,7 +170,6 @@ def site_exposure(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
     return {
         "sites": site_exposure_rows, "site_total": len(exposure_source),
         "truncated": len(exposure_source) > limit, "limit": limit,
-        "targets": sum(as_int(r, "targets") for r in site_exposure_rows),
-        "open_targets": sum(as_int(r, "open_targets") for r in site_exposure_rows),
+        **totals_of(site_exposure_rows, ("targets", "open_targets")),
         "untouched_sites": sum(1 for r in site_exposure_rows if as_int(r, "targets") == 0),
     }
