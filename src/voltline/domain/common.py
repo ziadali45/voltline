@@ -65,6 +65,16 @@ def bump(record: Record, field: str, amount: int = 1) -> None:
     record[field] = as_int(record, field) + amount
 
 
+def totals_of(entries: Iterable[Record], fields: tuple[str, ...]) -> Record:
+    """Column totals over report entries, keyed by field name.
+
+    Return dicts spell their totals as one sum per field; this is
+    that block in one home, splatted into the report mapping.
+    """
+    rows = list(entries)
+    return {field: sum(as_int(row, field) for row in rows) for field in fields}
+
+
 def validate_limit(limit: int, maximum: int = 1000) -> None:
     """Refuse a list limit outside 1..maximum instead of clamping it."""
     if not 1 <= limit <= maximum:
