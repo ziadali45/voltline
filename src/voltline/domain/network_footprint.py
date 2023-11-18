@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from voltline.domain.common import as_int, permille_of, typed_row, validate_limit
+from voltline.domain.common import as_int, permille_of, totals_of, typed_row, validate_limit
 from voltline.money import average_milli
 from voltline.store import Record
 
@@ -53,8 +53,7 @@ def vendor_footprint(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
     return {
         "vendor_models": footprint_rows, "group_total": len(footprint_source),
         "truncated": len(footprint_source) > limit, "limit": limit,
-        "charge_points": sum(as_int(r, "charge_points") for r in footprint_rows),
-        "connectors": sum(as_int(r, "connectors") for r in footprint_rows),
+        **totals_of(footprint_rows, ("charge_points", "connectors")),
         "unknown_groups": sum(1 for r in footprint_rows
                               if r["vendor"] == "unknown"),
     }
