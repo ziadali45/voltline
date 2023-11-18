@@ -11,7 +11,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
+from voltline.domain.common import (
+    as_int,
+    period_pair,
+    permille_of,
+    totals_of,
+    typed_row,
+    validate_limit,
+)
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -113,9 +120,7 @@ def payment_behaviour(conn: sqlite3.Connection, behaviour_start: date,
         "period": period_pair(behaviour_start, behaviour_end),
         "customers": behaviour_rows, "customer_total": len(behaviour_source),
         "truncated": len(behaviour_source) > limit,
-        "payments": sum(as_int(r, "payments") for r in behaviour_rows),
-        "paid_cents": sum(as_int(r, "paid_cents") for r in behaviour_rows),
-        "unallocated": sum(as_int(r, "unallocated") for r in behaviour_rows),
+        **totals_of(behaviour_rows, ("payments", "paid_cents", "unallocated")),
     }
 
 
@@ -150,10 +155,7 @@ def tax_rate_mix(conn: sqlite3.Connection, tax_start: date,
         tax_rows.append(entry)
     return {
         "period": period_pair(tax_start, tax_end), "rates": tax_rows,
-        "invoices": sum(as_int(r, "invoices") for r in tax_rows),
-        "subtotal_cents": sum(as_int(r, "subtotal_cents") for r in tax_rows),
-        "tax_cents": sum(as_int(r, "tax_cents") for r in tax_rows),
-        "total_cents": sum(as_int(r, "total_cents") for r in tax_rows),
+        **totals_of(tax_rows, ("invoices", "subtotal_cents", "tax_cents", "total_cents")),
     }
 
 
@@ -248,6 +250,5 @@ def invoice_size_bands(conn: sqlite3.Connection, size_start: date,
     return {
         "period": period_pair(size_start, size_end), "bands": size_rows,
         "invoices": total_invoices,
-        "billed_cents": sum(as_int(r, "billed_cents") for r in size_rows),
-        "collected_cents": sum(as_int(r, "collected_cents") for r in size_rows),
+        **totals_of(size_rows, ("billed_cents", "collected_cents")),
     }
