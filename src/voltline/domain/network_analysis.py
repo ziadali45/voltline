@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from voltline.domain.common import as_int, permille_of, typed_row, validate_limit
+from voltline.domain.common import as_int, permille_of, totals_of, typed_row, validate_limit
 from voltline.money import average_milli
 from voltline.store import Record
 
@@ -77,10 +77,7 @@ def site_status_mix(conn: sqlite3.Connection) -> Record:
         site_status_rows.append(status_entry)
     return {
         "statuses": site_status_rows,
-        "sites": sum(as_int(r, "sites") for r in site_status_rows),
-        "grid_capacity_kw": sum(as_int(r, "grid_capacity_kw") for r in site_status_rows),
-        "charge_points": sum(as_int(r, "charge_points") for r in site_status_rows),
-        "connectors": sum(as_int(r, "connectors") for r in site_status_rows),
+        **totals_of(site_status_rows, ("sites", "grid_capacity_kw", "charge_points", "connectors")),
         "active_sites": as_int(site_status_rows[1], "sites"),
     }
 
@@ -134,8 +131,7 @@ def country_footprint(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
     return {
         "countries": country_rows, "country_total": len(country_source),
         "truncated": len(country_source) > limit, "limit": limit,
-        "sites": sum(as_int(r, "sites") for r in country_rows),
-        "connectors": sum(as_int(r, "connectors") for r in country_rows),
+        **totals_of(country_rows, ("sites", "connectors")),
         "unknown_country_sites": sum(as_int(r, "sites") for r in country_rows
                                      if r["country_code"] == "unknown"),
     }
@@ -188,8 +184,7 @@ def charge_point_status_mix(conn: sqlite3.Connection) -> Record:
             point_status_rows.append(point_entry)
     return {
         "statuses": point_status_rows,
-        "charge_points": sum(as_int(r, "charge_points") for r in point_status_rows),
-        "connectors": sum(as_int(r, "connectors") for r in point_status_rows),
+        **totals_of(point_status_rows, ("charge_points", "connectors")),
         "online_points": as_int(point_status_rows[0], "charge_points"),
         "faulted_points": as_int(point_status_rows[2], "charge_points"),
         "heartbeat_seen": sum(as_int(r, "heartbeat_seen") for r in point_status_rows),

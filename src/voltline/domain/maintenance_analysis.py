@@ -12,7 +12,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, permille_of, typed_row, validate_limit
+from voltline.domain.common import as_int, permille_of, totals_of, typed_row, validate_limit
 from voltline.money import average_milli
 from voltline.store import Record
 
@@ -139,9 +139,7 @@ def technician_outcomes(conn: sqlite3.Connection, today: date,
         "today": today.isoformat(), "technicians": tech_rows,
         "technician_total": len(tech_source),
         "truncated": len(tech_source) > limit, "limit": limit,
-        "jobs": sum(as_int(r, "jobs") for r in tech_rows),
-        "open_jobs": sum(as_int(r, "open_jobs") for r in tech_rows),
-        "overdue_jobs": sum(as_int(r, "overdue_jobs") for r in tech_rows),
+        **totals_of(tech_rows, ("jobs", "open_jobs", "overdue_jobs")),
         "unassigned_jobs": sum(as_int(r, "jobs") for r in tech_rows
                                if r["technician"] == "unassigned"),
     }
@@ -201,8 +199,6 @@ def site_burden(conn: sqlite3.Connection, today: date, *, limit: int = 20) -> Re
         "today": today.isoformat(), "sites": site_burden_rows,
         "site_total": len(burden_source),
         "truncated": len(burden_source) > limit, "limit": limit,
-        "jobs": sum(as_int(r, "jobs") for r in site_burden_rows),
-        "open_jobs": sum(as_int(r, "open_jobs") for r in site_burden_rows),
-        "overdue_jobs": sum(as_int(r, "overdue_jobs") for r in site_burden_rows),
+        **totals_of(site_burden_rows, ("jobs", "open_jobs", "overdue_jobs")),
         "quiet_sites": sum(1 for r in site_burden_rows if as_int(r, "jobs") == 0),
     }

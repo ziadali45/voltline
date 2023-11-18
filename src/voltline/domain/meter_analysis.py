@@ -12,7 +12,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
+from voltline.domain.common import (
+    as_int,
+    period_pair,
+    permille_of,
+    totals_of,
+    typed_row,
+    validate_limit,
+)
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -216,8 +223,7 @@ def connector_metering(conn: sqlite3.Connection, metering_start: date,
         "period": period_pair(metering_start, metering_end),
         "connectors": metering_rows, "connector_total": len(metering_source),
         "truncated": len(metering_source) > limit, "limit": limit,
-        "readings": sum(as_int(r, "readings") for r in metering_rows),
-        "meter_span_mwh": sum(as_int(r, "meter_span_mwh") for r in metering_rows),
+        **totals_of(metering_rows, ("readings", "meter_span_mwh")),
         "unmetered_connectors": sum(1 for r in metering_rows
                                     if as_int(r, "readings") == 0),
     }

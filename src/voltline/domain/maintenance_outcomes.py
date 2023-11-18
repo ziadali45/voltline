@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row
+from voltline.domain.common import as_int, period_pair, permille_of, totals_of, typed_row
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -71,8 +71,7 @@ def fault_linkage(conn: sqlite3.Connection, link_start: date,
                                  if r["severity"] != "unlinked"),
         "unlinked_jobs": sum(as_int(r, "jobs") for r in linkage_rows
                              if r["severity"] == "unlinked"),
-        "faults": sum(as_int(r, "faults") for r in linkage_rows),
-        "actual_cents": sum(as_int(r, "actual_cents") for r in linkage_rows),
+        **totals_of(linkage_rows, ("faults", "actual_cents")),
     }
 
 
@@ -136,8 +135,7 @@ def cost_bands(conn: sqlite3.Connection, cost_start: date,
     return {
         "period": period_pair(cost_start, cost_end), "bands": cost_band_rows,
         "jobs": total_cost_jobs,
-        "estimated_cents": sum(as_int(r, "estimated_cents") for r in cost_band_rows),
-        "actual_cents": sum(as_int(r, "actual_cents") for r in cost_band_rows),
+        **totals_of(cost_band_rows, ("estimated_cents", "actual_cents")),
         "over_estimate_jobs": sum(as_int(r, "over_estimate_jobs")
                                   for r in cost_band_rows),
     }

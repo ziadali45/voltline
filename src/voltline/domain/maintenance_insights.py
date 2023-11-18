@@ -8,7 +8,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import as_int, bump, period_pair
+from voltline.domain.common import as_int, bump, period_pair, totals_of
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record
@@ -95,9 +95,7 @@ def maintenance_cost_rollup(
         site["average_actual_milli_cents"] = average_milli(
             actual, as_int(site, "jobs"))
     totals = {
-        "jobs": sum(as_int(site, "jobs") for site in sites),
-        "estimated_cents": sum(as_int(site, "estimated_cents") for site in sites),
-        "actual_cents": sum(as_int(site, "actual_cents") for site in sites),
+        **totals_of(sites, ("jobs", "estimated_cents", "actual_cents")),
     }
     totals["variance_cents"] = totals["actual_cents"] - totals["estimated_cents"]
     return {
