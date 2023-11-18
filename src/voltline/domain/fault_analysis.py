@@ -11,7 +11,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
+from voltline.domain.common import (
+    as_int,
+    period_pair,
+    permille_of,
+    totals_of,
+    typed_row,
+    validate_limit,
+)
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -100,8 +107,7 @@ def source_mix(conn: sqlite3.Connection, source_start: date,
     return {
         "period": period_pair(source_start, source_end), "sources": source_rows,
         "faults": total_faults, "source_count": len(source_rows),
-        "severe": sum(as_int(r, "severe") for r in source_rows),
-        "open_faults": sum(as_int(r, "open_faults") for r in source_rows),
+        **totals_of(source_rows, ("severe", "open_faults")),
     }
 
 
@@ -142,8 +148,7 @@ def charge_point_density(conn: sqlite3.Connection, fdensity_start: date,
         "charge_points": fdensity_rows,
         "charge_point_total": len(fdensity_source),
         "truncated": len(fdensity_source) > limit,
-        "faults": sum(as_int(r, "faults") for r in fdensity_rows),
-        "severe": sum(as_int(r, "severe") for r in fdensity_rows),
+        **totals_of(fdensity_rows, ("faults", "severe")),
     }
 
 
