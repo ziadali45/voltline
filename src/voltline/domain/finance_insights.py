@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, bump, period_pair, permille_of
+from voltline.domain.common import as_int, bump, period_pair, permille_of, totals_of
 from voltline.money import average_milli
 from voltline.specs_finance import PAYMENT_METHODS
 from voltline.store import Record
@@ -123,10 +123,8 @@ def payment_method_mix(conn: sqlite3.Connection, mix_start: date,
     return {
         "period": period_pair(mix_start, mix_end), "methods": ordered,
         "completed_cents": completed_total,
-        "completed_count": sum(as_int(entry, "completed_count") for entry in ordered),
-        "refunded_cents": sum(as_int(entry, "refunded_cents") for entry in ordered),
-        "pending_count": sum(as_int(entry, "pending_count") for entry in ordered),
-        "failed_count": sum(as_int(entry, "failed_count") for entry in ordered),
+        **totals_of(ordered,
+            ("completed_count", "refunded_cents", "pending_count", "failed_count")),
     }
 
 

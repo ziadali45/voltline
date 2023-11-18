@@ -11,7 +11,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
+from voltline.domain.common import (
+    as_int,
+    period_pair,
+    permille_of,
+    totals_of,
+    typed_row,
+    validate_limit,
+)
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -60,8 +67,7 @@ def site_cap_utilisation(conn: sqlite3.Connection, cap_start: date,
     return {
         "period": period_pair(cap_start, cap_end), "sites": cap_rows,
         "site_total": len(cap_source), "truncated": len(cap_source) > limit,
-        "energy_mwh": sum(as_int(r, "energy_mwh") for r in cap_rows),
-        "revenue_cents": sum(as_int(r, "revenue_cents") for r in cap_rows),
+        **totals_of(cap_rows, ("energy_mwh", "revenue_cents")),
     }
 
 
@@ -111,9 +117,7 @@ def load_event_impact(conn: sqlite3.Connection, impact_start: date,
                 "average_capped_milli_minutes": 0})
     return {
         "period": period_pair(impact_start, impact_end), "reasons": impact_rows,
-        "events": sum(as_int(r, "events") for r in impact_rows),
-        "capped_minutes": sum(as_int(r, "capped_minutes") for r in impact_rows),
-        "cancelled": sum(as_int(r, "cancelled") for r in impact_rows),
+        **totals_of(impact_rows, ("events", "capped_minutes", "cancelled")),
     }
 
 
@@ -154,6 +158,5 @@ def curtailment_exposure(conn: sqlite3.Connection, today: date) -> Record:
         "today": today.isoformat(), "sites": curtail_rows,
         "site_total": len(curtail_rows),
         "exposed_sites": sum(1 for r in curtail_rows if r["exposed"]),
-        "upcoming_events": sum(as_int(r, "upcoming_events") for r in curtail_rows),
-        "capped_minutes": sum(as_int(r, "capped_minutes") for r in curtail_rows),
+        **totals_of(curtail_rows, ("upcoming_events", "capped_minutes")),
     }
