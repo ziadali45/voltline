@@ -9,7 +9,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, load, period_pair, permille_of
+from voltline.domain.common import as_int, load, period_pair, permille_of, totals_of
 from voltline.domain.roaming import settlement_preview
 from voltline.money import average_milli, bps_of
 from voltline.store import Record
@@ -140,7 +140,6 @@ def partner_site_mix(
     return {
         "roaming_partner_id": partner_id, "partner_code": host["code"],
         "period": period_pair(period_start, period_end), "sites": site_rows,
-        "sessions": sum(as_int(row, "sessions") for row in site_rows),
-        "energy_mwh": sum(as_int(row, "energy_mwh") for row in site_rows),
+        **totals_of(site_rows, ("sessions", "energy_mwh")),
         "gross_cents": total_gross,
     }

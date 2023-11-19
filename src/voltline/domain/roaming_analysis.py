@@ -11,7 +11,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
+from voltline.domain.common import (
+    as_int,
+    period_pair,
+    permille_of,
+    totals_of,
+    typed_row,
+    validate_limit,
+)
 from voltline.money import average_milli, bps_of
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -62,8 +69,7 @@ def commission_yield(conn: sqlite3.Connection, yield_start: date,
         "period": period_pair(yield_start, yield_end), "partners": commission_rows,
         "partner_total": len(yield_source), "truncated": len(yield_source) > limit,
         "gross_cents": total_gross, "shown_partners": len(commission_rows),
-        "commission_cents": sum(as_int(r, "commission_cents") for r in commission_rows),
-        "net_cents": sum(as_int(r, "net_cents") for r in commission_rows),
+        **totals_of(commission_rows, ("commission_cents", "net_cents")),
     }
 
 
@@ -106,8 +112,7 @@ def settlement_cycle(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
             as_int(entry, "net_cents"), total_net)
     return {
         "statuses": cycle_rows, "status_total": len(cycle_source),
-        "settlements": sum(as_int(r, "settlements") for r in cycle_rows),
-        "gross_cents": sum(as_int(r, "gross_cents") for r in cycle_rows),
+        **totals_of(cycle_rows, ("settlements", "gross_cents")),
         "net_cents": total_net, "limit": limit,
         "without_due_date": sum(as_int(r, "without_due_date") for r in cycle_rows),
     }
@@ -158,8 +163,7 @@ def partner_session_quality(conn: sqlite3.Connection, quality_start: date,
     return {
         "period": period_pair(quality_start, quality_end), "partners": quality_rows,
         "partner_total": len(quality_source), "shown_partners": len(quality_rows),
-        "started": sum(as_int(r, "started") for r in quality_rows),
-        "completed": sum(as_int(r, "completed") for r in quality_rows),
+        **totals_of(quality_rows, ("started", "completed")),
         "missing_external_id": sum(
             as_int(r, "missing_external_id") for r in quality_rows),
     }
