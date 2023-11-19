@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from voltline.domain.common import as_int, permille_of, typed_row, validate_limit
+from voltline.domain.common import as_int, permille_of, totals_of, typed_row, validate_limit
 from voltline.store import Record
 
 
@@ -105,7 +105,5 @@ def payload_coverage(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
     return {
         "template_channels": coverage_rows, "group_total": len(coverage_source),
         "truncated": len(coverage_source) > limit, "limit": limit,
-        "notifications": sum(as_int(r, "notifications") for r in coverage_rows),
-        "payload_missing": sum(as_int(r, "payload_missing") for r in coverage_rows),
-        "queued_missing": sum(as_int(r, "queued_missing") for r in coverage_rows),
+        **totals_of(coverage_rows, ("notifications", "payload_missing", "queued_missing")),
     }
