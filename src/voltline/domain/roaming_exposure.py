@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row
+from voltline.domain.common import as_int, period_pair, permille_of, totals_of, typed_row
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -93,10 +93,8 @@ def settlement_exposure(conn: sqlite3.Connection, today: date) -> Record:
         exposure_rows.append(entry)
     return {
         "today": today.isoformat(), "partners": exposure_rows,
-        "open_settlements": sum(as_int(r, "open_settlements") for r in exposure_rows),
-        "open_net_cents": sum(as_int(r, "open_net_cents") for r in exposure_rows),
-        "overdue_net_cents": sum(as_int(r, "overdue_net_cents") for r in exposure_rows),
-        "disputed_net_cents": sum(as_int(r, "disputed_net_cents") for r in exposure_rows),
+        **totals_of(exposure_rows,
+            ("open_settlements", "open_net_cents", "overdue_net_cents", "disputed_net_cents")),
         "draft_settlements": int(drafts["draft_settlements"]),
         "draft_net_cents": int(drafts["draft_net_cents"]),
     }

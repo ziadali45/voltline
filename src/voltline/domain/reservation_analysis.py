@@ -11,7 +11,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
+from voltline.domain.common import (
+    as_int,
+    period_pair,
+    permille_of,
+    totals_of,
+    typed_row,
+    validate_limit,
+)
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -63,8 +70,7 @@ def duration_bands(conn: sqlite3.Connection, duration_start: date,
     return {
         "period": period_pair(duration_start, duration_end), "bands": duration_rows,
         "bookings": total_bookings,
-        "held_minutes": sum(as_int(r, "held_minutes") for r in duration_rows),
-        "hold_fees_cents": sum(as_int(r, "hold_fees_cents") for r in duration_rows),
+        **totals_of(duration_rows, ("held_minutes", "hold_fees_cents")),
     }
 
 
@@ -112,8 +118,7 @@ def connector_density(conn: sqlite3.Connection, density_start: date,
         "period": period_pair(density_start, density_end),
         "period_days": period_days, "connectors": density_rows,
         "connector_total": len(density_source), "truncated": len(density_source) > limit,
-        "held_minutes": sum(as_int(r, "held_minutes") for r in density_rows),
-        "bookings": sum(as_int(r, "bookings") for r in density_rows),
+        **totals_of(density_rows, ("held_minutes", "bookings")),
     }
 
 
@@ -160,9 +165,7 @@ def customer_booking_value(conn: sqlite3.Connection, value_start: date,
         "period": period_pair(value_start, value_end),
         "customers": value_rows, "customer_total": len(value_source),
         "truncated": len(value_source) > limit,
-        "bookings": sum(as_int(r, "bookings") for r in value_rows),
-        "converted": sum(as_int(r, "converted") for r in value_rows),
-        "hold_fees_cents": sum(as_int(r, "hold_fees_cents") for r in value_rows),
+        **totals_of(value_rows, ("bookings", "converted", "hold_fees_cents")),
     }
 
 
