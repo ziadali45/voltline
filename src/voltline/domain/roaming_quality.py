@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import as_int, load, period_pair, validate_limit
+from voltline.domain.common import as_int, load, period_pair, totals_of, validate_limit
 from voltline.money import bps_of, round_ratio
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -148,8 +148,7 @@ def partner_growth(conn: sqlite3.Connection, growth_start: date,
             1 for growth_entry in growth_ordered if growth_entry["classification"] == label)
             for label in ("new", "growing", "flat", "shrinking",
                           "dormant", "inactive")},
-        "current_gross_cents": sum(as_int(e, "current_gross_cents") for e in growth_ordered),
-        "previous_gross_cents": sum(as_int(e, "previous_gross_cents") for e in growth_ordered),
+        **totals_of(growth_ordered, ("current_gross_cents", "previous_gross_cents")),
         "limit": limit, "truncated": len(growth_ordered) > limit,
         "basis": "completed roaming sessions by ended_at, equal windows",
     }

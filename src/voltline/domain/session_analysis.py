@@ -10,7 +10,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
+from voltline.domain.common import (
+    as_int,
+    period_pair,
+    permille_of,
+    totals_of,
+    typed_row,
+    validate_limit,
+)
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -117,8 +124,7 @@ def energy_bands(conn: sqlite3.Connection, band_start: date,
     return {
         "period": period_pair(band_start, band_end), "bands": bands,
         "sessions": total_sessions,
-        "energy_mwh": sum(as_int(row, "energy_mwh") for row in bands),
-        "revenue_cents": sum(as_int(row, "revenue_cents") for row in bands),
+        **totals_of(bands, ("energy_mwh", "revenue_cents")),
     }
 
 
