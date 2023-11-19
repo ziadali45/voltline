@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from voltline.domain.common import as_int, permille_of, typed_row, validate_limit
+from voltline.domain.common import as_int, permille_of, totals_of, typed_row, validate_limit
 from voltline.money import average_milli
 from voltline.store import Record
 
@@ -62,10 +62,8 @@ def channel_mix(conn: sqlite3.Connection) -> Record:
     total_channel_messages = sum(as_int(r, "notifications") for r in channel_mix_rows)
     return {
         "channels": channel_mix_rows, "notifications": total_channel_messages,
-        "queued_messages": sum(as_int(r, "queued_messages") for r in channel_mix_rows),
-        "sent_messages": sum(as_int(r, "sent_messages") for r in channel_mix_rows),
-        "failed_messages": sum(as_int(r, "failed_messages") for r in channel_mix_rows),
-        "payload_present": sum(as_int(r, "payload_present") for r in channel_mix_rows),
+        **totals_of(channel_mix_rows,
+            ("queued_messages", "sent_messages", "failed_messages", "payload_present")),
         "active_channels": sum(1 for r in channel_mix_rows
                                if as_int(r, "notifications") > 0),
     }
@@ -167,8 +165,7 @@ def customer_pressure(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
     return {
         "customers": pressure_rows, "customer_total": len(pressure_source),
         "truncated": len(pressure_source) > limit, "limit": limit,
-        "notifications": sum(as_int(r, "notifications") for r in pressure_rows),
-        "queued_messages": sum(as_int(item, "queued_messages") for item in pressure_rows),
+        **totals_of(pressure_rows, ("notifications", "queued_messages")),
         "silent_customers": sum(1 for r in pressure_rows
                                 if as_int(r, "notifications") == 0),
     }
