@@ -5,14 +5,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import (
-    as_int,
-    period_pair,
-    permille_of,
-    totals_of,
-    typed_row,
-    validate_limit,
-)
+from voltline.domain.common import (as_int, period_pair, permille_of, totals_of, typed_row,
+    validate_limit)
 from voltline.money import round_ratio
 from voltline.store import Record
 from voltline.timeutil import period_bounds

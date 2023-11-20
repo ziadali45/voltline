@@ -12,15 +12,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from voltline.domain.common import (
-    apply,
-    as_int,
-    as_opt_int,
-    insert,
-    load,
-    require_positive_cents,
-    require_status,
-)
+from voltline.domain.common import (apply, as_int, as_opt_int, insert, load,
+    require_positive_cents, require_status)
 from voltline.errors import ConflictError, ValidationError
 from voltline.money import bps_of
 from voltline.store import Record, transaction

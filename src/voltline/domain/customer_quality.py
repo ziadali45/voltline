@@ -5,15 +5,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import (
-    as_int,
-    bump,
-    count_by,
-    load,
-    period_pair,
-    totals_of,
-    validate_limit,
-)
+from voltline.domain.common import (as_int, bump, count_by, load, period_pair, totals_of,
+    validate_limit)
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record
