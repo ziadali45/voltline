@@ -10,8 +10,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import (as_int, period_pair, permille_of, totals_of, typed_row,
-    validate_limit)
+from voltline.domain import common
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -118,7 +118,7 @@ def energy_bands(conn: sqlite3.Connection, band_start: date,
     return {
         "period": period_pair(band_start, band_end), "bands": bands,
         "sessions": total_sessions,
-        **totals_of(bands, ("energy_mwh", "revenue_cents")),
+        **common.totals_of(bands, ("energy_mwh", "revenue_cents")),
     }
 
 
@@ -132,7 +132,7 @@ def customer_concentration(conn: sqlite3.Connection, conc_start: date,
     Roaming sessions carry no customer and are reported separately
     rather than silently dropped from the denominator.
     """
-    validate_limit(limit, maximum=251)
+    common.validate_limit(limit, maximum=251)
     conc_bounds = period_bounds(conc_start, conc_end)
     totals = conn.execute(
         "SELECT COALESCE(SUM(amount_cents), 0) AS revenue_cents,"

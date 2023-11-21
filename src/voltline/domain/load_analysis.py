@@ -11,8 +11,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import (as_int, period_pair, permille_of, totals_of, typed_row,
-    validate_limit)
+from voltline.domain import common
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -25,7 +25,7 @@ def site_cap_utilisation(conn: sqlite3.Connection, cap_start: date,
     Sites with no charging still appear at zero; nameplate over
     grid capacity is reported as oversubscription permille.
     """
-    validate_limit(limit, maximum=269)
+    common.validate_limit(limit, maximum=269)
     cap_window = period_bounds(cap_start, cap_end)
     cap_source = conn.execute(
         "SELECT ls.id AS site_id, ls.code AS site_code, ls.status AS status,"
@@ -61,7 +61,7 @@ def site_cap_utilisation(conn: sqlite3.Connection, cap_start: date,
     return {
         "period": period_pair(cap_start, cap_end), "sites": cap_rows,
         "site_total": len(cap_source), "truncated": len(cap_source) > limit,
-        **totals_of(cap_rows, ("energy_mwh", "revenue_cents")),
+        **common.totals_of(cap_rows, ("energy_mwh", "revenue_cents")),
     }
 
 
@@ -111,7 +111,7 @@ def load_event_impact(conn: sqlite3.Connection, impact_start: date,
                 "average_capped_milli_minutes": 0})
     return {
         "period": period_pair(impact_start, impact_end), "reasons": impact_rows,
-        **totals_of(impact_rows, ("events", "capped_minutes", "cancelled")),
+        **common.totals_of(impact_rows, ("events", "capped_minutes", "cancelled")),
     }
 
 
@@ -152,5 +152,5 @@ def curtailment_exposure(conn: sqlite3.Connection, today: date) -> Record:
         "today": today.isoformat(), "sites": curtail_rows,
         "site_total": len(curtail_rows),
         "exposed_sites": sum(1 for r in curtail_rows if r["exposed"]),
-        **totals_of(curtail_rows, ("upcoming_events", "capped_minutes")),
+        **common.totals_of(curtail_rows, ("upcoming_events", "capped_minutes")),
     }

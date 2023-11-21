@@ -11,8 +11,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import (as_int, period_pair, permille_of, totals_of, typed_row,
-    validate_limit)
+from voltline.domain import common
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -132,7 +132,7 @@ def power_bands(conn: sqlite3.Connection, nameplate_start: date,
         "period": period_pair(nameplate_start, nameplate_end), "bands": power_band_rows,
         "connectors": sum(as_int(r, "connectors") for r in power_band_rows),
         "completed_sessions": total_band_sessions,
-        **totals_of(power_band_rows, ("energy_mwh", "revenue_cents")),
+        **common.totals_of(power_band_rows, ("energy_mwh", "revenue_cents")),
     }
 
 
@@ -143,7 +143,7 @@ def cable_profile(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
     three metres cannot serve the same bays as one averaging seven.
     Missing lengths are counted, never treated as zero reach.
     """
-    validate_limit(limit, maximum=373)
+    common.validate_limit(limit, maximum=373)
     cable_source = conn.execute(
         "SELECT lp.standard AS standard, COUNT(*) AS connectors,"
         " COUNT(DISTINCT lp.charge_point_id) AS charge_points,"
@@ -181,7 +181,7 @@ def cable_profile(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
     return {
         "standards": cable_rows, "standard_total": len(cable_source),
         "truncated": len(cable_source) > limit, "limit": limit,
-        **totals_of(cable_rows, ("connectors", "cable_missing", "cable_known")),
+        **common.totals_of(cable_rows, ("connectors", "cable_missing", "cable_known")),
     }
 
 
@@ -193,7 +193,7 @@ def site_balance(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
     has. Plug power against grid capacity is nameplate exposure,
     not a load forecast.
     """
-    validate_limit(limit, maximum=379)
+    common.validate_limit(limit, maximum=379)
     balance_source = conn.execute(
         "SELECT sb.id AS site_id, sb.code AS site_code, sb.status AS site_status,"
         " sb.grid_capacity_kw AS grid_capacity_kw, COUNT(sp.id) AS connectors,"
