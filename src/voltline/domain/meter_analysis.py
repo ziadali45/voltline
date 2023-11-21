@@ -12,8 +12,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import (as_int, period_pair, permille_of, totals_of, typed_row,
-    validate_limit)
+from voltline.domain import common
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -90,7 +90,7 @@ def session_coverage(conn: sqlite3.Connection, coverage_start: date,
     energy: a covered session whose span disagrees with its billed
     energy is a reconciliation problem, not a metering success.
     """
-    validate_limit(limit, maximum=401)
+    common.validate_limit(limit, maximum=401)
     session_coverage_window = period_bounds(coverage_start, coverage_end)
     session_coverage_source = conn.execute(
         "SELECT mcs.id AS session_id, mcc.label AS connector_label,"
@@ -164,7 +164,7 @@ def connector_metering(conn: sqlite3.Connection, metering_start: date,
     energy between unrelated sessions. Average power divides by
     readings that actually carry power.
     """
-    validate_limit(limit, maximum=409)
+    common.validate_limit(limit, maximum=409)
     metering_window = period_bounds(metering_start, metering_end)
     metering_source = conn.execute(
         "WITH session_span AS ("
@@ -217,7 +217,7 @@ def connector_metering(conn: sqlite3.Connection, metering_start: date,
         "period": period_pair(metering_start, metering_end),
         "connectors": metering_rows, "connector_total": len(metering_source),
         "truncated": len(metering_source) > limit, "limit": limit,
-        **totals_of(metering_rows, ("readings", "meter_span_mwh")),
+        **common.totals_of(metering_rows, ("readings", "meter_span_mwh")),
         "unmetered_connectors": sum(1 for r in metering_rows
                                     if as_int(r, "readings") == 0),
     }

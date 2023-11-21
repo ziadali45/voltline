@@ -5,8 +5,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import (as_int, period_pair, permille_of, totals_of, typed_row,
-    validate_limit)
+from voltline.domain import common
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row
 from voltline.money import round_ratio
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -53,7 +53,7 @@ def session_power_bands(conn: sqlite3.Connection, power_start: date,
     return {
         "period": period_pair(power_start, power_end), "bands": power_rows,
         "sessions": total_sessions, "band_count": len(power_rows),
-        **totals_of(power_rows, ("energy_mwh", "revenue_cents")),
+        **common.totals_of(power_rows, ("energy_mwh", "revenue_cents")),
     }
 
 
@@ -66,7 +66,7 @@ def site_demand_growth(conn: sqlite3.Connection, growth_start: date,
     a site with no previous energy reports growth as null rather
     than an invented percentage.
     """
-    validate_limit(limit, maximum=271)
+    common.validate_limit(limit, maximum=271)
     growth_days = (growth_end - growth_start).days + 1
     prior_end = growth_start - timedelta(days=1)
     prior_start = prior_end - timedelta(days=growth_days - 1)

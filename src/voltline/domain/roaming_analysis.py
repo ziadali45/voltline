@@ -11,8 +11,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import (as_int, period_pair, permille_of, totals_of, typed_row,
-    validate_limit)
+from voltline.domain import common
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row
 from voltline.money import average_milli, bps_of
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -26,7 +26,7 @@ def commission_yield(conn: sqlite3.Connection, yield_start: date,
     with zero yield; suspended and terminated partners are included
     because their historical gross still settles.
     """
-    validate_limit(limit, maximum=227)
+    common.validate_limit(limit, maximum=227)
     yield_window = period_bounds(yield_start, yield_end)
     yield_source = conn.execute(
         "SELECT rp.id AS partner_id, rp.code AS partner_code,"
@@ -63,7 +63,7 @@ def commission_yield(conn: sqlite3.Connection, yield_start: date,
         "period": period_pair(yield_start, yield_end), "partners": commission_rows,
         "partner_total": len(yield_source), "truncated": len(yield_source) > limit,
         "gross_cents": total_gross, "shown_partners": len(commission_rows),
-        **totals_of(commission_rows, ("commission_cents", "net_cents")),
+        **common.totals_of(commission_rows, ("commission_cents", "net_cents")),
     }
 
 
@@ -74,7 +74,7 @@ def settlement_cycle(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
     with no due date counts separately instead of skewing the
     average with an invented zero.
     """
-    validate_limit(limit, maximum=229)
+    common.validate_limit(limit, maximum=229)
     cycle_source = conn.execute(
         "SELECT st.status AS status, COUNT(*) AS settlements,"
         " COALESCE(SUM(st.gross_cents), 0) AS gross_cents,"
@@ -106,7 +106,7 @@ def settlement_cycle(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
             as_int(entry, "net_cents"), total_net)
     return {
         "statuses": cycle_rows, "status_total": len(cycle_source),
-        **totals_of(cycle_rows, ("settlements", "gross_cents")),
+        **common.totals_of(cycle_rows, ("settlements", "gross_cents")),
         "net_cents": total_net, "limit": limit,
         "without_due_date": sum(as_int(r, "without_due_date") for r in cycle_rows),
     }
@@ -121,7 +121,7 @@ def partner_session_quality(conn: sqlite3.Connection, quality_start: date,
     counting the sessions that finished. Missing external ids are
     counted because settlement evidence needs them.
     """
-    validate_limit(limit, maximum=233)
+    common.validate_limit(limit, maximum=233)
     quality_window = period_bounds(quality_start, quality_end)
     quality_source = conn.execute(
         "SELECT qp.id AS partner_id, qp.code AS partner_code,"
@@ -157,7 +157,7 @@ def partner_session_quality(conn: sqlite3.Connection, quality_start: date,
     return {
         "period": period_pair(quality_start, quality_end), "partners": quality_rows,
         "partner_total": len(quality_source), "shown_partners": len(quality_rows),
-        **totals_of(quality_rows, ("started", "completed")),
+        **common.totals_of(quality_rows, ("started", "completed")),
         "missing_external_id": sum(
             as_int(r, "missing_external_id") for r in quality_rows),
     }

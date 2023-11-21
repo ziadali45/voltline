@@ -11,8 +11,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import (as_int, period_pair, permille_of, totals_of, typed_row,
-    validate_limit)
+from voltline.domain import common
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -26,7 +26,7 @@ def collection_rate(conn: sqlite3.Connection, rate_start: date,
     permille divides paid by billed on issued, overdue and paid
     invoices only; drafts and voids are counted separately.
     """
-    validate_limit(limit, maximum=277)
+    common.validate_limit(limit, maximum=277)
     rate_window = (rate_start.isoformat(), rate_end.isoformat())
     collection_source = conn.execute(
         "SELECT cc.id AS customer_id, cc.name AS customer_name,"
@@ -77,7 +77,7 @@ def payment_behaviour(conn: sqlite3.Connection, behaviour_start: date,
     for allocated payments; unallocated payments count apart because
     they say nothing about invoice discipline.
     """
-    validate_limit(limit, maximum=281)
+    common.validate_limit(limit, maximum=281)
     behaviour_window = period_bounds(behaviour_start, behaviour_end)
     behaviour_source = conn.execute(
         "SELECT bc.id AS customer_id, bc.name AS customer_name,"
@@ -114,7 +114,7 @@ def payment_behaviour(conn: sqlite3.Connection, behaviour_start: date,
         "period": period_pair(behaviour_start, behaviour_end),
         "customers": behaviour_rows, "customer_total": len(behaviour_source),
         "truncated": len(behaviour_source) > limit,
-        **totals_of(behaviour_rows, ("payments", "paid_cents", "unallocated")),
+        **common.totals_of(behaviour_rows, ("payments", "paid_cents", "unallocated")),
     }
 
 
@@ -149,7 +149,7 @@ def tax_rate_mix(conn: sqlite3.Connection, tax_start: date,
         tax_rows.append(entry)
     return {
         "period": period_pair(tax_start, tax_end), "rates": tax_rows,
-        **totals_of(tax_rows, ("invoices", "subtotal_cents", "tax_cents", "total_cents")),
+        **common.totals_of(tax_rows, ("invoices", "subtotal_cents", "tax_cents", "total_cents")),
     }
 
 
@@ -244,5 +244,5 @@ def invoice_size_bands(conn: sqlite3.Connection, size_start: date,
     return {
         "period": period_pair(size_start, size_end), "bands": size_rows,
         "invoices": total_invoices,
-        **totals_of(size_rows, ("billed_cents", "collected_cents")),
+        **common.totals_of(size_rows, ("billed_cents", "collected_cents")),
     }
