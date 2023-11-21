@@ -77,3 +77,26 @@ def test_connector_metering(conn: sqlite3.Connection, network: dict[str, Record]
     assert metering_lead["average_power_milli_kw"] == 15_000
     assert metering_lead["power_known_permille"] == 667
     assert metering_report["unmetered_connectors"] == 1
+
+
+def test_meter_hourly_profile(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    hourly_session = completed_session(conn, network, day=17, end_meter=21_000_000)
+    hourly_id = rid(hourly_session)
+    make(conn, "meter_reading", session_id=hourly_id,
+         recorded_at="2026-12-17T09:15:00Z", meter_mwh=1_000_000, power_kw_milli=10_000)
+    make(conn, "meter_reading", recorded_at="2026-12-17T10:00:00Z",
+         session_id=hourly_id, meter_mwh=6_000_000, power_kw_milli=20_000)
+    make(conn, "meter_reading", meter_mwh=16_000_000, session_id=hourly_id,
+         recorded_at="2026-12-17T10:30:00Z", power_kw_milli=40_000)
+    make(conn, "meter_reading", session_id=hourly_id, meter_mwh=21_000_000,
+         recorded_at="2026-12-17T18:00:00Z")
+    hourly_report = meter_analysis.hourly_profile(conn, *DEC)
+    hour_ten = hourly_report["hours"][10]
+    assert len(hourly_report["hours"]) == 24
+    assert hour_ten["readings"] == 2
+    assert hour_ten["average_power_milli_kw"] == 30_000
+    assert hour_ten["share_permille"] == 500
+    assert hourly_report["hours"][18]["average_power_milli_kw"] == 0
+    assert hourly_report["busiest_hour"] == 10
+    assert hourly_report["active_hours"] == 3
+    assert hourly_report["peak_power_milli_kw"] == 40_000
