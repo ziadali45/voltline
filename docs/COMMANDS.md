@@ -483,3 +483,5 @@ write in their help text and require `--actor` like every mutation.
   readings, span and coverage status per completed session.
 - `connector metering --from DATE --to DATE [--limit]` —
   readings, per-session span and power per connector.
+- `session meter-hourly-profile --from DATE --to DATE` —
+  readings and average power by recorded hour.
