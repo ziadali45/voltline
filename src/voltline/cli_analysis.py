@@ -187,5 +187,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("connector", "metering", "meter volume and span per connector",
          meter_analysis.connector_metering, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20, help="plugs to rank"))),
+    period_verb("session", "meter-hourly-profile", "readings by recorded hour",
+                meter_analysis.hourly_profile),
     # __VERBS__
 )

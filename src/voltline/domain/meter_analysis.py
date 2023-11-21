@@ -221,3 +221,59 @@ def connector_metering(conn: sqlite3.Connection, metering_start: date,
         "unmetered_connectors": sum(1 for r in metering_rows
                                     if as_int(r, "readings") == 0),
     }
+
+
+def hourly_profile(conn: sqlite3.Connection, hourly_start: date,
+                   hourly_end: date) -> Record:
+    """Meter readings by recorded hour, empty hours included.
+
+    This is when meters reported, not when sessions started: a
+    peak here with no matching session peak means readings are
+    batched or delayed. Average power uses known-power readings.
+    """
+    hourly_window = period_bounds(hourly_start, hourly_end)
+    hourly_source = conn.execute(
+        "SELECT CAST(substr(hr.recorded_at, 12, 2) AS INTEGER) AS recorded_hour,"
+        " COUNT(*) AS readings, COUNT(DISTINCT hr.session_id) AS sessions,"
+        " COUNT(DISTINCT hs.customer_id) AS customers,"
+        " COUNT(DISTINCT hs.connector_id) AS connectors,"
+        " COALESCE(SUM(hr.power_kw_milli IS NOT NULL), 0) AS power_known,"
+        " COALESCE(SUM(hr.power_kw_milli), 0) AS power_total_milli_kw,"
+        " COALESCE(MAX(hr.power_kw_milli), 0) AS peak_power_milli_kw"
+        " FROM meter_readings hr JOIN sessions hs ON hs.id = hr.session_id"
+        " WHERE hr.recorded_at >= ? AND hr.recorded_at < ?"
+        " GROUP BY recorded_hour ORDER BY recorded_hour", hourly_window).fetchall()
+    hourly_found = {int(r["recorded_hour"]): r for r in hourly_source}
+    total_hourly_readings = sum(int(r["readings"]) for r in hourly_source)
+    hourly_rows: list[Record] = []
+    for hour_label in range(24):
+        hourly_row = hourly_found.get(hour_label)
+        if hourly_row is None:
+            hourly_rows.append({
+                "recorded_hour": hour_label, "readings": 0, "sessions": 0, "customers": 0,
+                "connectors": 0, "power_known": 0, "power_total_milli_kw": 0,
+                "peak_power_milli_kw": 0, "average_power_milli_kw": 0, "share_permille": 0})
+        else:
+            hourly_entry = typed_row(
+                hourly_row, ints=("recorded_hour", "readings", "sessions", "customers",
+                                  "connectors", "power_known", "power_total_milli_kw",
+                                  "peak_power_milli_kw"))
+            hourly_known = as_int(hourly_entry, "power_known")
+            hourly_entry["average_power_milli_kw"] = (
+                round_ratio(as_int(hourly_entry, "power_total_milli_kw"), hourly_known)
+                if hourly_known else 0)
+            hourly_entry["share_permille"] = permille_of(
+                as_int(hourly_entry, "readings"), total_hourly_readings)
+            hourly_rows.append(hourly_entry)
+    busiest_hour = max(hourly_rows, key=lambda item: as_int(item, "readings"))
+    hourly_peak = max((as_int(item, "peak_power_milli_kw") for item in hourly_rows),
+                      default=0)
+    return {
+        "period": period_pair(hourly_start, hourly_end), "hours": hourly_rows,
+        "readings": total_hourly_readings,
+        "power_known": sum(as_int(r, "power_known") for r in hourly_rows),
+        "peak_power_milli_kw": hourly_peak,
+        "busiest_hour": as_int(busiest_hour, "recorded_hour"),
+        "busiest_hour_readings": as_int(busiest_hour, "readings"),
+        "active_hours": sum(1 for r in hourly_rows if as_int(r, "readings") > 0),
+    }
