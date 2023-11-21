@@ -5,8 +5,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import (as_int, bump, count_by, load, period_pair, totals_of,
-    validate_limit)
+from voltline.domain import common
+from voltline.domain.common import as_int, bump, count_by, load, period_pair
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record
@@ -25,7 +25,7 @@ def dormancy_risk(conn: sqlite3.Connection, today: date,
     if dormant_days not in range(7, 731):
         raise ValidationError(
             "dormant days must be 7 to 730", code="bad_dormant_days")
-    validate_limit(limit, maximum=171)
+    common.validate_limit(limit, maximum=171)
     dormancy_rows = conn.execute(
         "SELECT cu.id AS customer_id, cu.name AS customer_name, cu.status AS status,"
         " cu.joined_on AS joined_on,"
@@ -164,7 +164,7 @@ def vehicle_efficiency(conn: sqlite3.Connection, efficiency_start: date,
     maximum charge rate; vehicle_totals without one report null there
     rather than a guessed denominator.
     """
-    validate_limit(limit, maximum=123)
+    common.validate_limit(limit, maximum=123)
     bounds = period_bounds(efficiency_start, efficiency_end)
     efficiency_rows = conn.execute(
         "SELECT charging.vehicle_id AS vehicle_id, vehicle.plate AS plate,"
@@ -224,7 +224,7 @@ def vehicle_efficiency(conn: sqlite3.Connection, efficiency_start: date,
     return {
         "period": period_pair(efficiency_start, efficiency_end),
         "vehicles": efficiency_ordered[:limit], "vehicle_count": len(efficiency_ordered),
-        **totals_of(efficiency_ordered, ("sessions", "energy_mwh")),
+        **common.totals_of(efficiency_ordered, ("sessions", "energy_mwh")),
         "revenue_cents": sum(as_int(vehicle_entry, "revenue_cents")
                              for vehicle_entry in efficiency_ordered),
         "limit": limit, "truncated": len(efficiency_ordered) > limit, "basis": "ended_at in period",

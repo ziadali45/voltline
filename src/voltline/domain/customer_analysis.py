@@ -11,8 +11,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import (as_int, period_pair, permille_of, totals_of, typed_row,
-    validate_limit)
+from voltline.domain import common
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -24,7 +24,7 @@ def credit_headroom(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
     Suspended and closed accounts stay visible: a closed account
     still owing money is a collections problem, not a footnote.
     """
-    validate_limit(limit, maximum=283)
+    common.validate_limit(limit, maximum=283)
     headroom_source = conn.execute(
         "SELECT hc.id AS customer_id, hc.name AS customer_name,"
         " hc.status AS status, hc.credit_limit_cents AS credit_limit_cents,"
@@ -52,7 +52,7 @@ def credit_headroom(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         "customers": headroom_rows, "customer_total": len(headroom_source),
         "truncated": len(headroom_source) > limit, "limit": limit,
         "over_limit_customers": sum(1 for r in headroom_rows if r["over_limit"]),
-        **totals_of(headroom_rows, ("balance_cents", "outstanding_cents")),
+        **common.totals_of(headroom_rows, ("balance_cents", "outstanding_cents")),
     }
 
 
@@ -111,7 +111,7 @@ def session_cadence(conn: sqlite3.Connection, cadence_start: date,
     who charges twice every Saturday reads differently from one who
     charges once on fourteen days.
     """
-    validate_limit(limit, maximum=293)
+    common.validate_limit(limit, maximum=293)
     cadence_window = period_bounds(cadence_start, cadence_end)
     cadence_source = conn.execute(
         "SELECT kc.id AS customer_id, kc.name AS customer_name,"
@@ -143,7 +143,7 @@ def session_cadence(conn: sqlite3.Connection, cadence_start: date,
         "period": period_pair(cadence_start, cadence_end),
         "customers": cadence_rows, "customer_total": len(cadence_source),
         "truncated": len(cadence_source) > limit,
-        **totals_of(cadence_rows, ("sessions", "spend_cents")),
+        **common.totals_of(cadence_rows, ("sessions", "spend_cents")),
     }
 
 
@@ -155,7 +155,7 @@ def fleet_mix(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
     through the vehicle side; connector counts come from a separate
     grouped query merged in Python, never a per-row lookup.
     """
-    validate_limit(limit, maximum=307)
+    common.validate_limit(limit, maximum=307)
     vehicle_rows = conn.execute(
         "SELECT connector_standard AS standard, COUNT(*) AS vehicles,"
         " COUNT(DISTINCT customer_id) AS owners,"

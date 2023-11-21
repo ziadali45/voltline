@@ -5,8 +5,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import (as_int, period_pair, permille_of, totals_of, typed_row,
-    validate_limit)
+from voltline.domain import common
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -21,7 +21,7 @@ def outcome_mix(conn: sqlite3.Connection, outcome_start: date,
     beside the rate. Idle plugs with no sessions still appear, so
     a connector nobody can use is not hidden by its own silence.
     """
-    validate_limit(limit, maximum=383)
+    common.validate_limit(limit, maximum=383)
     outcome_window = period_bounds(outcome_start, outcome_end)
     outcome_source = conn.execute(
         "SELECT op.id AS connector_id, op.label AS label, op.standard AS standard,"
@@ -68,6 +68,6 @@ def outcome_mix(conn: sqlite3.Connection, outcome_start: date,
         "period": period_pair(outcome_start, outcome_end),
         "connectors": outcome_rows, "connector_total": len(outcome_source),
         "truncated": len(outcome_source) > limit, "limit": limit,
-        **totals_of(outcome_rows, ("sessions", "completed_sessions")),
+        **common.totals_of(outcome_rows, ("sessions", "completed_sessions")),
         "idle_connectors": sum(1 for r in outcome_rows if as_int(r, "sessions") == 0),
     }

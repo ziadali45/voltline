@@ -11,8 +11,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import (as_int, period_pair, permille_of, totals_of, typed_row,
-    validate_limit)
+from voltline.domain import common
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -101,7 +101,7 @@ def source_mix(conn: sqlite3.Connection, source_start: date,
     return {
         "period": period_pair(source_start, source_end), "sources": source_rows,
         "faults": total_faults, "source_count": len(source_rows),
-        **totals_of(source_rows, ("severe", "open_faults")),
+        **common.totals_of(source_rows, ("severe", "open_faults")),
     }
 
 
@@ -112,7 +112,7 @@ def charge_point_density(conn: sqlite3.Connection, fdensity_start: date,
     Ranking is by severe faults first, then total, so a point with
     one critical fault outranks a point with five low ones.
     """
-    validate_limit(limit, maximum=257)
+    common.validate_limit(limit, maximum=257)
     fdensity_window = period_bounds(fdensity_start, fdensity_end)
     fdensity_source = conn.execute(
         "SELECT dp.id AS charge_point_id, dp.serial AS serial,"
@@ -142,7 +142,7 @@ def charge_point_density(conn: sqlite3.Connection, fdensity_start: date,
         "charge_points": fdensity_rows,
         "charge_point_total": len(fdensity_source),
         "truncated": len(fdensity_source) > limit,
-        **totals_of(fdensity_rows, ("faults", "severe")),
+        **common.totals_of(fdensity_rows, ("faults", "severe")),
     }
 
 
@@ -202,7 +202,7 @@ def code_recurrence(conn: sqlite3.Connection, code_start: date,
     defect; a code seen repeatedly on one point points at that unit.
     Both counts are reported so the two patterns separate.
     """
-    validate_limit(limit, maximum=263)
+    common.validate_limit(limit, maximum=263)
     code_window = period_bounds(code_start, code_end)
     code_source = conn.execute(
         "SELECT cf.code AS code, COUNT(*) AS faults,"

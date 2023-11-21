@@ -11,8 +11,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import (as_int, period_pair, permille_of, totals_of, typed_row,
-    validate_limit)
+from voltline.domain import common
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -64,7 +64,7 @@ def duration_bands(conn: sqlite3.Connection, duration_start: date,
     return {
         "period": period_pair(duration_start, duration_end), "bands": duration_rows,
         "bookings": total_bookings,
-        **totals_of(duration_rows, ("held_minutes", "hold_fees_cents")),
+        **common.totals_of(duration_rows, ("held_minutes", "hold_fees_cents")),
     }
 
 
@@ -76,7 +76,7 @@ def connector_density(conn: sqlite3.Connection, density_start: date,
     zero density against installed capacity is the expansion signal.
     Held minutes exclude cancelled bookings, which released the plug.
     """
-    validate_limit(limit, maximum=239)
+    common.validate_limit(limit, maximum=239)
     density_window = period_bounds(density_start, density_end)
     density_source = conn.execute(
         "SELECT dp.id AS connector_id, dp.label AS label,"
@@ -112,7 +112,7 @@ def connector_density(conn: sqlite3.Connection, density_start: date,
         "period": period_pair(density_start, density_end),
         "period_days": period_days, "connectors": density_rows,
         "connector_total": len(density_source), "truncated": len(density_source) > limit,
-        **totals_of(density_rows, ("held_minutes", "bookings")),
+        **common.totals_of(density_rows, ("held_minutes", "bookings")),
     }
 
 
@@ -124,7 +124,7 @@ def customer_booking_value(conn: sqlite3.Connection, value_start: date,
     is stricter than completed status and catches check-ins that
     never actually charged.
     """
-    validate_limit(limit, maximum=241)
+    common.validate_limit(limit, maximum=241)
     value_window = period_bounds(value_start, value_end)
     value_source = conn.execute(
         "SELECT vc.id AS customer_id, vc.name AS customer_name,"
@@ -159,7 +159,7 @@ def customer_booking_value(conn: sqlite3.Connection, value_start: date,
         "period": period_pair(value_start, value_end),
         "customers": value_rows, "customer_total": len(value_source),
         "truncated": len(value_source) > limit,
-        **totals_of(value_rows, ("bookings", "converted", "hold_fees_cents")),
+        **common.totals_of(value_rows, ("bookings", "converted", "hold_fees_cents")),
     }
 
 
