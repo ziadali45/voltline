@@ -189,5 +189,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          args=(*_PERIOD, arg("--limit", int, default=20, help="plugs to rank"))),
     period_verb("session", "meter-hourly-profile", "readings by recorded hour",
                 meter_analysis.hourly_profile),
+    period_verb("session", "reading-cadence", "gaps between consecutive readings",
+                meter_analysis.reading_cadence),
     # __VERBS__
 )
