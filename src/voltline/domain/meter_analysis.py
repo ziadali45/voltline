@@ -277,3 +277,66 @@ def hourly_profile(conn: sqlite3.Connection, hourly_start: date,
         "busiest_hour_readings": as_int(busiest_hour, "readings"),
         "active_hours": sum(1 for r in hourly_rows if as_int(r, "readings") > 0),
     }
+
+
+def reading_cadence(conn: sqlite3.Connection, cadence_start: date,
+                    cadence_end: date) -> Record:
+    """Gaps between consecutive readings within each session.
+
+    Gaps are computed with a lag window per session, so the idle
+    time between two sessions is never counted as a metering gap.
+    Buckets are up to 5, 6-15, 16-30, 31-60 and over 60 minutes.
+    """
+    reading_window = period_bounds(cadence_start, cadence_end)
+    reading_source = conn.execute(
+        "WITH ordered_readings AS ("
+        " SELECT session_id AS gap_session_id, recorded_at AS gap_recorded_at,"
+        " LAG(recorded_at) OVER (PARTITION BY session_id"
+        " ORDER BY recorded_at, id) AS previous_recorded_at"
+        " FROM meter_readings),"
+        " gaps AS ("
+        " SELECT gap_session_id,"
+        " CAST(ROUND((julianday(gap_recorded_at)"
+        " - julianday(previous_recorded_at)) * 1440) AS INTEGER) AS gap_minutes"
+        " FROM ordered_readings WHERE previous_recorded_at IS NOT NULL"
+        " AND gap_recorded_at >= ? AND gap_recorded_at < ?)"
+        " SELECT CASE WHEN gap_minutes <= 5 THEN 'up_to_5'"
+        " WHEN gap_minutes <= 15 THEN '6_to_15'"
+        " WHEN gap_minutes <= 30 THEN '16_to_30'"
+        " WHEN gap_minutes <= 60 THEN '31_to_60'"
+        " ELSE 'over_60' END AS cadence_bucket,"
+        " COUNT(*) AS gaps, COUNT(DISTINCT gap_session_id) AS sessions,"
+        " COALESCE(SUM(gap_minutes), 0) AS total_gap_minutes,"
+        " COALESCE(MAX(gap_minutes), 0) AS max_gap_minutes,"
+        " COALESCE(MIN(gap_minutes), 0) AS min_gap_minutes"
+        " FROM gaps GROUP BY cadence_bucket", reading_window).fetchall()
+    cadence_found = {str(r["cadence_bucket"]): r for r in reading_source}
+    total_cadence_gaps = sum(int(r["gaps"]) for r in reading_source)
+    reading_rows: list[Record] = []
+    for cadence_label in ("up_to_5", "6_to_15", "16_to_30", "31_to_60", "over_60"):
+        reading_row = cadence_found.get(cadence_label)
+        if reading_row is None:
+            reading_rows.append({
+                "cadence_bucket": cadence_label, "gaps": 0, "sessions": 0,
+                "total_gap_minutes": 0, "max_gap_minutes": 0, "min_gap_minutes": 0,
+                "average_gap_milli_minutes": 0, "share_permille": 0})
+        else:
+            reading_entry = typed_row(
+                reading_row, ints=("gaps", "sessions", "total_gap_minutes",
+                                   "max_gap_minutes", "min_gap_minutes"),
+                strs=("cadence_bucket",))
+            cadence_gaps = as_int(reading_entry, "gaps")
+            reading_entry["average_gap_milli_minutes"] = average_milli(
+                as_int(reading_entry, "total_gap_minutes"), cadence_gaps)
+            reading_entry["share_permille"] = permille_of(
+                cadence_gaps, total_cadence_gaps)
+            reading_rows.append(reading_entry)
+    return {
+        "period": period_pair(cadence_start, cadence_end), "buckets": reading_rows,
+        "gaps": total_cadence_gaps,
+        "total_gap_minutes": sum(as_int(r, "total_gap_minutes") for r in reading_rows),
+        "max_gap_minutes": max((as_int(r, "max_gap_minutes")
+                                for r in reading_rows), default=0),
+        "sessions_with_gaps": sum(as_int(r, "sessions") for r in reading_rows),
+        "over_60_gaps": as_int(reading_rows[-1], "gaps"),
+    }
