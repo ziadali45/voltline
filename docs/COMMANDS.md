@@ -485,3 +485,5 @@ write in their help text and require `--actor` like every mutation.
   readings, per-session span and power per connector.
 - `session meter-hourly-profile --from DATE --to DATE` —
   readings and average power by recorded hour.
+- `session reading-cadence --from DATE --to DATE` —
+  consecutive-reading gaps bucketed by minutes.

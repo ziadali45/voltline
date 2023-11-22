@@ -100,3 +100,25 @@ def test_meter_hourly_profile(conn: sqlite3.Connection, network: dict[str, Recor
     assert hourly_report["busiest_hour"] == 10
     assert hourly_report["active_hours"] == 3
     assert hourly_report["peak_power_milli_kw"] == 40_000
+
+
+def test_meter_reading_cadence(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    cadence_session = completed_session(conn, network, day=18, end_meter=21_000_000)
+    cadence_id = rid(cadence_session)
+    cadence_times = ("2026-12-18T10:00:00Z", "2026-12-18T10:05:00Z",
+                     "2026-12-18T10:25:00Z", "2026-12-18T11:25:00Z",
+                     "2026-12-18T13:25:00Z")
+    for cadence_index, cadence_time in enumerate(cadence_times):
+        make(conn, "meter_reading", session_id=cadence_id,
+             recorded_at=cadence_time, meter_mwh=1_000_000 + cadence_index * 5_000_000,
+             power_kw_milli=20_000)
+    cadence_report = meter_analysis.reading_cadence(conn, *DEC)
+    cadence_by_bucket = {row["cadence_bucket"]: row for row in cadence_report["buckets"]}
+    assert cadence_by_bucket["up_to_5"]["gaps"] == 1
+    assert cadence_by_bucket["6_to_15"]["gaps"] == 0
+    assert cadence_by_bucket["16_to_30"]["average_gap_milli_minutes"] == 20_000
+    assert cadence_by_bucket["31_to_60"]["gaps"] == 1
+    assert cadence_by_bucket["over_60"]["max_gap_minutes"] == 120
+    assert cadence_report["gaps"] == 4
+    assert cadence_report["total_gap_minutes"] == 205
+    assert cadence_report["max_gap_minutes"] == 120
