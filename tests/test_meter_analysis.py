@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 
 from conftest import DEC, completed_session, make
-from voltline.domain import meter_analysis
+from voltline.domain import meter_analysis, meter_patterns
 from voltline.store import Record, rid
 
 
@@ -90,7 +90,7 @@ def test_meter_hourly_profile(conn: sqlite3.Connection, network: dict[str, Recor
          recorded_at="2026-12-17T10:30:00Z", power_kw_milli=40_000)
     make(conn, "meter_reading", session_id=hourly_id, meter_mwh=21_000_000,
          recorded_at="2026-12-17T18:00:00Z")
-    hourly_report = meter_analysis.hourly_profile(conn, *DEC)
+    hourly_report = meter_patterns.hourly_profile(conn, *DEC)
     hour_ten = hourly_report["hours"][10]
     assert len(hourly_report["hours"]) == 24
     assert hour_ten["readings"] == 2
@@ -112,7 +112,7 @@ def test_meter_reading_cadence(conn: sqlite3.Connection, network: dict[str, Reco
         make(conn, "meter_reading", session_id=cadence_id,
              recorded_at=cadence_time, meter_mwh=1_000_000 + cadence_index * 5_000_000,
              power_kw_milli=20_000)
-    cadence_report = meter_analysis.reading_cadence(conn, *DEC)
+    cadence_report = meter_patterns.reading_cadence(conn, *DEC)
     cadence_by_bucket = {row["cadence_bucket"]: row for row in cadence_report["buckets"]}
     assert cadence_by_bucket["up_to_5"]["gaps"] == 1
     assert cadence_by_bucket["6_to_15"]["gaps"] == 0
