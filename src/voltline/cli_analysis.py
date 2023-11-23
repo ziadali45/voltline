@@ -28,6 +28,7 @@ from voltline.domain import (
     network_footprint,
     notification_analysis,
     notification_delivery,
+    payment_analysis,
     reservation_analysis,
     roaming_analysis,
     roaming_exposure,
@@ -192,5 +193,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 meter_patterns.hourly_profile),
     period_verb("session", "reading-cadence", "gaps between consecutive readings",
                 meter_patterns.reading_cadence),
+    period_verb("payment", "method-mix", "completed and refunded money by method",
+                payment_analysis.method_mix),
     # __VERBS__
 )

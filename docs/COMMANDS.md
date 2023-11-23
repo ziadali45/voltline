@@ -487,3 +487,5 @@ write in their help text and require `--actor` like every mutation.
   readings and average power by recorded hour.
 - `session reading-cadence --from DATE --to DATE` —
   consecutive-reading gaps bucketed by minutes.
+- `payment method-mix --from DATE --to DATE` —
+  completed/refunded/net cents and share per payment method.
