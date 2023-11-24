@@ -195,5 +195,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 meter_patterns.reading_cadence),
     period_verb("payment", "method-mix", "completed and refunded money by method",
                 payment_analysis.method_mix),
+    period_verb("payment", "status-mix", "payments by status and reference coverage",
+                payment_analysis.status_mix),
     # __VERBS__
 )

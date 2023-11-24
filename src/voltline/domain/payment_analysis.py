@@ -65,3 +65,48 @@ def method_mix(conn: sqlite3.Connection, method_start: date, method_end: date) -
                                          "net_cents")),
         "methods_in_use": sum(1 for r in method_rows if as_int(r, "payments")),
     }
+
+
+def status_mix(conn: sqlite3.Connection, status_start: date, status_end: date) -> Record:
+    """Payments by lifecycle status with reference coverage.
+
+    Pending and failed payments are named even when the period has
+    none, because their absence is itself the healthy signal.
+    References are counted, never shown: the text can carry bank
+    details that a report has no business echoing.
+    """
+    status_bounds = period_bounds(status_start, status_end)
+    status_source = conn.execute(
+        "SELECT ps.status AS status, COUNT(*) AS payments,"
+        " COALESCE(SUM(ps.amount_cents), 0) AS amount_cents,"
+        " COUNT(DISTINCT ps.customer_id) AS customers,"
+        " COALESCE(SUM(ps.reference IS NOT NULL), 0) AS referenced,"
+        " COALESCE(SUM(ps.invoice_id IS NOT NULL), 0) AS allocated"
+        " FROM payments ps WHERE ps.received_at >= ? AND ps.received_at < ?"
+        " GROUP BY ps.status", status_bounds).fetchall()
+    status_found = {str(r["status"]): r for r in status_source}
+    status_amount_total = sum(int(r["amount_cents"]) for r in status_source)
+    status_rows: list[Record] = []
+    for status_label in ("pending", "completed", "failed", "refunded"):
+        status_row = status_found.get(status_label)
+        if status_row is None:
+            status_rows.append({
+                "status": status_label, "payments": 0, "amount_cents": 0,
+                "customers": 0, "referenced": 0, "allocated": 0, "share_permille": 0,
+                "referenced_permille": 0, "average_milli_cents": 0})
+        else:
+            status_entry = typed_row(
+                status_row, ints=("payments", "amount_cents", "customers",
+                                  "referenced", "allocated"), strs=("status",))
+            status_count = as_int(status_entry, "payments")
+            status_cents = as_int(status_entry, "amount_cents")
+            status_entry["share_permille"] = permille_of(status_cents, status_amount_total)
+            status_entry["referenced_permille"] = permille_of(
+                as_int(status_entry, "referenced"), status_count)
+            status_entry["average_milli_cents"] = average_milli(status_cents, status_count)
+            status_rows.append(status_entry)
+    return {
+        "period": period_pair(status_start, status_end), "statuses": status_rows,
+        **common.totals_of(status_rows, ("payments", "amount_cents", "referenced",
+                                         "allocated")),
+    }

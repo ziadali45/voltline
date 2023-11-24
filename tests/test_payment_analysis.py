@@ -33,3 +33,28 @@ def test_payment_method_mix(network: dict[str, Record], conn: sqlite3.Connection
     assert mix_report["completed_cents"] == 1300
     assert mix_report["net_cents"] == 1100
     assert mix_report["methods_in_use"] == 3
+
+
+def test_payment_status_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    status_customer = rid(network["customer"])
+    invoicing.record_payment(conn, actor=ACTOR, customer_id=status_customer,
+                             amount_cents=800, method="card", reference="BANK-REF-991",
+                             received_at=datetime(2026, 12, 8, 10, tzinfo=UTC))
+    invoicing.record_payment(conn, actor=ACTOR, method="wallet", amount_cents=400,
+                             customer_id=status_customer,
+                             received_at=datetime(2026, 12, 9, 10, tzinfo=UTC))
+    refunded_one = invoicing.record_payment(
+        conn, actor=ACTOR, customer_id=status_customer, amount_cents=100,
+        method="cash", reference="TILL-7",
+        received_at=datetime(2026, 12, 10, 10, tzinfo=UTC))
+    invoicing.refund_payment(conn, rid(refunded_one), actor=ACTOR)
+    status_report = payment_analysis.status_mix(conn, *DEC)
+    by_status = {row["status"]: row for row in status_report["statuses"]}
+    assert by_status["completed"]["amount_cents"] == 1200
+    assert by_status["completed"]["referenced_permille"] == 500
+    assert by_status["refunded"]["payments"] == 1
+    assert by_status["pending"]["payments"] == 0
+    assert by_status["failed"]["amount_cents"] == 0
+    assert status_report["referenced"] == 2
+    assert "BANK-REF-991" not in str(status_report)
+    assert "TILL-7" not in str(status_report)
