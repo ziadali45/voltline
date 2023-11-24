@@ -489,3 +489,5 @@ write in their help text and require `--actor` like every mutation.
   consecutive-reading gaps bucketed by minutes.
 - `payment method-mix --from DATE --to DATE` —
   completed/refunded/net cents and share per payment method.
+- `payment status-mix --from DATE --to DATE` —
+  payments by status with reference coverage counted, never shown.
