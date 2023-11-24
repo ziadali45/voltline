@@ -197,5 +197,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 payment_analysis.method_mix),
     period_verb("payment", "status-mix", "payments by status and reference coverage",
                 payment_analysis.status_mix),
+    Verb("customer", "payments", "net paid per customer, silent accounts included",
+         payment_analysis.customer_payments, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20, help="customers to show"))),
     # __VERBS__
 )
