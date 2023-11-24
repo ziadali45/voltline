@@ -110,3 +110,45 @@ def status_mix(conn: sqlite3.Connection, status_start: date, status_end: date) -
         **common.totals_of(status_rows, ("payments", "amount_cents", "referenced",
                                          "allocated")),
     }
+
+
+def customer_payments(conn: sqlite3.Connection, payer_start: date,
+                      payer_end: date, *, limit: int = 20) -> Record:
+    """Who actually paid in the period, quiet customers included.
+
+    Ranked by net cents (completed minus refunded). Customers with
+    no payment in the window stay listed at zero so collections can
+    see the silent accounts beside the payers, not instead of them.
+    """
+    common.validate_limit(limit, 421)
+    payer_bounds = period_bounds(payer_start, payer_end)
+    payer_source = conn.execute(
+        "SELECT pyc.id AS customer_id, pyc.name AS customer_name,"
+        " pyc.status AS customer_status, COUNT(pyp.id) AS payments,"
+        " COALESCE(SUM(CASE WHEN pyp.status = 'completed'"
+        " THEN pyp.amount_cents END), 0) AS completed_cents,"
+        " COALESCE(SUM(CASE WHEN pyp.status = 'refunded'"
+        " THEN pyp.amount_cents END), 0) AS refunded_cents,"
+        " COUNT(DISTINCT pyp.method) AS methods,"
+        " COALESCE(MAX(pyp.received_at), '') AS last_received_at"
+        " FROM customers pyc LEFT JOIN payments pyp ON pyp.customer_id = pyc.id"
+        " AND pyp.received_at >= ? AND pyp.received_at < ?"
+        " GROUP BY pyc.id, pyc.name, pyc.status"
+        " ORDER BY completed_cents - refunded_cents DESC, pyc.id",
+        payer_bounds).fetchall()
+    payer_rows: list[Record] = []
+    for payer_row in payer_source[:limit]:
+        payer_entry = typed_row(
+            payer_row, ints=("customer_id", "payments", "completed_cents",
+                             "refunded_cents", "methods"),
+            strs=("customer_name", "customer_status", "last_received_at"))
+        payer_entry["net_cents"] = (as_int(payer_entry, "completed_cents")
+                                    - as_int(payer_entry, "refunded_cents"))
+        payer_rows.append(payer_entry)
+    return {
+        "period": period_pair(payer_start, payer_end), "customers": payer_rows,
+        "customer_count": len(payer_source),
+        "paying_customers": sum(1 for r in payer_source if int(r["payments"])),
+        "silent_customers": sum(1 for r in payer_source if not int(r["payments"])),
+        "truncated": len(payer_source) > limit, "limit": limit,
+    }

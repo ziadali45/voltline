@@ -491,3 +491,5 @@ write in their help text and require `--actor` like every mutation.
   completed/refunded/net cents and share per payment method.
 - `payment status-mix --from DATE --to DATE` —
   payments by status with reference coverage counted, never shown.
+- `customer payments --from DATE --to DATE [--limit N]` —
+  net paid per customer with silent accounts listed at zero.

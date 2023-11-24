@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from conftest import ACTOR, DEC
+from conftest import ACTOR, DEC, make
 from voltline.domain import invoicing, payment_analysis
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -58,3 +58,29 @@ def test_payment_status_mix(conn: sqlite3.Connection, network: dict[str, Record]
     assert status_report["referenced"] == 2
     assert "BANK-REF-991" not in str(status_report)
     assert "TILL-7" not in str(status_report)
+
+
+def test_customer_payments_ranking(network: dict[str, Record],
+                                   conn: sqlite3.Connection) -> None:
+    payer_customer = rid(network["customer"])
+    big_payer = make(conn, "customer", name="Big Payer")
+    make(conn, "customer", name="Silent Account")
+    invoicing.record_payment(conn, actor=ACTOR, customer_id=payer_customer,
+                             amount_cents=900, method="card",
+                             received_at=datetime(2026, 12, 11, 8, tzinfo=UTC))
+    small_refund = invoicing.record_payment(
+        conn, actor=ACTOR, customer_id=payer_customer, amount_cents=50,
+        method="cash", received_at=datetime(2026, 12, 12, 8, tzinfo=UTC))
+    invoicing.refund_payment(conn, rid(small_refund), actor=ACTOR)
+    invoicing.record_payment(conn, actor=ACTOR, method="bank_transfer",
+                             customer_id=rid(big_payer), amount_cents=2000,
+                             received_at=datetime(2026, 12, 13, 8, tzinfo=UTC))
+    payer_report = payment_analysis.customer_payments(conn, *DEC)
+    payer_lead = payer_report["customers"][0]
+    assert payer_lead["customer_name"] == "Big Payer"
+    assert payer_lead["net_cents"] == 2000
+    assert payer_report["customers"][1]["net_cents"] == 850
+    assert payer_report["customers"][1]["methods"] == 2
+    assert payer_report["silent_customers"] == 1
+    assert payer_report["paying_customers"] == 2
+    assert payer_report["customer_count"] == 3
