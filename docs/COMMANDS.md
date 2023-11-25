@@ -493,3 +493,5 @@ write in their help text and require `--actor` like every mutation.
   payments by status with reference coverage counted, never shown.
 - `customer payments --from DATE --to DATE [--limit N]` —
   net paid per customer with silent accounts listed at zero.
+- `payment allocation --from DATE --to DATE` —
+  completed money allocated to invoices against on-account money.
