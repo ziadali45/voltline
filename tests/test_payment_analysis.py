@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from conftest import ACTOR, DEC, make
+from conftest import ACTOR, DEC, issued_invoice, make
 from voltline.domain import invoicing, payment_analysis
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -84,3 +84,27 @@ def test_customer_payments_ranking(network: dict[str, Record],
     assert payer_report["silent_customers"] == 1
     assert payer_report["paying_customers"] == 2
     assert payer_report["customer_count"] == 3
+
+
+def test_payment_allocation_profile(network: dict[str, Record], conn: sqlite3.Connection) -> None:
+    alloc_customer = rid(network["customer"])
+    alloc_invoice = issued_invoice(conn, network, day=14)
+    invoicing.record_payment(conn, actor=ACTOR, customer_id=alloc_customer,
+                             amount_cents=950, method="card",
+                             invoice_id=rid(alloc_invoice),
+                             received_at=datetime(2026, 12, 15, 9, tzinfo=UTC))
+    invoicing.record_payment(conn, actor=ACTOR, method="wallet", amount_cents=250,
+                             customer_id=alloc_customer,
+                             received_at=datetime(2026, 12, 16, 9, tzinfo=UTC))
+    alloc_refund = invoicing.record_payment(
+        conn, actor=ACTOR, customer_id=alloc_customer, amount_cents=75,
+        method="cash", received_at=datetime(2026, 12, 17, 9, tzinfo=UTC))
+    invoicing.refund_payment(conn, rid(alloc_refund), actor=ACTOR)
+    alloc_report = payment_analysis.allocation_profile(conn, *DEC)
+    alloc_by_label = {row["allocation"]: row for row in alloc_report["allocations"]}
+    assert alloc_by_label["allocated"]["amount_cents"] == 950
+    assert alloc_by_label["allocated"]["share_permille"] == 792
+    assert alloc_by_label["allocated"]["invoices"] == 1
+    assert alloc_by_label["unallocated"]["amount_cents"] == 250
+    assert alloc_report["completed_cents"] == 1200
+    assert alloc_report["refunded_cents"] == 75
