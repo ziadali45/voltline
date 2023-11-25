@@ -495,3 +495,5 @@ write in their help text and require `--actor` like every mutation.
   net paid per customer with silent accounts listed at zero.
 - `payment allocation --from DATE --to DATE` —
   completed money allocated to invoices against on-account money.
+- `payment daily-profile --from DATE --to DATE` —
+  net cash per received day (92-day cap) with a cumulative line.

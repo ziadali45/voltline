@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime
 
 from conftest import ACTOR, DEC, issued_invoice, make
 from voltline.domain import invoicing, payment_analysis
@@ -108,3 +108,27 @@ def test_payment_allocation_profile(network: dict[str, Record], conn: sqlite3.Co
     assert alloc_by_label["unallocated"]["amount_cents"] == 250
     assert alloc_report["completed_cents"] == 1200
     assert alloc_report["refunded_cents"] == 75
+
+
+def test_payment_daily_profile(network: dict[str, Record], conn: sqlite3.Connection) -> None:
+    daily_customer = rid(network["customer"])
+    invoicing.record_payment(conn, actor=ACTOR, customer_id=daily_customer,
+                             amount_cents=600, method="card",
+                             received_at=datetime(2026, 12, 3, 9, tzinfo=UTC))
+    daily_refund = invoicing.record_payment(
+        conn, actor=ACTOR, customer_id=daily_customer, amount_cents=400,
+        method="wallet", received_at=datetime(2026, 12, 3, 10, tzinfo=UTC))
+    invoicing.refund_payment(conn, rid(daily_refund), actor=ACTOR)
+    invoicing.record_payment(conn, actor=ACTOR, method="cash", amount_cents=250,
+                             customer_id=daily_customer,
+                             received_at=datetime(2026, 12, 5, 12, tzinfo=UTC))
+    daily_report = payment_analysis.daily_profile(conn, date(2026, 12, 1),
+                                                  date(2026, 12, 7))
+    daily_by_day = {row["received_day"]: row for row in daily_report["days"]}
+    assert len(daily_report["days"]) == 7
+    assert daily_by_day["2026-12-03"]["net_cents"] == 200
+    assert daily_by_day["2026-12-04"]["completed_cents"] == 0
+    assert daily_by_day["2026-12-05"]["cumulative_net_cents"] == 450
+    assert daily_report["active_days"] == 2
+    assert daily_report["peak_day"] == "2026-12-03"
+    assert daily_report["net_cents"] == 450
