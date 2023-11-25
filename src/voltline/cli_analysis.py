@@ -200,5 +200,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("customer", "payments", "net paid per customer, silent accounts included",
          payment_analysis.customer_payments, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20, help="customers to show"))),
+    period_verb("payment", "allocation", "invoice-allocated against on-account money",
+                payment_analysis.allocation_profile),
     # __VERBS__
 )

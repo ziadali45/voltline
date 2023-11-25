@@ -152,3 +152,54 @@ def customer_payments(conn: sqlite3.Connection, payer_start: date,
         "silent_customers": sum(1 for r in payer_source if not int(r["payments"])),
         "truncated": len(payer_source) > limit, "limit": limit,
     }
+
+
+def allocation_profile(conn: sqlite3.Connection, alloc_start: date,
+                       alloc_end: date) -> Record:
+    """Completed money tied to an invoice against money on account.
+
+    Unallocated payments cut the customer balance but settle no
+    invoice; a growing unallocated share means cash is arriving
+    faster than billing can claim it. Refunded money is counted
+    apart so it cannot inflate either bucket.
+    """
+    alloc_bounds = period_bounds(alloc_start, alloc_end)
+    alloc_all = conn.execute(
+        "SELECT CASE WHEN pa.invoice_id IS NULL THEN 'unallocated'"
+        " ELSE 'allocated' END AS allocation, COUNT(*) AS payments,"
+        " COALESCE(SUM(pa.amount_cents), 0) AS amount_cents,"
+        " COUNT(DISTINCT pa.customer_id) AS customers,"
+        " COUNT(DISTINCT pa.invoice_id) AS invoices"
+        " FROM payments pa WHERE pa.status = 'completed'"
+        " AND pa.received_at >= ? AND pa.received_at < ?"
+        " GROUP BY allocation", alloc_bounds).fetchall()
+    alloc_found = {str(r["allocation"]): r for r in alloc_all}
+    alloc_total = sum(int(r["amount_cents"]) for r in alloc_all)
+    alloc_rows: list[Record] = []
+    for alloc_label in ("allocated", "unallocated"):
+        alloc_row = alloc_found.get(alloc_label)
+        if alloc_row is None:
+            alloc_rows.append({
+                "allocation": alloc_label, "payments": 0, "amount_cents": 0,
+                "customers": 0, "invoices": 0, "share_permille": 0,
+                "average_milli_cents": 0})
+        else:
+            alloc_entry = typed_row(
+                alloc_row, ints=("payments", "amount_cents", "customers", "invoices"),
+                strs=("allocation",))
+            alloc_count = as_int(alloc_entry, "payments")
+            alloc_cents = as_int(alloc_entry, "amount_cents")
+            alloc_entry["share_permille"] = permille_of(alloc_cents, alloc_total)
+            alloc_entry["average_milli_cents"] = average_milli(alloc_cents, alloc_count)
+            alloc_rows.append(alloc_entry)
+    refunded_row = conn.execute(
+        "SELECT COUNT(*) AS payments, COALESCE(SUM(pr.amount_cents), 0) AS amount_cents"
+        " FROM payments pr WHERE pr.status = 'refunded'"
+        " AND pr.received_at >= ? AND pr.received_at < ?",
+        alloc_bounds).fetchone()
+    return {
+        "period": period_pair(alloc_start, alloc_end), "allocations": alloc_rows,
+        "completed_cents": alloc_total,
+        "refunded_payments": int(refunded_row["payments"]),
+        "refunded_cents": int(refunded_row["amount_cents"]),
+    }
