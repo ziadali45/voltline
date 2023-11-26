@@ -497,3 +497,5 @@ write in their help text and require `--actor` like every mutation.
   completed money allocated to invoices against on-account money.
 - `payment daily-profile --from DATE --to DATE` —
   net cash per received day (92-day cap) with a cumulative line.
+- `vehicle standard-mix --from DATE --to DATE` —
+  registered vehicles and period charging by connector standard.
