@@ -35,6 +35,7 @@ from voltline.domain import (
     session_analysis,
     session_mix,
     tariff_analysis,
+    vehicle_analysis,
 )
 
 ANALYSIS_VERBS: tuple[Verb, ...] = (
@@ -204,5 +205,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 payment_analysis.allocation_profile),
     period_verb("payment", "daily-profile", "net cash by received day with cumulative",
                 payment_analysis.daily_profile),
+    period_verb("vehicle", "standard-mix", "vehicles and charging by connector standard",
+                vehicle_analysis.standard_mix),
     # __VERBS__
 )
