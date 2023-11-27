@@ -501,3 +501,5 @@ write in their help text and require `--actor` like every mutation.
   registered vehicles and period charging by connector standard.
 - `vehicle capacity-bands --from DATE --to DATE` —
   vehicles by battery band (unknown kept apart) with period charging.
+- `customer fleet --from DATE --to DATE [--limit N]` —
+  vehicles, standards, battery and vehicle charging per customer.

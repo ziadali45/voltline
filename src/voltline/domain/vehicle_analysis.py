@@ -113,3 +113,60 @@ def capacity_bands(conn: sqlite3.Connection, cap_start: date, cap_end: date) -> 
         **common.totals_of(capacity_rows, ("vehicles", "battery_kwh", "sessions",
                                       "energy_mwh")),
     }
+
+
+def customer_fleet(conn: sqlite3.Connection, fleet_start: date,
+                   fleet_end: date, *, limit: int = 20) -> Record:
+    """Registered fleet per customer beside period vehicle charging.
+
+    Vehicle aggregates and session aggregates are rolled up in
+    separate CTEs before joining, so a customer with three vehicles
+    and ten sessions does not get battery capacity counted ten
+    times. Customers with no vehicle stay listed at zero.
+    """
+    common.validate_limit(limit, 431)
+    fleet_bounds = period_bounds(fleet_start, fleet_end)
+    fleet_source = conn.execute(
+        "WITH fleet_agg AS ("
+        " SELECT fv.customer_id AS customer_id, COUNT(*) AS vehicles,"
+        " COUNT(DISTINCT fv.connector_standard) AS standards,"
+        " COALESCE(SUM(fv.battery_capacity_kwh), 0) AS battery_kwh,"
+        " COALESCE(MAX(fv.max_charge_kw), 0) AS peak_charge_kw"
+        " FROM vehicles fv GROUP BY fv.customer_id),"
+        " fleet_sessions AS ("
+        " SELECT fveh.customer_id AS customer_id, COUNT(*) AS sessions,"
+        " COALESCE(SUM(fsess.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(fsess.amount_cents), 0) AS revenue_cents"
+        " FROM sessions fsess JOIN vehicles fveh ON fveh.id = fsess.vehicle_id"
+        " WHERE fsess.status = 'completed'"
+        " AND fsess.ended_at >= ? AND fsess.ended_at < ?"
+        " GROUP BY fveh.customer_id)"
+        " SELECT fc.id AS customer_id, fc.name AS customer_name,"
+        " COALESCE(fleet_agg.vehicles, 0) AS vehicles,"
+        " COALESCE(fleet_agg.standards, 0) AS standards,"
+        " COALESCE(fleet_agg.battery_kwh, 0) AS battery_kwh,"
+        " COALESCE(fleet_agg.peak_charge_kw, 0) AS peak_charge_kw,"
+        " COALESCE(fleet_sessions.sessions, 0) AS sessions,"
+        " COALESCE(fleet_sessions.energy_mwh, 0) AS energy_mwh,"
+        " COALESCE(fleet_sessions.revenue_cents, 0) AS revenue_cents"
+        " FROM customers fc"
+        " LEFT JOIN fleet_agg ON fleet_agg.customer_id = fc.id"
+        " LEFT JOIN fleet_sessions ON fleet_sessions.customer_id = fc.id"
+        " ORDER BY vehicles DESC, energy_mwh DESC, fc.id", fleet_bounds).fetchall()
+    fleet_entries: list[Record] = []
+    for fleet_row in fleet_source[:limit]:
+        fleet_entry = typed_row(
+            fleet_row, ints=("customer_id", "vehicles", "standards", "battery_kwh",
+                             "peak_charge_kw", "sessions", "energy_mwh",
+                             "revenue_cents"), strs=("customer_name",))
+        fleet_vehicles = as_int(fleet_entry, "vehicles")
+        fleet_entry["energy_per_vehicle_mwh"] = (
+            round_ratio(as_int(fleet_entry, "energy_mwh"), fleet_vehicles)
+            if fleet_vehicles else 0)
+        fleet_entries.append(fleet_entry)
+    return {
+        "period": period_pair(fleet_start, fleet_end), "customers": fleet_entries,
+        "customer_count": len(fleet_source),
+        "customers_with_vehicles": sum(1 for r in fleet_source if int(r["vehicles"])),
+        "truncated": len(fleet_source) > limit, "limit": limit,
+    }
