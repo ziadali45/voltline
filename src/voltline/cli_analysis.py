@@ -207,5 +207,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 payment_analysis.daily_profile),
     period_verb("vehicle", "standard-mix", "vehicles and charging by connector standard",
                 vehicle_analysis.standard_mix),
+    period_verb("vehicle", "capacity-bands", "vehicles by battery capacity band",
+                vehicle_analysis.capacity_bands),
     # __VERBS__
 )
