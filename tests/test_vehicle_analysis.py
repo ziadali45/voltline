@@ -37,3 +37,26 @@ def test_vehicle_standard_mix(network: dict[str, Record], conn: sqlite3.Connecti
     assert mix_by_standard["type2"]["average_battery_milli_kwh"] == 50_000
     assert mix_report["vehicles"] == 2
     assert "MIX-CCS-1" not in str(mix_report)
+
+
+def test_vehicle_capacity_bands(network: dict[str, Record], conn: sqlite3.Connection) -> None:
+    cap_customer = rid(network["customer"])
+    make(conn, "vehicle", customer_id=cap_customer, plate="CAP-30",
+         battery_capacity_kwh=30, max_charge_kw=50)
+    mid_vehicle = make(conn, "vehicle", customer_id=cap_customer, plate="CAP-55",
+                       battery_capacity_kwh=55, max_charge_kw=100)
+    make(conn, "vehicle", customer_id=cap_customer, plate="CAP-100",
+         battery_capacity_kwh=100, max_charge_kw=200)
+    make(conn, "vehicle", customer_id=cap_customer, plate="CAP-UNK",
+         battery_capacity_kwh=None, max_charge_kw=80)
+    _vehicle_session(conn, network, mid_vehicle, 20, 11_000_000)
+    cap_report = vehicle_analysis.capacity_bands(conn, *DEC)
+    cap_by_band = {row["capacity_band"]: row for row in cap_report["bands"]}
+    assert cap_by_band["under_40"]["vehicles"] == 1
+    assert cap_by_band["40_to_59"]["energy_mwh"] == 10_000_000
+    assert cap_by_band["40_to_59"]["energy_per_vehicle_mwh"] == 10_000_000
+    assert cap_by_band["60_to_79"]["vehicles"] == 0
+    assert cap_by_band["80_plus"]["average_max_charge_milli_kw"] == 200_000
+    assert cap_by_band["unknown"]["battery_kwh"] == 0
+    assert cap_report["vehicles"] == 4
+    assert cap_report["battery_kwh"] == 185

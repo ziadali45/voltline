@@ -499,3 +499,5 @@ write in their help text and require `--actor` like every mutation.
   net cash per received day (92-day cap) with a cumulative line.
 - `vehicle standard-mix --from DATE --to DATE` —
   registered vehicles and period charging by connector standard.
+- `vehicle capacity-bands --from DATE --to DATE` —
+  vehicles by battery band (unknown kept apart) with period charging.
