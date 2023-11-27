@@ -60,3 +60,25 @@ def test_vehicle_capacity_bands(network: dict[str, Record], conn: sqlite3.Connec
     assert cap_by_band["unknown"]["battery_kwh"] == 0
     assert cap_report["vehicles"] == 4
     assert cap_report["battery_kwh"] == 185
+
+
+def test_customer_fleet_report(network: dict[str, Record], conn: sqlite3.Connection) -> None:
+    fleet_customer = rid(network["customer"])
+    fleet_vehicle = make(conn, "vehicle", customer_id=fleet_customer, plate="FLEET-1",
+                         connector_standard="ccs", battery_capacity_kwh=60,
+                         max_charge_kw=150)
+    make(conn, "vehicle", customer_id=fleet_customer, plate="FLEET-2",
+         connector_standard="type2", battery_capacity_kwh=40, max_charge_kw=50)
+    make(conn, "customer", name="No Vehicle Customer")
+    _vehicle_session(conn, network, fleet_vehicle, 21, 21_000_000)
+    fleet_report = vehicle_analysis.customer_fleet(conn, *DEC)
+    fleet_lead = fleet_report["customers"][0]
+    assert fleet_lead["vehicles"] == 2
+    assert fleet_lead["standards"] == 2
+    assert fleet_lead["battery_kwh"] == 100
+    assert fleet_lead["peak_charge_kw"] == 150
+    assert fleet_lead["sessions"] == 1
+    assert fleet_lead["energy_per_vehicle_mwh"] == 10_000_000
+    assert fleet_report["customers"][1]["vehicles"] == 0
+    assert fleet_report["customers_with_vehicles"] == 1
+    assert fleet_report["customer_count"] == 2

@@ -209,5 +209,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 vehicle_analysis.standard_mix),
     period_verb("vehicle", "capacity-bands", "vehicles by battery capacity band",
                 vehicle_analysis.capacity_bands),
+    Verb("customer", "fleet", "registered vehicles and vehicle charging per customer",
+         vehicle_analysis.customer_fleet, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20, help="fleet owners to show"))),
     # __VERBS__
 )
