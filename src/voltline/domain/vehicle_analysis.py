@@ -170,3 +170,51 @@ def customer_fleet(conn: sqlite3.Connection, fleet_start: date,
         "customers_with_vehicles": sum(1 for r in fleet_source if int(r["vehicles"])),
         "truncated": len(fleet_source) > limit, "limit": limit,
     }
+
+
+def utilisation(conn: sqlite3.Connection, use_start: date,
+                use_end: date, *, limit: int = 20) -> Record:
+    """Per-vehicle period charging, idle vehicles included.
+
+    Milli-cycles put energy against battery size (20 kWh through a
+    50 kWh pack is 400), so a small car worked hard is visible
+    beside a large car barely used. Plates never render.
+    """
+    common.validate_limit(limit, 433)
+    use_bounds = period_bounds(use_start, use_end)
+    use_source = conn.execute(
+        "SELECT uv.id AS vehicle_id, COALESCE(uv.make, '') AS make,"
+        " COALESCE(uv.model, '') AS model,"
+        " COALESCE(uv.connector_standard, 'unknown') AS standard,"
+        " COALESCE(uv.battery_capacity_kwh, 0) AS battery_kwh,"
+        " COALESCE(uv.max_charge_kw, 0) AS max_charge_kw,"
+        " uv.customer_id AS customer_id, COUNT(usess.id) AS sessions,"
+        " COALESCE(SUM(usess.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(usess.amount_cents), 0) AS revenue_cents,"
+        " COALESCE(MAX(usess.ended_at), '') AS last_ended_at"
+        " FROM vehicles uv LEFT JOIN sessions usess"
+        " ON usess.vehicle_id = uv.id AND usess.status = 'completed'"
+        " AND usess.ended_at >= ? AND usess.ended_at < ?"
+        " GROUP BY uv.id ORDER BY energy_mwh DESC, uv.id", use_bounds).fetchall()
+    use_entries: list[Record] = []
+    for use_row in use_source[:limit]:
+        use_entry = typed_row(
+            use_row, ints=("vehicle_id", "battery_kwh", "max_charge_kw",
+                           "customer_id", "sessions", "energy_mwh", "revenue_cents"),
+            strs=("make", "model", "standard", "last_ended_at"))
+        use_battery = as_int(use_entry, "battery_kwh")
+        use_sessions = as_int(use_entry, "sessions")
+        use_entry["milli_cycles"] = (
+            round_ratio(as_int(use_entry, "energy_mwh"), use_battery * 1000)
+            if use_battery else 0)
+        use_entry["average_session_energy_mwh"] = (
+            round_ratio(as_int(use_entry, "energy_mwh"), use_sessions)
+            if use_sessions else 0)
+        use_entries.append(use_entry)
+    return {
+        "period": period_pair(use_start, use_end), "vehicles": use_entries,
+        "vehicle_count": len(use_source),
+        "active_vehicles": sum(1 for r in use_source if int(r["sessions"])),
+        "idle_vehicles": sum(1 for r in use_source if not int(r["sessions"])),
+        "truncated": len(use_source) > limit, "limit": limit,
+    }
