@@ -218,3 +218,60 @@ def utilisation(conn: sqlite3.Connection, use_start: date,
         "idle_vehicles": sum(1 for r in use_source if not int(r["sessions"])),
         "truncated": len(use_source) > limit, "limit": limit,
     }
+
+
+def charge_capability(conn: sqlite3.Connection, capab_start: date,
+                      capab_end: date) -> Record:
+    """Vehicles by maximum charge rate against the plug estate.
+
+    A fleet of 200 kW cars on 50 kW plugs is a planning mismatch
+    this report names: capability bands beside how many installed
+    connectors can actually serve the fastest band.
+    """
+    capab_bounds = period_bounds(capab_start, capab_end)
+    capab_source = conn.execute(
+        "SELECT CASE WHEN kv.max_charge_kw IS NULL THEN 'unknown'"
+        " WHEN kv.max_charge_kw < 50 THEN 'under_50'"
+        " WHEN kv.max_charge_kw < 100 THEN '50_to_99'"
+        " WHEN kv.max_charge_kw < 150 THEN '100_to_149'"
+        " ELSE '150_plus' END AS capability_band,"
+        " COUNT(DISTINCT kv.id) AS vehicles, COUNT(ksess.id) AS sessions,"
+        " COALESCE(SUM(ksess.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(ksess.amount_cents), 0) AS revenue_cents"
+        " FROM vehicles kv LEFT JOIN sessions ksess"
+        " ON ksess.vehicle_id = kv.id AND ksess.status = 'completed'"
+        " AND ksess.ended_at >= ? AND ksess.ended_at < ?"
+        " GROUP BY capability_band", capab_bounds).fetchall()
+    estate_row = conn.execute(
+        "SELECT COUNT(*) AS connectors,"
+        " COALESCE(MAX(kc.max_power_kw), 0) AS peak_connector_kw,"
+        " COALESCE(SUM(kc.max_power_kw >= 150), 0) AS fast_connectors"
+        " FROM connectors kc").fetchone()
+    capab_found = {str(r["capability_band"]): r for r in capab_source}
+    capab_total = sum(int(r["vehicles"]) for r in capab_source)
+    capab_rows: list[Record] = []
+    for capab_label in ("unknown", "under_50", "50_to_99", "100_to_149", "150_plus"):
+        capab_row = capab_found.get(capab_label)
+        if capab_row is None:
+            capab_rows.append({
+                "capability_band": capab_label, "vehicles": 0, "sessions": 0,
+                "energy_mwh": 0, "revenue_cents": 0, "share_permille": 0,
+                "average_session_energy_mwh": 0})
+        else:
+            capab_entry = typed_row(
+                capab_row, ints=("vehicles", "sessions", "energy_mwh", "revenue_cents"),
+                strs=("capability_band",))
+            capab_sessions = as_int(capab_entry, "sessions")
+            capab_entry["share_permille"] = permille_of(
+                as_int(capab_entry, "vehicles"), capab_total)
+            capab_entry["average_session_energy_mwh"] = (
+                round_ratio(as_int(capab_entry, "energy_mwh"), capab_sessions)
+                if capab_sessions else 0)
+            capab_rows.append(capab_entry)
+    return {
+        "period": period_pair(capab_start, capab_end), "bands": capab_rows,
+        "connectors": int(estate_row["connectors"]),
+        "peak_connector_kw": int(estate_row["peak_connector_kw"]),
+        "fast_connectors": int(estate_row["fast_connectors"]),
+        **common.totals_of(capab_rows, ("vehicles", "sessions", "energy_mwh")),
+    }

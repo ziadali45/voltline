@@ -215,5 +215,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("vehicle", "utilisation", "per-vehicle charging and battery cycles",
          vehicle_analysis.utilisation, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20, help="vehicles to show"))),
+    period_verb("vehicle", "charge-capability", "vehicle charge rates against plug estate",
+                vehicle_analysis.charge_capability),
     # __VERBS__
 )
