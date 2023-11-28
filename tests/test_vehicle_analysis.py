@@ -104,3 +104,24 @@ def test_vehicle_utilisation(network: dict[str, Record], conn: sqlite3.Connectio
     assert use_report["idle_vehicles"] == 1
     assert "USE-BUSY" not in str(use_report)
     assert "USE-IDLE" not in str(use_report)
+
+
+def test_vehicle_charge_capability(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    capab_customer = rid(network["customer"])
+    fast_vehicle = make(conn, "vehicle", customer_id=capab_customer, plate="CAPAB-200",
+                        max_charge_kw=200, battery_capacity_kwh=90)
+    make(conn, "vehicle", customer_id=capab_customer, plate="CAPAB-40",
+         max_charge_kw=40, battery_capacity_kwh=35)
+    make(conn, "vehicle", customer_id=capab_customer, plate="CAPAB-UNK",
+         max_charge_kw=None, battery_capacity_kwh=60)
+    _vehicle_session(conn, network, fast_vehicle, 24, 21_000_000)
+    capab_report = vehicle_analysis.charge_capability(conn, *DEC)
+    capab_by_band = {row["capability_band"]: row for row in capab_report["bands"]}
+    assert capab_by_band["150_plus"]["vehicles"] == 1
+    assert capab_by_band["150_plus"]["sessions"] == 1
+    assert capab_by_band["under_50"]["share_permille"] == 333
+    assert capab_by_band["unknown"]["vehicles"] == 1
+    assert capab_by_band["50_to_99"]["vehicles"] == 0
+    assert capab_report["peak_connector_kw"] == 150
+    assert capab_report["fast_connectors"] == 1
+    assert capab_report["vehicles"] == 3
