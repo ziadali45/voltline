@@ -505,3 +505,5 @@ write in their help text and require `--actor` like every mutation.
   vehicles, standards, battery and vehicle charging per customer.
 - `vehicle utilisation --from DATE --to DATE [--limit N]` —
   per-vehicle sessions, energy and milli-cycles; plates never shown.
+- `vehicle charge-capability --from DATE --to DATE` —
+  vehicle max-charge bands beside installed connector power.
