@@ -212,5 +212,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("customer", "fleet", "registered vehicles and vehicle charging per customer",
          vehicle_analysis.customer_fleet, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20, help="fleet owners to show"))),
+    Verb("vehicle", "utilisation", "per-vehicle charging and battery cycles",
+         vehicle_analysis.utilisation, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20, help="vehicles to show"))),
     # __VERBS__
 )

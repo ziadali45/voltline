@@ -82,3 +82,25 @@ def test_customer_fleet_report(network: dict[str, Record], conn: sqlite3.Connect
     assert fleet_report["customers"][1]["vehicles"] == 0
     assert fleet_report["customers_with_vehicles"] == 1
     assert fleet_report["customer_count"] == 2
+
+
+def test_vehicle_utilisation(network: dict[str, Record], conn: sqlite3.Connection) -> None:
+    use_customer = rid(network["customer"])
+    busy_vehicle = make(conn, "vehicle", customer_id=use_customer, plate="USE-BUSY",
+                        make="Volt", model="One", battery_capacity_kwh=50,
+                        max_charge_kw=100)
+    make(conn, "vehicle", customer_id=use_customer, plate="USE-IDLE",
+         battery_capacity_kwh=80, max_charge_kw=150)
+    _vehicle_session(conn, network, busy_vehicle, 22, 21_000_000)
+    _vehicle_session(conn, network, busy_vehicle, 23, 11_000_000)
+    use_report = vehicle_analysis.utilisation(conn, *DEC)
+    use_lead = use_report["vehicles"][0]
+    assert use_lead["make"] == "Volt"
+    assert use_lead["sessions"] == 2
+    assert use_lead["energy_mwh"] == 30_000_000
+    assert use_lead["milli_cycles"] == 600
+    assert use_lead["average_session_energy_mwh"] == 15_000_000
+    assert use_report["active_vehicles"] == 1
+    assert use_report["idle_vehicles"] == 1
+    assert "USE-BUSY" not in str(use_report)
+    assert "USE-IDLE" not in str(use_report)
