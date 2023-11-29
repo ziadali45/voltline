@@ -507,3 +507,5 @@ write in their help text and require `--actor` like every mutation.
   per-vehicle sessions, energy and milli-cycles; plates never shown.
 - `vehicle charge-capability --from DATE --to DATE` —
   vehicle max-charge bands beside installed connector power.
+- `tariff fee-composition --from DATE --to DATE [--limit N]` —
+  session/idle fees, tax and energy residual per tariff.

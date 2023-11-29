@@ -29,6 +29,7 @@ from voltline.domain import (
     notification_analysis,
     notification_delivery,
     payment_analysis,
+    pricing_analysis,
     reservation_analysis,
     roaming_analysis,
     roaming_exposure,
@@ -217,5 +218,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          args=(*_PERIOD, arg("--limit", int, default=20, help="vehicles to show"))),
     period_verb("vehicle", "charge-capability", "vehicle charge rates against plug estate",
                 vehicle_analysis.charge_capability),
+    Verb("tariff", "fee-composition", "session and idle fee share per tariff",
+         pricing_analysis.fee_composition, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20, help="tariffs to show"))),
     # __VERBS__
 )

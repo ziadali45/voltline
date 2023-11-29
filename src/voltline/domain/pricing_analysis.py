@@ -1,0 +1,62 @@
+"""Pricing analysis: what completed-session money is made of.
+
+Read models decomposing stored session amounts by tariff. Session
+and idle fees are recomputed from the tariff terms that priced the
+session; the residual is energy plus any minimum-charge uplift,
+labelled as a residual rather than presented as pure energy money.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date
+
+from voltline.domain import common
+from voltline.domain.common import as_int, period_pair, permille_of, typed_row
+from voltline.store import Record
+from voltline.timeutil import period_bounds
+
+
+def fee_composition(conn: sqlite3.Connection, fee_start: date,
+                    fee_end: date, *, limit: int = 20) -> Record:
+    """Session/idle fee share of completed money, per tariff.
+
+    Fees are recomputed from tariff terms (billable idle is minutes
+    past grace); tax is the stored figure; what remains is energy
+    plus minimum-charge uplift, reported as the residual it is.
+    """
+    common.validate_limit(limit, 439)
+    fee_bounds = period_bounds(fee_start, fee_end)
+    fee_source = conn.execute(
+        "SELECT ft.id AS tariff_id, ft.name AS tariff_name,"
+        " ft.currency AS currency, COUNT(fs.id) AS sessions,"
+        " COALESCE(SUM(fs.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(fs.tax_cents), 0) AS tax_cents,"
+        " COALESCE(SUM(fs.energy_mwh), 0) AS energy_mwh,"
+        " COUNT(fs.id) * ft.session_fee_cents AS session_fee_cents,"
+        " COALESCE(SUM(CASE WHEN fs.idle_minutes > ft.idle_grace_min"
+        " THEN (fs.idle_minutes - ft.idle_grace_min)"
+        " * ft.idle_fee_cents_per_min END), 0) AS idle_fee_cents"
+        " FROM tariffs ft LEFT JOIN sessions fs ON fs.tariff_id = ft.id"
+        " AND fs.status = 'completed' AND fs.ended_at >= ? AND fs.ended_at < ?"
+        " GROUP BY ft.id ORDER BY amount_cents DESC, ft.id", fee_bounds).fetchall()
+    fee_entries: list[Record] = []
+    for fee_row in fee_source[:limit]:
+        fee_entry = typed_row(
+            fee_row, ints=("tariff_id", "sessions", "amount_cents", "tax_cents",
+                           "energy_mwh", "session_fee_cents", "idle_fee_cents"),
+            strs=("tariff_name", "currency"))
+        fee_amount = as_int(fee_entry, "amount_cents")
+        fee_fees = (as_int(fee_entry, "session_fee_cents")
+                    + as_int(fee_entry, "idle_fee_cents"))
+        fee_entry["fee_cents"] = fee_fees
+        fee_entry["residual_cents"] = fee_amount - fee_fees - as_int(fee_entry, "tax_cents")
+        fee_entry["fee_share_permille"] = permille_of(fee_fees, fee_amount)
+        fee_entries.append(fee_entry)
+    return {
+        "period": period_pair(fee_start, fee_end), "tariffs": fee_entries,
+        "tariff_count": len(fee_source),
+        "truncated": len(fee_source) > limit, "limit": limit,
+        **common.totals_of(fee_entries, ("sessions", "amount_cents", "fee_cents",
+                                         "residual_cents")),
+    }
