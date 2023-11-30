@@ -37,3 +37,20 @@ def test_tariff_fee_composition(network: dict[str, Record], conn: sqlite3.Connec
     assert fee_report["amount_cents"] == 1550
     assert fee_report["fee_cents"] == 250
     assert fee_report["residual_cents"] == 1300
+
+
+def test_tariff_tax_yield(network: dict[str, Record], conn: sqlite3.Connection) -> None:
+    completed_session(conn, network, day=1)
+    taxed_tariff = make(conn, "tariff", name="Taxed Ten", tax_bps=1000,
+                        energy_rate_cents_per_kwh=45, session_fee_cents=50,
+                        status="active")
+    _priced_session(network, conn, taxed_tariff, 2, 21_000_000)
+    tax_report = pricing_analysis.tax_yield(conn, *DEC)
+    tax_by_bps = {row["tax_bps"]: row for row in tax_report["rates"]}
+    assert tax_by_bps[0]["amount_cents"] == 950
+    assert tax_by_bps[0]["tax_cents"] == 0
+    assert tax_by_bps[1000]["amount_cents"] == 1045
+    assert tax_by_bps[1000]["tax_cents"] == 95
+    assert tax_by_bps[1000]["effective_tax_permille"] == 91
+    assert tax_report["tax_cents"] == 95
+    assert tax_report["amount_cents"] == 1995

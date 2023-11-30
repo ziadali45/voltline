@@ -60,3 +60,37 @@ def fee_composition(conn: sqlite3.Connection, fee_start: date,
         **common.totals_of(fee_entries, ("sessions", "amount_cents", "fee_cents",
                                          "residual_cents")),
     }
+
+
+def tax_yield(conn: sqlite3.Connection, tax_start: date, tax_end: date) -> Record:
+    """Stored tax by the tariff tax rate that produced it.
+
+    Effective permille is tax over gross amount, so a 10 percent
+    rate on the subtotal reads as about 91 permille of the total
+    the driver paid -- the two bases are never conflated.
+    """
+    tax_bounds = period_bounds(tax_start, tax_end)
+    tax_source = conn.execute(
+        "SELECT txt.tax_bps AS tax_bps, COUNT(DISTINCT txt.id) AS tariffs,"
+        " COUNT(txs.id) AS sessions,"
+        " COALESCE(SUM(txs.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(txs.tax_cents), 0) AS tax_cents,"
+        " COALESCE(SUM(txs.energy_mwh), 0) AS energy_mwh"
+        " FROM tariffs txt LEFT JOIN sessions txs ON txs.tariff_id = txt.id"
+        " AND txs.status = 'completed' AND txs.ended_at >= ? AND txs.ended_at < ?"
+        " GROUP BY txt.tax_bps ORDER BY txt.tax_bps", tax_bounds).fetchall()
+    tax_entries: list[Record] = []
+    tax_amount_total = sum(int(r["amount_cents"]) for r in tax_source)
+    for tax_row in tax_source:
+        tax_entry = typed_row(
+            tax_row, ints=("tax_bps", "tariffs", "sessions", "amount_cents",
+                           "tax_cents", "energy_mwh"))
+        tax_entry["effective_tax_permille"] = permille_of(
+            as_int(tax_entry, "tax_cents"), as_int(tax_entry, "amount_cents"))
+        tax_entry["amount_share_permille"] = permille_of(
+            as_int(tax_entry, "amount_cents"), tax_amount_total)
+        tax_entries.append(tax_entry)
+    return {
+        "period": period_pair(tax_start, tax_end), "rates": tax_entries,
+        **common.totals_of(tax_entries, ("sessions", "amount_cents", "tax_cents")),
+    }
