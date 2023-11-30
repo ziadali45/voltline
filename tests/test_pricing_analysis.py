@@ -54,3 +54,18 @@ def test_tariff_tax_yield(network: dict[str, Record], conn: sqlite3.Connection) 
     assert tax_by_bps[1000]["effective_tax_permille"] == 91
     assert tax_report["tax_cents"] == 95
     assert tax_report["amount_cents"] == 1995
+
+
+def test_tariff_currency_mix(network: dict[str, Record], conn: sqlite3.Connection) -> None:
+    completed_session(conn, network, day=18)
+    euro_tariff = make(conn, "tariff", name="Euro Plan", currency="EUR", status="active",
+                       energy_rate_cents_per_kwh=50, session_fee_cents=0)
+    _priced_session(network, conn, euro_tariff, 19, 11_000_000)
+    cur_report = pricing_analysis.currency_mix(conn, *DEC)
+    cur_by_code = {row["currency"]: row for row in cur_report["currencies"]}
+    assert cur_by_code["USD"]["amount_cents"] == 950
+    assert cur_by_code["EUR"]["amount_cents"] == 500
+    assert cur_by_code["EUR"]["session_share_permille"] == 500
+    assert cur_by_code["EUR"]["average_amount_milli_cents"] == 500_000
+    assert cur_report["sessions"] == 2
+    assert "not converted" in str(cur_report["currency_note"])

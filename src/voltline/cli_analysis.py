@@ -223,5 +223,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          args=(*_PERIOD, arg("--limit", int, default=20, help="tariffs to show"))),
     period_verb("tariff", "tax-yield", "stored tax by tariff tax rate",
                 pricing_analysis.tax_yield),
+    period_verb("tariff", "currency-mix", "completed charging by tariff currency",
+                pricing_analysis.currency_mix),
     # __VERBS__
 )
