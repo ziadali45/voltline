@@ -221,5 +221,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("tariff", "fee-composition", "session and idle fee share per tariff",
          pricing_analysis.fee_composition, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20, help="tariffs to show"))),
+    period_verb("tariff", "tax-yield", "stored tax by tariff tax rate",
+                pricing_analysis.tax_yield),
     # __VERBS__
 )

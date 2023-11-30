@@ -509,3 +509,5 @@ write in their help text and require `--actor` like every mutation.
   vehicle max-charge bands beside installed connector power.
 - `tariff fee-composition --from DATE --to DATE [--limit N]` —
   session/idle fees, tax and energy residual per tariff.
+- `tariff tax-yield --from DATE --to DATE` —
+  stored tax and effective permille by tariff tax rate.
