@@ -13,6 +13,7 @@ from datetime import date
 
 from voltline.domain import common
 from voltline.domain.common import as_int, period_pair, permille_of, typed_row
+from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -93,4 +94,41 @@ def tax_yield(conn: sqlite3.Connection, tax_start: date, tax_end: date) -> Recor
     return {
         "period": period_pair(tax_start, tax_end), "rates": tax_entries,
         **common.totals_of(tax_entries, ("sessions", "amount_cents", "tax_cents")),
+    }
+
+
+def currency_mix(conn: sqlite3.Connection, cur_start: date, cur_end: date) -> Record:
+    """Completed charging by tariff currency, never converted.
+
+    Amounts stay in their own currency; the share column is of
+    sessions, the one quantity that is comparable across currencies
+    without an exchange rate the system does not hold.
+    """
+    cur_bounds = period_bounds(cur_start, cur_end)
+    cur_source = conn.execute(
+        "SELECT ct.currency AS currency, COUNT(DISTINCT ct.id) AS tariffs,"
+        " COUNT(cs2.id) AS sessions,"
+        " COALESCE(SUM(cs2.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(cs2.energy_mwh), 0) AS energy_mwh,"
+        " COUNT(DISTINCT cs2.customer_id) AS customers"
+        " FROM tariffs ct LEFT JOIN sessions cs2 ON cs2.tariff_id = ct.id"
+        " AND cs2.status = 'completed' AND cs2.ended_at >= ? AND cs2.ended_at < ?"
+        " GROUP BY ct.currency ORDER BY sessions DESC, ct.currency",
+        cur_bounds).fetchall()
+    cur_entries: list[Record] = []
+    cur_session_total = sum(int(r["sessions"]) for r in cur_source)
+    for cur_row in cur_source:
+        cur_entry = typed_row(
+            cur_row, ints=("tariffs", "sessions", "amount_cents", "energy_mwh",
+                           "customers"), strs=("currency",))
+        cur_sessions = as_int(cur_entry, "sessions")
+        cur_entry["session_share_permille"] = permille_of(cur_sessions, cur_session_total)
+        cur_entry["average_amount_milli_cents"] = (
+            average_milli(as_int(cur_entry, "amount_cents"), cur_sessions)
+            if cur_sessions else 0)
+        cur_entries.append(cur_entry)
+    return {
+        "period": period_pair(cur_start, cur_end), "currencies": cur_entries,
+        "sessions": cur_session_total,
+        "currency_note": "amounts per currency, not converted; share is of sessions",
     }
