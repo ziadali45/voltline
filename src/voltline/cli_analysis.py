@@ -228,5 +228,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("tariff", "min-charge", "sessions priced at the tariff minimum",
          pricing_analysis.min_charge_profile, actor=False,
          args=(*_PERIOD, arg("--limit", int, default=20, help="minimum tariffs to show"))),
+    Verb("tariff", "idle-yield", "idle dwell and idle fee earned per tariff",
+         pricing_analysis.idle_fee_yield, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20, help="idle tariffs to show"))),
     # __VERBS__
 )
