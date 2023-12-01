@@ -69,3 +69,21 @@ def test_tariff_currency_mix(network: dict[str, Record], conn: sqlite3.Connectio
     assert cur_by_code["EUR"]["average_amount_milli_cents"] == 500_000
     assert cur_report["sessions"] == 2
     assert "not converted" in str(cur_report["currency_note"])
+
+
+def test_tariff_min_charge_profile(network: dict[str, Record], conn: sqlite3.Connection) -> None:
+    floor_tariff = make(conn, "tariff", name="Floor Eight", status="active",
+                        energy_rate_cents_per_kwh=10, session_fee_cents=0,
+                        min_charge_cents=800)
+    _priced_session(network, conn, floor_tariff, 20, 11_000_000)
+    _priced_session(network, conn, floor_tariff, 21, 101_000_000)
+    completed_session(conn, network, day=22)
+    min_report = pricing_analysis.min_charge_profile(conn, *DEC)
+    min_by_name = {row["tariff_name"]: row for row in min_report["tariffs"]}
+    assert min_by_name["Floor Eight"]["sessions"] == 2
+    assert min_by_name["Floor Eight"]["at_minimum"] == 1
+    assert min_by_name["Floor Eight"]["at_minimum_permille"] == 500
+    assert min_by_name["Floor Eight"]["amount_cents"] == 1800
+    assert min_report["tariffs_with_minimum"] == 1
+    assert min_report["at_minimum"] == 1
+    assert min_report["sessions"] == 3
