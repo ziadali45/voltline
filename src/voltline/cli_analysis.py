@@ -225,5 +225,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 pricing_analysis.tax_yield),
     period_verb("tariff", "currency-mix", "completed charging by tariff currency",
                 pricing_analysis.currency_mix),
+    Verb("tariff", "min-charge", "sessions priced at the tariff minimum",
+         pricing_analysis.min_charge_profile, actor=False,
+         args=(*_PERIOD, arg("--limit", int, default=20, help="minimum tariffs to show"))),
     # __VERBS__
 )

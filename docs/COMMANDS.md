@@ -513,3 +513,5 @@ write in their help text and require `--actor` like every mutation.
   stored tax and effective permille by tariff tax rate.
 - `tariff currency-mix --from DATE --to DATE` —
   sessions and amount per tariff currency, share of sessions.
+- `tariff min-charge --from DATE --to DATE [--limit N]` —
+  sessions sitting at each tariff's minimum charge.
