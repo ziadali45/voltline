@@ -132,3 +132,45 @@ def currency_mix(conn: sqlite3.Connection, cur_start: date, cur_end: date) -> Re
         "sessions": cur_session_total,
         "currency_note": "amounts per currency, not converted; share is of sessions",
     }
+
+
+def min_charge_profile(conn: sqlite3.Connection, min_start: date,
+                       min_end: date, *, limit: int = 20) -> Record:
+    """How often the minimum charge is the price drivers actually pay.
+
+    A session sits at the minimum when its pre-tax subtotal equals
+    the tariff floor. Tariffs without a floor report zero rather
+    than disappearing, so the estate-wide exposure is readable.
+    """
+    common.validate_limit(limit, 443)
+    min_bounds = period_bounds(min_start, min_end)
+    min_source = conn.execute(
+        "SELECT mt.id AS tariff_id, mt.name AS tariff_name,"
+        " mt.min_charge_cents AS min_charge_cents, COUNT(ms.id) AS sessions,"
+        " COALESCE(SUM(mt.min_charge_cents > 0"
+        " AND ms.amount_cents - ms.tax_cents = mt.min_charge_cents), 0)"
+        " AS at_minimum,"
+        " COALESCE(SUM(ms.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(ms.energy_mwh), 0) AS energy_mwh"
+        " FROM tariffs mt LEFT JOIN sessions ms ON ms.tariff_id = mt.id"
+        " AND ms.status = 'completed' AND ms.ended_at >= ? AND ms.ended_at < ?"
+        " GROUP BY mt.id ORDER BY at_minimum DESC, mt.id", min_bounds).fetchall()
+    min_entries: list[Record] = []
+    for min_row in min_source[:limit]:
+        min_entry = typed_row(
+            min_row, ints=("tariff_id", "min_charge_cents", "sessions",
+                           "at_minimum", "amount_cents", "energy_mwh"), strs=("tariff_name",))
+        min_sessions = as_int(min_entry, "sessions")
+        min_entry["at_minimum_permille"] = permille_of(
+            as_int(min_entry, "at_minimum"), min_sessions)
+        min_entry["average_amount_milli_cents"] = (
+            average_milli(as_int(min_entry, "amount_cents"), min_sessions)
+            if min_sessions else 0)
+        min_entries.append(min_entry)
+    return {
+        "period": period_pair(min_start, min_end), "tariffs": min_entries,
+        "tariffs_with_minimum": sum(1 for r in min_source
+                                    if int(r["min_charge_cents"])),
+        "truncated": len(min_source) > limit, "limit": limit,
+        **common.totals_of(min_entries, ("sessions", "at_minimum", "amount_cents")),
+    }
