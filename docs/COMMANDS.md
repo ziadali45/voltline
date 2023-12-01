@@ -515,3 +515,5 @@ write in their help text and require `--actor` like every mutation.
   sessions and amount per tariff currency, share of sessions.
 - `tariff min-charge --from DATE --to DATE [--limit N]` —
   sessions sitting at each tariff's minimum charge.
+- `tariff idle-yield --from DATE --to DATE [--limit N]` —
+  idle dwell, billable minutes and idle fee per tariff.

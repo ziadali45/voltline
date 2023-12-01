@@ -174,3 +174,49 @@ def min_charge_profile(conn: sqlite3.Connection, min_start: date,
         "truncated": len(min_source) > limit, "limit": limit,
         **common.totals_of(min_entries, ("sessions", "at_minimum", "amount_cents")),
     }
+
+
+def idle_fee_yield(conn: sqlite3.Connection, idle_start: date,
+                   idle_end: date, *, limit: int = 20) -> Record:
+    """Idle dwell and the fee it earned, per tariff.
+
+    Billable minutes are dwell past the tariff grace; the fee is
+    recomputed from terms because the stored amount does not split
+    it out. Tariffs with no idle fee still show their dwell, which
+    is the number that argues for introducing one.
+    """
+    common.validate_limit(limit, 449)
+    idle_bounds = period_bounds(idle_start, idle_end)
+    idle_source = conn.execute(
+        "SELECT it.id AS tariff_id, it.name AS tariff_name,"
+        " it.idle_fee_cents_per_min AS idle_fee_cents_per_min,"
+        " it.idle_grace_min AS idle_grace_min, COUNT(is2.id) AS sessions,"
+        " COALESCE(SUM(is2.idle_minutes > 0), 0) AS idle_sessions,"
+        " COALESCE(SUM(is2.idle_minutes), 0) AS idle_minutes,"
+        " COALESCE(SUM(CASE WHEN is2.idle_minutes > it.idle_grace_min"
+        " THEN is2.idle_minutes - it.idle_grace_min END), 0) AS billable_minutes,"
+        " COALESCE(SUM(is2.amount_cents), 0) AS amount_cents"
+        " FROM tariffs it LEFT JOIN sessions is2 ON is2.tariff_id = it.id"
+        " AND is2.status = 'completed' AND is2.ended_at >= ? AND is2.ended_at < ?"
+        " GROUP BY it.id ORDER BY idle_minutes DESC, it.id", idle_bounds).fetchall()
+    idle_entries: list[Record] = []
+    for idle_row in idle_source[:limit]:
+        idle_entry = typed_row(
+            idle_row, ints=("tariff_id", "idle_fee_cents_per_min", "idle_grace_min",
+                            "sessions", "idle_sessions", "idle_minutes",
+                            "billable_minutes", "amount_cents"), strs=("tariff_name",))
+        idle_cents = (as_int(idle_entry, "billable_minutes")
+                      * as_int(idle_entry, "idle_fee_cents_per_min"))
+        idle_entry["idle_fee_cents"] = idle_cents
+        idle_entry["idle_share_permille"] = permille_of(
+            idle_cents, as_int(idle_entry, "amount_cents"))
+        idle_sessions = as_int(idle_entry, "sessions")
+        idle_entry["idle_session_permille"] = permille_of(
+            as_int(idle_entry, "idle_sessions"), idle_sessions)
+        idle_entries.append(idle_entry)
+    return {
+        "period": period_pair(idle_start, idle_end), "tariffs": idle_entries,
+        "truncated": len(idle_source) > limit, "limit": limit,
+        **common.totals_of(idle_entries, ("sessions", "idle_minutes",
+                                          "billable_minutes", "idle_fee_cents")),
+    }
