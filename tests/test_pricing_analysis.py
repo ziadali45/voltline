@@ -87,3 +87,21 @@ def test_tariff_min_charge_profile(network: dict[str, Record], conn: sqlite3.Con
     assert min_report["tariffs_with_minimum"] == 1
     assert min_report["at_minimum"] == 1
     assert min_report["sessions"] == 3
+
+
+def test_tariff_idle_fee_yield(network: dict[str, Record], conn: sqlite3.Connection) -> None:
+    dwell_tariff = make(conn, "tariff", name="Dwell Plan", status="active",
+                        energy_rate_cents_per_kwh=40, session_fee_cents=100,
+                        idle_fee_cents_per_min=10, idle_grace_min=5)
+    _priced_session(network, conn, dwell_tariff, 23, 11_000_000, idle_minutes=15)
+    _priced_session(network, conn, dwell_tariff, 24, 11_000_000, idle_minutes=3)
+    completed_session(conn, network, day=25, end_meter=11_000_000)
+    idle_report = pricing_analysis.idle_fee_yield(conn, *DEC)
+    idle_by_name = {row["tariff_name"]: row for row in idle_report["tariffs"]}
+    assert idle_by_name["Dwell Plan"]["idle_minutes"] == 18
+    assert idle_by_name["Dwell Plan"]["billable_minutes"] == 10
+    assert idle_by_name["Dwell Plan"]["idle_fee_cents"] == 100
+    assert idle_by_name["Dwell Plan"]["idle_sessions"] == 2
+    assert idle_by_name["Dwell Plan"]["amount_cents"] == 1100
+    assert idle_report["idle_fee_cents"] == 100
+    assert idle_report["billable_minutes"] == 10
