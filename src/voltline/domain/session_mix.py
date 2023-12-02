@@ -105,3 +105,36 @@ def day_type_mix(conn: sqlite3.Connection, daytype_start: date,
         "revenue_cents": total_revenue, "day_type_count": len(kinds),
         "energy_mwh": sum(as_int(row, "energy_mwh") for row in kinds),
     }
+
+
+def linkage_mix(conn: sqlite3.Connection, link_start: date, link_end: date) -> Record:
+    """What completed sessions are linked to, flag by flag.
+
+    Vehicle, reservation, invoice, external id and roaming partner
+    are independent flags, not a partition: one session can carry
+    several, so shares are of all completed sessions and need not
+    sum to a thousand. External ids are counted, never shown.
+    """
+    link_bounds = period_bounds(link_start, link_end)
+    link_row = conn.execute(
+        "SELECT COUNT(*) AS sessions, COALESCE(SUM(ls.vehicle_id IS NOT NULL), 0)"
+        " AS with_vehicle,"
+        " COALESCE(SUM(ls.reservation_id IS NOT NULL), 0) AS with_reservation,"
+        " COALESCE(SUM(ls.invoice_id IS NOT NULL), 0) AS with_invoice,"
+        " COALESCE(SUM(ls.external_id IS NOT NULL), 0) AS with_external_id,"
+        " COALESCE(SUM(ls.roaming_partner_id IS NOT NULL), 0) AS with_partner,"
+        " COALESCE(SUM(ls.customer_id IS NOT NULL), 0) AS with_customer,"
+        " COALESCE(SUM(ls.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(ls.amount_cents), 0) AS amount_cents"
+        " FROM sessions ls WHERE ls.status = 'completed'"
+        " AND ls.ended_at >= ? AND ls.ended_at < ?", link_bounds).fetchone()
+    link_entry = typed_row(
+        link_row, ints=("sessions", "with_vehicle", "with_reservation",
+                        "with_invoice", "with_external_id", "with_partner",
+                        "with_customer", "energy_mwh", "amount_cents"))
+    link_sessions = as_int(link_entry, "sessions")
+    for link_flag in ("vehicle", "reservation", "invoice", "external_id",
+                      "partner", "customer"):
+        link_entry[f"{link_flag}_permille"] = permille_of(
+            as_int(link_entry, f"with_{link_flag}"), link_sessions)
+    return {"period": period_pair(link_start, link_end), **link_entry}
