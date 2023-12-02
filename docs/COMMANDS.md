@@ -517,3 +517,5 @@ write in their help text and require `--actor` like every mutation.
   sessions sitting at each tariff's minimum charge.
 - `tariff idle-yield --from DATE --to DATE [--limit N]` —
   idle dwell, billable minutes and idle fee per tariff.
+- `session linkage-mix --from DATE --to DATE` —
+  completed sessions by vehicle/reservation/invoice/external linkage.
