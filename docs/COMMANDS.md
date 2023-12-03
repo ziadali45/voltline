@@ -519,3 +519,5 @@ write in their help text and require `--actor` like every mutation.
   idle dwell, billable minutes and idle fee per tariff.
 - `session linkage-mix --from DATE --to DATE` —
   completed sessions by vehicle/reservation/invoice/external linkage.
+- `session payer-mix --from DATE --to DATE` —
+  completed sessions by customer, roaming partner or unattributed.
