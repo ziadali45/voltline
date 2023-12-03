@@ -47,3 +47,25 @@ def test_session_payer_mix(network: dict[str, Record], conn: sqlite3.Connection)
     assert payer_by_label["roaming"]["energy_mwh"] == 20_000_000
     assert payer_by_label["unattributed"]["sessions"] == 0
     assert payer_report["sessions"] == 3
+
+
+def test_session_value_bands(network: dict[str, Record], conn: sqlite3.Connection) -> None:
+    completed_session(conn, network, day=29, end_meter=11_000_000)
+    completed_session(conn, network, day=30)
+    completed_session(conn, network, day=31, end_meter=41_000_000)
+    free_tariff = make(conn, "tariff", name="Free Hour", status="active",
+                       energy_rate_cents_per_kwh=0, session_fee_cents=0)
+    free_started = start_session(conn, network, tariff_id=rid(free_tariff),
+                                 started_at=datetime(2026, 12, 13, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(free_started), end_meter_mwh=11_000_000,
+                          actor=ACTOR, ended_at=datetime(2026, 12, 13, 11, tzinfo=UTC))
+    value_report = session_mix.value_bands(conn, *DEC)
+    value_by_band = {row["value_band"]: row for row in value_report["bands"]}
+    assert value_by_band["free"]["sessions"] == 1
+    assert value_by_band["under_500"]["sessions"] == 0
+    assert value_by_band["500_to_999"]["sessions"] == 2
+    assert value_by_band["500_to_999"]["amount_cents"] == 1450
+    assert value_by_band["1000_to_1999"]["amount_cents"] == 1850
+    assert value_by_band["2000_plus"]["sessions"] == 0
+    assert value_report["sessions"] == 4
+    assert value_report["amount_cents"] == 3300
