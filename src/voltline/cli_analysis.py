@@ -233,5 +233,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          args=(*_PERIOD, arg("--limit", int, default=20, help="idle tariffs to show"))),
     period_verb("session", "linkage-mix", "vehicle/reservation/invoice linkage shares",
                 session_mix.linkage_mix),
+    period_verb("session", "payer-mix", "completed charging by customer or partner",
+                session_mix.payer_mix),
     # __VERBS__
 )
