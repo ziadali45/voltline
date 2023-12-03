@@ -235,5 +235,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 session_mix.linkage_mix),
     period_verb("session", "payer-mix", "completed charging by customer or partner",
                 session_mix.payer_mix),
+    period_verb("session", "value-bands", "completed sessions by amount band",
+                session_mix.value_bands),
     # __VERBS__
 )

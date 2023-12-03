@@ -181,3 +181,49 @@ def payer_mix(conn: sqlite3.Connection, payer_start: date, payer_end: date) -> R
         "period": period_pair(payer_start, payer_end), "payers": payermix_rows,
         "sessions": payermix_total,
     }
+
+
+def value_bands(conn: sqlite3.Connection, value_start: date, value_end: date) -> Record:
+    """Completed sessions by amount band, free sessions named.
+
+    A zero-amount completed session is either a deliberate free
+    tariff or a pricing hole; the band keeps it countable instead
+    of letting it dilute the lowest paid band.
+    """
+    value_bounds = period_bounds(value_start, value_end)
+    value_source = conn.execute(
+        "SELECT CASE WHEN vs.amount_cents = 0 THEN 'free'"
+        " WHEN vs.amount_cents < 500 THEN 'under_500'"
+        " WHEN vs.amount_cents < 1000 THEN '500_to_999'"
+        " WHEN vs.amount_cents < 2000 THEN '1000_to_1999'"
+        " ELSE '2000_plus' END AS value_band, COUNT(*) AS sessions,"
+        " COALESCE(SUM(vs.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(vs.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(vs.tax_cents), 0) AS tax_cents"
+        " FROM sessions vs WHERE vs.status = 'completed'"
+        " AND vs.ended_at >= ? AND vs.ended_at < ? GROUP BY value_band",
+        value_bounds).fetchall()
+    value_found = {str(r["value_band"]): r for r in value_source}
+    value_total = sum(int(r["sessions"]) for r in value_source)
+    value_entries: list[Record] = []
+    for value_label in ("free", "under_500", "500_to_999", "1000_to_1999",
+                        "2000_plus"):
+        value_row = value_found.get(value_label)
+        if value_row is None:
+            value_entries.append({
+                "value_band": value_label, "sessions": 0, "amount_cents": 0, "tax_cents": 0,
+                "energy_mwh": 0, "share_permille": 0, "average_amount_milli_cents": 0})
+        else:
+            value_entry = typed_row(
+                value_row, ints=("sessions", "amount_cents", "energy_mwh", "tax_cents"),
+                strs=("value_band",))
+            value_sessions = as_int(value_entry, "sessions")
+            value_entry["share_permille"] = permille_of(value_sessions, value_total)
+            value_entry["average_amount_milli_cents"] = average_milli(
+                as_int(value_entry, "amount_cents"), value_sessions)
+            value_entries.append(value_entry)
+    return {
+        "period": period_pair(value_start, value_end), "bands": value_entries,
+        "sessions": value_total,
+        "amount_cents": sum(as_int(r, "amount_cents") for r in value_entries),
+    }
