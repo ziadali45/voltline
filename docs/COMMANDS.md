@@ -521,3 +521,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by vehicle/reservation/invoice/external linkage.
 - `session payer-mix --from DATE --to DATE` —
   completed sessions by customer, roaming partner or unattributed.
+- `session value-bands --from DATE --to DATE` —
+  completed sessions by amount band with free sessions apart.
