@@ -31,3 +31,19 @@ def test_session_linkage_mix(network: dict[str, Record], conn: sqlite3.Connectio
     assert link_report["vehicle_permille"] == 333
     assert link_report["with_reservation"] == 0
     assert "EXT-LINK-1" not in str(link_report)
+
+
+def test_session_payer_mix(network: dict[str, Record], conn: sqlite3.Connection) -> None:
+    completed_session(conn, network, day=26)
+    completed_session(conn, network, day=27, end_meter=11_000_000)
+    payer_partner = make(conn, "roaming_partner", name="Payer Partner")
+    completed_session(conn, network, day=28, partner=payer_partner)
+    payer_report = session_mix.payer_mix(conn, *DEC)
+    payer_by_label = {row["payer"]: row for row in payer_report["payers"]}
+    assert payer_by_label["customer"]["sessions"] == 2
+    assert payer_by_label["customer"]["amount_cents"] == 1450
+    assert payer_by_label["customer"]["share_permille"] == 667
+    assert payer_by_label["roaming"]["sessions"] == 1
+    assert payer_by_label["roaming"]["energy_mwh"] == 20_000_000
+    assert payer_by_label["unattributed"]["sessions"] == 0
+    assert payer_report["sessions"] == 3

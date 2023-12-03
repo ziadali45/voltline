@@ -138,3 +138,46 @@ def linkage_mix(conn: sqlite3.Connection, link_start: date, link_end: date) -> R
         link_entry[f"{link_flag}_permille"] = permille_of(
             as_int(link_entry, f"with_{link_flag}"), link_sessions)
     return {"period": period_pair(link_start, link_end), **link_entry}
+
+
+def payer_mix(conn: sqlite3.Connection, payer_start: date, payer_end: date) -> Record:
+    """Completed charging by who paid: customer, partner, or nobody named.
+
+    Unattributed completed sessions should not exist -- start
+    refuses a session with no payer -- so that row is an integrity
+    signal kept visible at zero rather than assumed away.
+    """
+    payermix_bounds = period_bounds(payer_start, payer_end)
+    payermix_source = conn.execute(
+        "SELECT CASE WHEN spay.customer_id IS NOT NULL THEN 'customer'"
+        " WHEN spay.roaming_partner_id IS NOT NULL THEN 'roaming'"
+        " ELSE 'unattributed' END AS payer, COUNT(*) AS sessions,"
+        " COALESCE(SUM(spay.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(spay.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(spay.idle_minutes), 0) AS idle_minutes"
+        " FROM sessions spay WHERE spay.status = 'completed'"
+        " AND spay.ended_at >= ? AND spay.ended_at < ? GROUP BY payer",
+        payermix_bounds).fetchall()
+    payermix_found = {str(r["payer"]): r for r in payermix_source}
+    payermix_total = sum(int(r["sessions"]) for r in payermix_source)
+    payermix_rows: list[Record] = []
+    for payermix_label in ("customer", "roaming", "unattributed"):
+        payermix_row = payermix_found.get(payermix_label)
+        if payermix_row is None:
+            payermix_rows.append({
+                "payer": payermix_label, "sessions": 0, "energy_mwh": 0,
+                "amount_cents": 0, "idle_minutes": 0, "share_permille": 0,
+                "average_amount_milli_cents": 0})
+        else:
+            payermix_entry = typed_row(
+                payermix_row, ints=("sessions", "energy_mwh", "amount_cents",
+                                 "idle_minutes"), strs=("payer",))
+            payermix_sessions = as_int(payermix_entry, "sessions")
+            payermix_entry["share_permille"] = permille_of(payermix_sessions, payermix_total)
+            payermix_entry["average_amount_milli_cents"] = average_milli(
+                as_int(payermix_entry, "amount_cents"), payermix_sessions)
+            payermix_rows.append(payermix_entry)
+    return {
+        "period": period_pair(payer_start, payer_end), "payers": payermix_rows,
+        "sessions": payermix_total,
+    }
