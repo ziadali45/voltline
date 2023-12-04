@@ -92,3 +92,21 @@ def test_load_reason_mix(network: dict[str, Record], conn: sqlite3.Connection) -
     assert reason_by_label["grid_signal"]["events"] == 0
     assert reason_report["events"] == 2
     assert reason_report["capped_minutes"] == 180
+
+
+def test_load_cap_depth(network: dict[str, Record], conn: sqlite3.Connection) -> None:
+    load_event(conn, network, datetime(2026, 12, 9, 17, tzinfo=UTC),
+               datetime(2026, 12, 9, 18, tzinfo=UTC), 50)
+    load_event(conn, network, datetime(2026, 12, 10, 17, tzinfo=UTC),
+               datetime(2026, 12, 10, 19, tzinfo=UTC), 200)
+    load_event(conn, network, datetime(2026, 12, 11, 17, tzinfo=UTC),
+               datetime(2026, 12, 11, 18, tzinfo=UTC), 400)
+    depth_report = load_analysis.cap_depth(conn, *DEC)
+    depth_by_band = {row["depth_band"]: row for row in depth_report["bands"]}
+    assert depth_by_band["under_25"]["events"] == 1
+    assert depth_by_band["50_to_74"]["events"] == 1
+    assert depth_by_band["50_to_74"]["capped_minutes"] == 120
+    assert depth_by_band["at_grid"]["events"] == 1
+    assert depth_by_band["25_to_49"]["events"] == 0
+    assert depth_report["events"] == 3
+    assert depth_report["deep_events"] == 1
