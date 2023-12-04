@@ -200,3 +200,52 @@ def reason_mix(conn: sqlite3.Connection, reason_start: date, reason_end: date) -
         "events": reason_total,
         "capped_minutes": sum(as_int(r, "capped_minutes") for r in reason_rows),
     }
+
+
+def cap_depth(conn: sqlite3.Connection, depth_start: date, depth_end: date) -> Record:
+    """How deep caps cut against site grid capacity, banded.
+
+    Depth is cap as a share of the site's grid limit, compared in
+    integers so a cap at exactly half the grid lands in the upper
+    band deterministically. A cap at grid capacity caps nothing
+    and is named as such.
+    """
+    depth_bounds = period_bounds(depth_start, depth_end)
+    depth_source = conn.execute(
+        "SELECT CASE WHEN de.cap_kw * 4 < ds.grid_capacity_kw THEN 'under_25'"
+        " WHEN de.cap_kw * 2 < ds.grid_capacity_kw THEN '25_to_49'"
+        " WHEN de.cap_kw * 4 < ds.grid_capacity_kw * 3 THEN '50_to_74'"
+        " WHEN de.cap_kw < ds.grid_capacity_kw THEN '75_to_99'"
+        " ELSE 'at_grid' END AS depth_band, COUNT(*) AS events,"
+        " COUNT(DISTINCT de.site_id) AS sites,"
+        " COALESCE(SUM(CAST(ROUND((julianday(de.ends_at)"
+        " - julianday(de.starts_at)) * 1440) AS INTEGER)), 0) AS capped_minutes,"
+        " COALESCE(SUM(de.cap_kw), 0) AS cap_kw_total"
+        " FROM load_events de JOIN sites ds ON ds.id = de.site_id"
+        " WHERE de.starts_at >= ? AND de.starts_at < ? GROUP BY depth_band",
+        depth_bounds).fetchall()
+    depth_found = {str(r["depth_band"]): r for r in depth_source}
+    depth_total = sum(int(r["events"]) for r in depth_source)
+    depth_rows: list[Record] = []
+    for depth_label in ("under_25", "25_to_49", "50_to_74", "75_to_99", "at_grid"):
+        depth_row = depth_found.get(depth_label)
+        if depth_row is None:
+            depth_rows.append({
+                "depth_band": depth_label, "events": 0, "sites": 0,
+                "capped_minutes": 0, "share_permille": 0,
+                "average_cap_milli_kw": 0})
+        else:
+            depth_entry = typed_row(
+                depth_row, ints=("events", "sites", "capped_minutes", "cap_kw_total"),
+                strs=("depth_band",))
+            depth_events = as_int(depth_entry, "events")
+            depth_entry["share_permille"] = permille_of(depth_events, depth_total)
+            depth_entry["average_cap_milli_kw"] = average_milli(
+                as_int(depth_entry, "cap_kw_total"), depth_events)
+            del depth_entry["cap_kw_total"]
+            depth_rows.append(depth_entry)
+    return {
+        "period": period_pair(depth_start, depth_end), "bands": depth_rows,
+        "events": depth_total,
+        "deep_events": sum(as_int(r, "events") for r in depth_rows[:2]),
+    }
