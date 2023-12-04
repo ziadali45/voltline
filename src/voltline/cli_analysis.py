@@ -237,5 +237,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 session_mix.payer_mix),
     period_verb("session", "value-bands", "completed sessions by amount band",
                 session_mix.value_bands),
+    period_verb("load-event", "reason-mix", "load events and capped minutes by reason",
+                load_analysis.reason_mix),
     # __VERBS__
 )

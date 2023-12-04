@@ -523,3 +523,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by customer, roaming partner or unattributed.
 - `session value-bands --from DATE --to DATE` —
   completed sessions by amount band with free sessions apart.
+- `load-event reason-mix --from DATE --to DATE` —
+  load events, capped minutes and cap depth by reason.
