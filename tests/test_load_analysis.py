@@ -5,8 +5,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from conftest import DEC, completed_session, load_event
-from voltline.domain import demand_analysis, load_analysis
+from conftest import ACTOR, DEC, completed_session, load_event
+from voltline.domain import demand_analysis, load_analysis, loadmgmt
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -73,3 +73,22 @@ def test_site_demand_growth(conn: sqlite3.Connection, network: dict[str, Record]
     assert growth_lead["energy_growth_permille"] is None
     assert growth_lead["energy_delta_mwh"] == 40_000_000
     assert report["previous_period"] == ["2026-10-31", "2026-11-30"]
+
+
+def test_load_reason_mix(network: dict[str, Record], conn: sqlite3.Connection) -> None:
+    load_event(conn, network, datetime(2026, 12, 7, 17, tzinfo=UTC),
+               datetime(2026, 12, 7, 19, tzinfo=UTC), 200)
+    loadmgmt.create_load_event(
+        conn, actor=ACTOR, site_id=rid(network["site"]), cap_kw=50,
+        reason="emergency", starts_at=datetime(2026, 12, 8, 12, tzinfo=UTC),
+        ends_at=datetime(2026, 12, 8, 13, tzinfo=UTC))
+    reason_report = load_analysis.reason_mix(conn, *DEC)
+    reason_by_label = {row["reason"]: row for row in reason_report["reasons"]}
+    assert reason_by_label["peak_shaving"]["events"] == 1
+    assert reason_by_label["peak_shaving"]["capped_minutes"] == 120
+    assert reason_by_label["peak_shaving"]["average_cap_milli_kw"] == 200_000
+    assert reason_by_label["emergency"]["min_cap_kw"] == 50
+    assert reason_by_label["emergency"]["share_permille"] == 500
+    assert reason_by_label["grid_signal"]["events"] == 0
+    assert reason_report["events"] == 2
+    assert reason_report["capped_minutes"] == 180
