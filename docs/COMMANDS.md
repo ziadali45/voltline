@@ -525,3 +525,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by amount band with free sessions apart.
 - `load-event reason-mix --from DATE --to DATE` —
   load events, capped minutes and cap depth by reason.
+- `load-event cap-depth --from DATE --to DATE` —
+  caps banded by share of site grid capacity.
