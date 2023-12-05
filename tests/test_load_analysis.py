@@ -110,3 +110,22 @@ def test_load_cap_depth(network: dict[str, Record], conn: sqlite3.Connection) ->
     assert depth_by_band["25_to_49"]["events"] == 0
     assert depth_report["events"] == 3
     assert depth_report["deep_events"] == 1
+
+
+def test_load_weekday_profile(network: dict[str, Record], conn: sqlite3.Connection) -> None:
+    load_event(conn, network, datetime(2026, 12, 21, 17, tzinfo=UTC),
+               datetime(2026, 12, 21, 19, tzinfo=UTC), 200)
+    load_event(conn, network, datetime(2026, 12, 14, 17, tzinfo=UTC),
+               datetime(2026, 12, 14, 18, tzinfo=UTC), 100)
+    load_event(conn, network, datetime(2026, 12, 12, 12, tzinfo=UTC),
+               datetime(2026, 12, 12, 13, tzinfo=UTC), 300)
+    wday_report = load_analysis.weekday_profile(conn, *DEC)
+    wday_by_label = {row["weekday"]: row for row in wday_report["weekdays"]}
+    assert len(wday_report["weekdays"]) == 7
+    assert wday_by_label["monday"]["events"] == 2
+    assert wday_by_label["monday"]["capped_minutes"] == 180
+    assert wday_by_label["monday"]["average_cap_milli_kw"] == 150_000
+    assert wday_by_label["saturday"]["events"] == 1
+    assert wday_by_label["sunday"]["events"] == 0
+    assert wday_report["busiest_weekday"] == "monday"
+    assert wday_report["weekend_events"] == 1
