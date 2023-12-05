@@ -527,3 +527,5 @@ write in their help text and require `--actor` like every mutation.
   load events, capped minutes and cap depth by reason.
 - `load-event cap-depth --from DATE --to DATE` —
   caps banded by share of site grid capacity.
+- `load-event weekday-profile --from DATE --to DATE` —
+  load events and capped minutes by start weekday.
