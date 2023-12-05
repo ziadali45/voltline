@@ -249,3 +249,52 @@ def cap_depth(conn: sqlite3.Connection, depth_start: date, depth_end: date) -> R
         "events": depth_total,
         "deep_events": sum(as_int(r, "events") for r in depth_rows[:2]),
     }
+
+
+def weekday_profile(conn: sqlite3.Connection, wday_start: date,
+                    wday_end: date) -> Record:
+    """Load events by start weekday, quiet days kept at zero.
+
+    Weekday caps are a grid-management pattern; weekend caps are
+    usually an incident. The profile separates the two without
+    averaging them into a single weekly figure.
+    """
+    wday_bounds = period_bounds(wday_start, wday_end)
+    wday_source = conn.execute(
+        "SELECT CAST(strftime('%w', we.starts_at) AS INTEGER) AS weekday,"
+        " COUNT(*) AS events, COUNT(DISTINCT we.site_id) AS sites,"
+        " COALESCE(SUM(CAST(ROUND((julianday(we.ends_at)"
+        " - julianday(we.starts_at)) * 1440) AS INTEGER)), 0) AS capped_minutes,"
+        " COALESCE(SUM(we.cap_kw), 0) AS cap_kw_total,"
+        " COALESCE(SUM(we.reason = 'emergency'), 0) AS emergency_events"
+        " FROM load_events we WHERE we.starts_at >= ? AND we.starts_at < ?"
+        " GROUP BY weekday", wday_bounds).fetchall()
+    wday_found = {int(r["weekday"]): r for r in wday_source}
+    wday_total = sum(int(r["events"]) for r in wday_source)
+    wday_rows: list[Record] = []
+    for wday_number, wday_label in ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
+                                    (4, "thursday"), (5, "friday"), (6, "saturday"),
+                                    (0, "sunday")):
+        wday_row = wday_found.get(wday_number)
+        if wday_row is None:
+            wday_rows.append({
+                "weekday": wday_label, "events": 0, "sites": 0,
+                "capped_minutes": 0, "emergency_events": 0,
+                "share_permille": 0, "average_cap_milli_kw": 0})
+        else:
+            wday_entry = typed_row(
+                wday_row, ints=("events", "sites", "capped_minutes",
+                                "cap_kw_total", "emergency_events"))
+            wday_events = as_int(wday_entry, "events")
+            wday_entry["weekday"] = wday_label
+            wday_entry["share_permille"] = permille_of(wday_events, wday_total)
+            wday_entry["average_cap_milli_kw"] = average_milli(
+                as_int(wday_entry, "cap_kw_total"), wday_events)
+            del wday_entry["cap_kw_total"]
+            wday_rows.append(wday_entry)
+    busiest = max(wday_rows, key=lambda r: as_int(r, "events"))
+    return {
+        "period": period_pair(wday_start, wday_end), "weekdays": wday_rows,
+        "events": wday_total, "busiest_weekday": busiest["weekday"],
+        "weekend_events": as_int(wday_rows[5], "events") + as_int(wday_rows[6], "events"),
+    }

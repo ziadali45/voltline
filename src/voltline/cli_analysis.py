@@ -241,5 +241,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 load_analysis.reason_mix),
     period_verb("load-event", "cap-depth", "cap depth against site grid capacity",
                 load_analysis.cap_depth),
+    period_verb("load-event", "weekday-profile", "load events by start weekday",
+                load_analysis.weekday_profile),
     # __VERBS__
 )
