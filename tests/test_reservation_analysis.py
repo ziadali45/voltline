@@ -89,3 +89,23 @@ def test_start_hour_profile(conn: sqlite3.Connection, network: dict[str, Record]
     assert report["hours"][17]["held_minutes"] == 180
     assert report["hours"][17]["booking_share_permille"] == 667
     assert report["hours"][9]["cancelled"] == 1
+
+
+def test_reservation_hold_fee_profile(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    hold_seeds = ((15, 14, "completed", 200), (16, 14, "no_show", 300),
+                  (17, 13, "cancelled", 100))
+    hold_customer = network["customer"]
+    for hold_day, hold_end_hour, hold_status, hold_fee in hold_seeds:
+        seeded_booking(conn, network, hold_customer, datetime(2026, 12, hold_day, 13, tzinfo=UTC),
+                       datetime(2026, 12, hold_day, hold_end_hour,
+                                30 if hold_status == "cancelled" else 0, tzinfo=UTC),
+                       status=hold_status, hold_fee=hold_fee)
+    hold_report = reservation_analysis.hold_fee_profile(conn, *DEC)
+    hold_by_status = {row["status"]: row for row in hold_report["statuses"]}
+    assert hold_by_status["completed"]["hold_fees_cents"] == 200
+    assert hold_by_status["no_show"]["fee_share_permille"] == 500
+    assert hold_by_status["cancelled"]["held_minutes"] == 30
+    assert hold_by_status["booked"]["bookings"] == 0
+    assert hold_by_status["expired"]["hold_fees_cents"] == 0
+    assert hold_report["hold_fees_cents"] == 600
+    assert hold_report["bookings"] == 3

@@ -529,3 +529,5 @@ write in their help text and require `--actor` like every mutation.
   caps banded by share of site grid capacity.
 - `load-event weekday-profile --from DATE --to DATE` —
   load events and capped minutes by start weekday.
+- `reservation hold-fees --from DATE --to DATE` —
+  hold fees and held minutes by booking outcome.
