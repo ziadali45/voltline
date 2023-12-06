@@ -6,7 +6,7 @@ import sqlite3
 from datetime import datetime
 
 from conftest import ACTOR, DEC, completed_session, load_event
-from voltline.domain import demand_analysis, load_analysis, loadmgmt
+from voltline.domain import demand_analysis, load_analysis, load_patterns, loadmgmt
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -101,7 +101,7 @@ def test_load_cap_depth(network: dict[str, Record], conn: sqlite3.Connection) ->
                datetime(2026, 12, 10, 19, tzinfo=UTC), 200)
     load_event(conn, network, datetime(2026, 12, 11, 17, tzinfo=UTC),
                datetime(2026, 12, 11, 18, tzinfo=UTC), 400)
-    depth_report = load_analysis.cap_depth(conn, *DEC)
+    depth_report = load_patterns.cap_depth(conn, *DEC)
     depth_by_band = {row["depth_band"]: row for row in depth_report["bands"]}
     assert depth_by_band["under_25"]["events"] == 1
     assert depth_by_band["50_to_74"]["events"] == 1
@@ -119,7 +119,7 @@ def test_load_weekday_profile(network: dict[str, Record], conn: sqlite3.Connecti
                datetime(2026, 12, 14, 18, tzinfo=UTC), 100)
     load_event(conn, network, datetime(2026, 12, 12, 12, tzinfo=UTC),
                datetime(2026, 12, 12, 13, tzinfo=UTC), 300)
-    wday_report = load_analysis.weekday_profile(conn, *DEC)
+    wday_report = load_patterns.weekday_profile(conn, *DEC)
     wday_by_label = {row["weekday"]: row for row in wday_report["weekdays"]}
     assert len(wday_report["weekdays"]) == 7
     assert wday_by_label["monday"]["events"] == 2
