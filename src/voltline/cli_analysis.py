@@ -243,5 +243,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 load_analysis.cap_depth),
     period_verb("load-event", "weekday-profile", "load events by start weekday",
                 load_analysis.weekday_profile),
+    period_verb("reservation", "hold-fees", "hold fees by booking outcome",
+                reservation_analysis.hold_fee_profile),
     # __VERBS__
 )
