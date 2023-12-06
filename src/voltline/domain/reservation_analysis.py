@@ -247,3 +247,50 @@ def start_hour_profile(conn: sqlite3.Connection, profile_start: date, profile_en
         "peak_hour": as_int(peak, "hour") if total_bookings else None,
         "peak_bookings": as_int(peak, "bookings"),
     }
+
+
+def hold_fee_profile(conn: sqlite3.Connection, hold_start: date,
+                     hold_end: date) -> Record:
+    """Hold fees by booking outcome, every status named.
+
+    Fees on completed bookings are revenue for certainty; fees on
+    no-shows are compensation; fees on cancellations are the
+    number that argues about the cancellation policy. One total
+    would hide which argument the money is making.
+    """
+    hold_bounds = period_bounds(hold_start, hold_end)
+    hold_source = conn.execute(
+        "SELECT hb.status AS status, COUNT(*) AS bookings,"
+        " COALESCE(SUM(hb.hold_fee_cents), 0) AS hold_fees_cents,"
+        " COALESCE(SUM(CAST(ROUND((julianday(hb.ends_at)"
+        " - julianday(hb.starts_at)) * 1440) AS INTEGER)), 0) AS held_minutes,"
+        " COUNT(DISTINCT hb.customer_id) AS customers,"
+        " COUNT(DISTINCT hb.connector_id) AS connectors"
+        " FROM reservations hb WHERE hb.starts_at >= ? AND hb.starts_at < ?"
+        " GROUP BY hb.status", hold_bounds).fetchall()
+    hold_found = {str(r["status"]): r for r in hold_source}
+    hold_fee_total = sum(int(r["hold_fees_cents"]) for r in hold_source)
+    hold_rows: list[Record] = []
+    hold_labels = ("booked", "checked_in", "completed", "cancelled", "no_show", "expired")
+    for hold_label in hold_labels:
+        hold_row = hold_found.get(hold_label)
+        if hold_row is None:
+            hold_rows.append({
+                "status": hold_label, "bookings": 0, "hold_fees_cents": 0,
+                "held_minutes": 0, "customers": 0, "connectors": 0,
+                "fee_share_permille": 0, "average_fee_milli_cents": 0})
+        else:
+            hold_entry = typed_row(
+                hold_row, ints=("bookings", "hold_fees_cents", "held_minutes",
+                                "customers", "connectors"), strs=("status",))
+            hold_bookings = as_int(hold_entry, "bookings")
+            hold_fees = as_int(hold_entry, "hold_fees_cents")
+            hold_entry["fee_share_permille"] = permille_of(hold_fees, hold_fee_total)
+            hold_entry["average_fee_milli_cents"] = average_milli(
+                hold_fees, hold_bookings)
+            hold_rows.append(hold_entry)
+    return {
+        "period": period_pair(hold_start, hold_end), "statuses": hold_rows,
+        "bookings": sum(as_int(r, "bookings") for r in hold_rows),
+        "hold_fees_cents": hold_fee_total,
+    }
