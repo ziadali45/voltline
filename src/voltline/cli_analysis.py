@@ -32,6 +32,7 @@ from voltline.domain import (
     payment_analysis,
     pricing_analysis,
     reservation_analysis,
+    reservation_patterns,
     roaming_analysis,
     roaming_exposure,
     session_analysis,
@@ -83,7 +84,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("reservation", "status-funnel", "booking outcomes as a funnel",
                 reservation_analysis.status_funnel),
     period_verb("reservation", "start-hour-profile", "bookings by start hour",
-                reservation_analysis.start_hour_profile),
+                reservation_patterns.start_hour_profile),
     period_verb("fault", "severity-mix", "faults and open share by severity",
                 fault_analysis.severity_mix),
     period_verb("fault", "source-mix", "fault origin and severe share",
@@ -245,6 +246,6 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("load-event", "weekday-profile", "load events by start weekday",
                 load_patterns.weekday_profile),
     period_verb("reservation", "hold-fees", "hold fees by booking outcome",
-                reservation_analysis.hold_fee_profile),
+                reservation_patterns.hold_fee_profile),
     # __VERBS__
 )
