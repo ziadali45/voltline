@@ -78,3 +78,23 @@ def test_code_recurrence(conn: sqlite3.Connection, network: dict[str, Record]) -
     assert lead["repeat"] is True and lead["faults_per_point_milli"] == 2000
     assert report["recurring_codes"] == 1 and report["code_total"] == 2
     assert lead["first_reported_at"] == "2026-12-05T04:00:00Z"
+
+
+def test_fault_hour_profile(network: dict[str, Record], conn: sqlite3.Connection) -> None:
+    fhour_point = rid(network["charge_point"])
+    seeded_fault(conn, fhour_point, "FH-1", "critical",
+                 datetime(2026, 12, 9, 8, 15, tzinfo=UTC))
+    seeded_fault(conn, fhour_point, "FH-2", "low",
+                 datetime(2026, 12, 10, 8, 45, tzinfo=UTC))
+    seeded_fault(conn, fhour_point, "FH-3", "high",
+                 datetime(2026, 12, 11, 18, 5, tzinfo=UTC))
+    fhour_report = fault_analysis.hour_profile(conn, *DEC)
+    assert len(fhour_report["hours"]) == 24
+    assert fhour_report["hours"][8]["faults"] == 2
+    assert fhour_report["hours"][8]["severe"] == 1
+    assert fhour_report["hours"][8]["severe_permille"] == 500
+    assert fhour_report["hours"][3]["faults"] == 0
+    assert fhour_report["peak_hour"] == 8
+    assert fhour_report["active_hours"] == 2
+    assert fhour_report["severe"] == 2
+    assert fhour_report["open_faults"] == 3

@@ -531,3 +531,5 @@ write in their help text and require `--actor` like every mutation.
   load events and capped minutes by start weekday.
 - `reservation hold-fees --from DATE --to DATE` —
   hold fees and held minutes by booking outcome.
+- `fault hour-profile --from DATE --to DATE` —
+  fault reports by reported hour with severe/open weight.
