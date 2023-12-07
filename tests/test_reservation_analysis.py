@@ -8,7 +8,7 @@ from datetime import datetime
 import pytest
 
 from conftest import DEC, make, seeded_booking
-from voltline.domain import reservation_analysis
+from voltline.domain import reservation_analysis, reservation_patterns
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -83,7 +83,7 @@ def test_start_hour_profile(conn: sqlite3.Connection, network: dict[str, Record]
                    datetime(2026, 12, 27, 19, tzinfo=UTC), status="booked")
     seeded_booking(conn, network, network["customer"], datetime(2026, 12, 28, 9, tzinfo=UTC),
                    datetime(2026, 12, 28, 10, tzinfo=UTC), status="cancelled")
-    report = reservation_analysis.start_hour_profile(conn, *DEC)
+    report = reservation_patterns.start_hour_profile(conn, *DEC)
     assert len(report["hours"]) == 24
     assert report["peak_hour"] == 17 and report["peak_bookings"] == 2
     assert report["hours"][17]["held_minutes"] == 180
@@ -100,7 +100,7 @@ def test_reservation_hold_fee_profile(conn: sqlite3.Connection, network: dict[st
                        datetime(2026, 12, hold_day, hold_end_hour,
                                 30 if hold_status == "cancelled" else 0, tzinfo=UTC),
                        status=hold_status, hold_fee=hold_fee)
-    hold_report = reservation_analysis.hold_fee_profile(conn, *DEC)
+    hold_report = reservation_patterns.hold_fee_profile(conn, *DEC)
     hold_by_status = {row["status"]: row for row in hold_report["statuses"]}
     assert hold_by_status["completed"]["hold_fees_cents"] == 200
     assert hold_by_status["no_show"]["fee_share_permille"] == 500
