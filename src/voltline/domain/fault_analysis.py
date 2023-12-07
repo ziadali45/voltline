@@ -231,3 +231,48 @@ def code_recurrence(conn: sqlite3.Connection, code_start: date,
         "recurring_codes": sum(1 for r in code_rows if r["repeat"]),
         "faults": sum(as_int(r, "faults") for r in code_rows),
     }
+
+
+def hour_profile(conn: sqlite3.Connection, fhour_start: date,
+                 fhour_end: date) -> Record:
+    """Fault reports by hour of day, quiet hours kept at zero.
+
+    A fault spike at shift change reads differently from one at
+    peak charging; severe and still-open counts ride along so the
+    peak hour is judged by weight, not just volume.
+    """
+    fhour_bounds = period_bounds(fhour_start, fhour_end)
+    fhour_source = conn.execute(
+        "SELECT CAST(strftime('%H', fh.reported_at) AS INTEGER) AS reported_hour,"
+        " COUNT(*) AS faults,"
+        " COALESCE(SUM(fh.severity IN ('high', 'critical')), 0) AS severe,"
+        " COALESCE(SUM(fh.status IN ('open', 'acknowledged', 'in_progress')), 0)"
+        " AS open_faults, COUNT(DISTINCT fh.charge_point_id) AS charge_points"
+        " FROM faults fh WHERE fh.reported_at >= ? AND fh.reported_at < ?"
+        " GROUP BY reported_hour", fhour_bounds).fetchall()
+    fhour_found = {int(r["reported_hour"]): r for r in fhour_source}
+    fhour_total = sum(int(r["faults"]) for r in fhour_source)
+    fhour_rows: list[Record] = []
+    for fhour_label in range(24):
+        fhour_row = fhour_found.get(fhour_label)
+        if fhour_row is None:
+            fhour_rows.append({
+                "reported_hour": fhour_label, "faults": 0, "severe": 0,
+                "open_faults": 0, "charge_points": 0, "share_permille": 0,
+                "severe_permille": 0})
+        else:
+            fhour_entry = typed_row(
+                fhour_row, ints=("reported_hour", "faults", "severe",
+                                 "open_faults", "charge_points"))
+            fhour_faults = as_int(fhour_entry, "faults")
+            fhour_entry["share_permille"] = permille_of(fhour_faults, fhour_total)
+            fhour_entry["severe_permille"] = permille_of(
+                as_int(fhour_entry, "severe"), fhour_faults)
+            fhour_rows.append(fhour_entry)
+    fhour_peak = max(fhour_rows, key=lambda r: as_int(r, "faults"))
+    return {
+        "period": period_pair(fhour_start, fhour_end), "hours": fhour_rows,
+        "faults": fhour_total, "peak_hour": fhour_peak["reported_hour"],
+        "active_hours": sum(1 for r in fhour_rows if as_int(r, "faults")),
+        **common.totals_of(fhour_rows, ("severe", "open_faults")),
+    }
