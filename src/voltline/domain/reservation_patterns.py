@@ -98,3 +98,53 @@ def hold_fee_profile(conn: sqlite3.Connection, hold_start: date,
         "bookings": sum(as_int(r, "bookings") for r in hold_rows),
         "hold_fees_cents": hold_fee_total,
     }
+
+
+def weekday_profile(conn: sqlite3.Connection, rday_start: date,
+                    rday_end: date) -> Record:
+    """Bookings by start weekday with outcome weight per day.
+
+    Weekend demand that mostly no-shows is a different problem
+    from weekday demand that completes; outcomes ride beside the
+    booking count so the shape is readable in one pass.
+    """
+    rday_bounds = period_bounds(rday_start, rday_end)
+    rday_source = conn.execute(
+        "SELECT CAST(strftime('%w', rwb.starts_at) AS INTEGER) AS weekday, COUNT(*) AS bookings,"
+        " COALESCE(SUM(rwb.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(rwb.status = 'cancelled'), 0) AS cancelled,"
+        " COALESCE(SUM(rwb.status = 'no_show'), 0) AS no_shows,"
+        " COALESCE(SUM(rwb.hold_fee_cents), 0) AS hold_fees_cents,"
+        " COALESCE(SUM(CAST(ROUND((julianday(rwb.ends_at)"
+        " - julianday(rwb.starts_at)) * 1440) AS INTEGER)), 0) AS held_minutes"
+        " FROM reservations rwb WHERE rwb.starts_at >= ? AND rwb.starts_at < ?"
+        " GROUP BY weekday", rday_bounds).fetchall()
+    rday_found = {int(r["weekday"]): r for r in rday_source}
+    rday_total = sum(int(r["bookings"]) for r in rday_source)
+    rday_rows: list[Record] = []
+    for rday_number, rday_label in ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
+                                    (4, "thursday"), (5, "friday"), (6, "saturday"),
+                                    (0, "sunday")):
+        rday_row = rday_found.get(rday_number)
+        if rday_row is None:
+            rday_rows.append({
+                "weekday": rday_label, "bookings": 0, "completed": 0,
+                "cancelled": 0, "no_shows": 0, "hold_fees_cents": 0,
+                "held_minutes": 0, "share_permille": 0, "completion_permille": 0})
+        else:
+            rday_entry = typed_row(
+                rday_row, ints=("bookings", "completed", "cancelled", "no_shows",
+                                "hold_fees_cents", "held_minutes"))
+            rday_bookings = as_int(rday_entry, "bookings")
+            rday_entry["weekday"] = rday_label
+            rday_entry["share_permille"] = permille_of(rday_bookings, rday_total)
+            rday_entry["completion_permille"] = permille_of(
+                as_int(rday_entry, "completed"), rday_bookings)
+            rday_rows.append(rday_entry)
+    rday_busiest = max(rday_rows, key=lambda r: as_int(r, "bookings"))
+    return {
+        "period": period_pair(rday_start, rday_end), "weekdays": rday_rows,
+        "bookings": rday_total, "busiest_weekday": rday_busiest["weekday"],
+        "weekend_bookings": as_int(rday_rows[5], "bookings")
+        + as_int(rday_rows[6], "bookings"),
+    }
