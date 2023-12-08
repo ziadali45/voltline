@@ -189,3 +189,46 @@ def charge_point_status_mix(conn: sqlite3.Connection) -> Record:
         "faulted_points": as_int(point_status_rows[2], "charge_points"),
         "heartbeat_seen": sum(as_int(r, "heartbeat_seen") for r in point_status_rows),
     }
+
+
+def firmware_mix(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
+    """Charge-point estate by firmware version, health beside size.
+
+    A version with every point faulted matters more than its fleet
+    share; online and faulted counts ride along so a bad rollout
+    is visible before it is large.
+    """
+    validate_limit(limit, maximum=457)
+    firmware_source = conn.execute(
+        "SELECT COALESCE(fcp.firmware_version, 'unknown') AS firmware_version,"
+        " COUNT(DISTINCT fcp.id) AS charge_points,"
+        " COUNT(DISTINCT fcp.site_id) AS sites,"
+        " COALESCE(SUM(fcp.status = 'online'), 0) AS online,"
+        " COALESCE(SUM(fcp.status = 'faulted'), 0) AS faulted,"
+        " COALESCE(SUM(fcp.status = 'offline'), 0) AS offline,"
+        " COUNT(DISTINCT fcon.id) AS connectors,"
+        " COALESCE(SUM(fcp.max_power_kw), 0) AS point_power_kw"
+        " FROM charge_points fcp"
+        " LEFT JOIN connectors fcon ON fcon.charge_point_id = fcp.id"
+        " GROUP BY firmware_version"
+        " ORDER BY charge_points DESC, firmware_version").fetchall()
+    firmware_total = sum(int(r["charge_points"]) for r in firmware_source)
+    firmware_rows: list[Record] = []
+    for firmware_row in firmware_source[:limit]:
+        firmware_entry = typed_row(
+            firmware_row, ints=("charge_points", "sites", "online", "faulted",
+                                "offline", "connectors", "point_power_kw"),
+            strs=("firmware_version",))
+        firmware_points = as_int(firmware_entry, "charge_points")
+        firmware_entry["share_permille"] = permille_of(firmware_points, firmware_total)
+        firmware_entry["online_permille"] = permille_of(
+            as_int(firmware_entry, "online"), firmware_points)
+        firmware_entry["average_point_milli_kw"] = average_milli(
+            as_int(firmware_entry, "point_power_kw"), firmware_points)
+        firmware_rows.append(firmware_entry)
+    return {
+        "versions": firmware_rows, "charge_points": firmware_total,
+        "version_count": len(firmware_source),
+        "truncated": len(firmware_source) > limit, "limit": limit,
+        **totals_of(firmware_rows, ("online", "faulted", "connectors")),
+    }
