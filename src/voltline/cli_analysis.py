@@ -249,5 +249,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 reservation_patterns.hold_fee_profile),
     period_verb("fault", "hour-profile", "fault reports by hour of day",
                 fault_analysis.hour_profile),
+    period_verb("reservation", "weekday-profile", "bookings and outcomes by weekday",
+                reservation_patterns.weekday_profile),
     # __VERBS__
 )
