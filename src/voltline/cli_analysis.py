@@ -251,5 +251,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 fault_analysis.hour_profile),
     period_verb("reservation", "weekday-profile", "bookings and outcomes by weekday",
                 reservation_patterns.weekday_profile),
+    limit_verb("charge-point", "firmware-mix", "estate and health by firmware version",
+               network_analysis.firmware_mix),
     # __VERBS__
 )

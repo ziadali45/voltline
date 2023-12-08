@@ -535,3 +535,5 @@ write in their help text and require `--actor` like every mutation.
   fault reports by reported hour with severe/open weight.
 - `reservation weekday-profile --from DATE --to DATE` —
   bookings, outcomes and hold fees by start weekday.
+- `charge-point firmware-mix [--limit N]` —
+  charge points, online/faulted health and connectors by firmware.

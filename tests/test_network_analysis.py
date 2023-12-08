@@ -116,3 +116,24 @@ def test_installed_cohorts(conn: sqlite3.Connection, network: dict[str, Record])
     assert cohort_report["oldest_cohort"] == "2021"
     assert cohort_report["unknown_cohort_points"] == 1
     assert cohort_report["charge_points"] == 3
+
+
+def test_charge_point_firmware_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    firmware_site_id = rid(network["site"])
+    make(conn, "charge_point", site_id=firmware_site_id, serial="FW-NEW-1",
+         firmware_version="2.0.0", status="online", max_power_kw=200)
+    make(conn, "charge_point", site_id=firmware_site_id, serial="FW-NEW-2",
+         firmware_version="2.0.0", status="faulted", max_power_kw=200)
+    make(conn, "charge_point", site_id=firmware_site_id, serial="FW-OLD-1",
+         firmware_version="1.0.0", status="offline", max_power_kw=50)
+    firmware_report = network_analysis.firmware_mix(conn)
+    firmware_by_version = {row["firmware_version"]: row
+                           for row in firmware_report["versions"]}
+    assert firmware_by_version["2.0.0"]["charge_points"] == 2
+    assert firmware_by_version["2.0.0"]["online_permille"] == 500
+    assert firmware_by_version["2.0.0"]["faulted"] == 1
+    assert firmware_by_version["1.0.0"]["charge_points"] == 2
+    assert firmware_by_version["1.0.0"]["offline"] == 1
+    assert firmware_by_version["1.0.0"]["connectors"] == 1
+    assert firmware_report["charge_points"] == 4
+    assert firmware_report["version_count"] == 2
