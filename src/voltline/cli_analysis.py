@@ -253,5 +253,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 reservation_patterns.weekday_profile),
     limit_verb("charge-point", "firmware-mix", "estate and health by firmware version",
                network_analysis.firmware_mix),
+    Verb("site", "grid-bands", "sites and estate by grid capacity band",
+         network_footprint.grid_bands, actor=False),
     # __VERBS__
 )
