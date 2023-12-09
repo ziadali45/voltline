@@ -108,3 +108,49 @@ def installed_cohorts(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
                                      if r["cohort_year"] == "unknown"),
         "oldest_cohort": cohort_rows[0]["cohort_year"] if cohort_rows else None,
     }
+
+
+def grid_bands(conn: sqlite3.Connection) -> Record:
+    """Sites by grid-capacity band with the estate each band carries.
+
+    Grid capacity is summed per site once; points and connectors
+    are distinct counts, so a large site cannot inflate its band
+    by having many plugs on few points.
+    """
+    grid_source = conn.execute(
+        "SELECT CASE WHEN gs.grid_capacity_kw < 100 THEN 'under_100'"
+        " WHEN gs.grid_capacity_kw < 250 THEN '100_to_249'"
+        " WHEN gs.grid_capacity_kw < 500 THEN '250_to_499'"
+        " WHEN gs.grid_capacity_kw < 1000 THEN '500_to_999'"
+        " ELSE '1000_plus' END AS grid_band, COUNT(DISTINCT gs.id) AS sites,"
+        " COALESCE(SUM(gs.grid_capacity_kw), 0) AS grid_capacity_kw,"
+        " COUNT(DISTINCT gcp.id) AS charge_points,"
+        " COUNT(DISTINCT gcon.id) AS connectors,"
+        " COALESCE(SUM(gs.status = 'active'), 0) AS active_sites"
+        " FROM sites gs LEFT JOIN charge_points gcp ON gcp.site_id = gs.id"
+        " LEFT JOIN connectors gcon ON gcon.charge_point_id = gcp.id"
+        " GROUP BY grid_band").fetchall()
+    grid_found = {str(r["grid_band"]): r for r in grid_source}
+    grid_site_total = sum(int(r["sites"]) for r in grid_source)
+    grid_rows: list[Record] = []
+    for grid_label in ("under_100", "100_to_249", "250_to_499", "500_to_999",
+                       "1000_plus"):
+        grid_row = grid_found.get(grid_label)
+        if grid_row is None:
+            grid_rows.append({
+                "grid_band": grid_label, "sites": 0, "grid_capacity_kw": 0,
+                "charge_points": 0, "connectors": 0, "active_sites": 0,
+                "share_permille": 0, "average_grid_milli_kw": 0})
+        else:
+            grid_entry = typed_row(
+                grid_row, ints=("sites", "grid_capacity_kw", "charge_points",
+                                "connectors", "active_sites"), strs=("grid_band",))
+            grid_sites = as_int(grid_entry, "sites")
+            grid_entry["share_permille"] = permille_of(grid_sites, grid_site_total)
+            grid_entry["average_grid_milli_kw"] = average_milli(
+                as_int(grid_entry, "grid_capacity_kw"), grid_sites)
+            grid_rows.append(grid_entry)
+    return {
+        "bands": grid_rows, "sites": grid_site_total,
+        **totals_of(grid_rows, ("grid_capacity_kw", "charge_points", "connectors")),
+    }
