@@ -84,3 +84,21 @@ def test_api_key_posture(conn: sqlite3.Connection, network: dict[str, Record]) -
     assert report["expiring_within_30d"] == 1
     assert report["never_used"] == 2
     assert "key_hash" not in str(report) and "key_prefix" not in str(report)
+
+
+def test_customer_balance_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=18, customer=network["customer"])
+    tight_balance = make(conn, "customer", name="Tight Balance",
+                         credit_limit_cents=100)
+    completed_session(conn, network, day=19, customer=tight_balance)
+    make(conn, "customer", name="Quiet Balance", credit_limit_cents=5000)
+    balance_report = customer_analysis.balance_bands(conn)
+    balance_by_band = {row["balance_band"]: row for row in balance_report["bands"]}
+    assert balance_by_band["under_half"]["customers"] == 1
+    assert balance_by_band["under_half"]["balance_cents"] == 950
+    assert balance_by_band["over_limit"]["customers"] == 1
+    assert balance_by_band["over_limit"]["average_balance_milli_cents"] == 950_000
+    assert balance_by_band["in_credit"]["customers"] == 1
+    assert balance_by_band["half_to_limit"]["customers"] == 0
+    assert balance_report["customers"] == 3
+    assert balance_report["balance_cents"] == 1900

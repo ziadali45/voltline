@@ -240,3 +240,49 @@ def api_key_posture(conn: sqlite3.Connection, today: date) -> Record:
         "expiring_within_30d": int(horizon["expiring_30d"]),
         "never_used": sum(as_int(r, "never_used") for r in posture_rows),
     }
+
+
+def balance_bands(conn: sqlite3.Connection) -> Record:
+    """Customers by balance against their credit limit.
+
+    Over-limit is its own band, including balance owed on a zero
+    limit: folding those into a utilisation percentage would need
+    a division the data does not support. In-credit means balance
+    at or below zero.
+    """
+    balance_source = conn.execute(
+        "SELECT CASE WHEN bc.balance_cents <= 0 THEN 'in_credit'"
+        " WHEN bc.credit_limit_cents = 0 THEN 'over_limit'"
+        " WHEN bc.balance_cents * 2 < bc.credit_limit_cents THEN 'under_half'"
+        " WHEN bc.balance_cents <= bc.credit_limit_cents THEN 'half_to_limit'"
+        " ELSE 'over_limit' END AS balance_band, COUNT(*) AS customers,"
+        " COALESCE(SUM(bc.balance_cents), 0) AS balance_cents,"
+        " COALESCE(SUM(bc.credit_limit_cents), 0) AS credit_limit_cents,"
+        " COALESCE(SUM(bc.status = 'suspended'), 0) AS suspended"
+        " FROM customers bc GROUP BY balance_band").fetchall()
+    balance_found = {str(r["balance_band"]): r for r in balance_source}
+    balance_total = sum(int(r["customers"]) for r in balance_source)
+    balance_entries: list[Record] = []
+    for balance_label in ("in_credit", "under_half", "half_to_limit", "over_limit"):
+        balance_row = balance_found.get(balance_label)
+        if balance_row is None:
+            balance_entries.append({
+                "balance_band": balance_label, "customers": 0, "balance_cents": 0,
+                "credit_limit_cents": 0, "suspended": 0, "share_permille": 0,
+                "average_balance_milli_cents": 0})
+        else:
+            balance_entry = typed_row(
+                balance_row, ints=("customers", "balance_cents",
+                                   "credit_limit_cents", "suspended"),
+                strs=("balance_band",))
+            balance_customers = as_int(balance_entry, "customers")
+            balance_entry["share_permille"] = permille_of(
+                balance_customers, balance_total)
+            balance_entry["average_balance_milli_cents"] = average_milli(
+                as_int(balance_entry, "balance_cents"), balance_customers)
+            balance_entries.append(balance_entry)
+    return {
+        "bands": balance_entries, "customers": balance_total,
+        **common.totals_of(balance_entries, ("balance_cents", "credit_limit_cents",
+                                          "suspended")),
+    }

@@ -539,3 +539,5 @@ write in their help text and require `--actor` like every mutation.
   charge points, online/faulted health and connectors by firmware.
 - `site grid-bands` —
   sites, grid capacity, points and connectors by capacity band.
+- `customer balance-bands` —
+  customers by balance against credit limit, over-limit apart.
