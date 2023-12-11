@@ -487,7 +487,7 @@ write in their help text and require `--actor` like every mutation.
   readings and average power by recorded hour.
 - `session reading-cadence --from DATE --to DATE` —
   consecutive-reading gaps bucketed by minutes.
-- `payment method-mix --from DATE --to DATE` —
+- `payment method-outcomes --from DATE --to DATE` —
   completed/refunded/net cents and share per payment method.
 - `payment status-mix --from DATE --to DATE` —
   payments by status with reference coverage counted, never shown.
@@ -529,7 +529,7 @@ write in their help text and require `--actor` like every mutation.
   caps banded by share of site grid capacity.
 - `load-event weekday-profile --from DATE --to DATE` —
   load events and capped minutes by start weekday.
-- `reservation hold-fees --from DATE --to DATE` —
+- `reservation hold-fee-outcomes --from DATE --to DATE` —
   hold fees and held minutes by booking outcome.
 - `fault hour-profile --from DATE --to DATE` —
   fault reports by reported hour with severe/open weight.
