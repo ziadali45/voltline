@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime
 
 from conftest import ACTOR, DEC, completed_session, make
 from voltline.domain import accounts, customer_analysis
@@ -102,3 +102,23 @@ def test_customer_balance_bands(conn: sqlite3.Connection, network: dict[str, Rec
     assert balance_by_band["half_to_limit"]["customers"] == 0
     assert balance_report["customers"] == 3
     assert balance_report["balance_cents"] == 1900
+
+
+def test_api_key_expiry_bands(network: dict[str, Record], conn: sqlite3.Connection) -> None:
+    expiry_customer = rid(network["customer"])
+    accounts.issue_api_key(conn, actor=ACTOR, label="soon", customer_id=expiry_customer,
+                           scopes=("read",),
+                           expires_at=datetime(2027, 1, 3, tzinfo=UTC))
+    accounts.issue_api_key(conn, actor=ACTOR, label="stale", customer_id=expiry_customer,
+                           scopes=("admin",), expires_at=datetime(2026, 12, 20, tzinfo=UTC))
+    accounts.issue_api_key(conn, actor=ACTOR, label="forever",
+                           customer_id=expiry_customer, scopes=("charge",))
+    expiry_report = customer_analysis.api_key_expiry(conn, date(2026, 12, 31))
+    expiry_by_band = {row["expiry_band"]: row for row in expiry_report["bands"]}
+    assert expiry_by_band["within_7_days"]["keys"] == 1
+    assert expiry_by_band["past_expiry"]["keys"] == 1
+    assert expiry_by_band["past_expiry"]["admin_keys"] == 1
+    assert expiry_by_band["no_expiry"]["keys"] == 1
+    assert expiry_by_band["over_90_days"]["keys"] == 0
+    assert expiry_report["active_keys"] == 3
+    assert expiry_report["admin_keys"] == 1
