@@ -286,3 +286,55 @@ def balance_bands(conn: sqlite3.Connection) -> Record:
         **common.totals_of(balance_entries, ("balance_cents", "credit_limit_cents",
                                           "suspended")),
     }
+
+
+def api_key_expiry(conn: sqlite3.Connection, today: date) -> Record:
+    """Active API keys by time left before expiry, stale named apart.
+
+    A key still marked active past its expiry date is a sweep that
+    has not run; it gets its own band instead of inflating the
+    within-a-week count. Hashes and prefixes never render.
+    """
+    expiry_stamp = today.isoformat()
+    expiry_source = conn.execute(
+        "SELECT CASE WHEN ak.expires_at IS NULL THEN 'no_expiry'"
+        " WHEN substr(ak.expires_at, 1, 10) < ? THEN 'past_expiry'"
+        " WHEN substr(ak.expires_at, 1, 10) <= date(?, '+7 days')"
+        " THEN 'within_7_days'"
+        " WHEN substr(ak.expires_at, 1, 10) <= date(?, '+30 days')"
+        " THEN '8_to_30_days'"
+        " WHEN substr(ak.expires_at, 1, 10) <= date(?, '+90 days')"
+        " THEN '31_to_90_days' ELSE 'over_90_days' END AS expiry_band,"
+        " COUNT(*) AS keys, COUNT(DISTINCT ak.customer_id) AS customers,"
+        " COALESCE(SUM(ak.last_used_at IS NOT NULL), 0) AS used_keys,"
+        " COALESCE(SUM(ak.scopes LIKE '%admin%'), 0) AS admin_keys"
+        " FROM api_keys ak WHERE ak.status = 'active' GROUP BY expiry_band",
+        (expiry_stamp, expiry_stamp, expiry_stamp, expiry_stamp)).fetchall()
+    status_row = conn.execute(
+        "SELECT COALESCE(SUM(ak2.status = 'revoked'), 0) AS revoked,"
+        " COALESCE(SUM(ak2.status = 'expired'), 0) AS expired"
+        " FROM api_keys ak2").fetchone()
+    expiry_found = {str(r["expiry_band"]): r for r in expiry_source}
+    expiry_total = sum(int(r["keys"]) for r in expiry_source)
+    expiry_entries: list[Record] = []
+    for expiry_label in ("past_expiry", "within_7_days", "8_to_30_days",
+                         "31_to_90_days", "over_90_days", "no_expiry"):
+        expiry_row = expiry_found.get(expiry_label)
+        if expiry_row is None:
+            expiry_entries.append({
+                "expiry_band": expiry_label, "keys": 0, "customers": 0,
+                "used_keys": 0, "admin_keys": 0, "share_permille": 0})
+        else:
+            expiry_entry = typed_row(
+                expiry_row, ints=("keys", "customers", "used_keys", "admin_keys"),
+                strs=("expiry_band",))
+            expiry_entry["share_permille"] = permille_of(
+                as_int(expiry_entry, "keys"), expiry_total)
+            expiry_entries.append(expiry_entry)
+    return {
+        "as_of": expiry_stamp, "bands": expiry_entries,
+        "active_keys": expiry_total,
+        "revoked_keys": int(status_row["revoked"]),
+        "expired_keys": int(status_row["expired"]),
+        "admin_keys": sum(as_int(r, "admin_keys") for r in expiry_entries),
+    }

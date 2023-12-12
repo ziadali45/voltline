@@ -257,5 +257,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          network_footprint.grid_bands, actor=False),
     Verb("customer", "balance-bands", "customers by balance against credit limit",
          customer_analysis.balance_bands, actor=False),
+    today_verb("api-key", "expiry-bands", "active keys by time to expiry",
+               customer_analysis.api_key_expiry),
     # __VERBS__
 )
