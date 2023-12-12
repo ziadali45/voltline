@@ -51,15 +51,15 @@ def test_low_fault_does_not_block(
 def test_second_blocking_fault_keeps_equipment_down(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    cp_id = rid(network["charge_point"])
-    first = faults.open_fault(conn, actor=ACTOR, charge_point_id=cp_id,
+    blocking_cp_id = rid(network["charge_point"])
+    first = faults.open_fault(conn, actor=ACTOR, charge_point_id=blocking_cp_id,
                               code="A", severity="high")
-    second = faults.open_fault(conn, actor=ACTOR, charge_point_id=cp_id,
+    second = faults.open_fault(conn, actor=ACTOR, charge_point_id=blocking_cp_id,
                                code="B", severity="critical")
     faults.resolve_fault(conn, rid(first), actor=ACTOR)
-    assert _status(conn, "charge_point", cp_id) == "faulted"
+    assert _status(conn, "charge_point", blocking_cp_id) == "faulted"
     faults.resolve_fault(conn, rid(second), actor=ACTOR)
-    assert _status(conn, "charge_point", cp_id) == "online"
+    assert _status(conn, "charge_point", blocking_cp_id) == "online"
 
 
 def test_connector_fault_faults_active_session(
@@ -110,20 +110,20 @@ def test_fault_transition_guards(
 def test_maintenance_lifecycle(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    cp_id = rid(network["charge_point"])
+    lifecycle_cp_id = rid(network["charge_point"])
     job = faults.schedule_maintenance(
-        conn, actor=ACTOR, charge_point_id=cp_id, title="Annual inspection",
+        conn, actor=ACTOR, charge_point_id=lifecycle_cp_id, title="Annual inspection",
         scheduled_for=date(2026, 12, 28), technician="Sam",
         estimated_cost_cents=20_000,
     )
     assert job["status"] == "scheduled"
     faults.start_maintenance(conn, rid(job), actor=ACTOR)
-    assert _status(conn, "charge_point", cp_id) == "maintenance"
+    assert _status(conn, "charge_point", lifecycle_cp_id) == "maintenance"
     completed = faults.complete_maintenance(
         conn, rid(job), actor=ACTOR, actual_cost_cents=18_500)
     assert completed["status"] == "completed"
     assert completed["actual_cost_cents"] == 18_500
-    assert _status(conn, "charge_point", cp_id) == "online"
+    assert _status(conn, "charge_point", lifecycle_cp_id) == "online"
     with pytest.raises(StateError):
         faults.complete_maintenance(conn, rid(job), actor=ACTOR,
                                     actual_cost_cents=1)
@@ -132,30 +132,30 @@ def test_maintenance_lifecycle(
 def test_maintenance_completion_with_open_blocking_fault(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    cp_id = rid(network["charge_point"])
-    faults.open_fault(conn, actor=ACTOR, charge_point_id=cp_id,
+    completion_cp_id = rid(network["charge_point"])
+    faults.open_fault(conn, actor=ACTOR, charge_point_id=completion_cp_id,
                       code="HOT", severity="critical")
     job = faults.schedule_maintenance(
-        conn, actor=ACTOR, charge_point_id=cp_id, title="Inspect",
+        conn, actor=ACTOR, charge_point_id=completion_cp_id, title="Inspect",
         scheduled_for=date(2026, 12, 26),
     )
     faults.start_maintenance(conn, rid(job), actor=ACTOR)
     faults.complete_maintenance(conn, rid(job), actor=ACTOR,
                                 actual_cost_cents=100)
-    assert _status(conn, "charge_point", cp_id) == "faulted"
+    assert _status(conn, "charge_point", completion_cp_id) == "faulted"
 
 
 def test_maintenance_validation(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    cp_id = rid(network["charge_point"])
+    validation_cp_id = rid(network["charge_point"])
     with pytest.raises(ValidationError):
         faults.schedule_maintenance(
-            conn, actor=ACTOR, charge_point_id=cp_id, title="X",
+            conn, actor=ACTOR, charge_point_id=validation_cp_id, title="X",
             scheduled_for=date(2026, 12, 26), estimated_cost_cents=-1,
         )
     job = faults.schedule_maintenance(
-        conn, actor=ACTOR, charge_point_id=cp_id, title="X",
+        conn, actor=ACTOR, charge_point_id=validation_cp_id, title="X",
         scheduled_for=date(2026, 12, 26),
     )
     cancelled = faults.cancel_maintenance(conn, rid(job), actor=ACTOR)

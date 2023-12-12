@@ -169,6 +169,7 @@ Factory = Callable[..., Record]
 
 
 DEC = (date(2026, 12, 1), date(2026, 12, 31))
+DEC_ARGS = ("--from", "2026-12-01", "--to", "2026-12-31")
 
 
 def completed_session(

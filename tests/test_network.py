@@ -21,11 +21,11 @@ NOW = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
 def test_heartbeat_brings_offline_back(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    cp_id = rid(network["charge_point"])
-    update_record(conn, get_entity("charge_point"), cp_id,
+    heartbeat_cp_id = rid(network["charge_point"])
+    update_record(conn, get_entity("charge_point"), heartbeat_cp_id,
                   {"status": "offline"}, actor=ACTOR)
     updated = net.record_heartbeat(
-        conn, cp_id, actor=ACTOR, moment=NOW, firmware_version="1.1.0")
+        conn, heartbeat_cp_id, actor=ACTOR, moment=NOW, firmware_version="1.1.0")
     assert updated["status"] == "online"
     assert updated["last_heartbeat_at"] == "2026-12-25T12:00:00Z"
     assert updated["firmware_version"] == "1.1.0"
@@ -34,18 +34,18 @@ def test_heartbeat_brings_offline_back(
 def test_heartbeat_does_not_override_faulted(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    cp_id = rid(network["charge_point"])
-    update_record(conn, get_entity("charge_point"), cp_id,
+    faulted_cp_id = rid(network["charge_point"])
+    update_record(conn, get_entity("charge_point"), faulted_cp_id,
                   {"status": "faulted"}, actor=ACTOR)
-    updated = net.record_heartbeat(conn, cp_id, actor=ACTOR, moment=NOW)
+    updated = net.record_heartbeat(conn, faulted_cp_id, actor=ACTOR, moment=NOW)
     assert updated["status"] == "faulted"
     with pytest.raises(ValidationError):
-        net.record_heartbeat(conn, cp_id, actor=ACTOR, moment=NOW,
+        net.record_heartbeat(conn, faulted_cp_id, actor=ACTOR, moment=NOW,
                              firmware_version="  ")
-    update_record(conn, get_entity("charge_point"), cp_id,
+    update_record(conn, get_entity("charge_point"), faulted_cp_id,
                   {"status": "decommissioned"}, actor=ACTOR)
     with pytest.raises(StateError):
-        net.record_heartbeat(conn, cp_id, actor=ACTOR, moment=NOW)
+        net.record_heartbeat(conn, faulted_cp_id, actor=ACTOR, moment=NOW)
 
 
 def test_sweep_stale_charge_points(
