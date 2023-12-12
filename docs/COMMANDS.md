@@ -541,3 +541,5 @@ write in their help text and require `--actor` like every mutation.
   sites, grid capacity, points and connectors by capacity band.
 - `customer balance-bands` —
   customers by balance against credit limit, over-limit apart.
+- `api-key expiry-bands --today DATE` —
+  active keys by time to expiry, past-expiry actives apart.
