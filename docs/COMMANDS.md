@@ -543,3 +543,5 @@ write in their help text and require `--actor` like every mutation.
   customers by balance against credit limit, over-limit apart.
 - `api-key expiry-bands --today DATE` —
   active keys by time to expiry, past-expiry actives apart.
+- `notification sent-hour-profile --from DATE --to DATE` —
+  sent notifications by hour and channel, queue counted apart.
