@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date, datetime
 
 from conftest import ACTOR, DEC, completed_session, make
-from voltline.domain import accounts, customer_analysis
+from voltline.domain import account_posture, accounts, customer_analysis
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -76,7 +76,7 @@ def test_api_key_posture(conn: sqlite3.Connection, network: dict[str, Record]) -
                            scopes=("read",), expires_at=datetime(2027, 1, 15, tzinfo=UTC))
     accounts.issue_api_key(conn, actor=ACTOR, label="posture-admin", customer_id=key_owner,
                            scopes=("read", "admin"))
-    report = customer_analysis.api_key_posture(conn, DEC[1])
+    report = account_posture.api_key_posture(conn, DEC[1])
     by_status = {row["status"]: row for row in report["statuses"]}
     assert report["keys"] == 2 and report["active_keys"] == 2
     assert by_status["active"]["admin_keys"] == 1
@@ -92,7 +92,7 @@ def test_customer_balance_bands(conn: sqlite3.Connection, network: dict[str, Rec
                          credit_limit_cents=100)
     completed_session(conn, network, day=19, customer=tight_balance)
     make(conn, "customer", name="Quiet Balance", credit_limit_cents=5000)
-    balance_report = customer_analysis.balance_bands(conn)
+    balance_report = account_posture.balance_bands(conn)
     balance_by_band = {row["balance_band"]: row for row in balance_report["bands"]}
     assert balance_by_band["under_half"]["customers"] == 1
     assert balance_by_band["under_half"]["balance_cents"] == 950
@@ -113,7 +113,7 @@ def test_api_key_expiry_bands(network: dict[str, Record], conn: sqlite3.Connecti
                            scopes=("admin",), expires_at=datetime(2026, 12, 20, tzinfo=UTC))
     accounts.issue_api_key(conn, actor=ACTOR, label="forever",
                            customer_id=expiry_customer, scopes=("charge",))
-    expiry_report = customer_analysis.api_key_expiry(conn, date(2026, 12, 31))
+    expiry_report = account_posture.api_key_expiry(conn, date(2026, 12, 31))
     expiry_by_band = {row["expiry_band"]: row for row in expiry_report["bands"]}
     assert expiry_by_band["within_7_days"]["keys"] == 1
     assert expiry_by_band["past_expiry"]["keys"] == 1
