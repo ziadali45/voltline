@@ -259,5 +259,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          customer_analysis.balance_bands, actor=False),
     today_verb("api-key", "expiry-bands", "active keys by time to expiry",
                customer_analysis.api_key_expiry),
+    period_verb("notification", "sent-hour-profile", "sent notifications by hour",
+                notification_delivery.sent_hour_profile),
     # __VERBS__
 )

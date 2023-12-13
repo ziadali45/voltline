@@ -3,9 +3,18 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import date
 
-from voltline.domain.common import as_int, permille_of, totals_of, typed_row, validate_limit
+from voltline.domain.common import (
+    as_int,
+    period_pair,
+    permille_of,
+    totals_of,
+    typed_row,
+    validate_limit,
+)
 from voltline.store import Record
+from voltline.timeutil import period_bounds
 
 
 def retry_candidates(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
@@ -106,4 +115,52 @@ def payload_coverage(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         "template_channels": coverage_rows, "group_total": len(coverage_source),
         "truncated": len(coverage_source) > limit, "limit": limit,
         **totals_of(coverage_rows, ("notifications", "payload_missing", "queued_missing")),
+    }
+
+
+def sent_hour_profile(conn: sqlite3.Connection, sent_start: date,
+                      sent_end: date) -> Record:
+    """Sent notifications by hour, failed attempts beside them.
+
+    Only rows with a sent stamp have an hour; queued work is
+    counted in the totals so a silent hour is not confused with
+    an empty queue. Payloads are never read.
+    """
+    sent_bounds = period_bounds(sent_start, sent_end)
+    sent_source = conn.execute(
+        "SELECT CAST(strftime('%H', ns.sent_at) AS INTEGER) AS sent_hour,"
+        " COUNT(*) AS sent,"
+        " COALESCE(SUM(ns.channel = 'email'), 0) AS email,"
+        " COALESCE(SUM(ns.channel = 'sms'), 0) AS sms,"
+        " COALESCE(SUM(ns.channel = 'push'), 0) AS push,"
+        " COUNT(DISTINCT ns.customer_id) AS customers"
+        " FROM notifications ns WHERE ns.sent_at IS NOT NULL"
+        " AND ns.sent_at >= ? AND ns.sent_at < ? GROUP BY sent_hour",
+        sent_bounds).fetchall()
+    queue_row = conn.execute(
+        "SELECT COALESCE(SUM(status = 'queued'), 0) AS queued,"
+        " COALESCE(SUM(status = 'failed'), 0) AS failed"
+        " FROM notifications").fetchone()
+    sent_found = {int(r["sent_hour"]): r for r in sent_source}
+    sent_total = sum(int(r["sent"]) for r in sent_source)
+    sent_rows: list[Record] = []
+    for sent_label in range(24):
+        sent_row = sent_found.get(sent_label)
+        if sent_row is None:
+            sent_rows.append({
+                "sent_hour": sent_label, "sent": 0, "email": 0, "sms": 0,
+                "push": 0, "customers": 0, "share_permille": 0})
+        else:
+            sent_entry = typed_row(
+                sent_row, ints=("sent_hour", "sent", "email", "sms", "push",
+                                "customers"))
+            sent_entry["share_permille"] = permille_of(
+                as_int(sent_entry, "sent"), sent_total)
+            sent_rows.append(sent_entry)
+    sent_peak = max(sent_rows, key=lambda r: as_int(r, "sent"))
+    return {
+        "period": period_pair(sent_start, sent_end), "hours": sent_rows,
+        "sent": sent_total, "peak_hour": sent_peak["sent_hour"],
+        "queued": int(queue_row["queued"]), "failed": int(queue_row["failed"]),
+        **totals_of(sent_rows, ("email", "sms", "push")),
     }
