@@ -11,6 +11,7 @@ from voltline.cli_common import PERIOD_ARGS as _PERIOD
 from voltline.cli_common import TODAY_ARGS as _TODAY
 from voltline.cli_common import Verb, arg, limit_verb, period_verb, today_verb
 from voltline.domain import (
+    account_posture,
     campaign_analysis,
     campaign_schedule,
     connector_analysis,
@@ -131,7 +132,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     limit_verb("vehicle", "fleet-mix", "vehicles by standard and battery band",
                customer_analysis.fleet_mix),
     today_verb("api-key", "posture", "key estate by status scope expiry",
-               customer_analysis.api_key_posture),
+               account_posture.api_key_posture),
     today_verb("firmware-campaign", "status-mix", "campaign portfolio by status",
                campaign_analysis.status_mix),
     limit_verb("firmware-campaign", "version-adoption", "versions by outcome and adoption",
@@ -256,9 +257,9 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("site", "grid-bands", "sites and estate by grid capacity band",
          network_footprint.grid_bands, actor=False),
     Verb("customer", "balance-bands", "customers by balance against credit limit",
-         customer_analysis.balance_bands, actor=False),
+         account_posture.balance_bands, actor=False),
     today_verb("api-key", "expiry-bands", "active keys by time to expiry",
-               customer_analysis.api_key_expiry),
+               account_posture.api_key_expiry),
     period_verb("notification", "sent-hour-profile", "sent notifications by hour",
                 notification_delivery.sent_hour_profile),
     # __VERBS__
