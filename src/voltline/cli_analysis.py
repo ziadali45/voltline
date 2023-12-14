@@ -262,5 +262,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                account_posture.api_key_expiry),
     period_verb("notification", "sent-hour-profile", "sent notifications by hour",
                 notification_delivery.sent_hour_profile),
+    period_verb("roaming-partner", "status-mix", "partners and trading by lifecycle status",
+                roaming_exposure.partner_status_mix),
     # __VERBS__
 )
