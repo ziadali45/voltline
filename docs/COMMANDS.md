@@ -545,3 +545,5 @@ write in their help text and require `--actor` like every mutation.
   active keys by time to expiry, past-expiry actives apart.
 - `notification sent-hour-profile --from DATE --to DATE` —
   sent notifications by hour and channel, queue counted apart.
+- `roaming-partner status-mix --from DATE --to DATE` —
+  partners by lifecycle status with period gross/commission/net.

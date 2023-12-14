@@ -98,3 +98,52 @@ def settlement_exposure(conn: sqlite3.Connection, today: date) -> Record:
         "draft_settlements": int(drafts["draft_settlements"]),
         "draft_net_cents": int(drafts["draft_net_cents"]),
     }
+
+
+def partner_status_mix(conn: sqlite3.Connection, pstatus_start: date,
+                       pstatus_end: date) -> Record:
+    """Roaming partners by lifecycle status with period trading.
+
+    Commission is computed per partner before grouping, because
+    partners carry different rates; applying an average rate to a
+    status total would invent money. Suspended partners with
+    period sessions are the row that needs explaining.
+    """
+    pstatus_bounds = period_bounds(pstatus_start, pstatus_end)
+    pstatus_source = conn.execute(
+        "WITH partner_trade AS ("
+        " SELECT rp.id AS partner_id, rp.status AS status,"
+        " rp.commission_bps AS commission_bps, COUNT(rs.id) AS sessions,"
+        " COALESCE(SUM(rs.amount_cents), 0) AS gross_cents,"
+        " COALESCE(SUM(rs.energy_mwh), 0) AS energy_mwh"
+        " FROM roaming_partners rp LEFT JOIN sessions rs"
+        " ON rs.roaming_partner_id = rp.id AND rs.status = 'completed'"
+        " AND rs.ended_at >= ? AND rs.ended_at < ? GROUP BY rp.id)"
+        " SELECT status, COUNT(*) AS partners, SUM(sessions) AS sessions,"
+        " SUM(gross_cents) AS gross_cents, SUM(energy_mwh) AS energy_mwh,"
+        " SUM(gross_cents * commission_bps / 10000) AS commission_cents"
+        " FROM partner_trade GROUP BY status", pstatus_bounds).fetchall()
+    pstatus_found = {str(r["status"]): r for r in pstatus_source}
+    pstatus_total = sum(int(r["partners"]) for r in pstatus_source)
+    pstatus_rows: list[Record] = []
+    for pstatus_label in ("active", "suspended", "terminated"):
+        pstatus_row = pstatus_found.get(pstatus_label)
+        if pstatus_row is None:
+            pstatus_rows.append({
+                "status": pstatus_label, "partners": 0, "sessions": 0,
+                "gross_cents": 0, "energy_mwh": 0, "commission_cents": 0,
+                "net_cents": 0, "share_permille": 0})
+        else:
+            pstatus_entry = typed_row(
+                pstatus_row, ints=("partners", "sessions", "gross_cents",
+                                   "energy_mwh", "commission_cents"), strs=("status",))
+            pstatus_entry["net_cents"] = (as_int(pstatus_entry, "gross_cents")
+                                          - as_int(pstatus_entry, "commission_cents"))
+            pstatus_entry["share_permille"] = permille_of(
+                as_int(pstatus_entry, "partners"), pstatus_total)
+            pstatus_rows.append(pstatus_entry)
+    return {
+        "period": period_pair(pstatus_start, pstatus_end),
+        "statuses": pstatus_rows, "partners": pstatus_total,
+        **totals_of(pstatus_rows, ("sessions", "gross_cents", "commission_cents", "net_cents")),
+    }
