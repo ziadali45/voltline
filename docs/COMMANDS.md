@@ -549,3 +549,5 @@ write in their help text and require `--actor` like every mutation.
   partners by lifecycle status with period gross/commission/net.
 - `settlement due-weekday --from DATE --to DATE` —
   settlements by due weekday with open net money.
+- `firmware-campaign age-profile --today DATE` —
+  campaigns by scheduled age with target outcomes.
