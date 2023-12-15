@@ -547,3 +547,5 @@ write in their help text and require `--actor` like every mutation.
   sent notifications by hour and channel, queue counted apart.
 - `roaming-partner status-mix --from DATE --to DATE` —
   partners by lifecycle status with period gross/commission/net.
+- `settlement due-weekday --from DATE --to DATE` —
+  settlements by due weekday with open net money.

@@ -147,3 +147,53 @@ def partner_status_mix(conn: sqlite3.Connection, pstatus_start: date,
         "statuses": pstatus_rows, "partners": pstatus_total,
         **totals_of(pstatus_rows, ("sessions", "gross_cents", "commission_cents", "net_cents")),
     }
+
+
+def settlement_due_weekday(conn: sqlite3.Connection, due_start: date,
+                           due_end: date) -> Record:
+    """Settlements by due weekday, open money beside paid.
+
+    Due dates landing on weekends settle late in practice; the
+    weekday shape shows whether terms are generating that friction
+    or whether the calendar is clean.
+    """
+    due_bounds = period_bounds(due_start, due_end)
+    due_source = conn.execute(
+        "SELECT CAST(strftime('%w', sd.due_on) AS INTEGER) AS weekday,"
+        " COUNT(*) AS settlements,"
+        " COALESCE(SUM(sd.status = 'paid'), 0) AS paid,"
+        " COALESCE(SUM(sd.status IN ('draft', 'issued', 'disputed')), 0) AS open,"
+        " COALESCE(SUM(sd.net_cents), 0) AS net_cents,"
+        " COALESCE(SUM(CASE WHEN sd.status IN ('draft', 'issued', 'disputed')"
+        " THEN sd.net_cents END), 0) AS open_net_cents,"
+        " COALESCE(SUM(sd.session_count), 0) AS session_count"
+        " FROM settlements sd WHERE sd.due_on IS NOT NULL"
+        " AND sd.due_on >= substr(?, 1, 10) AND sd.due_on < substr(?, 1, 10)"
+        " GROUP BY weekday", due_bounds).fetchall()
+    due_found = {int(r["weekday"]): r for r in due_source}
+    due_total = sum(int(r["settlements"]) for r in due_source)
+    due_rows: list[Record] = []
+    for due_number, due_label in ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
+                                  (4, "thursday"), (5, "friday"), (6, "saturday"),
+                                  (0, "sunday")):
+        due_row = due_found.get(due_number)
+        if due_row is None:
+            due_rows.append({
+                "weekday": due_label, "settlements": 0, "paid": 0, "open": 0,
+                "net_cents": 0, "open_net_cents": 0, "share_permille": 0,
+                "session_count": 0})
+        else:
+            due_entry = typed_row(
+                due_row, ints=("settlements", "paid", "open", "net_cents",
+                               "open_net_cents", "session_count"))
+            due_entry["weekday"] = due_label
+            due_entry["share_permille"] = permille_of(
+                as_int(due_entry, "settlements"), due_total)
+            due_rows.append(due_entry)
+    return {
+        "period": period_pair(due_start, due_end), "weekdays": due_rows,
+        "settlements": due_total,
+        "weekend_settlements": as_int(due_rows[5], "settlements")
+        + as_int(due_rows[6], "settlements"),
+        **totals_of(due_rows, ("net_cents", "open_net_cents", "paid", "open")),
+    }
