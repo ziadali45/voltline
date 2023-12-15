@@ -266,5 +266,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 roaming_exposure.partner_status_mix),
     period_verb("settlement", "due-weekday", "settlements by due weekday",
                 roaming_exposure.settlement_due_weekday),
+    today_verb("firmware-campaign", "age-profile", "campaigns by scheduled age",
+               campaign_schedule.age_profile),
     # __VERBS__
 )
