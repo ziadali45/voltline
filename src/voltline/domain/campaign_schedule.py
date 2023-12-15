@@ -113,3 +113,54 @@ def schedule_horizon(conn: sqlite3.Connection, today: date) -> Record:
         "scheduled_permille": permille_of(
             open_campaigns - as_int(schedule_horizon_rows[-1], "campaigns"), open_campaigns),
     }
+
+
+def age_profile(conn: sqlite3.Connection, today: date) -> Record:
+    """Campaigns by scheduled age against today, target weight beside.
+
+    A rolling campaign scheduled a month ago is stalled, not
+    rolling; the overdue bands name that instead of letting status
+    alone describe the portfolio. Targets are distinct counts.
+    """
+    age_stamp = today.isoformat()
+    age_source = conn.execute(
+        "SELECT CASE WHEN julianday(agec.scheduled_for) - julianday(?) < -30"
+        " THEN 'overdue_30plus'"
+        " WHEN julianday(agec.scheduled_for) - julianday(?) < 0 THEN 'overdue'"
+        " WHEN julianday(agec.scheduled_for) - julianday(?) <= 7 THEN 'due_7_days'"
+        " WHEN julianday(agec.scheduled_for) - julianday(?) <= 30 THEN 'due_30_days'"
+        " ELSE 'later' END AS age_band, COUNT(DISTINCT agec.id) AS campaigns,"
+        " COALESCE(SUM(agec.status = 'rolling'), 0) AS rolling,"
+        " COUNT(DISTINCT aget.id) AS targets,"
+        " COALESCE(SUM(aget.status = 'updated'), 0) AS updated,"
+        " COALESCE(SUM(aget.status = 'failed'), 0) AS failed"
+        " FROM firmware_campaigns agec"
+        " LEFT JOIN campaign_targets aget ON aget.campaign_id = agec.id"
+        " GROUP BY age_band", (age_stamp, age_stamp, age_stamp, age_stamp)).fetchall()
+    age_found = {str(r["age_band"]): r for r in age_source}
+    age_total = sum(int(r["campaigns"]) for r in age_source)
+    age_rows: list[Record] = []
+    for age_label in ("overdue_30plus", "overdue", "due_7_days", "due_30_days",
+                      "later"):
+        age_row = age_found.get(age_label)
+        if age_row is None:
+            age_rows.append({
+                "age_band": age_label, "campaigns": 0, "rolling": 0,
+                "targets": 0, "updated": 0, "failed": 0, "share_permille": 0,
+                "success_permille": 0})
+        else:
+            age_entry = typed_row(
+                age_row, ints=("campaigns", "rolling", "targets", "updated",
+                               "failed"), strs=("age_band",))
+            age_decided = as_int(age_entry, "updated") + as_int(age_entry, "failed")
+            age_entry["share_permille"] = permille_of(
+                as_int(age_entry, "campaigns"), age_total)
+            age_entry["success_permille"] = permille_of(
+                as_int(age_entry, "updated"), age_decided)
+            age_rows.append(age_entry)
+    return {
+        "as_of": age_stamp, "bands": age_rows, "campaigns": age_total,
+        "overdue_campaigns": as_int(age_rows[0], "campaigns")
+        + as_int(age_rows[1], "campaigns"),
+        **totals_of(age_rows, ("targets", "updated", "failed", "rolling")),
+    }
