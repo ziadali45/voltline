@@ -264,5 +264,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 notification_delivery.sent_hour_profile),
     period_verb("roaming-partner", "status-mix", "partners and trading by lifecycle status",
                 roaming_exposure.partner_status_mix),
+    period_verb("settlement", "due-weekday", "settlements by due weekday",
+                roaming_exposure.settlement_due_weekday),
     # __VERBS__
 )
