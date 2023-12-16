@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime
 
-from conftest import ACTOR, DEC, issued_invoice
+from conftest import ACTOR, DEC, issued_invoice, make
 from voltline.domain import invoicing, invoicing_analysis
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -83,3 +83,25 @@ def test_invoice_size_bands(conn: sqlite3.Connection, network: dict[str, Record]
     assert size_by_band["under_10"]["average_total_milli_cents"] == 950_000
     assert size_by_band["200_plus"]["invoices"] == 0
     assert report["invoices"] == 1 and report["billed_cents"] == 950
+
+
+def test_invoice_due_weekday(network: dict[str, Record], conn: sqlite3.Connection) -> None:
+    first_invoice = issued_invoice(conn, network, day=16)
+    second_customer = make(conn, "customer", name="Second Due")
+    issued_invoice(conn, network, day=17, customer=second_customer)
+    due_customer_id = rid(network["customer"])
+    invoicing.record_payment(conn, actor=ACTOR, method="card", amount_cents=950,
+                             customer_id=due_customer_id,
+                             invoice_id=rid(first_invoice),
+                             received_at=datetime(2026, 12, 20, 11, tzinfo=UTC))
+    idue_report = invoicing_analysis.due_weekday(conn, date(2027, 1, 1), date(2027, 1, 31))
+    idue_by_label = {row["weekday"]: row for row in idue_report["weekdays"]}
+    # December invoices fall due Thursday 2027-01-14.
+    assert idue_by_label["thursday"]["invoices"] == 2
+    assert idue_by_label["thursday"]["paid"] == 1
+    assert idue_by_label["thursday"]["open"] == 1
+    assert idue_by_label["thursday"]["outstanding_cents"] == 950
+    assert idue_by_label["saturday"]["invoices"] == 0
+    assert idue_report["invoices"] == 2
+    assert idue_report["weekend_invoices"] == 0
+    assert idue_report["outstanding_cents"] == 950
