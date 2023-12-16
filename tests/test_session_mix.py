@@ -69,3 +69,20 @@ def test_session_value_bands(network: dict[str, Record], conn: sqlite3.Connectio
     assert value_by_band["2000_plus"]["sessions"] == 0
     assert value_report["sessions"] == 4
     assert value_report["amount_cents"] == 3300
+
+
+def test_session_weekday_profile(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=7, end_meter=21_000_000)
+    completed_session(conn, network, day=14, end_meter=11_000_000)
+    completed_session(conn, network, day=12, end_meter=16_000_000)
+    sday_report = session_mix.weekday_profile(conn, *DEC)
+    sday_by_label = {row["weekday"]: row for row in sday_report["weekdays"]}
+    assert sday_by_label["monday"]["sessions"] == 2
+    assert sday_by_label["monday"]["energy_mwh"] == 30_000_000
+    assert sday_by_label["monday"]["share_permille"] == 667
+    assert sday_by_label["saturday"]["sessions"] == 1
+    assert sday_by_label["saturday"]["amount_cents"] == 725
+    assert sday_by_label["sunday"]["sessions"] == 0
+    assert sday_report["busiest_weekday"] == "monday"
+    assert sday_report["weekend_sessions"] == 1
+    assert sday_report["amount_cents"] == 2175

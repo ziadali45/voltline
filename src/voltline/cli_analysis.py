@@ -270,5 +270,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                campaign_schedule.age_profile),
     period_verb("invoice", "due-weekday", "invoices and outstanding by due weekday",
                 invoicing_analysis.due_weekday),
+    period_verb("session", "weekday-profile", "completed charging by start weekday",
+                session_mix.weekday_profile),
     # __VERBS__
 )
