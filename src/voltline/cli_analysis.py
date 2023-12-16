@@ -268,5 +268,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 roaming_exposure.settlement_due_weekday),
     today_verb("firmware-campaign", "age-profile", "campaigns by scheduled age",
                campaign_schedule.age_profile),
+    period_verb("invoice", "due-weekday", "invoices and outstanding by due weekday",
+                invoicing_analysis.due_weekday),
     # __VERBS__
 )

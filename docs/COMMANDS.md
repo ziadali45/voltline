@@ -551,3 +551,5 @@ write in their help text and require `--actor` like every mutation.
   settlements by due weekday with open net money.
 - `firmware-campaign age-profile --today DATE` —
   campaigns by scheduled age with target outcomes.
+- `invoice due-weekday --from DATE --to DATE` —
+  invoices and outstanding cents by due weekday.

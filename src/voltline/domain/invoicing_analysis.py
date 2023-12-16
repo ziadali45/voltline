@@ -246,3 +246,53 @@ def invoice_size_bands(conn: sqlite3.Connection, size_start: date,
         "invoices": total_invoices,
         **common.totals_of(size_rows, ("billed_cents", "collected_cents")),
     }
+
+
+def due_weekday(conn: sqlite3.Connection, idue_start: date,
+                idue_end: date) -> Record:
+    """Invoices by due weekday with outstanding money per day.
+
+    Weekend due dates collect late for calendar reasons, not
+    customer reasons; separating them stops collections chasing
+    a pattern the billing terms created.
+    """
+    idue_bounds = period_bounds(idue_start, idue_end)
+    idue_source = conn.execute(
+        "SELECT CAST(strftime('%w', idu.due_on) AS INTEGER) AS weekday,"
+        " COUNT(*) AS invoices,"
+        " COALESCE(SUM(idu.status = 'paid'), 0) AS paid,"
+        " COALESCE(SUM(idu.status IN ('issued', 'overdue')), 0) AS open,"
+        " COALESCE(SUM(idu.total_cents), 0) AS total_cents,"
+        " COALESCE(SUM(CASE WHEN idu.status IN ('issued', 'overdue')"
+        " THEN idu.total_cents - idu.paid_cents END), 0) AS outstanding_cents,"
+        " COUNT(DISTINCT idu.customer_id) AS customers"
+        " FROM invoices idu WHERE idu.due_on IS NOT NULL"
+        " AND idu.due_on >= substr(?, 1, 10) AND idu.due_on < substr(?, 1, 10)"
+        " AND idu.status != 'void' GROUP BY weekday", idue_bounds).fetchall()
+    idue_found = {int(r["weekday"]): r for r in idue_source}
+    idue_total = sum(int(r["invoices"]) for r in idue_source)
+    idue_rows: list[Record] = []
+    for idue_number, idue_label in ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
+                                    (4, "thursday"), (5, "friday"),
+                                    (6, "saturday"), (0, "sunday")):
+        idue_row = idue_found.get(idue_number)
+        if idue_row is None:
+            idue_rows.append({
+                "weekday": idue_label, "invoices": 0, "paid": 0, "open": 0, "customers": 0,
+                "total_cents": 0, "outstanding_cents": 0, "share_permille": 0})
+        else:
+            idue_entry = typed_row(
+                idue_row, ints=("invoices", "paid", "open", "total_cents",
+                                "outstanding_cents", "customers"))
+            idue_entry["weekday"] = idue_label
+            idue_entry["share_permille"] = permille_of(
+                as_int(idue_entry, "invoices"), idue_total)
+            idue_rows.append(idue_entry)
+    return {
+        "period": period_pair(idue_start, idue_end), "weekdays": idue_rows,
+        "invoices": idue_total,
+        "weekend_invoices": as_int(idue_rows[5], "invoices")
+        + as_int(idue_rows[6], "invoices"),
+        **common.totals_of(idue_rows, ("total_cents", "outstanding_cents",
+                                       "paid", "open")),
+    }
