@@ -553,3 +553,5 @@ write in their help text and require `--actor` like every mutation.
   campaigns by scheduled age with target outcomes.
 - `invoice due-weekday --from DATE --to DATE` —
   invoices and outstanding cents by due weekday.
+- `session weekday-profile --from DATE --to DATE` —
+  completed sessions, energy and amount by start weekday.
