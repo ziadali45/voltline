@@ -132,3 +132,27 @@ def test_payment_daily_profile(network: dict[str, Record], conn: sqlite3.Connect
     assert daily_report["active_days"] == 2
     assert daily_report["peak_day"] == "2026-12-03"
     assert daily_report["net_cents"] == 450
+
+
+def test_payment_weekday_profile(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    pday_customer = rid(network["customer"])
+    monday_received = datetime(2026, 12, 7, 10, tzinfo=UTC)
+    invoicing.record_payment(conn, actor=ACTOR, method="card", amount_cents=600,
+                             customer_id=pday_customer, received_at=monday_received)
+    weekend_refund = invoicing.record_payment(
+        conn, actor=ACTOR, customer_id=pday_customer, amount_cents=250,
+        method="wallet", received_at=datetime(2026, 12, 12, 12, tzinfo=UTC))
+    invoicing.refund_payment(conn, rid(weekend_refund), actor=ACTOR)
+    invoicing.record_payment(conn, actor=ACTOR, method="cash", amount_cents=100,
+                             customer_id=pday_customer,
+                             received_at=datetime(2026, 12, 14, 9, tzinfo=UTC))
+    pday_report = payment_analysis.weekday_profile(conn, *DEC)
+    pday_by_label = {row["weekday"]: row for row in pday_report["weekdays"]}
+    assert pday_by_label["monday"]["payments"] == 2
+    assert pday_by_label["monday"]["net_cents"] == 700
+    assert pday_by_label["monday"]["methods"] == 2
+    assert pday_by_label["saturday"]["refunded_cents"] == 250
+    assert pday_by_label["saturday"]["net_cents"] == -250
+    assert pday_by_label["sunday"]["payments"] == 0
+    assert pday_report["busiest_weekday"] == "monday"
+    assert pday_report["net_cents"] == 450
