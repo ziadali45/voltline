@@ -258,3 +258,54 @@ def daily_profile(conn: sqlite3.Connection, daily_start: date,
         "peak_completed_cents": as_int(peak_day, "completed_cents"),
         **common.totals_of(daily_rows, ("completed_cents", "refunded_cents", "net_cents")),
     }
+
+
+def weekday_profile(conn: sqlite3.Connection, pday_start: date,
+                    pday_end: date) -> Record:
+    """Net cash received by weekday, refunded money kept apart.
+
+    Weekend receipts that mostly refund are a different signal
+    from weekday receipts that stick; completed and refunded ride
+    side by side with the net they produce.
+    """
+    pday_bounds = period_bounds(pday_start, pday_end)
+    pday_source = conn.execute(
+        "SELECT CAST(strftime('%w', pw.received_at) AS INTEGER) AS weekday, COUNT(*) AS payments,"
+        " COALESCE(SUM(pw.status = 'completed'), 0) AS completed_payments,"
+        " COALESCE(SUM(CASE WHEN pw.status = 'completed'"
+        " THEN pw.amount_cents END), 0) AS completed_cents,"
+        " COALESCE(SUM(CASE WHEN pw.status = 'refunded'"
+        " THEN pw.amount_cents END), 0) AS refunded_cents,"
+        " COUNT(DISTINCT pw.customer_id) AS customers,"
+        " COUNT(DISTINCT pw.method) AS methods"
+        " FROM payments pw WHERE pw.received_at >= ? AND pw.received_at < ?"
+        " GROUP BY weekday", pday_bounds).fetchall()
+    pday_found = {int(r["weekday"]): r for r in pday_source}
+    pday_total = sum(int(r["payments"]) for r in pday_source)
+    pday_rows: list[Record] = []
+    for pday_number, pday_label in ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
+                                    (4, "thursday"), (5, "friday"),
+                                    (6, "saturday"), (0, "sunday")):
+        pday_row = pday_found.get(pday_number)
+        if pday_row is None:
+            pday_rows.append({
+                "weekday": pday_label, "payments": 0, "completed_payments": 0,
+                "completed_cents": 0, "refunded_cents": 0, "net_cents": 0,
+                "customers": 0, "methods": 0, "share_permille": 0})
+        else:
+            pday_entry = typed_row(
+                pday_row, ints=("payments", "completed_payments",
+                                "completed_cents", "refunded_cents",
+                                "customers", "methods"))
+            pday_entry["weekday"] = pday_label
+            pday_entry["net_cents"] = (as_int(pday_entry, "completed_cents")
+                                       - as_int(pday_entry, "refunded_cents"))
+            pday_entry["share_permille"] = permille_of(
+                as_int(pday_entry, "payments"), pday_total)
+            pday_rows.append(pday_entry)
+    pday_busiest = max(pday_rows, key=lambda r: as_int(r, "payments"))
+    return {
+        "period": period_pair(pday_start, pday_end), "weekdays": pday_rows,
+        "payments": pday_total, "busiest_weekday": pday_busiest["weekday"],
+        **common.totals_of(pday_rows, ("completed_cents", "refunded_cents", "net_cents")),
+    }

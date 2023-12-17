@@ -272,5 +272,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 invoicing_analysis.due_weekday),
     period_verb("session", "weekday-profile", "completed charging by start weekday",
                 session_mix.weekday_profile),
+    period_verb("payment", "weekday-profile", "net cash received by weekday",
+                payment_analysis.weekday_profile),
     # __VERBS__
 )

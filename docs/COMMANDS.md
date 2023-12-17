@@ -555,3 +555,5 @@ write in their help text and require `--actor` like every mutation.
   invoices and outstanding cents by due weekday.
 - `session weekday-profile --from DATE --to DATE` —
   completed sessions, energy and amount by start weekday.
+- `payment weekday-profile --from DATE --to DATE` —
+  completed/refunded/net cash by received weekday.
