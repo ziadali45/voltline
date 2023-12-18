@@ -98,3 +98,23 @@ def test_fault_hour_profile(network: dict[str, Record], conn: sqlite3.Connection
     assert fhour_report["active_hours"] == 2
     assert fhour_report["severe"] == 2
     assert fhour_report["open_faults"] == 3
+
+
+def test_fault_weekday_profile(network: dict[str, Record], conn: sqlite3.Connection) -> None:
+    fday_point = rid(network["charge_point"])
+    seeded_fault(conn, fday_point, "FD-MON-C", "critical",
+                 datetime(2026, 12, 7, 8, tzinfo=UTC))
+    seeded_fault(conn, fday_point, "FD-MON-L", "low",
+                 datetime(2026, 12, 14, 9, tzinfo=UTC))
+    seeded_fault(conn, fday_point, "FD-SAT-H", "high",
+                 datetime(2026, 12, 12, 18, tzinfo=UTC))
+    fday_report = fault_analysis.weekday_profile(conn, *DEC)
+    fday_by_label = {row["weekday"]: row for row in fday_report["weekdays"]}
+    assert fday_by_label["monday"]["faults"] == 2
+    assert fday_by_label["monday"]["severe_permille"] == 500
+    assert fday_by_label["monday"]["codes"] == 2
+    assert fday_by_label["saturday"]["severe"] == 1
+    assert fday_by_label["sunday"]["faults"] == 0
+    assert fday_report["busiest_weekday"] == "monday"
+    assert fday_report["weekend_faults"] == 1
+    assert fday_report["faults"] == 3

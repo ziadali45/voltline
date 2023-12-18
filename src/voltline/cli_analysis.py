@@ -275,5 +275,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 session_mix.weekday_profile),
     period_verb("payment", "weekday-profile", "net cash received by weekday",
                 payment_patterns.weekday_profile),
+    period_verb("fault", "weekday-profile", "fault reports by weekday",
+                fault_analysis.weekday_profile),
     # __VERBS__
 )
