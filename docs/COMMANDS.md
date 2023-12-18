@@ -557,3 +557,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions, energy and amount by start weekday.
 - `payment weekday-profile --from DATE --to DATE` —
   completed/refunded/net cash by received weekday.
+- `fault weekday-profile --from DATE --to DATE` —
+  fault reports by weekday with severe/open weight.
