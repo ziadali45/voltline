@@ -31,6 +31,7 @@ from voltline.domain import (
     notification_analysis,
     notification_delivery,
     payment_analysis,
+    payment_patterns,
     pricing_analysis,
     reservation_analysis,
     reservation_patterns,
@@ -208,7 +209,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("payment", "allocation", "invoice-allocated against on-account money",
                 payment_analysis.allocation_profile),
     period_verb("payment", "daily-profile", "net cash by received day with cumulative",
-                payment_analysis.daily_profile),
+                payment_patterns.daily_profile),
     period_verb("vehicle", "standard-mix", "vehicles and charging by connector standard",
                 vehicle_analysis.standard_mix),
     period_verb("vehicle", "capacity-bands", "vehicles by battery capacity band",
@@ -273,6 +274,6 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("session", "weekday-profile", "completed charging by start weekday",
                 session_mix.weekday_profile),
     period_verb("payment", "weekday-profile", "net cash received by weekday",
-                payment_analysis.weekday_profile),
+                payment_patterns.weekday_profile),
     # __VERBS__
 )

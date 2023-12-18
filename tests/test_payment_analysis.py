@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date, datetime
 
 from conftest import ACTOR, DEC, issued_invoice, make
-from voltline.domain import invoicing, payment_analysis
+from voltline.domain import invoicing, payment_analysis, payment_patterns
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -122,7 +122,7 @@ def test_payment_daily_profile(network: dict[str, Record], conn: sqlite3.Connect
     invoicing.record_payment(conn, actor=ACTOR, method="cash", amount_cents=250,
                              customer_id=daily_customer,
                              received_at=datetime(2026, 12, 5, 12, tzinfo=UTC))
-    daily_report = payment_analysis.daily_profile(conn, date(2026, 12, 1),
+    daily_report = payment_patterns.daily_profile(conn, date(2026, 12, 1),
                                                   date(2026, 12, 7))
     daily_by_day = {row["received_day"]: row for row in daily_report["days"]}
     assert len(daily_report["days"]) == 7
@@ -146,7 +146,7 @@ def test_payment_weekday_profile(conn: sqlite3.Connection, network: dict[str, Re
     invoicing.record_payment(conn, actor=ACTOR, method="cash", amount_cents=100,
                              customer_id=pday_customer,
                              received_at=datetime(2026, 12, 14, 9, tzinfo=UTC))
-    pday_report = payment_analysis.weekday_profile(conn, *DEC)
+    pday_report = payment_patterns.weekday_profile(conn, *DEC)
     pday_by_label = {row["weekday"]: row for row in pday_report["weekdays"]}
     assert pday_by_label["monday"]["payments"] == 2
     assert pday_by_label["monday"]["net_cents"] == 700
