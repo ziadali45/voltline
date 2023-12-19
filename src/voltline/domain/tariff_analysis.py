@@ -157,3 +157,49 @@ def band_depth(conn: sqlite3.Connection, limit: int = 20) -> Record:
         "tariffs_without_bands": sum(1 for row in depth if not row["bands"]),
         "bands_total": sum(as_int(row, "bands") for row in depth),
     }
+
+
+def band_mask_mix(conn: sqlite3.Connection) -> Record:
+    """Time-of-use bands by which days they cover.
+
+    Daily, weekday-only and weekend-only bands are deliberate
+    pricing shapes; a custom mask is where a typo hides, so it is
+    counted apart with its rate spread visible.
+    """
+    mask_source = conn.execute(
+        "SELECT CASE WHEN tb.days_mask = 127 THEN 'daily'"
+        " WHEN tb.days_mask = 31 THEN 'weekdays'"
+        " WHEN tb.days_mask = 96 THEN 'weekend'"
+        " ELSE 'custom' END AS mask_kind, COUNT(*) AS bands,"
+        " COUNT(DISTINCT tb.tariff_id) AS tariffs,"
+        " COALESCE(SUM(tb.rate_cents_per_kwh), 0) AS rate_total,"
+        " COALESCE(MIN(tb.rate_cents_per_kwh), 0) AS min_rate_cents,"
+        " COALESCE(MAX(tb.rate_cents_per_kwh), 0) AS max_rate_cents"
+        " FROM tariff_bands tb GROUP BY mask_kind").fetchall()
+    mask_found = {str(r["mask_kind"]): r for r in mask_source}
+    mask_total = sum(int(r["bands"]) for r in mask_source)
+    mask_rows: list[Record] = []
+    for mask_label in ("daily", "weekdays", "weekend", "custom"):
+        mask_row = mask_found.get(mask_label)
+        if mask_row is None:
+            mask_rows.append({
+                "mask_kind": mask_label, "bands": 0, "tariffs": 0,
+                "min_rate_cents": 0, "max_rate_cents": 0, "share_permille": 0,
+                "average_rate_milli_cents": 0})
+        else:
+            mask_entry = typed_row(
+                mask_row, ints=("bands", "tariffs", "rate_total",
+                                "min_rate_cents", "max_rate_cents"),
+                strs=("mask_kind",))
+            mask_bands = as_int(mask_entry, "bands")
+            mask_entry["share_permille"] = permille_of(mask_bands, mask_total)
+            mask_entry["average_rate_milli_cents"] = average_milli(
+                as_int(mask_entry, "rate_total"), mask_bands)
+            del mask_entry["rate_total"]
+            mask_rows.append(mask_entry)
+    return {
+        "masks": mask_rows, "bands": mask_total,
+        "tariffs_with_bands": conn.execute(
+            "SELECT COUNT(DISTINCT tariff_id) AS n FROM tariff_bands"
+        ).fetchone()["n"],
+    }
