@@ -52,3 +52,23 @@ def test_band_depth(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
     assert depth_row["rate_spread_cents"] == 30
     assert depth_row["cheapest_band_rate_cents"] == 30
     assert report["bands_total"] == 2
+
+
+def test_tariff_band_mask_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    mask_tariff = rid(network["tariff"])
+    make_band(conn, mask_tariff, label="daily-peak", days_mask=127, rate_cents_per_kwh=60)
+    make_band(conn, mask_tariff, label="weekday-peak", days_mask=31,
+              rate_cents_per_kwh=50)
+    make_band(conn, mask_tariff, label="weekend-low", days_mask=96,
+              rate_cents_per_kwh=30)
+    make_band(conn, mask_tariff, label="mwf-custom", days_mask=21,
+              rate_cents_per_kwh=40)
+    mask_report = tariff_analysis.band_mask_mix(conn)
+    mask_by_kind = {row["mask_kind"]: row for row in mask_report["masks"]}
+    assert mask_by_kind["daily"]["bands"] == 1
+    assert mask_by_kind["daily"]["average_rate_milli_cents"] == 60_000
+    assert mask_by_kind["weekdays"]["max_rate_cents"] == 50
+    assert mask_by_kind["weekend"]["min_rate_cents"] == 30
+    assert mask_by_kind["custom"]["share_permille"] == 250
+    assert mask_report["bands"] == 4
+    assert mask_report["tariffs_with_bands"] == 1
