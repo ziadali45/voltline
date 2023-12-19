@@ -6,7 +6,7 @@ import sqlite3
 from datetime import datetime
 
 from conftest import ACTOR, DEC, seeded_fault
-from voltline.domain import fault_analysis, faults
+from voltline.domain import fault_analysis, fault_patterns, faults
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -88,7 +88,7 @@ def test_fault_hour_profile(network: dict[str, Record], conn: sqlite3.Connection
                  datetime(2026, 12, 10, 8, 45, tzinfo=UTC))
     seeded_fault(conn, fhour_point, "FH-3", "high",
                  datetime(2026, 12, 11, 18, 5, tzinfo=UTC))
-    fhour_report = fault_analysis.hour_profile(conn, *DEC)
+    fhour_report = fault_patterns.hour_profile(conn, *DEC)
     assert len(fhour_report["hours"]) == 24
     assert fhour_report["hours"][8]["faults"] == 2
     assert fhour_report["hours"][8]["severe"] == 1
@@ -108,7 +108,7 @@ def test_fault_weekday_profile(network: dict[str, Record], conn: sqlite3.Connect
                  datetime(2026, 12, 14, 9, tzinfo=UTC))
     seeded_fault(conn, fday_point, "FD-SAT-H", "high",
                  datetime(2026, 12, 12, 18, tzinfo=UTC))
-    fday_report = fault_analysis.weekday_profile(conn, *DEC)
+    fday_report = fault_patterns.weekday_profile(conn, *DEC)
     fday_by_label = {row["weekday"]: row for row in fday_report["weekdays"]}
     assert fday_by_label["monday"]["faults"] == 2
     assert fday_by_label["monday"]["severe_permille"] == 500
