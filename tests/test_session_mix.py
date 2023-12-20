@@ -86,3 +86,22 @@ def test_session_weekday_profile(conn: sqlite3.Connection, network: dict[str, Re
     assert sday_report["busiest_weekday"] == "monday"
     assert sday_report["weekend_sessions"] == 1
     assert sday_report["amount_cents"] == 2175
+
+
+def test_session_stop_hour_profile(network: dict[str, Record], conn: sqlite3.Connection) -> None:
+    completed_session(conn, network, day=15, customer=network["customer"])
+    completed_session(conn, network, day=16, end_meter=11_000_000)
+    evening_started = start_session(
+        conn, network, started_at=datetime(2026, 12, 17, 17, tzinfo=UTC))
+    charging.stop_session(conn, rid(evening_started), actor=ACTOR,
+                          end_meter_mwh=21_000_000, idle_minutes=20,
+                          ended_at=datetime(2026, 12, 17, 18, tzinfo=UTC))
+    stop_report = session_mix.stop_hour_profile(conn, *DEC)
+    assert len(stop_report["hours"]) == 24
+    assert stop_report["hours"][11]["sessions"] == 2
+    assert stop_report["hours"][11]["energy_mwh"] == 30_000_000
+    assert stop_report["hours"][18]["idle_minutes"] == 20
+    assert stop_report["hours"][18]["idle_permille"] == 1000
+    assert stop_report["hours"][3]["sessions"] == 0
+    assert stop_report["peak_hour"] == 11
+    assert stop_report["sessions"] == 3
