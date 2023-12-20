@@ -561,3 +561,5 @@ write in their help text and require `--actor` like every mutation.
   fault reports by weekday with severe/open weight.
 - `tariff band-masks` —
   time-of-use bands by daily/weekday/weekend/custom day mask.
+- `session stop-hour-profile --from DATE --to DATE` —
+  completed sessions and idle dwell by stop hour.
