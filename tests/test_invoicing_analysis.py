@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date, datetime
 
 from conftest import ACTOR, DEC, issued_invoice, make
-from voltline.domain import invoicing, invoicing_analysis
+from voltline.domain import invoice_patterns, invoicing, invoicing_analysis
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -60,7 +60,7 @@ def test_partial_payment_profile(conn: sqlite3.Connection, network: dict[str, Re
                              amount_cents=800, method="card",
                              invoice_id=rid(partial_invoice), reference="PP-1",
                              received_at=datetime(2026, 12, 21, 9, tzinfo=UTC))
-    report = invoicing_analysis.partial_payment_profile(conn, *DEC)
+    report = invoice_patterns.partial_payment_profile(conn, *DEC)
     partial_by_band = {row["band"]: row for row in report["bands"]}
     assert partial_by_band["half_to_full"]["invoices"] == 1
     assert partial_by_band["half_to_full"]["outstanding_cents"] == 150
@@ -76,7 +76,7 @@ def test_invoice_size_bands(conn: sqlite3.Connection, network: dict[str, Record]
                              amount_cents=950, method="wallet",
                              invoice_id=rid(size_invoice), reference="SB-1",
                              received_at=datetime(2026, 12, 22, 9, tzinfo=UTC))
-    report = invoicing_analysis.invoice_size_bands(conn, *DEC)
+    report = invoice_patterns.invoice_size_bands(conn, *DEC)
     size_by_band = {row["band"]: row for row in report["bands"]}
     assert size_by_band["under_10"]["invoices"] == 1
     assert size_by_band["under_10"]["collection_permille"] == 1000
@@ -94,7 +94,7 @@ def test_invoice_due_weekday(network: dict[str, Record], conn: sqlite3.Connectio
                              customer_id=due_customer_id,
                              invoice_id=rid(first_invoice),
                              received_at=datetime(2026, 12, 20, 11, tzinfo=UTC))
-    idue_report = invoicing_analysis.due_weekday(conn, date(2027, 1, 1), date(2027, 1, 31))
+    idue_report = invoice_patterns.due_weekday(conn, date(2027, 1, 1), date(2027, 1, 31))
     idue_by_label = {row["weekday"]: row for row in idue_report["weekdays"]}
     # December invoices fall due Thursday 2027-01-14.
     assert idue_by_label["thursday"]["invoices"] == 2
