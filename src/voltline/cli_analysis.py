@@ -41,6 +41,7 @@ from voltline.domain import (
     roaming_exposure,
     session_analysis,
     session_mix,
+    session_patterns,
     tariff_analysis,
     vehicle_analysis,
 )
@@ -274,7 +275,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("invoice", "due-weekday", "invoices and outstanding by due weekday",
                 invoice_patterns.due_weekday),
     period_verb("session", "weekday-profile", "completed charging by start weekday",
-                session_mix.weekday_profile),
+                session_patterns.weekday_profile),
     period_verb("payment", "weekday-profile", "net cash received by weekday",
                 payment_patterns.weekday_profile),
     period_verb("fault", "weekday-profile", "fault reports by weekday",
@@ -282,6 +283,6 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("tariff", "band-masks", "time-of-use bands by days covered",
          tariff_analysis.band_mask_mix, actor=False),
     period_verb("session", "stop-hour-profile", "completed sessions by stop hour",
-                session_mix.stop_hour_profile),
+                session_patterns.stop_hour_profile),
     # __VERBS__
 )
