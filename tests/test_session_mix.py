@@ -6,7 +6,7 @@ import sqlite3
 from datetime import datetime
 
 from conftest import ACTOR, DEC, completed_session, issued_invoice, make, start_session
-from voltline.domain import charging, session_mix
+from voltline.domain import charging, session_mix, session_patterns
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -75,7 +75,7 @@ def test_session_weekday_profile(conn: sqlite3.Connection, network: dict[str, Re
     completed_session(conn, network, day=7, end_meter=21_000_000)
     completed_session(conn, network, day=14, end_meter=11_000_000)
     completed_session(conn, network, day=12, end_meter=16_000_000)
-    sday_report = session_mix.weekday_profile(conn, *DEC)
+    sday_report = session_patterns.weekday_profile(conn, *DEC)
     sday_by_label = {row["weekday"]: row for row in sday_report["weekdays"]}
     assert sday_by_label["monday"]["sessions"] == 2
     assert sday_by_label["monday"]["energy_mwh"] == 30_000_000
@@ -96,7 +96,7 @@ def test_session_stop_hour_profile(network: dict[str, Record], conn: sqlite3.Con
     charging.stop_session(conn, rid(evening_started), actor=ACTOR,
                           end_meter_mwh=21_000_000, idle_minutes=20,
                           ended_at=datetime(2026, 12, 17, 18, tzinfo=UTC))
-    stop_report = session_mix.stop_hour_profile(conn, *DEC)
+    stop_report = session_patterns.stop_hour_profile(conn, *DEC)
     assert len(stop_report["hours"]) == 24
     assert stop_report["hours"][11]["sessions"] == 2
     assert stop_report["hours"][11]["energy_mwh"] == 30_000_000
