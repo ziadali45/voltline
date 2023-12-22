@@ -563,3 +563,5 @@ write in their help text and require `--actor` like every mutation.
   time-of-use bands by daily/weekday/weekend/custom day mask.
 - `session stop-hour-profile --from DATE --to DATE` —
   completed sessions and idle dwell by stop hour.
+- `maintenance-job scheduled-weekday --from DATE --to DATE` —
+  jobs, completion and cost by scheduled weekday.
