@@ -39,3 +39,31 @@ def test_sent_hour_profile(conn: sqlite3.Connection, network: dict[str, Record])
     assert sent_report["sent"] == 4
     assert sent_report["queued"] == 1
     assert "seeded summary" not in str(sent_report)
+
+
+def test_notification_sent_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    nday_customer = rid(network["customer"])
+    for nday_channel, nday_moment in (
+            ("email", datetime(2026, 12, 7, 9, tzinfo=UTC)),
+            ("sms", datetime(2026, 12, 14, 10, tzinfo=UTC)),
+            ("push", datetime(2026, 12, 12, 18, tzinfo=UTC))):
+        nday_note = campaigns.queue_notification(
+            conn, actor=ACTOR, customer_id=nday_customer, channel=nday_channel,
+            template="invoice_ready", payload_summary="weekday secret")
+        campaigns.mark_notification(conn, rid(nday_note), actor=ACTOR,
+                                    outcome="sent", moment=nday_moment)
+    campaigns.queue_notification(conn, actor=ACTOR, customer_id=nday_customer,
+                                 channel="email", template="session_complete",
+                                 payload_summary="still waiting")
+    nday_report = notification_delivery.sent_weekday(conn, *DEC)
+    nday_by_label = {row["weekday"]: row for row in nday_report["weekdays"]}
+    assert nday_by_label["monday"]["sent"] == 2
+    assert nday_by_label["monday"]["email"] == 1
+    assert nday_by_label["monday"]["sms"] == 1
+    assert nday_by_label["monday"]["share_permille"] == 667
+    assert nday_by_label["saturday"]["push"] == 1
+    assert nday_by_label["sunday"]["sent"] == 0
+    assert nday_report["busiest_weekday"] == "monday"
+    assert nday_report["weekend_sent"] == 1
+    assert nday_report["queued"] == 1
+    assert "weekday secret" not in str(nday_report)
