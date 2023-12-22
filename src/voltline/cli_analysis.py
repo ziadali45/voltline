@@ -284,5 +284,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          tariff_analysis.band_mask_mix, actor=False),
     period_verb("session", "stop-hour-profile", "completed sessions by stop hour",
                 session_patterns.stop_hour_profile),
+    period_verb("maintenance-job", "scheduled-weekday", "jobs by scheduled weekday",
+                maintenance_outcomes.scheduled_weekday),
     # __VERBS__
 )

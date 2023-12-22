@@ -139,3 +139,56 @@ def cost_bands(conn: sqlite3.Connection, cost_start: date,
         "over_estimate_jobs": sum(as_int(r, "over_estimate_jobs")
                                   for r in cost_band_rows),
     }
+
+
+def scheduled_weekday(conn: sqlite3.Connection, mday_start: date,
+                      mday_end: date) -> Record:
+    """Maintenance jobs by scheduled weekday, completion beside load.
+
+    Weekend-scheduled work that rarely completes is a rostering
+    signal; estimated and actual cost ride along so the weekday
+    shape carries money, not just counts.
+    """
+    mday_bounds = period_bounds(mday_start, mday_end)
+    mday_source = conn.execute(
+        "SELECT CAST(strftime('%w', mwj.scheduled_for) AS INTEGER) AS weekday, COUNT(*) AS jobs,"
+        " COALESCE(SUM(mwj.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(mwj.status IN ('scheduled', 'in_progress')), 0) AS open_jobs,"
+        " COALESCE(SUM(mwj.estimated_cost_cents), 0) AS estimated_cents,"
+        " COALESCE(SUM(mwj.actual_cost_cents), 0) AS actual_cents,"
+        " COUNT(DISTINCT mwj.technician) AS technicians"
+        " FROM maintenance_jobs mwj"
+        " WHERE mwj.scheduled_for >= substr(?, 1, 10)"
+        " AND mwj.scheduled_for < substr(?, 1, 10) GROUP BY weekday",
+        mday_bounds).fetchall()
+    mday_found = {int(r["weekday"]): r for r in mday_source}
+    mday_total = sum(int(r["jobs"]) for r in mday_source)
+    mday_rows: list[Record] = []
+    for mday_number, mday_label in ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
+                                    (4, "thursday"), (5, "friday"),
+                                    (6, "saturday"), (0, "sunday")):
+        mday_row = mday_found.get(mday_number)
+        if mday_row is None:
+            mday_rows.append({
+                "weekday": mday_label, "jobs": 0, "completed": 0,
+                "open_jobs": 0, "estimated_cents": 0, "actual_cents": 0,
+                "technicians": 0, "share_permille": 0,
+                "completion_permille": 0})
+        else:
+            mday_entry = typed_row(
+                mday_row, ints=("jobs", "completed", "open_jobs",
+                                "estimated_cents", "actual_cents", "technicians"))
+            mday_jobs = as_int(mday_entry, "jobs")
+            mday_entry["weekday"] = mday_label
+            mday_entry["share_permille"] = permille_of(mday_jobs, mday_total)
+            mday_entry["completion_permille"] = permille_of(
+                as_int(mday_entry, "completed"), mday_jobs)
+            mday_rows.append(mday_entry)
+    mday_busiest = max(mday_rows, key=lambda r: as_int(r, "jobs"))
+    return {
+        "period": period_pair(mday_start, mday_end), "weekdays": mday_rows,
+        "jobs": mday_total, "busiest_weekday": mday_busiest["weekday"],
+        "weekend_jobs": as_int(mday_rows[5], "jobs") + as_int(mday_rows[6], "jobs"),
+        **totals_of(mday_rows, ("completed", "open_jobs", "estimated_cents",
+                                "actual_cents")),
+    }
