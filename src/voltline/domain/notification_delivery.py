@@ -164,3 +164,55 @@ def sent_hour_profile(conn: sqlite3.Connection, sent_start: date,
         "queued": int(queue_row["queued"]), "failed": int(queue_row["failed"]),
         **totals_of(sent_rows, ("email", "sms", "push")),
     }
+
+
+def sent_weekday(conn: sqlite3.Connection, nday_start: date,
+                 nday_end: date) -> Record:
+    """Sent notifications by weekday, channel reach beside volume.
+
+    Weekend sends that nobody opens still cost channel fees; the
+    weekday shape shows whether delivery effort follows the
+    working week or spills into it. Payload text is never read.
+    """
+    nday_bounds = period_bounds(nday_start, nday_end)
+    nday_source = conn.execute(
+        "SELECT CAST(strftime('%w', nw.sent_at) AS INTEGER) AS weekday, COUNT(*) AS sent,"
+        " COALESCE(SUM(nw.channel = 'email'), 0) AS email,"
+        " COALESCE(SUM(nw.channel = 'sms'), 0) AS sms,"
+        " COALESCE(SUM(nw.channel = 'push'), 0) AS push,"
+        " COUNT(DISTINCT nw.customer_id) AS customers,"
+        " COUNT(DISTINCT nw.template) AS templates"
+        " FROM notifications nw WHERE nw.status = 'sent'"
+        " AND nw.sent_at >= ? AND nw.sent_at < ? GROUP BY weekday",
+        nday_bounds).fetchall()
+    nday_found = {int(r["weekday"]): r for r in nday_source}
+    nday_total = sum(int(r["sent"]) for r in nday_source)
+    nday_rows: list[Record] = []
+    for nday_number, nday_label in ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
+                                    (4, "thursday"), (5, "friday"),
+                                    (6, "saturday"), (0, "sunday")):
+        nday_row = nday_found.get(nday_number)
+        if nday_row is None:
+            nday_rows.append({
+                "weekday": nday_label, "sent": 0, "email": 0, "sms": 0,
+                "push": 0, "customers": 0, "templates": 0, "share_permille": 0})
+        else:
+            nday_entry = typed_row(
+                nday_row, ints=("sent", "email", "sms", "push",
+                                "customers", "templates"))
+            nday_entry["weekday"] = nday_label
+            nday_entry["share_permille"] = permille_of(
+                as_int(nday_entry, "sent"), nday_total)
+            nday_rows.append(nday_entry)
+    nday_busiest = max(nday_rows, key=lambda r: as_int(r, "sent"))
+    nday_backlog = conn.execute(
+        "SELECT COALESCE(SUM(nq.status = 'queued'), 0) AS queued,"
+        " COALESCE(SUM(nq.status = 'failed'), 0) AS failed FROM notifications nq"
+    ).fetchone()
+    return {
+        "period": period_pair(nday_start, nday_end), "weekdays": nday_rows,
+        "sent": nday_total, "busiest_weekday": nday_busiest["weekday"],
+        "weekend_sent": as_int(nday_rows[5], "sent") + as_int(nday_rows[6], "sent"),
+        "queued": int(nday_backlog["queued"]), "failed": int(nday_backlog["failed"]),
+        **totals_of(nday_rows, ("email", "sms", "push")),
+    }
