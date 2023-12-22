@@ -565,3 +565,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions and idle dwell by stop hour.
 - `maintenance-job scheduled-weekday --from DATE --to DATE` —
   jobs, completion and cost by scheduled weekday.
+- `notification sent-weekday --from DATE --to DATE` —
+  sent notifications by weekday and channel, payloads never shown.

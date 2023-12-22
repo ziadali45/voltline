@@ -286,5 +286,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 session_patterns.stop_hour_profile),
     period_verb("maintenance-job", "scheduled-weekday", "jobs by scheduled weekday",
                 maintenance_outcomes.scheduled_weekday),
+    period_verb("notification", "sent-weekday", "sent notifications by weekday",
+                notification_delivery.sent_weekday),
     # __VERBS__
 )
