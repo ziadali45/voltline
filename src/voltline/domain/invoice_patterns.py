@@ -155,3 +155,57 @@ def due_weekday(conn: sqlite3.Connection, idue_start: date,
         **common.totals_of(idue_rows, ("total_cents", "outstanding_cents",
                                        "paid", "open")),
     }
+
+
+def period_length_bands(conn: sqlite3.Connection, plen_start: date,
+                        plen_end: date) -> Record:
+    """Invoices by billing-period length, outstanding money per band.
+
+    Weekly, fortnightly, monthly and extended periods collect at
+    different speeds; an extended period is usually a missed
+    billing run, so its outstanding total stands apart.
+    """
+    plen_bounds = period_bounds(plen_start, plen_end)
+    plen_source = conn.execute(
+        "SELECT CASE WHEN plen_days <= 7 THEN 'weekly'"
+        " WHEN plen_days <= 14 THEN 'fortnightly'"
+        " WHEN plen_days <= 31 THEN 'monthly' ELSE 'extended' END AS band,"
+        " COUNT(*) AS invoices, COALESCE(SUM(plen_total), 0) AS total_cents,"
+        " COALESCE(SUM(plen_total - plen_paid), 0) AS outstanding_cents,"
+        " COALESCE(SUM(plen_paid), 0) AS paid_cents,"
+        " COALESCE(SUM(plen_days), 0) AS period_days,"
+        " COUNT(DISTINCT plen_customer) AS customers FROM ("
+        " SELECT CAST(julianday(ip.period_end) - julianday(ip.period_start)"
+        " AS INTEGER) + 1 AS plen_days, ip.total_cents AS plen_total,"
+        " ip.paid_cents AS plen_paid, ip.customer_id AS plen_customer"
+        " FROM invoices ip WHERE ip.period_start >= substr(?, 1, 10)"
+        " AND ip.period_start < substr(?, 1, 10) AND ip.status != 'void')"
+        " GROUP BY band", plen_bounds).fetchall()
+    plen_found = {str(r["band"]): r for r in plen_source}
+    plen_total = sum(int(r["invoices"]) for r in plen_source)
+    plen_rows: list[Record] = []
+    for plen_label in ("weekly", "fortnightly", "monthly", "extended"):
+        plen_row = plen_found.get(plen_label)
+        if plen_row is None:
+            plen_rows.append({
+                "band": plen_label, "invoices": 0, "total_cents": 0,
+                "outstanding_cents": 0, "paid_cents": 0, "customers": 0,
+                "share_permille": 0, "average_days_milli": 0})
+        else:
+            plen_entry = typed_row(
+                plen_row, ints=("invoices", "total_cents", "outstanding_cents",
+                                "paid_cents", "period_days", "customers"),
+                strs=("band",))
+            plen_count = as_int(plen_entry, "invoices")
+            plen_entry["share_permille"] = permille_of(plen_count, plen_total)
+            plen_entry["average_days_milli"] = average_milli(
+                as_int(plen_entry, "period_days"), plen_count)
+            del plen_entry["period_days"]
+            plen_rows.append(plen_entry)
+    plen_dominant = max(plen_rows, key=lambda r: as_int(r, "invoices"))
+    return {
+        "period": period_pair(plen_start, plen_end), "bands": plen_rows,
+        "invoices": plen_total, "dominant_band": plen_dominant["band"],
+        **common.totals_of(plen_rows, ("total_cents", "outstanding_cents",
+                                       "paid_cents")),
+    }
