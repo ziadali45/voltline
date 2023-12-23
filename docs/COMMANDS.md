@@ -567,3 +567,5 @@ write in their help text and require `--actor` like every mutation.
   jobs, completion and cost by scheduled weekday.
 - `notification sent-weekday --from DATE --to DATE` —
   sent notifications by weekday and channel, payloads never shown.
+- `invoice period-lengths --from DATE --to DATE` —
+  invoices by weekly/fortnightly/monthly/extended billing period.
