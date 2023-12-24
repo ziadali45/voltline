@@ -131,9 +131,7 @@ def due_weekday(conn: sqlite3.Connection, idue_start: date,
     idue_found = {int(r["weekday"]): r for r in idue_source}
     idue_total = sum(int(r["invoices"]) for r in idue_source)
     idue_rows: list[Record] = []
-    for idue_number, idue_label in ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
-                                    (4, "thursday"), (5, "friday"),
-                                    (6, "saturday"), (0, "sunday")):
+    for idue_number, idue_label in common.WEEKDAY_ORDER:
         idue_row = idue_found.get(idue_number)
         if idue_row is None:
             idue_rows.append({

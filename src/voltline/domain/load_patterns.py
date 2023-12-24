@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row
+from voltline.domain.common import WEEKDAY_ORDER, as_int, period_pair, permille_of, typed_row
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -81,9 +81,7 @@ def weekday_profile(conn: sqlite3.Connection, wday_start: date,
     wday_found = {int(r["weekday"]): r for r in wday_source}
     wday_total = sum(int(r["events"]) for r in wday_source)
     wday_rows: list[Record] = []
-    for wday_number, wday_label in ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
-                                    (4, "thursday"), (5, "friday"), (6, "saturday"),
-                                    (0, "sunday")):
+    for wday_number, wday_label in WEEKDAY_ORDER:
         wday_row = wday_found.get(wday_number)
         if wday_row is None:
             wday_rows.append({

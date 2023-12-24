@@ -9,14 +9,12 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from voltline.domain.common import as_int, bump, period_pair, permille_of
+from voltline.domain.common import WEEKDAY_NAMES, as_int, bump, period_pair, permille_of
 from voltline.errors import ValidationError
 from voltline.store import Record
 from voltline.timeutil import format_ts, parse_ts, period_bounds
 
 _STALE_TIERS = ("fresh", "aging", "stale", "silent", "never")
-_WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday",
-             "saturday", "sunday")
 
 
 def heartbeat_staleness(conn: sqlite3.Connection, moment: datetime,
@@ -153,13 +151,13 @@ def connector_heatmap(conn: sqlite3.Connection, heat_start: date,
         " GROUP BY dow, hour", heat_bounds).fetchall()
     total_energy = sum(int(row["energy_mwh"]) for row in rows)
     cells: list[Record] = []
-    weekday_totals = [{"weekday": day, "weekday_name": _WEEKDAYS[day],
+    weekday_totals = [{"weekday": day, "weekday_name": WEEKDAY_NAMES[day],
                        "sessions": 0, "energy_mwh": 0, "revenue_cents": 0}
                       for day in range(7)]
     for row in rows:
         weekday = (int(row["dow"]) + 6) % 7
         cell: Record = {
-            "weekday": weekday, "weekday_name": _WEEKDAYS[weekday],
+            "weekday": weekday, "weekday_name": WEEKDAY_NAMES[weekday],
             "hour": int(row["hour"]), "sessions": int(row["sessions"]),
             "energy_mwh": int(row["energy_mwh"]), "revenue_cents": int(row["revenue_cents"]),
             "idle_minutes": int(row["idle_minutes"]),
