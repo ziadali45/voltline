@@ -12,6 +12,12 @@ from voltline.money import round_ratio
 from voltline.specs import get_entity
 from voltline.store import Record, create_record, get_record, update_record
 
+# SQLite strftime('%w') numbers Sunday as 0; reports present Monday first.
+WEEKDAY_ORDER = ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
+                 (4, "thursday"), (5, "friday"), (6, "saturday"),
+                 (0, "sunday"))
+WEEKDAY_NAMES = tuple(label for _number, label in WEEKDAY_ORDER)
+
 
 def typed_row(row: sqlite3.Row, *, ints: tuple[str, ...] = (),
               strs: tuple[str, ...] = ()) -> Record:

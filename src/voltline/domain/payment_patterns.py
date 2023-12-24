@@ -89,9 +89,7 @@ def weekday_profile(conn: sqlite3.Connection, pday_start: date,
     pday_found = {int(r["weekday"]): r for r in pday_source}
     pday_total = sum(int(r["payments"]) for r in pday_source)
     pday_rows: list[Record] = []
-    for pday_number, pday_label in ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
-                                    (4, "thursday"), (5, "friday"),
-                                    (6, "saturday"), (0, "sunday")):
+    for pday_number, pday_label in common.WEEKDAY_ORDER:
         pday_row = pday_found.get(pday_number)
         if pday_row is None:
             pday_rows.append({
