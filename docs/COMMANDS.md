@@ -569,3 +569,5 @@ write in their help text and require `--actor` like every mutation.
   sent notifications by weekday and channel, payloads never shown.
 - `invoice period-lengths --from DATE --to DATE` —
   invoices by weekly/fortnightly/monthly/extended billing period.
+- `settlement period-lengths --from DATE --to DATE` —
+  settlements by weekly/fortnightly/monthly/extended period.
