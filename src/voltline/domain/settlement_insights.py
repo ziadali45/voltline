@@ -9,8 +9,10 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
+from voltline.domain import common
 from voltline.domain.common import as_int, load, validate_limit
 from voltline.domain.roaming import settlement_preview
+from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import parse_date, period_bounds
 
@@ -160,4 +162,64 @@ def settlement_dispute_pack(conn: sqlite3.Connection, settlement_id: int,
         "sessions": sessions, "sessions_returned": len(sessions),
         "sessions_total": session_total,
         "truncated": session_total > len(sessions), "limit": limit,
+    }
+
+
+def period_length_bands(conn: sqlite3.Connection, slen_start: date,
+                        slen_end: date) -> Record:
+    """Settlements by period length, net payable per band.
+
+    Monthly settlement is the contract rhythm; weekly runs cost
+    reconciliation effort and extended runs usually mean a missed
+    cycle, so each band carries its own net and session weight.
+    """
+    slen_bounds = period_bounds(slen_start, slen_end)
+    slen_source = conn.execute(
+        "SELECT CASE WHEN slen_days <= 7 THEN 'weekly'"
+        " WHEN slen_days <= 14 THEN 'fortnightly'"
+        " WHEN slen_days <= 31 THEN 'monthly' ELSE 'extended' END AS band,"
+        " COUNT(*) AS settlements, COUNT(DISTINCT slen_partner) AS partners,"
+        " COALESCE(SUM(slen_gross), 0) AS gross_cents,"
+        " COALESCE(SUM(slen_commission), 0) AS commission_cents,"
+        " COALESCE(SUM(slen_net), 0) AS net_cents,"
+        " COALESCE(SUM(slen_sessions), 0) AS sessions,"
+        " COALESCE(SUM(slen_open), 0) AS open_settlements,"
+        " COALESCE(SUM(slen_days), 0) AS period_days FROM ("
+        " SELECT CAST(julianday(st.period_end) - julianday(st.period_start)"
+        " AS INTEGER) + 1 AS slen_days, st.roaming_partner_id AS slen_partner,"
+        " st.gross_cents AS slen_gross, st.commission_cents AS slen_commission,"
+        " st.net_cents AS slen_net, st.session_count AS slen_sessions,"
+        " st.status IN ('draft', 'issued', 'disputed') AS slen_open"
+        " FROM settlements st WHERE st.period_start >= substr(?, 1, 10)"
+        " AND st.period_start < substr(?, 1, 10) AND st.status != 'cancelled')"
+        " GROUP BY band", slen_bounds).fetchall()
+    slen_found = {str(r["band"]): r for r in slen_source}
+    slen_total = sum(int(r["settlements"]) for r in slen_source)
+    slen_rows: list[Record] = []
+    for slen_label in ("weekly", "fortnightly", "monthly", "extended"):
+        slen_row = slen_found.get(slen_label)
+        if slen_row is None:
+            slen_rows.append({
+                "band": slen_label, "settlements": 0, "partners": 0,
+                "gross_cents": 0, "commission_cents": 0, "net_cents": 0,
+                "sessions": 0, "open_settlements": 0, "share_permille": 0,
+                "average_days_milli": 0})
+        else:
+            slen_entry = common.typed_row(
+                slen_row, ints=("settlements", "partners", "gross_cents",
+                                "commission_cents", "net_cents", "sessions",
+                                "open_settlements", "period_days"), strs=("band",))
+            slen_count = as_int(slen_entry, "settlements")
+            slen_entry["share_permille"] = common.permille_of(slen_count, slen_total)
+            slen_entry["average_days_milli"] = average_milli(
+                as_int(slen_entry, "period_days"), slen_count)
+            del slen_entry["period_days"]
+            slen_rows.append(slen_entry)
+    slen_dominant = max(slen_rows, key=lambda r: as_int(r, "settlements"))
+    return {
+        "period": common.period_pair(slen_start, slen_end), "bands": slen_rows,
+        "settlements": slen_total, "dominant_band": slen_dominant["band"],
+        **common.totals_of(slen_rows, ("gross_cents", "commission_cents",
+                                       "net_cents", "sessions",
+                                       "open_settlements")),
     }
