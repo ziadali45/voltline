@@ -290,5 +290,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 notification_delivery.sent_weekday),
     period_verb("invoice", "period-lengths", "invoices by billing-period length",
                 invoice_patterns.period_length_bands),
+    period_verb("campaign", "scheduled-weekday", "campaigns by scheduled weekday",
+                campaign_schedule.scheduled_weekday),
     # __VERBS__
 )
