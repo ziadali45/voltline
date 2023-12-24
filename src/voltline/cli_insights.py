@@ -118,6 +118,8 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          args=(*_PERIOD, arg("--commission-bps", int, required=True))),
     today_verb("settlement", "aging", "open settlements by days overdue",
          settlement_insights.settlement_aging),
+    period_verb("settlement", "period-lengths", "settlements by period length",
+         settlement_insights.period_length_bands),
     period_verb("roaming-partner", "site-mix", "partner gross split by site",
          roaming_insights.partner_site_mix, with_id=True),
     Verb("settlement", "dispute-pack", "settlement evidence and sessions",
