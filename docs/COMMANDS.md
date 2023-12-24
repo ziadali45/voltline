@@ -571,3 +571,5 @@ write in their help text and require `--actor` like every mutation.
   invoices by weekly/fortnightly/monthly/extended billing period.
 - `settlement period-lengths --from DATE --to DATE` —
   settlements by weekly/fortnightly/monthly/extended period.
+- `campaign scheduled-weekday --from DATE --to DATE` —
+  firmware campaigns and target outcomes by scheduled weekday.
