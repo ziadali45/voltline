@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
+from voltline.domain import common
 from voltline.domain.common import as_int, period_pair, permille_of, totals_of, typed_row
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -173,9 +174,7 @@ def settlement_due_weekday(conn: sqlite3.Connection, due_start: date,
     due_found = {int(r["weekday"]): r for r in due_source}
     due_total = sum(int(r["settlements"]) for r in due_source)
     due_rows: list[Record] = []
-    for due_number, due_label in ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
-                                  (4, "thursday"), (5, "friday"), (6, "saturday"),
-                                  (0, "sunday")):
+    for due_number, due_label in common.WEEKDAY_ORDER:
         due_row = due_found.get(due_number)
         if due_row is None:
             due_rows.append({

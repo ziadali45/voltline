@@ -6,6 +6,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import (
+    WEEKDAY_ORDER,
     as_int,
     period_pair,
     permille_of,
@@ -188,9 +189,7 @@ def sent_weekday(conn: sqlite3.Connection, nday_start: date,
     nday_found = {int(r["weekday"]): r for r in nday_source}
     nday_total = sum(int(r["sent"]) for r in nday_source)
     nday_rows: list[Record] = []
-    for nday_number, nday_label in ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
-                                    (4, "thursday"), (5, "friday"),
-                                    (6, "saturday"), (0, "sunday")):
+    for nday_number, nday_label in WEEKDAY_ORDER:
         nday_row = nday_found.get(nday_number)
         if nday_row is None:
             nday_rows.append({

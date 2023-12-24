@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
+from voltline.domain import common
 from voltline.domain.common import as_int, period_pair, permille_of, totals_of, typed_row
 from voltline.money import average_milli
 from voltline.store import Record
@@ -164,9 +165,7 @@ def scheduled_weekday(conn: sqlite3.Connection, mday_start: date,
     mday_found = {int(r["weekday"]): r for r in mday_source}
     mday_total = sum(int(r["jobs"]) for r in mday_source)
     mday_rows: list[Record] = []
-    for mday_number, mday_label in ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
-                                    (4, "thursday"), (5, "friday"),
-                                    (6, "saturday"), (0, "sunday")):
+    for mday_number, mday_label in common.WEEKDAY_ORDER:
         mday_row = mday_found.get(mday_number)
         if mday_row is None:
             mday_rows.append({
