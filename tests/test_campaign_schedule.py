@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from conftest import make
+from conftest import DEC, make
 from voltline.domain import campaign_schedule
 from voltline.store import Record, rid
 
@@ -41,3 +41,30 @@ def test_campaign_age_profile(network: dict[str, Record], conn: sqlite3.Connecti
     assert age_by_band["later"]["campaigns"] == 1
     assert age_report["overdue_campaigns"] == 2
     assert age_report["campaigns"] == 4
+
+
+def test_campaign_weekday_schedule(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    cday_point = rid(network["charge_point"])
+    monday_rollout = make(conn, "firmware_campaign", name="Monday Rollout", status="rolling",
+                          target_version="2.0.0", scheduled_for="2026-12-07")
+    make(conn, "campaign_target", campaign_id=rid(monday_rollout),
+         charge_point_id=cday_point, status="updated")
+    make(conn, "firmware_campaign", name="Monday Draft", status="draft",
+         target_version="2.1.0", scheduled_for="2026-12-14")
+    saturday_rollout = make(conn, "firmware_campaign", name="Saturday Rollout",
+                            status="completed", target_version="2.0.0",
+                            scheduled_for="2026-12-12")
+    make(conn, "campaign_target", campaign_id=rid(saturday_rollout),
+         charge_point_id=cday_point, status="failed")
+    cday_report = campaign_schedule.scheduled_weekday(conn, *DEC)
+    cday_by_label = {row["weekday"]: row for row in cday_report["weekdays"]}
+    assert cday_by_label["monday"]["campaigns"] == 2
+    assert cday_by_label["monday"]["targets"] == 1
+    assert cday_by_label["monday"]["updated_targets"] == 1
+    assert cday_by_label["monday"]["versions"] == 2
+    assert cday_by_label["saturday"]["failed_targets"] == 1
+    assert cday_by_label["saturday"]["failure_permille"] == 1000
+    assert cday_by_label["sunday"]["campaigns"] == 0
+    assert cday_report["busiest_weekday"] == "monday"
+    assert cday_report["weekend_campaigns"] == 1
+    assert cday_report["campaigns"] == 3
