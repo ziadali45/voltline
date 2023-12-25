@@ -573,3 +573,5 @@ write in their help text and require `--actor` like every mutation.
   settlements by weekly/fortnightly/monthly/extended period.
 - `campaign scheduled-weekday --from DATE --to DATE` —
   firmware campaigns and target outcomes by scheduled weekday.
+- `connector standard-power` —
+  installed plugs by standard and slow/fast/rapid/ultra power band.
