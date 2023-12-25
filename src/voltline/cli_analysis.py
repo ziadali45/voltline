@@ -292,5 +292,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 invoice_patterns.period_length_bands),
     period_verb("campaign", "scheduled-weekday", "campaigns by scheduled weekday",
                 campaign_schedule.scheduled_weekday),
+    Verb("connector", "standard-power", "plugs by standard and power band",
+         connector_analysis.standard_power_matrix, actor=False),
     # __VERBS__
 )

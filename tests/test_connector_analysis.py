@@ -110,3 +110,26 @@ def test_connector_outcome_mix(conn: sqlite3.Connection, network: dict[str, Reco
     assert outcome_by_label["IDLE1"]["completion_permille"] == 0
     assert outcome_report["sessions"] == 2
     assert outcome_report["idle_connectors"] == 0
+
+
+def test_connector_power_matrix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    matrix_point = rid(network["charge_point"])
+    make(conn, "connector", charge_point_id=matrix_point, label="M2",
+         standard="type2", max_power_kw=22, status="available")
+    make(conn, "connector", charge_point_id=matrix_point, label="M3",
+         standard="ccs", max_power_kw=50, status="faulted")
+    make(conn, "connector", charge_point_id=matrix_point, label="M4",
+         standard="nacs", max_power_kw=250, status="available")
+    matrix_report = connector_analysis.standard_power_matrix(conn)
+    matrix_by_std = {row["standard"]: row for row in matrix_report["standards"]}
+    assert matrix_by_std["ccs"]["connectors"] == 2
+    assert matrix_by_std["ccs"]["fast"] == 1
+    assert matrix_by_std["ccs"]["rapid"] == 1
+    assert matrix_by_std["ccs"]["capacity_kw"] == 200
+    assert matrix_by_std["ccs"]["average_power_milli_kw"] == 100_000
+    assert matrix_by_std["type2"]["slow"] == 1
+    assert matrix_by_std["nacs"]["ultra"] == 1
+    assert matrix_by_std["gbt"]["connectors"] == 0
+    assert matrix_report["largest_standard"] == "ccs"
+    assert matrix_report["connectors"] == 4
+    assert matrix_report["available"] == 3
