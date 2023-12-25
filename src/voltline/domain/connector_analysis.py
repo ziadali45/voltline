@@ -240,3 +240,50 @@ def site_balance(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
                                      if as_int(r, "standards") == 1),
         "empty_sites": sum(1 for r in balance_rows if as_int(r, "connectors") == 0),
     }
+
+
+def standard_power_matrix(conn: sqlite3.Connection) -> Record:
+    """Installed plugs by connector standard and nameplate power band.
+
+    A standard present only at slow power is a different estate
+    promise from the same standard at rapid power; the matrix keeps
+    standard coverage and charging speed in one view.
+    """
+    matrix_source = conn.execute(
+        "SELECT cm.standard AS standard, COUNT(*) AS connectors,"
+        " COALESCE(SUM(cm.max_power_kw <= 22), 0) AS slow,"
+        " COALESCE(SUM(cm.max_power_kw BETWEEN 23 AND 100), 0) AS fast,"
+        " COALESCE(SUM(cm.max_power_kw BETWEEN 101 AND 200), 0) AS rapid,"
+        " COALESCE(SUM(cm.max_power_kw > 200), 0) AS ultra,"
+        " COALESCE(SUM(cm.max_power_kw), 0) AS capacity_kw,"
+        " COALESCE(SUM(cm.status = 'available'), 0) AS available,"
+        " COUNT(DISTINCT cm.charge_point_id) AS charge_points"
+        " FROM connectors cm GROUP BY cm.standard").fetchall()
+    matrix_found = {str(r["standard"]): r for r in matrix_source}
+    matrix_total = sum(int(r["connectors"]) for r in matrix_source)
+    matrix_rows: list[Record] = []
+    for matrix_label in ("ccs", "chademo", "type2", "type1", "nacs", "gbt"):
+        matrix_row = matrix_found.get(matrix_label)
+        if matrix_row is None:
+            matrix_rows.append({
+                "standard": matrix_label, "connectors": 0, "slow": 0,
+                "fast": 0, "rapid": 0, "ultra": 0, "capacity_kw": 0,
+                "available": 0, "charge_points": 0, "share_permille": 0,
+                "average_power_milli_kw": 0})
+        else:
+            matrix_entry = typed_row(
+                matrix_row, ints=("connectors", "slow", "fast", "rapid",
+                                  "ultra", "capacity_kw", "available",
+                                  "charge_points"), strs=("standard",))
+            matrix_count = as_int(matrix_entry, "connectors")
+            matrix_entry["share_permille"] = permille_of(matrix_count, matrix_total)
+            matrix_entry["average_power_milli_kw"] = average_milli(
+                as_int(matrix_entry, "capacity_kw"), matrix_count)
+            matrix_rows.append(matrix_entry)
+    matrix_largest = max(matrix_rows, key=lambda r: as_int(r, "connectors"))
+    return {
+        "standards": matrix_rows, "connectors": matrix_total,
+        "largest_standard": matrix_largest["standard"],
+        **common.totals_of(matrix_rows, ("slow", "fast", "rapid", "ultra",
+                                         "capacity_kw", "available")),
+    }
