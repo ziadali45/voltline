@@ -294,5 +294,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 campaign_schedule.scheduled_weekday),
     Verb("connector", "standard-power", "plugs by standard and power band",
          connector_analysis.standard_power_matrix, actor=False),
+    Verb("customer", "status-mix", "customer accounts by lifecycle status",
+         customer_analysis.account_status_mix, actor=False),
     # __VERBS__
 )

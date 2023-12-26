@@ -575,3 +575,5 @@ write in their help text and require `--actor` like every mutation.
   firmware campaigns and target outcomes by scheduled weekday.
 - `connector standard-power` —
   installed plugs by standard and slow/fast/rapid/ultra power band.
+- `customer status-mix` —
+  accounts by active/suspended/closed with credit exposure.

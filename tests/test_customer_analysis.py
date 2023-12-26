@@ -122,3 +122,26 @@ def test_api_key_expiry_bands(network: dict[str, Record], conn: sqlite3.Connecti
     assert expiry_by_band["over_90_days"]["keys"] == 0
     assert expiry_report["active_keys"] == 3
     assert expiry_report["admin_keys"] == 1
+
+
+def test_customer_status_mix(network: dict[str, Record], conn: sqlite3.Connection) -> None:
+    suspended_customer = make(conn, "customer", status="suspended",
+                              credit_limit_cents=5_000, email="held@example.test")
+    make(conn, "vehicle", customer_id=rid(suspended_customer),
+         plate="HELD-1", connector_standard="ccs", battery_capacity_kwh=50)
+    make(conn, "customer", status="closed", credit_limit_cents=0,
+         email="gone@example.test")
+    cust_active_id = rid(network["customer"])
+    accounts.issue_api_key(conn, actor=ACTOR, label="status-mix key",
+                           customer_id=cust_active_id, scopes=("read",))
+    cust_report = customer_analysis.account_status_mix(conn)
+    cust_by_status = {row["status"]: row for row in cust_report["statuses"]}
+    assert cust_by_status["active"]["customers"] == 1
+    assert cust_by_status["active"]["credit_limit_cents"] == 100_000
+    assert cust_by_status["active"]["active_api_keys"] == 1
+    assert cust_by_status["suspended"]["vehicles"] == 1
+    assert cust_by_status["suspended"]["headroom_cents"] == 5_000
+    assert cust_by_status["closed"]["share_permille"] == 333
+    assert cust_report["customers"] == 3
+    assert cust_report["over_limit"] == 0
+    assert "held@example.test" not in str(cust_report)

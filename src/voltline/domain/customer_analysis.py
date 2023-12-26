@@ -192,3 +192,52 @@ def fleet_mix(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         "vehicles": sum(as_int(r, "vehicles") for r in fleet_rows),
         "owners": sum(as_int(r, "owners") for r in fleet_rows), "limit": limit,
     }
+
+
+def account_status_mix(conn: sqlite3.Connection) -> Record:
+    """Customer accounts by lifecycle status, credit exposure beside.
+
+    Suspended and closed accounts should carry no fresh exposure;
+    limit, balance and headroom per status show whether closure
+    hygiene matches the money still owed. Email is never read.
+    """
+    cust_source = conn.execute(
+        "SELECT cu.status AS status, COUNT(*) AS customers,"
+        " COALESCE(SUM(cu.credit_limit_cents), 0) AS credit_limit_cents,"
+        " COALESCE(SUM(cu.balance_cents), 0) AS balance_cents,"
+        " COALESCE(SUM(cu.balance_cents > cu.credit_limit_cents), 0)"
+        " AS over_limit,"
+        " COALESCE(SUM((SELECT COUNT(*) FROM vehicles cv"
+        " WHERE cv.customer_id = cu.id)), 0) AS vehicles,"
+        " COALESCE(SUM((SELECT COUNT(*) FROM api_keys ck"
+        " WHERE ck.customer_id = cu.id AND ck.status = 'active')), 0)"
+        " AS active_api_keys"
+        " FROM customers cu GROUP BY cu.status").fetchall()
+    cust_found = {str(r["status"]): r for r in cust_source}
+    cust_total = sum(int(r["customers"]) for r in cust_source)
+    cust_rows: list[Record] = []
+    for cust_label in ("active", "suspended", "closed"):
+        cust_row = cust_found.get(cust_label)
+        if cust_row is None:
+            cust_rows.append({
+                "status": cust_label, "customers": 0,
+                "credit_limit_cents": 0, "balance_cents": 0,
+                "headroom_cents": 0, "over_limit": 0, "vehicles": 0,
+                "active_api_keys": 0, "share_permille": 0})
+        else:
+            cust_entry = typed_row(
+                cust_row, ints=("customers", "credit_limit_cents",
+                                "balance_cents", "over_limit", "vehicles",
+                                "active_api_keys"), strs=("status",))
+            cust_entry["headroom_cents"] = (
+                as_int(cust_entry, "credit_limit_cents")
+                - as_int(cust_entry, "balance_cents"))
+            cust_entry["share_permille"] = permille_of(
+                as_int(cust_entry, "customers"), cust_total)
+            cust_rows.append(cust_entry)
+    return {
+        "statuses": cust_rows, "customers": cust_total,
+        **common.totals_of(cust_rows, ("credit_limit_cents", "balance_cents",
+                                       "headroom_cents", "over_limit",
+                                       "vehicles", "active_api_keys")),
+    }
