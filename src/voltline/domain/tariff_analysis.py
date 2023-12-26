@@ -203,3 +203,50 @@ def band_mask_mix(conn: sqlite3.Connection) -> Record:
             "SELECT COUNT(DISTINCT tariff_id) AS n FROM tariff_bands"
         ).fetchone()["n"],
     }
+
+
+def band_start_profile(conn: sqlite3.Connection) -> Record:
+    """Time-of-use bands by the part of day they start in.
+
+    Evening-start bands carry peak pricing; a catalogue with no
+    morning-start band prices the commute at overnight rates by
+    accident. Rate spread rides beside the count per daypart.
+    """
+    bstart_source = conn.execute(
+        "SELECT CASE WHEN tbs.start_minute < 360 THEN 'overnight'"
+        " WHEN tbs.start_minute < 660 THEN 'morning'"
+        " WHEN tbs.start_minute < 1020 THEN 'midday'"
+        " ELSE 'evening' END AS daypart, COUNT(*) AS bands,"
+        " COUNT(DISTINCT tbs.tariff_id) AS tariffs,"
+        " COALESCE(SUM(tbs.rate_cents_per_kwh), 0) AS rate_total,"
+        " COALESCE(MIN(tbs.rate_cents_per_kwh), 0) AS min_rate_cents,"
+        " COALESCE(MAX(tbs.rate_cents_per_kwh), 0) AS max_rate_cents,"
+        " COALESCE(SUM(tbs.days_mask = 127), 0) AS daily_bands"
+        " FROM tariff_bands tbs GROUP BY daypart").fetchall()
+    bstart_found = {str(r["daypart"]): r for r in bstart_source}
+    bstart_total = sum(int(r["bands"]) for r in bstart_source)
+    bstart_rows: list[Record] = []
+    for bstart_label in ("overnight", "morning", "midday", "evening"):
+        bstart_row = bstart_found.get(bstart_label)
+        if bstart_row is None:
+            bstart_rows.append({
+                "daypart": bstart_label, "bands": 0, "tariffs": 0,
+                "min_rate_cents": 0, "max_rate_cents": 0, "daily_bands": 0,
+                "share_permille": 0, "average_rate_milli_cents": 0})
+        else:
+            bstart_entry = typed_row(
+                bstart_row, ints=("bands", "tariffs", "rate_total",
+                                  "min_rate_cents", "max_rate_cents",
+                                  "daily_bands"), strs=("daypart",))
+            bstart_count = as_int(bstart_entry, "bands")
+            bstart_entry["share_permille"] = permille_of(bstart_count, bstart_total)
+            bstart_entry["average_rate_milli_cents"] = average_milli(
+                as_int(bstart_entry, "rate_total"), bstart_count)
+            del bstart_entry["rate_total"]
+            bstart_rows.append(bstart_entry)
+    bstart_peak = max(bstart_rows, key=lambda r: as_int(r, "max_rate_cents"))
+    return {
+        "dayparts": bstart_rows, "bands": bstart_total,
+        "peak_daypart": bstart_peak["daypart"],
+        "daily_bands": sum(as_int(r, "daily_bands") for r in bstart_rows),
+    }

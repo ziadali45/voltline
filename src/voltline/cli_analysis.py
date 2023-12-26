@@ -296,5 +296,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          connector_analysis.standard_power_matrix, actor=False),
     Verb("customer", "status-mix", "customer accounts by lifecycle status",
          customer_analysis.account_status_mix, actor=False),
+    Verb("tariff", "band-starts", "time-of-use bands by start daypart",
+         tariff_analysis.band_start_profile, actor=False),
     # __VERBS__
 )

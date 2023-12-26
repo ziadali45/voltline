@@ -72,3 +72,29 @@ def test_tariff_band_mask_mix(conn: sqlite3.Connection, network: dict[str, Recor
     assert mask_by_kind["custom"]["share_permille"] == 250
     assert mask_report["bands"] == 4
     assert mask_report["tariffs_with_bands"] == 1
+
+
+def test_tariff_band_starts(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    bstart_tariff = rid(network["tariff"])
+    make_band(conn, bstart_tariff, label="night-start", start_minute=0, end_minute=360,
+              rate_cents_per_kwh=30, days_mask=127)
+    make_band(conn, bstart_tariff, label="morning-start", start_minute=420,
+              end_minute=660, rate_cents_per_kwh=50)
+    make_band(conn, bstart_tariff, label="evening-start", start_minute=1080,
+              end_minute=0, rate_cents_per_kwh=60)
+    bstart_second = make(conn, "tariff", name="Evening rival", status="active",
+                         energy_rate_cents_per_kwh=55)
+    make_band(conn, rid(bstart_second), label="rival-evening", start_minute=1020,
+              end_minute=0, rate_cents_per_kwh=70, days_mask=31)
+    bstart_report = tariff_analysis.band_start_profile(conn)
+    bstart_by_part = {row["daypart"]: row for row in bstart_report["dayparts"]}
+    assert bstart_by_part["overnight"]["bands"] == 1
+    assert bstart_by_part["morning"]["average_rate_milli_cents"] == 50_000
+    assert bstart_by_part["midday"]["bands"] == 0
+    assert bstart_by_part["evening"]["bands"] == 2
+    assert bstart_by_part["evening"]["tariffs"] == 2
+    assert bstart_by_part["evening"]["average_rate_milli_cents"] == 65_000
+    assert bstart_by_part["evening"]["daily_bands"] == 1
+    assert bstart_report["peak_daypart"] == "evening"
+    assert bstart_report["bands"] == 4
+    assert bstart_report["daily_bands"] == 3
