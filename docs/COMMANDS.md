@@ -577,3 +577,5 @@ write in their help text and require `--actor` like every mutation.
   installed plugs by standard and slow/fast/rapid/ultra power band.
 - `customer status-mix` —
   accounts by active/suspended/closed with credit exposure.
+- `tariff band-starts` —
+  time-of-use bands by overnight/morning/midday/evening start.
