@@ -105,3 +105,26 @@ def test_tariff_idle_fee_yield(network: dict[str, Record], conn: sqlite3.Connect
     assert idle_by_name["Dwell Plan"]["amount_cents"] == 1100
     assert idle_report["idle_fee_cents"] == 100
     assert idle_report["billable_minutes"] == 10
+
+
+def test_pricing_session_fee_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=19, customer=network["customer"])
+    make(conn, "tariff", name="Free fee draft", status="draft",
+         energy_rate_cents_per_kwh=40, session_fee_cents=0)
+    make(conn, "tariff", name="Standard fee", status="active",
+         energy_rate_cents_per_kwh=35, session_fee_cents=100,
+         idle_fee_cents_per_min=4)
+    make(conn, "tariff", name="Premium fee retired", status="retired",
+         energy_rate_cents_per_kwh=60, session_fee_cents=200)
+    sfee_report = pricing_analysis.session_fee_bands(conn, *DEC)
+    sfee_by_band = {row["band"]: row for row in sfee_report["bands"]}
+    assert sfee_by_band["free"]["tariffs"] == 1
+    assert sfee_by_band["free"]["active_tariffs"] == 0
+    assert sfee_by_band["low"]["tariffs"] == 1
+    assert sfee_by_band["low"]["sessions"] == 1
+    assert sfee_by_band["low"]["revenue_cents"] == 950
+    assert sfee_by_band["standard"]["average_rate_milli_cents"] == 35_000
+    assert sfee_by_band["standard"]["average_idle_milli_cents"] == 4_000
+    assert sfee_by_band["premium"]["share_permille"] == 250
+    assert sfee_report["tariffs"] == 4
+    assert sfee_report["active_tariffs"] == 2

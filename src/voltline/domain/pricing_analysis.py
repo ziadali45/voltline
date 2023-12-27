@@ -220,3 +220,58 @@ def idle_fee_yield(conn: sqlite3.Connection, idle_start: date,
         **common.totals_of(idle_entries, ("sessions", "idle_minutes",
                                           "billable_minutes", "idle_fee_cents")),
     }
+
+
+def session_fee_bands(conn: sqlite3.Connection, sfee_start: date,
+                      sfee_end: date) -> Record:
+    """Tariffs by fixed session-fee band, completed use beside.
+
+    A high session fee with no completed sessions is catalogue
+    decoration; a free-fee tariff carrying the volume prices
+    entirely on energy. Both read off the same banding.
+    """
+    sfee_bounds = period_bounds(sfee_start, sfee_end)
+    sfee_source = conn.execute(
+        "SELECT CASE WHEN tf.session_fee_cents = 0 THEN 'free'"
+        " WHEN tf.session_fee_cents <= 50 THEN 'low'"
+        " WHEN tf.session_fee_cents <= 150 THEN 'standard'"
+        " ELSE 'premium' END AS band, COUNT(*) AS tariffs,"
+        " COALESCE(SUM(tf.status = 'active'), 0) AS active_tariffs,"
+        " COALESCE(SUM(tf.energy_rate_cents_per_kwh), 0) AS rate_total,"
+        " COALESCE(SUM(tf.idle_fee_cents_per_min), 0) AS idle_fee_total,"
+        " COALESCE(SUM((SELECT COUNT(*) FROM sessions ss"
+        " WHERE ss.tariff_id = tf.id AND ss.status = 'completed'"
+        " AND ss.ended_at >= ? AND ss.ended_at < ?)), 0) AS sessions,"
+        " COALESCE(SUM((SELECT COALESCE(SUM(sr.amount_cents), 0)"
+        " FROM sessions sr WHERE sr.tariff_id = tf.id"
+        " AND sr.status = 'completed' AND sr.ended_at >= ?"
+        " AND sr.ended_at < ?)), 0) AS revenue_cents"
+        " FROM tariffs tf GROUP BY band",
+        (*sfee_bounds, *sfee_bounds)).fetchall()
+    sfee_found = {str(r["band"]): r for r in sfee_source}
+    sfee_total = sum(int(r["tariffs"]) for r in sfee_source)
+    sfee_rows: list[Record] = []
+    for sfee_label in ("free", "low", "standard", "premium"):
+        sfee_row = sfee_found.get(sfee_label)
+        if sfee_row is None:
+            sfee_rows.append({
+                "band": sfee_label, "tariffs": 0, "active_tariffs": 0,
+                "sessions": 0, "revenue_cents": 0, "share_permille": 0,
+                "average_rate_milli_cents": 0, "average_idle_milli_cents": 0})
+        else:
+            sfee_entry = typed_row(
+                sfee_row, ints=("tariffs", "active_tariffs", "rate_total",
+                                "idle_fee_total", "sessions", "revenue_cents"), strs=("band",))
+            sfee_count = as_int(sfee_entry, "tariffs")
+            sfee_entry["share_permille"] = permille_of(sfee_count, sfee_total)
+            sfee_entry["average_rate_milli_cents"] = average_milli(
+                as_int(sfee_entry, "rate_total"), sfee_count)
+            sfee_entry["average_idle_milli_cents"] = average_milli(
+                as_int(sfee_entry, "idle_fee_total"), sfee_count)
+            del sfee_entry["rate_total"], sfee_entry["idle_fee_total"]
+            sfee_rows.append(sfee_entry)
+    return {
+        "period": period_pair(sfee_start, sfee_end), "bands": sfee_rows,
+        "tariffs": sfee_total,
+        **common.totals_of(sfee_rows, ("active_tariffs", "sessions", "revenue_cents")),
+    }
