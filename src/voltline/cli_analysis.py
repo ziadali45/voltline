@@ -298,5 +298,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          customer_analysis.account_status_mix, actor=False),
     Verb("tariff", "band-starts", "time-of-use bands by start daypart",
          tariff_analysis.band_start_profile, actor=False),
+    period_verb("tariff", "session-fees", "tariffs by session-fee band",
+                pricing_analysis.session_fee_bands),
     # __VERBS__
 )
