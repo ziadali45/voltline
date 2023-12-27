@@ -579,3 +579,5 @@ write in their help text and require `--actor` like every mutation.
   accounts by active/suspended/closed with credit exposure.
 - `tariff band-starts` —
   time-of-use bands by overnight/morning/midday/evening start.
+- `tariff session-fees --from DATE --to DATE` —
+  tariffs by free/low/standard/premium session-fee band with use.
