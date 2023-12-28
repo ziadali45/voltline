@@ -62,35 +62,40 @@ def entity_schema(entity: Entity) -> dict[str, object]:
     }
     properties["id"] = {"type": "integer", "minimum": 1}
     required = [f.name for f in entity.writable_fields() if f.required]
-    return {
-        "type": "object",
-        "additionalProperties": False,
+    return _object_schema(properties, required)
+
+
+def _object_schema(properties: dict[str, object],
+                   required: list[str] | None = None) -> dict[str, object]:
+    """Closed JSON-Schema object: unknown keys refused everywhere."""
+    schema: dict[str, object] = {
+        "type": "object", "additionalProperties": False,
         "properties": properties,
-        "required": required,
     }
+    if required is not None:
+        schema["required"] = required
+    return schema
 
 
 def transfer_schema() -> dict[str, object]:
-    return {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "Voltline transfer file",
-        "type": "object",
-        "additionalProperties": False,
-        "properties": {
+    entities = _object_schema({
+        entity.name: {"type": "array", "items": entity_schema(entity)}
+        for entity in ENTITIES
+    })
+    schema = _object_schema(
+        {
             "format": {"const": FORMAT},
             "format_version": {"const": FORMAT_VERSION},
             "exported_at": {"type": "string"},
             "voltline_version": {"type": "string"},
-            "entities": {
-                "type": "object",
-                "additionalProperties": False,
-                "properties": {
-                    entity.name: {"type": "array", "items": entity_schema(entity)}
-                    for entity in ENTITIES
-                },
-            },
+            "entities": entities,
         },
-        "required": ["format", "format_version", "entities"],
+        ["format", "format_version", "entities"],
+    )
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Voltline transfer file",
+        **schema,
     }
 
 
