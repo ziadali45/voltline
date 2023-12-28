@@ -68,17 +68,26 @@ def assert_capacity_for(
         )
 
 
-def load_status(conn: sqlite3.Connection, site_id: int, moment: datetime) -> Record:
+def _site_load(conn: sqlite3.Connection, site_id: int,
+               moment: datetime) -> tuple[Record, list[Record], int, int]:
+    """Site, its active sessions, total draw and effective cap, once."""
     site = load(conn, "site", site_id)
     sessions = active_sessions_at_site(conn, site_id)
     load_kw = sum(as_int(row, "draw_kw") for row in sessions)
-    cap = effective_cap_kw(conn, site, moment)
+    return site, sessions, load_kw, effective_cap_kw(conn, site, moment)
+
+
+def _load_snapshot(site_id: int, cap: int, load_kw: int) -> Record:
+    """The site/cap/load triple every load answer starts from."""
+    return {"site_id": site_id, "effective_cap_kw": cap, "load_kw": load_kw}
+
+
+def load_status(conn: sqlite3.Connection, site_id: int, moment: datetime) -> Record:
+    site, sessions, load_kw, cap = _site_load(conn, site_id, moment)
     return {
-        "site_id": site_id,
+        **_load_snapshot(site_id, cap, load_kw),
         "at": format_ts(moment),
         "grid_capacity_kw": as_int(site, "grid_capacity_kw"),
-        "effective_cap_kw": cap,
-        "load_kw": load_kw,
         "headroom_kw": cap - load_kw,
         "active_sessions": len(sessions),
         "over_cap": load_kw > cap,
@@ -87,15 +96,10 @@ def load_status(conn: sqlite3.Connection, site_id: int, moment: datetime) -> Rec
 
 def curtailment_plan(conn: sqlite3.Connection, site_id: int, moment: datetime) -> Record:
     """Per-session kW caps summing exactly to the effective site cap."""
-    site = load(conn, "site", site_id)
-    sessions = active_sessions_at_site(conn, site_id)
-    cap = effective_cap_kw(conn, site, moment)
-    load_kw = sum(as_int(row, "draw_kw") for row in sessions)
+    _site, sessions, load_kw, cap = _site_load(conn, site_id, moment)
     if not sessions or load_kw <= cap:
         return {
-            "site_id": site_id,
-            "effective_cap_kw": cap,
-            "load_kw": load_kw,
+            **_load_snapshot(site_id, cap, load_kw),
             "curtailment_needed": False,
             "allocations": [
                 {"session_id": row["session_id"], "cap_kw": as_int(row, "draw_kw")}
@@ -113,9 +117,7 @@ def curtailment_plan(conn: sqlite3.Connection, site_id: int, moment: datetime) -
         for row, allocated in zip(sessions, caps, strict=True)
     ]
     return {
-        "site_id": site_id,
-        "effective_cap_kw": cap,
-        "load_kw": load_kw,
+        **_load_snapshot(site_id, cap, load_kw),
         "curtailment_needed": True,
         "reduction_kw": load_kw - cap,
         "allocations": allocations,
