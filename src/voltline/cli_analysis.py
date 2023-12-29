@@ -300,5 +300,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          tariff_analysis.band_start_profile, actor=False),
     period_verb("tariff", "session-fees", "tariffs by session-fee band",
                 pricing_analysis.session_fee_bands),
+    period_verb("meter-reading", "gap-bands", "meter reading gaps by silence band",
+                meter_patterns.reading_gap_bands),
     # __VERBS__
 )
