@@ -128,3 +128,56 @@ def reading_cadence(conn: sqlite3.Connection, cadence_start: date,
         "sessions_with_gaps": sum(as_int(r, "sessions") for r in reading_rows),
         "over_60_gaps": as_int(reading_rows[-1], "gaps"),
     }
+
+
+def reading_gap_bands(conn: sqlite3.Connection, gap_start: date,
+                      gap_end: date) -> Record:
+    """Gaps between consecutive meter readings, banded by silence.
+
+    Cadence averages hide the long silences that break billing
+    reconstruction; each gap between neighbouring readings of one
+    session lands in a band, with stale gaps named outright.
+    """
+    gap_bounds = period_bounds(gap_start, gap_end)
+    gap_source = conn.execute(
+        "SELECT CASE WHEN gap_minutes <= 5 THEN 'frequent'"
+        " WHEN gap_minutes <= 15 THEN 'regular'"
+        " WHEN gap_minutes <= 60 THEN 'sparse'"
+        " ELSE 'stale' END AS band, COUNT(*) AS gaps,"
+        " COUNT(DISTINCT gap_session) AS sessions,"
+        " COALESCE(SUM(gap_minutes), 0) AS total_minutes,"
+        " COALESCE(MAX(gap_minutes), 0) AS max_minutes FROM ("
+        " SELECT mr.session_id AS gap_session,"
+        " CAST(ROUND((julianday(mr.recorded_at)"
+        " - julianday(LAG(mr.recorded_at) OVER ("
+        " PARTITION BY mr.session_id ORDER BY mr.recorded_at, mr.id)))"
+        " * 1440) AS INTEGER) AS gap_minutes"
+        " FROM meter_readings mr"
+        " WHERE mr.recorded_at >= ? AND mr.recorded_at < ?)"
+        " WHERE gap_minutes IS NOT NULL GROUP BY band", gap_bounds).fetchall()
+    gap_found = {str(r["band"]): r for r in gap_source}
+    gap_total = sum(int(r["gaps"]) for r in gap_source)
+    gap_rows: list[Record] = []
+    for gap_label in ("frequent", "regular", "sparse", "stale"):
+        gap_row = gap_found.get(gap_label)
+        if gap_row is None:
+            gap_rows.append({
+                "band": gap_label, "gaps": 0, "sessions": 0,
+                "max_gap_minutes": 0, "share_permille": 0,
+                "average_gap_milli_minutes": 0})
+        else:
+            gap_entry = typed_row(
+                gap_row, ints=("gaps", "sessions", "total_minutes", "max_minutes"), strs=("band",))
+            gap_entry["max_gap_minutes"] = gap_entry.pop("max_minutes")
+            gap_count = as_int(gap_entry, "gaps")
+            gap_entry["share_permille"] = permille_of(gap_count, gap_total)
+            gap_entry["average_gap_milli_minutes"] = average_milli(
+                as_int(gap_entry, "total_minutes"), gap_count)
+            del gap_entry["total_minutes"]
+            gap_rows.append(gap_entry)
+    return {
+        "period": period_pair(gap_start, gap_end), "bands": gap_rows,
+        "gaps": gap_total,
+        "stale_gaps": as_int(gap_rows[3], "gaps"),
+        "max_gap_minutes": max(as_int(r, "max_gap_minutes") for r in gap_rows),
+    }

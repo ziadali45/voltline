@@ -581,3 +581,5 @@ write in their help text and require `--actor` like every mutation.
   time-of-use bands by overnight/morning/midday/evening start.
 - `tariff session-fees --from DATE --to DATE` —
   tariffs by free/low/standard/premium session-fee band with use.
+- `meter-reading gap-bands --from DATE --to DATE` —
+  gaps between consecutive readings by frequent/regular/sparse/stale.
