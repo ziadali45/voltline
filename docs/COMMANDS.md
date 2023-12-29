@@ -583,3 +583,5 @@ write in their help text and require `--actor` like every mutation.
   tariffs by free/low/standard/premium session-fee band with use.
 - `meter-reading gap-bands --from DATE --to DATE` —
   gaps between consecutive readings by frequent/regular/sparse/stale.
+- `load-event durations --from DATE --to DATE` —
+  load events by short/standard/long/extended window with cap weight.
