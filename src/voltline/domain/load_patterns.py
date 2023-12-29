@@ -105,3 +105,57 @@ def weekday_profile(conn: sqlite3.Connection, wday_start: date,
         "events": wday_total, "busiest_weekday": busiest["weekday"],
         "weekend_events": as_int(wday_rows[5], "events") + as_int(wday_rows[6], "events"),
     }
+
+
+def event_duration_bands(conn: sqlite3.Connection, dur_start: date,
+                         dur_end: date) -> Record:
+    """Load events by window length, cap weight beside duration.
+
+    A one-hour cap and a three-day cap are different grid
+    commitments; banding by duration with average cap shows
+    whether curtailment is tactical or structural.
+    """
+    dur_bounds = period_bounds(dur_start, dur_end)
+    dur_source = conn.execute(
+        "SELECT CASE WHEN dur_minutes <= 60 THEN 'short'"
+        " WHEN dur_minutes <= 240 THEN 'standard'"
+        " WHEN dur_minutes <= 1440 THEN 'long'"
+        " ELSE 'extended' END AS band, COUNT(*) AS events,"
+        " COUNT(DISTINCT dur_site) AS sites,"
+        " COALESCE(SUM(dur_cap), 0) AS cap_total_kw,"
+        " COALESCE(MIN(dur_cap), 0) AS min_cap_kw,"
+        " COALESCE(SUM(dur_minutes), 0) AS duration_minutes,"
+        " COALESCE(SUM(dur_open), 0) AS open_events FROM ("
+        " SELECT le.site_id AS dur_site, le.cap_kw AS dur_cap,"
+        " CAST(ROUND((julianday(le.ends_at) - julianday(le.starts_at))"
+        " * 1440) AS INTEGER) AS dur_minutes,"
+        " le.status IN ('scheduled', 'active') AS dur_open"
+        " FROM load_events le"
+        " WHERE le.starts_at >= ? AND le.starts_at < ?)"
+        " GROUP BY band", dur_bounds).fetchall()
+    dur_found = {str(r["band"]): r for r in dur_source}
+    dur_total = sum(int(r["events"]) for r in dur_source)
+    dur_rows: list[Record] = []
+    for dur_label in ("short", "standard", "long", "extended"):
+        dur_row = dur_found.get(dur_label)
+        if dur_row is None:
+            dur_rows.append({
+                "band": dur_label, "events": 0, "sites": 0,
+                "min_cap_kw": 0, "duration_minutes": 0, "open_events": 0,
+                "average_cap_milli_kw": 0, "share_permille": 0})
+        else:
+            dur_entry = typed_row(
+                dur_row, ints=("events", "sites", "cap_total_kw",
+                               "min_cap_kw", "duration_minutes", "open_events"), strs=("band",))
+            dur_count = as_int(dur_entry, "events")
+            dur_entry["share_permille"] = permille_of(dur_count, dur_total)
+            dur_entry["average_cap_milli_kw"] = average_milli(
+                as_int(dur_entry, "cap_total_kw"), dur_count)
+            del dur_entry["cap_total_kw"]
+            dur_rows.append(dur_entry)
+    return {
+        "period": period_pair(dur_start, dur_end), "bands": dur_rows,
+        "events": dur_total,
+        "duration_minutes": sum(as_int(r, "duration_minutes") for r in dur_rows),
+        "open_events": sum(as_int(r, "open_events") for r in dur_rows),
+    }
