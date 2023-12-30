@@ -231,3 +231,50 @@ def code_recurrence(conn: sqlite3.Connection, code_start: date,
         "recurring_codes": sum(1 for r in code_rows if r["repeat"]),
         "faults": sum(as_int(r, "faults") for r in code_rows),
     }
+
+
+def source_severity_matrix(conn: sqlite3.Connection, srcmx_start: date,
+                           srcmx_end: date) -> Record:
+    """Faults by reporting source and severity, open weight beside.
+
+    Telemetry finding only low faults while customers find the
+    critical ones means monitoring misses what drivers hit; the
+    matrix separates discovery channel from defect weight.
+    """
+    srcmx_bounds = period_bounds(srcmx_start, srcmx_end)
+    srcmx_source = conn.execute(
+        "SELECT fmx.source AS source, COUNT(*) AS faults,"
+        " COALESCE(SUM(fmx.severity = 'low'), 0) AS low,"
+        " COALESCE(SUM(fmx.severity = 'medium'), 0) AS medium,"
+        " COALESCE(SUM(fmx.severity = 'high'), 0) AS high,"
+        " COALESCE(SUM(fmx.severity = 'critical'), 0) AS critical,"
+        " COALESCE(SUM(fmx.status IN ('open', 'acknowledged', 'in_progress')), 0)"
+        " AS open_faults, COUNT(DISTINCT fmx.charge_point_id) AS charge_points"
+        " FROM faults fmx WHERE fmx.reported_at >= ? AND fmx.reported_at < ?"
+        " GROUP BY fmx.source", srcmx_bounds).fetchall()
+    srcmx_found = {str(r["source"]): r for r in srcmx_source}
+    srcmx_total = sum(int(r["faults"]) for r in srcmx_source)
+    srcmx_rows: list[Record] = []
+    for srcmx_label in ("telemetry", "customer", "operator", "inspection"):
+        srcmx_row = srcmx_found.get(srcmx_label)
+        if srcmx_row is None:
+            srcmx_rows.append({
+                "source": srcmx_label, "faults": 0, "low": 0, "medium": 0,
+                "high": 0, "critical": 0, "open_faults": 0,
+                "charge_points": 0, "severe_permille": 0, "share_permille": 0})
+        else:
+            srcmx_entry = typed_row(
+                srcmx_row, ints=("faults", "low", "medium", "high",
+                                  "critical", "open_faults", "charge_points"), strs=("source",))
+            srcmx_count = as_int(srcmx_entry, "faults")
+            srcmx_severe = (as_int(srcmx_entry, "high")
+                             + as_int(srcmx_entry, "critical"))
+            srcmx_entry["share_permille"] = permille_of(srcmx_count, srcmx_total)
+            srcmx_entry["severe_permille"] = permille_of(srcmx_severe, srcmx_count)
+            srcmx_rows.append(srcmx_entry)
+    return {
+        "period": period_pair(srcmx_start, srcmx_end), "sources": srcmx_rows,
+        "faults": srcmx_total,
+        **common.totals_of(srcmx_rows, ("low", "medium", "high", "critical",
+                                         "open_faults")),
+    }
