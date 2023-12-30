@@ -118,3 +118,29 @@ def test_fault_weekday_profile(network: dict[str, Record], conn: sqlite3.Connect
     assert fday_report["busiest_weekday"] == "monday"
     assert fday_report["weekend_faults"] == 1
     assert fday_report["faults"] == 3
+
+
+def test_fault_source_severity(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    srcmx_point = rid(network["charge_point"])
+    srcmx_when = datetime(2026, 12, 9, 8, tzinfo=UTC)
+    faults.open_fault(conn, actor=ACTOR, charge_point_id=srcmx_point,
+                      code="MX-T-C", severity="critical", source="telemetry",
+                      reported_at=srcmx_when)
+    faults.open_fault(conn, actor=ACTOR, severity="low", source="telemetry",
+                      charge_point_id=srcmx_point, code="MX-T-L",
+                      reported_at=datetime(2026, 12, 9, 9, tzinfo=UTC))
+    faults.open_fault(conn, actor=ACTOR, source="customer", severity="high",
+                      code="MX-C-H", charge_point_id=srcmx_point,
+                      reported_at=datetime(2026, 12, 10, 9, tzinfo=UTC))
+    seeded_fault(conn, srcmx_point, "MX-O-M", "medium",
+                 datetime(2026, 12, 11, 9, tzinfo=UTC))
+    srcmx_report = fault_analysis.source_severity_matrix(conn, *DEC)
+    srcmx_by_src = {row["source"]: row for row in srcmx_report["sources"]}
+    assert srcmx_by_src["telemetry"]["faults"] == 2
+    assert srcmx_by_src["telemetry"]["critical"] == 1
+    assert srcmx_by_src["telemetry"]["severe_permille"] == 500
+    assert srcmx_by_src["customer"]["high"] == 1
+    assert srcmx_by_src["operator"]["medium"] == 1
+    assert srcmx_by_src["inspection"]["faults"] == 0
+    assert srcmx_report["faults"] == 4
+    assert srcmx_report["open_faults"] == 4

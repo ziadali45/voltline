@@ -304,5 +304,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 meter_patterns.reading_gap_bands),
     period_verb("load-event", "durations", "load events by window duration",
                 load_patterns.event_duration_bands),
+    period_verb("fault", "source-severity", "faults by source and severity",
+                fault_analysis.source_severity_matrix),
     # __VERBS__
 )
