@@ -585,3 +585,5 @@ write in their help text and require `--actor` like every mutation.
   gaps between consecutive readings by frequent/regular/sparse/stale.
 - `load-event durations --from DATE --to DATE` —
   load events by short/standard/long/extended window with cap weight.
+- `fault source-severity --from DATE --to DATE` —
+  faults by telemetry/customer/operator/inspection and severity.
