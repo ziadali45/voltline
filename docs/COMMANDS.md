@@ -587,3 +587,5 @@ write in their help text and require `--actor` like every mutation.
   load events by short/standard/long/extended window with cap weight.
 - `fault source-severity --from DATE --to DATE` —
   faults by telemetry/customer/operator/inspection and severity.
+- `maintenance-job estimate-accuracy --from DATE --to DATE` —
+  completed jobs by under/accurate/over/no-estimate cost band.

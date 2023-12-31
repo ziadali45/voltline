@@ -191,3 +191,58 @@ def scheduled_weekday(conn: sqlite3.Connection, mday_start: date,
         **totals_of(mday_rows, ("completed", "open_jobs", "estimated_cents",
                                 "actual_cents")),
     }
+
+
+def estimate_accuracy(conn: sqlite3.Connection, acc_start: date,
+                      acc_end: date) -> Record:
+    """Completed jobs by actual cost against estimate, variance named.
+
+    Estimates that always overrun hide in averages; banding by
+    actual as a share of estimate, compared in integers, shows
+    whether quoting is honest and where it drifts.
+    """
+    acc_bounds = period_bounds(acc_start, acc_end)
+    acc_source = conn.execute(
+        "SELECT CASE WHEN maj.estimated_cost_cents = 0 THEN 'no_estimate'"
+        " WHEN maj.actual_cost_cents * 100 < maj.estimated_cost_cents * 80"
+        " THEN 'under'"
+        " WHEN maj.actual_cost_cents * 100 <= maj.estimated_cost_cents * 120"
+        " THEN 'accurate' ELSE 'over' END AS band, COUNT(*) AS jobs,"
+        " COALESCE(SUM(maj.estimated_cost_cents), 0) AS estimated_cents,"
+        " COALESCE(SUM(maj.actual_cost_cents), 0) AS actual_cents,"
+        " COUNT(DISTINCT maj.technician) AS technicians,"
+        " COUNT(DISTINCT maj.charge_point_id) AS charge_points"
+        " FROM maintenance_jobs maj WHERE maj.status = 'completed'"
+        " AND maj.scheduled_for >= substr(?, 1, 10)"
+        " AND maj.scheduled_for < substr(?, 1, 10) GROUP BY band",
+        acc_bounds).fetchall()
+    acc_found = {str(r["band"]): r for r in acc_source}
+    acc_total = sum(int(r["jobs"]) for r in acc_source)
+    acc_rows: list[Record] = []
+    for acc_label in ("under", "accurate", "over", "no_estimate"):
+        acc_row = acc_found.get(acc_label)
+        if acc_row is None:
+            acc_rows.append({
+                "band": acc_label, "jobs": 0, "estimated_cents": 0,
+                "actual_cents": 0, "variance_cents": 0, "technicians": 0,
+                "charge_points": 0, "share_permille": 0,
+                "average_variance_milli_cents": 0})
+        else:
+            acc_entry = typed_row(
+                acc_row, ints=("jobs", "estimated_cents", "actual_cents",
+                               "technicians", "charge_points"), strs=("band",))
+            acc_jobs = as_int(acc_entry, "jobs")
+            acc_variance = (as_int(acc_entry, "actual_cents")
+                            - as_int(acc_entry, "estimated_cents"))
+            acc_entry["variance_cents"] = acc_variance
+            acc_entry["share_permille"] = permille_of(acc_jobs, acc_total)
+            acc_entry["average_variance_milli_cents"] = (
+                average_milli(acc_variance, acc_jobs) if acc_variance >= 0
+                else -average_milli(-acc_variance, acc_jobs))
+            acc_rows.append(acc_entry)
+    return {
+        "period": period_pair(acc_start, acc_end), "bands": acc_rows,
+        "jobs": acc_total,
+        **totals_of(acc_rows, ("estimated_cents", "actual_cents",
+                               "variance_cents")),
+    }

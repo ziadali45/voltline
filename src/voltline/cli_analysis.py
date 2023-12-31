@@ -306,5 +306,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 load_patterns.event_duration_bands),
     period_verb("fault", "source-severity", "faults by source and severity",
                 fault_analysis.source_severity_matrix),
+    period_verb("maintenance-job", "estimate-accuracy",
+                "completed jobs by actual against estimate",
+                maintenance_outcomes.estimate_accuracy),
     # __VERBS__
 )
