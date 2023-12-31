@@ -589,3 +589,5 @@ write in their help text and require `--actor` like every mutation.
   faults by telemetry/customer/operator/inspection and severity.
 - `maintenance-job estimate-accuracy --from DATE --to DATE` —
   completed jobs by under/accurate/over/no-estimate cost band.
+- `payment allocation-lag --from DATE --to DATE` —
+  allocated payments by early/on-time/late/very-late against due date.

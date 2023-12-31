@@ -8,6 +8,7 @@ from datetime import date, timedelta
 from voltline.domain import common
 from voltline.domain.common import as_int, period_pair, permille_of, typed_row
 from voltline.errors import ValidationError
+from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -112,4 +113,69 @@ def weekday_profile(conn: sqlite3.Connection, pday_start: date,
         "period": period_pair(pday_start, pday_end), "weekdays": pday_rows,
         "payments": pday_total, "busiest_weekday": pday_busiest["weekday"],
         **common.totals_of(pday_rows, ("completed_cents", "refunded_cents", "net_cents")),
+    }
+
+
+def allocation_lag_bands(conn: sqlite3.Connection, plag_start: date,
+                         plag_end: date) -> Record:
+    """Allocated payments by days against invoice due date.
+
+    Money arriving before due, on time and late are different
+    collection behaviours; unallocated cash is counted apart
+    because it has no due date to be late against. References
+    are never read.
+    """
+    plag_bounds = period_bounds(plag_start, plag_end)
+    plag_source = conn.execute(
+        "SELECT CASE WHEN plag_days <= -8 THEN 'early'"
+        " WHEN plag_days <= 0 THEN 'on_time'"
+        " WHEN plag_days <= 14 THEN 'late'"
+        " ELSE 'very_late' END AS band, COUNT(*) AS payments,"
+        " COALESCE(SUM(plag_amount), 0) AS amount_cents,"
+        " COALESCE(SUM(plag_days), 0) AS total_lag_days,"
+        " COUNT(DISTINCT plag_customer) AS customers,"
+        " COUNT(DISTINCT plag_invoice) AS invoices FROM ("
+        " SELECT CAST(julianday(date(pm.received_at))"
+        " - julianday(iv.due_on) AS INTEGER) AS plag_days,"
+        " pm.amount_cents AS plag_amount, pm.customer_id AS plag_customer,"
+        " pm.invoice_id AS plag_invoice"
+        " FROM payments pm JOIN invoices iv ON iv.id = pm.invoice_id"
+        " WHERE pm.status = 'completed' AND iv.due_on IS NOT NULL"
+        " AND pm.received_at >= ? AND pm.received_at < ?)"
+        " GROUP BY band", plag_bounds).fetchall()
+    plag_found = {str(r["band"]): r for r in plag_source}
+    plag_total = sum(int(r["payments"]) for r in plag_source)
+    plag_rows: list[Record] = []
+    for plag_label in ("early", "on_time", "late", "very_late"):
+        plag_row = plag_found.get(plag_label)
+        if plag_row is None:
+            plag_rows.append({
+                "band": plag_label, "payments": 0, "amount_cents": 0,
+                "invoices": 0, "customers": 0,
+                "average_lag_milli_days": 0, "share_permille": 0})
+        else:
+            plag_entry = typed_row(
+                plag_row, ints=("payments", "amount_cents", "total_lag_days",
+                                "customers", "invoices"), strs=("band",))
+            plag_count = as_int(plag_entry, "payments")
+            plag_lag = as_int(plag_entry, "total_lag_days")
+            plag_entry["share_permille"] = permille_of(plag_count, plag_total)
+            plag_entry["average_lag_milli_days"] = (
+                average_milli(plag_lag, plag_count) if plag_lag >= 0
+                else -average_milli(-plag_lag, plag_count))
+            del plag_entry["total_lag_days"]
+            plag_rows.append(plag_entry)
+    plag_unallocated = conn.execute(
+        "SELECT COUNT(*) AS payments,"
+        " COALESCE(SUM(pu.amount_cents), 0) AS amount_cents"
+        " FROM payments pu WHERE pu.status = 'completed'"
+        " AND pu.invoice_id IS NULL"
+        " AND pu.received_at >= ? AND pu.received_at < ?",
+        plag_bounds).fetchone()
+    return {
+        "period": period_pair(plag_start, plag_end), "bands": plag_rows,
+        "allocated_payments": plag_total,
+        "allocated_cents": sum(as_int(r, "amount_cents") for r in plag_rows),
+        "unallocated_payments": int(plag_unallocated["payments"]),
+        "unallocated_cents": int(plag_unallocated["amount_cents"]),
     }
