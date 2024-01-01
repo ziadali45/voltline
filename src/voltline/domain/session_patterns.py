@@ -106,3 +106,55 @@ def stop_hour_profile(conn: sqlite3.Connection, stop_start: date,
         "idle_minutes": sum(as_int(r, "idle_minutes") for r in stop_rows),
         "energy_mwh": sum(as_int(r, "energy_mwh") for r in stop_rows),
     }
+
+
+def idle_duration_bands(conn: sqlite3.Connection, idleband_start: date,
+                        idleband_end: date) -> Record:
+    """Completed sessions by idle dwell after charging, energy beside.
+
+    A plug blocked for an hour after full is lost capacity the
+    average idle figure dilutes; banding dwell shows whether
+    blocking is a tail of outliers or the normal shape.
+    """
+    idleband_bounds = period_bounds(idleband_start, idleband_end)
+    idleband_source = conn.execute(
+        "SELECT CASE WHEN si.idle_minutes = 0 THEN 'none'"
+        " WHEN si.idle_minutes <= 10 THEN 'brief'"
+        " WHEN si.idle_minutes <= 30 THEN 'lingering'"
+        " ELSE 'blocking' END AS band, COUNT(*) AS sessions,"
+        " COALESCE(SUM(si.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(si.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(si.idle_minutes), 0) AS idle_minutes,"
+        " COUNT(DISTINCT si.customer_id) AS customers,"
+        " COUNT(DISTINCT si.connector_id) AS connectors"
+        " FROM sessions si WHERE si.status = 'completed'"
+        " AND si.ended_at >= ? AND si.ended_at < ? GROUP BY band",
+        idleband_bounds).fetchall()
+    idleband_found = {str(r["band"]): r for r in idleband_source}
+    idleband_total = sum(int(r["sessions"]) for r in idleband_source)
+    idleband_rows: list[Record] = []
+    for idleband_label in ("none", "brief", "lingering", "blocking"):
+        idleband_row = idleband_found.get(idleband_label)
+        if idleband_row is None:
+            idleband_rows.append({
+                "band": idleband_label, "sessions": 0, "energy_mwh": 0,
+                "idle_minutes": 0, "amount_cents": 0, "connectors": 0,
+                "customers": 0, "share_permille": 0,
+                "average_idle_milli_minutes": 0})
+        else:
+            idleband_entry = typed_row(
+                idleband_row, ints=("sessions", "energy_mwh", "amount_cents",
+                                    "idle_minutes", "customers", "connectors"), strs=("band",))
+            idleband_count = as_int(idleband_entry, "sessions")
+            idleband_entry["share_permille"] = permille_of(
+                idleband_count, idleband_total)
+            idleband_entry["average_idle_milli_minutes"] = average_milli(
+                as_int(idleband_entry, "idle_minutes"), idleband_count)
+            idleband_rows.append(idleband_entry)
+    return {
+        "period": period_pair(idleband_start, idleband_end),
+        "bands": idleband_rows, "sessions": idleband_total,
+        "idle_minutes": sum(as_int(r, "idle_minutes") for r in idleband_rows),
+        "blocking_sessions": as_int(idleband_rows[3], "sessions"),
+        "energy_mwh": sum(as_int(r, "energy_mwh") for r in idleband_rows),
+    }
