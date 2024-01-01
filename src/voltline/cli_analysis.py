@@ -311,5 +311,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 maintenance_outcomes.estimate_accuracy),
     period_verb("payment", "allocation-lag", "allocated payments against due date",
                 payment_patterns.allocation_lag_bands),
+    period_verb("session", "idle-bands", "completed sessions by idle dwell band",
+                session_patterns.idle_duration_bands),
     # __VERBS__
 )

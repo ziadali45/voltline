@@ -591,3 +591,5 @@ write in their help text and require `--actor` like every mutation.
   completed jobs by under/accurate/over/no-estimate cost band.
 - `payment allocation-lag --from DATE --to DATE` —
   allocated payments by early/on-time/late/very-late against due date.
+- `session idle-bands --from DATE --to DATE` —
+  completed sessions by none/brief/lingering/blocking idle dwell.
