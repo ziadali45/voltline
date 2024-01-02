@@ -173,3 +173,47 @@ def site_exposure(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         **totals_of(site_exposure_rows, ("targets", "open_targets")),
         "untouched_sites": sum(1 for r in site_exposure_rows if as_int(r, "targets") == 0),
     }
+
+
+def target_status_mix(conn: sqlite3.Connection) -> Record:
+    """Campaign targets by outcome status across every rollout.
+
+    Per-campaign progress hides portfolio shape: a large pending
+    tail with a small failed core needs scheduling, while the
+    reverse needs engineering. Campaigns and points ride beside.
+    """
+    tgt_source = conn.execute(
+        "SELECT ctg.status AS status, COUNT(*) AS targets,"
+        " COUNT(DISTINCT ctg.campaign_id) AS campaigns,"
+        " COUNT(DISTINCT ctg.charge_point_id) AS charge_points,"
+        " COUNT(DISTINCT cpg.target_version) AS versions,"
+        " COUNT(DISTINCT cpp.vendor) AS vendors"
+        " FROM campaign_targets ctg"
+        " JOIN firmware_campaigns cpg ON cpg.id = ctg.campaign_id"
+        " JOIN charge_points cpp ON cpp.id = ctg.charge_point_id"
+        " GROUP BY ctg.status").fetchall()
+    tgt_found = {str(r["status"]): r for r in tgt_source}
+    tgt_total = sum(int(r["targets"]) for r in tgt_source)
+    tgt_rows: list[Record] = []
+    for tgt_label in ("pending", "updating", "updated", "failed", "rolled_back"):
+        tgt_row = tgt_found.get(tgt_label)
+        if tgt_row is None:
+            tgt_rows.append({
+                "status": tgt_label, "targets": 0, "campaigns": 0,
+                "charge_points": 0, "versions": 0,
+                "vendors": 0, "share_permille": 0})
+        else:
+            tgt_entry = typed_row(
+                tgt_row, ints=("targets", "campaigns", "charge_points",
+                               "versions", "vendors"), strs=("status",))
+            tgt_entry["share_permille"] = permille_of(
+                as_int(tgt_entry, "targets"), tgt_total)
+            tgt_rows.append(tgt_entry)
+    tgt_decided = (as_int(tgt_rows[2], "targets") + as_int(tgt_rows[3], "targets")
+                   + as_int(tgt_rows[4], "targets"))
+    return {
+        "statuses": tgt_rows, "targets": tgt_total,
+        "decided_targets": tgt_decided,
+        "success_permille": permille_of(as_int(tgt_rows[2], "targets"), tgt_decided),
+        "open_targets": as_int(tgt_rows[0], "targets") + as_int(tgt_rows[1], "targets"),
+    }

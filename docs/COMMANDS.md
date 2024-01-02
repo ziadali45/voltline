@@ -593,3 +593,5 @@ write in their help text and require `--actor` like every mutation.
   allocated payments by early/on-time/late/very-late against due date.
 - `session idle-bands --from DATE --to DATE` —
   completed sessions by none/brief/lingering/blocking idle dwell.
+- `campaign target-status` —
+  campaign targets by pending/updating/updated/failed/rolled-back.

@@ -313,5 +313,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 payment_patterns.allocation_lag_bands),
     period_verb("session", "idle-bands", "completed sessions by idle dwell band",
                 session_patterns.idle_duration_bands),
+    Verb("campaign", "target-status", "campaign targets by outcome status",
+         campaign_analysis.target_status_mix, actor=False),
     # __VERBS__
 )
