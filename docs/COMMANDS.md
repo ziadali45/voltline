@@ -595,3 +595,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by none/brief/lingering/blocking idle dwell.
 - `campaign target-status` —
   campaign targets by pending/updating/updated/failed/rolled-back.
+- `connector standard-outcomes --from DATE --to DATE` —
+  session outcomes and completion share by connector standard.
