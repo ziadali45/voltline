@@ -315,5 +315,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 session_patterns.idle_duration_bands),
     Verb("campaign", "target-status", "campaign targets by outcome status",
          campaign_analysis.target_status_mix, actor=False),
+    period_verb("connector", "standard-outcomes", "session outcomes by standard",
+                connector_outcomes.standard_outcomes),
     # __VERBS__
 )
