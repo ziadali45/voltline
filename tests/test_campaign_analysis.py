@@ -118,3 +118,33 @@ def test_campaign_schedule_horizon(conn: sqlite3.Connection, network: dict[str, 
     assert horizon_by_label["unscheduled"]["campaigns"] == 1
     assert horizon_report["open_campaigns"] == 3
     assert horizon_report["scheduled_permille"] == 667
+
+
+def test_campaign_target_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    tgt_campaign = make_campaign(conn, name="Target mix rollout")
+    tgt_second = make(conn, "firmware_campaign", status="rolling",
+                      name="Target mix second", scheduled_for="2026-12-21",
+                      target_version="2.1.0")
+    tgt_point = rid(network["charge_point"])
+    tgt_other_point = make(conn, "charge_point", site_id=rid(network["site"]),
+                           serial="TGT-CP-2", vendor="VoltWorks")
+    make(conn, "campaign_target", campaign_id=rid(tgt_campaign),
+         charge_point_id=tgt_point, status="updated")
+    make(conn, "campaign_target", status="failed", campaign_id=rid(tgt_campaign),
+         charge_point_id=rid(tgt_other_point))
+    make(conn, "campaign_target", charge_point_id=tgt_point, status="pending",
+         campaign_id=rid(tgt_second))
+    make(conn, "campaign_target", charge_point_id=rid(tgt_other_point),
+         status="updating", campaign_id=rid(tgt_second))
+    tgt_report = campaign_analysis.target_status_mix(conn)
+    tgt_by_status = {row["status"]: row for row in tgt_report["statuses"]}
+    assert tgt_by_status["updated"]["targets"] == 1
+    assert tgt_by_status["updated"]["campaigns"] == 1
+    assert tgt_by_status["failed"]["charge_points"] == 1
+    assert tgt_by_status["pending"]["versions"] == 1
+    assert tgt_by_status["updating"]["share_permille"] == 250
+    assert tgt_by_status["rolled_back"]["targets"] == 0
+    assert tgt_report["targets"] == 4
+    assert tgt_report["decided_targets"] == 2
+    assert tgt_report["success_permille"] == 500
+    assert tgt_report["open_targets"] == 2
