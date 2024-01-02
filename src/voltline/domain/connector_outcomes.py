@@ -71,3 +71,60 @@ def outcome_mix(conn: sqlite3.Connection, outcome_start: date,
         **common.totals_of(outcome_rows, ("sessions", "completed_sessions")),
         "idle_connectors": sum(1 for r in outcome_rows if as_int(r, "sessions") == 0),
     }
+
+
+def standard_outcomes(conn: sqlite3.Connection, stdout_start: date,
+                      stdout_end: date) -> Record:
+    """Session outcomes by connector standard, completion share named.
+
+    Per-plug outcomes scatter a standard-wide problem across
+    serials; grouping by standard shows whether cancellations
+    and faults follow the plug type or the individual unit.
+    """
+    stdout_bounds = period_bounds(stdout_start, stdout_end)
+    stdout_source = conn.execute(
+        "SELECT cn.standard AS standard, COUNT(sn.id) AS sessions,"
+        " COALESCE(SUM(sn.status = 'completed'), 0) AS completed_sessions,"
+        " COALESCE(SUM(sn.status = 'cancelled'), 0) AS cancelled_sessions,"
+        " COALESCE(SUM(sn.status = 'faulted'), 0) AS faulted_sessions,"
+        " COALESCE(SUM(sn.status = 'active'), 0) AS active_sessions,"
+        " COALESCE(SUM(CASE WHEN sn.status = 'completed' THEN sn.energy_mwh END), 0) AS energy_mwh,"
+        " COALESCE(SUM(CASE WHEN sn.status = 'completed' THEN sn.amount_cents END), 0)"
+        " AS revenue_cents, COUNT(DISTINCT cn.id) AS connectors"
+        " FROM connectors cn LEFT JOIN sessions sn"
+        " ON sn.connector_id = cn.id"
+        " AND sn.started_at >= ? AND sn.started_at < ?"
+        " GROUP BY cn.standard", stdout_bounds).fetchall()
+    stdout_found = {str(r["standard"]): r for r in stdout_source}
+    stdout_total = sum(int(r["sessions"]) for r in stdout_source)
+    stdout_rows: list[Record] = []
+    for stdout_label in ("ccs", "chademo", "type2", "type1", "nacs", "gbt"):
+        stdout_row = stdout_found.get(stdout_label)
+        if stdout_row is None:
+            stdout_rows.append({
+                "standard": stdout_label, "sessions": 0,
+                "completed_sessions": 0, "cancelled_sessions": 0,
+                "faulted_sessions": 0, "active_sessions": 0,
+                "energy_mwh": 0, "revenue_cents": 0, "connectors": 0,
+                "share_permille": 0, "completion_permille": 0})
+        else:
+            stdout_entry = typed_row(
+                stdout_row, ints=("sessions", "faulted_sessions",
+                                  "completed_sessions", "cancelled_sessions",
+                                  "active_sessions", "revenue_cents",
+                                  "energy_mwh", "connectors"), strs=("standard",))
+            stdout_decided = (as_int(stdout_entry, "completed_sessions")
+                              + as_int(stdout_entry, "cancelled_sessions")
+                              + as_int(stdout_entry, "faulted_sessions"))
+            stdout_entry["share_permille"] = permille_of(
+                as_int(stdout_entry, "sessions"), stdout_total)
+            stdout_entry["completion_permille"] = permille_of(
+                as_int(stdout_entry, "completed_sessions"), stdout_decided)
+            stdout_rows.append(stdout_entry)
+    return {
+        "period": period_pair(stdout_start, stdout_end),
+        "standards": stdout_rows, "sessions": stdout_total,
+        **common.totals_of(stdout_rows, ("revenue_cents", "energy_mwh",
+                                         "faulted_sessions", "cancelled_sessions",
+                                         "completed_sessions")),
+    }
