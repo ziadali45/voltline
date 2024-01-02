@@ -571,7 +571,7 @@ write in their help text and require `--actor` like every mutation.
   invoices by weekly/fortnightly/monthly/extended billing period.
 - `settlement period-lengths --from DATE --to DATE` —
   settlements by weekly/fortnightly/monthly/extended period.
-- `campaign scheduled-weekday --from DATE --to DATE` —
+- `firmware-campaign scheduled-weekday --from DATE --to DATE` —
   firmware campaigns and target outcomes by scheduled weekday.
 - `connector standard-power` —
   installed plugs by standard and slow/fast/rapid/ultra power band.
@@ -593,7 +593,7 @@ write in their help text and require `--actor` like every mutation.
   allocated payments by early/on-time/late/very-late against due date.
 - `session idle-bands --from DATE --to DATE` —
   completed sessions by none/brief/lingering/blocking idle dwell.
-- `campaign target-status` —
+- `firmware-campaign target-status` —
   campaign targets by pending/updating/updated/failed/rolled-back.
 - `connector standard-outcomes --from DATE --to DATE` —
   session outcomes and completion share by connector standard.
