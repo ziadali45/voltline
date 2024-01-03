@@ -174,3 +174,12 @@ def test_initialise_refuses_unknown_schema_version(tmp_path: Path) -> None:
         with pytest.raises(EnvironmentError_) as excinfo:
             initialise(conn)
         assert excinfo.value.code == "bad_schema_version"
+
+
+def test_cli_missing_database_directory_is_typed_error(tmp_path: Path) -> None:
+    code, out, err = run_cli(tmp_path / "no-such-dir" / "voltline.db", "version")
+    assert code == 2
+    assert out == ""
+    assert "error[environment_error]" in err
+    assert "database directory does not exist" in err
+    assert "Traceback" not in err
