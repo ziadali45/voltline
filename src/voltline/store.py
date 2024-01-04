@@ -98,13 +98,36 @@ def initialise(conn: sqlite3.Connection) -> None:
 
 
 def schema_version(conn: sqlite3.Connection) -> int | None:
+    """Stored schema version, or None only for a genuinely fresh file.
+
+    A missing schema_meta table means initialise has not run yet.
+    Any other read failure (corrupt file, unreadable page) and a
+    non-integer stamp are environment errors: treating them as
+    fresh would attempt DDL over a database we cannot read.
+    """
     try:
         row = conn.execute(
             "SELECT value FROM schema_meta WHERE key = 'schema_version'"
         ).fetchone()
-    except sqlite3.Error:
+    except sqlite3.OperationalError as exc:
+        if "no such table: schema_meta" in str(exc):
+            return None
+        raise EnvironmentError_(
+            f"cannot read database schema: {exc}", code="corrupt_database"
+        ) from exc
+    except sqlite3.Error as exc:
+        raise EnvironmentError_(
+            f"cannot read database schema: {exc}", code="corrupt_database"
+        ) from exc
+    if row is None:
         return None
-    return int(row[0]) if row else None
+    try:
+        return int(row[0])
+    except (TypeError, ValueError) as exc:
+        raise EnvironmentError_(
+            f"stored schema version is not an integer: {row[0]!r}",
+            code="corrupt_database",
+        ) from exc
 
 
 @contextmanager

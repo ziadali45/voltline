@@ -183,3 +183,23 @@ def test_cli_missing_database_directory_is_typed_error(tmp_path: Path) -> None:
     assert "error[environment_error]" in err
     assert "database directory does not exist" in err
     assert "Traceback" not in err
+
+
+def test_schema_version_refuses_corrupt_database(tmp_path: Path) -> None:
+    garbage = tmp_path / "garbage.db"
+    garbage.write_bytes(b"this is not a sqlite database" * 64)
+    raw = sqlite3.connect(garbage)
+    try:
+        with pytest.raises(EnvironmentError_) as excinfo:
+            schema_version(raw)
+        assert excinfo.value.code == "corrupt_database"
+    finally:
+        raw.close()
+    stamped = connect(tmp_path / "stamped.db")
+    initialise(stamped)
+    stamped.execute(
+        "UPDATE schema_meta SET value = 'abc' WHERE key = 'schema_version'")
+    with pytest.raises(EnvironmentError_) as bad_stamp:
+        schema_version(stamped)
+    assert bad_stamp.value.code == "corrupt_database"
+    stamped.close()
