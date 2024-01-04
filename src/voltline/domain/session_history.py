@@ -29,8 +29,8 @@ def duration_distribution(
         "SELECT CAST(duration / ? AS INTEGER) AS bucket,"
         " COUNT(*) AS sessions, SUM(energy_mwh) AS energy_mwh,"
         " SUM(amount_cents) AS revenue_cents FROM ("
-        "  SELECT CAST((julianday(ended_at) - julianday(started_at)) * 1440"
-        "              AS INTEGER) AS duration, energy_mwh, amount_cents"
+        "  SELECT CAST(ROUND((julianday(ended_at) - julianday(started_at))"
+        "              * 1440) AS INTEGER) AS duration, energy_mwh, amount_cents"
         "  FROM sessions WHERE status = 'completed'"
         "  AND ended_at >= ? AND ended_at < ?)"
         " GROUP BY bucket ORDER BY bucket",

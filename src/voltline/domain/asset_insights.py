@@ -166,8 +166,9 @@ def charge_point_reliability(conn: sqlite3.Connection, charge_point_id: int,
         (charge_point_id, *reliability_bounds)).fetchone()
     repair = conn.execute(
         "SELECT COUNT(*) AS resolved,"
-        " COALESCE(SUM(CAST((julianday(resolved_at) - julianday(reported_at))"
-        " * 1440 AS INTEGER)), 0) AS minutes FROM faults"
+        " COALESCE(SUM(CAST(ROUND((julianday(resolved_at)"
+        " - julianday(reported_at)) * 1440) AS INTEGER)), 0)"
+        " AS minutes FROM faults"
         " WHERE charge_point_id = ? AND resolved_at >= ? AND resolved_at < ?",
         (charge_point_id, *reliability_bounds)).fetchone()
     upkeep = conn.execute(
