@@ -19,8 +19,9 @@ def fault_summary(conn: sqlite3.Connection) -> list[Record]:
                         THEN 1 ELSE 0 END) AS open_faults,
                SUM(CASE WHEN resolved_at IS NOT NULL THEN 1 ELSE 0 END) AS resolved,
                COALESCE(SUM(CASE WHEN resolved_at IS NOT NULL
-                    THEN CAST((julianday(resolved_at) - julianday(reported_at))
-                         * 1440 AS INTEGER) ELSE 0 END), 0) AS resolve_minutes
+                    THEN CAST(ROUND((julianday(resolved_at)
+                         - julianday(reported_at)) * 1440) AS INTEGER)
+                    ELSE 0 END), 0) AS resolve_minutes
         FROM faults GROUP BY severity
         ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1
                  WHEN 'medium' THEN 2 ELSE 3 END

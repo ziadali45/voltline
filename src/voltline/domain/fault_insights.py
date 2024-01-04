@@ -88,8 +88,8 @@ def fault_mttr(conn: sqlite3.Connection, period_start: date, period_end: date) -
     mttr_bounds = period_bounds(period_start, period_end)
     rows = conn.execute(
         "SELECT severity,"
-        " CAST((julianday(resolved_at) - julianday(reported_at)) * 1440"
-        " AS INTEGER) AS minutes FROM faults"
+        " CAST(ROUND((julianday(resolved_at) - julianday(reported_at))"
+        " * 1440) AS INTEGER) AS minutes FROM faults"
         " WHERE resolved_at IS NOT NULL AND resolved_at >= ?"
         " AND resolved_at < ? ORDER BY severity, minutes",
         mttr_bounds).fetchall()

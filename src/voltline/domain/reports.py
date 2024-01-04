@@ -101,8 +101,9 @@ def site_utilisation(
         SELECT si.id AS site_id, si.code AS site_code,
                COUNT(DISTINCT c.id) AS connectors,
                COUNT(s.id) AS sessions,
-               COALESCE(SUM(CAST((julianday(s.ended_at) - julianday(s.started_at))
-                    * 1440 AS INTEGER)), 0) AS busy_minutes
+               COALESCE(SUM(CAST(ROUND((julianday(s.ended_at)
+                    - julianday(s.started_at)) * 1440) AS INTEGER)), 0)
+                    AS busy_minutes
         FROM sites si
         LEFT JOIN charge_points cp ON cp.site_id = si.id
         LEFT JOIN connectors c ON c.charge_point_id = cp.id
@@ -127,8 +128,9 @@ def session_statistics(
                COALESCE(SUM(amount_cents), 0) AS revenue_cents,
                COALESCE(SUM(idle_minutes), 0) AS idle_minutes,
                COALESCE(MAX(energy_mwh), 0) AS max_energy_mwh,
-               COALESCE(SUM(CAST((julianday(ended_at) - julianday(started_at))
-                    * 1440 AS INTEGER)), 0) AS duration_minutes
+               COALESCE(SUM(CAST(ROUND((julianday(ended_at)
+                    - julianday(started_at)) * 1440) AS INTEGER)), 0)
+                    AS duration_minutes
         FROM sessions
         WHERE status = 'completed' AND ended_at >= ? AND ended_at < ?
         """, period_bounds(period_start, period_end))
