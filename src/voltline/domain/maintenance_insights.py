@@ -97,7 +97,8 @@ def maintenance_cost_rollup(
     totals = {
         **totals_of(sites, ("jobs", "estimated_cents", "actual_cents")),
     }
-    totals["variance_cents"] = totals["actual_cents"] - totals["estimated_cents"]
+    totals["variance_cents"] = (as_int(totals, "actual_cents")
+                               - as_int(totals, "estimated_cents"))
     return {
         "period": period_pair(period_start, period_end), "sites": sites,
         "totals": totals,

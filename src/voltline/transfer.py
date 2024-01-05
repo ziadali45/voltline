@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Mapping
 from pathlib import Path
 
 import jsonschema
@@ -65,12 +66,12 @@ def entity_schema(entity: Entity) -> dict[str, object]:
     return _object_schema(properties, required)
 
 
-def _object_schema(properties: dict[str, object],
+def _object_schema(properties: Mapping[str, object],
                    required: list[str] | None = None) -> dict[str, object]:
     """Closed JSON-Schema object: unknown keys refused everywhere."""
     schema: dict[str, object] = {
         "type": "object", "additionalProperties": False,
-        "properties": properties,
+        "properties": dict(properties),
     }
     if required is not None:
         schema["required"] = required
