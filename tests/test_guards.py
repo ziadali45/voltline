@@ -148,12 +148,13 @@ def test_no_todo_or_debug_in_source() -> None:
     offenders: list[str] = []
     for path in sorted((ROOT / "src").rglob("*.py")):
         text = path.read_text(encoding="utf-8")
-        for marker in ("TODO", "FIXME", "XXX", "breakpoint("):
-            if marker in text:
+        for marker in ("TODO", "FIXME", "XXX", "breakpoint"):
+            if re.search(rf"\b{marker}\b", text):
                 offenders.append(f"{path.relative_to(ROOT)}: {marker}")
         # print is the CLI's output channel in cli.py only; elsewhere it
-        # would be a debug leftover bypassing render/logging.
-        if path.name != "cli.py" and "print(" in text:
+        # would be a debug leftover bypassing render/logging. The word
+        # boundary keeps names like footprint( from matching.
+        if path.name != "cli.py" and re.search(r"\bprint\(", text):
             offenders.append(f"{path.relative_to(ROOT)}: print(")
     assert offenders == []
 
