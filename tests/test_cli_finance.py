@@ -7,14 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from conftest import cli_completed_session, cli_json, cli_ok, run_json
+from conftest import DEC_ARGS, cli_completed_session, cli_json, cli_ok, run_json
 
 
 def test_invoice_payment_flow(db_path: Path, cli_network: dict[str, int]) -> None:
     cli_completed_session(db_path)
     payload = cli_json(
         db_path, "invoice", "generate", "--customer-id", "1",
-        "--from", "2026-12-01", "--to", "2026-12-31",
+        *DEC_ARGS,
     )
     assert payload["total_cents"] == 950
     cli_ok(db_path, "invoice", "issue", "1")
@@ -53,12 +53,12 @@ def test_roaming_settlement_flow(
     )
     payload = cli_json(
         db_path, "settlement", "preview", "--partner-id", "1",
-        "--from", "2026-12-01", "--to", "2026-12-31",
+        *DEC_ARGS,
     )
     assert payload["net_cents"] == 855
     payload = cli_json(
         db_path, "settlement", "generate", "--partner-id", "1",
-        "--from", "2026-12-01", "--to", "2026-12-31",
+        *DEC_ARGS,
     )
     for verb in ("issue", "dispute", "pay"):
         code, payload, err = run_json(db_path, "settlement", verb, "1")

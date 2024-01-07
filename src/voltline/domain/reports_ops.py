@@ -19,8 +19,9 @@ def fault_summary(conn: sqlite3.Connection) -> list[Record]:
                         THEN 1 ELSE 0 END) AS open_faults,
                SUM(CASE WHEN resolved_at IS NOT NULL THEN 1 ELSE 0 END) AS resolved,
                COALESCE(SUM(CASE WHEN resolved_at IS NOT NULL
-                    THEN CAST((julianday(resolved_at) - julianday(reported_at))
-                         * 1440 AS INTEGER) ELSE 0 END), 0) AS resolve_minutes
+                    THEN CAST(ROUND((julianday(resolved_at)
+                         - julianday(reported_at)) * 1440) AS INTEGER)
+                    ELSE 0 END), 0) AS resolve_minutes
         FROM faults GROUP BY severity
         ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1
                  WHEN 'medium' THEN 2 ELSE 3 END
@@ -37,8 +38,7 @@ def top_customers(
     conn: sqlite3.Connection, period_start: date, period_end: date, limit: int = 10
 ) -> list[Record]:
     validate_limit(limit)
-    return period_rows(conn, """
-        SELECT cu.id AS customer_id, cu.name AS name, cu.email AS email,
+    return period_rows(conn, """SELECT cu.id AS customer_id, cu.name AS name, cu.email AS email,
                COUNT(s.id) AS sessions, SUM(s.energy_mwh) AS energy_mwh,
                SUM(s.amount_cents) AS spend_cents
         FROM customers cu
@@ -52,8 +52,8 @@ def top_customers(
 def roaming_summary(
     conn: sqlite3.Connection, period_start: date, period_end: date
 ) -> list[Record]:
-    return period_rows(conn, """
-        SELECT rp.id AS partner_id, rp.code AS partner_code, rp.name AS partner_name,
+    return period_rows(conn, """SELECT rp.id AS partner_id, rp.code AS partner_code,
+               rp.name AS partner_name,
                COUNT(s.id) AS sessions,
                COALESCE(SUM(s.energy_mwh), 0) AS energy_mwh,
                COALESCE(SUM(s.amount_cents), 0) AS gross_cents
@@ -66,8 +66,8 @@ def roaming_summary(
 
 
 def overdue_invoices(conn: sqlite3.Connection, today: date) -> list[Record]:
-    return query_rows(conn, """
-        SELECT i.id AS invoice_id, i.customer_id AS customer_id, cu.name AS customer,
+    return query_rows(conn, """SELECT i.id AS invoice_id, i.customer_id AS customer_id,
+               cu.name AS customer,
                i.total_cents AS total_cents, i.paid_cents AS paid_cents,
                i.total_cents - i.paid_cents AS outstanding_cents, i.due_on AS due_on,
                CAST(julianday(?) - julianday(i.due_on) AS INTEGER) AS days_overdue
@@ -81,8 +81,7 @@ def overdue_invoices(conn: sqlite3.Connection, today: date) -> list[Record]:
 
 
 def maintenance_due(conn: sqlite3.Connection, today: date, horizon_days: int = 30) -> list[Record]:
-    return query_rows(conn, """
-        SELECT j.id AS job_id, j.charge_point_id AS charge_point_id,
+    return query_rows(conn, """SELECT j.id AS job_id, j.charge_point_id AS charge_point_id,
                cp.serial AS serial, j.title AS title, j.status AS status,
                j.scheduled_for AS scheduled_for, j.technician AS technician,
                j.estimated_cost_cents AS estimated_cost_cents
@@ -98,8 +97,8 @@ def maintenance_due(conn: sqlite3.Connection, today: date, horizon_days: int = 3
 
 def charge_point_health(conn: sqlite3.Connection) -> list[Record]:
     """Per-charge-point connector and open-fault counts in one query."""
-    return query_rows(conn, """
-        SELECT cp.id AS charge_point_id, cp.serial AS serial, cp.status AS status,
+    return query_rows(conn, """SELECT cp.id AS charge_point_id, cp.serial AS serial,
+               cp.status AS status,
                cp.firmware_version AS firmware_version,
                COUNT(DISTINCT c.id) AS connectors,
                SUM(CASE WHEN c.status = 'available' THEN 1 ELSE 0 END)
@@ -122,8 +121,7 @@ def charge_point_health(conn: sqlite3.Connection) -> list[Record]:
 def reservation_outcomes(
     conn: sqlite3.Connection, period_start: date, period_end: date
 ) -> list[Record]:
-    return period_rows(conn, """
-        SELECT status, COUNT(*) AS reservations,
+    return period_rows(conn, """SELECT status, COUNT(*) AS reservations,
                COALESCE(SUM(hold_fee_cents), 0) AS hold_fees_cents
         FROM reservations
         WHERE starts_at >= ? AND starts_at < ?
@@ -132,8 +130,7 @@ def reservation_outcomes(
 
 
 def settlement_totals(conn: sqlite3.Connection) -> list[Record]:
-    return query_rows(conn, """
-        SELECT status, COUNT(*) AS settlements,
+    return query_rows(conn, """SELECT status, COUNT(*) AS settlements,
                COALESCE(SUM(gross_cents), 0) AS gross_cents,
                COALESCE(SUM(commission_cents), 0) AS commission_cents,
                COALESCE(SUM(net_cents), 0) AS net_cents

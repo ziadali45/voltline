@@ -5,6 +5,44 @@ Keep a Changelog; versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.3.0] - 2024-12-25
+
+### Added
+
+- Analysis reports by operating area: session power, idle and stop-hour
+  shape; connector power bands, standard outcomes and booking density;
+  fault source/severity matrix, repair bands and weekday profile;
+  maintenance estimate accuracy, cost bands and scheduled weekday;
+  payment allocation lag and weekday profile; invoice and settlement
+  due-weekday and period-length bands; tariff session-fee bands, band
+  starts and band day-masks; customer status mix and balance bands;
+  API-key expiry bands; notification sent-hour and sent-weekday
+  profiles; roaming partner status mix; firmware campaign age profile,
+  scheduled weekday and target status mix; load-event durations and
+  weekday profile; meter-reading gap bands; site grid bands and
+  connector standard/power matrix. Band and weekday reports seed every
+  label at zero so an empty band reads as zero, not as missing.
+
+### Changed
+
+- Duplication ceilings ratcheted down to the measured level
+  (5.34% filtered, 0 repeated blocks, 668 extra) and the coverage
+  floor aligned at 97 across pyproject, Makefile and CI.
+- Shared helpers for weekday order, typed aggregate rows, report
+  totals, counters and permille shares; site load snapshot and
+  transfer object schema each have one home.
+
+### Fixed
+
+- A missing database directory is a typed `environment_error` at
+  exit 2 instead of a traceback; a corrupt database is refused
+  instead of being treated as fresh and initialised over.
+- Report durations round to the nearest minute instead of
+  truncating fractional minutes, across every duration report.
+- Campaign reports register under `firmware-campaign`; the guard
+  test matches debug markers on word boundaries so names such as
+  `footprint(` no longer read as `print(`.
+
 ## [0.2.0] - 2024-12-25
 
 ### Added

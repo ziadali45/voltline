@@ -351,3 +351,249 @@ write in their help text and require `--actor` like every mutation.
   outcomes, previous versions, remaining and blocked points.
 - `tariff catalogue-audit [--limit]` — status/currency mix,
   band counts, rate spread and all-time completed use.
+- `session hourly-profile --from DATE --to DATE` — completed
+  charging by start hour, all 24 hours, peak hour named.
+- `session energy-bands --from DATE --to DATE` — completed
+  sessions by delivered-energy band with average amounts.
+- `session customer-concentration --from DATE --to DATE
+  [--limit]` — customer revenue shares and concentration index.
+- `connector yield --from DATE --to DATE [--limit]` — revenue
+  and energy per installed kW, idle plugs included.
+- `session day-type-mix --from DATE --to DATE` — weekday versus
+  weekend charging per active day.
+- `tariff revenue-mix --from DATE --to DATE [--limit]` — revenue
+  and energy share per tariff, unused tariffs included.
+- `tariff idle-burden --from DATE --to DATE` — idle dwell versus
+  session duration per tariff.
+- `tariff band-depth [--limit]` — band coverage minutes per week
+  and rate spread per tariff.
+- `roaming-partner commission-yield --from DATE --to DATE
+  [--limit]` — gross, commission and net per partner.
+- `settlement cycle [--limit]` — settlement counts, money and
+  payment terms by status.
+- `roaming-partner session-quality --from DATE --to DATE
+  [--limit]` — roaming outcomes and missing external ids.
+- `roaming-partner concentration --from DATE --to DATE` —
+  roaming gross dependency on the largest partners.
+- `settlement exposure --today DATE` — open issued/disputed
+  settlement money by partner, drafts apart.
+- `reservation duration-bands --from DATE --to DATE` — bookings
+  by held-window length with outcomes per band.
+- `connector booking-density --from DATE --to DATE [--limit]` —
+  held minutes and no-show share per connector.
+- `customer booking-value --from DATE --to DATE [--limit]` —
+  booking outcomes, conversion and hold fees per customer.
+- `reservation status-funnel --from DATE --to DATE` — booking
+  outcomes with completion share of decided bookings.
+- `reservation start-hour-profile --from DATE --to DATE` —
+  bookings and held minutes by start hour.
+- `fault severity-mix --from DATE --to DATE` — faults, open
+  share and repair time by severity.
+- `fault source-mix --from DATE --to DATE` — fault origin,
+  severe share and distinct codes per source.
+- `charge-point fault-density --from DATE --to DATE [--limit]`
+  — fault pressure per charge point, severe first.
+- `fault repair-bands --from DATE --to DATE` — resolved faults
+  by repair duration, open backlog apart.
+- `fault code-recurrence --from DATE --to DATE [--limit]` —
+  recurring fault codes across points and units.
+- `site cap-utilisation --from DATE --to DATE [--limit]` —
+  energy and revenue per grid kW, oversubscription named.
+- `site load-event-impact --from DATE --to DATE` — capped
+  minutes and cap depth by load-event reason.
+- `site curtailment-exposure --today DATE` — strictest upcoming
+  cap per site against grid capacity.
+- `session power-bands --from DATE --to DATE` — completed
+  sessions by average charging power band.
+- `site demand-growth --from DATE --to DATE [--limit]` — site
+  energy and revenue against the previous equal window.
+- `invoice collection-rate --from DATE --to DATE [--limit]` —
+  billed against collected per customer, drafts apart.
+- `customer payment-behaviour --from DATE --to DATE [--limit]`
+  — payment method mix, lateness and unallocated money.
+- `invoice tax-rate-mix --from DATE --to DATE` — subtotal, tax
+  and collection by applied invoice tax rate.
+- `invoice partial-profile --from DATE --to DATE` — open
+  invoices by paid-share band with money at risk.
+- `invoice size-bands --from DATE --to DATE` — billed invoices
+  by size band with per-band collection.
+- `customer credit-headroom [--limit]` — credit utilisation
+  and headroom per customer, tightest first.
+- `customer spend-tiers --from DATE --to DATE` — customers by
+  completed charging spend, dormant base included.
+- `customer session-cadence --from DATE --to DATE [--limit]` —
+  active days and session pace per customer.
+- `vehicle fleet-mix [--limit]` — vehicles by connector
+  standard and battery band against installed plugs.
+- `api-key posture --today DATE` — key estate by status, scope
+  and expiry horizon, hashes never rendered.
+- `firmware-campaign status-mix --today DATE` — campaign
+  portfolio by lifecycle status with target outcomes.
+- `firmware-campaign version-adoption [--limit]` — target
+  versions by rollout success and fleet adoption.
+- `site campaign-exposure [--limit]` — campaign target
+  exposure, failures and remaining work per site.
+- `charge-point campaign-vendor-outcomes [--limit]` —
+  rollout success and open work by vendor and model.
+- `firmware-campaign schedule-horizon --today DATE` —
+  open campaigns bucketed by scheduled-date horizon.
+- `notification channel-mix` — queued, sent and failed
+  messages by channel, empty channels included.
+- `notification template-outcomes [--limit]` — templates
+  ranked by failures with channel spread and share.
+- `customer notification-pressure [--limit]` — queued,
+  failed and total messages per customer, silent included.
+- `notification retry-candidates [--limit]` — failed
+  customer/channel groups ranked by retry priority.
+- `notification payload-coverage [--limit]` — payload
+  summary presence by template and channel, text unread.
+- `site status-mix` — sites, grid capacity and estate
+  counts by lifecycle status, empty statuses included.
+- `site country-footprint [--limit]` — sites, plugs, grid
+  and online share by country, unknown named apart.
+- `charge-point status-mix` — points, plugs, heartbeat
+  presence and firmware spread by operating status.
+- `charge-point vendor-footprint [--limit]` — estate,
+  online share and plug power by vendor and model.
+- `charge-point installed-cohorts [--limit]` — points by
+  installation year with online and faulted shares.
+- `connector status-mix` — plugs, power and known cable
+  lengths by operating status, empty statuses included.
+- `connector power-bands --from DATE --to DATE` —
+  nameplate power bands against completed use.
+- `connector cable-profile [--limit]` — cable reach,
+  missing lengths and availability by standard.
+- `site connector-balance [--limit]` — standard mix,
+  dominance and plug power against grid per site.
+- `connector outcome-mix --from DATE --to DATE [--limit]` —
+  completed, cancelled, faulted and active per plug.
+- `maintenance-job status-mix --today DATE` — jobs by
+  lifecycle status with overdue and cost variance.
+- `maintenance-job technician-outcomes --today DATE [--limit]` —
+  overdue, open and completed work per technician.
+- `site maintenance-burden --today DATE [--limit]` — open,
+  overdue and completed jobs per site, quiet included.
+- `maintenance-job fault-linkage --from DATE --to DATE` —
+  scheduled jobs by linked fault severity, unlinked apart.
+- `maintenance-job cost-bands --from DATE --to DATE` —
+  completed jobs by actual-cost band with estimate variance.
+- `session meter-power-bands --from DATE --to DATE` —
+  readings by instantaneous power band, unknown apart.
+- `session meter-coverage --from DATE --to DATE [--limit]` —
+  readings, span and coverage status per completed session.
+- `connector metering --from DATE --to DATE [--limit]` —
+  readings, per-session span and power per connector.
+- `session meter-hourly-profile --from DATE --to DATE` —
+  readings and average power by recorded hour.
+- `session reading-cadence --from DATE --to DATE` —
+  consecutive-reading gaps bucketed by minutes.
+- `payment method-outcomes --from DATE --to DATE` —
+  completed/refunded/net cents and share per payment method.
+- `payment status-mix --from DATE --to DATE` —
+  payments by status with reference coverage counted, never shown.
+- `customer payments --from DATE --to DATE [--limit N]` —
+  net paid per customer with silent accounts listed at zero.
+- `payment allocation --from DATE --to DATE` —
+  completed money allocated to invoices against on-account money.
+- `payment daily-profile --from DATE --to DATE` —
+  net cash per received day (92-day cap) with a cumulative line.
+- `vehicle standard-mix --from DATE --to DATE` —
+  registered vehicles and period charging by connector standard.
+- `vehicle capacity-bands --from DATE --to DATE` —
+  vehicles by battery band (unknown kept apart) with period charging.
+- `customer fleet --from DATE --to DATE [--limit N]` —
+  vehicles, standards, battery and vehicle charging per customer.
+- `vehicle utilisation --from DATE --to DATE [--limit N]` —
+  per-vehicle sessions, energy and milli-cycles; plates never shown.
+- `vehicle charge-capability --from DATE --to DATE` —
+  vehicle max-charge bands beside installed connector power.
+- `tariff fee-composition --from DATE --to DATE [--limit N]` —
+  session/idle fees, tax and energy residual per tariff.
+- `tariff tax-yield --from DATE --to DATE` —
+  stored tax and effective permille by tariff tax rate.
+- `tariff currency-mix --from DATE --to DATE` —
+  sessions and amount per tariff currency, share of sessions.
+- `tariff min-charge --from DATE --to DATE [--limit N]` —
+  sessions sitting at each tariff's minimum charge.
+- `tariff idle-yield --from DATE --to DATE [--limit N]` —
+  idle dwell, billable minutes and idle fee per tariff.
+- `session linkage-mix --from DATE --to DATE` —
+  completed sessions by vehicle/reservation/invoice/external linkage.
+- `session payer-mix --from DATE --to DATE` —
+  completed sessions by customer, roaming partner or unattributed.
+- `session value-bands --from DATE --to DATE` —
+  completed sessions by amount band with free sessions apart.
+- `load-event reason-mix --from DATE --to DATE` —
+  load events, capped minutes and cap depth by reason.
+- `load-event cap-depth --from DATE --to DATE` —
+  caps banded by share of site grid capacity.
+- `load-event weekday-profile --from DATE --to DATE` —
+  load events and capped minutes by start weekday.
+- `reservation hold-fee-outcomes --from DATE --to DATE` —
+  hold fees and held minutes by booking outcome.
+- `fault hour-profile --from DATE --to DATE` —
+  fault reports by reported hour with severe/open weight.
+- `reservation weekday-profile --from DATE --to DATE` —
+  bookings, outcomes and hold fees by start weekday.
+- `charge-point firmware-mix [--limit N]` —
+  charge points, online/faulted health and connectors by firmware.
+- `site grid-bands` —
+  sites, grid capacity, points and connectors by capacity band.
+- `customer balance-bands` —
+  customers by balance against credit limit, over-limit apart.
+- `api-key expiry-bands --today DATE` —
+  active keys by time to expiry, past-expiry actives apart.
+- `notification sent-hour-profile --from DATE --to DATE` —
+  sent notifications by hour and channel, queue counted apart.
+- `roaming-partner status-mix --from DATE --to DATE` —
+  partners by lifecycle status with period gross/commission/net.
+- `settlement due-weekday --from DATE --to DATE` —
+  settlements by due weekday with open net money.
+- `firmware-campaign age-profile --today DATE` —
+  campaigns by scheduled age with target outcomes.
+- `invoice due-weekday --from DATE --to DATE` —
+  invoices and outstanding cents by due weekday.
+- `session weekday-profile --from DATE --to DATE` —
+  completed sessions, energy and amount by start weekday.
+- `payment weekday-profile --from DATE --to DATE` —
+  completed/refunded/net cash by received weekday.
+- `fault weekday-profile --from DATE --to DATE` —
+  fault reports by weekday with severe/open weight.
+- `tariff band-masks` —
+  time-of-use bands by daily/weekday/weekend/custom day mask.
+- `session stop-hour-profile --from DATE --to DATE` —
+  completed sessions and idle dwell by stop hour.
+- `maintenance-job scheduled-weekday --from DATE --to DATE` —
+  jobs, completion and cost by scheduled weekday.
+- `notification sent-weekday --from DATE --to DATE` —
+  sent notifications by weekday and channel, payloads never shown.
+- `invoice period-lengths --from DATE --to DATE` —
+  invoices by weekly/fortnightly/monthly/extended billing period.
+- `settlement period-lengths --from DATE --to DATE` —
+  settlements by weekly/fortnightly/monthly/extended period.
+- `firmware-campaign scheduled-weekday --from DATE --to DATE` —
+  firmware campaigns and target outcomes by scheduled weekday.
+- `connector standard-power` —
+  installed plugs by standard and slow/fast/rapid/ultra power band.
+- `customer status-mix` —
+  accounts by active/suspended/closed with credit exposure.
+- `tariff band-starts` —
+  time-of-use bands by overnight/morning/midday/evening start.
+- `tariff session-fees --from DATE --to DATE` —
+  tariffs by free/low/standard/premium session-fee band with use.
+- `meter-reading gap-bands --from DATE --to DATE` —
+  gaps between consecutive readings by frequent/regular/sparse/stale.
+- `load-event durations --from DATE --to DATE` —
+  load events by short/standard/long/extended window with cap weight.
+- `fault source-severity --from DATE --to DATE` —
+  faults by telemetry/customer/operator/inspection and severity.
+- `maintenance-job estimate-accuracy --from DATE --to DATE` —
+  completed jobs by under/accurate/over/no-estimate cost band.
+- `payment allocation-lag --from DATE --to DATE` —
+  allocated payments by early/on-time/late/very-late against due date.
+- `session idle-bands --from DATE --to DATE` —
+  completed sessions by none/brief/lingering/blocking idle dwell.
+- `firmware-campaign target-status` —
+  campaign targets by pending/updating/updated/failed/rolled-back.
+- `connector standard-outcomes --from DATE --to DATE` —
+  session outcomes and completion share by connector standard.

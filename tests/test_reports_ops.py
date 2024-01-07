@@ -17,18 +17,18 @@ from voltline.timeutil import UTC
 def test_fault_summary_mttr(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    cp_id = rid(network["charge_point"])
+    mttr_cp_id = rid(network["charge_point"])
     first = faults.open_fault(
-        conn, actor=ACTOR, charge_point_id=cp_id, code="A", severity="high",
+        conn, actor=ACTOR, charge_point_id=mttr_cp_id, code="A", severity="high",
         reported_at=datetime(2026, 12, 10, 10, 0, tzinfo=UTC),
     )
     faults.resolve_fault(
         conn, rid(first), actor=ACTOR,
         moment=datetime(2026, 12, 10, 12, 0, tzinfo=UTC),
     )
-    faults.open_fault(conn, actor=ACTOR, charge_point_id=cp_id, code="B",
+    faults.open_fault(conn, actor=ACTOR, charge_point_id=mttr_cp_id, code="B",
                       severity="high")
-    faults.open_fault(conn, actor=ACTOR, charge_point_id=cp_id, code="C",
+    faults.open_fault(conn, actor=ACTOR, charge_point_id=mttr_cp_id, code="C",
                       severity="low")
     rows = reports_ops.fault_summary(conn)
     high = next(row for row in rows if row["severity"] == "high")

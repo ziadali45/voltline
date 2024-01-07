@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from voltline.domain.common import as_int, count_by, period_pair, validate_limit
+from voltline.domain.common import as_int, bump, count_by, period_pair, validate_limit
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record
@@ -57,12 +57,12 @@ def connector_downtime(conn: sqlite3.Connection, downtime_start: date,
         if downtime_row["fault_id"] is None:
             continue  # plug with no overlapping fault
         plug_entry = plugs[plug_id]
-        plug_entry["faults"] = as_int(plug_entry, "faults") + 1
+        bump(plug_entry, "faults")
         scope_key = ("connector_faults" if downtime_row["fault_connector_id"]
                      else "charge_point_faults")
         plug_entry[scope_key] = as_int(plug_entry, scope_key) + 1
         if downtime_row["resolved_at"] is None:
-            plug_entry["open_faults"] = as_int(plug_entry, "open_faults") + 1
+            bump(plug_entry, "open_faults")
         fault_start = max(parse_ts(str(downtime_row["reported_at"])),
                           parse_ts(bounds[0]))
         fault_end = min(
@@ -121,7 +121,7 @@ def firmware_distribution(conn: sqlite3.Connection, limit: int = 22) -> Record:
             "vendors": {}, "models": {}, "statuses": {},
             "oldest_installed_on": None, "with_heartbeat": 0,
             "without_heartbeat": 0})
-        version_entry["charge_points"] = as_int(version_entry, "charge_points") + 1
+        bump(version_entry, "charge_points")
         for tally_key, row_key in (("vendors", "vendor"),
                                    ("models", "model"),
                                    ("statuses", "status")):

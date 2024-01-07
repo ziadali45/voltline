@@ -15,13 +15,13 @@ from voltline.observability import observability_status
 from voltline.queries import counts_by_entity
 from voltline.schema import SCHEMA_VERSION
 from voltline.store import Record, schema_version
-from voltline.timeutil import format_ts, now_utc
+from voltline.timeutil import format_ts, resolve_moment
 
 STALE_SESSION_HOURS = 24
 
 
 def healthcheck(conn: sqlite3.Connection, moment: datetime | None = None) -> Record:
-    now = moment or now_utc()
+    now = resolve_moment(moment)
     integrity_row = conn.execute("PRAGMA integrity_check").fetchone()
     integrity = str(integrity_row[0]) if integrity_row else "unknown"
     fk_violations = len(conn.execute("PRAGMA foreign_key_check").fetchall())

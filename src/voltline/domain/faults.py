@@ -16,7 +16,7 @@ from datetime import date, datetime
 from voltline.domain.common import apply, as_int, as_opt_int, insert, load, require_status
 from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, transaction
-from voltline.timeutil import format_ts, now_utc, parse_ts
+from voltline.timeutil import format_ts, now_utc, parse_ts, resolve_moment
 
 BLOCKING_SEVERITIES = ("high", "critical")
 OPEN_STATUSES = ("open", "acknowledged", "in_progress")
@@ -89,7 +89,7 @@ def _set_fault_status(
         require_status(fault, "fault", allowed, f"mark {target}")
         values: dict[str, object] = {"status": target}
         if target in {"resolved", "closed"} and fault.get("resolved_at") is None:
-            values["resolved_at"] = format_ts(moment or now_utc())
+            values["resolved_at"] = format_ts(resolve_moment(moment))
         updated = apply(conn, "fault", fault_id, actor, **values)
         if target in {"resolved", "closed"}:
             _restore_equipment(conn, fault, actor=actor)
@@ -192,7 +192,7 @@ def complete_maintenance(
         require_status(job, "maintenance_job", ("scheduled", "in_progress"), "complete")
         updated = apply(conn, "maintenance_job", job_id, actor,
             status="completed", actual_cost_cents=actual_cost_cents,
-            completed_at=format_ts(moment or now_utc()))
+            completed_at=format_ts(resolve_moment(moment)))
         charge_point_id = as_int(job, "charge_point_id")
         completed_point = load(conn, "charge_point", charge_point_id)
         if completed_point["status"] == "maintenance":

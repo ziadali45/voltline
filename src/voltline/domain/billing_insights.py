@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import as_int, count_by, period_pair, permille_of
+from voltline.domain.common import as_int, bump, count_by, period_pair, permille_of
 from voltline.errors import ValidationError
 from voltline.money import bps_of, round_ratio
 from voltline.store import Record
@@ -48,15 +48,15 @@ def invoice_tax_reconciliation(conn: sqlite3.Connection, invoice_start: date,
             "session_tax_cents": 0, "expected_tax_cents": 0})
         expected = (bps_of(int(row["subtotal_cents"]), tax_bps) if tax_bps
                     else int(row["session_tax_cents"]))
-        entry["invoices"] = as_int(entry, "invoices") + 1
-        entry["sessions"] = as_int(entry, "sessions") + int(row["sessions"])
+        bump(entry, "invoices")
+        bump(entry, "sessions", int(row["sessions"]))
         for tax_field in ("subtotal_cents", "tax_cents", "total_cents",
                           "paid_cents", "session_tax_cents"):
             entry[tax_field] = as_int(entry, tax_field) + int(row[tax_field])
         entry["outstanding_cents"] = (as_int(entry, "outstanding_cents")
                                       + int(row["total_cents"])
                                       - int(row["paid_cents"]))
-        entry["expected_tax_cents"] = as_int(entry, "expected_tax_cents") + expected
+        bump(entry, "expected_tax_cents", expected)
     ordered = [groups[rate] for rate in sorted(groups)]
     for entry in ordered:
         entry["variance_cents"] = (as_int(entry, "tax_cents")
@@ -107,15 +107,15 @@ def settlement_currency_exposure(conn: sqlite3.Connection, today: date) -> Recor
             "currency": currency, "settlements": 0, "sessions": 0,
             "gross_cents": 0, "commission_cents": 0, "net_payable_cents": 0,
             "overdue_count": 0, "overdue_net_cents": 0})
-        entry["settlements"] = as_int(entry, "settlements") + 1
-        entry["sessions"] = as_int(entry, "sessions") + int(row["session_count"])
+        bump(entry, "settlements")
+        bump(entry, "sessions", int(row["session_count"]))
         for exposure_field in ("gross_cents", "commission_cents"):
             entry[exposure_field] = (as_int(entry, exposure_field)
                                      + int(row[exposure_field]))
-        entry["net_payable_cents"] = as_int(entry, "net_payable_cents") + int(row["net_cents"])
+        bump(entry, "net_payable_cents", int(row["net_cents"]))
         if row["due_on"] and str(row["due_on"]) < today.isoformat():
-            entry["overdue_count"] = as_int(entry, "overdue_count") + 1
-            entry["overdue_net_cents"] = as_int(entry, "overdue_net_cents") + int(row["net_cents"])
+            bump(entry, "overdue_count")
+            bump(entry, "overdue_net_cents", int(row["net_cents"]))
         currency_status_counts = status_by_currency.setdefault(currency, {})
         settlement_status = str(row["status"])
         currency_status_counts[settlement_status] = (
@@ -176,9 +176,8 @@ def cash_collection_forecast(
         else:
             label = "due_later"
         bucket = buckets[label]
-        bucket["invoices"] = as_int(bucket, "invoices") + 1
-        bucket["outstanding_cents"] = (as_int(bucket, "outstanding_cents")
-                                       + int(row["outstanding_cents"]))
+        bump(bucket, "invoices")
+        bump(bucket, "outstanding_cents", int(row["outstanding_cents"]))
     outstanding = sum(as_int(bucket, "outstanding_cents")
                       for bucket in buckets.values())
     billed = int(history["billed_cents"])
