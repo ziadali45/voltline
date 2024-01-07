@@ -8,7 +8,7 @@ from datetime import date, datetime
 import pytest
 
 from conftest import ACTOR, DEC, completed_session, make, start_session
-from voltline.domain import charging, session_insights
+from voltline.domain import charging, session_history, session_insights
 from voltline.errors import NotFoundError, ValidationError
 from voltline.specs import get_entity
 from voltline.store import Record, rid, update_record
@@ -123,13 +123,13 @@ def test_duration_distribution_buckets_exactly(
         conn, rid(half_hour), actor=ACTOR, end_meter_mwh=11_000_000,
         ended_at=datetime(2026, 12, 11, 10, 30, tzinfo=UTC),
     )
-    report = session_insights.duration_distribution(conn, *DEC, bucket_minutes=30)
+    report = session_history.duration_distribution(conn, *DEC, bucket_minutes=30)
     assert report["sessions"] == 2
     assert [(b["bucket_start_minutes"], b["sessions"]) for b in report["buckets"]] \
         == [(30, 1), (60, 1)]
     assert report["buckets"][1]["energy_mwh"] == 20_000_000
     with pytest.raises(ValidationError):
-        session_insights.duration_distribution(conn, *DEC, bucket_minutes=1)
+        session_history.duration_distribution(conn, *DEC, bucket_minutes=1)
 
 
 def test_connector_history_summary_and_recent(
@@ -137,7 +137,7 @@ def test_connector_history_summary_and_recent(
 ) -> None:
     completed_session(conn, network)
     start_session(conn, network, started_at=datetime(2026, 12, 12, 9, 0, tzinfo=UTC))
-    history = session_insights.connector_history(
+    history = session_history.connector_history(
         conn, rid(network["connector"]), limit=1)
     assert history["total_sessions"] == 2
     assert history["by_status"] == {"completed": 1, "active": 1}
@@ -145,6 +145,6 @@ def test_connector_history_summary_and_recent(
     assert history["recent"][0]["status"] == "active"
     assert history["label"] == "A"
     with pytest.raises(ValidationError):
-        session_insights.connector_history(conn, rid(network["connector"]), limit=0)
+        session_history.connector_history(conn, rid(network["connector"]), limit=0)
     with pytest.raises(NotFoundError):
-        session_insights.connector_history(conn, 999)
+        session_history.connector_history(conn, 999)

@@ -19,7 +19,7 @@ from voltline.domain.common import apply, insert, load, require_status
 from voltline.errors import ConflictError, ValidationError
 from voltline.specs_people import API_KEY_SCOPES
 from voltline.store import Record, transaction
-from voltline.timeutil import format_ts, now_utc, parse_ts
+from voltline.timeutil import format_ts, parse_ts, resolve_moment
 
 KEY_PREFIX = "vlk_"
 
@@ -94,7 +94,7 @@ def verify_api_key(
     moment: datetime | None = None,
 ) -> Record:
     """Verify a presented key; returns a verdict record, never the hash."""
-    now = moment or now_utc()
+    now = resolve_moment(moment)
     digest = _hash_key(secret)
     row = conn.execute(
         "SELECT id, customer_id, label, key_hash, status, scopes, expires_at"
@@ -134,7 +134,7 @@ def revoke_api_key(conn: sqlite3.Connection, key_id: int, *, actor: str) -> Reco
 def expire_api_keys(
     conn: sqlite3.Connection, *, actor: str, moment: datetime | None = None
 ) -> Record:
-    stamp = format_ts(moment or now_utc())
+    stamp = format_ts(resolve_moment(moment))
     with transaction(conn):
         rows = conn.execute(
             "SELECT id FROM api_keys WHERE status = 'active'"

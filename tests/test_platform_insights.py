@@ -8,7 +8,7 @@ from datetime import date, datetime
 import pytest
 
 from conftest import ACTOR, DEC, completed_session, generated_invoice, make
-from voltline.domain import accounts, charging, faults, invoicing
+from voltline.domain import accounts, charging, faults, forecast_insights, invoicing
 from voltline.domain import operations_insights as ops
 from voltline.domain import platform_insights as platform
 from voltline.errors import ValidationError
@@ -203,7 +203,7 @@ def test_energy_weekday_forecast(conn: sqlite3.Connection, network: dict[str, Re
     for monday in (7, 14, 21):
         completed_session(conn, network, day=monday)
     completed_session(conn, network, day=8, end_meter=11_000_000)
-    forecast = ops.energy_weekday_forecast(
+    forecast = forecast_insights.energy_weekday_forecast(
         conn, date(2026, 12, 25), history_days=28, forecast_days=7)
     weekdays = {row["weekday"]: row for row in forecast["weekdays"]}
     assert weekdays["monday"]["sample_days"] == 4
@@ -222,8 +222,8 @@ def test_energy_weekday_forecast(conn: sqlite3.Connection, network: dict[str, Re
     assert forecast["forecast_energy_mwh"] == 17_500_000
     assert forecast["history_start"] == "2026-11-27"
     with pytest.raises(ValidationError):
-        ops.energy_weekday_forecast(
+        forecast_insights.energy_weekday_forecast(
             conn, date(2026, 12, 25), history_days=6)
     with pytest.raises(ValidationError):
-        ops.energy_weekday_forecast(
+        forecast_insights.energy_weekday_forecast(
             conn, date(2026, 12, 25), forecast_days=32)

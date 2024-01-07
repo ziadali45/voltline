@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date, datetime, timedelta
 from itertools import pairwise
 
-from voltline.domain.common import as_int, count_by, load, period_pair, validate_limit
+from voltline.domain.common import as_int, bump, count_by, load, period_pair, validate_limit
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record
@@ -126,7 +126,7 @@ def booking_cadence(conn: sqlite3.Connection, cadence_start: date,
             "duration_minutes": 0, "hold_fee_cents": 0,
             "first_start": cadence_row["starts_at"],
             "last_start": cadence_row["starts_at"]})
-        cadence_entry["bookings"] = as_int(cadence_entry, "bookings") + 1
+        bump(cadence_entry, "bookings")
         status = str(cadence_row["status"])
         if status in ("completed", "no_show", "cancelled", "expired",
                       "booked", "checked_in"):
@@ -136,8 +136,7 @@ def booking_cadence(conn: sqlite3.Connection, cadence_start: date,
         cadence_entry["duration_minutes"] = (
             as_int(cadence_entry, "duration_minutes")
             + int((booking_end - booking_start).total_seconds() // 60))
-        cadence_entry["hold_fee_cents"] = (as_int(cadence_entry, "hold_fee_cents")
-                                   + int(cadence_row["hold_fee_cents"]))
+        bump(cadence_entry, "hold_fee_cents", int(cadence_row["hold_fee_cents"]))
         plugs_by_customer.setdefault(customer_id, set()).add(
             int(cadence_row["connector_id"]))
         cadence_entry["last_start"] = cadence_row["starts_at"]

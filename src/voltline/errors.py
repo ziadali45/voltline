@@ -29,7 +29,6 @@ class ValidationError(VoltlineError):
     """Input failed validation; nothing was written."""
 
     code = "validation_error"
-    exit_code = 2
 
 
 class UnknownFieldError(ValidationError):
@@ -50,43 +49,43 @@ class MissingActorError(ValidationError):
     code = "missing_actor"
 
 
-class NotFoundError(VoltlineError):
+class NegativeAnswerError(VoltlineError):
+    """The request was understood; the answer is no (exit 1)."""
+
+    exit_code = 1
+
+
+class NotFoundError(NegativeAnswerError):
     """The requested record does not exist."""
 
     code = "not_found"
-    exit_code = 1
 
 
-class ConflictError(VoltlineError):
+class ConflictError(NegativeAnswerError):
     """The request conflicts with current state (overlap, duplicate)."""
 
     code = "conflict"
-    exit_code = 1
 
 
-class StateError(VoltlineError):
+class StateError(NegativeAnswerError):
     """A state transition is not allowed from the current status."""
 
     code = "invalid_state"
-    exit_code = 1
 
 
-class ReferenceError_(VoltlineError):
+class ReferenceError_(NegativeAnswerError):
     """A referenced record does not exist or is not usable."""
 
     code = "bad_reference"
-    exit_code = 1
 
 
 class EnvironmentError_(VoltlineError):
     """The environment is unusable: unreadable file, corrupt database."""
 
     code = "environment_error"
-    exit_code = 2
 
 
-class PartialError(VoltlineError):
+class PartialError(NegativeAnswerError):
     """Some rows applied, some failed; the answer is partial, not success."""
 
     code = "partial_failure"
-    exit_code = 1

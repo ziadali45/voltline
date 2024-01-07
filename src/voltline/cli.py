@@ -106,8 +106,9 @@ def main(argv: list[str] | None = None) -> int:
     init_error_tracking()
     logger = get_logger()
     command = str(getattr(args, "command", "unknown"))
-    conn = connect(args.db)
+    conn = None
     try:
+        conn = connect(args.db)
         initialise(conn)
         ctx = Context(
             conn=conn, actor=args.actor, json_output=bool(args.json), db_path=str(args.db)
@@ -144,7 +145,8 @@ def main(argv: list[str] | None = None) -> int:
               file=sys.stderr)
         return 2
     finally:
-        conn.close()
+        if conn is not None:
+            conn.close()
     if isinstance(payload, str):
         print(payload)
     else:

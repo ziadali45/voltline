@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from conftest import cli_completed_session, cli_json, cli_ok, run_cli, run_json
+from conftest import DEC_ARGS, cli_completed_session, cli_json, cli_ok, run_cli, run_json
 from voltline.cli_platform import REPORT_NAMES
 
 
@@ -21,13 +21,13 @@ def test_report_list_and_period_reports(
                  "top-customers"):
         code, payload, err = run_json(
             db_path, "report", "run", name,
-            "--from", "2026-12-01", "--to", "2026-12-31",
+            *DEC_ARGS,
         )
         assert code == 0, (name, err)
         assert payload["report"] == name
     payload = cli_json(
         db_path, "report", "run", "session-statistics",
-        "--from", "2026-12-01", "--to", "2026-12-31",
+        *DEC_ARGS,
     )
     assert payload["sessions"] == 1
     code, _, err = run_cli(db_path, "report", "run", "revenue-by-site")

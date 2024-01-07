@@ -12,6 +12,25 @@ from voltline.money import round_ratio
 from voltline.specs import get_entity
 from voltline.store import Record, create_record, get_record, update_record
 
+# SQLite strftime('%w') numbers Sunday as 0; reports present Monday first.
+WEEKDAY_ORDER = ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
+                 (4, "thursday"), (5, "friday"), (6, "saturday"),
+                 (0, "sunday"))
+WEEKDAY_NAMES = tuple(label for _number, label in WEEKDAY_ORDER)
+
+
+def typed_row(row: sqlite3.Row, *, ints: tuple[str, ...] = (),
+              strs: tuple[str, ...] = ()) -> Record:
+    """One aggregate SQL row as a record with declared field types.
+
+    Reports name the integer and text columns they selected instead
+    of repeating int()/str() casts per field; computed shares and
+    averages are added by the caller on the returned record.
+    """
+    typed: Record = {name: int(row[name]) for name in ints}
+    typed.update({name: str(row[name]) for name in strs})
+    return typed
+
 
 def period_pair(period_start: date, period_end: date) -> list[str]:
     """The [start, end] ISO pair every period report echoes back."""
@@ -39,6 +58,27 @@ def permille_of(part: int, total: int) -> int:
     than dividing by zero or inventing a denominator.
     """
     return round_ratio(part * 1000, total) if total else 0
+
+
+
+def bump(record: Record, field: str, amount: int = 1) -> None:
+    """Add amount to an integer record field in place.
+
+    Aggregation loops seed zeroed entries then bump counters and
+    money totals; this is that read-add-write in one home instead
+    of an as_int round-trip spelled out at every site.
+    """
+    record[field] = as_int(record, field) + amount
+
+
+def totals_of(entries: Iterable[Record], fields: tuple[str, ...]) -> Record:
+    """Column totals over report entries, keyed by field name.
+
+    Return dicts spell their totals as one sum per field; this is
+    that block in one home, splatted into the report mapping.
+    """
+    rows = list(entries)
+    return {field: sum(as_int(row, field) for row in rows) for field in fields}
 
 
 def validate_limit(limit: int, maximum: int = 1000) -> None:

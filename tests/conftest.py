@@ -10,8 +10,9 @@ from __future__ import annotations
 import io
 import itertools
 import json
+import sqlite3
 from collections.abc import Callable, Iterator
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -27,20 +28,34 @@ ACTOR = "test-operator"
 _counter = itertools.count(1)
 
 
+@contextmanager
+def open_db(path: Path, *, initialise_db: bool = True) -> Iterator[sqlite3.Connection]:
+    """One connection to a test database, closed on exit.
+
+    The connect/initialise/close dance lived in every file-backed
+    test; this is its one home. Race tests pass initialise_db=False
+    so competing writers do not also run schema setup.
+    """
+    connection = connect(path)
+    try:
+        if initialise_db:
+            initialise(connection)
+        yield connection
+    finally:
+        connection.close()
+
+
 @pytest.fixture()
-def conn(tmp_path: Path) -> Iterator[object]:
-    connection = connect(tmp_path / "voltline.db")
-    initialise(connection)
-    yield connection
-    connection.close()
+def conn(tmp_path: Path) -> Iterator[sqlite3.Connection]:
+    with open_db(tmp_path / "voltline.db") as connection:
+        yield connection
 
 
 @pytest.fixture()
 def db_path(tmp_path: Path) -> Path:
     path = tmp_path / "cli.db"
-    connection = connect(path)
-    initialise(connection)
-    connection.close()
+    with open_db(path):
+        pass
     return path
 
 
@@ -154,6 +169,7 @@ Factory = Callable[..., Record]
 
 
 DEC = (date(2026, 12, 1), date(2026, 12, 31))
+DEC_ARGS = ("--from", "2026-12-01", "--to", "2026-12-31")
 
 
 def completed_session(

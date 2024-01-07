@@ -16,7 +16,7 @@ from voltline.domain.charging import start_session
 from voltline.domain.common import apply, as_int, insert, load, require_status
 from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, transaction
-from voltline.timeutil import format_ts, now_utc, parse_ts, validate_window
+from voltline.timeutil import format_ts, parse_ts, resolve_moment, validate_window
 
 MAX_RESERVATION_MINUTES = 12 * 60
 CHECK_IN_EARLY_MINUTES = 15
@@ -92,7 +92,7 @@ def check_in(
     moment: datetime | None = None,
 ) -> Record:
     """Turn a booking into a charging session inside its window."""
-    now = moment or now_utc()
+    now = resolve_moment(moment)
     with transaction(conn):
         reservation = load(conn, "reservation", reservation_id)
         require_status(reservation, "reservation", ("booked",), "check in")
@@ -132,7 +132,7 @@ def sweep_reservations(
     conn: sqlite3.Connection, *, actor: str, moment: datetime | None = None
 ) -> Record:
     """Expire finished bookings and mark late arrivals as no-shows."""
-    now = moment or now_utc()
+    now = resolve_moment(moment)
     no_show_before = format_ts(now - timedelta(minutes=NO_SHOW_GRACE_MINUTES))
     with transaction(conn):
         expired = conn.execute(

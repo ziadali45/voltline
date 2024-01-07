@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, datetime
 
-from conftest import DEC, completed_session, make
-from voltline.domain import reports
-from voltline.store import Record
+from conftest import ACTOR, DEC, completed_session, make, start_session
+from voltline.domain import charging, reports
+from voltline.store import Record, rid
+from voltline.timeutil import UTC
 
 
 def test_revenue_by_site_includes_idle_sites(
@@ -92,3 +93,19 @@ def test_session_statistics_empty_period(conn: sqlite3.Connection) -> None:
     assert stats["sessions"] == 0
     assert stats["avg_amount_cents_milli"] == 0
     assert stats["revenue_cents"] == 0
+
+
+def test_report_durations_round_to_nearest_minute(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    # 91 seconds is 1.52 minutes: truncation would report 1 busy
+    # minute, nearest-minute rounding (the house rule) reports 2.
+    started = start_session(
+        conn, network, started_at=datetime(2026, 12, 10, 10, 0, 0, tzinfo=UTC))
+    charging.stop_session(
+        conn, rid(started), actor=ACTOR, end_meter_mwh=2_000_000,
+        ended_at=datetime(2026, 12, 10, 10, 1, 31, tzinfo=UTC))
+    stats = reports.session_statistics(conn, *DEC)
+    assert stats["avg_duration_minutes_milli"] == 2_000
+    rows = reports.site_utilisation(conn, date(2026, 12, 10), date(2026, 12, 10))
+    assert rows[0]["busy_minutes"] == 2
