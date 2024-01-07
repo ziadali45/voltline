@@ -12,15 +12,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from voltline.domain.common import (
-    apply,
-    as_int,
-    as_opt_int,
-    insert,
-    load,
-    require_positive_cents,
-    require_status,
-)
+from voltline.domain import common
+from voltline.domain.common import apply, as_int, as_opt_int, insert, load
 from voltline.errors import ConflictError, ValidationError
 from voltline.money import bps_of
 from voltline.store import Record, transaction
@@ -67,7 +60,7 @@ def generate_invoice(
 def issue_invoice(conn: sqlite3.Connection, invoice_id: int, *, actor: str) -> Record:
     with transaction(conn):
         invoice = load(conn, "invoice", invoice_id)
-        require_status(invoice, "invoice", ("draft",), "issue")
+        common.require_status(invoice, "invoice", ("draft",), "issue")
         return apply(conn, "invoice", invoice_id, actor, status="issued")
 
 
@@ -75,7 +68,7 @@ def void_invoice(conn: sqlite3.Connection, invoice_id: int, *, actor: str) -> Re
     """Void an unpaid invoice and release its sessions for re-billing."""
     with transaction(conn):
         invoice = load(conn, "invoice", invoice_id)
-        require_status(invoice, "invoice", ("draft", "issued", "overdue"), "void")
+        common.require_status(invoice, "invoice", ("draft", "issued", "overdue"), "void")
         if as_int(invoice, "paid_cents") > 0:
             raise ConflictError(
                 f"invoice {invoice_id} has payments and cannot be voided",
@@ -115,7 +108,7 @@ def record_payment(
     received_at: datetime | None = None,
 ) -> Record:
     """Record money received; allocates to an invoice and cuts the balance."""
-    require_positive_cents(amount_cents, "payment amount")
+    common.require_positive_cents(amount_cents, "payment amount")
     with transaction(conn):
         paying_customer = load(conn, "customer", customer_id)
         invoice = None
@@ -126,7 +119,7 @@ def record_payment(
                     f"invoice {invoice_id} belongs to another customer",
                     code="invoice_customer",
                 )
-            require_status(invoice, "invoice", ("issued", "overdue"), "pay")
+            common.require_status(invoice, "invoice", ("issued", "overdue"), "pay")
             outstanding = as_int(invoice, "total_cents") - as_int(invoice, "paid_cents")
             if amount_cents > outstanding:
                 raise ConflictError(
@@ -151,7 +144,7 @@ def refund_payment(conn: sqlite3.Connection, payment_id: int, *, actor: str) -> 
     """Reverse a completed payment exactly: balance and invoice restored."""
     with transaction(conn):
         payment = load(conn, "payment", payment_id)
-        require_status(payment, "payment", ("completed",), "refund")
+        common.require_status(payment, "payment", ("completed",), "refund")
         amount = as_int(payment, "amount_cents")
         customer_id = as_int(payment, "customer_id")
         refunded_customer = load(conn, "customer", customer_id)

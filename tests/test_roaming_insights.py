@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from conftest import ACTOR, DEC, cli_json, completed_session, make
-from voltline.domain import charging, roaming, roaming_insights
+from voltline.domain import charging, roaming, roaming_insights, settlement_insights
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -65,12 +65,12 @@ def test_reconcile_drift(conn: sqlite3.Connection, network: dict[str, Record]) -
     completed_session(conn, network, day=10, partner=reconciled, external_id="R-1")
     settlement = roaming.generate_settlement(conn, actor=ACTOR,
         partner_id=rid(reconciled), period_start=DEC[0], period_end=DEC[1])
-    clean = roaming_insights.settlement_reconcile(conn, rid(settlement))
+    clean = settlement_insights.settlement_reconcile(conn, rid(settlement))
     assert clean["matches"] is True
     assert clean["stored_arithmetic_ok"] is True
     assert clean["differences"]["gross_cents"] == 0
     completed_session(conn, network, day=12, partner=reconciled, external_id="R-2")
-    drifted = roaming_insights.settlement_reconcile(conn, rid(settlement))
+    drifted = settlement_insights.settlement_reconcile(conn, rid(settlement))
     assert drifted["matches"] is False
     assert drifted["differences"] == {
         "gross_cents": 950, "commission_cents": 95,
@@ -114,7 +114,7 @@ def test_aging_buckets(conn: sqlite3.Connection, network: dict[str, Record]) -> 
         partner_id=rid(make(conn, "roaming_partner")), period_end=DEC[1])
     for settlement in (january_due, mid_january_due):
         roaming.set_settlement_status(conn, rid(settlement), "issued", actor=ACTOR)
-    aging = roaming_insights.settlement_aging(conn, date(2027, 2, 15))
+    aging = settlement_insights.settlement_aging(conn, date(2027, 2, 15))
     by_label = {row["bucket"]: row for row in aging["buckets"]}
     assert aging["open_settlements"] == 2
     assert aging["overdue_settlements"] == 2
@@ -162,7 +162,7 @@ def test_dispute_pack(conn: sqlite3.Connection, network: dict[str, Record]) -> N
     completed_session(conn, network, day=11, partner=disputed, external_id="D-2")
     pack_settlement = roaming.generate_settlement(conn, actor=ACTOR,
         partner_id=rid(disputed), period_start=DEC[0], period_end=DEC[1])
-    pack = roaming_insights.settlement_dispute_pack(
+    pack = settlement_insights.settlement_dispute_pack(
         conn, rid(pack_settlement), limit=1)
     assert pack["sessions_total"] == 2
     assert pack["sessions_returned"] == 1
@@ -172,8 +172,8 @@ def test_dispute_pack(conn: sqlite3.Connection, network: dict[str, Record]) -> N
     assert pack["gross_difference_cents"] == 0
     assert pack["count_difference"] == 0
     assert pack["partner"]["code"] == disputed["code"]
-    full = roaming_insights.settlement_dispute_pack(conn, rid(pack_settlement))
+    full = settlement_insights.settlement_dispute_pack(conn, rid(pack_settlement))
     assert full["truncated"] is False
     assert [row["external_id"] for row in full["sessions"]] == ["D-1", "D-2"]
     with pytest.raises(ValidationError):
-        roaming_insights.settlement_dispute_pack(conn, rid(pack_settlement), limit=0)
+        settlement_insights.settlement_dispute_pack(conn, rid(pack_settlement), limit=0)

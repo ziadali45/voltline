@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import cli_json, cli_ok, make, run_cli
+from conftest import cli_json, cli_ok, make, open_db, run_cli
 from voltline import observability
 from voltline.backup import create_backup, restore_backup
 from voltline.errors import EnvironmentError_, ValidationError
@@ -167,12 +167,39 @@ def test_initialise_fast_path_takes_no_write_lock(tmp_path: Path) -> None:
 
 
 def test_initialise_refuses_unknown_schema_version(tmp_path: Path) -> None:
-    conn = connect(tmp_path / "future.db")
-    initialise(conn)
-    conn.execute(
-        "UPDATE schema_meta SET value = '99' WHERE key = 'schema_version'"
-    )
-    with pytest.raises(EnvironmentError_) as excinfo:
-        initialise(conn)
-    assert excinfo.value.code == "bad_schema_version"
-    conn.close()
+    with open_db(tmp_path / "future.db") as conn:
+        conn.execute(
+            "UPDATE schema_meta SET value = '99' WHERE key = 'schema_version'"
+        )
+        with pytest.raises(EnvironmentError_) as excinfo:
+            initialise(conn)
+        assert excinfo.value.code == "bad_schema_version"
+
+
+def test_cli_missing_database_directory_is_typed_error(tmp_path: Path) -> None:
+    code, out, err = run_cli(tmp_path / "no-such-dir" / "voltline.db", "version")
+    assert code == 2
+    assert out == ""
+    assert "error[environment_error]" in err
+    assert "database directory does not exist" in err
+    assert "Traceback" not in err
+
+
+def test_schema_version_refuses_corrupt_database(tmp_path: Path) -> None:
+    garbage = tmp_path / "garbage.db"
+    garbage.write_bytes(b"this is not a sqlite database" * 64)
+    raw = sqlite3.connect(garbage)
+    try:
+        with pytest.raises(EnvironmentError_) as excinfo:
+            schema_version(raw)
+        assert excinfo.value.code == "corrupt_database"
+    finally:
+        raw.close()
+    stamped = connect(tmp_path / "stamped.db")
+    initialise(stamped)
+    stamped.execute(
+        "UPDATE schema_meta SET value = 'abc' WHERE key = 'schema_version'")
+    with pytest.raises(EnvironmentError_) as bad_stamp:
+        schema_version(stamped)
+    assert bad_stamp.value.code == "corrupt_database"
+    stamped.close()

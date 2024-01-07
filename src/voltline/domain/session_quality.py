@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, validate_limit
+from voltline.domain.common import as_int, bump, period_pair, validate_limit
 from voltline.store import Record
 from voltline.timeutil import parse_ts, period_bounds
 
@@ -202,11 +202,10 @@ def idle_fee_audit(conn: sqlite3.Connection, audit_start: date,
             "sessions_with_idle": 0, "idle_minutes": 0,
             "billable_minutes": 0, "expected_idle_cents": 0,
             "fee_per_min": row["fee_per_min"], "grace_min": row["grace_min"]})
-        entry["sessions"] = as_int(entry, "sessions") + 1
-        entry["sessions_with_idle"] = (as_int(entry, "sessions_with_idle")
-                                       + (1 if idle else 0))
-        entry["idle_minutes"] = as_int(entry, "idle_minutes") + idle
-        entry["billable_minutes"] = as_int(entry, "billable_minutes") + billable
+        bump(entry, "sessions")
+        bump(entry, "sessions_with_idle", (1 if idle else 0))
+        bump(entry, "idle_minutes", idle)
+        bump(entry, "billable_minutes", billable)
         entry["expected_idle_cents"] = (as_int(entry, "expected_idle_cents")
                                         + expected)
         if idle:
