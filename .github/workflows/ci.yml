@@ -50,4 +50,4 @@ jobs:
       - name: Test with coverage floor
         run: >-
           pytest --cov=voltline --cov-report=term-missing
-          --cov-fail-under=96
+          --cov-fail-under=97
