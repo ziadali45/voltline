@@ -32,6 +32,79 @@ def typed_row(row: sqlite3.Row, *, ints: tuple[str, ...] = (),
     return typed
 
 
+def _seeded_rows(source: Iterable[sqlite3.Row], *, key: str,
+                 order: Iterable[tuple[str | int, str | int]],
+                 ints: tuple[str, ...]) -> list[Record]:
+    """Aggregate rows in a declared label order, absent labels zeroed.
+
+    Band, weekday and hour reports all seed their full label set so
+    an empty slice reads as zero instead of vanishing; this is that
+    seeding in one home. Derived shares and averages stay with the
+    caller, computed uniformly over the returned rows so zero rows
+    carry the same derived fields as populated ones. A source label
+    outside the declared order, or two source rows for one label,
+    means the query and the declaration disagree: that fails loudly
+    instead of silently dropping or overwriting a slice.
+    """
+    pairs = list(order)
+    declared = {lookup for lookup, _display in pairs}
+    found: dict[str | int, sqlite3.Row] = {}
+    for row in source:
+        lookup: str | int = row[key]
+        if lookup not in declared:
+            raise StateError(
+                f"report row label {lookup!r} is not a declared {key}",
+                code="undeclared_report_label")
+        if lookup in found:
+            raise StateError(
+                f"report has two rows for {key} {lookup!r}",
+                code="duplicate_report_label")
+        found[lookup] = row
+    rows: list[Record] = []
+    for lookup, display in pairs:
+        found_row = found.get(lookup)
+        if found_row is None:
+            seeded: Record = {key: display}
+            seeded.update(dict.fromkeys(ints, 0))
+            rows.append(seeded)
+        else:
+            entry = typed_row(found_row, ints=ints)
+            entry[key] = display
+            rows.append(entry)
+    return rows
+
+
+def band_rows(source: Iterable[sqlite3.Row], *, key: str,
+              labels: tuple[str, ...],
+              ints: tuple[str, ...]) -> list[Record]:
+    """Rows for a declared band/status label set, in label order."""
+    return _seeded_rows(source, key=key, ints=ints,
+                        order=((label, label) for label in labels))
+
+
+def weekday_rows(source: Iterable[sqlite3.Row], *,
+                 ints: tuple[str, ...]) -> list[Record]:
+    """Rows keyed by SQLite %w weekday number, presented Monday first."""
+    return _seeded_rows(source, key="weekday", ints=ints, order=WEEKDAY_ORDER)
+
+
+def hour_rows(source: Iterable[sqlite3.Row], *, key: str,
+              ints: tuple[str, ...]) -> list[Record]:
+    """Rows for every hour 0-23 under ``key``, absent hours zeroed."""
+    return _seeded_rows(source, key=key, ints=ints,
+                        order=((hour, hour) for hour in range(24)))
+
+
+def label_rows(source: Iterable[sqlite3.Row], *, ints: tuple[str, ...],
+               strs: tuple[str, ...]) -> list[Record]:
+    """Free-label aggregate rows (vendor, city, model) as typed records.
+
+    Unlike band rows there is no declared label set to seed: the
+    labels are whatever the data holds, in the query's order.
+    """
+    return [typed_row(row, ints=ints, strs=strs) for row in source]
+
+
 def period_pair(period_start: date, period_end: date) -> list[str]:
     """The [start, end] ISO pair every period report echoes back."""
     return [period_start.isoformat(), period_end.isoformat()]
