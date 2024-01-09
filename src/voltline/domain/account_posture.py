@@ -6,8 +6,8 @@ import sqlite3
 from datetime import date
 
 from voltline.domain import common
-from voltline.domain.common import as_int, permille_of, typed_row
-from voltline.money import average_milli
+from voltline.domain.common import as_int, band_rows, permille_of, typed_row
+from voltline.money import average_milli_or_zero
 from voltline.store import Record
 
 
@@ -77,27 +77,18 @@ def balance_bands(conn: sqlite3.Connection) -> Record:
         " COALESCE(SUM(bc.credit_limit_cents), 0) AS credit_limit_cents,"
         " COALESCE(SUM(bc.status = 'suspended'), 0) AS suspended"
         " FROM customers bc GROUP BY balance_band").fetchall()
-    balance_found = {str(r["balance_band"]): r for r in balance_source}
     balance_total = sum(int(r["customers"]) for r in balance_source)
-    balance_entries: list[Record] = []
-    for balance_label in ("in_credit", "under_half", "half_to_limit", "over_limit"):
-        balance_row = balance_found.get(balance_label)
-        if balance_row is None:
-            balance_entries.append({
-                "balance_band": balance_label, "customers": 0, "balance_cents": 0,
-                "credit_limit_cents": 0, "suspended": 0, "share_permille": 0,
-                "average_balance_milli_cents": 0})
-        else:
-            balance_entry = typed_row(
-                balance_row, ints=("customers", "balance_cents",
-                                   "credit_limit_cents", "suspended"),
-                strs=("balance_band",))
-            balance_customers = as_int(balance_entry, "customers")
-            balance_entry["share_permille"] = permille_of(
-                balance_customers, balance_total)
-            balance_entry["average_balance_milli_cents"] = average_milli(
-                as_int(balance_entry, "balance_cents"), balance_customers)
-            balance_entries.append(balance_entry)
+    balance_entries = band_rows(
+        balance_source,
+        key="balance_band",
+        labels=("in_credit", "under_half", "half_to_limit", "over_limit"),
+        ints=("customers", "balance_cents", "credit_limit_cents", "suspended"))
+    for balance_entry in balance_entries:
+        balance_customers = as_int(balance_entry, "customers")
+        balance_entry["share_permille"] = permille_of(
+            balance_customers, balance_total)
+        balance_entry["average_balance_milli_cents"] = average_milli_or_zero(
+            as_int(balance_entry, "balance_cents"), balance_customers)
     return {
         "bands": balance_entries, "customers": balance_total,
         **common.totals_of(balance_entries, ("balance_cents", "credit_limit_cents",
