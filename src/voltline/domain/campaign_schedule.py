@@ -6,7 +6,14 @@ import sqlite3
 from datetime import date
 
 from voltline.domain import common
-from voltline.domain.common import as_int, permille_of, totals_of, typed_row, validate_limit
+from voltline.domain.common import (
+    as_int,
+    permille_of,
+    totals_of,
+    typed_row,
+    validate_limit,
+    weekday_rows,
+)
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -188,28 +195,17 @@ def scheduled_weekday(conn: sqlite3.Connection, cday_start: date,
         " WHERE cfw.scheduled_for >= substr(?, 1, 10)"
         " AND cfw.scheduled_for < substr(?, 1, 10) GROUP BY weekday",
         cday_bounds).fetchall()
-    cday_found = {int(r["weekday"]): r for r in cday_source}
     cday_total = sum(int(r["campaigns"]) for r in cday_source)
-    cday_rows: list[Record] = []
-    for cday_number, cday_label in common.WEEKDAY_ORDER:
-        cday_row = cday_found.get(cday_number)
-        if cday_row is None:
-            cday_rows.append({
-                "weekday": cday_label, "campaigns": 0, "targets": 0,
-                "updated_targets": 0, "failed_targets": 0, "versions": 0,
-                "share_permille": 0, "failure_permille": 0})
-        else:
-            cday_entry = typed_row(
-                cday_row, ints=("campaigns", "targets", "updated_targets",
-                                "failed_targets", "versions"))
-            cday_campaigns = as_int(cday_entry, "campaigns")
-            cday_targets = as_int(cday_entry, "targets")
-            cday_entry["weekday"] = cday_label
-            cday_entry["share_permille"] = permille_of(cday_campaigns, cday_total)
-            cday_entry["failure_permille"] = (
-                permille_of(as_int(cday_entry, "failed_targets"), cday_targets)
-                if cday_targets else 0)
-            cday_rows.append(cday_entry)
+    cday_rows = weekday_rows(
+        cday_source,
+        ints=("campaigns", "targets", "updated_targets", "failed_targets", "versions"))
+    for cday_entry in cday_rows:
+        cday_campaigns = as_int(cday_entry, "campaigns")
+        cday_targets = as_int(cday_entry, "targets")
+        cday_entry["share_permille"] = permille_of(cday_campaigns, cday_total)
+        cday_entry["failure_permille"] = (
+            permille_of(as_int(cday_entry, "failed_targets"), cday_targets)
+            if cday_targets else 0)
     cday_busiest = max(cday_rows, key=lambda r: as_int(r, "campaigns"))
     return {
         "period": common.period_pair(cday_start, cday_end), "weekdays": cday_rows,

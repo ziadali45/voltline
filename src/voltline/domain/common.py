@@ -34,7 +34,8 @@ def typed_row(row: sqlite3.Row, *, ints: tuple[str, ...] = (),
 
 def _seeded_rows(source: Iterable[sqlite3.Row], *, key: str,
                  order: Iterable[tuple[str | int, str | int]],
-                 ints: tuple[str, ...]) -> list[Record]:
+                 ints: tuple[str, ...],
+                 texts: tuple[str, ...] = ()) -> list[Record]:
     """Aggregate rows in a declared label order, absent labels zeroed.
 
     Band, weekday and hour reports all seed their full label set so
@@ -66,32 +67,44 @@ def _seeded_rows(source: Iterable[sqlite3.Row], *, key: str,
         if found_row is None:
             seeded: Record = {key: display}
             seeded.update(dict.fromkeys(ints, 0))
+            seeded.update(dict.fromkeys(texts))
             rows.append(seeded)
         else:
             entry = typed_row(found_row, ints=ints)
             entry[key] = display
+            for name in texts:
+                value = found_row[name]
+                entry[name] = None if value is None else str(value)
             rows.append(entry)
     return rows
 
 
 def band_rows(source: Iterable[sqlite3.Row], *, key: str,
-              labels: tuple[str, ...],
-              ints: tuple[str, ...]) -> list[Record]:
-    """Rows for a declared band/status label set, in label order."""
-    return _seeded_rows(source, key=key, ints=ints,
+              labels: tuple[str, ...], ints: tuple[str, ...],
+              texts: tuple[str, ...] = ()) -> list[Record]:
+    """Rows for a declared band/status label set, in label order.
+
+    ``texts`` names nullable text columns carried through as-is
+    (None on seeded zero rows), for earliest/latest stamps a band
+    reports beside its counts.
+    """
+    return _seeded_rows(source, key=key, ints=ints, texts=texts,
                         order=((label, label) for label in labels))
 
 
 def weekday_rows(source: Iterable[sqlite3.Row], *,
-                 ints: tuple[str, ...]) -> list[Record]:
+                 ints: tuple[str, ...],
+                 texts: tuple[str, ...] = ()) -> list[Record]:
     """Rows keyed by SQLite %w weekday number, presented Monday first."""
-    return _seeded_rows(source, key="weekday", ints=ints, order=WEEKDAY_ORDER)
+    return _seeded_rows(source, key="weekday", ints=ints, texts=texts,
+                        order=WEEKDAY_ORDER)
 
 
 def hour_rows(source: Iterable[sqlite3.Row], *, key: str,
-              ints: tuple[str, ...]) -> list[Record]:
+              ints: tuple[str, ...],
+              texts: tuple[str, ...] = ()) -> list[Record]:
     """Rows for every hour 0-23 under ``key``, absent hours zeroed."""
-    return _seeded_rows(source, key=key, ints=ints,
+    return _seeded_rows(source, key=key, ints=ints, texts=texts,
                         order=((hour, hour) for hour in range(24)))
 
 

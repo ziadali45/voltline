@@ -11,7 +11,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, permille_of, totals_of, typed_row, validate_limit
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    permille_of,
+    totals_of,
+    typed_row,
+    validate_limit,
+)
 from voltline.money import average_milli
 from voltline.store import Record
 
@@ -42,30 +49,22 @@ def status_mix(conn: sqlite3.Connection, today: date) -> Record:
         "SELECT status AS target_status, COUNT(*) AS targets"
         " FROM campaign_targets GROUP BY status").fetchall()
     target_totals = {str(r["target_status"]): int(r["targets"]) for r in target_source}
-    mix_found = {str(r["campaign_status"]): r for r in mix_source}
-    status_mix_rows: list[Record] = []
-    for label in ("draft", "rolling", "completed", "rolled_back"):
-        mix_row = mix_found.get(label)
-        if mix_row is None:
-            status_mix_rows.append({
-                "campaign_status": label, "campaigns": 0, "targets": 0, "versions": 0,
-                "updated_targets": 0, "failed_targets": 0, "open_targets": 0,
-                "overdue_campaigns": 0, "earliest_scheduled_for": None,
-                "decided_targets": 0, "completion_permille": 0, "failure_permille": 0})
-        else:
-            mix_entry = typed_row(mix_row, ints=("campaigns", "targets", "versions",
-                                                 "updated_targets", "failed_targets",
-                                                 "open_targets", "overdue_campaigns"),
-                                  strs=("campaign_status",))
-            mix_entry["earliest_scheduled_for"] = mix_row["earliest_scheduled_for"]
-            decided_mix = (as_int(mix_entry, "updated_targets")
-                           + as_int(mix_entry, "failed_targets"))
-            mix_entry["decided_targets"] = decided_mix
-            mix_entry["completion_permille"] = permille_of(
-                decided_mix, as_int(mix_entry, "targets"))
-            mix_entry["failure_permille"] = permille_of(
-                as_int(mix_entry, "failed_targets"), decided_mix)
-            status_mix_rows.append(mix_entry)
+    status_mix_rows = band_rows(
+        mix_source,
+        key="campaign_status",
+        labels=("draft", "rolling", "completed", "rolled_back"),
+        ints=(
+            "campaigns", "targets", "versions", "updated_targets", "failed_targets",
+            "open_targets", "overdue_campaigns",
+        ), texts=("earliest_scheduled_for",))
+    for mix_entry in status_mix_rows:
+        decided_mix = (as_int(mix_entry, "updated_targets")
+                       + as_int(mix_entry, "failed_targets"))
+        mix_entry["decided_targets"] = decided_mix
+        mix_entry["completion_permille"] = permille_of(
+            decided_mix, as_int(mix_entry, "targets"))
+        mix_entry["failure_permille"] = permille_of(
+            as_int(mix_entry, "failed_targets"), decided_mix)
     return {
         "today": today.isoformat(), "statuses": status_mix_rows,
         **totals_of(status_mix_rows, ("campaigns", "targets", "open_targets", "overdue_campaigns")),
@@ -192,23 +191,15 @@ def target_status_mix(conn: sqlite3.Connection) -> Record:
         " JOIN firmware_campaigns cpg ON cpg.id = ctg.campaign_id"
         " JOIN charge_points cpp ON cpp.id = ctg.charge_point_id"
         " GROUP BY ctg.status").fetchall()
-    tgt_found = {str(r["status"]): r for r in tgt_source}
     tgt_total = sum(int(r["targets"]) for r in tgt_source)
-    tgt_rows: list[Record] = []
-    for tgt_label in ("pending", "updating", "updated", "failed", "rolled_back"):
-        tgt_row = tgt_found.get(tgt_label)
-        if tgt_row is None:
-            tgt_rows.append({
-                "status": tgt_label, "targets": 0, "campaigns": 0,
-                "charge_points": 0, "versions": 0,
-                "vendors": 0, "share_permille": 0})
-        else:
-            tgt_entry = typed_row(
-                tgt_row, ints=("targets", "campaigns", "charge_points",
-                               "versions", "vendors"), strs=("status",))
-            tgt_entry["share_permille"] = permille_of(
-                as_int(tgt_entry, "targets"), tgt_total)
-            tgt_rows.append(tgt_entry)
+    tgt_rows = band_rows(
+        tgt_source,
+        key="status",
+        labels=("pending", "updating", "updated", "failed", "rolled_back"),
+        ints=("targets", "campaigns", "charge_points", "versions", "vendors"))
+    for tgt_entry in tgt_rows:
+        tgt_entry["share_permille"] = permille_of(
+            as_int(tgt_entry, "targets"), tgt_total)
     tgt_decided = (as_int(tgt_rows[2], "targets") + as_int(tgt_rows[3], "targets")
                    + as_int(tgt_rows[4], "targets"))
     return {
