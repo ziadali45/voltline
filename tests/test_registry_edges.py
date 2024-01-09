@@ -94,9 +94,10 @@ def test_seeded_band_weekday_hour_rows() -> None:
     assert len(hours) == 24
     assert hours[10] == {"hour": 10, "sessions": 3}
     assert hours[0] == {"hour": 0, "sessions": 0}
-    stamped = band_rows(source, key="band", labels=("none", "blocking"),
+    stamped = band_rows(source, key="band", labels=("none", "brief", "blocking"),
                         ints=("sessions",), texts=("label",))
     assert stamped == [{"band": "none", "sessions": 2, "label": "y"},
+                       {"band": "brief", "sessions": 3, "label": "x"},
                        {"band": "blocking", "sessions": 0, "label": None}]
     labels = label_rows(source, ints=("sessions",), strs=("label",))
     assert labels == [{"sessions": 3, "label": "x"},
