@@ -12,7 +12,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain import common
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row
+from voltline.domain.common import as_int, band_rows, period_pair, permille_of, typed_row
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -213,28 +213,21 @@ def account_status_mix(conn: sqlite3.Connection) -> Record:
         " WHERE ck.customer_id = cu.id AND ck.status = 'active')), 0)"
         " AS active_api_keys"
         " FROM customers cu GROUP BY cu.status").fetchall()
-    cust_found = {str(r["status"]): r for r in cust_source}
     cust_total = sum(int(r["customers"]) for r in cust_source)
-    cust_rows: list[Record] = []
-    for cust_label in ("active", "suspended", "closed"):
-        cust_row = cust_found.get(cust_label)
-        if cust_row is None:
-            cust_rows.append({
-                "status": cust_label, "customers": 0,
-                "credit_limit_cents": 0, "balance_cents": 0,
-                "headroom_cents": 0, "over_limit": 0, "vehicles": 0,
-                "active_api_keys": 0, "share_permille": 0})
-        else:
-            cust_entry = typed_row(
-                cust_row, ints=("customers", "credit_limit_cents",
-                                "balance_cents", "over_limit", "vehicles",
-                                "active_api_keys"), strs=("status",))
-            cust_entry["headroom_cents"] = (
-                as_int(cust_entry, "credit_limit_cents")
-                - as_int(cust_entry, "balance_cents"))
-            cust_entry["share_permille"] = permille_of(
-                as_int(cust_entry, "customers"), cust_total)
-            cust_rows.append(cust_entry)
+    cust_rows = band_rows(
+        cust_source,
+        key="status",
+        labels=("active", "suspended", "closed"),
+        ints=(
+            "customers", "credit_limit_cents", "balance_cents", "over_limit", "vehicles",
+            "active_api_keys",
+        ))
+    for cust_entry in cust_rows:
+        cust_entry["headroom_cents"] = (
+            as_int(cust_entry, "credit_limit_cents")
+            - as_int(cust_entry, "balance_cents"))
+        cust_entry["share_permille"] = permille_of(
+            as_int(cust_entry, "customers"), cust_total)
     return {
         "statuses": cust_rows, "customers": cust_total,
         **common.totals_of(cust_rows, ("credit_limit_cents", "balance_cents",

@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain import common
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row
+from voltline.domain.common import as_int, band_rows, period_pair, permille_of, typed_row
 from voltline.money import average_milli
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -95,32 +95,23 @@ def standard_outcomes(conn: sqlite3.Connection, stdout_start: date,
         " ON sn.connector_id = cn.id"
         " AND sn.started_at >= ? AND sn.started_at < ?"
         " GROUP BY cn.standard", stdout_bounds).fetchall()
-    stdout_found = {str(r["standard"]): r for r in stdout_source}
     stdout_total = sum(int(r["sessions"]) for r in stdout_source)
-    stdout_rows: list[Record] = []
-    for stdout_label in ("ccs", "chademo", "type2", "type1", "nacs", "gbt"):
-        stdout_row = stdout_found.get(stdout_label)
-        if stdout_row is None:
-            stdout_rows.append({
-                "standard": stdout_label, "sessions": 0,
-                "completed_sessions": 0, "cancelled_sessions": 0,
-                "faulted_sessions": 0, "active_sessions": 0,
-                "energy_mwh": 0, "revenue_cents": 0, "connectors": 0,
-                "share_permille": 0, "completion_permille": 0})
-        else:
-            stdout_entry = typed_row(
-                stdout_row, ints=("sessions", "faulted_sessions",
-                                  "completed_sessions", "cancelled_sessions",
-                                  "active_sessions", "revenue_cents",
-                                  "energy_mwh", "connectors"), strs=("standard",))
-            stdout_decided = (as_int(stdout_entry, "completed_sessions")
-                              + as_int(stdout_entry, "cancelled_sessions")
-                              + as_int(stdout_entry, "faulted_sessions"))
-            stdout_entry["share_permille"] = permille_of(
-                as_int(stdout_entry, "sessions"), stdout_total)
-            stdout_entry["completion_permille"] = permille_of(
-                as_int(stdout_entry, "completed_sessions"), stdout_decided)
-            stdout_rows.append(stdout_entry)
+    stdout_rows = band_rows(
+        stdout_source,
+        key="standard",
+        labels=("ccs", "chademo", "type2", "type1", "nacs", "gbt"),
+        ints=(
+            "sessions", "faulted_sessions", "completed_sessions", "cancelled_sessions",
+            "active_sessions", "revenue_cents", "energy_mwh", "connectors",
+        ))
+    for stdout_entry in stdout_rows:
+        stdout_decided = (as_int(stdout_entry, "completed_sessions")
+                          + as_int(stdout_entry, "cancelled_sessions")
+                          + as_int(stdout_entry, "faulted_sessions"))
+        stdout_entry["share_permille"] = permille_of(
+            as_int(stdout_entry, "sessions"), stdout_total)
+        stdout_entry["completion_permille"] = permille_of(
+            as_int(stdout_entry, "completed_sessions"), stdout_decided)
     return {
         "period": period_pair(stdout_start, stdout_end),
         "standards": stdout_rows, "sessions": stdout_total,
