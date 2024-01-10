@@ -34,7 +34,7 @@ BLOCK = 6
 NOISE = re.compile(
     r"^("
     r"import |from |@|\)|\]|\}|\(|\[|\{|return$|return None$|pass$|else:$|"
-    r"try:$|finally:$|\"\"\"|'''|#|"
+    r"try:$|finally:$|continue$|break$|\"\"\"|'''|#|"
     # parameter-declaration fragments: ``conn: sqlite3.Connection,``
     r"[a-z_]+: [\w.\[\], |]+(,[ ]*[a-z_]+: [\w.\[\], |]+)*,?$|"
     # call / raise / dict openers carrying no arguments on the line
@@ -66,7 +66,23 @@ def measure() -> dict[str, object]:
             if line.strip()
         ]
         raw_lines.extend(lines)
-        kept = [line for line in lines if not NOISE.match(line) and len(line) > 3]
+        # Parenthesised imports span lines: the opener matches NOISE
+        # but continuation lines are bare names. Imports are declared
+        # scaffolding above, so the whole block is excluded, not just
+        # its first line.
+        kept = []
+        in_import = False
+        for line in lines:
+            if in_import:
+                if line.endswith(")"):
+                    in_import = False
+                continue
+            if re.match(r"^(from|import) ", line) and "import (" in line \
+                    and not line.endswith(")"):
+                in_import = True
+                continue
+            if not NOISE.match(line) and len(line) > 3:
+                kept.append(line)
         filtered_lines.extend(kept)
         for index in range(len(kept) - BLOCK + 1):
             block = tuple(kept[index:index + BLOCK])
