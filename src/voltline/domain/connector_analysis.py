@@ -12,8 +12,8 @@ import sqlite3
 from datetime import date
 
 from voltline.domain import common
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row
-from voltline.money import average_milli
+from voltline.domain.common import as_int, band_rows, period_pair, permille_of, typed_row
+from voltline.money import average_milli, average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -37,33 +37,24 @@ def status_mix(conn: sqlite3.Connection) -> Record:
         " FROM connectors kp"
         " JOIN charge_points kcp ON kcp.id = kp.charge_point_id"
         " GROUP BY kp.status ORDER BY kp.status").fetchall()
-    plug_found = {str(r["plug_status"]): r for r in plug_source}
-    plug_status_rows: list[Record] = []
-    for plug_label in ("available", "charging", "reserved", "faulted", "offline"):
-        plug_row = plug_found.get(plug_label)
-        if plug_row is None:
-            plug_status_rows.append({
-                "plug_status": plug_label, "connectors": 0, "charge_points": 0,
-                "sites": 0, "standards": 0, "connector_power_kw": 0,
-                "cable_known": 0, "cable_total_m": 0, "fastest_kw": 0,
-                "average_power_milli_kw": 0, "average_cable_milli_m": 0,
-                "cable_known_permille": 0})
-        else:
-            plug_entry = typed_row(
-                plug_row, ints=("connectors", "charge_points", "sites", "standards",
-                                "connector_power_kw", "cable_known", "cable_total_m",
-                                "fastest_kw"),
-                strs=("plug_status",))
-            plug_connectors = as_int(plug_entry, "connectors")
-            plug_entry["average_power_milli_kw"] = average_milli(
-                as_int(plug_entry, "connector_power_kw"), plug_connectors)
-            plug_entry["average_cable_milli_m"] = (
-                average_milli(as_int(plug_entry, "cable_total_m"),
-                              as_int(plug_entry, "cable_known"))
-                if as_int(plug_entry, "cable_known") else 0)
-            plug_entry["cable_known_permille"] = permille_of(
-                as_int(plug_entry, "cable_known"), plug_connectors)
-            plug_status_rows.append(plug_entry)
+    plug_status_rows = band_rows(
+        plug_source,
+        key="plug_status",
+        labels=("available", "charging", "reserved", "faulted", "offline"),
+        ints=(
+            "connectors", "charge_points", "sites", "standards", "connector_power_kw",
+            "cable_known", "cable_total_m", "fastest_kw",
+        ))
+    for plug_entry in plug_status_rows:
+        plug_connectors = as_int(plug_entry, "connectors")
+        plug_entry["average_power_milli_kw"] = average_milli_or_zero(
+            as_int(plug_entry, "connector_power_kw"), plug_connectors)
+        plug_entry["average_cable_milli_m"] = (
+            average_milli_or_zero(as_int(plug_entry, "cable_total_m"),
+                          as_int(plug_entry, "cable_known"))
+            if as_int(plug_entry, "cable_known") else 0)
+        plug_entry["cable_known_permille"] = permille_of(
+            as_int(plug_entry, "cable_known"), plug_connectors)
     return {
         "statuses": plug_status_rows,
         "connectors": sum(as_int(r, "connectors") for r in plug_status_rows),
@@ -259,27 +250,20 @@ def standard_power_matrix(conn: sqlite3.Connection) -> Record:
         " COALESCE(SUM(cm.status = 'available'), 0) AS available,"
         " COUNT(DISTINCT cm.charge_point_id) AS charge_points"
         " FROM connectors cm GROUP BY cm.standard").fetchall()
-    matrix_found = {str(r["standard"]): r for r in matrix_source}
     matrix_total = sum(int(r["connectors"]) for r in matrix_source)
-    matrix_rows: list[Record] = []
-    for matrix_label in ("ccs", "chademo", "type2", "type1", "nacs", "gbt"):
-        matrix_row = matrix_found.get(matrix_label)
-        if matrix_row is None:
-            matrix_rows.append({
-                "standard": matrix_label, "connectors": 0, "slow": 0,
-                "fast": 0, "rapid": 0, "ultra": 0, "capacity_kw": 0,
-                "available": 0, "charge_points": 0, "share_permille": 0,
-                "average_power_milli_kw": 0})
-        else:
-            matrix_entry = typed_row(
-                matrix_row, ints=("connectors", "slow", "fast", "rapid",
-                                  "ultra", "capacity_kw", "available",
-                                  "charge_points"), strs=("standard",))
-            matrix_count = as_int(matrix_entry, "connectors")
-            matrix_entry["share_permille"] = permille_of(matrix_count, matrix_total)
-            matrix_entry["average_power_milli_kw"] = average_milli(
-                as_int(matrix_entry, "capacity_kw"), matrix_count)
-            matrix_rows.append(matrix_entry)
+    matrix_rows = band_rows(
+        matrix_source,
+        key="standard",
+        labels=("ccs", "chademo", "type2", "type1", "nacs", "gbt"),
+        ints=(
+            "connectors", "slow", "fast", "rapid", "ultra", "capacity_kw", "available",
+            "charge_points",
+        ))
+    for matrix_entry in matrix_rows:
+        matrix_count = as_int(matrix_entry, "connectors")
+        matrix_entry["share_permille"] = permille_of(matrix_count, matrix_total)
+        matrix_entry["average_power_milli_kw"] = average_milli_or_zero(
+            as_int(matrix_entry, "capacity_kw"), matrix_count)
     matrix_largest = max(matrix_rows, key=lambda r: as_int(r, "connectors"))
     return {
         "standards": matrix_rows, "connectors": matrix_total,
