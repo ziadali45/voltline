@@ -12,8 +12,8 @@ import sqlite3
 from datetime import date
 
 from voltline.domain import common
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row
-from voltline.money import average_milli
+from voltline.domain.common import as_int, band_rows, period_pair, permille_of, typed_row
+from voltline.money import average_milli, average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -173,28 +173,19 @@ def reason_mix(conn: sqlite3.Connection, reason_start: date, reason_end: date) -
         " COALESCE(MIN(lr.cap_kw), 0) AS min_cap_kw"
         " FROM load_events lr WHERE lr.starts_at >= ? AND lr.starts_at < ?"
         " GROUP BY lr.reason", reason_bounds).fetchall()
-    reason_found = {str(r["reason"]): r for r in reason_source}
     reason_total = sum(int(r["events"]) for r in reason_source)
-    reason_rows: list[Record] = []
-    for reason_label in ("grid_signal", "peak_shaving", "maintenance", "emergency"):
-        reason_row = reason_found.get(reason_label)
-        if reason_row is None:
-            reason_rows.append({
-                "reason": reason_label, "events": 0, "sites": 0,
-                "capped_minutes": 0, "min_cap_kw": 0, "share_permille": 0,
-                "average_cap_milli_kw": 0, "average_minutes_milli": 0})
-        else:
-            reason_entry = typed_row(
-                reason_row, ints=("events", "sites", "capped_minutes",
-                                  "cap_kw_total", "min_cap_kw"), strs=("reason",))
-            reason_events = as_int(reason_entry, "events")
-            reason_entry["share_permille"] = permille_of(reason_events, reason_total)
-            reason_entry["average_cap_milli_kw"] = average_milli(
-                as_int(reason_entry, "cap_kw_total"), reason_events)
-            reason_entry["average_minutes_milli"] = average_milli(
-                as_int(reason_entry, "capped_minutes"), reason_events)
-            del reason_entry["cap_kw_total"]
-            reason_rows.append(reason_entry)
+    reason_rows = band_rows(reason_source, key="reason",
+                            labels=("grid_signal", "peak_shaving", "maintenance", "emergency"),
+                            ints=("events", "sites", "capped_minutes", "cap_kw_total",
+                                "min_cap_kw"))
+    for reason_entry in reason_rows:
+        reason_events = as_int(reason_entry, "events")
+        reason_entry["share_permille"] = permille_of(reason_events, reason_total)
+        reason_entry["average_cap_milli_kw"] = average_milli_or_zero(
+            as_int(reason_entry, "cap_kw_total"), reason_events)
+        reason_entry["average_minutes_milli"] = average_milli_or_zero(
+            as_int(reason_entry, "capped_minutes"), reason_events)
+        del reason_entry["cap_kw_total"]
     return {
         "period": period_pair(reason_start, reason_end), "reasons": reason_rows,
         "events": reason_total,
