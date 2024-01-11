@@ -11,7 +11,14 @@ from __future__ import annotations
 
 import sqlite3
 
-from voltline.domain.common import as_int, permille_of, totals_of, typed_row, validate_limit
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    permille_of,
+    totals_of,
+    typed_row,
+    validate_limit,
+)
 from voltline.money import average_milli
 from voltline.store import Record
 
@@ -32,33 +39,21 @@ def channel_mix(conn: sqlite3.Connection) -> Record:
         " COUNT(DISTINCT cm.template) AS templates,"
         " COALESCE(SUM(cm.payload_summary IS NOT NULL), 0) AS payload_present"
         " FROM notifications cm GROUP BY cm.channel ORDER BY cm.channel").fetchall()
-    channel_found = {str(r["channel"]): r for r in channel_source}
-    channel_mix_rows: list[Record] = []
-    for channel_label in ("email", "sms", "push"):
-        channel_row = channel_found.get(channel_label)
-        if channel_row is None:
-            channel_mix_rows.append({
-                "channel": channel_label, "notifications": 0, "queued_messages": 0,
-                "sent_messages": 0, "failed_messages": 0, "customers": 0,
-                "templates": 0, "payload_present": 0, "decided_messages": 0,
-                "failure_permille": 0, "sent_permille": 0, "queued_permille": 0})
-        else:
-            channel_entry = typed_row(
-                channel_row, ints=("notifications", "queued_messages", "sent_messages",
-                                   "failed_messages", "customers", "templates",
-                                   "payload_present"),
-                strs=("channel",))
-            decided_channel = (as_int(channel_entry, "sent_messages")
-                               + as_int(channel_entry, "failed_messages"))
-            channel_entry["decided_messages"] = decided_channel
-            channel_entry["failure_permille"] = permille_of(
-                as_int(channel_entry, "failed_messages"), decided_channel)
-            channel_notifications = as_int(channel_entry, "notifications")
-            channel_entry["sent_permille"] = permille_of(
-                as_int(channel_entry, "sent_messages"), channel_notifications)
-            channel_entry["queued_permille"] = permille_of(
-                as_int(channel_entry, "queued_messages"), channel_notifications)
-            channel_mix_rows.append(channel_entry)
+    channel_mix_rows = band_rows(channel_source, key="channel", labels=("email", "sms", "push"),
+                                 ints=("notifications", "queued_messages", "sent_messages",
+                                     "failed_messages", "customers", "templates",
+                                     "payload_present"))
+    for channel_entry in channel_mix_rows:
+        decided_channel = (as_int(channel_entry, "sent_messages")
+                           + as_int(channel_entry, "failed_messages"))
+        channel_entry["decided_messages"] = decided_channel
+        channel_entry["failure_permille"] = permille_of(
+            as_int(channel_entry, "failed_messages"), decided_channel)
+        channel_notifications = as_int(channel_entry, "notifications")
+        channel_entry["sent_permille"] = permille_of(
+            as_int(channel_entry, "sent_messages"), channel_notifications)
+        channel_entry["queued_permille"] = permille_of(
+            as_int(channel_entry, "queued_messages"), channel_notifications)
     total_channel_messages = sum(as_int(r, "notifications") for r in channel_mix_rows)
     return {
         "channels": channel_mix_rows, "notifications": total_channel_messages,
