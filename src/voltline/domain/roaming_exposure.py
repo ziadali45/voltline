@@ -5,8 +5,15 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain import common
-from voltline.domain.common import as_int, period_pair, permille_of, totals_of, typed_row
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+    typed_row,
+    weekday_rows,
+)
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -124,25 +131,16 @@ def partner_status_mix(conn: sqlite3.Connection, pstatus_start: date,
         " SUM(gross_cents) AS gross_cents, SUM(energy_mwh) AS energy_mwh,"
         " SUM(gross_cents * commission_bps / 10000) AS commission_cents"
         " FROM partner_trade GROUP BY status", pstatus_bounds).fetchall()
-    pstatus_found = {str(r["status"]): r for r in pstatus_source}
     pstatus_total = sum(int(r["partners"]) for r in pstatus_source)
-    pstatus_rows: list[Record] = []
-    for pstatus_label in ("active", "suspended", "terminated"):
-        pstatus_row = pstatus_found.get(pstatus_label)
-        if pstatus_row is None:
-            pstatus_rows.append({
-                "status": pstatus_label, "partners": 0, "sessions": 0,
-                "gross_cents": 0, "energy_mwh": 0, "commission_cents": 0,
-                "net_cents": 0, "share_permille": 0})
-        else:
-            pstatus_entry = typed_row(
-                pstatus_row, ints=("partners", "sessions", "gross_cents",
-                                   "energy_mwh", "commission_cents"), strs=("status",))
-            pstatus_entry["net_cents"] = (as_int(pstatus_entry, "gross_cents")
-                                          - as_int(pstatus_entry, "commission_cents"))
-            pstatus_entry["share_permille"] = permille_of(
-                as_int(pstatus_entry, "partners"), pstatus_total)
-            pstatus_rows.append(pstatus_entry)
+    pstatus_rows = band_rows(pstatus_source, key="status",
+                             labels=("active", "suspended", "terminated"),
+                             ints=("partners", "sessions", "gross_cents", "energy_mwh",
+                                 "commission_cents"))
+    for pstatus_entry in pstatus_rows:
+        pstatus_entry["net_cents"] = (as_int(pstatus_entry, "gross_cents")
+                                      - as_int(pstatus_entry, "commission_cents"))
+        pstatus_entry["share_permille"] = permille_of(
+            as_int(pstatus_entry, "partners"), pstatus_total)
     return {
         "period": period_pair(pstatus_start, pstatus_end),
         "statuses": pstatus_rows, "partners": pstatus_total,
@@ -171,24 +169,13 @@ def settlement_due_weekday(conn: sqlite3.Connection, due_start: date,
         " FROM settlements sd WHERE sd.due_on IS NOT NULL"
         " AND sd.due_on >= substr(?, 1, 10) AND sd.due_on < substr(?, 1, 10)"
         " GROUP BY weekday", due_bounds).fetchall()
-    due_found = {int(r["weekday"]): r for r in due_source}
     due_total = sum(int(r["settlements"]) for r in due_source)
-    due_rows: list[Record] = []
-    for due_number, due_label in common.WEEKDAY_ORDER:
-        due_row = due_found.get(due_number)
-        if due_row is None:
-            due_rows.append({
-                "weekday": due_label, "settlements": 0, "paid": 0, "open": 0,
-                "net_cents": 0, "open_net_cents": 0, "share_permille": 0,
-                "session_count": 0})
-        else:
-            due_entry = typed_row(
-                due_row, ints=("settlements", "paid", "open", "net_cents",
-                               "open_net_cents", "session_count"))
-            due_entry["weekday"] = due_label
-            due_entry["share_permille"] = permille_of(
-                as_int(due_entry, "settlements"), due_total)
-            due_rows.append(due_entry)
+    due_rows = weekday_rows(due_source,
+                            ints=("settlements", "paid", "open", "net_cents", "open_net_cents",
+                                "session_count"))
+    for due_entry in due_rows:
+        due_entry["share_permille"] = permille_of(
+            as_int(due_entry, "settlements"), due_total)
     return {
         "period": period_pair(due_start, due_end), "weekdays": due_rows,
         "settlements": due_total,
