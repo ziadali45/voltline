@@ -6,9 +6,16 @@ import sqlite3
 from datetime import date, timedelta
 
 from voltline.domain import common
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    period_pair,
+    permille_of,
+    typed_row,
+    weekday_rows,
+)
 from voltline.errors import ValidationError
-from voltline.money import average_milli
+from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -87,27 +94,15 @@ def weekday_profile(conn: sqlite3.Connection, pday_start: date,
         " COUNT(DISTINCT pw.method) AS methods"
         " FROM payments pw WHERE pw.received_at >= ? AND pw.received_at < ?"
         " GROUP BY weekday", pday_bounds).fetchall()
-    pday_found = {int(r["weekday"]): r for r in pday_source}
     pday_total = sum(int(r["payments"]) for r in pday_source)
-    pday_rows: list[Record] = []
-    for pday_number, pday_label in common.WEEKDAY_ORDER:
-        pday_row = pday_found.get(pday_number)
-        if pday_row is None:
-            pday_rows.append({
-                "weekday": pday_label, "payments": 0, "completed_payments": 0,
-                "completed_cents": 0, "refunded_cents": 0, "net_cents": 0,
-                "customers": 0, "methods": 0, "share_permille": 0})
-        else:
-            pday_entry = typed_row(
-                pday_row, ints=("payments", "completed_payments",
-                                "completed_cents", "refunded_cents",
-                                "customers", "methods"))
-            pday_entry["weekday"] = pday_label
-            pday_entry["net_cents"] = (as_int(pday_entry, "completed_cents")
-                                       - as_int(pday_entry, "refunded_cents"))
-            pday_entry["share_permille"] = permille_of(
-                as_int(pday_entry, "payments"), pday_total)
-            pday_rows.append(pday_entry)
+    pday_rows = weekday_rows(pday_source,
+                             ints=("payments", "completed_payments", "completed_cents",
+                                 "refunded_cents", "customers", "methods"))
+    for pday_entry in pday_rows:
+        pday_entry["net_cents"] = (as_int(pday_entry, "completed_cents")
+                                   - as_int(pday_entry, "refunded_cents"))
+        pday_entry["share_permille"] = permille_of(
+            as_int(pday_entry, "payments"), pday_total)
     pday_busiest = max(pday_rows, key=lambda r: as_int(r, "payments"))
     return {
         "period": period_pair(pday_start, pday_end), "weekdays": pday_rows,
@@ -143,28 +138,19 @@ def allocation_lag_bands(conn: sqlite3.Connection, plag_start: date,
         " WHERE pm.status = 'completed' AND iv.due_on IS NOT NULL"
         " AND pm.received_at >= ? AND pm.received_at < ?)"
         " GROUP BY band", plag_bounds).fetchall()
-    plag_found = {str(r["band"]): r for r in plag_source}
     plag_total = sum(int(r["payments"]) for r in plag_source)
-    plag_rows: list[Record] = []
-    for plag_label in ("early", "on_time", "late", "very_late"):
-        plag_row = plag_found.get(plag_label)
-        if plag_row is None:
-            plag_rows.append({
-                "band": plag_label, "payments": 0, "amount_cents": 0,
-                "invoices": 0, "customers": 0,
-                "average_lag_milli_days": 0, "share_permille": 0})
-        else:
-            plag_entry = typed_row(
-                plag_row, ints=("payments", "amount_cents", "total_lag_days",
-                                "customers", "invoices"), strs=("band",))
-            plag_count = as_int(plag_entry, "payments")
-            plag_lag = as_int(plag_entry, "total_lag_days")
-            plag_entry["share_permille"] = permille_of(plag_count, plag_total)
-            plag_entry["average_lag_milli_days"] = (
-                average_milli(plag_lag, plag_count) if plag_lag >= 0
-                else -average_milli(-plag_lag, plag_count))
-            del plag_entry["total_lag_days"]
-            plag_rows.append(plag_entry)
+    plag_rows = band_rows(plag_source, key="band",
+                          labels=("early", "on_time", "late", "very_late"),
+                          ints=("payments", "amount_cents", "total_lag_days", "customers",
+                              "invoices"))
+    for plag_entry in plag_rows:
+        plag_count = as_int(plag_entry, "payments")
+        plag_lag = as_int(plag_entry, "total_lag_days")
+        plag_entry["share_permille"] = permille_of(plag_count, plag_total)
+        plag_entry["average_lag_milli_days"] = (
+            average_milli_or_zero(plag_lag, plag_count) if plag_lag >= 0
+            else -average_milli_or_zero(-plag_lag, plag_count))
+        del plag_entry["total_lag_days"]
     plag_unallocated = conn.execute(
         "SELECT COUNT(*) AS payments,"
         " COALESCE(SUM(pu.amount_cents), 0) AS amount_cents"
