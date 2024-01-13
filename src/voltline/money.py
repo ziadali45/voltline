@@ -76,3 +76,16 @@ def average_milli_or_zero(total: int, count: int) -> int:
     if count == 0:
         return 0
     return average_milli(total, count)
+
+
+def average_or_zero(total: int, count: int) -> int:
+    """Exact rounded average for seeded report rows; empty slice is 0.
+
+    The unscaled sibling of average_milli_or_zero, for per-vehicle /
+    per-connector figures reported in whole units. Negative counts
+    refuse loudly, as in average_milli.
+    """
+    if count < 0:
+        raise ValidationError("cannot average over a negative count",
+                              code="empty_average")
+    return round_ratio(total, count) if count else 0

@@ -92,29 +92,17 @@ def power_bands(conn: sqlite3.Connection, nameplate_start: date,
         " LEFT JOIN sessions bs ON bs.connector_id = bp.id"
         " AND bs.status = 'completed' AND bs.ended_at >= ? AND bs.ended_at < ?"
         " GROUP BY power_band", band_window).fetchall()
-    band_found = {str(r["power_band"]): r for r in band_source}
-    power_band_rows: list[Record] = []
-    for band_label in ("under_22kw", "22_to_49kw", "50_to_149kw", "150_plus_kw"):
-        band_row = band_found.get(band_label)
-        if band_row is None:
-            power_band_rows.append({
-                "power_band": band_label, "connectors": 0, "sites": 0,
-                "connector_power_kw": 0, "completed_sessions": 0, "energy_mwh": 0,
-                "revenue_cents": 0, "customers": 0, "energy_per_kw_milli_mwh": 0,
-                "revenue_per_connector_milli_cents": 0, "session_share_permille": 0})
-        else:
-            band_entry = typed_row(
-                band_row, ints=("connectors", "sites", "connector_power_kw",
-                                "completed_sessions", "energy_mwh", "revenue_cents",
-                                "customers"),
-                strs=("power_band",))
-            band_entry["energy_per_kw_milli_mwh"] = (
-                average_milli(as_int(band_entry, "energy_mwh"),
-                              as_int(band_entry, "connector_power_kw"))
-                if as_int(band_entry, "connector_power_kw") else 0)
-            band_entry["revenue_per_connector_milli_cents"] = average_milli(
-                as_int(band_entry, "revenue_cents"), as_int(band_entry, "connectors"))
-            power_band_rows.append(band_entry)
+    power_band_rows = band_rows(
+        band_source, key="power_band",
+        labels=("under_22kw", "22_to_49kw", "50_to_149kw", "150_plus_kw"),
+        ints=("connectors", "sites", "connector_power_kw", "completed_sessions",
+              "energy_mwh", "revenue_cents", "customers"))
+    for band_entry in power_band_rows:
+        band_entry["energy_per_kw_milli_mwh"] = average_milli_or_zero(
+            as_int(band_entry, "energy_mwh"),
+            as_int(band_entry, "connector_power_kw"))
+        band_entry["revenue_per_connector_milli_cents"] = average_milli_or_zero(
+            as_int(band_entry, "revenue_cents"), as_int(band_entry, "connectors"))
     total_band_sessions = sum(as_int(r, "completed_sessions") for r in power_band_rows)
     for band_entry in power_band_rows:
         band_entry["session_share_permille"] = permille_of(
