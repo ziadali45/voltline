@@ -8,6 +8,7 @@ from datetime import date
 from voltline.domain import common
 from voltline.domain.common import (
     as_int,
+    band_rows,
     permille_of,
     totals_of,
     typed_row,
@@ -93,25 +94,15 @@ def schedule_horizon(conn: sqlite3.Connection, today: date) -> Record:
         " GROUP BY horizon",
         (today.isoformat(), today.isoformat(), today.isoformat(),
          today.isoformat())).fetchall()
-    horizon_found = {str(r["horizon"]): r for r in horizon_source}
-    schedule_horizon_rows: list[Record] = []
-    for horizon_label in ("overdue", "today", "next_7_days", "next_30_days",
-                          "later", "unscheduled"):
-        horizon_row = horizon_found.get(horizon_label)
-        if horizon_row is None:
-            schedule_horizon_rows.append({
-                "horizon": horizon_label, "campaigns": 0, "targets": 0,
-                "open_targets": 0, "failed_targets": 0, "target_versions": 0,
-                "earliest_scheduled_for": None, "open_share_permille": 0})
-        else:
-            horizon_entry = typed_row(
-                horizon_row, ints=("campaigns", "targets", "open_targets",
-                                   "failed_targets", "target_versions"),
-                strs=("horizon",))
-            horizon_entry["earliest_scheduled_for"] = horizon_row["earliest_scheduled_for"]
-            horizon_entry["open_share_permille"] = permille_of(
-                as_int(horizon_entry, "open_targets"), as_int(horizon_entry, "targets"))
-            schedule_horizon_rows.append(horizon_entry)
+    schedule_horizon_rows = band_rows(horizon_source, key="horizon",
+                                      labels=("overdue", "today", "next_7_days",
+                                          "next_30_days", "later", "unscheduled"),
+                                      ints=("campaigns", "targets", "open_targets",
+                                          "failed_targets", "target_versions"),
+                                      texts=("earliest_scheduled_for",))
+    for horizon_entry in schedule_horizon_rows:
+        horizon_entry["open_share_permille"] = permille_of(
+            as_int(horizon_entry, "open_targets"), as_int(horizon_entry, "targets"))
     open_campaigns = sum(as_int(r, "campaigns") for r in schedule_horizon_rows)
     return {
         "today": today.isoformat(), "horizons": schedule_horizon_rows,
@@ -146,27 +137,17 @@ def age_profile(conn: sqlite3.Connection, today: date) -> Record:
         " FROM firmware_campaigns agec"
         " LEFT JOIN campaign_targets aget ON aget.campaign_id = agec.id"
         " GROUP BY age_band", (age_stamp, age_stamp, age_stamp, age_stamp)).fetchall()
-    age_found = {str(r["age_band"]): r for r in age_source}
     age_total = sum(int(r["campaigns"]) for r in age_source)
-    age_rows: list[Record] = []
-    for age_label in ("overdue_30plus", "overdue", "due_7_days", "due_30_days",
-                      "later"):
-        age_row = age_found.get(age_label)
-        if age_row is None:
-            age_rows.append({
-                "age_band": age_label, "campaigns": 0, "rolling": 0,
-                "targets": 0, "updated": 0, "failed": 0, "share_permille": 0,
-                "success_permille": 0})
-        else:
-            age_entry = typed_row(
-                age_row, ints=("campaigns", "rolling", "targets", "updated",
-                               "failed"), strs=("age_band",))
-            age_decided = as_int(age_entry, "updated") + as_int(age_entry, "failed")
-            age_entry["share_permille"] = permille_of(
-                as_int(age_entry, "campaigns"), age_total)
-            age_entry["success_permille"] = permille_of(
-                as_int(age_entry, "updated"), age_decided)
-            age_rows.append(age_entry)
+    age_rows = band_rows(age_source, key="age_band",
+                         labels=("overdue_30plus", "overdue", "due_7_days", "due_30_days",
+                             "later"),
+                         ints=("campaigns", "rolling", "targets", "updated", "failed"))
+    for age_entry in age_rows:
+        age_decided = as_int(age_entry, "updated") + as_int(age_entry, "failed")
+        age_entry["share_permille"] = permille_of(
+            as_int(age_entry, "campaigns"), age_total)
+        age_entry["success_permille"] = permille_of(
+            as_int(age_entry, "updated"), age_decided)
     return {
         "as_of": age_stamp, "bands": age_rows, "campaigns": age_total,
         "overdue_campaigns": as_int(age_rows[0], "campaigns")

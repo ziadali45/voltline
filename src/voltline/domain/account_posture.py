@@ -122,23 +122,14 @@ def api_key_expiry(conn: sqlite3.Connection, today: date) -> Record:
         "SELECT COALESCE(SUM(ak2.status = 'revoked'), 0) AS revoked,"
         " COALESCE(SUM(ak2.status = 'expired'), 0) AS expired"
         " FROM api_keys ak2").fetchone()
-    expiry_found = {str(r["expiry_band"]): r for r in expiry_source}
     expiry_total = sum(int(r["keys"]) for r in expiry_source)
-    expiry_entries: list[Record] = []
-    for expiry_label in ("past_expiry", "within_7_days", "8_to_30_days",
-                         "31_to_90_days", "over_90_days", "no_expiry"):
-        expiry_row = expiry_found.get(expiry_label)
-        if expiry_row is None:
-            expiry_entries.append({
-                "expiry_band": expiry_label, "keys": 0, "customers": 0,
-                "used_keys": 0, "admin_keys": 0, "share_permille": 0})
-        else:
-            expiry_entry = typed_row(
-                expiry_row, ints=("keys", "customers", "used_keys", "admin_keys"),
-                strs=("expiry_band",))
-            expiry_entry["share_permille"] = permille_of(
-                as_int(expiry_entry, "keys"), expiry_total)
-            expiry_entries.append(expiry_entry)
+    expiry_entries = band_rows(expiry_source, key="expiry_band",
+                               labels=("past_expiry", "within_7_days", "8_to_30_days",
+                                   "31_to_90_days", "over_90_days", "no_expiry"),
+                               ints=("keys", "customers", "used_keys", "admin_keys"))
+    for expiry_entry in expiry_entries:
+        expiry_entry["share_permille"] = permille_of(
+            as_int(expiry_entry, "keys"), expiry_total)
     return {
         "as_of": expiry_stamp, "bands": expiry_entries,
         "active_keys": expiry_total,

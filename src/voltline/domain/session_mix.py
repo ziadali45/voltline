@@ -200,25 +200,16 @@ def value_bands(conn: sqlite3.Connection, value_start: date, value_end: date) ->
         " FROM sessions vs WHERE vs.status = 'completed'"
         " AND vs.ended_at >= ? AND vs.ended_at < ? GROUP BY value_band",
         value_bounds).fetchall()
-    value_found = {str(r["value_band"]): r for r in value_source}
     value_total = sum(int(r["sessions"]) for r in value_source)
-    value_entries: list[Record] = []
-    for value_label in ("free", "under_500", "500_to_999", "1000_to_1999",
-                        "2000_plus"):
-        value_row = value_found.get(value_label)
-        if value_row is None:
-            value_entries.append({
-                "value_band": value_label, "sessions": 0, "amount_cents": 0, "tax_cents": 0,
-                "energy_mwh": 0, "share_permille": 0, "average_amount_milli_cents": 0})
-        else:
-            value_entry = typed_row(
-                value_row, ints=("sessions", "amount_cents", "energy_mwh", "tax_cents"),
-                strs=("value_band",))
-            value_sessions = as_int(value_entry, "sessions")
-            value_entry["share_permille"] = permille_of(value_sessions, value_total)
-            value_entry["average_amount_milli_cents"] = average_milli(
-                as_int(value_entry, "amount_cents"), value_sessions)
-            value_entries.append(value_entry)
+    value_entries = band_rows(value_source, key="value_band",
+                              labels=("free", "under_500", "500_to_999", "1000_to_1999",
+                                  "2000_plus"),
+                              ints=("sessions", "amount_cents", "energy_mwh", "tax_cents"))
+    for value_entry in value_entries:
+        value_sessions = as_int(value_entry, "sessions")
+        value_entry["share_permille"] = permille_of(value_sessions, value_total)
+        value_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(value_entry, "amount_cents"), value_sessions)
     return {
         "period": period_pair(value_start, value_end), "bands": value_entries,
         "sessions": value_total,
