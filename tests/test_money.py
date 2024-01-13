@@ -8,6 +8,7 @@ from voltline.errors import ValidationError
 from voltline.money import (
     average_milli,
     average_milli_or_zero,
+    average_or_zero,
     bps_of,
     energy_charge_cents,
     round_ratio,
@@ -88,3 +89,10 @@ def test_average_milli_or_zero_defines_empty_slice() -> None:
     assert average_milli_or_zero(10, 4) == 2500
     with pytest.raises(ValidationError):
         average_milli_or_zero(10, -1)
+
+
+def test_average_or_zero_defines_empty_slice() -> None:
+    assert average_or_zero(0, 0) == 0
+    assert average_or_zero(10, 4) == 3
+    with pytest.raises(ValidationError):
+        average_or_zero(10, -2)
