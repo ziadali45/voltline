@@ -10,9 +10,9 @@ import sqlite3
 from datetime import date
 
 from voltline.domain import common
-from voltline.domain.common import as_int, load, validate_limit
+from voltline.domain.common import as_int, band_rows, load, validate_limit
 from voltline.domain.roaming import settlement_preview
-from voltline.money import average_milli
+from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import parse_date, period_bounds
 
@@ -193,28 +193,17 @@ def period_length_bands(conn: sqlite3.Connection, slen_start: date,
         " FROM settlements st WHERE st.period_start >= substr(?, 1, 10)"
         " AND st.period_start < substr(?, 1, 10) AND st.status != 'cancelled')"
         " GROUP BY band", slen_bounds).fetchall()
-    slen_found = {str(r["band"]): r for r in slen_source}
     slen_total = sum(int(r["settlements"]) for r in slen_source)
-    slen_rows: list[Record] = []
-    for slen_label in ("weekly", "fortnightly", "monthly", "extended"):
-        slen_row = slen_found.get(slen_label)
-        if slen_row is None:
-            slen_rows.append({
-                "band": slen_label, "settlements": 0, "partners": 0,
-                "gross_cents": 0, "commission_cents": 0, "net_cents": 0,
-                "sessions": 0, "open_settlements": 0, "share_permille": 0,
-                "average_days_milli": 0})
-        else:
-            slen_entry = common.typed_row(
-                slen_row, ints=("settlements", "partners", "gross_cents",
-                                "commission_cents", "net_cents", "sessions",
-                                "open_settlements", "period_days"), strs=("band",))
-            slen_count = as_int(slen_entry, "settlements")
-            slen_entry["share_permille"] = common.permille_of(slen_count, slen_total)
-            slen_entry["average_days_milli"] = average_milli(
-                as_int(slen_entry, "period_days"), slen_count)
-            del slen_entry["period_days"]
-            slen_rows.append(slen_entry)
+    slen_rows = band_rows(slen_source, key="band",
+                          labels=("weekly", "fortnightly", "monthly", "extended"),
+                          ints=("settlements", "partners", "gross_cents", "commission_cents",
+                              "net_cents", "sessions", "open_settlements", "period_days"))
+    for slen_entry in slen_rows:
+        slen_count = as_int(slen_entry, "settlements")
+        slen_entry["share_permille"] = common.permille_of(slen_count, slen_total)
+        slen_entry["average_days_milli"] = average_milli_or_zero(
+            as_int(slen_entry, "period_days"), slen_count)
+        del slen_entry["period_days"]
     slen_dominant = max(slen_rows, key=lambda r: as_int(r, "settlements"))
     return {
         "period": common.period_pair(slen_start, slen_end), "bands": slen_rows,

@@ -11,7 +11,6 @@ from voltline.domain.common import (
     band_rows,
     period_pair,
     permille_of,
-    typed_row,
     weekday_rows,
 )
 from voltline.errors import ValidationError
@@ -43,26 +42,19 @@ def daily_profile(conn: sqlite3.Connection, daily_start: date,
         " THEN pd.amount_cents END), 0) AS refunded_cents"
         " FROM payments pd WHERE pd.received_at >= ? AND pd.received_at < ?"
         " GROUP BY received_day", daily_bounds).fetchall()
-    daily_found = {str(r["received_day"]): r for r in daily_source}
-    daily_rows: list[Record] = []
+    daily_labels = tuple(
+        (daily_start + timedelta(days=daily_offset)).isoformat()
+        for daily_offset in range(daily_span + 1))
+    daily_rows = band_rows(
+        daily_source, key="received_day", labels=daily_labels,
+        ints=("completed_payments", "completed_cents", "refunded_payments",
+              "refunded_cents"))
     cumulative_net = 0
-    for daily_offset in range(daily_span + 1):
-        daily_label = (daily_start + timedelta(days=daily_offset)).isoformat()
-        daily_row = daily_found.get(daily_label)
-        if daily_row is None:
-            daily_entry: Record = {
-                "received_day": daily_label, "completed_payments": 0, "net_cents": 0,
-                "completed_cents": 0, "refunded_payments": 0, "refunded_cents": 0}
-        else:
-            daily_entry = typed_row(
-                daily_row, ints=("completed_payments", "completed_cents",
-                                 "refunded_payments", "refunded_cents"),
-                strs=("received_day",))
-            daily_entry["net_cents"] = (as_int(daily_entry, "completed_cents")
-                                        - as_int(daily_entry, "refunded_cents"))
+    for daily_entry in daily_rows:
+        daily_entry["net_cents"] = (as_int(daily_entry, "completed_cents")
+                                    - as_int(daily_entry, "refunded_cents"))
         cumulative_net += as_int(daily_entry, "net_cents")
         daily_entry["cumulative_net_cents"] = cumulative_net
-        daily_rows.append(daily_entry)
     peak_day = max(daily_rows, key=lambda r: as_int(r, "completed_cents"))
     return {
         "period": period_pair(daily_start, daily_end), "days": daily_rows,
