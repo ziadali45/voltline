@@ -13,8 +13,8 @@ import sqlite3
 from datetime import date
 
 from voltline.domain import common
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row
-from voltline.money import average_milli, round_ratio
+from voltline.domain.common import as_int, band_rows, period_pair, permille_of, typed_row
+from voltline.money import average_milli, average_milli_or_zero, average_or_zero, round_ratio
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -85,29 +85,19 @@ def capacity_bands(conn: sqlite3.Connection, cap_start: date, cap_end: date) -> 
         " ON csess.vehicle_id = vc.id AND csess.status = 'completed'"
         " AND csess.ended_at >= ? AND csess.ended_at < ?"
         " GROUP BY capacity_band", cap_bounds).fetchall()
-    cap_found = {str(r["capacity_band"]): r for r in cap_source}
     cap_vehicle_total = sum(int(r["vehicles"]) for r in cap_source)
-    capacity_rows: list[Record] = []
-    for cap_label in ("unknown", "under_40", "40_to_59", "60_to_79", "80_plus"):
-        cap_row = cap_found.get(cap_label)
-        if cap_row is None:
-            capacity_rows.append({
-                "capacity_band": cap_label, "vehicles": 0, "customers": 0,
-                "battery_kwh": 0, "sessions": 0, "energy_mwh": 0, "share_permille": 0,
-                "average_max_charge_milli_kw": 0, "energy_per_vehicle_mwh": 0})
-        else:
-            cap_entry = typed_row(
-                cap_row, ints=("vehicles", "customers", "battery_kwh",
-                               "max_charge_kw_total", "sessions", "energy_mwh"),
-                strs=("capacity_band",))
-            cap_vehicles = as_int(cap_entry, "vehicles")
-            cap_entry["share_permille"] = permille_of(cap_vehicles, cap_vehicle_total)
-            cap_entry["average_max_charge_milli_kw"] = average_milli(
-                as_int(cap_entry, "max_charge_kw_total"), cap_vehicles)
-            cap_entry["energy_per_vehicle_mwh"] = round_ratio(
-                as_int(cap_entry, "energy_mwh"), cap_vehicles)
-            del cap_entry["max_charge_kw_total"]
-            capacity_rows.append(cap_entry)
+    capacity_rows = band_rows(cap_source, key="capacity_band",
+                              labels=("unknown", "under_40", "40_to_59", "60_to_79", "80_plus"),
+                              ints=("vehicles", "customers", "battery_kwh",
+                                  "max_charge_kw_total", "sessions", "energy_mwh"))
+    for cap_entry in capacity_rows:
+        cap_vehicles = as_int(cap_entry, "vehicles")
+        cap_entry["share_permille"] = permille_of(cap_vehicles, cap_vehicle_total)
+        cap_entry["average_max_charge_milli_kw"] = average_milli_or_zero(
+            as_int(cap_entry, "max_charge_kw_total"), cap_vehicles)
+        cap_entry["energy_per_vehicle_mwh"] = average_or_zero(
+            as_int(cap_entry, "energy_mwh"), cap_vehicles)
+        del cap_entry["max_charge_kw_total"]
     return {
         "period": period_pair(cap_start, cap_end), "bands": capacity_rows,
         **common.totals_of(capacity_rows, ("vehicles", "battery_kwh", "sessions",
@@ -247,27 +237,17 @@ def charge_capability(conn: sqlite3.Connection, capab_start: date,
         " COALESCE(MAX(kc.max_power_kw), 0) AS peak_connector_kw,"
         " COALESCE(SUM(kc.max_power_kw >= 150), 0) AS fast_connectors"
         " FROM connectors kc").fetchone()
-    capab_found = {str(r["capability_band"]): r for r in capab_source}
     capab_total = sum(int(r["vehicles"]) for r in capab_source)
-    capab_rows: list[Record] = []
-    for capab_label in ("unknown", "under_50", "50_to_99", "100_to_149", "150_plus"):
-        capab_row = capab_found.get(capab_label)
-        if capab_row is None:
-            capab_rows.append({
-                "capability_band": capab_label, "vehicles": 0, "sessions": 0,
-                "energy_mwh": 0, "revenue_cents": 0, "share_permille": 0,
-                "average_session_energy_mwh": 0})
-        else:
-            capab_entry = typed_row(
-                capab_row, ints=("vehicles", "sessions", "energy_mwh", "revenue_cents"),
-                strs=("capability_band",))
-            capab_sessions = as_int(capab_entry, "sessions")
-            capab_entry["share_permille"] = permille_of(
-                as_int(capab_entry, "vehicles"), capab_total)
-            capab_entry["average_session_energy_mwh"] = (
-                round_ratio(as_int(capab_entry, "energy_mwh"), capab_sessions)
-                if capab_sessions else 0)
-            capab_rows.append(capab_entry)
+    capab_rows = band_rows(capab_source, key="capability_band",
+                           labels=("unknown", "under_50", "50_to_99", "100_to_149", "150_plus"),
+                           ints=("vehicles", "sessions", "energy_mwh", "revenue_cents"))
+    for capab_entry in capab_rows:
+        capab_sessions = as_int(capab_entry, "sessions")
+        capab_entry["share_permille"] = permille_of(
+            as_int(capab_entry, "vehicles"), capab_total)
+        capab_entry["average_session_energy_mwh"] = (
+            round_ratio(as_int(capab_entry, "energy_mwh"), capab_sessions)
+            if capab_sessions else 0)
     return {
         "period": period_pair(capab_start, capab_end), "bands": capab_rows,
         "connectors": int(estate_row["connectors"]),
