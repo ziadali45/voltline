@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from voltline.domain.common import as_int, bump, period_pair
+from voltline.domain.common import as_int, band_rows, bump, period_pair
 from voltline.errors import ValidationError
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record
@@ -184,11 +184,10 @@ def fault_age_buckets(conn: sqlite3.Connection, moment: datetime) -> Record:
         " MIN(reported_at) AS oldest_reported_at FROM faults"
         " WHERE status IN ('open', 'acknowledged', 'in_progress')"
         " GROUP BY bucket", (age_stamp,) * 6).fetchall()
-    age_found = {str(row["bucket"]): dict(row) for row in rows}
-    age_buckets = [age_found.get(label, {"bucket": label, "faults": 0, "critical": 0,
-                                  "high": 0, "medium": 0, "low": 0,
-                                  "oldest_reported_at": None})
-               for label in _AGE_BUCKETS]
+    age_buckets = band_rows(
+        rows, key="bucket", labels=_AGE_BUCKETS,
+        ints=("faults", "critical", "high", "medium", "low"),
+        texts=("oldest_reported_at",))
     return {
         "at": age_stamp,
         "open_faults": sum(as_int(row, "faults") for row in age_buckets),
