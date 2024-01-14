@@ -78,11 +78,11 @@ def balance_bands(conn: sqlite3.Connection) -> Record:
         " COALESCE(SUM(bc.status = 'suspended'), 0) AS suspended"
         " FROM customers bc GROUP BY balance_band").fetchall()
     balance_total = sum(int(r["customers"]) for r in balance_source)
-    balance_entries = band_rows(
-        balance_source,
-        key="balance_band",
-        labels=("in_credit", "under_half", "half_to_limit", "over_limit"),
-        ints=("customers", "balance_cents", "credit_limit_cents", "suspended"))
+    balance_entries = band_rows(balance_source, key="balance_band",
+                                labels=("in_credit", "under_half", "half_to_limit",
+                                    "over_limit"),
+                                ints=("customers", "balance_cents", "credit_limit_cents",
+                                    "suspended"))
     for balance_entry in balance_entries:
         balance_customers = as_int(balance_entry, "customers")
         balance_entry["share_permille"] = permille_of(

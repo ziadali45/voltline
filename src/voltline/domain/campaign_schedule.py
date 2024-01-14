@@ -177,9 +177,9 @@ def scheduled_weekday(conn: sqlite3.Connection, cday_start: date,
         " AND cfw.scheduled_for < substr(?, 1, 10) GROUP BY weekday",
         cday_bounds).fetchall()
     cday_total = sum(int(r["campaigns"]) for r in cday_source)
-    cday_rows = weekday_rows(
-        cday_source,
-        ints=("campaigns", "targets", "updated_targets", "failed_targets", "versions"))
+    cday_rows = weekday_rows(cday_source,
+                             ints=("campaigns", "targets", "updated_targets", "failed_targets",
+                                 "versions"))
     for cday_entry in cday_rows:
         cday_campaigns = as_int(cday_entry, "campaigns")
         cday_targets = as_int(cday_entry, "targets")

@@ -81,9 +81,9 @@ def spend_tiers(conn: sqlite3.Connection, tier_start: date,
         " AND ts.started_at < ? GROUP BY tc.id) GROUP BY tier",
         tier_window).fetchall()
     total_customers = sum(int(r["customers"]) for r in rows)
-    tier_rows = band_rows(
-        rows, key="tier", labels=("no_spend", "under_50", "50_to_200", "200_plus"),
-        ints=("customers", "spend_cents", "sessions", "energy_mwh"))
+    tier_rows = band_rows(rows, key="tier",
+                          labels=("no_spend", "under_50", "50_to_200", "200_plus"),
+                          ints=("customers", "spend_cents", "sessions", "energy_mwh"))
     for tier_entry in tier_rows:
         tier_entry["live"] = as_int(tier_entry, "customers") > 0
         tier_entry["customer_share_permille"] = permille_of(
@@ -209,14 +209,9 @@ def account_status_mix(conn: sqlite3.Connection) -> Record:
         " AS active_api_keys"
         " FROM customers cu GROUP BY cu.status").fetchall()
     cust_total = sum(int(r["customers"]) for r in cust_source)
-    cust_rows = band_rows(
-        cust_source,
-        key="status",
-        labels=("active", "suspended", "closed"),
-        ints=(
-            "customers", "credit_limit_cents", "balance_cents", "over_limit", "vehicles",
-            "active_api_keys",
-        ))
+    cust_rows = band_rows(cust_source, key="status", labels=("active", "suspended", "closed"),
+                          ints=("customers", "credit_limit_cents", "balance_cents",
+                              "over_limit", "vehicles", "active_api_keys"))
     for cust_entry in cust_rows:
         cust_entry["headroom_cents"] = (
             as_int(cust_entry, "credit_limit_cents")
