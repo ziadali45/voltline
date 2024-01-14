@@ -13,7 +13,7 @@ from datetime import date
 
 from voltline.domain import common
 from voltline.domain.common import as_int, band_rows, period_pair, permille_of, typed_row
-from voltline.money import average_milli
+from voltline.money import average_milli, average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -80,21 +80,16 @@ def spend_tiers(conn: sqlite3.Connection, tier_start: date,
         " AND ts.status = 'completed' AND ts.started_at >= ?"
         " AND ts.started_at < ? GROUP BY tc.id) GROUP BY tier",
         tier_window).fetchall()
-    found = {str(r["tier"]): dict(r) for r in rows}
-    total_customers = sum(as_int(r, "customers") for r in found.values())
-    tier_rows: list[Record] = []
-    for label in ("no_spend", "under_50", "50_to_200", "200_plus"):
-        cell = found.get(label, {"customers": 0, "spend_cents": 0,
-                                 "sessions": 0, "energy_mwh": 0})
-        tier_rows.append({
-            "tier": label, "customers": as_int(cell, "customers"),
-            "spend_cents": as_int(cell, "spend_cents"), "sessions": as_int(cell, "sessions"),
-            "energy_mwh": as_int(cell, "energy_mwh"), "live": as_int(cell, "customers") > 0,
-            "customer_share_permille": permille_of(
-                as_int(cell, "customers"), total_customers),
-            "average_spend_milli_cents": average_milli(
-                as_int(cell, "spend_cents"),
-                as_int(cell, "customers")) if cell["customers"] else 0})
+    total_customers = sum(int(r["customers"]) for r in rows)
+    tier_rows = band_rows(
+        rows, key="tier", labels=("no_spend", "under_50", "50_to_200", "200_plus"),
+        ints=("customers", "spend_cents", "sessions", "energy_mwh"))
+    for tier_entry in tier_rows:
+        tier_entry["live"] = as_int(tier_entry, "customers") > 0
+        tier_entry["customer_share_permille"] = permille_of(
+            as_int(tier_entry, "customers"), total_customers)
+        tier_entry["average_spend_milli_cents"] = average_milli_or_zero(
+            as_int(tier_entry, "spend_cents"), as_int(tier_entry, "customers"))
     return {
         "period": period_pair(tier_start, tier_end), "tiers": tier_rows,
         "customers": total_customers,
