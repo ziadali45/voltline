@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, load, permille_of, require_positive_cents
+from voltline.domain.common import as_int, band_rows, load, permille_of, require_positive_cents
 from voltline.errors import ValidationError
 from voltline.money import round_ratio
 from voltline.store import Record
@@ -39,11 +39,10 @@ def invoice_aging(conn: sqlite3.Connection, today: date) -> Record:
         " FROM invoices WHERE status IN ('issued', 'overdue')"
         " GROUP BY bucket",
         (stamp, stamp, stamp, stamp)).fetchall()
-    found = {str(row["bucket"]): dict(row) for row in rows}
-    buckets = [found.get(label, {"bucket": label, "invoices": 0,
-                                  "outstanding_cents": 0, "total_cents": 0,
-                                  "paid_cents": 0, "oldest_due_on": None})
-               for label in _AGING_ORDER]
+    buckets = band_rows(
+        rows, key="bucket", labels=_AGING_ORDER,
+        ints=("invoices", "outstanding_cents", "total_cents", "paid_cents"),
+        texts=("oldest_due_on",))
     overdue = [row for row in buckets
                if row["bucket"] not in ("current", "no_due_date")]
     return {

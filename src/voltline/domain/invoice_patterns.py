@@ -13,7 +13,7 @@ from voltline.domain.common import (
     permille_of,
     weekday_rows,
 )
-from voltline.money import average_milli, average_milli_or_zero
+from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -42,19 +42,15 @@ def partial_payment_profile(conn: sqlite3.Connection, partial_start: date,
         "SELECT COUNT(*) AS paid_invoices FROM invoices"
         " WHERE status = 'paid' AND period_end >= ? AND period_end <= ?",
         partial_window).fetchone()
-    partial_found = {str(r["band"]): dict(r) for r in partial_source}
-    partial_rows: list[Record] = []
-    for label in ("unpaid", "under_half", "half_to_full"):
-        cell = partial_found.get(label, {"invoices": 0, "billed_cents": 0, "paid_cents": 0,
-                                 "outstanding_cents": 0, "customers": 0})
-        partial_rows.append({
-            "band": label, "invoices": as_int(cell, "invoices"),
-            "billed_cents": as_int(cell, "billed_cents"),
-            "paid_cents": as_int(cell, "paid_cents"),
-            "outstanding_cents": as_int(cell, "outstanding_cents"),
-            "customers": as_int(cell, "customers"),
-            "paid_share_permille": permille_of(
-                as_int(cell, "paid_cents"), as_int(cell, "billed_cents"))})
+    partial_rows = band_rows(
+        partial_source, key="band",
+        labels=("unpaid", "under_half", "half_to_full"),
+        ints=("invoices", "billed_cents", "paid_cents", "outstanding_cents",
+              "customers"))
+    for partial_entry in partial_rows:
+        partial_entry["paid_share_permille"] = permille_of(
+            as_int(partial_entry, "paid_cents"),
+            as_int(partial_entry, "billed_cents"))
     return {
         "period": period_pair(partial_start, partial_end),
         "bands": partial_rows,
@@ -86,26 +82,22 @@ def invoice_size_bands(conn: sqlite3.Connection, size_start: date,
         " FROM invoices WHERE status IN ('issued', 'overdue', 'paid')"
         " AND period_end >= ? AND period_end <= ? GROUP BY band",
         size_window).fetchall()
-    size_found = {str(r["band"]): dict(r) for r in size_source}
-    total_invoices = sum(as_int(r, "invoices") for r in size_found.values())
-    size_rows: list[Record] = []
-    for label in ("under_10", "10_to_50", "50_to_200", "200_plus"):
-        cell = size_found.get(label, {"invoices": 0, "billed_cents": 0,
-                                 "collected_cents": 0, "overdue_invoices": 0,
-                                 "customers": 0})
-        size_rows.append({
-            "invoices": as_int(cell, "invoices"), "band": label,
-            "billed_cents": as_int(cell, "billed_cents"), "live": as_int(cell, "invoices") > 0,
-            "collected_cents": as_int(cell, "collected_cents"),
-            "overdue_invoices": as_int(cell, "overdue_invoices"),
-            "customers": as_int(cell, "customers"), "band_label": label,
-            "invoice_share_permille": permille_of(
-                as_int(cell, "invoices"), total_invoices),
-            "collection_permille": permille_of(
-                as_int(cell, "collected_cents"), as_int(cell, "billed_cents")),
-            "average_total_milli_cents": average_milli(
-                as_int(cell, "billed_cents"),
-                as_int(cell, "invoices")) if cell["invoices"] else 0})
+    total_invoices = sum(int(r["invoices"]) for r in size_source)
+    size_rows = band_rows(
+        size_source, key="band",
+        labels=("under_10", "10_to_50", "50_to_200", "200_plus"),
+        ints=("invoices", "billed_cents", "collected_cents",
+              "overdue_invoices", "customers"))
+    for size_entry in size_rows:
+        size_entry["live"] = as_int(size_entry, "invoices") > 0
+        size_entry["band_label"] = size_entry["band"]
+        size_entry["invoice_share_permille"] = permille_of(
+            as_int(size_entry, "invoices"), total_invoices)
+        size_entry["collection_permille"] = permille_of(
+            as_int(size_entry, "collected_cents"),
+            as_int(size_entry, "billed_cents"))
+        size_entry["average_total_milli_cents"] = average_milli_or_zero(
+            as_int(size_entry, "billed_cents"), as_int(size_entry, "invoices"))
     return {
         "period": period_pair(size_start, size_end), "bands": size_rows,
         "invoices": total_invoices,

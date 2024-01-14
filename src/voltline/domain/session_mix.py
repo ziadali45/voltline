@@ -87,25 +87,20 @@ def day_type_mix(conn: sqlite3.Connection, daytype_start: date,
         " FROM sessions dt WHERE dt.status = 'completed'"
         " AND dt.started_at >= ? AND dt.started_at < ? GROUP BY day_type",
         daytype_bounds).fetchall()
-    found = {str(row["day_type"]): dict(row) for row in rows}
-    total_revenue = sum(as_int(row, "revenue_cents") for row in found.values())
-    kinds: list[Record] = []
-    for label in ("weekday", "weekend"):
-        cell = found.get(label, {"sessions": 0, "active_days": 0,
-                                 "energy_mwh": 0, "revenue_cents": 0,
-                                 "idle_minutes": 0})
-        active = as_int(cell, "active_days")
-        kinds.append({
-            "day_type": label, "sessions": as_int(cell, "sessions"),
-            "active_days": active, "energy_mwh": as_int(cell, "energy_mwh"),
-            "revenue_cents": as_int(cell, "revenue_cents"),
-            "idle_minutes": as_int(cell, "idle_minutes"), "traded": active > 0,
-            "revenue_share_permille": permille_of(
-                as_int(cell, "revenue_cents"), total_revenue),
-            "sessions_per_active_day_milli": average_milli(
-                as_int(cell, "sessions"), active) if active else 0,
-            "revenue_per_active_day_milli_cents": average_milli(
-                as_int(cell, "revenue_cents"), active) if active else 0})
+    total_revenue = sum(int(row["revenue_cents"]) for row in rows)
+    kinds = band_rows(
+        rows, key="day_type", labels=("weekday", "weekend"),
+        ints=("sessions", "active_days", "energy_mwh", "revenue_cents",
+              "idle_minutes"))
+    for kind_entry in kinds:
+        active = as_int(kind_entry, "active_days")
+        kind_entry["traded"] = active > 0
+        kind_entry["revenue_share_permille"] = permille_of(
+            as_int(kind_entry, "revenue_cents"), total_revenue)
+        kind_entry["sessions_per_active_day_milli"] = average_milli_or_zero(
+            as_int(kind_entry, "sessions"), active)
+        kind_entry["revenue_per_active_day_milli_cents"] = (
+            average_milli_or_zero(as_int(kind_entry, "revenue_cents"), active))
     return {
         "period": period_pair(daytype_start, daytype_end), "day_types": kinds,
         "sessions": sum(as_int(row, "sessions") for row in kinds),
