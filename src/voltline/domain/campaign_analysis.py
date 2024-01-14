@@ -49,14 +49,11 @@ def status_mix(conn: sqlite3.Connection, today: date) -> Record:
         "SELECT status AS target_status, COUNT(*) AS targets"
         " FROM campaign_targets GROUP BY status").fetchall()
     target_totals = {str(r["target_status"]): int(r["targets"]) for r in target_source}
-    status_mix_rows = band_rows(
-        mix_source,
-        key="campaign_status",
-        labels=("draft", "rolling", "completed", "rolled_back"),
-        ints=(
-            "campaigns", "targets", "versions", "updated_targets", "failed_targets",
-            "open_targets", "overdue_campaigns",
-        ), texts=("earliest_scheduled_for",))
+    status_mix_rows = band_rows(mix_source, key="campaign_status",
+                                labels=("draft", "rolling", "completed", "rolled_back"),
+                                ints=("campaigns", "targets", "versions", "updated_targets",
+                                    "failed_targets", "open_targets", "overdue_campaigns"),
+                                texts=("earliest_scheduled_for",))
     for mix_entry in status_mix_rows:
         decided_mix = (as_int(mix_entry, "updated_targets")
                        + as_int(mix_entry, "failed_targets"))
@@ -192,11 +189,9 @@ def target_status_mix(conn: sqlite3.Connection) -> Record:
         " JOIN charge_points cpp ON cpp.id = ctg.charge_point_id"
         " GROUP BY ctg.status").fetchall()
     tgt_total = sum(int(r["targets"]) for r in tgt_source)
-    tgt_rows = band_rows(
-        tgt_source,
-        key="status",
-        labels=("pending", "updating", "updated", "failed", "rolled_back"),
-        ints=("targets", "campaigns", "charge_points", "versions", "vendors"))
+    tgt_rows = band_rows(tgt_source, key="status",
+                         labels=("pending", "updating", "updated", "failed", "rolled_back"),
+                         ints=("targets", "campaigns", "charge_points", "versions", "vendors"))
     for tgt_entry in tgt_rows:
         tgt_entry["share_permille"] = permille_of(
             as_int(tgt_entry, "targets"), tgt_total)

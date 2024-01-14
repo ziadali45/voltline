@@ -38,12 +38,9 @@ def weekday_profile(conn: sqlite3.Connection, sday_start: date,
         " AND sw.started_at >= ? AND sw.started_at < ? GROUP BY weekday",
         sday_bounds).fetchall()
     sday_total = sum(int(r["sessions"]) for r in sday_source)
-    sday_rows = weekday_rows(
-        sday_source,
-        ints=(
-            "sessions", "energy_mwh", "amount_cents", "idle_minutes", "customers",
-            "connectors",
-        ))
+    sday_rows = weekday_rows(sday_source,
+                             ints=("sessions", "energy_mwh", "amount_cents", "idle_minutes",
+                                 "customers", "connectors"))
     for sday_entry in sday_rows:
         sday_sessions = as_int(sday_entry, "sessions")
         sday_entry["share_permille"] = permille_of(sday_sessions, sday_total)
@@ -79,10 +76,9 @@ def stop_hour_profile(conn: sqlite3.Connection, stop_start: date,
         " AND se.ended_at >= ? AND se.ended_at < ? GROUP BY stop_hour",
         stop_bounds).fetchall()
     stop_total = sum(int(r["sessions"]) for r in stop_source)
-    stop_rows = hour_rows(
-        stop_source,
-        key="stop_hour",
-        ints=("sessions", "energy_mwh", "amount_cents", "idle_minutes", "idle_sessions"))
+    stop_rows = hour_rows(stop_source, key="stop_hour",
+                          ints=("sessions", "energy_mwh", "amount_cents", "idle_minutes",
+                              "idle_sessions"))
     for stop_entry in stop_rows:
         stop_sessions = as_int(stop_entry, "sessions")
         stop_entry["share_permille"] = permille_of(stop_sessions, stop_total)
@@ -120,14 +116,10 @@ def idle_duration_bands(conn: sqlite3.Connection, idleband_start: date,
         " AND si.ended_at >= ? AND si.ended_at < ? GROUP BY band",
         idleband_bounds).fetchall()
     idleband_total = sum(int(r["sessions"]) for r in idleband_source)
-    idleband_rows = band_rows(
-        idleband_source,
-        key="band",
-        labels=("none", "brief", "lingering", "blocking"),
-        ints=(
-            "sessions", "energy_mwh", "amount_cents", "idle_minutes", "customers",
-            "connectors",
-        ))
+    idleband_rows = band_rows(idleband_source, key="band",
+                              labels=("none", "brief", "lingering", "blocking"),
+                              ints=("sessions", "energy_mwh", "amount_cents", "idle_minutes",
+                                  "customers", "connectors"))
     for idleband_entry in idleband_rows:
         idleband_count = as_int(idleband_entry, "sessions")
         idleband_entry["share_permille"] = permille_of(

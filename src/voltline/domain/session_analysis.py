@@ -38,9 +38,8 @@ def hourly_buckets(source: Iterable[sqlite3.Row]) -> tuple[list[Record], Record]
     """
     rows = list(source)
     total_energy = sum(int(row["energy_mwh"]) for row in rows)
-    buckets = hour_rows(
-        rows, key="hour",
-        ints=("sessions", "energy_mwh", "revenue_cents", "idle_minutes"))
+    buckets = hour_rows(rows, key="hour",
+                        ints=("sessions", "energy_mwh", "revenue_cents", "idle_minutes"))
     for bucket in buckets:
         bucket["energy_share_permille"] = permille_of(
             as_int(bucket, "energy_mwh"), total_energy)
@@ -104,10 +103,9 @@ def energy_bands(conn: sqlite3.Connection, band_start: date,
         " AND started_at >= ? AND started_at < ? GROUP BY band",
         band_bounds).fetchall()
     total_sessions = sum(int(row["sessions"]) for row in rows)
-    bands = band_rows(
-        rows, key="band",
-        labels=("under_5kwh", "5_to_20kwh", "20_to_50kwh", "50kwh_plus"),
-        ints=("sessions", "energy_mwh", "revenue_cents", "idle_minutes"))
+    bands = band_rows(rows, key="band",
+                      labels=("under_5kwh", "5_to_20kwh", "20_to_50kwh", "50kwh_plus"),
+                      ints=("sessions", "energy_mwh", "revenue_cents", "idle_minutes"))
     for band_entry in bands:
         band_sessions = as_int(band_entry, "sessions")
         band_entry["session_share_permille"] = permille_of(

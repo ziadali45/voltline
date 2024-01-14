@@ -96,14 +96,11 @@ def standard_outcomes(conn: sqlite3.Connection, stdout_start: date,
         " AND sn.started_at >= ? AND sn.started_at < ?"
         " GROUP BY cn.standard", stdout_bounds).fetchall()
     stdout_total = sum(int(r["sessions"]) for r in stdout_source)
-    stdout_rows = band_rows(
-        stdout_source,
-        key="standard",
-        labels=("ccs", "chademo", "type2", "type1", "nacs", "gbt"),
-        ints=(
-            "sessions", "faulted_sessions", "completed_sessions", "cancelled_sessions",
-            "active_sessions", "revenue_cents", "energy_mwh", "connectors",
-        ))
+    stdout_rows = band_rows(stdout_source, key="standard",
+                            labels=("ccs", "chademo", "type2", "type1", "nacs", "gbt"),
+                            ints=("sessions", "faulted_sessions", "completed_sessions",
+                                "cancelled_sessions", "active_sessions", "revenue_cents",
+                                "energy_mwh", "connectors"))
     for stdout_entry in stdout_rows:
         stdout_decided = (as_int(stdout_entry, "completed_sessions")
                           + as_int(stdout_entry, "cancelled_sessions")

@@ -35,10 +35,8 @@ def hour_profile(conn: sqlite3.Connection, fhour_start: date,
         " FROM faults fh WHERE fh.reported_at >= ? AND fh.reported_at < ?"
         " GROUP BY reported_hour", fhour_bounds).fetchall()
     fhour_total = sum(int(r["faults"]) for r in fhour_source)
-    fhour_rows = hour_rows(
-        fhour_source,
-        key="reported_hour",
-        ints=("faults", "severe", "open_faults", "charge_points"))
+    fhour_rows = hour_rows(fhour_source, key="reported_hour",
+                           ints=("faults", "severe", "open_faults", "charge_points"))
     for fhour_entry in fhour_rows:
         fhour_faults = as_int(fhour_entry, "faults")
         fhour_entry["share_permille"] = permille_of(fhour_faults, fhour_total)
@@ -71,9 +69,8 @@ def weekday_profile(conn: sqlite3.Connection, fday_start: date,
         " FROM faults fw WHERE fw.reported_at >= ? AND fw.reported_at < ?"
         " GROUP BY weekday", fday_bounds).fetchall()
     fday_total = sum(int(r["faults"]) for r in fday_source)
-    fday_rows = weekday_rows(
-        fday_source,
-        ints=("faults", "severe", "open_faults", "charge_points", "codes"))
+    fday_rows = weekday_rows(fday_source,
+                             ints=("faults", "severe", "open_faults", "charge_points", "codes"))
     for fday_entry in fday_rows:
         fday_faults = as_int(fday_entry, "faults")
         fday_entry["share_permille"] = permille_of(fday_faults, fday_total)

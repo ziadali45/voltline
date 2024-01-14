@@ -45,10 +45,9 @@ def daily_profile(conn: sqlite3.Connection, daily_start: date,
     daily_labels = tuple(
         (daily_start + timedelta(days=daily_offset)).isoformat()
         for daily_offset in range(daily_span + 1))
-    daily_rows = band_rows(
-        daily_source, key="received_day", labels=daily_labels,
-        ints=("completed_payments", "completed_cents", "refunded_payments",
-              "refunded_cents"))
+    daily_rows = band_rows(daily_source, key="received_day", labels=daily_labels,
+                           ints=("completed_payments", "completed_cents", "refunded_payments",
+                               "refunded_cents"))
     cumulative_net = 0
     for daily_entry in daily_rows:
         daily_entry["net_cents"] = (as_int(daily_entry, "completed_cents")

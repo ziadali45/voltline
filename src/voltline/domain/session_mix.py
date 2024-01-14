@@ -88,10 +88,9 @@ def day_type_mix(conn: sqlite3.Connection, daytype_start: date,
         " AND dt.started_at >= ? AND dt.started_at < ? GROUP BY day_type",
         daytype_bounds).fetchall()
     total_revenue = sum(int(row["revenue_cents"]) for row in rows)
-    kinds = band_rows(
-        rows, key="day_type", labels=("weekday", "weekend"),
-        ints=("sessions", "active_days", "energy_mwh", "revenue_cents",
-              "idle_minutes"))
+    kinds = band_rows(rows, key="day_type", labels=("weekday", "weekend"),
+                      ints=("sessions", "active_days", "energy_mwh", "revenue_cents",
+                          "idle_minutes"))
     for kind_entry in kinds:
         active = as_int(kind_entry, "active_days")
         kind_entry["traded"] = active > 0
