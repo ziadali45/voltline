@@ -39,10 +39,9 @@ def invoice_aging(conn: sqlite3.Connection, today: date) -> Record:
         " FROM invoices WHERE status IN ('issued', 'overdue')"
         " GROUP BY bucket",
         (stamp, stamp, stamp, stamp)).fetchall()
-    buckets = band_rows(
-        rows, key="bucket", labels=_AGING_ORDER,
-        ints=("invoices", "outstanding_cents", "total_cents", "paid_cents"),
-        texts=("oldest_due_on",))
+    buckets = band_rows(rows, key="bucket", labels=_AGING_ORDER,
+                        ints=("invoices", "outstanding_cents", "total_cents", "paid_cents"),
+                        texts=("oldest_due_on",))
     overdue = [row for row in buckets
                if row["bucket"] not in ("current", "no_due_date")]
     return {

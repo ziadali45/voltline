@@ -37,14 +37,12 @@ def status_mix(conn: sqlite3.Connection) -> Record:
         " FROM connectors kp"
         " JOIN charge_points kcp ON kcp.id = kp.charge_point_id"
         " GROUP BY kp.status ORDER BY kp.status").fetchall()
-    plug_status_rows = band_rows(
-        plug_source,
-        key="plug_status",
-        labels=("available", "charging", "reserved", "faulted", "offline"),
-        ints=(
-            "connectors", "charge_points", "sites", "standards", "connector_power_kw",
-            "cable_known", "cable_total_m", "fastest_kw",
-        ))
+    plug_status_rows = band_rows(plug_source, key="plug_status",
+                                 labels=("available", "charging", "reserved", "faulted",
+                                     "offline"),
+                                 ints=("connectors", "charge_points", "sites", "standards",
+                                     "connector_power_kw", "cable_known", "cable_total_m",
+                                     "fastest_kw"))
     for plug_entry in plug_status_rows:
         plug_connectors = as_int(plug_entry, "connectors")
         plug_entry["average_power_milli_kw"] = average_milli_or_zero(
@@ -92,11 +90,12 @@ def power_bands(conn: sqlite3.Connection, nameplate_start: date,
         " LEFT JOIN sessions bs ON bs.connector_id = bp.id"
         " AND bs.status = 'completed' AND bs.ended_at >= ? AND bs.ended_at < ?"
         " GROUP BY power_band", band_window).fetchall()
-    power_band_rows = band_rows(
-        band_source, key="power_band",
-        labels=("under_22kw", "22_to_49kw", "50_to_149kw", "150_plus_kw"),
-        ints=("connectors", "sites", "connector_power_kw", "completed_sessions",
-              "energy_mwh", "revenue_cents", "customers"))
+    power_band_rows = band_rows(band_source, key="power_band",
+                                labels=("under_22kw", "22_to_49kw", "50_to_149kw",
+                                    "150_plus_kw"),
+                                ints=("connectors", "sites", "connector_power_kw",
+                                    "completed_sessions", "energy_mwh", "revenue_cents",
+                                    "customers"))
     for band_entry in power_band_rows:
         band_entry["energy_per_kw_milli_mwh"] = average_milli_or_zero(
             as_int(band_entry, "energy_mwh"),
@@ -239,14 +238,10 @@ def standard_power_matrix(conn: sqlite3.Connection) -> Record:
         " COUNT(DISTINCT cm.charge_point_id) AS charge_points"
         " FROM connectors cm GROUP BY cm.standard").fetchall()
     matrix_total = sum(int(r["connectors"]) for r in matrix_source)
-    matrix_rows = band_rows(
-        matrix_source,
-        key="standard",
-        labels=("ccs", "chademo", "type2", "type1", "nacs", "gbt"),
-        ints=(
-            "connectors", "slow", "fast", "rapid", "ultra", "capacity_kw", "available",
-            "charge_points",
-        ))
+    matrix_rows = band_rows(matrix_source, key="standard",
+                            labels=("ccs", "chademo", "type2", "type1", "nacs", "gbt"),
+                            ints=("connectors", "slow", "fast", "rapid", "ultra",
+                                "capacity_kw", "available", "charge_points"))
     for matrix_entry in matrix_rows:
         matrix_count = as_int(matrix_entry, "connectors")
         matrix_entry["share_permille"] = permille_of(matrix_count, matrix_total)

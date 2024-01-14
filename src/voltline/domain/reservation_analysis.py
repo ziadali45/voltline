@@ -43,11 +43,10 @@ def duration_bands(conn: sqlite3.Connection, duration_start: date,
         " WHERE starts_at >= ? AND starts_at < ?) rb GROUP BY band",
         duration_window).fetchall()
     total_bookings = sum(int(r["bookings"]) for r in rows)
-    duration_rows = band_rows(
-        rows, key="band",
-        labels=("under_30m", "30_to_60m", "60_to_180m", "180m_plus"),
-        ints=("bookings", "held_minutes", "cancelled", "no_show", "completed",
-              "hold_fees_cents"))
+    duration_rows = band_rows(rows, key="band",
+                              labels=("under_30m", "30_to_60m", "60_to_180m", "180m_plus"),
+                              ints=("bookings", "held_minutes", "cancelled", "no_show",
+                                  "completed", "hold_fees_cents"))
     for duration_entry in duration_rows:
         duration_bookings = as_int(duration_entry, "bookings")
         duration_entry["booking_share_permille"] = permille_of(
@@ -174,11 +173,10 @@ def status_funnel(conn: sqlite3.Connection, funnel_start: date, funnel_end: date
         " FROM reservations fr WHERE fr.starts_at >= ? AND fr.starts_at < ?"
         " GROUP BY fr.status", funnel_window).fetchall()
     total_bookings = sum(int(row["bookings"]) for row in rows)
-    funnel_rows = band_rows(
-        rows, key="status",
-        labels=("booked", "checked_in", "completed", "cancelled", "no_show",
-                "expired"),
-        ints=("bookings", "hold_fees_cents", "converted", "held_minutes"))
+    funnel_rows = band_rows(rows, key="status",
+                            labels=("booked", "checked_in", "completed", "cancelled",
+                                "no_show", "expired"),
+                            ints=("bookings", "hold_fees_cents", "converted", "held_minutes"))
     for funnel_entry in funnel_rows:
         funnel_entry["decided"] = funnel_entry["status"] not in (
             "booked", "checked_in")

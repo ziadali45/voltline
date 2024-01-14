@@ -36,10 +36,9 @@ def session_power_bands(conn: sqlite3.Connection, power_start: date,
         " AND pss.started_at >= ? AND pss.started_at < ?) ps GROUP BY band",
         power_window).fetchall()
     total_sessions = sum(int(r["sessions"]) for r in power_source)
-    power_rows = band_rows(
-        power_source, key="band",
-        labels=("under_7kw", "7_to_22kw", "22_to_50kw", "50kw_plus"),
-        ints=("sessions", "energy_mwh", "revenue_cents", "milli_kw_total"))
+    power_rows = band_rows(power_source, key="band",
+                           labels=("under_7kw", "7_to_22kw", "22_to_50kw", "50kw_plus"),
+                           ints=("sessions", "energy_mwh", "revenue_cents", "milli_kw_total"))
     for power_entry in power_rows:
         power_entry["live"] = as_int(power_entry, "sessions") > 0
         power_entry["share_permille"] = permille_of(

@@ -184,10 +184,9 @@ def fault_age_buckets(conn: sqlite3.Connection, moment: datetime) -> Record:
         " MIN(reported_at) AS oldest_reported_at FROM faults"
         " WHERE status IN ('open', 'acknowledged', 'in_progress')"
         " GROUP BY bucket", (age_stamp,) * 6).fetchall()
-    age_buckets = band_rows(
-        rows, key="bucket", labels=_AGE_BUCKETS,
-        ints=("faults", "critical", "high", "medium", "low"),
-        texts=("oldest_reported_at",))
+    age_buckets = band_rows(rows, key="bucket", labels=_AGE_BUCKETS,
+                            ints=("faults", "critical", "high", "medium", "low"),
+                            texts=("oldest_reported_at",))
     return {
         "at": age_stamp,
         "open_faults": sum(as_int(row, "faults") for row in age_buckets),

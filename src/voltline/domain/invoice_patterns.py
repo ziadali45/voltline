@@ -42,11 +42,10 @@ def partial_payment_profile(conn: sqlite3.Connection, partial_start: date,
         "SELECT COUNT(*) AS paid_invoices FROM invoices"
         " WHERE status = 'paid' AND period_end >= ? AND period_end <= ?",
         partial_window).fetchone()
-    partial_rows = band_rows(
-        partial_source, key="band",
-        labels=("unpaid", "under_half", "half_to_full"),
-        ints=("invoices", "billed_cents", "paid_cents", "outstanding_cents",
-              "customers"))
+    partial_rows = band_rows(partial_source, key="band",
+                             labels=("unpaid", "under_half", "half_to_full"),
+                             ints=("invoices", "billed_cents", "paid_cents",
+                                 "outstanding_cents", "customers"))
     for partial_entry in partial_rows:
         partial_entry["paid_share_permille"] = permille_of(
             as_int(partial_entry, "paid_cents"),
@@ -83,11 +82,10 @@ def invoice_size_bands(conn: sqlite3.Connection, size_start: date,
         " AND period_end >= ? AND period_end <= ? GROUP BY band",
         size_window).fetchall()
     total_invoices = sum(int(r["invoices"]) for r in size_source)
-    size_rows = band_rows(
-        size_source, key="band",
-        labels=("under_10", "10_to_50", "50_to_200", "200_plus"),
-        ints=("invoices", "billed_cents", "collected_cents",
-              "overdue_invoices", "customers"))
+    size_rows = band_rows(size_source, key="band",
+                          labels=("under_10", "10_to_50", "50_to_200", "200_plus"),
+                          ints=("invoices", "billed_cents", "collected_cents",
+                              "overdue_invoices", "customers"))
     for size_entry in size_rows:
         size_entry["live"] = as_int(size_entry, "invoices") > 0
         size_entry["band_label"] = size_entry["band"]
@@ -127,9 +125,9 @@ def due_weekday(conn: sqlite3.Connection, idue_start: date,
         " AND idu.due_on >= substr(?, 1, 10) AND idu.due_on < substr(?, 1, 10)"
         " AND idu.status != 'void' GROUP BY weekday", idue_bounds).fetchall()
     idue_total = sum(int(r["invoices"]) for r in idue_source)
-    idue_rows = weekday_rows(
-        idue_source,
-        ints=("invoices", "paid", "open", "total_cents", "outstanding_cents", "customers"))
+    idue_rows = weekday_rows(idue_source,
+                             ints=("invoices", "paid", "open", "total_cents",
+                                 "outstanding_cents", "customers"))
     for idue_entry in idue_rows:
         idue_entry["share_permille"] = permille_of(
             as_int(idue_entry, "invoices"), idue_total)
@@ -168,14 +166,10 @@ def period_length_bands(conn: sqlite3.Connection, plen_start: date,
         " AND ip.period_start < substr(?, 1, 10) AND ip.status != 'void')"
         " GROUP BY band", plen_bounds).fetchall()
     plen_total = sum(int(r["invoices"]) for r in plen_source)
-    plen_rows = band_rows(
-        plen_source,
-        key="band",
-        labels=("weekly", "fortnightly", "monthly", "extended"),
-        ints=(
-            "invoices", "total_cents", "outstanding_cents", "paid_cents", "period_days",
-            "customers",
-        ))
+    plen_rows = band_rows(plen_source, key="band",
+                          labels=("weekly", "fortnightly", "monthly", "extended"),
+                          ints=("invoices", "total_cents", "outstanding_cents", "paid_cents",
+                              "period_days", "customers"))
     for plen_entry in plen_rows:
         plen_count = as_int(plen_entry, "invoices")
         plen_entry["share_permille"] = permille_of(plen_count, plen_total)
