@@ -597,3 +597,5 @@ write in their help text and require `--actor` like every mutation.
   campaign targets by pending/updating/updated/failed/rolled-back.
 - `connector standard-outcomes --from DATE --to DATE` —
   session outcomes and completion share by connector standard.
+- `connector cable-fault-bands --from DATE --to DATE` —
+  connectors and period faults by cable band, unknown apart.

@@ -16,6 +16,7 @@ from voltline.domain import (
     campaign_schedule,
     connector_analysis,
     connector_outcomes,
+    cross_network,
     customer_analysis,
     demand_analysis,
     fault_analysis,
@@ -317,5 +318,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          campaign_analysis.target_status_mix, actor=False),
     period_verb("connector", "standard-outcomes", "session outcomes by standard",
                 connector_outcomes.standard_outcomes),
+    period_verb("connector", "cable-fault-bands", "faults by connector cable length band",
+                cross_network.connector_cable_fault_bands),
     # __VERBS__
 )
