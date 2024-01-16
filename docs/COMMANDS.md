@@ -599,3 +599,5 @@ write in their help text and require `--actor` like every mutation.
   session outcomes and completion share by connector standard.
 - `connector cable-fault-bands --from DATE --to DATE` —
   connectors and period faults by cable band, unknown apart.
+- `site country-charging --from DATE --to DATE` —
+  completed sessions, energy and revenue by site country.

@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, band_rows, period_pair, permille_of
+from voltline.domain.common import as_int, band_rows, label_rows, period_pair, permille_of
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -47,4 +47,43 @@ def connector_cable_fault_bands(conn: sqlite3.Connection,
         "faults": cable_total,
         "connectors": sum(as_int(r, "connectors") for r in cable_rows),
         "open_faults": sum(as_int(r, "open_faults") for r in cable_rows),
+    }
+
+
+def site_country_charging(conn: sqlite3.Connection,
+                          country_start: date, country_end: date) -> Record:
+    """Completed charging by site country in a period.
+
+            The estate footprint counts sites per country; this counts
+            what those sites actually sold. Sites with no completed
+            session still appear through their country row, and a site
+            with no country recorded is named unknown, not dropped.
+    """
+    country_bounds = period_bounds(country_start, country_end)
+    country_source = conn.execute(
+        "SELECT COALESCE(st.country_code, 'unknown') AS country_code,"
+        " COUNT(DISTINCT st.id) AS sites, COUNT(ss.id) AS sessions,"
+        " COALESCE(SUM(ss.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(ss.amount_cents), 0) AS amount_cents,"
+        " COUNT(DISTINCT ss.customer_id) AS customers"
+        " FROM sites st JOIN charge_points cp ON cp.site_id = st.id"
+        " JOIN connectors cn ON cn.charge_point_id = cp.id"
+        " LEFT JOIN sessions ss ON ss.connector_id = cn.id"
+        " AND ss.status = 'completed' AND ss.ended_at >= ?"
+        " AND ss.ended_at < ? GROUP BY country_code"
+        " ORDER BY sessions DESC, country_code", country_bounds).fetchall()
+    country_total = sum(int(r["sessions"]) for r in country_source)
+    country_rows = label_rows(country_source,
+                              ints=("sites", "sessions", "energy_mwh", "amount_cents",
+                                  "customers"), strs=("country_code",))
+    for country_entry in country_rows:
+        country_entry["session_share_permille"] = permille_of(
+            as_int(country_entry, "sessions"), country_total)
+        country_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(country_entry, "amount_cents"), as_int(country_entry, "sessions"))
+    return {
+        "period": period_pair(country_start, country_end), "countries": country_rows,
+        "sessions": country_total,
+        "energy_mwh": sum(as_int(r, "energy_mwh") for r in country_rows),
+        "amount_cents": sum(as_int(r, "amount_cents") for r in country_rows),
     }
