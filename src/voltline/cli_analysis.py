@@ -320,5 +320,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 connector_outcomes.standard_outcomes),
     period_verb("connector", "cable-fault-bands", "faults by connector cable length band",
                 cross_network.connector_cable_fault_bands),
+    period_verb("site", "country-charging", "completed charging by site country",
+                cross_network.site_country_charging),
     # __VERBS__
 )

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime
 
-from conftest import DEC, make
-from voltline.domain import cross_network
+from conftest import ACTOR, DEC, completed_session, make
+from voltline.domain import charging, cross_network
 from voltline.store import Record, rid
+from voltline.timeutil import UTC
 
 
 def test_connector_cable_fault_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -35,3 +37,33 @@ def test_connector_cable_fault_bands(conn: sqlite3.Connection, network: dict[str
     assert report["faults"] == 2
     assert report["connectors"] == 3
     assert report["open_faults"] == 1
+
+
+def test_site_country_charging(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=10)
+    eg_site = make(conn, "site", country_code="EG", grid_capacity_kw=300,
+                   status="active")
+    eg_point = make(conn, "charge_point", site_id=rid(eg_site),
+                    max_power_kw=150, status="online")
+    eg_plug = make(conn, "connector", charge_point_id=rid(eg_point),
+                   label="EG1", standard="ccs", max_power_kw=150)
+    eg_session = charging.start_session(
+        conn, actor=ACTOR, connector_id=rid(eg_plug),
+        tariff_id=rid(network["tariff"]),
+        customer_id=rid(network["customer"]),
+        start_meter_mwh=1_000_000,
+        started_at=datetime(2026, 12, 12, 10, tzinfo=UTC))
+    charging.stop_session(
+        conn, rid(eg_session), actor=ACTOR, end_meter_mwh=21_000_000,
+        ended_at=datetime(2026, 12, 12, 11, tzinfo=UTC))
+    report = cross_network.site_country_charging(conn, *DEC)
+    by_country_code = {row["country_code"]: row for row in report["countries"]}
+    assert by_country_code["unknown"]["sites"] == 1
+    assert by_country_code["unknown"]["sessions"] == 1
+    assert by_country_code["unknown"]["amount_cents"] == 950
+    assert by_country_code["EG"]["sessions"] == 1
+    assert by_country_code["EG"]["energy_mwh"] == 20_000_000
+    assert by_country_code["EG"]["session_share_permille"] == 500
+    assert by_country_code["EG"]["average_amount_milli_cents"] == 950_000
+    assert report["sessions"] == 2
+    assert report["amount_cents"] == 1900
