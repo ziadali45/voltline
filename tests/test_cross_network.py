@@ -67,3 +67,24 @@ def test_site_country_charging(conn: sqlite3.Connection, network: dict[str, Reco
     assert by_country_code["EG"]["average_amount_milli_cents"] == 950_000
     assert report["sessions"] == 2
     assert report["amount_cents"] == 1900
+
+
+def test_charge_point_model_faults(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    volt = make(conn, "charge_point", site_id=rid(network["site"]),
+                model="VoltBox X", max_power_kw=50, status="faulted")
+    make(conn, "fault", charge_point_id=rid(volt), code="PSU",
+         severity="critical", reported_at="2026-12-10T09:00:00Z")
+    make(conn, "fault", charge_point_id=rid(network["charge_point"]),
+         code="FAN", severity="low", status="resolved",
+         reported_at="2026-12-11T09:00:00Z")
+    report = cross_network.charge_point_model_faults(conn, *DEC)
+    by_model = {row["model"]: row for row in report["models"]}
+    assert by_model["VoltBox X"]["charge_points"] == 1
+    assert by_model["VoltBox X"]["faults"] == 1
+    assert by_model["VoltBox X"]["severe"] == 1
+    assert by_model["VoltBox X"]["open_faults"] == 1
+    assert by_model["VoltBox X"]["faults_per_point_milli"] == 1000
+    assert by_model["unknown"]["resolved"] == 1
+    assert by_model["unknown"]["severe_permille"] == 0
+    assert report["faults"] == 2
+    assert report["charge_points"] == 2

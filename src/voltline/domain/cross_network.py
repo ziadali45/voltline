@@ -87,3 +87,41 @@ def site_country_charging(conn: sqlite3.Connection,
         "energy_mwh": sum(as_int(r, "energy_mwh") for r in country_rows),
         "amount_cents": sum(as_int(r, "amount_cents") for r in country_rows),
     }
+
+
+def charge_point_model_faults(conn: sqlite3.Connection,
+                              model_start: date, model_end: date) -> Record:
+    """Period faults by charge point model.
+
+            Vendor footprint counts the estate; this counts which model
+            is generating the fault queue. Faults per point separates a
+            large fleet with ordinary failures from a small fleet that
+            breaks constantly. Unknown model is named, not merged.
+    """
+    model_bounds = period_bounds(model_start, model_end)
+    model_source = conn.execute(
+        "SELECT COALESCE(mp.model, 'unknown') AS model,"
+        " COUNT(DISTINCT mp.id) AS charge_points, COUNT(mf.id) AS faults,"
+        " COALESCE(SUM(mf.severity IN ('high', 'critical')), 0) AS severe,"
+        " COALESCE(SUM(mf.status IN ('open', 'acknowledged',"
+        " 'in_progress')), 0) AS open_faults,"
+        " COALESCE(SUM(mf.status IN ('resolved', 'closed')), 0) AS resolved"
+        " FROM charge_points mp LEFT JOIN faults mf"
+        " ON mf.charge_point_id = mp.id AND mf.reported_at >= ?"
+        " AND mf.reported_at < ? GROUP BY model"
+        " ORDER BY faults DESC, model", model_bounds).fetchall()
+    model_total = sum(int(r["faults"]) for r in model_source)
+    model_rows = label_rows(model_source,
+                            ints=("charge_points", "faults", "severe", "open_faults",
+                                "resolved"), strs=("model",))
+    for model_entry in model_rows:
+        model_entry["faults_per_point_milli"] = average_milli_or_zero(
+            as_int(model_entry, "faults"), as_int(model_entry, "charge_points"))
+        model_entry["severe_permille"] = permille_of(
+            as_int(model_entry, "severe"), as_int(model_entry, "faults"))
+    return {
+        "period": period_pair(model_start, model_end), "models": model_rows,
+        "faults": model_total,
+        "open_faults": sum(as_int(r, "open_faults") for r in model_rows),
+        "charge_points": sum(as_int(r, "charge_points") for r in model_rows),
+    }
