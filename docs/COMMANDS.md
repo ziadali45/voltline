@@ -601,3 +601,5 @@ write in their help text and require `--actor` like every mutation.
   connectors and period faults by cable band, unknown apart.
 - `site country-charging --from DATE --to DATE` —
   completed sessions, energy and revenue by site country.
+- `charge-point model-faults --from DATE --to DATE` —
+  faults, severe and open weight by charge point model.
