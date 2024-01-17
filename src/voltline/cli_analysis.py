@@ -324,5 +324,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_network.site_country_charging),
     period_verb("charge-point", "model-faults", "period faults by charge point model",
                 cross_network.charge_point_model_faults),
+    Verb("site", "status-open-faults", "open faults by site lifecycle status",
+         cross_network.site_status_open_faults, actor=False),
     # __VERBS__
 )

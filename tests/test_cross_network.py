@@ -88,3 +88,27 @@ def test_charge_point_model_faults(conn: sqlite3.Connection, network: dict[str, 
     assert by_model["unknown"]["severe_permille"] == 0
     assert report["faults"] == 2
     assert report["charge_points"] == 2
+
+
+def test_site_status_open_faults(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "fault", charge_point_id=rid(network["charge_point"]),
+         code="GRID", severity="critical",
+         reported_at="2026-12-10T09:00:00Z")
+    works = make(conn, "site", grid_capacity_kw=200, status="maintenance")
+    works_point = make(conn, "charge_point", site_id=rid(works),
+                       max_power_kw=50, status="maintenance")
+    make(conn, "fault", charge_point_id=rid(works_point), code="FAN",
+         severity="low", reported_at="2026-12-11T09:00:00Z")
+    report = cross_network.site_status_open_faults(conn)
+    by_site_status = {row["site_status"]: row for row in report["statuses"]}
+    assert by_site_status["active"]["sites"] == 1
+    assert by_site_status["active"]["connectors"] == 1
+    assert by_site_status["active"]["open_faults"] == 1
+    assert by_site_status["active"]["severe_open"] == 1
+    assert by_site_status["active"]["severe_permille"] == 1000
+    assert by_site_status["maintenance"]["open_faults"] == 1
+    assert by_site_status["maintenance"]["severe_open"] == 0
+    assert by_site_status["planned"]["sites"] == 0
+    assert by_site_status["decommissioned"]["open_faults"] == 0
+    assert report["open_faults"] == 2
+    assert report["sites"] == 2

@@ -125,3 +125,41 @@ def charge_point_model_faults(conn: sqlite3.Connection,
         "open_faults": sum(as_int(r, "open_faults") for r in model_rows),
         "charge_points": sum(as_int(r, "charge_points") for r in model_rows),
     }
+
+
+def site_status_open_faults(conn: sqlite3.Connection) -> Record:
+    """Open faults by site lifecycle status.
+
+            A maintenance or decommissioned site still carrying open
+            critical faults is a different problem from an active site
+            doing so: the first is stranded work, the second is lost
+            trading. Faults are distinct-counted so a point with many
+            plugs cannot inflate its site.
+    """
+    sitestatus_source = conn.execute(
+        "SELECT st.status AS site_status, COUNT(DISTINCT st.id) AS sites,"
+        " COUNT(DISTINCT cp.id) AS charge_points,"
+        " COUNT(DISTINCT cn.id) AS connectors,"
+        " COUNT(DISTINCT sf.id) AS open_faults,"
+        " COUNT(DISTINCT CASE WHEN sf.severity IN ('high', 'critical')"
+        " THEN sf.id END) AS severe_open"
+        " FROM sites st LEFT JOIN charge_points cp ON cp.site_id = st.id"
+        " LEFT JOIN connectors cn ON cn.charge_point_id = cp.id"
+        " LEFT JOIN faults sf ON sf.charge_point_id = cp.id"
+        " AND sf.status IN ('open', 'acknowledged', 'in_progress')"
+        " GROUP BY site_status").fetchall()
+    sitestatus_total = sum(int(r["open_faults"]) for r in sitestatus_source)
+    sitestatus_rows = band_rows(sitestatus_source, key="site_status",
+                                labels=("planned", "active", "maintenance", "decommissioned"),
+                                ints=("sites", "charge_points", "connectors", "open_faults",
+                                    "severe_open"))
+    for sitestatus_entry in sitestatus_rows:
+        sitestatus_entry["open_per_site_milli"] = average_milli_or_zero(
+            as_int(sitestatus_entry, "open_faults"), as_int(sitestatus_entry, "sites"))
+        sitestatus_entry["severe_permille"] = permille_of(
+            as_int(sitestatus_entry, "severe_open"), as_int(sitestatus_entry, "open_faults"))
+    return {
+        "statuses": sitestatus_rows, "open_faults": sitestatus_total,
+        "severe_open": sum(as_int(r, "severe_open") for r in sitestatus_rows),
+        "sites": sum(as_int(r, "sites") for r in sitestatus_rows),
+    }
