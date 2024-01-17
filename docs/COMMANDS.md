@@ -603,3 +603,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions, energy and revenue by site country.
 - `charge-point model-faults --from DATE --to DATE` —
   faults, severe and open weight by charge point model.
+- `site status-open-faults` —
+  sites, points, plugs and open faults by site status.
