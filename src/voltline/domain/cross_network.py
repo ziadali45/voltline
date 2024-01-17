@@ -163,3 +163,45 @@ def site_status_open_faults(conn: sqlite3.Connection) -> Record:
         "severe_open": sum(as_int(r, "severe_open") for r in sitestatus_rows),
         "sites": sum(as_int(r, "sites") for r in sitestatus_rows),
     }
+
+
+def connector_standard_reservations(conn: sqlite3.Connection,
+                                    stdres_start: date, stdres_end: date) -> Record:
+    """Reservation outcomes by connector standard in a period.
+
+            Standard outcomes already cover charging; this covers the
+            booking promise before it. A standard whose plugs are booked
+            and then abandoned is capacity other drivers could not use,
+            so no-show share rides beside volume and hold fees.
+    """
+    stdres_bounds = period_bounds(stdres_start, stdres_end)
+    stdres_source = conn.execute(
+        "SELECT cn.standard AS standard,"
+        " COUNT(DISTINCT cn.id) AS connectors, COUNT(rb.id) AS reservations,"
+        " COALESCE(SUM(rb.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(rb.status = 'no_show'), 0) AS no_show,"
+        " COALESCE(SUM(rb.status = 'cancelled'), 0) AS cancelled,"
+        " COALESCE(SUM(rb.hold_fee_cents), 0) AS hold_fees_cents,"
+        " COALESCE(SUM(CAST(ROUND((julianday(rb.ends_at)"
+        " - julianday(rb.starts_at)) * 1440) AS INTEGER)), 0) AS held_minutes"
+        " FROM connectors cn LEFT JOIN reservations rb"
+        " ON rb.connector_id = cn.id AND rb.starts_at >= ?"
+        " AND rb.starts_at < ? GROUP BY standard", stdres_bounds).fetchall()
+    stdres_total = sum(int(r["reservations"]) for r in stdres_source)
+    stdres_rows = band_rows(stdres_source, key="standard",
+                            labels=("ccs", "chademo", "type2", "type1", "nacs", "gbt"),
+                            ints=("connectors", "reservations", "completed", "no_show",
+                                "cancelled", "hold_fees_cents", "held_minutes"))
+    for stdres_entry in stdres_rows:
+        stdres_entry["no_show_permille"] = permille_of(
+            as_int(stdres_entry, "no_show"), as_int(stdres_entry, "reservations"))
+        stdres_entry["completion_permille"] = permille_of(
+            as_int(stdres_entry, "completed"), as_int(stdres_entry, "reservations"))
+        stdres_entry["average_held_milli_minutes"] = average_milli_or_zero(
+            as_int(stdres_entry, "held_minutes"), as_int(stdres_entry, "reservations"))
+    return {
+        "period": period_pair(stdres_start, stdres_end), "standards": stdres_rows,
+        "reservations": stdres_total,
+        "no_show": sum(as_int(r, "no_show") for r in stdres_rows),
+        "hold_fees_cents": sum(as_int(r, "hold_fees_cents") for r in stdres_rows),
+    }

@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from conftest import ACTOR, DEC, completed_session, make
+from conftest import ACTOR, DEC, completed_session, make, seeded_booking
 from voltline.domain import charging, cross_network
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -112,3 +112,35 @@ def test_site_status_open_faults(conn: sqlite3.Connection, network: dict[str, Re
     assert by_site_status["decommissioned"]["open_faults"] == 0
     assert report["open_faults"] == 2
     assert report["sites"] == 2
+
+
+def test_connector_standard_reservations(conn: sqlite3.Connection,
+                                         network: dict[str, Record]) -> None:
+    seeded_booking(conn, network, network["customer"],
+                   datetime(2026, 12, 10, 10, tzinfo=UTC),
+                   datetime(2026, 12, 10, 11, tzinfo=UTC),
+                   status="completed", hold_fee=500)
+    seeded_booking(conn, network, network["customer"],
+                   datetime(2026, 12, 11, 10, tzinfo=UTC),
+                   datetime(2026, 12, 11, 10, 30, tzinfo=UTC),
+                   status="cancelled")
+    type2 = make(conn, "connector", charge_point_id=rid(network["charge_point"]),
+                 label="T2", standard="type2", max_power_kw=22)
+    seeded_booking(conn, network, network["customer"],
+                   datetime(2026, 12, 12, 10, tzinfo=UTC),
+                   datetime(2026, 12, 12, 11, tzinfo=UTC),
+                   status="no_show", hold_fee=300, connector=type2)
+    report = cross_network.connector_standard_reservations(conn, *DEC)
+    by_standard = {row["standard"]: row for row in report["standards"]}
+    assert by_standard["ccs"]["connectors"] == 1
+    assert by_standard["ccs"]["reservations"] == 2
+    assert by_standard["ccs"]["completed"] == 1
+    assert by_standard["ccs"]["cancelled"] == 1
+    assert by_standard["ccs"]["hold_fees_cents"] == 500
+    assert by_standard["ccs"]["held_minutes"] == 90
+    assert by_standard["ccs"]["average_held_milli_minutes"] == 45_000
+    assert by_standard["type2"]["no_show"] == 1
+    assert by_standard["type2"]["no_show_permille"] == 1000
+    assert by_standard["chademo"]["reservations"] == 0
+    assert report["reservations"] == 3
+    assert report["hold_fees_cents"] == 800

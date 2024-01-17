@@ -605,3 +605,5 @@ write in their help text and require `--actor` like every mutation.
   faults, severe and open weight by charge point model.
 - `site status-open-faults` —
   sites, points, plugs and open faults by site status.
+- `connector standard-reservations --from DATE --to DATE` —
+  bookings, outcomes and hold fees by connector standard.
