@@ -205,3 +205,43 @@ def connector_standard_reservations(conn: sqlite3.Connection,
         "no_show": sum(as_int(r, "no_show") for r in stdres_rows),
         "hold_fees_cents": sum(as_int(r, "hold_fees_cents") for r in stdres_rows),
     }
+
+
+def charge_point_heartbeat_bands(conn: sqlite3.Connection, today: date) -> Record:
+    """Charge points by heartbeat age against an explicit today.
+
+            A point that has never heartbeat was never commissioned; a
+            point dark for a week is a site visit. Keeping those apart
+            stops commissioning backlog reading as network failure.
+            Online share per band shows whether status agrees with the
+            heartbeat evidence.
+    """
+    heartbeat_source = conn.execute(
+        "SELECT CASE WHEN hb.last_heartbeat_at IS NULL THEN 'never'"
+        " WHEN julianday(?) - julianday(substr(hb.last_heartbeat_at, 1, 10))"
+        " <= 1 THEN 'fresh'"
+        " WHEN julianday(?) - julianday(substr(hb.last_heartbeat_at, 1, 10))"
+        " <= 7 THEN 'stale' ELSE 'dark' END AS heartbeat_band,"
+        " COUNT(*) AS charge_points,"
+        " COALESCE(SUM(hb.status = 'online'), 0) AS online,"
+        " COALESCE(SUM(hb.status = 'faulted'), 0) AS faulted,"
+        " COALESCE(SUM(hb.max_power_kw), 0) AS total_power_kw,"
+        " COUNT(DISTINCT hb.site_id) AS sites"
+        " FROM charge_points hb GROUP BY heartbeat_band",
+        (today.isoformat(), today.isoformat())).fetchall()
+    heartbeat_total = sum(int(r["charge_points"]) for r in heartbeat_source)
+    heartbeat_rows = band_rows(heartbeat_source, key="heartbeat_band",
+                               labels=("never", "fresh", "stale", "dark"),
+                               ints=("charge_points", "online", "faulted", "total_power_kw",
+                                   "sites"))
+    for heartbeat_entry in heartbeat_rows:
+        heartbeat_entry["online_permille"] = permille_of(
+            as_int(heartbeat_entry, "online"), as_int(heartbeat_entry, "charge_points"))
+        heartbeat_entry["share_permille"] = permille_of(
+            as_int(heartbeat_entry, "charge_points"), heartbeat_total)
+    return {
+        "today": today.isoformat(), "bands": heartbeat_rows,
+        "charge_points": heartbeat_total,
+        "dark_power_kw": as_int(heartbeat_rows[3], "total_power_kw"),
+        "never_commissioned": as_int(heartbeat_rows[0], "charge_points"),
+    }
