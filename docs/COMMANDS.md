@@ -607,3 +607,5 @@ write in their help text and require `--actor` like every mutation.
   sites, points, plugs and open faults by site status.
 - `connector standard-reservations --from DATE --to DATE` —
   bookings, outcomes and hold fees by connector standard.
+- `charge-point heartbeat-bands --today DATE` —
+  points by heartbeat age against today, never apart.
