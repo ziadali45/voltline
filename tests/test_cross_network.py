@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime
 
 from conftest import ACTOR, DEC, completed_session, make, seeded_booking
 from voltline.domain import charging, cross_network
@@ -144,3 +144,29 @@ def test_connector_standard_reservations(conn: sqlite3.Connection,
     assert by_standard["chademo"]["reservations"] == 0
     assert report["reservations"] == 3
     assert report["hold_fees_cents"] == 800
+
+
+def test_charge_point_heartbeat_bands(conn: sqlite3.Connection,
+                                      network: dict[str, Record]) -> None:
+    make(conn, "charge_point", site_id=rid(network["site"]),
+         max_power_kw=50, status="online",
+         last_heartbeat_at="2026-12-24T10:00:00Z")
+    make(conn, "charge_point", site_id=rid(network["site"]),
+         max_power_kw=22, status="faulted",
+         last_heartbeat_at="2026-12-10T10:00:00Z")
+    make(conn, "charge_point", site_id=rid(network["site"]),
+         max_power_kw=22, status="offline",
+         last_heartbeat_at="2026-12-21T10:00:00Z")
+    report = cross_network.charge_point_heartbeat_bands(conn, date(2026, 12, 25))
+    by_heartbeat_band = {row["heartbeat_band"]: row for row in report["bands"]}
+    assert by_heartbeat_band["never"]["charge_points"] == 1
+    assert by_heartbeat_band["never"]["online"] == 1
+    assert by_heartbeat_band["fresh"]["charge_points"] == 1
+    assert by_heartbeat_band["fresh"]["online_permille"] == 1000
+    assert by_heartbeat_band["stale"]["charge_points"] == 1
+    assert by_heartbeat_band["dark"]["charge_points"] == 1
+    assert by_heartbeat_band["dark"]["faulted"] == 1
+    assert by_heartbeat_band["dark"]["share_permille"] == 250
+    assert report["charge_points"] == 4
+    assert report["dark_power_kw"] == 22
+    assert report["never_commissioned"] == 1
