@@ -5,8 +5,15 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from conftest import ACTOR, DEC, completed_session, make, seeded_booking
-from voltline.domain import charging, cross_network
+from conftest import (
+    ACTOR,
+    DEC,
+    completed_session,
+    make,
+    seeded_booking,
+    seeded_job,
+)
+from voltline.domain import charging, cross_network, faults
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -192,3 +199,27 @@ def test_site_grid_load_events(conn: sqlite3.Connection, network: dict[str, Reco
     assert by_grid_band["500_plus"]["sites"] == 0
     assert report["load_events"] == 2
     assert report["capped_minutes"] == 180
+
+
+def test_charge_point_power_maintenance(conn: sqlite3.Connection,
+                                        network: dict[str, Record]) -> None:
+    rapid_job = seeded_job(conn, rid(network["charge_point"]),
+                           "Replace PSU", date(2026, 12, 10), "Ada", 10_000)
+    faults.complete_maintenance(conn, rid(rapid_job), actor=ACTOR,
+                                actual_cost_cents=12_000)
+    slow = make(conn, "charge_point", site_id=rid(network["site"]),
+                max_power_kw=50, status="online")
+    seeded_job(conn, rid(slow), "Inspect cable", date(2026, 12, 12),
+               "Ben", 5_000)
+    report = cross_network.charge_point_power_maintenance(conn, *DEC)
+    by_power_band = {row["power_band"]: row for row in report["bands"]}
+    assert by_power_band["150_plus_kw"]["jobs"] == 1
+    assert by_power_band["150_plus_kw"]["completed"] == 1
+    assert by_power_band["150_plus_kw"]["estimated_cents"] == 10_000
+    assert by_power_band["150_plus_kw"]["actual_cents"] == 12_000
+    assert by_power_band["150_plus_kw"]["actual_of_estimate_permille"] == 1200
+    assert by_power_band["50_to_149kw"]["jobs"] == 1
+    assert by_power_band["50_to_149kw"]["completion_permille"] == 0
+    assert by_power_band["under_22kw"]["jobs"] == 0
+    assert report["jobs"] == 2
+    assert report["actual_cents"] == 12_000

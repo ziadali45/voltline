@@ -611,3 +611,5 @@ write in their help text and require `--actor` like every mutation.
   points by heartbeat age against today, never apart.
 - `site grid-load-events --from DATE --to DATE` —
   load events and capped minutes by site grid band.
+- `charge-point power-maintenance --from DATE --to DATE` —
+  jobs, completion and estimate accuracy by point power.
