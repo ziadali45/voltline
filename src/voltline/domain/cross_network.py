@@ -245,3 +245,45 @@ def charge_point_heartbeat_bands(conn: sqlite3.Connection, today: date) -> Recor
         "dark_power_kw": as_int(heartbeat_rows[3], "total_power_kw"),
         "never_commissioned": as_int(heartbeat_rows[0], "charge_points"),
     }
+
+
+def site_grid_load_events(conn: sqlite3.Connection,
+                          gridload_start: date, gridload_end: date) -> Record:
+    """Load events by site grid capacity band in a period.
+
+            Curtailment on a small connection is routine shaping;
+            curtailment on a large connection signals a grid problem
+            upstream. Banding events by the size of connection they
+            capped, with emergency events named, separates the two.
+    """
+    gridload_bounds = period_bounds(gridload_start, gridload_end)
+    gridload_source = conn.execute(
+        "SELECT CASE WHEN st.grid_capacity_kw < 100 THEN 'under_100'"
+        " WHEN st.grid_capacity_kw < 250 THEN '100_to_249'"
+        " WHEN st.grid_capacity_kw < 500 THEN '250_to_499'"
+        " ELSE '500_plus' END AS grid_band,"
+        " COUNT(DISTINCT st.id) AS sites, COUNT(le.id) AS load_events,"
+        " COALESCE(SUM(CAST(ROUND((julianday(le.ends_at)"
+        " - julianday(le.starts_at)) * 1440) AS INTEGER)), 0) AS capped_minutes,"
+        " COALESCE(SUM(le.cap_kw), 0) AS cap_kw_total,"
+        " COALESCE(SUM(le.reason = 'emergency'), 0) AS emergency_events"
+        " FROM sites st LEFT JOIN load_events le ON le.site_id = st.id"
+        " AND le.starts_at >= ? AND le.starts_at < ? GROUP BY grid_band",
+        gridload_bounds).fetchall()
+    gridload_total = sum(int(r["load_events"]) for r in gridload_source)
+    gridload_rows = band_rows(gridload_source, key="grid_band",
+                              labels=("under_100", "100_to_249", "250_to_499", "500_plus"),
+                              ints=("sites", "load_events", "capped_minutes", "cap_kw_total",
+                                  "emergency_events"))
+    for gridload_entry in gridload_rows:
+        gridload_entry["average_cap_milli_kw"] = average_milli_or_zero(
+            as_int(gridload_entry, "cap_kw_total"), as_int(gridload_entry, "load_events"))
+        gridload_entry["emergency_permille"] = permille_of(
+            as_int(gridload_entry, "emergency_events"), as_int(gridload_entry, "load_events"))
+        del gridload_entry["cap_kw_total"]
+    return {
+        "period": period_pair(gridload_start, gridload_end), "bands": gridload_rows,
+        "load_events": gridload_total,
+        "capped_minutes": sum(as_int(r, "capped_minutes") for r in gridload_rows),
+        "emergency_events": sum(as_int(r, "emergency_events") for r in gridload_rows),
+    }
