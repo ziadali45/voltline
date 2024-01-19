@@ -330,5 +330,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_network.connector_standard_reservations),
     today_verb("charge-point", "heartbeat-bands", "charge points by heartbeat age band",
                cross_network.charge_point_heartbeat_bands),
+    period_verb("site", "grid-load-events", "load events by site grid capacity band",
+                cross_network.site_grid_load_events),
     # __VERBS__
 )
