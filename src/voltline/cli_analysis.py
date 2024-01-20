@@ -16,6 +16,7 @@ from voltline.domain import (
     campaign_schedule,
     connector_analysis,
     connector_outcomes,
+    cross_estate,
     cross_network,
     customer_analysis,
     demand_analysis,
@@ -329,10 +330,10 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("connector", "standard-reservations", "reservation outcomes by connector standard",
                 cross_network.connector_standard_reservations),
     today_verb("charge-point", "heartbeat-bands", "charge points by heartbeat age band",
-               cross_network.charge_point_heartbeat_bands),
+               cross_estate.charge_point_heartbeat_bands),
     period_verb("site", "grid-load-events", "load events by site grid capacity band",
-                cross_network.site_grid_load_events),
+                cross_estate.site_grid_load_events),
     period_verb("charge-point", "power-maintenance", "maintenance jobs by charge point power band",
-                cross_network.charge_point_power_maintenance),
+                cross_estate.charge_point_power_maintenance),
     # __VERBS__
 )
