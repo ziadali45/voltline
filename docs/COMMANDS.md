@@ -613,3 +613,5 @@ write in their help text and require `--actor` like every mutation.
   load events and capped minutes by site grid band.
 - `charge-point power-maintenance --from DATE --to DATE` —
   jobs, completion and estimate accuracy by point power.
+- `tariff currency-sessions --from DATE --to DATE` —
+  completed sessions, energy and amount by tariff currency.
