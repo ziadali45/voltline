@@ -615,3 +615,5 @@ write in their help text and require `--actor` like every mutation.
   jobs, completion and estimate accuracy by point power.
 - `tariff currency-sessions --from DATE --to DATE` —
   completed sessions, energy and amount by tariff currency.
+- `vehicle make-sessions --from DATE --to DATE` —
+  completed sessions and energy by vehicle make, no-vehicle apart.

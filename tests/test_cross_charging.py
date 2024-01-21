@@ -31,3 +31,24 @@ def test_tariff_currency_sessions(conn: sqlite3.Connection, network: dict[str, R
     assert by_currency["EUR"]["average_amount_milli_cents"] == 950_000
     assert report["sessions"] == 2
     assert report["energy_mwh"] == 40_000_000
+
+
+def test_vehicle_make_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=10)
+    tesla = make(conn, "vehicle", customer_id=rid(network["customer"]),
+                 make="Tesla", connector_standard="ccs")
+    tesla_session = start_session(
+        conn, network, vehicle_id=rid(tesla),
+        started_at=datetime(2026, 12, 12, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(tesla_session), actor=ACTOR,
+                          end_meter_mwh=11_000_000,
+                          ended_at=datetime(2026, 12, 12, 11, tzinfo=UTC))
+    report = cross_charging.vehicle_make_sessions(conn, *DEC)
+    by_make = {row["make"]: row for row in report["makes"]}
+    assert by_make["no_vehicle"]["sessions"] == 1
+    assert by_make["no_vehicle"]["vehicles"] == 0
+    assert by_make["Tesla"]["sessions"] == 1
+    assert by_make["Tesla"]["energy_mwh"] == 10_000_000
+    assert by_make["Tesla"]["vehicles"] == 1
+    assert by_make["Tesla"]["average_energy_milli_mwh"] == 10_000_000_000
+    assert report["sessions"] == 2
