@@ -338,5 +338,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_estate.charge_point_power_maintenance),
     period_verb("tariff", "currency-sessions", "completed sessions by tariff currency",
                 cross_charging.tariff_currency_sessions),
+    period_verb("vehicle", "make-sessions", "completed sessions by vehicle make",
+                cross_charging.vehicle_make_sessions),
     # __VERBS__
 )

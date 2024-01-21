@@ -45,3 +45,40 @@ def tariff_currency_sessions(conn: sqlite3.Connection,
         "sessions": currency_total,
         "energy_mwh": sum(as_int(r, "energy_mwh") for r in currency_rows),
     }
+
+
+def vehicle_make_sessions(conn: sqlite3.Connection, make_start: date, make_end: date) -> Record:
+    """Completed sessions by vehicle make in a period.
+
+          Fleet mix counts registered vehicles; this counts which makes
+          actually charge. Sessions with no vehicle recorded are their
+          own row, because folding them into an unknown make would
+          invent a fleet that may not exist.
+    """
+    make_bounds = period_bounds(make_start, make_end)
+    make_source = conn.execute(
+        "SELECT CASE WHEN ss.vehicle_id IS NULL THEN 'no_vehicle'"
+        " ELSE COALESCE(vh.make, 'unknown_make') END AS make,"
+        " COUNT(*) AS sessions,"
+        " COALESCE(SUM(ss.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(ss.amount_cents), 0) AS amount_cents,"
+        " COUNT(DISTINCT ss.customer_id) AS customers,"
+        " COUNT(DISTINCT ss.vehicle_id) AS vehicles"
+        " FROM sessions ss LEFT JOIN vehicles vh ON vh.id = ss.vehicle_id"
+        " WHERE ss.status = 'completed' AND ss.ended_at >= ?"
+        " AND ss.ended_at < ? GROUP BY make ORDER BY sessions DESC, make",
+        make_bounds).fetchall()
+    make_total = sum(int(r["sessions"]) for r in make_source)
+    make_rows = label_rows(make_source,
+                           ints=("sessions", "energy_mwh", "amount_cents", "customers",
+                               "vehicles"), strs=("make",))
+    for make_entry in make_rows:
+        make_entry["session_share_permille"] = permille_of(
+            as_int(make_entry, "sessions"), make_total)
+        make_entry["average_energy_milli_mwh"] = average_milli_or_zero(
+            as_int(make_entry, "energy_mwh"), as_int(make_entry, "sessions"))
+    return {
+        "period": period_pair(make_start, make_end), "makes": make_rows,
+        "sessions": make_total,
+        "energy_mwh": sum(as_int(r, "energy_mwh") for r in make_rows),
+    }
