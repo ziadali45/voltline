@@ -619,3 +619,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions and energy by vehicle make, no-vehicle apart.
 - `connector standard-meter-power --from DATE --to DATE` —
   readings, known power and peak by connector standard.
+- `reservation hold-fee-sessions --from DATE --to DATE` —
+  reservations with sessions, outcomes by hold fee band.

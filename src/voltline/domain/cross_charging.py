@@ -122,3 +122,42 @@ def connector_standard_meter_power(conn: sqlite3.Connection,
         "peak_power_milli_kw": max(
             (as_int(r, "peak_power_milli_kw") for r in stdmeter_rows), default=0),
     }
+
+
+def reservation_hold_fee_sessions(conn: sqlite3.Connection,
+                                  holdsession_start: date, holdsession_end: date) -> Record:
+    """Linked session outcomes by reservation hold fee band.
+
+          Hold fees exist to make bookings real; this checks whether
+          paid holds convert into completed charging more often than
+          free ones. Only reservations that produced a session count,
+          so the comparison is conversion quality, not booking volume.
+    """
+    holdsession_bounds = period_bounds(holdsession_start, holdsession_end)
+    holdsession_source = conn.execute(
+        "SELECT CASE WHEN rb.hold_fee_cents = 0 THEN 'free'"
+        " WHEN rb.hold_fee_cents < 500 THEN 'under_500'"
+        " ELSE '500_plus' END AS hold_band,"
+        " COUNT(DISTINCT rb.id) AS reservations, COUNT(ss.id) AS sessions,"
+        " COALESCE(SUM(ss.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(ss.status = 'active'), 0) AS active,"
+        " COALESCE(SUM(ss.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(ss.amount_cents), 0) AS amount_cents"
+        " FROM reservations rb JOIN sessions ss ON ss.reservation_id = rb.id"
+        " WHERE rb.starts_at >= ? AND rb.starts_at < ? GROUP BY hold_band",
+        holdsession_bounds).fetchall()
+    holdsession_total = sum(int(r["sessions"]) for r in holdsession_source)
+    holdsession_rows = band_rows(holdsession_source, key="hold_band",
+                                 labels=("free", "under_500", "500_plus"),
+                                 ints=("reservations", "sessions", "completed", "active",
+                                     "energy_mwh", "amount_cents"))
+    for holdsession_entry in holdsession_rows:
+        holdsession_entry["completion_permille"] = permille_of(
+            as_int(holdsession_entry, "completed"), as_int(holdsession_entry, "sessions"))
+        holdsession_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(holdsession_entry, "amount_cents"), as_int(holdsession_entry, "completed"))
+    return {
+        "period": period_pair(holdsession_start, holdsession_end), "bands": holdsession_rows,
+        "sessions": holdsession_total,
+        "completed": sum(as_int(r, "completed") for r in holdsession_rows),
+    }
