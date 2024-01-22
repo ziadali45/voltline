@@ -617,3 +617,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions, energy and amount by tariff currency.
 - `vehicle make-sessions --from DATE --to DATE` —
   completed sessions and energy by vehicle make, no-vehicle apart.
+- `connector standard-meter-power --from DATE --to DATE` —
+  readings, known power and peak by connector standard.

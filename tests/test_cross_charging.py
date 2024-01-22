@@ -52,3 +52,24 @@ def test_vehicle_make_sessions(conn: sqlite3.Connection, network: dict[str, Reco
     assert by_make["Tesla"]["vehicles"] == 1
     assert by_make["Tesla"]["average_energy_milli_mwh"] == 10_000_000_000
     assert report["sessions"] == 2
+
+
+def test_connector_standard_meter_power(conn: sqlite3.Connection,
+                                        network: dict[str, Record]) -> None:
+    session = completed_session(conn, network, day=10)
+    make(conn, "meter_reading", session_id=rid(session),
+         recorded_at="2026-12-10T10:15:00Z", meter_mwh=6_000_000,
+         power_kw_milli=60_000)
+    make(conn, "meter_reading", session_id=rid(session),
+         recorded_at="2026-12-10T10:30:00Z", meter_mwh=11_000_000)
+    report = cross_charging.connector_standard_meter_power(conn, *DEC)
+    by_standard = {row["standard"]: row for row in report["standards"]}
+    assert by_standard["ccs"]["readings"] == 2
+    assert by_standard["ccs"]["sessions"] == 1
+    assert by_standard["ccs"]["power_known"] == 1
+    assert by_standard["ccs"]["peak_power_milli_kw"] == 60_000
+    assert by_standard["ccs"]["average_power_milli_kw"] == 60_000
+    assert by_standard["ccs"]["power_known_permille"] == 500
+    assert by_standard["type2"]["readings"] == 0
+    assert report["readings"] == 2
+    assert report["peak_power_milli_kw"] == 60_000

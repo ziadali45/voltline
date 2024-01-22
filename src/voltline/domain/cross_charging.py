@@ -5,8 +5,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, label_rows, period_pair, permille_of
-from voltline.money import average_milli_or_zero
+from voltline.domain.common import as_int, band_rows, label_rows, period_pair, permille_of
+from voltline.money import average_milli_or_zero, average_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -81,4 +81,44 @@ def vehicle_make_sessions(conn: sqlite3.Connection, make_start: date, make_end: 
         "period": period_pair(make_start, make_end), "makes": make_rows,
         "sessions": make_total,
         "energy_mwh": sum(as_int(r, "energy_mwh") for r in make_rows),
+    }
+
+
+def connector_standard_meter_power(conn: sqlite3.Connection,
+                                   stdmeter_start: date, stdmeter_end: date) -> Record:
+    """Meter reading power by connector standard in a period.
+
+          Nameplate bands say what a plug could deliver; meter samples
+          say what it did deliver. Readings without power are counted
+          apart from the average so missing telemetry cannot drag a
+          standard's delivered power toward zero.
+    """
+    stdmeter_bounds = period_bounds(stdmeter_start, stdmeter_end)
+    stdmeter_source = conn.execute(
+        "SELECT cn.standard AS standard, COUNT(mr.id) AS readings,"
+        " COUNT(DISTINCT mr.session_id) AS sessions,"
+        " COALESCE(SUM(mr.power_kw_milli IS NOT NULL), 0) AS power_known,"
+        " COALESCE(SUM(mr.power_kw_milli), 0) AS power_total_milli_kw,"
+        " COALESCE(MAX(mr.power_kw_milli), 0) AS peak_power_milli_kw"
+        " FROM connectors cn JOIN sessions ss ON ss.connector_id = cn.id"
+        " LEFT JOIN meter_readings mr ON mr.session_id = ss.id"
+        " AND mr.recorded_at >= ? AND mr.recorded_at < ?"
+        " GROUP BY standard", stdmeter_bounds).fetchall()
+    stdmeter_total = sum(int(r["readings"]) for r in stdmeter_source)
+    stdmeter_rows = band_rows(stdmeter_source, key="standard",
+                              labels=("ccs", "chademo", "type2", "type1", "nacs", "gbt"),
+                              ints=("readings", "sessions", "power_known",
+                                  "power_total_milli_kw", "peak_power_milli_kw"))
+    for stdmeter_entry in stdmeter_rows:
+        stdmeter_entry["average_power_milli_kw"] = average_or_zero(
+            as_int(stdmeter_entry, "power_total_milli_kw"),
+            as_int(stdmeter_entry, "power_known"))
+        stdmeter_entry["power_known_permille"] = permille_of(
+            as_int(stdmeter_entry, "power_known"), as_int(stdmeter_entry, "readings"))
+        del stdmeter_entry["power_total_milli_kw"]
+    return {
+        "period": period_pair(stdmeter_start, stdmeter_end), "standards": stdmeter_rows,
+        "readings": stdmeter_total,
+        "peak_power_milli_kw": max(
+            (as_int(r, "peak_power_milli_kw") for r in stdmeter_rows), default=0),
     }
