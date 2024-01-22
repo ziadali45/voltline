@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from conftest import ACTOR, DEC, completed_session, make, start_session
+from conftest import ACTOR, DEC, completed_session, make, seeded_booking, start_session
 from voltline.domain import charging, cross_charging
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -73,3 +73,35 @@ def test_connector_standard_meter_power(conn: sqlite3.Connection,
     assert by_standard["type2"]["readings"] == 0
     assert report["readings"] == 2
     assert report["peak_power_milli_kw"] == 60_000
+
+
+def test_reservation_hold_fee_sessions(conn: sqlite3.Connection,
+                                       network: dict[str, Record]) -> None:
+    paid_booking = seeded_booking(
+        conn, network, network["customer"],
+        datetime(2026, 12, 10, 10, tzinfo=UTC),
+        datetime(2026, 12, 10, 11, tzinfo=UTC),
+        status="completed", hold_fee=500)
+    paid_session = start_session(
+        conn, network, reservation_id=rid(paid_booking),
+        started_at=datetime(2026, 12, 10, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(paid_session), actor=ACTOR,
+                          end_meter_mwh=21_000_000,
+                          ended_at=datetime(2026, 12, 10, 11, tzinfo=UTC))
+    free_booking = seeded_booking(
+        conn, network, network["customer"],
+        datetime(2026, 12, 12, 10, tzinfo=UTC),
+        datetime(2026, 12, 12, 11, tzinfo=UTC), status="checked_in")
+    start_session(conn, network, reservation_id=rid(free_booking),
+                  started_at=datetime(2026, 12, 12, 10, tzinfo=UTC))
+    report = cross_charging.reservation_hold_fee_sessions(conn, *DEC)
+    by_hold_band = {row["hold_band"]: row for row in report["bands"]}
+    assert by_hold_band["500_plus"]["reservations"] == 1
+    assert by_hold_band["500_plus"]["completed"] == 1
+    assert by_hold_band["500_plus"]["completion_permille"] == 1000
+    assert by_hold_band["500_plus"]["amount_cents"] == 950
+    assert by_hold_band["free"]["sessions"] == 1
+    assert by_hold_band["free"]["active"] == 1
+    assert by_hold_band["free"]["completion_permille"] == 0
+    assert by_hold_band["under_500"]["sessions"] == 0
+    assert report["sessions"] == 2
