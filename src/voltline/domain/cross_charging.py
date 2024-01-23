@@ -161,3 +161,42 @@ def reservation_hold_fee_sessions(conn: sqlite3.Connection,
         "sessions": holdsession_total,
         "completed": sum(as_int(r, "completed") for r in holdsession_rows),
     }
+
+
+def tariff_idle_fee_sessions(conn: sqlite3.Connection,
+                             idlefee_start: date, idlefee_end: date) -> Record:
+    """Idle dwell by tariff idle fee band in a period.
+
+          Idle fees only work if drivers move; banding dwell by the fee
+          that was supposed to prevent it shows whether higher fees buy
+          shorter blocking or merely charge for the same behaviour.
+          Free-idle tariffs are their own band, not a zero average.
+    """
+    idlefee_bounds = period_bounds(idlefee_start, idlefee_end)
+    idlefee_source = conn.execute(
+        "SELECT CASE WHEN tf.idle_fee_cents_per_min = 0 THEN 'free'"
+        " WHEN tf.idle_fee_cents_per_min < 5 THEN 'under_5'"
+        " WHEN tf.idle_fee_cents_per_min < 15 THEN '5_to_14'"
+        " ELSE '15_plus' END AS idle_band,"
+        " COUNT(DISTINCT tf.id) AS tariffs, COUNT(ss.id) AS sessions,"
+        " COALESCE(SUM(ss.idle_minutes), 0) AS idle_minutes,"
+        " COALESCE(SUM(ss.idle_minutes > 0), 0) AS idle_sessions,"
+        " COALESCE(SUM(ss.amount_cents), 0) AS amount_cents"
+        " FROM tariffs tf LEFT JOIN sessions ss ON ss.tariff_id = tf.id"
+        " AND ss.status = 'completed' AND ss.ended_at >= ?"
+        " AND ss.ended_at < ? GROUP BY idle_band", idlefee_bounds).fetchall()
+    idlefee_total = sum(int(r["sessions"]) for r in idlefee_source)
+    idlefee_rows = band_rows(idlefee_source, key="idle_band",
+                             labels=("free", "under_5", "5_to_14", "15_plus"),
+                             ints=("tariffs", "sessions", "idle_minutes", "idle_sessions",
+                                 "amount_cents"))
+    for idlefee_entry in idlefee_rows:
+        idlefee_entry["idle_permille"] = permille_of(
+            as_int(idlefee_entry, "idle_sessions"), as_int(idlefee_entry, "sessions"))
+        idlefee_entry["average_idle_milli_minutes"] = average_milli_or_zero(
+            as_int(idlefee_entry, "idle_minutes"), as_int(idlefee_entry, "sessions"))
+    return {
+        "period": period_pair(idlefee_start, idlefee_end), "bands": idlefee_rows,
+        "sessions": idlefee_total,
+        "idle_minutes": sum(as_int(r, "idle_minutes") for r in idlefee_rows),
+    }
