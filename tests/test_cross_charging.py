@@ -130,3 +130,26 @@ def test_tariff_idle_fee_sessions(conn: sqlite3.Connection, network: dict[str, R
     assert by_idle_band["5_to_14"]["amount_cents"] == 1250
     assert by_idle_band["15_plus"]["sessions"] == 0
     assert report["idle_minutes"] == 30
+
+
+def test_vehicle_battery_session_energy(conn: sqlite3.Connection,
+                                        network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=10)
+    big = make(conn, "vehicle", customer_id=rid(network["customer"]),
+               battery_capacity_kwh=75, connector_standard="ccs")
+    big_session = start_session(
+        conn, network, vehicle_id=rid(big),
+        started_at=datetime(2026, 12, 12, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(big_session), actor=ACTOR,
+                          end_meter_mwh=21_000_000,
+                          ended_at=datetime(2026, 12, 12, 11, tzinfo=UTC))
+    report = cross_charging.vehicle_battery_session_energy(conn, *DEC)
+    by_battery_band = {row["battery_band"]: row for row in report["bands"]}
+    assert by_battery_band["no_vehicle"]["sessions"] == 1
+    assert by_battery_band["70_to_99"]["sessions"] == 1
+    assert by_battery_band["70_to_99"]["vehicles"] == 1
+    assert by_battery_band["70_to_99"]["energy_mwh"] == 20_000_000
+    assert by_battery_band["70_to_99"]["energy_share_permille"] == 500
+    assert by_battery_band["under_40"]["sessions"] == 0
+    assert report["sessions"] == 2
+    assert report["energy_mwh"] == 40_000_000
