@@ -105,3 +105,28 @@ def test_reservation_hold_fee_sessions(conn: sqlite3.Connection,
     assert by_hold_band["free"]["completion_permille"] == 0
     assert by_hold_band["under_500"]["sessions"] == 0
     assert report["sessions"] == 2
+
+
+def test_tariff_idle_fee_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=10)
+    strict = make(conn, "tariff", status="active",
+                  energy_rate_cents_per_kwh=45, session_fee_cents=50,
+                  idle_fee_cents_per_min=10, idle_grace_min=0)
+    strict_session = start_session(
+        conn, network, tariff_id=rid(strict),
+        started_at=datetime(2026, 12, 12, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(strict_session), actor=ACTOR,
+                          end_meter_mwh=21_000_000, idle_minutes=30,
+                          ended_at=datetime(2026, 12, 12, 11, tzinfo=UTC))
+    report = cross_charging.tariff_idle_fee_sessions(conn, *DEC)
+    by_idle_band = {row["idle_band"]: row for row in report["bands"]}
+    assert by_idle_band["free"]["tariffs"] == 1
+    assert by_idle_band["free"]["sessions"] == 1
+    assert by_idle_band["free"]["idle_minutes"] == 0
+    assert by_idle_band["5_to_14"]["sessions"] == 1
+    assert by_idle_band["5_to_14"]["idle_minutes"] == 30
+    assert by_idle_band["5_to_14"]["idle_permille"] == 1000
+    assert by_idle_band["5_to_14"]["average_idle_milli_minutes"] == 30_000
+    assert by_idle_band["5_to_14"]["amount_cents"] == 1250
+    assert by_idle_band["15_plus"]["sessions"] == 0
+    assert report["idle_minutes"] == 30

@@ -621,3 +621,5 @@ write in their help text and require `--actor` like every mutation.
   readings, known power and peak by connector standard.
 - `reservation hold-fee-sessions --from DATE --to DATE` —
   reservations with sessions, outcomes by hold fee band.
+- `tariff idle-fee-sessions --from DATE --to DATE` —
+  completed sessions and idle dwell by tariff idle fee band.
