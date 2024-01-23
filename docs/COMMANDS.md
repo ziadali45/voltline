@@ -623,3 +623,5 @@ write in their help text and require `--actor` like every mutation.
   reservations with sessions, outcomes by hold fee band.
 - `tariff idle-fee-sessions --from DATE --to DATE` —
   completed sessions and idle dwell by tariff idle fee band.
+- `vehicle battery-session-energy --from DATE --to DATE` —
+  completed session energy by vehicle battery capacity band.

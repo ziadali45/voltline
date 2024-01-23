@@ -200,3 +200,46 @@ def tariff_idle_fee_sessions(conn: sqlite3.Connection,
         "sessions": idlefee_total,
         "idle_minutes": sum(as_int(r, "idle_minutes") for r in idlefee_rows),
     }
+
+
+def vehicle_battery_session_energy(conn: sqlite3.Connection,
+                                   battery_start: date, battery_end: date) -> Record:
+    """Completed session energy by vehicle battery band.
+
+          Capacity bands count registered vehicles; this measures how
+          much energy each band actually takes per session, which is
+          what dwell and pricing assumptions depend on. Sessions with
+          no vehicle recorded stay apart from unknown capacity.
+    """
+    battery_bounds = period_bounds(battery_start, battery_end)
+    battery_source = conn.execute(
+        "SELECT CASE WHEN ss.vehicle_id IS NULL THEN 'no_vehicle'"
+        " WHEN vh.battery_capacity_kwh IS NULL THEN 'unknown'"
+        " WHEN vh.battery_capacity_kwh < 40 THEN 'under_40'"
+        " WHEN vh.battery_capacity_kwh < 70 THEN '40_to_69'"
+        " WHEN vh.battery_capacity_kwh < 100 THEN '70_to_99'"
+        " ELSE '100_plus' END AS battery_band,"
+        " COUNT(*) AS sessions,"
+        " COALESCE(SUM(ss.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(ss.amount_cents), 0) AS amount_cents,"
+        " COUNT(DISTINCT ss.vehicle_id) AS vehicles"
+        " FROM sessions ss LEFT JOIN vehicles vh ON vh.id = ss.vehicle_id"
+        " WHERE ss.status = 'completed' AND ss.ended_at >= ?"
+        " AND ss.ended_at < ? GROUP BY battery_band", battery_bounds).fetchall()
+    battery_energy_total = sum(
+        int(r["energy_mwh"]) for r in battery_source)
+    battery_total = sum(int(r["sessions"]) for r in battery_source)
+    battery_rows = band_rows(battery_source, key="battery_band",
+                             labels=("no_vehicle", "unknown", "under_40", "40_to_69",
+                                 "70_to_99", "100_plus"),
+                             ints=("sessions", "energy_mwh", "amount_cents", "vehicles"))
+    for battery_entry in battery_rows:
+        battery_entry["average_energy_milli_mwh"] = average_milli_or_zero(
+            as_int(battery_entry, "energy_mwh"), as_int(battery_entry, "sessions"))
+        battery_entry["energy_share_permille"] = permille_of(
+            as_int(battery_entry, "energy_mwh"), battery_energy_total)
+    return {
+        "period": period_pair(battery_start, battery_end), "bands": battery_rows,
+        "sessions": battery_total,
+        "energy_mwh": sum(as_int(r, "energy_mwh") for r in battery_rows),
+    }
