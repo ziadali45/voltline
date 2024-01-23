@@ -345,5 +345,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("reservation", "hold-fee-sessions",
                 "linked session outcomes by reservation hold fee band",
                 cross_charging.reservation_hold_fee_sessions),
+    period_verb("tariff", "idle-fee-sessions", "idle dwell by tariff idle fee band",
+                cross_charging.tariff_idle_fee_sessions),
     # __VERBS__
 )
