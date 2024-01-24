@@ -352,5 +352,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_charging.vehicle_battery_session_energy),
     period_verb("customer", "status-payments", "payments by customer account status",
                 cross_customer.customer_status_payments),
+    period_verb("customer", "joined-cohort-sessions",
+                "period charging by customer joined cohort",
+                cross_customer.customer_joined_cohort_sessions),
     # __VERBS__
 )
