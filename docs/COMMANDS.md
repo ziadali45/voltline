@@ -625,3 +625,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions and idle dwell by tariff idle fee band.
 - `vehicle battery-session-energy --from DATE --to DATE` —
   completed session energy by vehicle battery capacity band.
+- `customer status-payments --from DATE --to DATE` —
+  payment outcomes and net cash by customer status.

@@ -17,6 +17,7 @@ from voltline.domain import (
     connector_analysis,
     connector_outcomes,
     cross_charging,
+    cross_customer,
     cross_estate,
     cross_network,
     customer_analysis,
@@ -349,5 +350,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_charging.tariff_idle_fee_sessions),
     period_verb("vehicle", "battery-session-energy", "session energy by vehicle battery band",
                 cross_charging.vehicle_battery_session_energy),
+    period_verb("customer", "status-payments", "payments by customer account status",
+                cross_customer.customer_status_payments),
     # __VERBS__
 )
