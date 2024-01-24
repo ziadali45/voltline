@@ -627,3 +627,5 @@ write in their help text and require `--actor` like every mutation.
   completed session energy by vehicle battery capacity band.
 - `customer status-payments --from DATE --to DATE` —
   payment outcomes and net cash by customer status.
+- `customer joined-cohort-sessions --from DATE --to DATE` —
+  customers and period sessions by joined-year cohort.

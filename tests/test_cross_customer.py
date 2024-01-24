@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from conftest import DEC, make
+from conftest import DEC, completed_session, make
 from voltline.domain import cross_customer
 from voltline.store import Record, rid
 
@@ -31,3 +31,24 @@ def test_customer_status_payments(conn: sqlite3.Connection, network: dict[str, R
     assert by_customer_status["closed"]["payments"] == 0
     assert report["payments"] == 3
     assert report["net_cents"] == 800
+
+
+def test_customer_joined_cohort_sessions(conn: sqlite3.Connection,
+                                         network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=10)
+    joined = make(conn, "customer", joined_on="2025-06-01")
+    completed_session(conn, network, day=11, customer=joined)
+    make(conn, "customer", joined_on="2026-01-15")
+    report = cross_customer.customer_joined_cohort_sessions(conn, *DEC)
+    by_cohort = {row["cohort"]: row for row in report["cohorts"]}
+    assert by_cohort["unknown"]["customers"] == 1
+    assert by_cohort["unknown"]["sessions"] == 1
+    assert by_cohort["unknown"]["active_permille"] == 1000
+    assert by_cohort["2025"]["customers"] == 1
+    assert by_cohort["2025"]["active_customers"] == 1
+    assert by_cohort["2026_plus"]["customers"] == 1
+    assert by_cohort["2026_plus"]["sessions"] == 0
+    assert by_cohort["2026_plus"]["active_permille"] == 0
+    assert by_cohort["pre_2024"]["customers"] == 0
+    assert report["sessions"] == 2
+    assert report["customers"] == 3
