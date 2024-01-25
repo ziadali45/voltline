@@ -52,3 +52,22 @@ def test_customer_joined_cohort_sessions(conn: sqlite3.Connection,
     assert by_cohort["pre_2024"]["customers"] == 0
     assert report["sessions"] == 2
     assert report["customers"] == 3
+
+
+def test_vehicle_standard_customer_status(conn: sqlite3.Connection,
+                                          network: dict[str, Record]) -> None:
+    make(conn, "vehicle", customer_id=rid(network["customer"]),
+         connector_standard="ccs", battery_capacity_kwh=75)
+    suspended = make(conn, "customer", status="suspended")
+    make(conn, "vehicle", customer_id=rid(suspended),
+         connector_standard="type2", battery_capacity_kwh=40)
+    report = cross_customer.vehicle_standard_customer_status(conn)
+    by_standard = {row["standard"]: row for row in report["standards"]}
+    assert by_standard["ccs"]["vehicles"] == 1
+    assert by_standard["ccs"]["suspended_customers"] == 0
+    assert by_standard["ccs"]["average_battery_milli_kwh"] == 75_000
+    assert by_standard["type2"]["vehicles"] == 1
+    assert by_standard["type2"]["suspended_permille"] == 1000
+    assert by_standard["chademo"]["vehicles"] == 0
+    assert report["vehicles"] == 2
+    assert report["suspended_customers"] == 1

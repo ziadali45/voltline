@@ -89,3 +89,41 @@ def customer_joined_cohort_sessions(conn: sqlite3.Connection,
         "sessions": cohort_total,
         "customers": sum(as_int(r, "customers") for r in cohort_rows),
     }
+
+
+def vehicle_standard_customer_status(conn: sqlite3.Connection) -> Record:
+    """Vehicles by connector standard with owner account status.
+
+          A standard whose owners are disproportionately suspended is a
+          collections or fraud pattern, not a fleet pattern. Battery
+          average uses only vehicles with capacity recorded, so missing
+          data cannot read as small batteries.
+    """
+    vehstd_source = conn.execute(
+        "SELECT vh.connector_standard AS standard,"
+        " COUNT(*) AS vehicles, COUNT(DISTINCT vh.customer_id) AS customers,"
+        " COUNT(DISTINCT CASE WHEN cu.status = 'suspended'"
+        " THEN cu.id END) AS suspended_customers,"
+        " COALESCE(SUM(vh.battery_capacity_kwh IS NOT NULL), 0)"
+        " AS battery_known,"
+        " COALESCE(SUM(vh.battery_capacity_kwh), 0) AS battery_kwh_total"
+        " FROM vehicles vh JOIN customers cu ON cu.id = vh.customer_id"
+        " WHERE vh.connector_standard IS NOT NULL GROUP BY standard").fetchall()
+    vehstd_total = sum(int(r["vehicles"]) for r in vehstd_source)
+    vehstd_rows = band_rows(vehstd_source, key="standard",
+                            labels=("ccs", "chademo", "type2", "type1", "nacs", "gbt"),
+                            ints=("vehicles", "customers", "suspended_customers",
+                                "battery_known", "battery_kwh_total"))
+    for vehstd_entry in vehstd_rows:
+        vehstd_entry["suspended_permille"] = permille_of(
+            as_int(vehstd_entry, "suspended_customers"),
+            as_int(vehstd_entry, "customers"))
+        vehstd_entry["average_battery_milli_kwh"] = average_milli_or_zero(
+            as_int(vehstd_entry, "battery_kwh_total"),
+            as_int(vehstd_entry, "battery_known"))
+        del vehstd_entry["battery_kwh_total"]
+    return {
+        "standards": vehstd_rows, "vehicles": vehstd_total,
+        "suspended_customers": sum(
+            as_int(r, "suspended_customers") for r in vehstd_rows),
+    }
