@@ -355,5 +355,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("customer", "joined-cohort-sessions",
                 "period charging by customer joined cohort",
                 cross_customer.customer_joined_cohort_sessions),
+    Verb("vehicle", "standard-customer-status", "vehicles by standard with owner account status",
+         cross_customer.vehicle_standard_customer_status, actor=False),
     # __VERBS__
 )

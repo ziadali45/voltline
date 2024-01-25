@@ -629,3 +629,5 @@ write in their help text and require `--actor` like every mutation.
   payment outcomes and net cash by customer status.
 - `customer joined-cohort-sessions --from DATE --to DATE` —
   customers and period sessions by joined-year cohort.
+- `vehicle standard-customer-status` —
+  vehicles, owners and suspended owners by connector standard.
