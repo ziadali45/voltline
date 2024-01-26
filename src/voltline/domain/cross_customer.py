@@ -162,3 +162,40 @@ def customer_status_api_keys(conn: sqlite3.Connection) -> Record:
         "active_keys": sum(as_int(r, "active_keys") for r in keystatus_rows),
         "admin_keys": sum(as_int(r, "admin_keys") for r in keystatus_rows),
     }
+
+
+def notification_channel_customer_status(conn: sqlite3.Connection) -> Record:
+    """Notifications by channel with recipient account status.
+
+          Channel mix counts messages; this asks who they went to.
+          Messages queued for suspended accounts are wasted sends and
+          sometimes a compliance problem, so suspended recipients are
+          counted per channel beside delivery outcomes. Payloads are
+          never shown, only whether a summary was recorded.
+    """
+    notifstatus_source = conn.execute(
+        "SELECT nt.channel AS channel, COUNT(*) AS notifications,"
+        " COUNT(DISTINCT nt.customer_id) AS customers,"
+        " COUNT(DISTINCT CASE WHEN cu.status = 'suspended'"
+        " THEN cu.id END) AS suspended_customers,"
+        " COALESCE(SUM(nt.status = 'queued'), 0) AS queued,"
+        " COALESCE(SUM(nt.status = 'sent'), 0) AS sent,"
+        " COALESCE(SUM(nt.status = 'failed'), 0) AS failed,"
+        " COALESCE(SUM(nt.payload_summary IS NOT NULL), 0) AS payload_known"
+        " FROM notifications nt JOIN customers cu"
+        " ON cu.id = nt.customer_id GROUP BY channel").fetchall()
+    notifstatus_total = sum(int(r["notifications"]) for r in notifstatus_source)
+    notifstatus_rows = band_rows(notifstatus_source, key="channel",
+                                 labels=("email", "sms", "push"),
+                                 ints=("notifications", "customers", "suspended_customers",
+                                     "queued", "sent", "failed", "payload_known"))
+    for notifstatus_entry in notifstatus_rows:
+        notifstatus_entry["failure_permille"] = permille_of(
+            as_int(notifstatus_entry, "failed"), as_int(notifstatus_entry, "notifications"))
+        notifstatus_entry["sent_permille"] = permille_of(
+            as_int(notifstatus_entry, "sent"), as_int(notifstatus_entry, "notifications"))
+    return {
+        "channels": notifstatus_rows, "notifications": notifstatus_total,
+        "queued": sum(as_int(r, "queued") for r in notifstatus_rows),
+        "failed": sum(as_int(r, "failed") for r in notifstatus_rows),
+    }

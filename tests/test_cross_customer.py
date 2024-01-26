@@ -92,3 +92,26 @@ def test_customer_status_api_keys(conn: sqlite3.Connection, network: dict[str, R
     assert by_customer_status["closed"]["api_keys"] == 0
     assert "key_hash" not in str(report)
     assert report["api_keys"] == 3
+
+
+def test_notification_channel_customer_status(conn: sqlite3.Connection,
+                                              network: dict[str, Record]) -> None:
+    make(conn, "notification", customer_id=rid(network["customer"]),
+         channel="email", template="receipt", status="sent",
+         payload_summary="receipt 950")
+    suspended = make(conn, "customer", status="suspended")
+    make(conn, "notification", customer_id=rid(suspended),
+         channel="sms", template="dunning", status="failed")
+    make(conn, "notification", customer_id=rid(network["customer"]),
+         channel="push", template="reminder", status="queued")
+    report = cross_customer.notification_channel_customer_status(conn)
+    by_channel = {row["channel"]: row for row in report["channels"]}
+    assert by_channel["email"]["sent"] == 1
+    assert by_channel["email"]["payload_known"] == 1
+    assert by_channel["email"]["sent_permille"] == 1000
+    assert by_channel["sms"]["failed"] == 1
+    assert by_channel["sms"]["suspended_customers"] == 1
+    assert by_channel["sms"]["failure_permille"] == 1000
+    assert by_channel["push"]["queued"] == 1
+    assert "receipt 950" not in str(report)
+    assert report["notifications"] == 3
