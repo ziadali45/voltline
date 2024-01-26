@@ -633,3 +633,5 @@ write in their help text and require `--actor` like every mutation.
   vehicles, owners and suspended owners by connector standard.
 - `customer status-api-keys` —
   key counts and scopes by customer status; hashes never shown.
+- `notification channel-customer-status` —
+  notification outcomes by channel, suspended recipients apart.
