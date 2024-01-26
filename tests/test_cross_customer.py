@@ -71,3 +71,24 @@ def test_vehicle_standard_customer_status(conn: sqlite3.Connection,
     assert by_standard["chademo"]["vehicles"] == 0
     assert report["vehicles"] == 2
     assert report["suspended_customers"] == 1
+
+
+def test_customer_status_api_keys(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "api_key", customer_id=rid(network["customer"]),
+         label="ops", status="active", scopes="read,admin")
+    suspended = make(conn, "customer", status="suspended")
+    make(conn, "api_key", customer_id=rid(suspended), label="old",
+         status="active", scopes="read")
+    make(conn, "api_key", customer_id=rid(suspended), label="dead",
+         status="revoked", scopes="charge")
+    report = cross_customer.customer_status_api_keys(conn)
+    by_customer_status = {row["customer_status"]: row for row in report["statuses"]}
+    assert by_customer_status["active"]["api_keys"] == 1
+    assert by_customer_status["active"]["admin_keys"] == 1
+    assert by_customer_status["active"]["never_used"] == 1
+    assert by_customer_status["suspended"]["api_keys"] == 2
+    assert by_customer_status["suspended"]["active_keys"] == 1
+    assert by_customer_status["suspended"]["active_permille"] == 500
+    assert by_customer_status["closed"]["api_keys"] == 0
+    assert "key_hash" not in str(report)
+    assert report["api_keys"] == 3

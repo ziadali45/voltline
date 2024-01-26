@@ -357,5 +357,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_customer.customer_joined_cohort_sessions),
     Verb("vehicle", "standard-customer-status", "vehicles by standard with owner account status",
          cross_customer.vehicle_standard_customer_status, actor=False),
+    Verb("customer", "status-api-keys", "API keys by customer account status",
+         cross_customer.customer_status_api_keys, actor=False),
     # __VERBS__
 )
