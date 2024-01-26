@@ -631,3 +631,5 @@ write in their help text and require `--actor` like every mutation.
   customers and period sessions by joined-year cohort.
 - `vehicle standard-customer-status` —
   vehicles, owners and suspended owners by connector standard.
+- `customer status-api-keys` —
+  key counts and scopes by customer status; hashes never shown.

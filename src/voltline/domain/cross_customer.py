@@ -127,3 +127,38 @@ def vehicle_standard_customer_status(conn: sqlite3.Connection) -> Record:
         "suspended_customers": sum(
             as_int(r, "suspended_customers") for r in vehstd_rows),
     }
+
+
+def customer_status_api_keys(conn: sqlite3.Connection) -> Record:
+    """API keys by customer account status.
+
+          Active keys belonging to suspended or closed accounts should
+          not exist; counting them by account status turns that policy
+          into a number. Only counts and scope tallies are reported:
+          hashes and prefixes never leave the store.
+    """
+    keystatus_source = conn.execute(
+        "SELECT cu.status AS customer_status,"
+        " COUNT(DISTINCT cu.id) AS customers, COUNT(ak.id) AS api_keys,"
+        " COALESCE(SUM(ak.status = 'active'), 0) AS active_keys,"
+        " COALESCE(SUM(ak.status = 'revoked'), 0) AS revoked_keys,"
+        " COALESCE(SUM(ak.status = 'expired'), 0) AS expired_keys,"
+        " COALESCE(SUM(ak.scopes LIKE '%admin%'), 0) AS admin_keys,"
+        " COALESCE(SUM(ak.last_used_at IS NULL), 0) AS never_used"
+        " FROM customers cu LEFT JOIN api_keys ak"
+        " ON ak.customer_id = cu.id GROUP BY customer_status").fetchall()
+    keystatus_total = sum(int(r["api_keys"]) for r in keystatus_source)
+    keystatus_rows = band_rows(keystatus_source, key="customer_status",
+                               labels=("active", "suspended", "closed"),
+                               ints=("customers", "api_keys", "active_keys", "revoked_keys",
+                                   "expired_keys", "admin_keys", "never_used"))
+    for keystatus_entry in keystatus_rows:
+        keystatus_entry["keys_per_customer_milli"] = average_milli_or_zero(
+            as_int(keystatus_entry, "api_keys"), as_int(keystatus_entry, "customers"))
+        keystatus_entry["active_permille"] = permille_of(
+            as_int(keystatus_entry, "active_keys"), as_int(keystatus_entry, "api_keys"))
+    return {
+        "statuses": keystatus_rows, "api_keys": keystatus_total,
+        "active_keys": sum(as_int(r, "active_keys") for r in keystatus_rows),
+        "admin_keys": sum(as_int(r, "admin_keys") for r in keystatus_rows),
+    }
