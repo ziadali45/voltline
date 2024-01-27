@@ -22,8 +22,8 @@ def customer_status_payments(conn: sqlite3.Connection,
     """
     custpay_bounds = period_bounds(custpay_start, custpay_end)
     custpay_source = conn.execute(
-        "SELECT cu.status AS customer_status,"
-        " COUNT(DISTINCT cu.id) AS customers, COUNT(pm.id) AS payments,"
+        "SELECT cp.status AS customer_status,"
+        " COUNT(DISTINCT cp.id) AS customers, COUNT(pm.id) AS payments,"
         " COALESCE(SUM(pm.status = 'completed'), 0) AS completed,"
         " COALESCE(SUM(pm.status = 'refunded'), 0) AS refunded,"
         " COALESCE(SUM(pm.status = 'failed'), 0) AS failed,"
@@ -31,8 +31,8 @@ def customer_status_payments(conn: sqlite3.Connection,
         " THEN pm.amount_cents END), 0) AS completed_cents,"
         " COALESCE(SUM(CASE WHEN pm.status = 'refunded'"
         " THEN pm.amount_cents END), 0) AS refunded_cents"
-        " FROM customers cu LEFT JOIN payments pm"
-        " ON pm.customer_id = cu.id AND pm.received_at >= ?"
+        " FROM customers cp LEFT JOIN payments pm"
+        " ON pm.customer_id = cp.id AND pm.received_at >= ?"
         " AND pm.received_at < ? GROUP BY customer_status", custpay_bounds).fetchall()
     custpay_total = sum(int(r["payments"]) for r in custpay_source)
     custpay_rows = band_rows(custpay_source, key="customer_status",
@@ -62,17 +62,17 @@ def customer_joined_cohort_sessions(conn: sqlite3.Connection,
     """
     cohort_bounds = period_bounds(cohort_start, cohort_end)
     cohort_source = conn.execute(
-        "SELECT CASE WHEN cu.joined_on IS NULL THEN 'unknown'"
-        " WHEN substr(cu.joined_on, 1, 4) < '2024' THEN 'pre_2024'"
-        " WHEN substr(cu.joined_on, 1, 4) = '2024' THEN '2024'"
-        " WHEN substr(cu.joined_on, 1, 4) = '2025' THEN '2025'"
+        "SELECT CASE WHEN ch.joined_on IS NULL THEN 'unknown'"
+        " WHEN substr(ch.joined_on, 1, 4) < '2024' THEN 'pre_2024'"
+        " WHEN substr(ch.joined_on, 1, 4) = '2024' THEN '2024'"
+        " WHEN substr(ch.joined_on, 1, 4) = '2025' THEN '2025'"
         " ELSE '2026_plus' END AS cohort,"
-        " COUNT(DISTINCT cu.id) AS customers, COUNT(ss.id) AS sessions,"
+        " COUNT(DISTINCT ch.id) AS customers, COUNT(ss.id) AS sessions,"
         " COUNT(DISTINCT ss.customer_id) AS active_customers,"
         " COALESCE(SUM(ss.energy_mwh), 0) AS energy_mwh,"
         " COALESCE(SUM(ss.amount_cents), 0) AS amount_cents"
-        " FROM customers cu LEFT JOIN sessions ss"
-        " ON ss.customer_id = cu.id AND ss.status = 'completed'"
+        " FROM customers ch LEFT JOIN sessions ss"
+        " ON ss.customer_id = ch.id AND ss.status = 'completed'"
         " AND ss.ended_at >= ? AND ss.ended_at < ? GROUP BY cohort", cohort_bounds).fetchall()
     cohort_total = sum(int(r["sessions"]) for r in cohort_source)
     cohort_rows = band_rows(cohort_source, key="cohort",
@@ -138,15 +138,15 @@ def customer_status_api_keys(conn: sqlite3.Connection) -> Record:
           hashes and prefixes never leave the store.
     """
     keystatus_source = conn.execute(
-        "SELECT cu.status AS customer_status,"
-        " COUNT(DISTINCT cu.id) AS customers, COUNT(ak.id) AS api_keys,"
+        "SELECT ka.status AS customer_status,"
+        " COUNT(DISTINCT ka.id) AS customers, COUNT(ak.id) AS api_keys,"
         " COALESCE(SUM(ak.status = 'active'), 0) AS active_keys,"
         " COALESCE(SUM(ak.status = 'revoked'), 0) AS revoked_keys,"
         " COALESCE(SUM(ak.status = 'expired'), 0) AS expired_keys,"
         " COALESCE(SUM(ak.scopes LIKE '%admin%'), 0) AS admin_keys,"
         " COALESCE(SUM(ak.last_used_at IS NULL), 0) AS never_used"
-        " FROM customers cu LEFT JOIN api_keys ak"
-        " ON ak.customer_id = cu.id GROUP BY customer_status").fetchall()
+        " FROM customers ka LEFT JOIN api_keys ak"
+        " ON ak.customer_id = ka.id GROUP BY customer_status").fetchall()
     keystatus_total = sum(int(r["api_keys"]) for r in keystatus_source)
     keystatus_rows = band_rows(keystatus_source, key="customer_status",
                                labels=("active", "suspended", "closed"),
@@ -176,14 +176,14 @@ def notification_channel_customer_status(conn: sqlite3.Connection) -> Record:
     notifstatus_source = conn.execute(
         "SELECT nt.channel AS channel, COUNT(*) AS notifications,"
         " COUNT(DISTINCT nt.customer_id) AS customers,"
-        " COUNT(DISTINCT CASE WHEN cu.status = 'suspended'"
-        " THEN cu.id END) AS suspended_customers,"
+        " COUNT(DISTINCT CASE WHEN nc.status = 'suspended'"
+        " THEN nc.id END) AS suspended_customers,"
         " COALESCE(SUM(nt.status = 'queued'), 0) AS queued,"
         " COALESCE(SUM(nt.status = 'sent'), 0) AS sent,"
         " COALESCE(SUM(nt.status = 'failed'), 0) AS failed,"
         " COALESCE(SUM(nt.payload_summary IS NOT NULL), 0) AS payload_known"
-        " FROM notifications nt JOIN customers cu"
-        " ON cu.id = nt.customer_id GROUP BY channel").fetchall()
+        " FROM notifications nt JOIN customers nc"
+        " ON nc.id = nt.customer_id GROUP BY channel").fetchall()
     notifstatus_total = sum(int(r["notifications"]) for r in notifstatus_source)
     notifstatus_rows = band_rows(notifstatus_source, key="channel",
                                  labels=("email", "sms", "push"),
@@ -212,17 +212,17 @@ def customer_credit_band_reservations(conn: sqlite3.Connection,
     """
     creditres_bounds = period_bounds(creditres_start, creditres_end)
     creditres_source = conn.execute(
-        "SELECT CASE WHEN cu.credit_limit_cents = 0 THEN 'zero'"
-        " WHEN cu.credit_limit_cents < 5000 THEN 'under_50'"
-        " WHEN cu.credit_limit_cents < 20000 THEN '50_to_199'"
+        "SELECT CASE WHEN cr.credit_limit_cents = 0 THEN 'zero'"
+        " WHEN cr.credit_limit_cents < 5000 THEN 'under_50'"
+        " WHEN cr.credit_limit_cents < 20000 THEN '50_to_199'"
         " ELSE '200_plus' END AS credit_band,"
-        " COUNT(DISTINCT cu.id) AS customers, COUNT(rb.id) AS reservations,"
+        " COUNT(DISTINCT cr.id) AS customers, COUNT(rb.id) AS reservations,"
         " COALESCE(SUM(rb.status = 'completed'), 0) AS completed,"
         " COALESCE(SUM(rb.status = 'no_show'), 0) AS no_show,"
         " COALESCE(SUM(rb.status = 'cancelled'), 0) AS cancelled,"
         " COALESCE(SUM(rb.hold_fee_cents), 0) AS hold_fees_cents"
-        " FROM customers cu LEFT JOIN reservations rb"
-        " ON rb.customer_id = cu.id AND rb.starts_at >= ?"
+        " FROM customers cr LEFT JOIN reservations rb"
+        " ON rb.customer_id = cr.id AND rb.starts_at >= ?"
         " AND rb.starts_at < ? GROUP BY credit_band", creditres_bounds).fetchall()
     creditres_total = sum(int(r["reservations"]) for r in creditres_source)
     creditres_rows = band_rows(creditres_source, key="credit_band",

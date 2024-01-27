@@ -40,7 +40,7 @@ def test_connector_cable_fault_bands(conn: sqlite3.Connection, network: dict[str
 
 
 def test_site_country_charging(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=10)
+    completed_session(conn, network, day=18)
     eg_site = make(conn, "site", country_code="EG", grid_capacity_kw=300,
                    status="active")
     eg_point = make(conn, "charge_point", site_id=rid(eg_site),
@@ -114,8 +114,9 @@ def test_site_status_open_faults(conn: sqlite3.Connection, network: dict[str, Re
     assert report["sites"] == 2
 
 
-def test_connector_standard_reservations(conn: sqlite3.Connection,
-                                         network: dict[str, Record]) -> None:
+def test_connector_standard_reservations(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
     seeded_booking(conn, network, network["customer"],
                    datetime(2026, 12, 10, 10, tzinfo=UTC),
                    datetime(2026, 12, 10, 11, tzinfo=UTC),
@@ -131,16 +132,16 @@ def test_connector_standard_reservations(conn: sqlite3.Connection,
                    datetime(2026, 12, 12, 11, tzinfo=UTC),
                    status="no_show", hold_fee=300, connector=type2)
     report = cross_network.connector_standard_reservations(conn, *DEC)
-    by_standard = {row["standard"]: row for row in report["standards"]}
-    assert by_standard["ccs"]["connectors"] == 1
-    assert by_standard["ccs"]["reservations"] == 2
-    assert by_standard["ccs"]["completed"] == 1
-    assert by_standard["ccs"]["cancelled"] == 1
-    assert by_standard["ccs"]["hold_fees_cents"] == 500
-    assert by_standard["ccs"]["held_minutes"] == 90
-    assert by_standard["ccs"]["average_held_milli_minutes"] == 45_000
-    assert by_standard["type2"]["no_show"] == 1
-    assert by_standard["type2"]["no_show_permille"] == 1000
-    assert by_standard["chademo"]["reservations"] == 0
+    by_connector = {row["standard"]: row for row in report["standards"]}
+    assert by_connector["ccs"]["connectors"] == 1
+    assert by_connector["ccs"]["reservations"] == 2
+    assert by_connector["ccs"]["completed"] == 1
+    assert by_connector["ccs"]["cancelled"] == 1
+    assert by_connector["ccs"]["hold_fees_cents"] == 500
+    assert by_connector["ccs"]["held_minutes"] == 90
+    assert by_connector["ccs"]["average_held_milli_minutes"] == 45_000
+    assert by_connector["type2"]["no_show"] == 1
+    assert by_connector["type2"]["no_show_permille"] == 1000
+    assert by_connector["chademo"]["reservations"] == 0
     assert report["reservations"] == 3
     assert report["hold_fees_cents"] == 800

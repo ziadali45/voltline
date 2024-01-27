@@ -10,8 +10,7 @@ from voltline.domain import cross_estate, faults
 from voltline.store import Record, rid
 
 
-def test_charge_point_heartbeat_bands(conn: sqlite3.Connection,
-                                      network: dict[str, Record]) -> None:
+def test_charge_point_heartbeat_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     make(conn, "charge_point", site_id=rid(network["site"]),
          max_power_kw=50, status="online",
          last_heartbeat_at="2026-12-24T10:00:00Z")
@@ -58,8 +57,9 @@ def test_site_grid_load_events(conn: sqlite3.Connection, network: dict[str, Reco
     assert report["capped_minutes"] == 180
 
 
-def test_charge_point_power_maintenance(conn: sqlite3.Connection,
-                                        network: dict[str, Record]) -> None:
+def test_charge_point_power_maintenance(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
     rapid_job = seeded_job(conn, rid(network["charge_point"]),
                            "Replace PSU", date(2026, 12, 10), "Ada", 10_000)
     faults.complete_maintenance(conn, rid(rapid_job), actor=ACTOR,

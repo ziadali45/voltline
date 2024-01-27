@@ -34,7 +34,7 @@ def test_tariff_currency_sessions(conn: sqlite3.Connection, network: dict[str, R
 
 
 def test_vehicle_make_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=10)
+    completed_session(conn, network, day=13)
     tesla = make(conn, "vehicle", customer_id=rid(network["customer"]),
                  make="Tesla", connector_standard="ccs")
     tesla_session = start_session(
@@ -54,29 +54,31 @@ def test_vehicle_make_sessions(conn: sqlite3.Connection, network: dict[str, Reco
     assert report["sessions"] == 2
 
 
-def test_connector_standard_meter_power(conn: sqlite3.Connection,
-                                        network: dict[str, Record]) -> None:
-    session = completed_session(conn, network, day=10)
+def test_connector_standard_meter_power(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    session = completed_session(conn, network, day=14)
     make(conn, "meter_reading", session_id=rid(session),
          recorded_at="2026-12-10T10:15:00Z", meter_mwh=6_000_000,
          power_kw_milli=60_000)
     make(conn, "meter_reading", session_id=rid(session),
          recorded_at="2026-12-10T10:30:00Z", meter_mwh=11_000_000)
     report = cross_charging.connector_standard_meter_power(conn, *DEC)
-    by_standard = {row["standard"]: row for row in report["standards"]}
-    assert by_standard["ccs"]["readings"] == 2
-    assert by_standard["ccs"]["sessions"] == 1
-    assert by_standard["ccs"]["power_known"] == 1
-    assert by_standard["ccs"]["peak_power_milli_kw"] == 60_000
-    assert by_standard["ccs"]["average_power_milli_kw"] == 60_000
-    assert by_standard["ccs"]["power_known_permille"] == 500
-    assert by_standard["type2"]["readings"] == 0
+    by_connector = {row["standard"]: row for row in report["standards"]}
+    assert by_connector["ccs"]["readings"] == 2
+    assert by_connector["ccs"]["sessions"] == 1
+    assert by_connector["ccs"]["power_known"] == 1
+    assert by_connector["ccs"]["peak_power_milli_kw"] == 60_000
+    assert by_connector["ccs"]["average_power_milli_kw"] == 60_000
+    assert by_connector["ccs"]["power_known_permille"] == 500
+    assert by_connector["type2"]["readings"] == 0
     assert report["readings"] == 2
     assert report["peak_power_milli_kw"] == 60_000
 
 
-def test_reservation_hold_fee_sessions(conn: sqlite3.Connection,
-                                       network: dict[str, Record]) -> None:
+def test_reservation_hold_fee_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
     paid_booking = seeded_booking(
         conn, network, network["customer"],
         datetime(2026, 12, 10, 10, tzinfo=UTC),
@@ -108,7 +110,7 @@ def test_reservation_hold_fee_sessions(conn: sqlite3.Connection,
 
 
 def test_tariff_idle_fee_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=10)
+    completed_session(conn, network, day=15)
     strict = make(conn, "tariff", status="active",
                   energy_rate_cents_per_kwh=45, session_fee_cents=50,
                   idle_fee_cents_per_min=10, idle_grace_min=0)
@@ -132,9 +134,10 @@ def test_tariff_idle_fee_sessions(conn: sqlite3.Connection, network: dict[str, R
     assert report["idle_minutes"] == 30
 
 
-def test_vehicle_battery_session_energy(conn: sqlite3.Connection,
-                                        network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=10)
+def test_vehicle_battery_session_energy(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    completed_session(conn, network, day=16)
     big = make(conn, "vehicle", customer_id=rid(network["customer"]),
                battery_capacity_kwh=75, connector_standard="ccs")
     big_session = start_session(
