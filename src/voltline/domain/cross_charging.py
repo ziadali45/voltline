@@ -23,13 +23,13 @@ def tariff_currency_sessions(conn: sqlite3.Connection,
     currency_bounds = period_bounds(currency_start, currency_end)
     currency_source = conn.execute(
         "SELECT tf.currency AS currency, COUNT(DISTINCT tf.id) AS tariffs,"
-        " COUNT(ss.id) AS sessions,"
-        " COALESCE(SUM(ss.energy_mwh), 0) AS energy_mwh,"
-        " COALESCE(SUM(ss.amount_cents), 0) AS amount_cents,"
-        " COALESCE(SUM(ss.tax_cents), 0) AS tax_cents"
-        " FROM tariffs tf LEFT JOIN sessions ss ON ss.tariff_id = tf.id"
-        " AND ss.status = 'completed' AND ss.ended_at >= ?"
-        " AND ss.ended_at < ? GROUP BY currency"
+        " COUNT(cs.id) AS sessions,"
+        " COALESCE(SUM(cs.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(cs.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(cs.tax_cents), 0) AS tax_cents"
+        " FROM tariffs tf LEFT JOIN sessions cs ON cs.tariff_id = tf.id"
+        " AND cs.status = 'completed' AND cs.ended_at >= ?"
+        " AND cs.ended_at < ? GROUP BY currency"
         " ORDER BY sessions DESC, currency", currency_bounds).fetchall()
     currency_total = sum(int(r["sessions"]) for r in currency_source)
     currency_rows = label_rows(currency_source,
@@ -57,16 +57,16 @@ def vehicle_make_sessions(conn: sqlite3.Connection, make_start: date, make_end: 
     """
     make_bounds = period_bounds(make_start, make_end)
     make_source = conn.execute(
-        "SELECT CASE WHEN ss.vehicle_id IS NULL THEN 'no_vehicle'"
+        "SELECT CASE WHEN ms.vehicle_id IS NULL THEN 'no_vehicle'"
         " ELSE COALESCE(vh.make, 'unknown_make') END AS make,"
         " COUNT(*) AS sessions,"
-        " COALESCE(SUM(ss.energy_mwh), 0) AS energy_mwh,"
-        " COALESCE(SUM(ss.amount_cents), 0) AS amount_cents,"
-        " COUNT(DISTINCT ss.customer_id) AS customers,"
-        " COUNT(DISTINCT ss.vehicle_id) AS vehicles"
-        " FROM sessions ss LEFT JOIN vehicles vh ON vh.id = ss.vehicle_id"
-        " WHERE ss.status = 'completed' AND ss.ended_at >= ?"
-        " AND ss.ended_at < ? GROUP BY make ORDER BY sessions DESC, make",
+        " COALESCE(SUM(ms.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(ms.amount_cents), 0) AS amount_cents,"
+        " COUNT(DISTINCT ms.customer_id) AS customers,"
+        " COUNT(DISTINCT ms.vehicle_id) AS vehicles"
+        " FROM sessions ms LEFT JOIN vehicles vh ON vh.id = ms.vehicle_id"
+        " WHERE ms.status = 'completed' AND ms.ended_at >= ?"
+        " AND ms.ended_at < ? GROUP BY make ORDER BY sessions DESC, make",
         make_bounds).fetchall()
     make_total = sum(int(r["sessions"]) for r in make_source)
     make_rows = label_rows(make_source,
@@ -100,8 +100,8 @@ def connector_standard_meter_power(conn: sqlite3.Connection,
         " COALESCE(SUM(mr.power_kw_milli IS NOT NULL), 0) AS power_known,"
         " COALESCE(SUM(mr.power_kw_milli), 0) AS power_total_milli_kw,"
         " COALESCE(MAX(mr.power_kw_milli), 0) AS peak_power_milli_kw"
-        " FROM connectors cn JOIN sessions ss ON ss.connector_id = cn.id"
-        " LEFT JOIN meter_readings mr ON mr.session_id = ss.id"
+        " FROM connectors cn JOIN sessions mt ON mt.connector_id = cn.id"
+        " LEFT JOIN meter_readings mr ON mr.session_id = mt.id"
         " AND mr.recorded_at >= ? AND mr.recorded_at < ?"
         " GROUP BY standard", stdmeter_bounds).fetchall()
     stdmeter_total = sum(int(r["readings"]) for r in stdmeter_source)
@@ -138,12 +138,12 @@ def reservation_hold_fee_sessions(conn: sqlite3.Connection,
         "SELECT CASE WHEN rb.hold_fee_cents = 0 THEN 'free'"
         " WHEN rb.hold_fee_cents < 500 THEN 'under_500'"
         " ELSE '500_plus' END AS hold_band,"
-        " COUNT(DISTINCT rb.id) AS reservations, COUNT(ss.id) AS sessions,"
-        " COALESCE(SUM(ss.status = 'completed'), 0) AS completed,"
-        " COALESCE(SUM(ss.status = 'active'), 0) AS active,"
-        " COALESCE(SUM(ss.energy_mwh), 0) AS energy_mwh,"
-        " COALESCE(SUM(ss.amount_cents), 0) AS amount_cents"
-        " FROM reservations rb JOIN sessions ss ON ss.reservation_id = rb.id"
+        " COUNT(DISTINCT rb.id) AS reservations, COUNT(hs.id) AS sessions,"
+        " COALESCE(SUM(hs.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(hs.status = 'active'), 0) AS active,"
+        " COALESCE(SUM(hs.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(hs.amount_cents), 0) AS amount_cents"
+        " FROM reservations rb JOIN sessions hs ON hs.reservation_id = rb.id"
         " WHERE rb.starts_at >= ? AND rb.starts_at < ? GROUP BY hold_band",
         holdsession_bounds).fetchall()
     holdsession_total = sum(int(r["sessions"]) for r in holdsession_source)
@@ -178,13 +178,13 @@ def tariff_idle_fee_sessions(conn: sqlite3.Connection,
         " WHEN tf.idle_fee_cents_per_min < 5 THEN 'under_5'"
         " WHEN tf.idle_fee_cents_per_min < 15 THEN '5_to_14'"
         " ELSE '15_plus' END AS idle_band,"
-        " COUNT(DISTINCT tf.id) AS tariffs, COUNT(ss.id) AS sessions,"
-        " COALESCE(SUM(ss.idle_minutes), 0) AS idle_minutes,"
-        " COALESCE(SUM(ss.idle_minutes > 0), 0) AS idle_sessions,"
-        " COALESCE(SUM(ss.amount_cents), 0) AS amount_cents"
-        " FROM tariffs tf LEFT JOIN sessions ss ON ss.tariff_id = tf.id"
-        " AND ss.status = 'completed' AND ss.ended_at >= ?"
-        " AND ss.ended_at < ? GROUP BY idle_band", idlefee_bounds).fetchall()
+        " COUNT(DISTINCT tf.id) AS tariffs, COUNT(idl.id) AS sessions,"
+        " COALESCE(SUM(idl.idle_minutes), 0) AS idle_minutes,"
+        " COALESCE(SUM(idl.idle_minutes > 0), 0) AS idle_sessions,"
+        " COALESCE(SUM(idl.amount_cents), 0) AS amount_cents"
+        " FROM tariffs tf LEFT JOIN sessions idl ON idl.tariff_id = tf.id"
+        " AND idl.status = 'completed' AND idl.ended_at >= ?"
+        " AND idl.ended_at < ? GROUP BY idle_band", idlefee_bounds).fetchall()
     idlefee_total = sum(int(r["sessions"]) for r in idlefee_source)
     idlefee_rows = band_rows(idlefee_source, key="idle_band",
                              labels=("free", "under_5", "5_to_14", "15_plus"),
@@ -213,19 +213,19 @@ def vehicle_battery_session_energy(conn: sqlite3.Connection,
     """
     battery_bounds = period_bounds(battery_start, battery_end)
     battery_source = conn.execute(
-        "SELECT CASE WHEN ss.vehicle_id IS NULL THEN 'no_vehicle'"
+        "SELECT CASE WHEN bs.vehicle_id IS NULL THEN 'no_vehicle'"
         " WHEN vh.battery_capacity_kwh IS NULL THEN 'unknown'"
         " WHEN vh.battery_capacity_kwh < 40 THEN 'under_40'"
         " WHEN vh.battery_capacity_kwh < 70 THEN '40_to_69'"
         " WHEN vh.battery_capacity_kwh < 100 THEN '70_to_99'"
         " ELSE '100_plus' END AS battery_band,"
         " COUNT(*) AS sessions,"
-        " COALESCE(SUM(ss.energy_mwh), 0) AS energy_mwh,"
-        " COALESCE(SUM(ss.amount_cents), 0) AS amount_cents,"
-        " COUNT(DISTINCT ss.vehicle_id) AS vehicles"
-        " FROM sessions ss LEFT JOIN vehicles vh ON vh.id = ss.vehicle_id"
-        " WHERE ss.status = 'completed' AND ss.ended_at >= ?"
-        " AND ss.ended_at < ? GROUP BY battery_band", battery_bounds).fetchall()
+        " COALESCE(SUM(bs.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(bs.amount_cents), 0) AS amount_cents,"
+        " COUNT(DISTINCT bs.vehicle_id) AS vehicles"
+        " FROM sessions bs LEFT JOIN vehicles vh ON vh.id = bs.vehicle_id"
+        " WHERE bs.status = 'completed' AND bs.ended_at >= ?"
+        " AND bs.ended_at < ? GROUP BY battery_band", battery_bounds).fetchall()
     battery_energy_total = sum(
         int(r["energy_mwh"]) for r in battery_source)
     battery_total = sum(int(r["sessions"]) for r in battery_source)
