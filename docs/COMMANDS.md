@@ -635,3 +635,5 @@ write in their help text and require `--actor` like every mutation.
   key counts and scopes by customer status; hashes never shown.
 - `notification channel-customer-status` —
   notification outcomes by channel, suspended recipients apart.
+- `customer credit-band-reservations --from DATE --to DATE` —
+  bookings and outcomes by customer credit limit band.

@@ -199,3 +199,43 @@ def notification_channel_customer_status(conn: sqlite3.Connection) -> Record:
         "queued": sum(as_int(r, "queued") for r in notifstatus_rows),
         "failed": sum(as_int(r, "failed") for r in notifstatus_rows),
     }
+
+
+def customer_credit_band_reservations(conn: sqlite3.Connection,
+                                      creditres_start: date, creditres_end: date) -> Record:
+    """Reservation outcomes by customer credit limit band.
+
+          Credit limits gate charging, not booking; this checks whether
+          low-limit accounts book and abandon plugs at higher rates.
+          Bands are in major units from the cent limit, with a zero
+          limit named apart from a small one.
+    """
+    creditres_bounds = period_bounds(creditres_start, creditres_end)
+    creditres_source = conn.execute(
+        "SELECT CASE WHEN cu.credit_limit_cents = 0 THEN 'zero'"
+        " WHEN cu.credit_limit_cents < 5000 THEN 'under_50'"
+        " WHEN cu.credit_limit_cents < 20000 THEN '50_to_199'"
+        " ELSE '200_plus' END AS credit_band,"
+        " COUNT(DISTINCT cu.id) AS customers, COUNT(rb.id) AS reservations,"
+        " COALESCE(SUM(rb.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(rb.status = 'no_show'), 0) AS no_show,"
+        " COALESCE(SUM(rb.status = 'cancelled'), 0) AS cancelled,"
+        " COALESCE(SUM(rb.hold_fee_cents), 0) AS hold_fees_cents"
+        " FROM customers cu LEFT JOIN reservations rb"
+        " ON rb.customer_id = cu.id AND rb.starts_at >= ?"
+        " AND rb.starts_at < ? GROUP BY credit_band", creditres_bounds).fetchall()
+    creditres_total = sum(int(r["reservations"]) for r in creditres_source)
+    creditres_rows = band_rows(creditres_source, key="credit_band",
+                               labels=("zero", "under_50", "50_to_199", "200_plus"),
+                               ints=("customers", "reservations", "completed", "no_show",
+                                   "cancelled", "hold_fees_cents"))
+    for creditres_entry in creditres_rows:
+        creditres_entry["no_show_permille"] = permille_of(
+            as_int(creditres_entry, "no_show"), as_int(creditres_entry, "reservations"))
+        creditres_entry["bookings_per_customer_milli"] = average_milli_or_zero(
+            as_int(creditres_entry, "reservations"), as_int(creditres_entry, "customers"))
+    return {
+        "period": period_pair(creditres_start, creditres_end), "bands": creditres_rows,
+        "reservations": creditres_total,
+        "no_show": sum(as_int(r, "no_show") for r in creditres_rows),
+    }
