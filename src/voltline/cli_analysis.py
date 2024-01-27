@@ -361,5 +361,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          cross_customer.customer_status_api_keys, actor=False),
     Verb("notification", "channel-customer-status", "notifications by channel and customer status",
          cross_customer.notification_channel_customer_status, actor=False),
+    period_verb("customer", "credit-band-reservations",
+                "reservation outcomes by customer credit limit band",
+                cross_customer.customer_credit_band_reservations),
     # __VERBS__
 )

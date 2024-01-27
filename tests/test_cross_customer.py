@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime
 
-from conftest import DEC, completed_session, make
+from conftest import DEC, completed_session, make, seeded_booking
 from voltline.domain import cross_customer
 from voltline.store import Record, rid
+from voltline.timeutil import UTC
 
 
 def test_customer_status_payments(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -115,3 +117,28 @@ def test_notification_channel_customer_status(conn: sqlite3.Connection,
     assert by_channel["push"]["queued"] == 1
     assert "receipt 950" not in str(report)
     assert report["notifications"] == 3
+
+
+def test_customer_credit_band_reservations(conn: sqlite3.Connection,
+                                           network: dict[str, Record]) -> None:
+    seeded_booking(conn, network, network["customer"],
+                   datetime(2026, 12, 10, 10, tzinfo=UTC),
+                   datetime(2026, 12, 10, 11, tzinfo=UTC),
+                   status="completed", hold_fee=500)
+    small = make(conn, "customer", credit_limit_cents=10_000)
+    seeded_booking(conn, network, small,
+                   datetime(2026, 12, 11, 10, tzinfo=UTC),
+                   datetime(2026, 12, 11, 11, tzinfo=UTC),
+                   status="no_show", hold_fee=300)
+    make(conn, "customer", credit_limit_cents=0)
+    report = cross_customer.customer_credit_band_reservations(conn, *DEC)
+    by_credit_band = {row["credit_band"]: row for row in report["bands"]}
+    assert by_credit_band["200_plus"]["customers"] == 1
+    assert by_credit_band["200_plus"]["completed"] == 1
+    assert by_credit_band["200_plus"]["hold_fees_cents"] == 500
+    assert by_credit_band["50_to_199"]["no_show"] == 1
+    assert by_credit_band["50_to_199"]["no_show_permille"] == 1000
+    assert by_credit_band["zero"]["customers"] == 1
+    assert by_credit_band["zero"]["reservations"] == 0
+    assert by_credit_band["under_50"]["customers"] == 0
+    assert report["reservations"] == 2
