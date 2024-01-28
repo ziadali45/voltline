@@ -16,6 +16,7 @@ from voltline.domain import (
     campaign_schedule,
     connector_analysis,
     connector_outcomes,
+    cross_billing,
     cross_charging,
     cross_customer,
     cross_estate,
@@ -364,5 +365,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("customer", "credit-band-reservations",
                 "reservation outcomes by customer credit limit band",
                 cross_customer.customer_credit_band_reservations),
+    period_verb("invoice", "status-payments", "payments by linked invoice status",
+                cross_billing.invoice_status_payments),
     # __VERBS__
 )
