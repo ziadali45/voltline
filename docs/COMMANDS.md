@@ -639,3 +639,5 @@ write in their help text and require `--actor` like every mutation.
   bookings and outcomes by customer credit limit band.
 - `invoice status-payments --from DATE --to DATE` —
   payment outcomes grouped by the status of the invoice each payment was linked to, unlinked payments apart.
+- `payment method-invoice-linkage --from DATE --to DATE` —
+  how often each payment method arrives linked to an invoice, with failure and amount beside it.
