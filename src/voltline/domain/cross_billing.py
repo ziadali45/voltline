@@ -99,3 +99,47 @@ def payment_method_invoice_linkage(conn: sqlite3.Connection,
         "unlinked": sum(as_int(r, "unlinked") for r in paylink_rows),
         "amount_cents": sum(as_int(r, "amount_cents") for r in paylink_rows),
     }
+
+
+def customer_status_invoices(conn: sqlite3.Connection,
+                             custinv_start: date, custinv_end: date) -> Record:
+    """Invoices by customer account status in a period.
+
+    Outstanding money owed by an active driver and money owed by a
+    suspended account need different handling: one is normal credit,
+    the other is already a collections case. Splitting the invoice
+    book by account status keeps the suspended share visible instead
+    of averaging it away.
+    """
+    custinv_bounds = period_bounds(custinv_start, custinv_end)
+    custinv_source = conn.execute(
+        "SELECT cu.status AS customer_status,"
+        " COUNT(DISTINCT cu.id) AS customers,"
+        " COUNT(iv.id) AS invoices,"
+        " COALESCE(SUM(iv.status = 'issued'), 0) AS issued,"
+        " COALESCE(SUM(iv.status = 'paid'), 0) AS paid_invoices,"
+        " COALESCE(SUM(iv.status = 'overdue'), 0) AS overdue,"
+        " COALESCE(SUM(iv.total_cents), 0) AS total_cents,"
+        " COALESCE(SUM(iv.paid_cents), 0) AS paid_cents,"
+        " COALESCE(SUM(iv.total_cents - iv.paid_cents), 0) AS outstanding_cents"
+        " FROM customers cu LEFT JOIN invoices iv ON iv.customer_id = cu.id AND"
+        " iv.period_start >= substr(?, 1, 10) AND iv.period_start < substr(?, 1, 10)"
+        " GROUP BY customer_status ORDER BY customers DESC, customer_status",
+        custinv_bounds).fetchall()
+    custinv_rows = band_rows(custinv_source, key="customer_status",
+                             labels=("active", "suspended", "closed"),
+                             ints=("customers", "invoices", "issued", "paid_invoices",
+                                 "overdue", "total_cents", "paid_cents", "outstanding_cents"))
+    for custinv_entry in custinv_rows:
+        custinv_entry["collection_permille"] = permille_of(
+            as_int(custinv_entry, "paid_cents"), as_int(custinv_entry, "total_cents"))
+        custinv_entry["average_invoice_milli_cents"] = average_milli_or_zero(
+            as_int(custinv_entry, "total_cents"), as_int(custinv_entry, "invoices"))
+        custinv_entry["invoices_per_customer_milli"] = average_milli_or_zero(
+            as_int(custinv_entry, "invoices"), as_int(custinv_entry, "customers"))
+    return {
+        "period": period_pair(custinv_start, custinv_end), "statuses": custinv_rows,
+        "invoices": sum(as_int(r, "invoices") for r in custinv_rows),
+        "total_cents": sum(as_int(r, "total_cents") for r in custinv_rows),
+        "outstanding_cents": sum(as_int(r, "outstanding_cents") for r in custinv_rows),
+    }

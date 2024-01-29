@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import sqlite3
 
-from conftest import DEC, issued_invoice, make
-from voltline.domain import cross_billing
+from conftest import ACTOR, DEC, completed_session, issued_invoice, make
+from voltline.domain import accounts, cross_billing, invoicing
 from voltline.store import Record, rid
 
 
@@ -74,3 +74,31 @@ def test_payment_method_invoice_linkage(
     assert report["payments"] == 4
     assert report["unlinked"] == 2
     assert report["amount_cents"] == 1550
+
+
+def test_customer_status_invoices(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    issued_invoice(conn, network, day=7)
+    custinv_other = make(conn, "customer")
+    completed_session(conn, network, day=8,
+                      customer=custinv_other)
+    invoicing.generate_invoice(
+        conn, actor=ACTOR, customer_id=rid(custinv_other),
+        period_start=DEC[0], period_end=DEC[1])
+    accounts.set_customer_status(
+        conn, rid(custinv_other), "suspended", actor=ACTOR)
+    report = cross_billing.customer_status_invoices(conn, *DEC)
+    by_custinv = {row["customer_status"]: row for row in report["statuses"]}
+    assert by_custinv['active']["customers"] == 1
+    assert by_custinv['active']["invoices"] == 1
+    assert by_custinv['active']["issued"] == 1
+    assert by_custinv['active']["total_cents"] == 950
+    assert by_custinv['active']["outstanding_cents"] == 950
+    assert by_custinv['active']["collection_permille"] == 0
+    assert by_custinv['suspended']["customers"] == 1
+    assert by_custinv['suspended']["invoices"] == 1
+    assert by_custinv['suspended']["issued"] == 0
+    assert by_custinv['suspended']["total_cents"] == 950
+    assert by_custinv['closed']["customers"] == 0
+    assert by_custinv['closed']["invoices"] == 0
+    assert report["invoices"] == 2
+    assert report["total_cents"] == 1900
