@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, label_rows, period_pair, permille_of
+from voltline.domain.common import as_int, band_rows, label_rows, period_pair, permille_of
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -54,4 +54,48 @@ def invoice_status_payments(conn: sqlite3.Connection,
         "payments": sum(as_int(r, "payments") for r in invpay_rows),
         "completed_cents": sum(as_int(r, "completed_cents") for r in invpay_rows),
         "refunded_cents": sum(as_int(r, "refunded_cents") for r in invpay_rows),
+    }
+
+
+def payment_method_invoice_linkage(conn: sqlite3.Connection,
+                                   paylink_start: date, paylink_end: date) -> Record:
+    """Invoice linkage of payments by method in a period.
+
+    Unlinked money has to be reconciled by hand, and the method that
+    produces it is usually one integration or one till habit. Counting
+    linkage by method points at the source; a single unlinked total
+    would only say the pile exists.
+    """
+    paylink_bounds = period_bounds(paylink_start, paylink_end)
+    paylink_source = conn.execute(
+        "SELECT py.method AS method,"
+        " COUNT(*) AS payments,"
+        " COALESCE(SUM(py.invoice_id IS NOT NULL), 0) AS linked,"
+        " COALESCE(SUM(py.invoice_id IS NULL), 0) AS unlinked,"
+        " COALESCE(SUM(py.status = 'failed'), 0) AS failed,"
+        " COALESCE(SUM(py.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(CASE WHEN py.status = 'completed' THEN py.amount_cents END), 0) AS"
+        " completed_cents,"
+        " COUNT(DISTINCT py.customer_id) AS customers,"
+        " COUNT(DISTINCT py.invoice_id) AS invoices"
+        " FROM payments py"
+        " WHERE py.received_at >= ? AND py.received_at < ?"
+        " GROUP BY method ORDER BY payments DESC, method", paylink_bounds).fetchall()
+    paylink_rows = band_rows(paylink_source, key="method",
+                             labels=("card", "bank_transfer", "wallet", "cash"),
+                             ints=("payments", "linked", "unlinked", "failed", "amount_cents",
+                                 "completed_cents", "customers", "invoices"))
+    for paylink_entry in paylink_rows:
+        paylink_entry["linked_permille"] = permille_of(
+            as_int(paylink_entry, "linked"), as_int(paylink_entry, "payments"))
+        paylink_entry["failure_permille"] = permille_of(
+            as_int(paylink_entry, "failed"), as_int(paylink_entry, "payments"))
+        paylink_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(paylink_entry, "amount_cents"), as_int(paylink_entry, "payments"))
+    return {
+        "period": period_pair(paylink_start, paylink_end), "methods": paylink_rows,
+        "payments": sum(as_int(r, "payments") for r in paylink_rows),
+        "linked": sum(as_int(r, "linked") for r in paylink_rows),
+        "unlinked": sum(as_int(r, "unlinked") for r in paylink_rows),
+        "amount_cents": sum(as_int(r, "amount_cents") for r in paylink_rows),
     }

@@ -40,3 +40,37 @@ def test_invoice_status_payments(conn: sqlite3.Connection, network: dict[str, Re
     assert by_invpay['unlinked']["completed_cents"] == 300
     assert report["payments"] == 4
     assert report["completed_cents"] == 1250
+
+
+def test_payment_method_invoice_linkage(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    paylink_invoice = issued_invoice(conn, network, day=8)
+    make(conn, "payment", customer_id=rid(network["customer"]),
+         invoice_id=rid(paylink_invoice), amount_cents=950,
+         method="card", status="completed",
+         received_at="2026-12-11T09:00:00Z")
+    make(conn, "payment", customer_id=rid(network["customer"]),
+         invoice_id=rid(paylink_invoice), amount_cents=200,
+         method="card", status="failed",
+         received_at="2026-12-11T10:00:00Z")
+    make(conn, "payment", customer_id=rid(network["customer"]),
+         amount_cents=300, method="wallet", status="completed",
+         received_at="2026-12-12T09:00:00Z")
+    make(conn, "payment", customer_id=rid(network["customer"]),
+         amount_cents=100, method="cash", status="refunded",
+         received_at="2026-12-12T10:00:00Z")
+    report = cross_billing.payment_method_invoice_linkage(conn, *DEC)
+    by_paylink = {row["method"]: row for row in report["methods"]}
+    assert by_paylink['card']["payments"] == 2
+    assert by_paylink['card']["linked"] == 2
+    assert by_paylink['card']["linked_permille"] == 1000
+    assert by_paylink['card']["failure_permille"] == 500
+    assert by_paylink['card']["amount_cents"] == 1150
+    assert by_paylink['card']["average_amount_milli_cents"] == 575000
+    assert by_paylink['wallet']["unlinked"] == 1
+    assert by_paylink['cash']["payments"] == 1
+    assert by_paylink['bank_transfer']["payments"] == 0
+    assert report["payments"] == 4
+    assert report["unlinked"] == 2
+    assert report["amount_cents"] == 1550
