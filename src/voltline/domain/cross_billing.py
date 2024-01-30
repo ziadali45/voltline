@@ -190,3 +190,47 @@ def partner_status_settlements(conn: sqlite3.Connection,
         "gross_cents": sum(as_int(r, "gross_cents") for r in parset_rows),
         "net_cents": sum(as_int(r, "net_cents") for r in parset_rows),
     }
+
+
+def tariff_status_sessions(conn: sqlite3.Connection,
+                           tarstat_start: date, tarstat_end: date) -> Record:
+    """Completed sessions by tariff status in a period.
+
+    Sessions priced on a retired tariff mean a connector or an
+    integration still points at dead pricing. Counting completed
+    sessions by tariff status turns that leak into a number with money
+    attached, instead of leaving it to be spotted in a tariff list.
+    """
+    tarstat_bounds = period_bounds(tarstat_start, tarstat_end)
+    tarstat_source = conn.execute(
+        "SELECT tf.status AS tariff_status,"
+        " COUNT(DISTINCT tf.id) AS tariffs,"
+        " COUNT(ss.id) AS sessions,"
+        " COALESCE(SUM(ss.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(ss.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(ss.tax_cents), 0) AS tax_cents,"
+        " COALESCE(SUM(ss.idle_minutes), 0) AS idle_minutes,"
+        " COUNT(DISTINCT ss.customer_id) AS customers,"
+        " COUNT(DISTINCT ss.connector_id) AS connectors"
+        " FROM tariffs tf LEFT JOIN sessions ss ON ss.tariff_id = tf.id AND ss.status ="
+        " 'completed' AND ss.ended_at >= ? AND ss.ended_at < ?"
+        " GROUP BY tariff_status ORDER BY tariffs DESC, tariff_status",
+        tarstat_bounds).fetchall()
+    tarstat_total = sum(int(r["sessions"]) for r in tarstat_source)
+    tarstat_rows = band_rows(tarstat_source, key="tariff_status",
+                             labels=("draft", "active", "retired"),
+                             ints=("tariffs", "sessions", "energy_mwh", "amount_cents",
+                                 "tax_cents", "idle_minutes", "customers", "connectors"))
+    for tarstat_entry in tarstat_rows:
+        tarstat_entry["session_share_permille"] = permille_of(
+            as_int(tarstat_entry, "sessions"), tarstat_total)
+        tarstat_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(tarstat_entry, "amount_cents"), as_int(tarstat_entry, "sessions"))
+        tarstat_entry["average_energy_milli_mwh"] = average_milli_or_zero(
+            as_int(tarstat_entry, "energy_mwh"), as_int(tarstat_entry, "sessions"))
+    return {
+        "period": period_pair(tarstat_start, tarstat_end), "statuses": tarstat_rows,
+        "sessions": sum(as_int(r, "sessions") for r in tarstat_rows),
+        "energy_mwh": sum(as_int(r, "energy_mwh") for r in tarstat_rows),
+        "amount_cents": sum(as_int(r, "amount_cents") for r in tarstat_rows),
+    }

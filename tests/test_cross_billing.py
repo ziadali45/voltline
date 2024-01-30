@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime
 
-from conftest import ACTOR, DEC, completed_session, issued_invoice, make
-from voltline.domain import accounts, cross_billing, invoicing, roaming
+from conftest import ACTOR, DEC, completed_session, issued_invoice, make, start_session
+from voltline.domain import accounts, charging, cross_billing, invoicing, roaming
 from voltline.store import Record, rid
+from voltline.timeutil import UTC
 
 
 def test_invoice_status_payments(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -129,3 +131,35 @@ def test_partner_status_settlements(conn: sqlite3.Connection, network: dict[str,
     assert by_parset['terminated']["partners"] == 0
     assert report["settlements"] == 1
     assert report["net_cents"] == 855
+
+
+def test_tariff_status_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=10)
+    tarstat_retired = make(
+        conn, "tariff", status="active",
+        energy_rate_cents_per_kwh=45, session_fee_cents=50)
+    tarstat_session = start_session(
+        conn, network, tariff_id=rid(tarstat_retired),
+        started_at=datetime(2026, 12, 11, 10, tzinfo=UTC))
+    charging.stop_session(
+        conn, rid(tarstat_session), actor=ACTOR,
+        end_meter_mwh=21_000_000,
+        ended_at=datetime(2026, 12, 11, 11, tzinfo=UTC))
+    # Priced while active, retired afterwards.
+    conn.execute("UPDATE tariffs SET status = 'retired'"
+                 " WHERE id = ?", (rid(tarstat_retired),))
+    make(conn, "tariff", status="draft",
+         energy_rate_cents_per_kwh=60, session_fee_cents=0)
+    report = cross_billing.tariff_status_sessions(conn, *DEC)
+    by_tarstat = {row["tariff_status"]: row for row in report["statuses"]}
+    assert by_tarstat['active']["tariffs"] == 1
+    assert by_tarstat['active']["sessions"] == 1
+    assert by_tarstat['active']["amount_cents"] == 950
+    assert by_tarstat['active']["session_share_permille"] == 500
+    assert by_tarstat['retired']["tariffs"] == 1
+    assert by_tarstat['retired']["sessions"] == 1
+    assert by_tarstat['retired']["energy_mwh"] == 20000000
+    assert by_tarstat['draft']["tariffs"] == 1
+    assert by_tarstat['draft']["sessions"] == 0
+    assert report["sessions"] == 2
+    assert report["amount_cents"] == 1900
