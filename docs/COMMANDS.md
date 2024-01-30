@@ -645,3 +645,5 @@ write in their help text and require `--actor` like every mutation.
   invoice counts, totals and outstanding money split by whether the customer account is active or suspended.
 - `roaming partner-status-settlements --from DATE --to DATE` —
   settlement money grouped by whether the partner is active, suspended or terminated.
+- `tariff status-sessions --from DATE --to DATE` —
+  charging sold on draft, active and retired tariffs, so retired-price leakage is visible.
