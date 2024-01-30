@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 
 from conftest import ACTOR, DEC, completed_session, issued_invoice, make
-from voltline.domain import accounts, cross_billing, invoicing
+from voltline.domain import accounts, cross_billing, invoicing, roaming
 from voltline.store import Record, rid
 
 
@@ -102,3 +102,30 @@ def test_customer_status_invoices(conn: sqlite3.Connection, network: dict[str, R
     assert by_custinv['closed']["invoices"] == 0
     assert report["invoices"] == 2
     assert report["total_cents"] == 1900
+
+
+def test_partner_status_settlements(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    parset_partner = make(
+        conn, "roaming_partner", status="active",
+        commission_bps=1000, settlement_currency="EUR")
+    completed_session(conn, network, day=9,
+                      partner=parset_partner)
+    roaming.generate_settlement(
+        conn, actor=ACTOR, partner_id=rid(parset_partner),
+        period_start=DEC[0], period_end=DEC[1])
+    make(conn, "roaming_partner", status="suspended",
+         commission_bps=1500, settlement_currency="USD")
+    report = cross_billing.partner_status_settlements(conn, *DEC)
+    by_parset = {row["partner_status"]: row for row in report["statuses"]}
+    assert by_parset['active']["partners"] == 1
+    assert by_parset['active']["settlements"] == 1
+    assert by_parset['active']["gross_cents"] == 950
+    assert by_parset['active']["commission_cents"] == 95
+    assert by_parset['active']["net_cents"] == 855
+    assert by_parset['active']["commission_permille"] == 100
+    assert by_parset['active']["session_count"] == 1
+    assert by_parset['suspended']["partners"] == 1
+    assert by_parset['suspended']["settlements"] == 0
+    assert by_parset['terminated']["partners"] == 0
+    assert report["settlements"] == 1
+    assert report["net_cents"] == 855

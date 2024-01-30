@@ -143,3 +143,50 @@ def customer_status_invoices(conn: sqlite3.Connection,
         "total_cents": sum(as_int(r, "total_cents") for r in custinv_rows),
         "outstanding_cents": sum(as_int(r, "outstanding_cents") for r in custinv_rows),
     }
+
+
+def partner_status_settlements(conn: sqlite3.Connection,
+                               parset_start: date, parset_end: date) -> Record:
+    """Settlements by roaming partner status in a period.
+
+    A settlement owed to a suspended partner is a negotiation, not a
+    payment run. Grouping settlement money by partner status shows how
+    much of the book sits with partners who can no longer send
+    sessions, which a status-blind total would present as ordinary
+    payable.
+    """
+    parset_bounds = period_bounds(parset_start, parset_end)
+    parset_source = conn.execute(
+        "SELECT rp.status AS partner_status,"
+        " COUNT(DISTINCT rp.id) AS partners,"
+        " COUNT(st.id) AS settlements,"
+        " COALESCE(SUM(st.status = 'draft'), 0) AS draft,"
+        " COALESCE(SUM(st.status = 'issued'), 0) AS issued,"
+        " COALESCE(SUM(st.status = 'paid'), 0) AS paid,"
+        " COALESCE(SUM(st.status = 'disputed'), 0) AS disputed,"
+        " COALESCE(SUM(st.gross_cents), 0) AS gross_cents,"
+        " COALESCE(SUM(st.commission_cents), 0) AS commission_cents,"
+        " COALESCE(SUM(st.net_cents), 0) AS net_cents,"
+        " COALESCE(SUM(st.session_count), 0) AS session_count"
+        " FROM roaming_partners rp LEFT JOIN settlements st ON st.roaming_partner_id = rp.id"
+        " AND st.period_start >= substr(?, 1, 10) AND st.period_start < substr(?, 1, 10)"
+        " GROUP BY partner_status ORDER BY partners DESC, partner_status",
+        parset_bounds).fetchall()
+    parset_rows = band_rows(parset_source, key="partner_status",
+                            labels=("active", "suspended", "terminated"),
+                            ints=("partners", "settlements", "draft", "issued", "paid",
+                                "disputed", "gross_cents", "commission_cents", "net_cents",
+                                "session_count"))
+    for parset_entry in parset_rows:
+        parset_entry["commission_permille"] = permille_of(
+            as_int(parset_entry, "commission_cents"), as_int(parset_entry, "gross_cents"))
+        parset_entry["average_net_milli_cents"] = average_milli_or_zero(
+            as_int(parset_entry, "net_cents"), as_int(parset_entry, "settlements"))
+        parset_entry["settlements_per_partner_milli"] = average_milli_or_zero(
+            as_int(parset_entry, "settlements"), as_int(parset_entry, "partners"))
+    return {
+        "period": period_pair(parset_start, parset_end), "statuses": parset_rows,
+        "settlements": sum(as_int(r, "settlements") for r in parset_rows),
+        "gross_cents": sum(as_int(r, "gross_cents") for r in parset_rows),
+        "net_cents": sum(as_int(r, "net_cents") for r in parset_rows),
+    }

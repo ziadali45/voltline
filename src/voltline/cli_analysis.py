@@ -371,5 +371,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_billing.payment_method_invoice_linkage),
     period_verb("customer", "status-invoices", "invoices by customer account status",
                 cross_billing.customer_status_invoices),
+    period_verb("roaming", "partner-status-settlements",
+                "settlements by roaming partner status",
+                cross_billing.partner_status_settlements),
     # __VERBS__
 )

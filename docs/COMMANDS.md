@@ -643,3 +643,5 @@ write in their help text and require `--actor` like every mutation.
   how often each payment method arrives linked to an invoice, with failure and amount beside it.
 - `customer status-invoices --from DATE --to DATE` —
   invoice counts, totals and outstanding money split by whether the customer account is active or suspended.
+- `roaming partner-status-settlements --from DATE --to DATE` —
+  settlement money grouped by whether the partner is active, suspended or terminated.
