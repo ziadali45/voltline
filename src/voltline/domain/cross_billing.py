@@ -234,3 +234,48 @@ def tariff_status_sessions(conn: sqlite3.Connection,
         "energy_mwh": sum(as_int(r, "energy_mwh") for r in tarstat_rows),
         "amount_cents": sum(as_int(r, "amount_cents") for r in tarstat_rows),
     }
+
+
+def customer_balance_band_invoices(conn: sqlite3.Connection,
+                                   balband_start: date, balband_end: date) -> Record:
+    """Invoices by customer balance band in a period.
+
+    A customer can hold an issued invoice and a zero balance at once
+    when payments were never linked, and that mismatch is where
+    reconciliation breaks. Banding invoices by the customer's current
+    balance puts settled accounts with open paper in their own row.
+    """
+    balband_bounds = period_bounds(balband_start, balband_end)
+    balband_source = conn.execute(
+        "SELECT CASE WHEN cu.balance_cents <= 0 THEN 'settled' WHEN cu.balance_cents < 1000"
+        " THEN 'under_10' WHEN cu.balance_cents < 10000 THEN '10_to_99' ELSE '100_plus' END"
+        " AS balance_band,"
+        " COUNT(DISTINCT cu.id) AS customers,"
+        " COUNT(iv.id) AS invoices,"
+        " COALESCE(SUM(iv.status = 'issued'), 0) AS issued,"
+        " COALESCE(SUM(iv.status = 'paid'), 0) AS paid_invoices,"
+        " COALESCE(SUM(iv.total_cents), 0) AS total_cents,"
+        " COALESCE(SUM(iv.paid_cents), 0) AS paid_cents,"
+        " COALESCE(SUM(iv.total_cents - iv.paid_cents), 0) AS outstanding_cents"
+        " FROM customers cu LEFT JOIN invoices iv ON iv.customer_id = cu.id AND"
+        " iv.period_start >= substr(?, 1, 10) AND iv.period_start < substr(?, 1, 10)"
+        " GROUP BY balance_band ORDER BY customers DESC, balance_band",
+        balband_bounds).fetchall()
+    balband_rows = band_rows(balband_source, key="balance_band",
+                             labels=("settled", "under_10", "10_to_99", "100_plus"),
+                             ints=("customers", "invoices", "issued", "paid_invoices",
+                                 "total_cents", "paid_cents", "outstanding_cents"))
+    for balband_entry in balband_rows:
+        balband_entry["collection_permille"] = permille_of(
+            as_int(balband_entry, "paid_cents"), as_int(balband_entry, "total_cents"))
+        balband_entry["average_invoice_milli_cents"] = average_milli_or_zero(
+            as_int(balband_entry, "total_cents"), as_int(balband_entry, "invoices"))
+        balband_entry["outstanding_share_permille"] = permille_of(
+            as_int(balband_entry, "outstanding_cents"), as_int(balband_entry, "total_cents"))
+    return {
+        "period": period_pair(balband_start, balband_end), "bands": balband_rows,
+        "customers": sum(as_int(r, "customers") for r in balband_rows),
+        "invoices": sum(as_int(r, "invoices") for r in balband_rows),
+        "total_cents": sum(as_int(r, "total_cents") for r in balband_rows),
+        "paid_cents": sum(as_int(r, "paid_cents") for r in balband_rows),
+    }
