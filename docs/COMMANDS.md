@@ -647,3 +647,5 @@ write in their help text and require `--actor` like every mutation.
   settlement money grouped by whether the partner is active, suspended or terminated.
 - `tariff status-sessions --from DATE --to DATE` —
   charging sold on draft, active and retired tariffs, so retired-price leakage is visible.
+- `customer balance-band-invoices --from DATE --to DATE` —
+  invoice totals for settled customers against each balance band still owing money.

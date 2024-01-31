@@ -163,3 +163,35 @@ def test_tariff_status_sessions(conn: sqlite3.Connection, network: dict[str, Rec
     assert by_tarstat['draft']["sessions"] == 0
     assert report["sessions"] == 2
     assert report["amount_cents"] == 1900
+
+
+def test_customer_balance_band_invoices(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    issued_invoice(conn, network, day=6)
+    balband_payer = make(conn, "customer")
+    completed_session(conn, network, day=7,
+                      customer=balband_payer)
+    balband_invoice = invoicing.generate_invoice(
+        conn, actor=ACTOR, customer_id=rid(balband_payer),
+        period_start=DEC[0], period_end=DEC[1])
+    invoicing.issue_invoice(
+        conn, rid(balband_invoice), actor=ACTOR)
+    invoicing.record_payment(
+        conn, actor=ACTOR, customer_id=rid(balband_payer),
+        amount_cents=950, method="card",
+        invoice_id=rid(balband_invoice),
+        received_at=datetime(2026, 12, 12, 12, tzinfo=UTC))
+    report = cross_billing.customer_balance_band_invoices(conn, *DEC)
+    by_balband = {row["balance_band"]: row for row in report["bands"]}
+    assert by_balband['settled']["customers"] == 1
+    assert by_balband['settled']["invoices"] == 1
+    assert by_balband['settled']["paid_cents"] == 950
+    assert by_balband['settled']["collection_permille"] == 1000
+    assert by_balband['under_10']["customers"] == 1
+    assert by_balband['under_10']["invoices"] == 1
+    assert by_balband['under_10']["outstanding_cents"] == 950
+    assert by_balband['under_10']["outstanding_share_permille"] == 1000
+    assert by_balband['100_plus']["customers"] == 0
+    assert report["invoices"] == 2
+    assert report["paid_cents"] == 950
