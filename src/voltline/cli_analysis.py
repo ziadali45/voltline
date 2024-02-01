@@ -21,6 +21,7 @@ from voltline.domain import (
     cross_customer,
     cross_estate,
     cross_network,
+    cross_operations,
     customer_analysis,
     demand_analysis,
     fault_analysis,
@@ -378,5 +379,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_billing.tariff_status_sessions),
     period_verb("customer", "balance-band-invoices", "invoices by customer balance band",
                 cross_billing.customer_balance_band_invoices),
+    period_verb("fault", "severity-maintenance", "maintenance jobs raised per fault severity",
+                cross_operations.fault_severity_maintenance),
     # __VERBS__
 )
