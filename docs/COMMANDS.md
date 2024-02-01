@@ -651,3 +651,5 @@ write in their help text and require `--actor` like every mutation.
   invoice totals for settled customers against each balance band still owing money.
 - `fault severity-maintenance --from DATE --to DATE` —
   jobs, estimate and actual cost for faults of each severity, with faults still open beside them.
+- `maintenance technician-faults --from DATE --to DATE` —
+  jobs per technician with how many came from a fault and how severe those faults were.
