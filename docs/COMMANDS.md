@@ -649,3 +649,5 @@ write in their help text and require `--actor` like every mutation.
   charging sold on draft, active and retired tariffs, so retired-price leakage is visible.
 - `customer balance-band-invoices --from DATE --to DATE` —
   invoice totals for settled customers against each balance band still owing money.
+- `fault severity-maintenance --from DATE --to DATE` —
+  jobs, estimate and actual cost for faults of each severity, with faults still open beside them.
