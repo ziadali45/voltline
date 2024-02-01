@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, band_rows, period_pair, permille_of
+from voltline.domain.common import as_int, band_rows, label_rows, period_pair, permille_of
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -54,4 +54,49 @@ def fault_severity_maintenance(conn: sqlite3.Connection,
         "jobs": sum(as_int(r, "jobs") for r in sevjob_rows),
         "estimated_cents": sum(as_int(r, "estimated_cents") for r in sevjob_rows),
         "actual_cents": sum(as_int(r, "actual_cents") for r in sevjob_rows),
+    }
+
+
+def maintenance_technician_faults(conn: sqlite3.Connection,
+                                  techjob_start: date, techjob_end: date) -> Record:
+    """Maintenance work and linked faults by technician in a period.
+
+    Workload counts treat a planned inspection and a critical-fault
+    repair as the same unit. Splitting each technician's jobs by fault
+    linkage and severity shows who carries reactive work, and
+    unassigned jobs stay visible instead of dropping out of the roster
+    view.
+    """
+    techjob_bounds = period_bounds(techjob_start, techjob_end)
+    techjob_source = conn.execute(
+        "SELECT COALESCE(mj.technician, 'unassigned') AS technician,"
+        " COUNT(*) AS jobs,"
+        " COALESCE(SUM(mj.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(mj.status = 'scheduled'), 0) AS scheduled,"
+        " COALESCE(SUM(mj.status = 'cancelled'), 0) AS cancelled,"
+        " COALESCE(SUM(mj.fault_id IS NOT NULL), 0) AS fault_linked,"
+        " COALESCE(SUM(ft.severity IN ('high', 'critical')), 0) AS severe_linked,"
+        " COALESCE(SUM(mj.estimated_cost_cents), 0) AS estimated_cents,"
+        " COALESCE(SUM(mj.actual_cost_cents), 0) AS actual_cents,"
+        " COUNT(DISTINCT mj.charge_point_id) AS charge_points"
+        " FROM maintenance_jobs mj LEFT JOIN faults ft ON ft.id = mj.fault_id"
+        " WHERE mj.scheduled_for >= substr(?, 1, 10) AND mj.scheduled_for < substr(?, 1, 10)"
+        " GROUP BY technician ORDER BY jobs DESC, technician", techjob_bounds).fetchall()
+    techjob_rows = label_rows(techjob_source,
+                              ints=("jobs", "completed", "scheduled", "cancelled",
+                                  "fault_linked", "severe_linked", "estimated_cents",
+                                  "actual_cents", "charge_points"), strs=("technician",))
+    for techjob_entry in techjob_rows:
+        techjob_entry["completion_permille"] = permille_of(
+            as_int(techjob_entry, "completed"), as_int(techjob_entry, "jobs"))
+        techjob_entry["fault_linked_permille"] = permille_of(
+            as_int(techjob_entry, "fault_linked"), as_int(techjob_entry, "jobs"))
+        techjob_entry["actual_vs_estimate_permille"] = permille_of(
+            as_int(techjob_entry, "actual_cents"), as_int(techjob_entry, "estimated_cents"))
+    return {
+        "period": period_pair(techjob_start, techjob_end), "technicians": techjob_rows,
+        "jobs": sum(as_int(r, "jobs") for r in techjob_rows),
+        "completed": sum(as_int(r, "completed") for r in techjob_rows),
+        "estimated_cents": sum(as_int(r, "estimated_cents") for r in techjob_rows),
+        "actual_cents": sum(as_int(r, "actual_cents") for r in techjob_rows),
     }
