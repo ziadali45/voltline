@@ -44,3 +44,49 @@ def test_fault_severity_maintenance(conn: sqlite3.Connection, network: dict[str,
     assert by_sevjob['critical']["faults"] == 0
     assert report["faults"] == 2
     assert report["jobs"] == 1
+
+
+def test_maintenance_technician_faults(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    techjob_fault = seeded_fault(
+        conn, rid(network["charge_point"]), "E-CRIT",
+        "critical", datetime(2026, 12, 9, 8, tzinfo=UTC))
+    techjob_ada = faults.schedule_maintenance(
+        conn, actor=ACTOR,
+        charge_point_id=rid(network["charge_point"]),
+        title="Swap power module",
+        scheduled_for=date(2026, 12, 10),
+        fault_id=rid(techjob_fault), technician="Ada",
+        estimated_cost_cents=10_000)
+    faults.complete_maintenance(
+        conn, rid(techjob_ada), actor=ACTOR,
+        actual_cost_cents=12_000,
+        moment=datetime(2026, 12, 10, 16, tzinfo=UTC))
+    faults.schedule_maintenance(
+        conn, actor=ACTOR,
+        charge_point_id=rid(network["charge_point"]),
+        title="Inspect cable",
+        scheduled_for=date(2026, 12, 12), technician="Ben",
+        estimated_cost_cents=5_000)
+    techjob_idle = faults.schedule_maintenance(
+        conn, actor=ACTOR,
+        charge_point_id=rid(network["charge_point"]),
+        title="Paint bay lines",
+        scheduled_for=date(2026, 12, 13),
+        estimated_cost_cents=3_000)
+    faults.cancel_maintenance(
+        conn, rid(techjob_idle), actor=ACTOR)
+    report = cross_operations.maintenance_technician_faults(conn, *DEC)
+    by_techjob = {row["technician"]: row for row in report["technicians"]}
+    assert by_techjob['Ada']["jobs"] == 1
+    assert by_techjob['Ada']["completed"] == 1
+    assert by_techjob['Ada']["fault_linked"] == 1
+    assert by_techjob['Ada']["severe_linked"] == 1
+    assert by_techjob['Ada']["actual_cents"] == 12000
+    assert by_techjob['Ada']["actual_vs_estimate_permille"] == 1200
+    assert by_techjob['Ben']["scheduled"] == 1
+    assert by_techjob['Ben']["fault_linked"] == 0
+    assert by_techjob['unassigned']["cancelled"] == 1
+    assert report["jobs"] == 3
+    assert report["estimated_cents"] == 18000

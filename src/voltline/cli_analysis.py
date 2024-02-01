@@ -381,5 +381,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_billing.customer_balance_band_invoices),
     period_verb("fault", "severity-maintenance", "maintenance jobs raised per fault severity",
                 cross_operations.fault_severity_maintenance),
+    period_verb("maintenance", "technician-faults",
+                "maintenance work and linked faults by technician",
+                cross_operations.maintenance_technician_faults),
     # __VERBS__
 )
