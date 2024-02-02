@@ -655,3 +655,5 @@ write in their help text and require `--actor` like every mutation.
   jobs per technician with how many came from a fault and how severe those faults were.
 - `site status-load-events --from DATE --to DATE` —
   curtailment events and caps grouped by whether the site is active, in maintenance or planned.
+- `campaign status-targets --from DATE --to DATE` —
+  target outcomes grouped by whether the firmware campaign is draft, rolling or finished.
