@@ -145,3 +145,47 @@ def site_status_load_events(conn: sqlite3.Connection,
         "events": sum(as_int(r, "events") for r in siteload_rows),
         "cap_kw_total": sum(as_int(r, "cap_kw_total") for r in siteload_rows),
     }
+
+
+def campaign_status_targets(conn: sqlite3.Connection,
+                            campstat_start: date, campstat_end: date) -> Record:
+    """Campaign targets by campaign status in a period.
+
+    Failed targets on a draft campaign are a planning artefact; failed
+    targets on a rolling campaign are chargers stuck on old firmware.
+    Grouping target outcomes by campaign status keeps the live
+    exposure separate from rehearsal noise.
+    """
+    campstat_bounds = period_bounds(campstat_start, campstat_end)
+    campstat_source = conn.execute(
+        "SELECT fc.status AS campaign_status,"
+        " COUNT(DISTINCT fc.id) AS campaigns,"
+        " COUNT(ct.id) AS targets,"
+        " COALESCE(SUM(ct.status = 'pending'), 0) AS pending,"
+        " COALESCE(SUM(ct.status = 'updating'), 0) AS updating,"
+        " COALESCE(SUM(ct.status = 'updated'), 0) AS updated,"
+        " COALESCE(SUM(ct.status = 'failed'), 0) AS failed,"
+        " COALESCE(SUM(ct.status = 'rolled_back'), 0) AS rolled_back_targets,"
+        " COUNT(DISTINCT ct.charge_point_id) AS charge_points"
+        " FROM firmware_campaigns fc LEFT JOIN campaign_targets ct ON ct.campaign_id = fc.id"
+        " WHERE fc.scheduled_for >= substr(?, 1, 10) AND fc.scheduled_for < substr(?, 1, 10)"
+        " GROUP BY campaign_status ORDER BY campaigns DESC, campaign_status",
+        campstat_bounds).fetchall()
+    campstat_rows = band_rows(campstat_source, key="campaign_status",
+                              labels=("draft", "rolling", "completed", "rolled_back"),
+                              ints=("campaigns", "targets", "pending", "updating", "updated",
+                                  "failed", "rolled_back_targets", "charge_points"))
+    for campstat_entry in campstat_rows:
+        campstat_entry["updated_permille"] = permille_of(
+            as_int(campstat_entry, "updated"), as_int(campstat_entry, "targets"))
+        campstat_entry["failure_permille"] = permille_of(
+            as_int(campstat_entry, "failed"), as_int(campstat_entry, "targets"))
+        campstat_entry["targets_per_campaign_milli"] = average_milli_or_zero(
+            as_int(campstat_entry, "targets"), as_int(campstat_entry, "campaigns"))
+    return {
+        "period": period_pair(campstat_start, campstat_end), "statuses": campstat_rows,
+        "campaigns": sum(as_int(r, "campaigns") for r in campstat_rows),
+        "targets": sum(as_int(r, "targets") for r in campstat_rows),
+        "updated": sum(as_int(r, "updated") for r in campstat_rows),
+        "failed": sum(as_int(r, "failed") for r in campstat_rows),
+    }

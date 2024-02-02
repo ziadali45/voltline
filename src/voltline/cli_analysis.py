@@ -386,5 +386,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_operations.maintenance_technician_faults),
     period_verb("site", "status-load-events", "load events by site status",
                 cross_operations.site_status_load_events),
+    period_verb("campaign", "status-targets", "campaign targets by campaign status",
+                cross_operations.campaign_status_targets),
     # __VERBS__
 )

@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from conftest import ACTOR, DEC, make, seeded_fault
+from conftest import ACTOR, DEC, make, make_campaign, seeded_fault
 from voltline.domain import cross_operations, faults
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -120,3 +120,38 @@ def test_site_status_load_events(conn: sqlite3.Connection, network: dict[str, Re
     assert by_siteload['planned']["sites"] == 0
     assert report["events"] == 3
     assert report["cap_kw_total"] == 450
+
+
+def test_campaign_status_targets(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    campstat_draft = make_campaign(conn, "Winter rollout")
+    make(conn, "campaign_target",
+         campaign_id=rid(campstat_draft),
+         charge_point_id=rid(network["charge_point"]),
+         status="updated")
+    campstat_point = make(
+        conn, "charge_point", site_id=rid(network["site"]))
+    make(conn, "campaign_target",
+         campaign_id=rid(campstat_draft),
+         charge_point_id=rid(campstat_point), status="failed")
+    campstat_rolling = make(
+        conn, "firmware_campaign", name="Spring rollout",
+        target_version="2.1.0", status="rolling",
+        scheduled_for="2026-12-20")
+    make(conn, "campaign_target",
+         campaign_id=rid(campstat_rolling),
+         charge_point_id=rid(network["charge_point"]),
+         status="pending")
+    report = cross_operations.campaign_status_targets(conn, *DEC)
+    by_campstat = {row["campaign_status"]: row for row in report["statuses"]}
+    assert by_campstat['draft']["campaigns"] == 1
+    assert by_campstat['draft']["targets"] == 2
+    assert by_campstat['draft']["updated"] == 1
+    assert by_campstat['draft']["failed"] == 1
+    assert by_campstat['draft']["updated_permille"] == 500
+    assert by_campstat['draft']["failure_permille"] == 500
+    assert by_campstat['rolling']["campaigns"] == 1
+    assert by_campstat['rolling']["targets"] == 1
+    assert by_campstat['rolling']["pending"] == 1
+    assert by_campstat['completed']["campaigns"] == 0
+    assert report["campaigns"] == 2
+    assert report["targets"] == 3
