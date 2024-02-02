@@ -100,3 +100,48 @@ def maintenance_technician_faults(conn: sqlite3.Connection,
         "estimated_cents": sum(as_int(r, "estimated_cents") for r in techjob_rows),
         "actual_cents": sum(as_int(r, "actual_cents") for r in techjob_rows),
     }
+
+
+def site_status_load_events(conn: sqlite3.Connection,
+                            siteload_start: date, siteload_end: date) -> Record:
+    """Load events by site status in a period.
+
+    A cap applied to a site already in maintenance costs no charging,
+    while the same cap on an active site does. Grouping load events by
+    site status separates curtailment that bit from curtailment that
+    was free, which a plain event count cannot.
+    """
+    siteload_bounds = period_bounds(siteload_start, siteload_end)
+    siteload_source = conn.execute(
+        "SELECT st.status AS site_status,"
+        " COUNT(DISTINCT st.id) AS sites,"
+        " COUNT(le.id) AS events,"
+        " COALESCE(SUM(le.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(le.status = 'active'), 0) AS active_events,"
+        " COALESCE(SUM(le.status = 'scheduled'), 0) AS scheduled,"
+        " COALESCE(SUM(le.cap_kw), 0) AS cap_kw_total,"
+        " COALESCE(MIN(le.cap_kw), 0) AS min_cap_kw,"
+        " COALESCE(MAX(le.cap_kw), 0) AS max_cap_kw,"
+        " COALESCE(SUM(le.reason = 'emergency'), 0) AS emergency_events,"
+        " COALESCE(SUM(le.reason = 'peak_shaving'), 0) AS peak_shaving_events"
+        " FROM sites st LEFT JOIN load_events le ON le.site_id = st.id AND le.starts_at >= ?"
+        " AND le.starts_at < ?"
+        " GROUP BY site_status ORDER BY sites DESC, site_status", siteload_bounds).fetchall()
+    siteload_rows = band_rows(siteload_source, key="site_status",
+                              labels=("planned", "active", "maintenance", "decommissioned"),
+                              ints=("sites", "events", "completed", "active_events",
+                                  "scheduled", "cap_kw_total", "min_cap_kw", "max_cap_kw",
+                                  "emergency_events", "peak_shaving_events"))
+    for siteload_entry in siteload_rows:
+        siteload_entry["events_per_site_milli"] = average_milli_or_zero(
+            as_int(siteload_entry, "events"), as_int(siteload_entry, "sites"))
+        siteload_entry["average_cap_milli_kw"] = average_milli_or_zero(
+            as_int(siteload_entry, "cap_kw_total"), as_int(siteload_entry, "events"))
+        siteload_entry["completion_permille"] = permille_of(
+            as_int(siteload_entry, "completed"), as_int(siteload_entry, "events"))
+    return {
+        "period": period_pair(siteload_start, siteload_end), "statuses": siteload_rows,
+        "sites": sum(as_int(r, "sites") for r in siteload_rows),
+        "events": sum(as_int(r, "events") for r in siteload_rows),
+        "cap_kw_total": sum(as_int(r, "cap_kw_total") for r in siteload_rows),
+    }

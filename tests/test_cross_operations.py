@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from conftest import ACTOR, DEC, seeded_fault
+from conftest import ACTOR, DEC, make, seeded_fault
 from voltline.domain import cross_operations, faults
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -90,3 +90,33 @@ def test_maintenance_technician_faults(
     assert by_techjob['unassigned']["cancelled"] == 1
     assert report["jobs"] == 3
     assert report["estimated_cents"] == 18000
+
+
+def test_site_status_load_events(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "load_event", site_id=rid(network["site"]),
+         starts_at="2026-12-10T17:00:00Z",
+         ends_at="2026-12-10T19:00:00Z", cap_kw=200,
+         reason="peak_shaving", status="completed")
+    make(conn, "load_event", site_id=rid(network["site"]),
+         starts_at="2026-12-11T17:00:00Z",
+         ends_at="2026-12-11T18:00:00Z", cap_kw=150,
+         reason="emergency", status="active")
+    siteload_site = make(conn, "site", status="maintenance")
+    make(conn, "load_event", site_id=rid(siteload_site),
+         starts_at="2026-12-12T17:00:00Z",
+         ends_at="2026-12-12T19:00:00Z", cap_kw=100,
+         reason="grid_signal", status="scheduled")
+    report = cross_operations.site_status_load_events(conn, *DEC)
+    by_siteload = {row["site_status"]: row for row in report["statuses"]}
+    assert by_siteload['active']["sites"] == 1
+    assert by_siteload['active']["events"] == 2
+    assert by_siteload['active']["cap_kw_total"] == 350
+    assert by_siteload['active']["average_cap_milli_kw"] == 175000
+    assert by_siteload['active']["emergency_events"] == 1
+    assert by_siteload['active']["min_cap_kw"] == 150
+    assert by_siteload['active']["max_cap_kw"] == 200
+    assert by_siteload['maintenance']["sites"] == 1
+    assert by_siteload['maintenance']["events"] == 1
+    assert by_siteload['planned']["sites"] == 0
+    assert report["events"] == 3
+    assert report["cap_kw_total"] == 450
