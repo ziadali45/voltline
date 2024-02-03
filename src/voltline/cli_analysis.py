@@ -388,5 +388,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_operations.site_status_load_events),
     period_verb("campaign", "status-targets", "campaign targets by campaign status",
                 cross_operations.campaign_status_targets),
+    Verb("notification", "template-customer-status",
+         "notifications by template and customer status",
+         cross_operations.notification_template_customer_status, actor=False),
     # __VERBS__
 )

@@ -155,3 +155,35 @@ def test_campaign_status_targets(conn: sqlite3.Connection, network: dict[str, Re
     assert by_campstat['completed']["campaigns"] == 0
     assert report["campaigns"] == 2
     assert report["targets"] == 3
+
+
+def test_notification_template_customer_status(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "notification",
+         customer_id=rid(network["customer"]),
+         channel="email", template="receipt", status="sent",
+         payload_summary="receipt 950")
+    make(conn, "notification",
+         customer_id=rid(network["customer"]),
+         channel="sms", template="receipt", status="failed",
+         payload_summary="receipt 950")
+    tmplcust_suspended = make(
+        conn, "customer", status="suspended")
+    make(conn, "notification",
+         customer_id=rid(tmplcust_suspended),
+         channel="push", template="dunning", status="queued",
+         payload_summary="balance due")
+    report = cross_operations.notification_template_customer_status(conn)
+    by_tmplcust = {row["template"]: row for row in report["templates"]}
+    assert by_tmplcust['receipt']["notifications"] == 2
+    assert by_tmplcust['receipt']["sent"] == 1
+    assert by_tmplcust['receipt']["failed"] == 1
+    assert by_tmplcust['receipt']["sent_permille"] == 500
+    assert by_tmplcust['receipt']["channels"] == 2
+    assert by_tmplcust['receipt']["active_customers"] == 1
+    assert by_tmplcust['dunning']["queued"] == 1
+    assert by_tmplcust['dunning']["suspended_customers"] == 1
+    assert report["notifications"] == 3
+    assert "receipt 950" not in str(report)
+    assert "balance due" not in str(report)

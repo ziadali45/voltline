@@ -189,3 +189,45 @@ def campaign_status_targets(conn: sqlite3.Connection,
         "updated": sum(as_int(r, "updated") for r in campstat_rows),
         "failed": sum(as_int(r, "failed") for r in campstat_rows),
     }
+
+
+def notification_template_customer_status(conn: sqlite3.Connection) -> Record:
+    """Notifications by template and customer status.
+
+    A dunning template that mostly reaches suspended accounts is
+    working as designed; a receipt template doing the same means
+    billing mail follows people who can no longer charge. Template
+    rows carry the customer status split so that judgement is possible
+    per message.
+    """
+    tmplcust_source = conn.execute(
+        "SELECT nt.template AS template,"
+        " COUNT(*) AS notifications,"
+        " COALESCE(SUM(nt.status = 'sent'), 0) AS sent,"
+        " COALESCE(SUM(nt.status = 'failed'), 0) AS failed,"
+        " COALESCE(SUM(nt.status = 'queued'), 0) AS queued,"
+        " COUNT(DISTINCT nt.customer_id) AS customers,"
+        " COUNT(DISTINCT CASE WHEN cu.status = 'active' THEN cu.id END) AS active_customers,"
+        " COUNT(DISTINCT CASE WHEN cu.status = 'suspended' THEN cu.id END) AS"
+        " suspended_customers,"
+        " COUNT(DISTINCT nt.channel) AS channels"
+        " FROM notifications nt JOIN customers cu ON cu.id = nt.customer_id"
+        " GROUP BY template ORDER BY notifications DESC, template").fetchall()
+    tmplcust_rows = label_rows(tmplcust_source,
+                               ints=("notifications", "sent", "failed", "queued", "customers",
+                                   "active_customers", "suspended_customers", "channels"),
+                               strs=("template",))
+    for tmplcust_entry in tmplcust_rows:
+        tmplcust_entry["sent_permille"] = permille_of(
+            as_int(tmplcust_entry, "sent"), as_int(tmplcust_entry, "notifications"))
+        tmplcust_entry["failure_permille"] = permille_of(
+            as_int(tmplcust_entry, "failed"), as_int(tmplcust_entry, "notifications"))
+        tmplcust_entry["notifications_per_customer_milli"] = average_milli_or_zero(
+            as_int(tmplcust_entry, "notifications"), as_int(tmplcust_entry, "customers"))
+    return {
+        "templates": tmplcust_rows,
+        "notifications": sum(as_int(r, "notifications") for r in tmplcust_rows),
+        "sent": sum(as_int(r, "sent") for r in tmplcust_rows),
+        "failed": sum(as_int(r, "failed") for r in tmplcust_rows),
+        "queued": sum(as_int(r, "queued") for r in tmplcust_rows),
+    }
