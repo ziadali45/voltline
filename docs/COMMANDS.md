@@ -657,3 +657,5 @@ write in their help text and require `--actor` like every mutation.
   curtailment events and caps grouped by whether the site is active, in maintenance or planned.
 - `campaign status-targets --from DATE --to DATE` —
   target outcomes grouped by whether the firmware campaign is draft, rolling or finished.
+- `notification template-customer-status` —
+  delivery outcomes per template, with how many went to suspended accounts.
