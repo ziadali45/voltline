@@ -231,3 +231,47 @@ def notification_template_customer_status(conn: sqlite3.Connection) -> Record:
         "failed": sum(as_int(r, "failed") for r in tmplcust_rows),
         "queued": sum(as_int(r, "queued") for r in tmplcust_rows),
     }
+
+
+def api_key_scope_customer_status(conn: sqlite3.Connection) -> Record:
+    """Api keys by scope band and customer status.
+
+    An admin key held by a suspended account is standing access nobody
+    is watching. Banding keys by their widest scope and counting
+    suspended owners inside each band puts that exposure in one row
+    instead of a key list someone must eyeball.
+    """
+    keyscope_source = conn.execute(
+        "SELECT CASE WHEN ak.scopes LIKE '%admin%' THEN 'admin' WHEN ak.scopes LIKE"
+        " '%write%' THEN 'write' ELSE 'read_only' END AS scope_band,"
+        " COUNT(*) AS keys,"
+        " COALESCE(SUM(ak.status = 'active'), 0) AS active,"
+        " COALESCE(SUM(ak.status = 'revoked'), 0) AS revoked,"
+        " COALESCE(SUM(ak.status = 'expired'), 0) AS expired,"
+        " COUNT(DISTINCT ak.customer_id) AS customers,"
+        " COUNT(DISTINCT CASE WHEN cu.status = 'active' THEN cu.id END) AS active_customers,"
+        " COUNT(DISTINCT CASE WHEN cu.status = 'suspended' THEN cu.id END) AS"
+        " suspended_customers,"
+        " COALESCE(SUM(ak.expires_at IS NOT NULL), 0) AS expiring_keys,"
+        " COALESCE(SUM(ak.last_used_at IS NULL), 0) AS never_used"
+        " FROM api_keys ak LEFT JOIN customers cu ON cu.id = ak.customer_id"
+        " GROUP BY scope_band ORDER BY keys DESC, scope_band").fetchall()
+    keyscope_rows = band_rows(keyscope_source, key="scope_band",
+                              labels=("admin", "write", "read_only"),
+                              ints=("keys", "active", "revoked", "expired", "customers",
+                                  "active_customers", "suspended_customers", "expiring_keys",
+                                  "never_used"))
+    for keyscope_entry in keyscope_rows:
+        keyscope_entry["active_permille"] = permille_of(
+            as_int(keyscope_entry, "active"), as_int(keyscope_entry, "keys"))
+        keyscope_entry["never_used_permille"] = permille_of(
+            as_int(keyscope_entry, "never_used"), as_int(keyscope_entry, "keys"))
+        keyscope_entry["keys_per_customer_milli"] = average_milli_or_zero(
+            as_int(keyscope_entry, "keys"), as_int(keyscope_entry, "customers"))
+    return {
+        "bands": keyscope_rows,
+        "keys": sum(as_int(r, "keys") for r in keyscope_rows),
+        "active": sum(as_int(r, "active") for r in keyscope_rows),
+        "revoked": sum(as_int(r, "revoked") for r in keyscope_rows),
+        "never_used": sum(as_int(r, "never_used") for r in keyscope_rows),
+    }

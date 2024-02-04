@@ -391,5 +391,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("notification", "template-customer-status",
          "notifications by template and customer status",
          cross_operations.notification_template_customer_status, actor=False),
+    Verb("api-key", "scope-customer-status", "api keys by scope band and customer status",
+         cross_operations.api_key_scope_customer_status, actor=False),
     # __VERBS__
 )
