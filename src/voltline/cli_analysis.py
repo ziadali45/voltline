@@ -22,6 +22,7 @@ from voltline.domain import (
     cross_estate,
     cross_network,
     cross_operations,
+    cross_sites,
     customer_analysis,
     demand_analysis,
     fault_analysis,
@@ -393,5 +394,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          cross_operations.notification_template_customer_status, actor=False),
     Verb("api-key", "scope-customer-status", "api keys by scope band and customer status",
          cross_operations.api_key_scope_customer_status, actor=False),
+    period_verb("site", "timezone-sessions", "completed sessions by site timezone",
+                cross_sites.site_timezone_sessions),
     # __VERBS__
 )
