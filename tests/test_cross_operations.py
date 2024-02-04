@@ -187,3 +187,34 @@ def test_notification_template_customer_status(
     assert report["notifications"] == 3
     assert "receipt 950" not in str(report)
     assert "balance due" not in str(report)
+
+
+def test_api_key_scope_customer_status(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "api_key", customer_id=rid(network["customer"]),
+         label="ops console", scopes="read,admin",
+         status="active", expires_at="2027-06-01T00:00:00Z")
+    make(conn, "api_key", customer_id=rid(network["customer"]),
+         label="dashboard", scopes="read", status="revoked")
+    keyscope_suspended = make(
+        conn, "customer", status="suspended")
+    make(conn, "api_key",
+         customer_id=rid(keyscope_suspended),
+         label="fleet sync", scopes="read,write",
+         status="active")
+    report = cross_operations.api_key_scope_customer_status(conn)
+    by_keyscope = {row["scope_band"]: row for row in report["bands"]}
+    assert by_keyscope['admin']["keys"] == 1
+    assert by_keyscope['admin']["active"] == 1
+    assert by_keyscope['admin']["expiring_keys"] == 1
+    assert by_keyscope['admin']["never_used"] == 1
+    assert by_keyscope['admin']["active_permille"] == 1000
+    assert by_keyscope['write']["keys"] == 1
+    assert by_keyscope['write']["suspended_customers"] == 1
+    assert by_keyscope['read_only']["keys"] == 1
+    assert by_keyscope['read_only']["revoked"] == 1
+    assert by_keyscope['read_only']["active_permille"] == 0
+    assert report["keys"] == 3
+    assert "key_hash" not in str(report)
+    assert "ops console" not in str(report)

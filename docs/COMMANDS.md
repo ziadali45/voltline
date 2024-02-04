@@ -659,3 +659,5 @@ write in their help text and require `--actor` like every mutation.
   target outcomes grouped by whether the firmware campaign is draft, rolling or finished.
 - `notification template-customer-status` —
   delivery outcomes per template, with how many went to suspended accounts.
+- `api-key scope-customer-status` —
+  key counts by widest scope held, with keys belonging to suspended accounts called out.
