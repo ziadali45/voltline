@@ -1,0 +1,56 @@
+"""Cross-site reports: estate attributes against activity."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date
+
+from voltline.domain.common import as_int, label_rows, period_pair, permille_of
+from voltline.money import average_milli_or_zero
+from voltline.store import Record
+from voltline.timeutil import period_bounds
+
+
+def site_timezone_sessions(conn: sqlite3.Connection,
+                           sitzone_start: date, sitzone_end: date) -> Record:
+    """Completed sessions by site timezone in a period.
+
+    Tariff bands and idle rules run on local time, so a site with no
+    timezone set prices against an assumption. Counting sessions by
+    timezone, unset apart, shows how much charging depends on that
+    assumption.
+    """
+    sitzone_bounds = period_bounds(sitzone_start, sitzone_end)
+    sitzone_source = conn.execute(
+        "SELECT COALESCE(sz.timezone, 'unset') AS timezone,"
+        " COUNT(DISTINCT sz.id) AS sites,"
+        " COUNT(DISTINCT szp.id) AS charge_points,"
+        " COUNT(DISTINCT szc.id) AS connectors,"
+        " COUNT(szs.id) AS sessions,"
+        " COALESCE(SUM(szs.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(szs.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(szs.idle_minutes), 0) AS idle_minutes,"
+        " COUNT(DISTINCT szs.customer_id) AS customers"
+        " FROM sites sz JOIN charge_points szp ON szp.site_id = sz.id JOIN connectors szc ON"
+        " szc.charge_point_id = szp.id LEFT JOIN sessions szs ON szs.connector_id = szc.id"
+        " AND szs.status = 'completed' AND szs.ended_at >= ? AND szs.ended_at < ?"
+        " GROUP BY timezone ORDER BY sites DESC, timezone", sitzone_bounds).fetchall()
+    sitzone_total = sum(int(r["sessions"]) for r in sitzone_source)
+    sitzone_rows = label_rows(sitzone_source,
+                              ints=("sites", "charge_points", "connectors", "sessions",
+                                  "energy_mwh", "amount_cents", "idle_minutes", "customers"),
+                              strs=("timezone",))
+    for sitzone_entry in sitzone_rows:
+        sitzone_entry["session_share_permille"] = permille_of(
+            as_int(sitzone_entry, "sessions"), sitzone_total)
+        sitzone_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(sitzone_entry, "amount_cents"), as_int(sitzone_entry, "sessions"))
+        sitzone_entry["sessions_per_site_milli"] = average_milli_or_zero(
+            as_int(sitzone_entry, "sessions"), as_int(sitzone_entry, "sites"))
+    return {
+        "period": period_pair(sitzone_start, sitzone_end), "timezones": sitzone_rows,
+        "sites": sum(as_int(r, "sites") for r in sitzone_rows),
+        "sessions": sum(as_int(r, "sessions") for r in sitzone_rows),
+        "energy_mwh": sum(as_int(r, "energy_mwh") for r in sitzone_rows),
+        "amount_cents": sum(as_int(r, "amount_cents") for r in sitzone_rows),
+    }

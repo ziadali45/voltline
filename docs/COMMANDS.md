@@ -661,3 +661,5 @@ write in their help text and require `--actor` like every mutation.
   delivery outcomes per template, with how many went to suspended accounts.
 - `api-key scope-customer-status` —
   key counts by widest scope held, with keys belonging to suspended accounts called out.
+- `site timezone-sessions --from DATE --to DATE` —
+  completed sessions by site timezone.
