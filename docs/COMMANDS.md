@@ -665,3 +665,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by site timezone.
 - `charge-point vendor-sessions --from DATE --to DATE` —
   completed sessions by charger vendor.
+- `connector cable-band-sessions --from DATE --to DATE` —
+  completed sessions by connector cable length band.
