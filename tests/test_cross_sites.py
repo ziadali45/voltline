@@ -36,3 +36,30 @@ def test_site_timezone_sessions(conn: sqlite3.Connection, network: dict[str, Rec
     assert by_sitzone['Europe/Berlin']["session_share_permille"] == 500
     assert report["sessions"] == 2
     assert report["sites"] == 2
+
+
+def test_charge_point_vendor_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=10)
+    vendss_point = make(conn, "charge_point",
+                        site_id=rid(network["site"]),
+                        vendor="Siemens", model="Sicharge")
+    vendss_plug = make(conn, "connector",
+                       charge_point_id=rid(vendss_point),
+                       label="S1", standard="ccs")
+    vendss_session = start_session(
+        conn, network, connector_id=rid(vendss_plug),
+        started_at=datetime(2026, 12, 13, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(vendss_session),
+                          actor=ACTOR, end_meter_mwh=11_000_000,
+                          ended_at=datetime(2026, 12, 13, 11,
+                                            tzinfo=UTC))
+    report = cross_sites.charge_point_vendor_sessions(conn, *DEC)
+    by_vendss = {row["vendor"]: row for row in report["vendors"]}
+    assert by_vendss['unknown_vendor']["sessions"] == 1
+    assert by_vendss['unknown_vendor']["amount_cents"] == 950
+    assert by_vendss['Siemens']["charge_points"] == 1
+    assert by_vendss['Siemens']["sessions"] == 1
+    assert by_vendss['Siemens']["energy_mwh"] == 10000000
+    assert by_vendss['Siemens']["amount_cents"] == 500
+    assert report["sessions"] == 2
+    assert report["amount_cents"] == 1450

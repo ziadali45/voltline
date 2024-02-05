@@ -54,3 +54,48 @@ def site_timezone_sessions(conn: sqlite3.Connection,
         "energy_mwh": sum(as_int(r, "energy_mwh") for r in sitzone_rows),
         "amount_cents": sum(as_int(r, "amount_cents") for r in sitzone_rows),
     }
+
+
+def charge_point_vendor_sessions(conn: sqlite3.Connection,
+                                 vendss_start: date, vendss_end: date) -> Record:
+    """Completed sessions by charger vendor in a period.
+
+    Fault counts by vendor say who breaks; sessions by vendor say who
+    carries the load, and the two together give a failure rate per
+    unit of use instead of a raw league table that punishes the
+    biggest fleet.
+    """
+    vendss_bounds = period_bounds(vendss_start, vendss_end)
+    vendss_source = conn.execute(
+        "SELECT COALESCE(vcp.vendor, 'unknown_vendor') AS vendor,"
+        " COUNT(DISTINCT vcp.id) AS charge_points,"
+        " COUNT(DISTINCT vcn.id) AS connectors,"
+        " COUNT(DISTINCT vcp.site_id) AS sites,"
+        " COUNT(vss.id) AS sessions,"
+        " COALESCE(SUM(vss.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(vss.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(vss.idle_minutes), 0) AS idle_minutes,"
+        " COUNT(DISTINCT vss.customer_id) AS customers"
+        " FROM charge_points vcp JOIN connectors vcn ON vcn.charge_point_id = vcp.id LEFT"
+        " JOIN sessions vss ON vss.connector_id = vcn.id AND vss.status = 'completed' AND"
+        " vss.ended_at >= ? AND vss.ended_at < ?"
+        " GROUP BY vendor ORDER BY charge_points DESC, vendor", vendss_bounds).fetchall()
+    vendss_total = sum(int(r["sessions"]) for r in vendss_source)
+    vendss_rows = label_rows(vendss_source,
+                             ints=("charge_points", "connectors", "sites", "sessions",
+                                 "energy_mwh", "amount_cents", "idle_minutes", "customers"),
+                             strs=("vendor",))
+    for vendss_entry in vendss_rows:
+        vendss_entry["session_share_permille"] = permille_of(
+            as_int(vendss_entry, "sessions"), vendss_total)
+        vendss_entry["average_energy_milli_mwh"] = average_milli_or_zero(
+            as_int(vendss_entry, "energy_mwh"), as_int(vendss_entry, "sessions"))
+        vendss_entry["sessions_per_point_milli"] = average_milli_or_zero(
+            as_int(vendss_entry, "sessions"), as_int(vendss_entry, "charge_points"))
+    return {
+        "period": period_pair(vendss_start, vendss_end), "vendors": vendss_rows,
+        "charge_points": sum(as_int(r, "charge_points") for r in vendss_rows),
+        "sessions": sum(as_int(r, "sessions") for r in vendss_rows),
+        "energy_mwh": sum(as_int(r, "energy_mwh") for r in vendss_rows),
+        "amount_cents": sum(as_int(r, "amount_cents") for r in vendss_rows),
+    }
