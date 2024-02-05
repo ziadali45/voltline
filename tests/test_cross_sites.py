@@ -63,3 +63,34 @@ def test_charge_point_vendor_sessions(conn: sqlite3.Connection, network: dict[st
     assert by_vendss['Siemens']["amount_cents"] == 500
     assert report["sessions"] == 2
     assert report["amount_cents"] == 1450
+
+
+def test_connector_cable_band_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    completed_session(conn, network, day=11)
+    cabss_long = make(conn, "connector",
+                      charge_point_id=rid(network["charge_point"]),
+                      label="L12", standard="ccs",
+                      cable_length_m=12)
+    cabss_session = start_session(
+        conn, network, connector_id=rid(cabss_long),
+        started_at=datetime(2026, 12, 14, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(cabss_session),
+                          actor=ACTOR, end_meter_mwh=21_000_000,
+                          ended_at=datetime(2026, 12, 14, 11,
+                                            tzinfo=UTC))
+    make(conn, "connector",
+         charge_point_id=rid(network["charge_point"]),
+         label="S3", standard="type2", cable_length_m=3)
+    report = cross_sites.connector_cable_band_sessions(conn, *DEC)
+    by_cabss = {row["cable_band"]: row for row in report["bands"]}
+    assert by_cabss['unknown']["connectors"] == 1
+    assert by_cabss['unknown']["sessions"] == 1
+    assert by_cabss['10_plus_m']["connectors"] == 1
+    assert by_cabss['10_plus_m']["sessions"] == 1
+    assert by_cabss['under_5m']["connectors"] == 1
+    assert by_cabss['under_5m']["sessions"] == 0
+    assert by_cabss['5_to_9m']["connectors"] == 0
+    assert report["sessions"] == 2
+    assert report["connectors"] == 3

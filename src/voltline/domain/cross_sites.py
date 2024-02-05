@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, label_rows, period_pair, permille_of
+from voltline.domain.common import as_int, band_rows, label_rows, period_pair, permille_of
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -98,4 +98,49 @@ def charge_point_vendor_sessions(conn: sqlite3.Connection,
         "sessions": sum(as_int(r, "sessions") for r in vendss_rows),
         "energy_mwh": sum(as_int(r, "energy_mwh") for r in vendss_rows),
         "amount_cents": sum(as_int(r, "amount_cents") for r in vendss_rows),
+    }
+
+
+def connector_cable_band_sessions(conn: sqlite3.Connection,
+                                  cabss_start: date, cabss_end: date) -> Record:
+    """Completed sessions by connector cable length band in a period.
+
+    Short cables force awkward parking and failed plugs, but only
+    usage shows whether drivers avoid them or suffer them. Sessions by
+    cable band, unknown length apart, separates a hardware problem
+    from a data problem.
+    """
+    cabss_bounds = period_bounds(cabss_start, cabss_end)
+    cabss_source = conn.execute(
+        "SELECT CASE WHEN cbc.cable_length_m IS NULL THEN 'unknown' WHEN cbc.cable_length_m"
+        " < 5 THEN 'under_5m' WHEN cbc.cable_length_m < 10 THEN '5_to_9m' ELSE '10_plus_m'"
+        " END AS cable_band,"
+        " COUNT(DISTINCT cbc.id) AS connectors,"
+        " COUNT(DISTINCT cbc.charge_point_id) AS charge_points,"
+        " COUNT(cbs.id) AS sessions,"
+        " COALESCE(SUM(cbs.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(cbs.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(cbs.idle_minutes), 0) AS idle_minutes,"
+        " COUNT(DISTINCT cbs.customer_id) AS customers"
+        " FROM connectors cbc LEFT JOIN sessions cbs ON cbs.connector_id = cbc.id AND"
+        " cbs.status = 'completed' AND cbs.ended_at >= ? AND cbs.ended_at < ?"
+        " GROUP BY cable_band ORDER BY connectors DESC, cable_band", cabss_bounds).fetchall()
+    cabss_total = sum(int(r["sessions"]) for r in cabss_source)
+    cabss_rows = band_rows(cabss_source, key="cable_band",
+                           labels=("unknown", "under_5m", "5_to_9m", "10_plus_m"),
+                           ints=("connectors", "charge_points", "sessions", "energy_mwh",
+                               "amount_cents", "idle_minutes", "customers"))
+    for cabss_entry in cabss_rows:
+        cabss_entry["sessions_per_connector_milli"] = average_milli_or_zero(
+            as_int(cabss_entry, "sessions"), as_int(cabss_entry, "connectors"))
+        cabss_entry["average_energy_milli_mwh"] = average_milli_or_zero(
+            as_int(cabss_entry, "energy_mwh"), as_int(cabss_entry, "sessions"))
+        cabss_entry["session_share_permille"] = permille_of(
+            as_int(cabss_entry, "sessions"), cabss_total)
+    return {
+        "period": period_pair(cabss_start, cabss_end), "bands": cabss_rows,
+        "connectors": sum(as_int(r, "connectors") for r in cabss_rows),
+        "sessions": sum(as_int(r, "sessions") for r in cabss_rows),
+        "energy_mwh": sum(as_int(r, "energy_mwh") for r in cabss_rows),
+        "amount_cents": sum(as_int(r, "amount_cents") for r in cabss_rows),
     }
