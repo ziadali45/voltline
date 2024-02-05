@@ -398,5 +398,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_sites.site_timezone_sessions),
     period_verb("charge-point", "vendor-sessions", "completed sessions by charger vendor",
                 cross_sites.charge_point_vendor_sessions),
+    period_verb("connector", "cable-band-sessions",
+                "completed sessions by connector cable length band",
+                cross_sites.connector_cable_band_sessions),
     # __VERBS__
 )
