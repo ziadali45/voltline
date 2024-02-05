@@ -396,5 +396,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          cross_operations.api_key_scope_customer_status, actor=False),
     period_verb("site", "timezone-sessions", "completed sessions by site timezone",
                 cross_sites.site_timezone_sessions),
+    period_verb("charge-point", "vendor-sessions", "completed sessions by charger vendor",
+                cross_sites.charge_point_vendor_sessions),
     # __VERBS__
 )

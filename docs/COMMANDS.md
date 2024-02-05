@@ -663,3 +663,5 @@ write in their help text and require `--actor` like every mutation.
   key counts by widest scope held, with keys belonging to suspended accounts called out.
 - `site timezone-sessions --from DATE --to DATE` —
   completed sessions by site timezone.
+- `charge-point vendor-sessions --from DATE --to DATE` —
+  completed sessions by charger vendor.
