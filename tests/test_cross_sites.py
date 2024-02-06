@@ -5,8 +5,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from conftest import ACTOR, DEC, completed_session, make, start_session
-from voltline.domain import charging, cross_sites
+from conftest import ACTOR, DEC, completed_session, make, seeded_fault, start_session
+from voltline.domain import charging, cross_sites, faults
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -94,3 +94,29 @@ def test_connector_cable_band_sessions(
     assert by_cabss['5_to_9m']["connectors"] == 0
     assert report["sessions"] == 2
     assert report["connectors"] == 3
+
+
+def test_site_grid_band_faults(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    seeded_fault(conn, rid(network["charge_point"]), "E-GRID",
+                 "high", datetime(2026, 12, 10, 9, tzinfo=UTC))
+    gridflt_site = make(conn, "site", grid_capacity_kw=1200)
+    gridflt_point = make(conn, "charge_point",
+                         site_id=rid(gridflt_site))
+    gridflt_fault = seeded_fault(
+        conn, rid(gridflt_point), "E-BIG", "critical",
+        datetime(2026, 12, 11, 9, tzinfo=UTC))
+    faults.resolve_fault(
+        conn, rid(gridflt_fault), actor=ACTOR,
+        moment=datetime(2026, 12, 12, 9, tzinfo=UTC))
+    report = cross_sites.site_grid_band_faults(conn, *DEC)
+    by_gridflt = {row["grid_band"]: row for row in report["bands"]}
+    assert by_gridflt['200_to_499kw']["sites"] == 1
+    assert by_gridflt['200_to_499kw']["faults"] == 1
+    assert by_gridflt['200_to_499kw']["severe"] == 1
+    assert by_gridflt['200_to_499kw']["open_faults"] == 1
+    assert by_gridflt['1000_plus_kw']["sites"] == 1
+    assert by_gridflt['1000_plus_kw']["faults"] == 1
+    assert by_gridflt['1000_plus_kw']["critical"] == 1
+    assert by_gridflt['1000_plus_kw']["resolved_faults"] == 1
+    assert by_gridflt['under_200kw']["sites"] == 0
+    assert report["faults"] == 2
