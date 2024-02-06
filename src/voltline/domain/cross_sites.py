@@ -144,3 +144,50 @@ def connector_cable_band_sessions(conn: sqlite3.Connection,
         "energy_mwh": sum(as_int(r, "energy_mwh") for r in cabss_rows),
         "amount_cents": sum(as_int(r, "amount_cents") for r in cabss_rows),
     }
+
+
+def site_grid_band_faults(conn: sqlite3.Connection,
+                          gridflt_start: date, gridflt_end: date) -> Record:
+    """Faults by site grid capacity band in a period.
+
+    Big grid connections host more chargers, so raw fault counts
+    follow size. Banding sites by grid capacity and counting faults
+    per site inside each band shows whether large sites fail more
+    often or merely host more kit.
+    """
+    gridflt_bounds = period_bounds(gridflt_start, gridflt_end)
+    gridflt_source = conn.execute(
+        "SELECT CASE WHEN gbs.grid_capacity_kw < 200 THEN 'under_200kw' WHEN"
+        " gbs.grid_capacity_kw < 500 THEN '200_to_499kw' WHEN gbs.grid_capacity_kw < 1000"
+        " THEN '500_to_999kw' ELSE '1000_plus_kw' END AS grid_band,"
+        " COUNT(DISTINCT gbs.id) AS sites,"
+        " COUNT(DISTINCT gbp.id) AS charge_points,"
+        " COUNT(gbf.id) AS faults,"
+        " COALESCE(SUM(gbf.severity IN ('high', 'critical')), 0) AS severe,"
+        " COALESCE(SUM(gbf.severity = 'critical'), 0) AS critical,"
+        " COALESCE(SUM(gbf.status IN ('open', 'acknowledged', 'in_progress')), 0) AS"
+        " open_faults,"
+        " COALESCE(SUM(gbf.status IN ('resolved', 'closed')), 0) AS resolved_faults"
+        " FROM sites gbs LEFT JOIN charge_points gbp ON gbp.site_id = gbs.id LEFT JOIN"
+        " faults gbf ON gbf.charge_point_id = gbp.id AND gbf.reported_at >= ? AND"
+        " gbf.reported_at < ?"
+        " GROUP BY grid_band ORDER BY sites DESC, grid_band", gridflt_bounds).fetchall()
+    gridflt_rows = band_rows(gridflt_source, key="grid_band",
+                             labels=("under_200kw", "200_to_499kw", "500_to_999kw",
+                                 "1000_plus_kw"),
+                             ints=("sites", "charge_points", "faults", "severe", "critical",
+                                 "open_faults", "resolved_faults"))
+    for gridflt_entry in gridflt_rows:
+        gridflt_entry["faults_per_site_milli"] = average_milli_or_zero(
+            as_int(gridflt_entry, "faults"), as_int(gridflt_entry, "sites"))
+        gridflt_entry["severe_permille"] = permille_of(
+            as_int(gridflt_entry, "severe"), as_int(gridflt_entry, "faults"))
+        gridflt_entry["open_permille"] = permille_of(
+            as_int(gridflt_entry, "open_faults"), as_int(gridflt_entry, "faults"))
+    return {
+        "period": period_pair(gridflt_start, gridflt_end), "bands": gridflt_rows,
+        "sites": sum(as_int(r, "sites") for r in gridflt_rows),
+        "charge_points": sum(as_int(r, "charge_points") for r in gridflt_rows),
+        "faults": sum(as_int(r, "faults") for r in gridflt_rows),
+        "severe": sum(as_int(r, "severe") for r in gridflt_rows),
+    }
