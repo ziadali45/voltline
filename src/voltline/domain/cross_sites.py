@@ -234,3 +234,46 @@ def charge_point_firmware_faults(conn: sqlite3.Connection,
         "severe": sum(as_int(r, "severe") for r in fwflt_rows),
         "open_faults": sum(as_int(r, "open_faults") for r in fwflt_rows),
     }
+
+
+def connector_status_reservations(conn: sqlite3.Connection,
+                                  cnres_start: date, cnres_end: date) -> Record:
+    """Reservations by current connector status in a period.
+
+    Bookings made against a connector that is now faulted will not be
+    honoured, whatever the reservation book says. Grouping
+    reservations by the connector's current status shows how much
+    booked demand sits on plugs that cannot serve it.
+    """
+    cnres_bounds = period_bounds(cnres_start, cnres_end)
+    cnres_source = conn.execute(
+        "SELECT csc.status AS connector_status,"
+        " COUNT(DISTINCT csc.id) AS connectors,"
+        " COUNT(csr.id) AS reservations,"
+        " COALESCE(SUM(csr.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(csr.status = 'booked'), 0) AS booked,"
+        " COALESCE(SUM(csr.status = 'no_show'), 0) AS no_show,"
+        " COALESCE(SUM(csr.status = 'cancelled'), 0) AS cancelled,"
+        " COALESCE(SUM(csr.hold_fee_cents), 0) AS hold_fees_cents,"
+        " COUNT(DISTINCT csr.customer_id) AS customers"
+        " FROM connectors csc LEFT JOIN reservations csr ON csr.connector_id = csc.id AND"
+        " csr.starts_at >= ? AND csr.starts_at < ?"
+        " GROUP BY connector_status ORDER BY connectors DESC, connector_status",
+        cnres_bounds).fetchall()
+    cnres_rows = band_rows(cnres_source, key="connector_status",
+                           labels=("available", "charging", "reserved", "faulted", "offline"),
+                           ints=("connectors", "reservations", "completed", "booked",
+                               "no_show", "cancelled", "hold_fees_cents", "customers"))
+    for cnres_entry in cnres_rows:
+        cnres_entry["no_show_permille"] = permille_of(
+            as_int(cnres_entry, "no_show"), as_int(cnres_entry, "reservations"))
+        cnres_entry["completion_permille"] = permille_of(
+            as_int(cnres_entry, "completed"), as_int(cnres_entry, "reservations"))
+        cnres_entry["reservations_per_connector_milli"] = average_milli_or_zero(
+            as_int(cnres_entry, "reservations"), as_int(cnres_entry, "connectors"))
+    return {
+        "period": period_pair(cnres_start, cnres_end), "statuses": cnres_rows,
+        "connectors": sum(as_int(r, "connectors") for r in cnres_rows),
+        "reservations": sum(as_int(r, "reservations") for r in cnres_rows),
+        "hold_fees_cents": sum(as_int(r, "hold_fees_cents") for r in cnres_rows),
+    }

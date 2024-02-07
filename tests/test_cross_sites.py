@@ -5,7 +5,15 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from conftest import ACTOR, DEC, completed_session, make, seeded_fault, start_session
+from conftest import (
+    ACTOR,
+    DEC,
+    completed_session,
+    make,
+    seeded_booking,
+    seeded_fault,
+    start_session,
+)
 from voltline.domain import charging, cross_sites, faults
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -144,3 +152,34 @@ def test_charge_point_firmware_faults(conn: sqlite3.Connection, network: dict[st
     assert by_fwflt['2.1.0']["faults_per_point_milli"] == 500
     assert report["faults"] == 2
     assert report["charge_points"] == 3
+
+
+def test_connector_status_reservations(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    seeded_booking(conn, network, network["customer"],
+                   datetime(2026, 12, 10, 10, tzinfo=UTC),
+                   datetime(2026, 12, 10, 11, tzinfo=UTC),
+                   status="completed", hold_fee=500)
+    cnres_faulted = make(
+        conn, "connector",
+        charge_point_id=rid(network["charge_point"]),
+        label="F1", standard="ccs", status="faulted")
+    seeded_booking(conn, network, network["customer"],
+                   datetime(2026, 12, 12, 10, tzinfo=UTC),
+                   datetime(2026, 12, 12, 10, 30, tzinfo=UTC),
+                   status="no_show", hold_fee=300,
+                   connector=cnres_faulted)
+    report = cross_sites.connector_status_reservations(conn, *DEC)
+    by_cnres = {row["connector_status"]: row for row in report["statuses"]}
+    assert by_cnres['available']["connectors"] == 1
+    assert by_cnres['available']["reservations"] == 1
+    assert by_cnres['available']["completed"] == 1
+    assert by_cnres['available']["hold_fees_cents"] == 500
+    assert by_cnres['faulted']["connectors"] == 1
+    assert by_cnres['faulted']["reservations"] == 1
+    assert by_cnres['faulted']["no_show"] == 1
+    assert by_cnres['faulted']["no_show_permille"] == 1000
+    assert by_cnres['charging']["connectors"] == 0
+    assert report["reservations"] == 2
+    assert report["hold_fees_cents"] == 800
