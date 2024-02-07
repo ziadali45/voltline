@@ -669,3 +669,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by connector cable length band.
 - `site grid-band-faults --from DATE --to DATE` —
   faults by site grid capacity band.
+- `charge-point firmware-faults --from DATE --to DATE` —
+  faults by charge point firmware.

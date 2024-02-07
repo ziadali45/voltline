@@ -191,3 +191,46 @@ def site_grid_band_faults(conn: sqlite3.Connection,
         "faults": sum(as_int(r, "faults") for r in gridflt_rows),
         "severe": sum(as_int(r, "severe") for r in gridflt_rows),
     }
+
+
+def charge_point_firmware_faults(conn: sqlite3.Connection,
+                                 fwflt_start: date, fwflt_end: date) -> Record:
+    """Faults by charge point firmware in a period.
+
+    A firmware release that doubles faults hides inside the estate
+    total until most chargers run it. Faults per charge point by
+    firmware version catches a bad release while it is still a
+    minority of the fleet.
+    """
+    fwflt_bounds = period_bounds(fwflt_start, fwflt_end)
+    fwflt_source = conn.execute(
+        "SELECT COALESCE(fwc.firmware_version, 'unknown') AS firmware_version,"
+        " COUNT(DISTINCT fwc.id) AS charge_points,"
+        " COUNT(DISTINCT fwc.site_id) AS sites,"
+        " COUNT(DISTINCT fwc.vendor) AS vendors,"
+        " COUNT(fwf.id) AS faults,"
+        " COALESCE(SUM(fwf.severity IN ('high', 'critical')), 0) AS severe,"
+        " COALESCE(SUM(fwf.status IN ('open', 'acknowledged', 'in_progress')), 0) AS"
+        " open_faults,"
+        " COALESCE(SUM(fwf.status IN ('resolved', 'closed')), 0) AS resolved_faults"
+        " FROM charge_points fwc LEFT JOIN faults fwf ON fwf.charge_point_id = fwc.id AND"
+        " fwf.reported_at >= ? AND fwf.reported_at < ?"
+        " GROUP BY firmware_version ORDER BY charge_points DESC, firmware_version",
+        fwflt_bounds).fetchall()
+    fwflt_rows = label_rows(fwflt_source,
+                            ints=("charge_points", "sites", "vendors", "faults", "severe",
+                                "open_faults", "resolved_faults"), strs=("firmware_version",))
+    for fwflt_entry in fwflt_rows:
+        fwflt_entry["faults_per_point_milli"] = average_milli_or_zero(
+            as_int(fwflt_entry, "faults"), as_int(fwflt_entry, "charge_points"))
+        fwflt_entry["severe_permille"] = permille_of(
+            as_int(fwflt_entry, "severe"), as_int(fwflt_entry, "faults"))
+        fwflt_entry["open_permille"] = permille_of(
+            as_int(fwflt_entry, "open_faults"), as_int(fwflt_entry, "faults"))
+    return {
+        "period": period_pair(fwflt_start, fwflt_end), "versions": fwflt_rows,
+        "charge_points": sum(as_int(r, "charge_points") for r in fwflt_rows),
+        "faults": sum(as_int(r, "faults") for r in fwflt_rows),
+        "severe": sum(as_int(r, "severe") for r in fwflt_rows),
+        "open_faults": sum(as_int(r, "open_faults") for r in fwflt_rows),
+    }
