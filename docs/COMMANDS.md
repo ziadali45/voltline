@@ -671,3 +671,5 @@ write in their help text and require `--actor` like every mutation.
   faults by site grid capacity band.
 - `charge-point firmware-faults --from DATE --to DATE` —
   faults by charge point firmware.
+- `connector status-reservations --from DATE --to DATE` —
+  reservations by current connector status.

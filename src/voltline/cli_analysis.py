@@ -405,5 +405,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_sites.site_grid_band_faults),
     period_verb("charge-point", "firmware-faults", "faults by charge point firmware",
                 cross_sites.charge_point_firmware_faults),
+    period_verb("connector", "status-reservations", "reservations by current connector status",
+                cross_sites.connector_status_reservations),
     # __VERBS__
 )
