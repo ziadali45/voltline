@@ -120,3 +120,27 @@ def test_site_grid_band_faults(conn: sqlite3.Connection, network: dict[str, Reco
     assert by_gridflt['1000_plus_kw']["resolved_faults"] == 1
     assert by_gridflt['under_200kw']["sites"] == 0
     assert report["faults"] == 2
+
+
+def test_charge_point_firmware_faults(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    seeded_fault(conn, rid(network["charge_point"]), "E-FW1",
+                 "high", datetime(2026, 12, 10, 8, tzinfo=UTC))
+    fwflt_point = make(conn, "charge_point",
+                       site_id=rid(network["site"]),
+                       vendor="Siemens", firmware_version="2.1.0")
+    seeded_fault(conn, rid(fwflt_point), "E-FW2", "low",
+                 datetime(2026, 12, 11, 8, tzinfo=UTC))
+    make(conn, "charge_point", site_id=rid(network["site"]),
+         vendor="ABB", firmware_version="2.1.0")
+    report = cross_sites.charge_point_firmware_faults(conn, *DEC)
+    by_fwflt = {row["firmware_version"]: row for row in report["versions"]}
+    assert by_fwflt['1.0.0']["charge_points"] == 1
+    assert by_fwflt['1.0.0']["faults"] == 1
+    assert by_fwflt['1.0.0']["severe"] == 1
+    assert by_fwflt['1.0.0']["faults_per_point_milli"] == 1000
+    assert by_fwflt['2.1.0']["charge_points"] == 2
+    assert by_fwflt['2.1.0']["faults"] == 1
+    assert by_fwflt['2.1.0']["severe"] == 0
+    assert by_fwflt['2.1.0']["faults_per_point_milli"] == 500
+    assert report["faults"] == 2
+    assert report["charge_points"] == 3
