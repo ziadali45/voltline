@@ -673,3 +673,5 @@ write in their help text and require `--actor` like every mutation.
   faults by charge point firmware.
 - `connector status-reservations --from DATE --to DATE` —
   reservations by current connector status.
+- `vehicle model-sessions --from DATE --to DATE` —
+  completed sessions by vehicle model.
