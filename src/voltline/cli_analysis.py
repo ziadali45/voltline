@@ -22,6 +22,7 @@ from voltline.domain import (
     cross_estate,
     cross_network,
     cross_operations,
+    cross_people,
     cross_sites,
     customer_analysis,
     demand_analysis,
@@ -407,5 +408,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_sites.charge_point_firmware_faults),
     period_verb("connector", "status-reservations", "reservations by current connector status",
                 cross_sites.connector_status_reservations),
+    period_verb("vehicle", "model-sessions", "completed sessions by vehicle model",
+                cross_people.vehicle_model_sessions),
     # __VERBS__
 )
