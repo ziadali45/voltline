@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime
 
 from conftest import ACTOR, DEC, completed_session, make, start_session
 from voltline.domain import charging, cross_people
@@ -63,3 +63,35 @@ def test_customer_email_domain_notifications(
     assert report["notifications"] == 3
     assert "ada@example.com" not in str(report)
     assert "receipt 950" not in str(report)
+
+
+def test_api_key_expiry_band_customers(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "api_key", customer_id=rid(network["customer"]),
+         label="old sync", scopes="read", status="active",
+         expires_at="2026-12-01T00:00:00Z")
+    make(conn, "api_key", customer_id=rid(network["customer"]),
+         label="ops console", scopes="read,admin",
+         status="active", expires_at="2027-02-01T00:00:00Z")
+    make(conn, "api_key", customer_id=rid(network["customer"]),
+         label="fleet writer", scopes="read,write",
+         status="revoked")
+    keyexp_suspended = make(conn, "customer",
+                            status="suspended")
+    make(conn, "api_key", customer_id=rid(keyexp_suspended),
+         label="long lived", scopes="read", status="active",
+         expires_at="2028-01-01T00:00:00Z")
+    report = cross_people.api_key_expiry_band_customers(conn, date(2026, 12, 20))
+    by_keyexp = {row["expiry_band"]: row for row in report["bands"]}
+    assert by_keyexp['expired_by_date']["keys"] == 1
+    assert by_keyexp['expired_by_date']["active"] == 1
+    assert by_keyexp['within_90_days']["keys"] == 1
+    assert by_keyexp['within_90_days']["admin_keys"] == 1
+    assert by_keyexp['no_expiry']["keys"] == 1
+    assert by_keyexp['no_expiry']["revoked"] == 1
+    assert by_keyexp['later']["keys"] == 1
+    assert by_keyexp['later']["suspended_customers"] == 1
+    assert report["keys"] == 4
+    assert report["admin_keys"] == 1
+    assert "key_hash" not in str(report)

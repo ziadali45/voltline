@@ -412,5 +412,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_people.vehicle_model_sessions),
     Verb("customer", "email-domain-notifications", "notifications by customer email domain",
          cross_people.customer_email_domain_notifications, actor=False),
+    today_verb("api-key", "expiry-band-customers", "api keys by expiry band as of a date",
+               cross_people.api_key_expiry_band_customers),
     # __VERBS__
 )
