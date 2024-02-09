@@ -675,3 +675,5 @@ write in their help text and require `--actor` like every mutation.
   reservations by current connector status.
 - `vehicle model-sessions --from DATE --to DATE` —
   completed sessions by vehicle model.
+- `customer email-domain-notifications` —
+  notifications by customer email domain.

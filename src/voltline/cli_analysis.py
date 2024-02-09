@@ -410,5 +410,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_sites.connector_status_reservations),
     period_verb("vehicle", "model-sessions", "completed sessions by vehicle model",
                 cross_people.vehicle_model_sessions),
+    Verb("customer", "email-domain-notifications", "notifications by customer email domain",
+         cross_people.customer_email_domain_notifications, actor=False),
     # __VERBS__
 )

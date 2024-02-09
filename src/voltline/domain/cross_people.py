@@ -50,3 +50,42 @@ def vehicle_model_sessions(conn: sqlite3.Connection, modss_start: date, modss_en
         "energy_mwh": sum(as_int(r, "energy_mwh") for r in modss_rows),
         "amount_cents": sum(as_int(r, "amount_cents") for r in modss_rows),
     }
+
+
+def customer_email_domain_notifications(conn: sqlite3.Connection) -> Record:
+    """Notifications by customer email domain.
+
+    A mail provider quietly filtering one domain looks like a template
+    problem until delivery is split by recipient domain. This groups
+    notifications by the customer's email domain; addresses themselves
+    never leave the row.
+    """
+    edom_source = conn.execute(
+        "SELECT CASE WHEN instr(edc.email, '@') > 0 THEN substr(edc.email, instr(edc.email,"
+        " '@') + 1) ELSE 'no_domain' END AS email_domain,"
+        " COUNT(*) AS notifications,"
+        " COALESCE(SUM(edn.status = 'sent'), 0) AS sent,"
+        " COALESCE(SUM(edn.status = 'failed'), 0) AS failed,"
+        " COALESCE(SUM(edn.status = 'queued'), 0) AS queued,"
+        " COUNT(DISTINCT edn.customer_id) AS customers,"
+        " COUNT(DISTINCT edn.channel) AS channels,"
+        " COUNT(DISTINCT edn.template) AS templates"
+        " FROM notifications edn JOIN customers edc ON edc.id = edn.customer_id"
+        " GROUP BY email_domain ORDER BY notifications DESC, email_domain").fetchall()
+    edom_rows = label_rows(edom_source,
+                           ints=("notifications", "sent", "failed", "queued", "customers",
+                               "channels", "templates"), strs=("email_domain",))
+    for edom_entry in edom_rows:
+        edom_entry["sent_permille"] = permille_of(
+            as_int(edom_entry, "sent"), as_int(edom_entry, "notifications"))
+        edom_entry["failure_permille"] = permille_of(
+            as_int(edom_entry, "failed"), as_int(edom_entry, "notifications"))
+        edom_entry["notifications_per_customer_milli"] = average_milli_or_zero(
+            as_int(edom_entry, "notifications"), as_int(edom_entry, "customers"))
+    return {
+        "domains": edom_rows,
+        "notifications": sum(as_int(r, "notifications") for r in edom_rows),
+        "sent": sum(as_int(r, "sent") for r in edom_rows),
+        "failed": sum(as_int(r, "failed") for r in edom_rows),
+        "queued": sum(as_int(r, "queued") for r in edom_rows),
+    }
