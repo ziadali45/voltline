@@ -677,3 +677,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by vehicle model.
 - `customer email-domain-notifications` —
   notifications by customer email domain.
+- `api-key expiry-band-customers --today DATE` —
+  api keys by expiry band as of a date.

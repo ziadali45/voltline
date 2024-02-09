@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, label_rows, period_pair, permille_of
+from voltline.domain.common import as_int, band_rows, label_rows, period_pair, permille_of
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -88,4 +88,49 @@ def customer_email_domain_notifications(conn: sqlite3.Connection) -> Record:
         "sent": sum(as_int(r, "sent") for r in edom_rows),
         "failed": sum(as_int(r, "failed") for r in edom_rows),
         "queued": sum(as_int(r, "queued") for r in edom_rows),
+    }
+
+
+def api_key_expiry_band_customers(conn: sqlite3.Connection, today: date) -> Record:
+    """Api keys by expiry band as of a date as of a date.
+
+    Keys expiring inside a quarter break integrations on a schedule
+    nobody chose. Banding keys by time to expiry from a stated date,
+    with suspended owners counted, turns that into a renewal list
+    instead of an outage.
+    """
+    keyexp_source = conn.execute(
+        "SELECT CASE WHEN kea.expires_at IS NULL THEN 'no_expiry' WHEN"
+        " substr(kea.expires_at, 1, 10) < ? THEN 'expired_by_date' WHEN"
+        " substr(kea.expires_at, 1, 10) < date(?, '+90 days') THEN 'within_90_days' ELSE"
+        " 'later' END AS expiry_band,"
+        " COUNT(*) AS keys,"
+        " COALESCE(SUM(kea.status = 'active'), 0) AS active,"
+        " COALESCE(SUM(kea.status = 'revoked'), 0) AS revoked,"
+        " COALESCE(SUM(kea.status = 'expired'), 0) AS expired_status,"
+        " COUNT(DISTINCT kea.customer_id) AS customers,"
+        " COUNT(DISTINCT CASE WHEN kec.status = 'suspended' THEN kec.id END) AS"
+        " suspended_customers,"
+        " COALESCE(SUM(kea.scopes LIKE '%admin%'), 0) AS admin_keys,"
+        " COALESCE(SUM(kea.last_used_at IS NULL), 0) AS never_used"
+        " FROM api_keys kea LEFT JOIN customers kec ON kec.id = kea.customer_id"
+        " GROUP BY expiry_band ORDER BY keys DESC, expiry_band",
+        (today.isoformat(), today.isoformat())).fetchall()
+    keyexp_rows = band_rows(keyexp_source, key="expiry_band",
+                            labels=("expired_by_date", "within_90_days", "later", "no_expiry"),
+                            ints=("keys", "active", "revoked", "expired_status", "customers",
+                                "suspended_customers", "admin_keys", "never_used"))
+    for keyexp_entry in keyexp_rows:
+        keyexp_entry["active_permille"] = permille_of(
+            as_int(keyexp_entry, "active"), as_int(keyexp_entry, "keys"))
+        keyexp_entry["never_used_permille"] = permille_of(
+            as_int(keyexp_entry, "never_used"), as_int(keyexp_entry, "keys"))
+        keyexp_entry["keys_per_customer_milli"] = average_milli_or_zero(
+            as_int(keyexp_entry, "keys"), as_int(keyexp_entry, "customers"))
+    return {
+        "today": today.isoformat(), "bands": keyexp_rows,
+        "keys": sum(as_int(r, "keys") for r in keyexp_rows),
+        "active": sum(as_int(r, "active") for r in keyexp_rows),
+        "revoked": sum(as_int(r, "revoked") for r in keyexp_rows),
+        "admin_keys": sum(as_int(r, "admin_keys") for r in keyexp_rows),
     }
