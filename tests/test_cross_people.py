@@ -34,3 +34,32 @@ def test_vehicle_model_sessions(conn: sqlite3.Connection, network: dict[str, Rec
     assert by_modss['Model 3']["vehicles"] == 1
     assert report["sessions"] == 2
     assert report["amount_cents"] == 1450
+
+
+def test_customer_email_domain_notifications(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    edom_ada = make(conn, "customer", email="ada@example.com")
+    make(conn, "notification", customer_id=rid(edom_ada),
+         channel="email", template="receipt", status="sent",
+         payload_summary="receipt 950")
+    make(conn, "notification", customer_id=rid(edom_ada),
+         channel="push", template="receipt", status="queued",
+         payload_summary="receipt 950")
+    edom_bob = make(conn, "customer", email="bob@fleet.io")
+    make(conn, "notification", customer_id=rid(edom_bob),
+         channel="sms", template="dunning", status="failed",
+         payload_summary="balance due")
+    report = cross_people.customer_email_domain_notifications(conn)
+    by_edom = {row["email_domain"]: row for row in report["domains"]}
+    assert by_edom['example.com']["notifications"] == 2
+    assert by_edom['example.com']["sent"] == 1
+    assert by_edom['example.com']["queued"] == 1
+    assert by_edom['example.com']["customers"] == 1
+    assert by_edom['example.com']["channels"] == 2
+    assert by_edom['fleet.io']["notifications"] == 1
+    assert by_edom['fleet.io']["failed"] == 1
+    assert by_edom['fleet.io']["failure_permille"] == 1000
+    assert report["notifications"] == 3
+    assert "ada@example.com" not in str(report)
+    assert "receipt 950" not in str(report)
