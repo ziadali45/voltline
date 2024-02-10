@@ -679,3 +679,5 @@ write in their help text and require `--actor` like every mutation.
   notifications by customer email domain.
 - `api-key expiry-band-customers --today DATE` —
   api keys by expiry band as of a date.
+- `vehicle charge-band-sessions --from DATE --to DATE` —
+  completed sessions by vehicle charge rate band.

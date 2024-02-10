@@ -95,3 +95,41 @@ def test_api_key_expiry_band_customers(
     assert report["keys"] == 4
     assert report["admin_keys"] == 1
     assert "key_hash" not in str(report)
+
+
+def test_vehicle_charge_band_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=13)
+    vehchg_slow = make(conn, "vehicle",
+                       customer_id=rid(network["customer"]),
+                       max_charge_kw=40,
+                       connector_standard="ccs")
+    vehchg_slow_session = start_session(
+        conn, network, vehicle_id=rid(vehchg_slow),
+        started_at=datetime(2026, 12, 16, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(vehchg_slow_session),
+                          actor=ACTOR, end_meter_mwh=11_000_000,
+                          ended_at=datetime(2026, 12, 16, 11,
+                                            tzinfo=UTC))
+    vehchg_fast = make(conn, "vehicle",
+                       customer_id=rid(network["customer"]),
+                       max_charge_kw=200,
+                       connector_standard="ccs")
+    vehchg_fast_session = start_session(
+        conn, network, vehicle_id=rid(vehchg_fast),
+        started_at=datetime(2026, 12, 17, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(vehchg_fast_session),
+                          actor=ACTOR, end_meter_mwh=21_000_000,
+                          ended_at=datetime(2026, 12, 17, 11,
+                                            tzinfo=UTC))
+    report = cross_people.vehicle_charge_band_sessions(conn, *DEC)
+    by_vehchg = {row["charge_band"]: row for row in report["bands"]}
+    assert by_vehchg['no_vehicle']["sessions"] == 1
+    assert by_vehchg['under_50kw']["sessions"] == 1
+    assert by_vehchg['under_50kw']["energy_mwh"] == 10000000
+    assert by_vehchg['under_50kw']["amount_cents"] == 500
+    assert by_vehchg['150_plus_kw']["sessions"] == 1
+    assert by_vehchg['150_plus_kw']["energy_mwh"] == 20000000
+    assert by_vehchg['150_plus_kw']["amount_cents"] == 950
+    assert by_vehchg['50_to_149kw']["sessions"] == 0
+    assert report["sessions"] == 3
+    assert report["amount_cents"] == 2400
