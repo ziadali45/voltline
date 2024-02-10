@@ -134,3 +134,47 @@ def api_key_expiry_band_customers(conn: sqlite3.Connection, today: date) -> Reco
         "revoked": sum(as_int(r, "revoked") for r in keyexp_rows),
         "admin_keys": sum(as_int(r, "admin_keys") for r in keyexp_rows),
     }
+
+
+def vehicle_charge_band_sessions(conn: sqlite3.Connection,
+                                 vehchg_start: date, vehchg_end: date) -> Record:
+    """Completed sessions by vehicle charge rate band in a period.
+
+    A slow-charging car on a rapid plug earns like a rapid car only
+    until the bay time is counted. Sessions by the vehicle's own
+    charge-rate band shows how much rapid capacity is spent on cars
+    that cannot use it.
+    """
+    vehchg_bounds = period_bounds(vehchg_start, vehchg_end)
+    vehchg_source = conn.execute(
+        "SELECT CASE WHEN vcs.vehicle_id IS NULL THEN 'no_vehicle' WHEN vcv.max_charge_kw <"
+        " 50 THEN 'under_50kw' WHEN vcv.max_charge_kw < 150 THEN '50_to_149kw' ELSE"
+        " '150_plus_kw' END AS charge_band,"
+        " COUNT(*) AS sessions,"
+        " COALESCE(SUM(vcs.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(vcs.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(vcs.tax_cents), 0) AS tax_cents,"
+        " COALESCE(SUM(vcs.idle_minutes), 0) AS idle_minutes,"
+        " COUNT(DISTINCT vcs.vehicle_id) AS vehicles,"
+        " COUNT(DISTINCT vcs.customer_id) AS customers"
+        " FROM sessions vcs LEFT JOIN vehicles vcv ON vcv.id = vcs.vehicle_id"
+        " WHERE vcs.status = 'completed' AND vcs.ended_at >= ? AND vcs.ended_at < ?"
+        " GROUP BY charge_band ORDER BY sessions DESC, charge_band", vehchg_bounds).fetchall()
+    vehchg_total = sum(int(r["sessions"]) for r in vehchg_source)
+    vehchg_rows = band_rows(vehchg_source, key="charge_band",
+                            labels=("no_vehicle", "under_50kw", "50_to_149kw", "150_plus_kw"),
+                            ints=("sessions", "energy_mwh", "amount_cents", "tax_cents",
+                                "idle_minutes", "vehicles", "customers"))
+    for vehchg_entry in vehchg_rows:
+        vehchg_entry["session_share_permille"] = permille_of(
+            as_int(vehchg_entry, "sessions"), vehchg_total)
+        vehchg_entry["average_energy_milli_mwh"] = average_milli_or_zero(
+            as_int(vehchg_entry, "energy_mwh"), as_int(vehchg_entry, "sessions"))
+        vehchg_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(vehchg_entry, "amount_cents"), as_int(vehchg_entry, "sessions"))
+    return {
+        "period": period_pair(vehchg_start, vehchg_end), "bands": vehchg_rows,
+        "sessions": sum(as_int(r, "sessions") for r in vehchg_rows),
+        "energy_mwh": sum(as_int(r, "energy_mwh") for r in vehchg_rows),
+        "amount_cents": sum(as_int(r, "amount_cents") for r in vehchg_rows),
+    }
