@@ -178,3 +178,50 @@ def vehicle_charge_band_sessions(conn: sqlite3.Connection,
         "energy_mwh": sum(as_int(r, "energy_mwh") for r in vehchg_rows),
         "amount_cents": sum(as_int(r, "amount_cents") for r in vehchg_rows),
     }
+
+
+def customer_joined_weekday_sessions(conn: sqlite3.Connection,
+                                     joinwd_start: date, joinwd_end: date) -> Record:
+    """Sessions by weekday the customer joined in a period.
+
+    Join weekday is a cheap cohort marker: weekend joiners are often
+    leisure drivers, weekday joiners fleet onboarding. Sessions per
+    customer by join weekday, unknown join dates apart, tests that
+    guess with data already held.
+    """
+    joinwd_bounds = period_bounds(joinwd_start, joinwd_end)
+    joinwd_source = conn.execute(
+        "SELECT CASE WHEN jwc.joined_on IS NULL THEN 'unknown' ELSE CASE strftime('%w',"
+        " jwc.joined_on) WHEN '1' THEN 'monday' WHEN '2' THEN 'tuesday' WHEN '3' THEN"
+        " 'wednesday' WHEN '4' THEN 'thursday' WHEN '5' THEN 'friday' WHEN '6' THEN"
+        " 'saturday' ELSE 'sunday' END END AS joined_weekday,"
+        " COUNT(DISTINCT jwc.id) AS customers,"
+        " COUNT(jws.id) AS sessions,"
+        " COALESCE(SUM(jws.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(jws.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(jws.idle_minutes), 0) AS idle_minutes,"
+        " COUNT(DISTINCT jws.connector_id) AS connectors,"
+        " COUNT(DISTINCT jws.tariff_id) AS tariffs"
+        " FROM customers jwc LEFT JOIN sessions jws ON jws.customer_id = jwc.id AND"
+        " jws.status = 'completed' AND jws.ended_at >= ? AND jws.ended_at < ?"
+        " GROUP BY joined_weekday ORDER BY customers DESC, joined_weekday",
+        joinwd_bounds).fetchall()
+    joinwd_rows = band_rows(joinwd_source, key="joined_weekday",
+                            labels=("unknown", "monday", "tuesday", "wednesday", "thursday",
+                                "friday", "saturday", "sunday"),
+                            ints=("customers", "sessions", "energy_mwh", "amount_cents",
+                                "idle_minutes", "connectors", "tariffs"))
+    for joinwd_entry in joinwd_rows:
+        joinwd_entry["sessions_per_customer_milli"] = average_milli_or_zero(
+            as_int(joinwd_entry, "sessions"), as_int(joinwd_entry, "customers"))
+        joinwd_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(joinwd_entry, "amount_cents"), as_int(joinwd_entry, "sessions"))
+        joinwd_entry["energy_per_customer_milli_mwh"] = average_milli_or_zero(
+            as_int(joinwd_entry, "energy_mwh"), as_int(joinwd_entry, "customers"))
+    return {
+        "period": period_pair(joinwd_start, joinwd_end), "weekdays": joinwd_rows,
+        "customers": sum(as_int(r, "customers") for r in joinwd_rows),
+        "sessions": sum(as_int(r, "sessions") for r in joinwd_rows),
+        "energy_mwh": sum(as_int(r, "energy_mwh") for r in joinwd_rows),
+        "amount_cents": sum(as_int(r, "amount_cents") for r in joinwd_rows),
+    }
