@@ -681,3 +681,5 @@ write in their help text and require `--actor` like every mutation.
   api keys by expiry band as of a date.
 - `vehicle charge-band-sessions --from DATE --to DATE` —
   completed sessions by vehicle charge rate band.
+- `customer joined-weekday-sessions --from DATE --to DATE` —
+  sessions by weekday the customer joined.
