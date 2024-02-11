@@ -157,3 +157,32 @@ def test_customer_joined_weekday_sessions(
     assert by_joinwd['friday']["customers"] == 0
     assert report["sessions"] == 2
     assert report["customers"] == 3
+
+
+def test_customer_credit_band_notifications(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "notification",
+         customer_id=rid(network["customer"]),
+         channel="email", template="receipt", status="sent",
+         payload_summary="receipt 950")
+    crednot_zero = make(conn, "customer",
+                        credit_limit_cents=0)
+    make(conn, "notification", customer_id=rid(crednot_zero),
+         channel="sms", template="dunning", status="failed",
+         payload_summary="balance due")
+    make(conn, "customer", credit_limit_cents=10_000)
+    report = cross_people.customer_credit_band_notifications(conn)
+    by_crednot = {row["credit_band"]: row for row in report["bands"]}
+    assert by_crednot['200_plus']["customers"] == 1
+    assert by_crednot['200_plus']["notifications"] == 1
+    assert by_crednot['200_plus']["sent"] == 1
+    assert by_crednot['zero']["customers"] == 1
+    assert by_crednot['zero']["notifications"] == 1
+    assert by_crednot['zero']["failed"] == 1
+    assert by_crednot['zero']["failure_permille"] == 1000
+    assert by_crednot['50_to_199']["customers"] == 1
+    assert by_crednot['50_to_199']["notifications"] == 0
+    assert by_crednot['under_50']["customers"] == 0
+    assert report["notifications"] == 2
+    assert "balance due" not in str(report)

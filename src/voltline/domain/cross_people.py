@@ -225,3 +225,44 @@ def customer_joined_weekday_sessions(conn: sqlite3.Connection,
         "energy_mwh": sum(as_int(r, "energy_mwh") for r in joinwd_rows),
         "amount_cents": sum(as_int(r, "amount_cents") for r in joinwd_rows),
     }
+
+
+def customer_credit_band_notifications(conn: sqlite3.Connection) -> Record:
+    """Notifications by customer credit limit band.
+
+    Dunning effort should follow exposure, and credit limit is the
+    exposure already agreed. Notifications by credit band shows
+    whether high-limit accounts hear from billing before their balance
+    becomes the problem.
+    """
+    crednot_source = conn.execute(
+        "SELECT CASE WHEN cnc.credit_limit_cents <= 0 THEN 'zero' WHEN"
+        " cnc.credit_limit_cents < 5000 THEN 'under_50' WHEN cnc.credit_limit_cents < 20000"
+        " THEN '50_to_199' ELSE '200_plus' END AS credit_band,"
+        " COUNT(DISTINCT cnc.id) AS customers,"
+        " COUNT(cnn.id) AS notifications,"
+        " COALESCE(SUM(cnn.status = 'sent'), 0) AS sent,"
+        " COALESCE(SUM(cnn.status = 'failed'), 0) AS failed,"
+        " COALESCE(SUM(cnn.status = 'queued'), 0) AS queued,"
+        " COUNT(DISTINCT cnn.channel) AS channels,"
+        " COUNT(DISTINCT cnn.template) AS templates"
+        " FROM customers cnc LEFT JOIN notifications cnn ON cnn.customer_id = cnc.id"
+        " GROUP BY credit_band ORDER BY customers DESC, credit_band").fetchall()
+    crednot_rows = band_rows(crednot_source, key="credit_band",
+                             labels=("zero", "under_50", "50_to_199", "200_plus"),
+                             ints=("customers", "notifications", "sent", "failed", "queued",
+                                 "channels", "templates"))
+    for crednot_entry in crednot_rows:
+        crednot_entry["notifications_per_customer_milli"] = average_milli_or_zero(
+            as_int(crednot_entry, "notifications"), as_int(crednot_entry, "customers"))
+        crednot_entry["sent_permille"] = permille_of(
+            as_int(crednot_entry, "sent"), as_int(crednot_entry, "notifications"))
+        crednot_entry["failure_permille"] = permille_of(
+            as_int(crednot_entry, "failed"), as_int(crednot_entry, "notifications"))
+    return {
+        "bands": crednot_rows,
+        "customers": sum(as_int(r, "customers") for r in crednot_rows),
+        "notifications": sum(as_int(r, "notifications") for r in crednot_rows),
+        "sent": sum(as_int(r, "sent") for r in crednot_rows),
+        "failed": sum(as_int(r, "failed") for r in crednot_rows),
+    }
