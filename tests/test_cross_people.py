@@ -133,3 +133,27 @@ def test_vehicle_charge_band_sessions(conn: sqlite3.Connection, network: dict[st
     assert by_vehchg['50_to_149kw']["sessions"] == 0
     assert report["sessions"] == 3
     assert report["amount_cents"] == 2400
+
+
+def test_customer_joined_weekday_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    completed_session(conn, network, day=14)
+    joinwd_monday = make(conn, "customer",
+                         joined_on="2026-12-07")
+    completed_session(conn, network, day=18,
+                      customer=joinwd_monday)
+    make(conn, "customer", joined_on="2026-12-12")
+    report = cross_people.customer_joined_weekday_sessions(conn, *DEC)
+    by_joinwd = {row["joined_weekday"]: row for row in report["weekdays"]}
+    assert by_joinwd['unknown']["customers"] == 1
+    assert by_joinwd['unknown']["sessions"] == 1
+    assert by_joinwd['monday']["customers"] == 1
+    assert by_joinwd['monday']["sessions"] == 1
+    assert by_joinwd['monday']["amount_cents"] == 950
+    assert by_joinwd['monday']["sessions_per_customer_milli"] == 1000
+    assert by_joinwd['saturday']["customers"] == 1
+    assert by_joinwd['saturday']["sessions"] == 0
+    assert by_joinwd['friday']["customers"] == 0
+    assert report["sessions"] == 2
+    assert report["customers"] == 3
