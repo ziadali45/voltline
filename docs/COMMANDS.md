@@ -683,3 +683,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by vehicle charge rate band.
 - `customer joined-weekday-sessions --from DATE --to DATE` —
   sessions by weekday the customer joined.
+- `customer credit-band-notifications` —
+  notifications by customer credit limit band.
