@@ -19,6 +19,7 @@ from voltline.domain import (
     cross_billing,
     cross_charging,
     cross_customer,
+    cross_energy,
     cross_estate,
     cross_network,
     cross_operations,
@@ -422,5 +423,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_people.customer_joined_weekday_sessions),
     Verb("customer", "credit-band-notifications", "notifications by customer credit limit band",
          cross_people.customer_credit_band_notifications, actor=False),
+    period_verb("meter-reading", "power-band-sessions",
+                "meter readings by delivered power band",
+                cross_energy.meter_power_band_sessions),
     # __VERBS__
 )
