@@ -687,3 +687,5 @@ write in their help text and require `--actor` like every mutation.
   notifications by customer credit limit band.
 - `meter-reading power-band-sessions --from DATE --to DATE` —
   meter readings by delivered power band.
+- `session duration-band-meter-readings --from DATE --to DATE` —
+  meter readings by completed session duration band.
