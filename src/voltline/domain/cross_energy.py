@@ -54,3 +54,47 @@ def meter_power_band_sessions(conn: sqlite3.Connection,
         "period": period_pair(mpband_start, mpband_end), "bands": mpband_rows,
         **totals_of(mpband_rows, ("readings",)),
     }
+
+
+def session_duration_band_meter_readings(conn: sqlite3.Connection,
+                                         durmeter_start: date, durmeter_end: date) -> Record:
+    """Meter readings by completed session duration band in a period.
+
+    Short sessions with dense meter samples and long sessions with
+    none are both telemetry smells. Banding completed sessions by
+    duration and counting readings inside each band shows where the
+    meter record is thin.
+    """
+    durmeter_bounds = period_bounds(durmeter_start, durmeter_end)
+    durmeter_source = conn.execute(
+        "SELECT CASE WHEN (julianday(dms.ended_at) - julianday(dms.started_at)) * 1440 < 30"
+        " THEN 'under_30m' WHEN (julianday(dms.ended_at) - julianday(dms.started_at)) * 1440"
+        " < 60 THEN '30_to_59m' WHEN (julianday(dms.ended_at) - julianday(dms.started_at)) *"
+        " 1440 < 120 THEN '60_to_119m' ELSE '120_plus_m' END AS duration_band,"
+        " COUNT(DISTINCT dms.id) AS sessions,"
+        " COUNT(dmr.id) AS readings,"
+        " COALESCE(SUM(dmr.power_kw_milli IS NOT NULL), 0) AS readings_with_power,"
+        " COUNT(DISTINCT dms.customer_id) AS customers,"
+        " COUNT(DISTINCT dms.connector_id) AS connectors,"
+        " COALESCE(MAX(dmr.power_kw_milli), 0) AS max_power_kw_milli,"
+        " COALESCE(MAX(dmr.meter_mwh) - MIN(dmr.meter_mwh), 0) AS meter_span_mwh"
+        " FROM sessions dms LEFT JOIN meter_readings dmr ON dmr.session_id = dms.id"
+        " WHERE dms.status = 'completed' AND dms.ended_at >= ? AND dms.ended_at < ?"
+        " GROUP BY duration_band ORDER BY sessions DESC, duration_band",
+        durmeter_bounds).fetchall()
+    durmeter_total = sum(int(r["sessions"]) for r in durmeter_source)
+    durmeter_rows = band_rows(durmeter_source, key="duration_band",
+                              labels=("under_30m", "30_to_59m", "60_to_119m", "120_plus_m"),
+                              ints=("sessions", "readings", "readings_with_power", "customers",
+                                  "connectors", "max_power_kw_milli", "meter_span_mwh"))
+    for durmeter_entry in durmeter_rows:
+        durmeter_entry["readings_per_session_milli"] = average_milli_or_zero(
+            as_int(durmeter_entry, "readings"), as_int(durmeter_entry, "sessions"))
+        durmeter_entry["powered_reading_permille"] = permille_of(
+            as_int(durmeter_entry, "readings_with_power"), as_int(durmeter_entry, "readings"))
+        durmeter_entry["session_share_permille"] = permille_of(
+            as_int(durmeter_entry, "sessions"), durmeter_total)
+    return {
+        "period": period_pair(durmeter_start, durmeter_end), "bands": durmeter_rows,
+        **totals_of(durmeter_rows, ("sessions", "readings", "readings_with_power")),
+    }
