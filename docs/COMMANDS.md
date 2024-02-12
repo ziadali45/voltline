@@ -685,3 +685,5 @@ write in their help text and require `--actor` like every mutation.
   sessions by weekday the customer joined.
 - `customer credit-band-notifications` —
   notifications by customer credit limit band.
+- `meter-reading power-band-sessions --from DATE --to DATE` —
+  meter readings by delivered power band.
