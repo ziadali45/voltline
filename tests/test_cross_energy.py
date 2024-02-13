@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from conftest import ACTOR, DEC, completed_session, make, start_session
+from conftest import ACTOR, DEC, completed_session, make, seeded_fault, start_session
 from voltline.domain import charging, cross_energy
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -85,3 +85,24 @@ def test_connector_power_band_meter_readings(
     assert by_cpmeter['under_22kw']["connectors"] == 0
     assert report["sessions"] == 2
     assert report["readings"] == 2
+
+
+def test_site_country_faults(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    seeded_fault(conn, rid(network["charge_point"]), "E-CTRY", "high", datetime(2026, 12, 10,
+            9, tzinfo=UTC))
+    ctryflt_site = make(conn, "site", country_code="DE", timezone="Europe/Berlin")
+    ctryflt_point = make(conn, "charge_point", site_id=rid(ctryflt_site), vendor="Siemens")
+    seeded_fault(conn, rid(ctryflt_point), "E-DE", "low", datetime(2026, 12, 11, 9, tzinfo=UTC))
+    make(conn, "site", country_code="FR", timezone="Europe/Paris")
+    report = cross_energy.site_country_faults(conn, *DEC)
+    by_ctryflt = {row["country_code"]: row for row in report["countries"]}
+    assert by_ctryflt['unknown']["sites"] == 1
+    assert by_ctryflt['unknown']["faults"] == 1
+    assert by_ctryflt['unknown']["severe"] == 1
+    assert by_ctryflt['unknown']["open_faults"] == 1
+    assert by_ctryflt['DE']["sites"] == 1
+    assert by_ctryflt['DE']["faults"] == 1
+    assert by_ctryflt['DE']["severe"] == 0
+    assert by_ctryflt['FR']["sites"] == 1
+    assert by_ctryflt['FR']["faults"] == 0
+    assert report["faults"] == 2

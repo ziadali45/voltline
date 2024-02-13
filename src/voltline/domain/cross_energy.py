@@ -5,7 +5,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, band_rows, period_pair, permille_of, totals_of
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    label_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+)
 from voltline.money import average_milli_or_zero, average_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -141,4 +148,43 @@ def connector_power_band_meter_readings(conn: sqlite3.Connection,
     return {
         "period": period_pair(cpmeter_start, cpmeter_end), "bands": cpmeter_rows,
         **totals_of(cpmeter_rows, ("connectors", "sessions", "readings")),
+    }
+
+
+def site_country_faults(conn: sqlite3.Connection, ctryflt_start: date, ctryflt_end: date) -> Record:
+    """Faults by site country in a period.
+
+    Support cover, spares and grid rules differ by country, so a fault
+    backlog pooled across borders hides the country that cannot clear
+    it. Faults by site country, unknown country apart, keeps each
+    queue visible.
+    """
+    ctryflt_bounds = period_bounds(ctryflt_start, ctryflt_end)
+    ctryflt_source = conn.execute(
+        "SELECT COALESCE(cts.country_code, 'unknown') AS country_code,"
+        " COUNT(DISTINCT cts.id) AS sites,"
+        " COUNT(DISTINCT ctp.id) AS charge_points,"
+        " COUNT(ctf.id) AS faults,"
+        " COALESCE(SUM(ctf.severity IN ('high', 'critical')), 0) AS severe,"
+        " COALESCE(SUM(ctf.severity = 'critical'), 0) AS critical,"
+        " COALESCE(SUM(ctf.status IN ('open', 'acknowledged', 'in_progress')), 0) AS"
+        " open_faults,"
+        " COALESCE(SUM(ctf.status IN ('resolved', 'closed')), 0) AS resolved_faults"
+        " FROM sites cts LEFT JOIN charge_points ctp ON ctp.site_id = cts.id LEFT JOIN"
+        " faults ctf ON ctf.charge_point_id = ctp.id AND ctf.reported_at >= ? AND"
+        " ctf.reported_at < ?"
+        " GROUP BY country_code ORDER BY sites DESC, country_code", ctryflt_bounds).fetchall()
+    ctryflt_rows = label_rows(ctryflt_source,
+                              ints=("sites", "charge_points", "faults", "severe", "critical",
+                                  "open_faults", "resolved_faults"), strs=("country_code",))
+    for ctryflt_entry in ctryflt_rows:
+        ctryflt_entry["faults_per_site_milli"] = average_milli_or_zero(
+            as_int(ctryflt_entry, "faults"), as_int(ctryflt_entry, "sites"))
+        ctryflt_entry["severe_permille"] = permille_of(
+            as_int(ctryflt_entry, "severe"), as_int(ctryflt_entry, "faults"))
+        ctryflt_entry["open_permille"] = permille_of(
+            as_int(ctryflt_entry, "open_faults"), as_int(ctryflt_entry, "faults"))
+    return {
+        "period": period_pair(ctryflt_start, ctryflt_end), "countries": ctryflt_rows,
+        **totals_of(ctryflt_rows, ("sites", "charge_points", "faults", "severe")),
     }
