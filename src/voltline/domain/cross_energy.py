@@ -98,3 +98,47 @@ def session_duration_band_meter_readings(conn: sqlite3.Connection,
         "period": period_pair(durmeter_start, durmeter_end), "bands": durmeter_rows,
         **totals_of(durmeter_rows, ("sessions", "readings", "readings_with_power")),
     }
+
+
+def connector_power_band_meter_readings(conn: sqlite3.Connection,
+                                        cpmeter_start: date, cpmeter_end: date) -> Record:
+    """Meter readings by connector nameplate power band in a period.
+
+    Delivered power only means something against the nameplate it came
+    from. Readings grouped by connector power band show whether big
+    plugs deliver big power or merely host small sessions at rapid
+    prices.
+    """
+    cpmeter_bounds = period_bounds(cpmeter_start, cpmeter_end)
+    cpmeter_source = conn.execute(
+        "SELECT CASE WHEN cpc.max_power_kw < 22 THEN 'under_22kw' WHEN cpc.max_power_kw < 50"
+        " THEN '22_to_49kw' WHEN cpc.max_power_kw < 150 THEN '50_to_149kw' ELSE"
+        " '150_plus_kw' END AS power_band,"
+        " COUNT(DISTINCT cpc.id) AS connectors,"
+        " COUNT(DISTINCT cps.id) AS sessions,"
+        " COUNT(cpr.id) AS readings,"
+        " COALESCE(SUM(cpr.power_kw_milli IS NOT NULL), 0) AS readings_with_power,"
+        " COALESCE(MAX(cpr.power_kw_milli), 0) AS max_power_kw_milli,"
+        " COALESCE(SUM(cpr.power_kw_milli), 0) AS power_kw_milli_total,"
+        " COUNT(DISTINCT cps.customer_id) AS customers"
+        " FROM connectors cpc LEFT JOIN sessions cps ON cps.connector_id = cpc.id AND"
+        " cps.status = 'completed' AND cps.ended_at >= ? AND cps.ended_at < ? LEFT JOIN"
+        " meter_readings cpr ON cpr.session_id = cps.id"
+        " GROUP BY power_band ORDER BY connectors DESC, power_band", cpmeter_bounds).fetchall()
+    cpmeter_total = sum(int(r["sessions"]) for r in cpmeter_source)
+    cpmeter_rows = band_rows(cpmeter_source, key="power_band",
+                             labels=("under_22kw", "22_to_49kw", "50_to_149kw", "150_plus_kw"),
+                             ints=("connectors", "sessions", "readings", "readings_with_power",
+                                 "max_power_kw_milli", "power_kw_milli_total", "customers"))
+    for cpmeter_entry in cpmeter_rows:
+        cpmeter_entry["readings_per_session_milli"] = average_milli_or_zero(
+            as_int(cpmeter_entry, "readings"), as_int(cpmeter_entry, "sessions"))
+        cpmeter_entry["average_power_kw_milli"] = average_or_zero(
+            as_int(cpmeter_entry, "power_kw_milli_total"),
+            as_int(cpmeter_entry, "readings_with_power"))
+        cpmeter_entry["session_share_permille"] = permille_of(
+            as_int(cpmeter_entry, "sessions"), cpmeter_total)
+    return {
+        "period": period_pair(cpmeter_start, cpmeter_end), "bands": cpmeter_rows,
+        **totals_of(cpmeter_rows, ("connectors", "sessions", "readings")),
+    }

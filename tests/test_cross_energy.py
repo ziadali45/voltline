@@ -57,3 +57,31 @@ def test_session_duration_band_meter_readings(
     assert by_durmeter['120_plus_m']["sessions"] == 0
     assert report["sessions"] == 2
     assert report["readings"] == 3
+
+
+def test_connector_power_band_meter_readings(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    cpmeter_rapid = completed_session(conn, network, day=10)
+    make(conn, "meter_reading", session_id=rid(cpmeter_rapid),
+            recorded_at="2026-12-10T10:30:00Z", meter_mwh=11_000_000, power_kw_milli=60_000)
+    cpmeter_slow_plug = make(conn, "connector", charge_point_id=rid(network["charge_point"]),
+            label="T2", standard="type2", max_power_kw=22)
+    cpmeter_slow = start_session(conn, network, connector_id=rid(cpmeter_slow_plug),
+            started_at=datetime(2026, 12, 13, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(cpmeter_slow), actor=ACTOR, end_meter_mwh=11_000_000,
+            ended_at=datetime(2026, 12, 13, 11, tzinfo=UTC))
+    make(conn, "meter_reading", session_id=rid(cpmeter_slow),
+            recorded_at="2026-12-13T10:30:00Z", meter_mwh=6_000_000, power_kw_milli=20_000)
+    report = cross_energy.connector_power_band_meter_readings(conn, *DEC)
+    by_cpmeter = {row["power_band"]: row for row in report["bands"]}
+    assert by_cpmeter['150_plus_kw']["connectors"] == 1
+    assert by_cpmeter['150_plus_kw']["sessions"] == 1
+    assert by_cpmeter['150_plus_kw']["readings"] == 1
+    assert by_cpmeter['150_plus_kw']["average_power_kw_milli"] == 60000
+    assert by_cpmeter['22_to_49kw']["connectors"] == 1
+    assert by_cpmeter['22_to_49kw']["readings"] == 1
+    assert by_cpmeter['22_to_49kw']["max_power_kw_milli"] == 20000
+    assert by_cpmeter['under_22kw']["connectors"] == 0
+    assert report["sessions"] == 2
+    assert report["readings"] == 2

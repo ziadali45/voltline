@@ -689,3 +689,5 @@ write in their help text and require `--actor` like every mutation.
   meter readings by delivered power band.
 - `session duration-band-meter-readings --from DATE --to DATE` —
   meter readings by completed session duration band.
+- `connector power-band-meter-readings --from DATE --to DATE` —
+  meter readings by connector nameplate power band.
