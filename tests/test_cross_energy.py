@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime
 
 from conftest import ACTOR, DEC, completed_session, make, seeded_fault, start_session
 from voltline.domain import charging, cross_energy
@@ -105,4 +105,26 @@ def test_site_country_faults(conn: sqlite3.Connection, network: dict[str, Record
     assert by_ctryflt['DE']["severe"] == 0
     assert by_ctryflt['FR']["sites"] == 1
     assert by_ctryflt['FR']["faults"] == 0
+    assert report["faults"] == 2
+
+
+def test_charge_point_age_band_faults(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    seeded_fault(conn, rid(network["charge_point"]), "E-AGE", "high", datetime(2026, 12, 10, 7,
+            tzinfo=UTC))
+    ageflt_old = make(conn, "charge_point", site_id=rid(network["site"]), vendor="ABB",
+            installed_on="2020-01-15")
+    seeded_fault(conn, rid(ageflt_old), "E-OLD", "low", datetime(2026, 12, 11, 7, tzinfo=UTC))
+    make(conn, "charge_point", site_id=rid(network["site"]), vendor="Siemens",
+            installed_on="2026-06-01")
+    report = cross_energy.charge_point_age_band_faults(conn, date(2026, 12, 20))
+    by_ageflt = {row["age_band"]: row for row in report["bands"]}
+    assert by_ageflt['unknown']["charge_points"] == 1
+    assert by_ageflt['unknown']["faults"] == 1
+    assert by_ageflt['unknown']["severe"] == 1
+    assert by_ageflt['over_3y']["charge_points"] == 1
+    assert by_ageflt['over_3y']["faults"] == 1
+    assert by_ageflt['over_3y']["severe"] == 0
+    assert by_ageflt['under_1y']["charge_points"] == 1
+    assert by_ageflt['under_1y']["faults"] == 0
+    assert by_ageflt['1_to_3y']["charge_points"] == 0
     assert report["faults"] == 2

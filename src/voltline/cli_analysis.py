@@ -434,5 +434,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_energy.connector_power_band_meter_readings),
     period_verb("site", "country-faults", "faults by site country",
                 cross_energy.site_country_faults),
+    today_verb("charge-point", "age-band-faults",
+               "faults by charge point age band as of a date",
+               cross_energy.charge_point_age_band_faults),
     # __VERBS__
 )
