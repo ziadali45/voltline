@@ -693,3 +693,5 @@ write in their help text and require `--actor` like every mutation.
   meter readings by connector nameplate power band.
 - `site country-faults --from DATE --to DATE` —
   faults by site country.
+- `charge-point age-band-faults --today DATE` —
+  faults by charge point age band as of a date.
