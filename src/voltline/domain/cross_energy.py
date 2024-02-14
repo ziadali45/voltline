@@ -188,3 +188,43 @@ def site_country_faults(conn: sqlite3.Connection, ctryflt_start: date, ctryflt_e
         "period": period_pair(ctryflt_start, ctryflt_end), "countries": ctryflt_rows,
         **totals_of(ctryflt_rows, ("sites", "charge_points", "faults", "severe")),
     }
+
+
+def charge_point_age_band_faults(conn: sqlite3.Connection, today: date) -> Record:
+    """Faults by charge point age band as of a date as of a date.
+
+    Old chargers fault for wear, new chargers fault for teething, and
+    the fixes differ. Banding charge points by installed age from a
+    stated date, unknown install dates apart, separates the two
+    failure populations.
+    """
+    ageflt_source = conn.execute(
+        "SELECT CASE WHEN agc.installed_on IS NULL THEN 'unknown' WHEN agc.installed_on >="
+        " date(?, '-1 year') THEN 'under_1y' WHEN agc.installed_on >= date(?, '-3 years')"
+        " THEN '1_to_3y' ELSE 'over_3y' END AS age_band,"
+        " COUNT(DISTINCT agc.id) AS charge_points,"
+        " COUNT(DISTINCT agc.site_id) AS sites,"
+        " COUNT(DISTINCT agc.vendor) AS vendors,"
+        " COUNT(agf.id) AS faults,"
+        " COALESCE(SUM(agf.severity IN ('high', 'critical')), 0) AS severe,"
+        " COALESCE(SUM(agf.status IN ('open', 'acknowledged', 'in_progress')), 0) AS"
+        " open_faults,"
+        " COALESCE(SUM(agf.status IN ('resolved', 'closed')), 0) AS resolved_faults"
+        " FROM charge_points agc LEFT JOIN faults agf ON agf.charge_point_id = agc.id"
+        " GROUP BY age_band ORDER BY charge_points DESC, age_band",
+        (today.isoformat(), today.isoformat())).fetchall()
+    ageflt_rows = band_rows(ageflt_source, key="age_band",
+                            labels=("unknown", "under_1y", "1_to_3y", "over_3y"),
+                            ints=("charge_points", "sites", "vendors", "faults", "severe",
+                                "open_faults", "resolved_faults"))
+    for ageflt_entry in ageflt_rows:
+        ageflt_entry["faults_per_point_milli"] = average_milli_or_zero(
+            as_int(ageflt_entry, "faults"), as_int(ageflt_entry, "charge_points"))
+        ageflt_entry["severe_permille"] = permille_of(
+            as_int(ageflt_entry, "severe"), as_int(ageflt_entry, "faults"))
+        ageflt_entry["open_permille"] = permille_of(
+            as_int(ageflt_entry, "open_faults"), as_int(ageflt_entry, "faults"))
+    return {
+        "today": today.isoformat(), "bands": ageflt_rows,
+        **totals_of(ageflt_rows, ("charge_points", "faults", "severe", "open_faults")),
+    }
