@@ -228,3 +228,48 @@ def charge_point_age_band_faults(conn: sqlite3.Connection, today: date) -> Recor
         "today": today.isoformat(), "bands": ageflt_rows,
         **totals_of(ageflt_rows, ("charge_points", "faults", "severe", "open_faults")),
     }
+
+
+def vehicle_battery_band_meter_readings(conn: sqlite3.Connection,
+                                        battmeter_start: date, battmeter_end: date) -> Record:
+    """Meter readings by vehicle battery size band in a period.
+
+    Big-battery cars should show longer, denser meter trails; when
+    they do not, telemetry is dropping. Readings by battery band, no-
+    vehicle sessions apart, shows where the trail thins against
+    expectation.
+    """
+    battmeter_bounds = period_bounds(battmeter_start, battmeter_end)
+    battmeter_source = conn.execute(
+        "SELECT CASE WHEN bms.vehicle_id IS NULL THEN 'no_vehicle' WHEN"
+        " bmv.battery_capacity_kwh < 40 THEN 'under_40kwh' WHEN bmv.battery_capacity_kwh <"
+        " 70 THEN '40_to_69kwh' ELSE '70_plus_kwh' END AS battery_band,"
+        " COUNT(DISTINCT bms.id) AS sessions,"
+        " COUNT(bmr.id) AS readings,"
+        " COALESCE(SUM(bmr.power_kw_milli IS NOT NULL), 0) AS readings_with_power,"
+        " COUNT(DISTINCT bms.vehicle_id) AS vehicles,"
+        " COUNT(DISTINCT bms.customer_id) AS customers,"
+        " COALESCE(MAX(bmr.power_kw_milli), 0) AS max_power_kw_milli,"
+        " COALESCE(MAX(bmr.meter_mwh) - MIN(bmr.meter_mwh), 0) AS meter_span_mwh"
+        " FROM sessions bms LEFT JOIN vehicles bmv ON bmv.id = bms.vehicle_id LEFT JOIN"
+        " meter_readings bmr ON bmr.session_id = bms.id"
+        " WHERE bms.status = 'completed' AND bms.ended_at >= ? AND bms.ended_at < ?"
+        " GROUP BY battery_band ORDER BY sessions DESC, battery_band",
+        battmeter_bounds).fetchall()
+    battmeter_total = sum(int(r["sessions"]) for r in battmeter_source)
+    battmeter_rows = band_rows(battmeter_source, key="battery_band",
+                               labels=("no_vehicle", "under_40kwh", "40_to_69kwh",
+                                   "70_plus_kwh"),
+                               ints=("sessions", "readings", "readings_with_power", "vehicles",
+                                   "customers", "max_power_kw_milli", "meter_span_mwh"))
+    for battmeter_entry in battmeter_rows:
+        battmeter_entry["readings_per_session_milli"] = average_milli_or_zero(
+            as_int(battmeter_entry, "readings"), as_int(battmeter_entry, "sessions"))
+        battmeter_entry["powered_reading_permille"] = permille_of(
+            as_int(battmeter_entry, "readings_with_power"), as_int(battmeter_entry, "readings"))
+        battmeter_entry["session_share_permille"] = permille_of(
+            as_int(battmeter_entry, "sessions"), battmeter_total)
+    return {
+        "period": period_pair(battmeter_start, battmeter_end), "bands": battmeter_rows,
+        **totals_of(battmeter_rows, ("sessions", "readings", "vehicles")),
+    }
