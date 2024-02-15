@@ -128,3 +128,32 @@ def test_charge_point_age_band_faults(conn: sqlite3.Connection, network: dict[st
     assert by_ageflt['under_1y']["faults"] == 0
     assert by_ageflt['1_to_3y']["charge_points"] == 0
     assert report["faults"] == 2
+
+
+def test_vehicle_battery_band_meter_readings(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    battmeter_plain = completed_session(conn, network, day=10)
+    make(conn, "meter_reading", session_id=rid(battmeter_plain),
+            recorded_at="2026-12-10T10:30:00Z", meter_mwh=11_000_000, power_kw_milli=50_000)
+    battmeter_car = make(conn, "vehicle", customer_id=rid(network["customer"]),
+            battery_capacity_kwh=82, connector_standard="ccs")
+    battmeter_session = start_session(conn, network, vehicle_id=rid(battmeter_car),
+            started_at=datetime(2026, 12, 14, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(battmeter_session), actor=ACTOR, end_meter_mwh=21_000_000,
+            ended_at=datetime(2026, 12, 14, 11, tzinfo=UTC))
+    make(conn, "meter_reading", session_id=rid(battmeter_session),
+            recorded_at="2026-12-14T10:20:00Z", meter_mwh=8_000_000, power_kw_milli=70_000)
+    make(conn, "meter_reading", session_id=rid(battmeter_session),
+            recorded_at="2026-12-14T10:50:00Z", meter_mwh=18_000_000, power_kw_milli=65_000)
+    report = cross_energy.vehicle_battery_band_meter_readings(conn, *DEC)
+    by_battmeter = {row["battery_band"]: row for row in report["bands"]}
+    assert by_battmeter['no_vehicle']["sessions"] == 1
+    assert by_battmeter['no_vehicle']["readings"] == 1
+    assert by_battmeter['70_plus_kwh']["sessions"] == 1
+    assert by_battmeter['70_plus_kwh']["readings"] == 2
+    assert by_battmeter['70_plus_kwh']["readings_per_session_milli"] == 2000
+    assert by_battmeter['70_plus_kwh']["max_power_kw_milli"] == 70000
+    assert by_battmeter['under_40kwh']["sessions"] == 0
+    assert report["sessions"] == 2
+    assert report["readings"] == 3
