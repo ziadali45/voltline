@@ -697,3 +697,5 @@ write in their help text and require `--actor` like every mutation.
   faults by charge point age band as of a date.
 - `vehicle battery-band-meter-readings --from DATE --to DATE` —
   meter readings by vehicle battery size band.
+- `fault source-maintenance --from DATE --to DATE` —
+  maintenance raised per fault source.
