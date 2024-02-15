@@ -24,6 +24,7 @@ from voltline.domain import (
     cross_network,
     cross_operations,
     cross_people,
+    cross_risk,
     cross_sites,
     customer_analysis,
     demand_analysis,
@@ -440,5 +441,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("vehicle", "battery-band-meter-readings",
                 "meter readings by vehicle battery size band",
                 cross_energy.vehicle_battery_band_meter_readings),
+    period_verb("fault", "source-maintenance", "maintenance raised per fault source",
+                cross_risk.fault_source_maintenance),
     # __VERBS__
 )
