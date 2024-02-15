@@ -437,5 +437,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     today_verb("charge-point", "age-band-faults",
                "faults by charge point age band as of a date",
                cross_energy.charge_point_age_band_faults),
+    period_verb("vehicle", "battery-band-meter-readings",
+                "meter readings by vehicle battery size band",
+                cross_energy.vehicle_battery_band_meter_readings),
     # __VERBS__
 )
