@@ -443,5 +443,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_energy.vehicle_battery_band_meter_readings),
     period_verb("fault", "source-maintenance", "maintenance raised per fault source",
                 cross_risk.fault_source_maintenance),
+    period_verb("payment", "reference-band-outcomes",
+                "payment outcomes by reference completeness",
+                cross_risk.payment_reference_band_outcomes),
     # __VERBS__
 )

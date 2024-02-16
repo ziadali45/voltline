@@ -50,3 +50,47 @@ def fault_source_maintenance(conn: sqlite3.Connection,
         "period": period_pair(srcjob_start, srcjob_end), "sources": srcjob_rows,
         **totals_of(srcjob_rows, ("faults", "jobs", "estimated_cents", "actual_cents")),
     }
+
+
+def payment_reference_band_outcomes(conn: sqlite3.Connection,
+                                    payref_start: date, payref_end: date) -> Record:
+    """Payment outcomes by reference completeness in a period.
+
+    Payments without a usable reference are the ones reconciliation
+    cannot match, and they fail differently from referenced money.
+    Banding by reference completeness counts that exposure without
+    printing a single reference.
+    """
+    payref_bounds = period_bounds(payref_start, payref_end)
+    payref_source = conn.execute(
+        "SELECT CASE WHEN prp.reference IS NULL THEN 'no_reference' WHEN"
+        " length(prp.reference) < 6 THEN 'short_reference' ELSE 'full_reference' END AS"
+        " reference_band,"
+        " COUNT(*) AS payments,"
+        " COALESCE(SUM(prp.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(prp.status = 'failed'), 0) AS failed,"
+        " COALESCE(SUM(prp.status = 'refunded'), 0) AS refunded,"
+        " COALESCE(SUM(prp.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(CASE WHEN prp.status = 'completed' THEN prp.amount_cents END), 0) AS"
+        " completed_cents,"
+        " COUNT(DISTINCT prp.customer_id) AS customers,"
+        " COUNT(DISTINCT prp.invoice_id) AS invoices"
+        " FROM payments prp"
+        " WHERE prp.received_at >= ? AND prp.received_at < ?"
+        " GROUP BY reference_band ORDER BY payments DESC, reference_band",
+        payref_bounds).fetchall()
+    payref_rows = band_rows(payref_source, key="reference_band",
+                            labels=("no_reference", "short_reference", "full_reference"),
+                            ints=("payments", "completed", "failed", "refunded",
+                                "amount_cents", "completed_cents", "customers", "invoices"))
+    for payref_entry in payref_rows:
+        payref_entry["completion_permille"] = permille_of(
+            as_int(payref_entry, "completed"), as_int(payref_entry, "payments"))
+        payref_entry["failure_permille"] = permille_of(
+            as_int(payref_entry, "failed"), as_int(payref_entry, "payments"))
+        payref_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(payref_entry, "amount_cents"), as_int(payref_entry, "payments"))
+    return {
+        "period": period_pair(payref_start, payref_end), "bands": payref_rows,
+        **totals_of(payref_rows, ("payments", "completed", "amount_cents", "completed_cents")),
+    }
