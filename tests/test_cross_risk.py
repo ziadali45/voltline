@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from conftest import ACTOR, DEC, make
+from conftest import ACTOR, DEC, issued_invoice, make
 from voltline.domain import cross_risk, faults
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -37,3 +37,29 @@ def test_fault_source_maintenance(conn: sqlite3.Connection, network: dict[str, R
     assert by_srcjob['inspection']["faults"] == 0
     assert report["faults"] == 2
     assert report["jobs"] == 1
+
+
+def test_payment_reference_band_outcomes(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    payref_invoice = issued_invoice(conn, network, day=9)
+    make(conn, "payment", customer_id=rid(network["customer"]), invoice_id=rid(payref_invoice),
+            amount_cents=950, method="card", status="completed", reference="INV-2026-001",
+            received_at="2026-12-12T12:00:00Z")
+    make(conn, "payment", customer_id=rid(network["customer"]), amount_cents=200,
+            method="wallet", status="failed", received_at="2026-12-13T12:00:00Z")
+    make(conn, "payment", customer_id=rid(network["customer"]), amount_cents=100,
+            method="cash", status="refunded", reference="AB12",
+            received_at="2026-12-14T12:00:00Z")
+    report = cross_risk.payment_reference_band_outcomes(conn, *DEC)
+    by_payref = {row["reference_band"]: row for row in report["bands"]}
+    assert by_payref['full_reference']["payments"] == 1
+    assert by_payref['full_reference']["completed"] == 1
+    assert by_payref['full_reference']["completed_cents"] == 950
+    assert by_payref['no_reference']["payments"] == 1
+    assert by_payref['no_reference']["failed"] == 1
+    assert by_payref['short_reference']["payments"] == 1
+    assert by_payref['short_reference']["refunded"] == 1
+    assert report["payments"] == 3
+    assert report["amount_cents"] == 1250
+    assert "INV-2026-001" not in str(report)
