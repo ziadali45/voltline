@@ -699,3 +699,5 @@ write in their help text and require `--actor` like every mutation.
   meter readings by vehicle battery size band.
 - `fault source-maintenance --from DATE --to DATE` —
   maintenance raised per fault source.
+- `payment reference-band-outcomes --from DATE --to DATE` —
+  payment outcomes by reference completeness.
