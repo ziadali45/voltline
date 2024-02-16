@@ -94,3 +94,47 @@ def payment_reference_band_outcomes(conn: sqlite3.Connection,
         "period": period_pair(payref_start, payref_end), "bands": payref_rows,
         **totals_of(payref_rows, ("payments", "completed", "amount_cents", "completed_cents")),
     }
+
+
+def invoice_tax_band_payments(conn: sqlite3.Connection,
+                              taxpay_start: date, taxpay_end: date) -> Record:
+    """Payments against invoices by invoice tax band in a period.
+
+    Tax-bearing invoices are disputed more often than zero-tax ones,
+    usually over the tax line itself. Payments grouped by the invoice
+    tax band shows whether collection really does slow where tax
+    applies.
+    """
+    taxpay_bounds = period_bounds(taxpay_start, taxpay_end)
+    taxpay_source = conn.execute(
+        "SELECT CASE WHEN txi.tax_bps = 0 THEN 'no_tax' WHEN txi.tax_bps < 1000 THEN"
+        " 'under_10pct' WHEN txi.tax_bps < 2500 THEN '10_to_24pct' ELSE '25_plus_pct' END AS"
+        " tax_band,"
+        " COUNT(DISTINCT txi.id) AS invoices,"
+        " COUNT(DISTINCT txi.customer_id) AS customers,"
+        " COUNT(txp.id) AS payments,"
+        " COALESCE(SUM(txp.status = 'completed'), 0) AS completed_payments,"
+        " COALESCE(SUM(txp.status = 'failed'), 0) AS failed_payments,"
+        " COALESCE(SUM(CASE WHEN txp.status = 'completed' THEN txp.amount_cents END), 0) AS"
+        " payment_cents,"
+        " COUNT(DISTINCT txp.method) AS methods"
+        " FROM invoices txi LEFT JOIN payments txp ON txp.invoice_id = txi.id AND"
+        " txp.received_at >= ? AND txp.received_at < ?"
+        " WHERE txi.period_start >= substr(?, 1, 10) AND txi.period_start < substr(?, 1, 10)"
+        " GROUP BY tax_band ORDER BY invoices DESC, tax_band",
+        (*taxpay_bounds, *taxpay_bounds)).fetchall()
+    taxpay_rows = band_rows(taxpay_source, key="tax_band",
+                            labels=("no_tax", "under_10pct", "10_to_24pct", "25_plus_pct"),
+                            ints=("invoices", "customers", "payments", "completed_payments",
+                                "failed_payments", "payment_cents", "methods"))
+    for taxpay_entry in taxpay_rows:
+        taxpay_entry["payments_per_invoice_milli"] = average_milli_or_zero(
+            as_int(taxpay_entry, "payments"), as_int(taxpay_entry, "invoices"))
+        taxpay_entry["completion_permille"] = permille_of(
+            as_int(taxpay_entry, "completed_payments"), as_int(taxpay_entry, "payments"))
+        taxpay_entry["average_payment_milli_cents"] = average_milli_or_zero(
+            as_int(taxpay_entry, "payment_cents"), as_int(taxpay_entry, "completed_payments"))
+    return {
+        "period": period_pair(taxpay_start, taxpay_end), "bands": taxpay_rows,
+        **totals_of(taxpay_rows, ("invoices", "payments", "payment_cents")),
+    }

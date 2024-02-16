@@ -5,8 +5,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from conftest import ACTOR, DEC, issued_invoice, make
-from voltline.domain import cross_risk, faults
+from conftest import ACTOR, DEC, completed_session, issued_invoice, make
+from voltline.domain import cross_risk, faults, invoicing
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -63,3 +63,31 @@ def test_payment_reference_band_outcomes(
     assert report["payments"] == 3
     assert report["amount_cents"] == 1250
     assert "INV-2026-001" not in str(report)
+
+
+def test_invoice_tax_band_payments(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    taxpay_plain = issued_invoice(conn, network, day=8)
+    make(conn, "payment", customer_id=rid(network["customer"]), invoice_id=rid(taxpay_plain),
+            amount_cents=950, method="card", status="completed",
+            received_at="2026-12-12T10:00:00Z")
+    taxpay_customer = make(conn, "customer")
+    completed_session(conn, network, day=9, customer=taxpay_customer)
+    taxpay_taxed = invoicing.generate_invoice(conn, actor=ACTOR,
+            customer_id=rid(taxpay_customer), period_start=DEC[0], period_end=DEC[1],
+            tax_bps=2000)
+    invoicing.issue_invoice(conn, rid(taxpay_taxed), actor=ACTOR)
+    make(conn, "payment", customer_id=rid(taxpay_customer), invoice_id=rid(taxpay_taxed),
+            amount_cents=1140, method="bank_transfer", status="completed",
+            received_at="2026-12-13T10:00:00Z")
+    report = cross_risk.invoice_tax_band_payments(conn, *DEC)
+    by_taxpay = {row["tax_band"]: row for row in report["bands"]}
+    assert by_taxpay['no_tax']["invoices"] == 1
+    assert by_taxpay['no_tax']["payments"] == 1
+    assert by_taxpay['no_tax']["payment_cents"] == 950
+    assert by_taxpay['10_to_24pct']["invoices"] == 1
+    assert by_taxpay['10_to_24pct']["payments"] == 1
+    assert by_taxpay['10_to_24pct']["payment_cents"] == 1140
+    assert by_taxpay['under_10pct']["invoices"] == 0
+    assert report["invoices"] == 2
+    assert report["payments"] == 2
+    assert report["payment_cents"] == 2090
