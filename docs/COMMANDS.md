@@ -703,3 +703,5 @@ write in their help text and require `--actor` like every mutation.
   payment outcomes by reference completeness.
 - `invoice tax-band-payments --from DATE --to DATE` —
   payments against invoices by invoice tax band.
+- `roaming-partner commission-band-partners --from DATE --to DATE` —
+  settlements by partner commission band.
