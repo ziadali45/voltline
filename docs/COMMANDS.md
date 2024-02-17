@@ -705,3 +705,5 @@ write in their help text and require `--actor` like every mutation.
   payments against invoices by invoice tax band.
 - `roaming-partner commission-band-partners --from DATE --to DATE` —
   settlements by partner commission band.
+- `firmware-campaign target-version-outcomes --from DATE --to DATE` —
+  campaign target outcomes by target firmware version.
