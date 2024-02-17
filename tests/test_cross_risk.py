@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date, datetime
 
 from conftest import ACTOR, DEC, completed_session, issued_invoice, make
-from voltline.domain import cross_risk, faults, invoicing
+from voltline.domain import cross_risk, faults, invoicing, roaming
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -91,3 +91,30 @@ def test_invoice_tax_band_payments(conn: sqlite3.Connection, network: dict[str, 
     assert report["invoices"] == 2
     assert report["payments"] == 2
     assert report["payment_cents"] == 2090
+
+
+def test_settlement_commission_band_partners(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    comband_partner = make(conn, "roaming_partner", status="active", commission_bps=1000,
+            settlement_currency="EUR")
+    completed_session(conn, network, day=9, partner=comband_partner)
+    roaming.generate_settlement(conn, actor=ACTOR, partner_id=rid(comband_partner),
+            period_start=DEC[0], period_end=DEC[1])
+    make(conn, "roaming_partner", status="active", commission_bps=300,
+            settlement_currency="USD")
+    make(conn, "roaming_partner", status="suspended", commission_bps=2500,
+            settlement_currency="GBP")
+    report = cross_risk.settlement_commission_band_partners(conn, *DEC)
+    by_comband = {row["commission_band"]: row for row in report["bands"]}
+    assert by_comband['10_to_19pct']["partners"] == 1
+    assert by_comband['10_to_19pct']["settlements"] == 1
+    assert by_comband['10_to_19pct']["gross_cents"] == 950
+    assert by_comband['10_to_19pct']["commission_cents"] == 95
+    assert by_comband['10_to_19pct']["commission_permille"] == 100
+    assert by_comband['under_5pct']["partners"] == 1
+    assert by_comband['under_5pct']["settlements"] == 0
+    assert by_comband['20_plus_pct']["partners"] == 1
+    assert by_comband['5_to_9pct']["partners"] == 0
+    assert report["partners"] == 3
+    assert report["settlements"] == 1

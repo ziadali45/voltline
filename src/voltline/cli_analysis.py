@@ -448,5 +448,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_risk.payment_reference_band_outcomes),
     period_verb("invoice", "tax-band-payments", "payments against invoices by invoice tax band",
                 cross_risk.invoice_tax_band_payments),
+    period_verb("roaming-partner", "commission-band-partners",
+                "settlements by partner commission band",
+                cross_risk.settlement_commission_band_partners),
     # __VERBS__
 )
