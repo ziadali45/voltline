@@ -138,3 +138,46 @@ def invoice_tax_band_payments(conn: sqlite3.Connection,
         "period": period_pair(taxpay_start, taxpay_end), "bands": taxpay_rows,
         **totals_of(taxpay_rows, ("invoices", "payments", "payment_cents")),
     }
+
+
+def settlement_commission_band_partners(conn: sqlite3.Connection,
+                                        comband_start: date, comband_end: date) -> Record:
+    """Settlements by partner commission band in a period.
+
+    Commission is the price of roaming volume, and the expensive
+    partners should be the ones bringing it. Settlements by commission
+    band, partners with none included, shows whether high commission
+    buys sessions.
+    """
+    comband_bounds = period_bounds(comband_start, comband_end)
+    comband_source = conn.execute(
+        "SELECT CASE WHEN cbr.commission_bps < 500 THEN 'under_5pct' WHEN cbr.commission_bps"
+        " < 1000 THEN '5_to_9pct' WHEN cbr.commission_bps < 2000 THEN '10_to_19pct' ELSE"
+        " '20_plus_pct' END AS commission_band,"
+        " COUNT(DISTINCT cbr.id) AS partners,"
+        " COUNT(cbs2.id) AS settlements,"
+        " COALESCE(SUM(cbs2.gross_cents), 0) AS gross_cents,"
+        " COALESCE(SUM(cbs2.commission_cents), 0) AS commission_cents,"
+        " COALESCE(SUM(cbs2.net_cents), 0) AS net_cents,"
+        " COALESCE(SUM(cbs2.session_count), 0) AS session_count,"
+        " COALESCE(SUM(cbs2.status = 'disputed'), 0) AS disputed"
+        " FROM roaming_partners cbr LEFT JOIN settlements cbs2 ON cbs2.roaming_partner_id ="
+        " cbr.id AND cbs2.period_start >= substr(?, 1, 10) AND cbs2.period_start < substr(?,"
+        " 1, 10)"
+        " GROUP BY commission_band ORDER BY partners DESC, commission_band",
+        comband_bounds).fetchall()
+    comband_rows = band_rows(comband_source, key="commission_band",
+                             labels=("under_5pct", "5_to_9pct", "10_to_19pct", "20_plus_pct"),
+                             ints=("partners", "settlements", "gross_cents",
+                                 "commission_cents", "net_cents", "session_count", "disputed"))
+    for comband_entry in comband_rows:
+        comband_entry["commission_permille"] = permille_of(
+            as_int(comband_entry, "commission_cents"), as_int(comband_entry, "gross_cents"))
+        comband_entry["settlements_per_partner_milli"] = average_milli_or_zero(
+            as_int(comband_entry, "settlements"), as_int(comband_entry, "partners"))
+        comband_entry["sessions_per_settlement_milli"] = average_milli_or_zero(
+            as_int(comband_entry, "session_count"), as_int(comband_entry, "settlements"))
+    return {
+        "period": period_pair(comband_start, comband_end), "bands": comband_rows,
+        **totals_of(comband_rows, ("partners", "settlements", "gross_cents", "net_cents")),
+    }
