@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from conftest import ACTOR, DEC, completed_session, issued_invoice, make
+from conftest import ACTOR, DEC, completed_session, issued_invoice, make, make_campaign
 from voltline.domain import cross_risk, faults, invoicing, roaming
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -118,3 +118,30 @@ def test_settlement_commission_band_partners(
     assert by_comband['5_to_9pct']["partners"] == 0
     assert report["partners"] == 3
     assert report["settlements"] == 1
+
+
+def test_campaign_target_version_outcomes(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    tgtver_first = make_campaign(conn, "Winter rollout")
+    make(conn, "campaign_target", campaign_id=rid(tgtver_first),
+            charge_point_id=rid(network["charge_point"]), status="updated")
+    tgtver_point = make(conn, "charge_point", site_id=rid(network["site"]), vendor="ABB")
+    make(conn, "campaign_target", campaign_id=rid(tgtver_first),
+            charge_point_id=rid(tgtver_point), status="failed")
+    tgtver_second = make(conn, "firmware_campaign", name="Spring rollout",
+            target_version="2.1.0", status="rolling", scheduled_for="2026-12-20")
+    make(conn, "campaign_target", campaign_id=rid(tgtver_second),
+            charge_point_id=rid(network["charge_point"]), status="pending")
+    report = cross_risk.campaign_target_version_outcomes(conn, *DEC)
+    by_tgtver = {row["target_version"]: row for row in report["versions"]}
+    assert by_tgtver['2.0.0']["campaigns"] == 1
+    assert by_tgtver['2.0.0']["targets"] == 2
+    assert by_tgtver['2.0.0']["updated"] == 1
+    assert by_tgtver['2.0.0']["failed"] == 1
+    assert by_tgtver['2.0.0']["failure_permille"] == 500
+    assert by_tgtver['2.1.0']["campaigns"] == 1
+    assert by_tgtver['2.1.0']["targets"] == 1
+    assert by_tgtver['2.1.0']["pending"] == 1
+    assert report["campaigns"] == 2
+    assert report["targets"] == 3

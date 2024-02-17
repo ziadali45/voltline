@@ -5,7 +5,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, band_rows, period_pair, permille_of, totals_of
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    label_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+)
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -180,4 +187,46 @@ def settlement_commission_band_partners(conn: sqlite3.Connection,
     return {
         "period": period_pair(comband_start, comband_end), "bands": comband_rows,
         **totals_of(comband_rows, ("partners", "settlements", "gross_cents", "net_cents")),
+    }
+
+
+def campaign_target_version_outcomes(conn: sqlite3.Connection,
+                                     tgtver_start: date, tgtver_end: date) -> Record:
+    """Campaign target outcomes by target firmware version in a period.
+
+    Two campaigns can target the same version with different luck, and
+    one version can fail everywhere it is tried. Outcomes by target
+    version separates a bad release from a badly run rollout.
+    """
+    tgtver_bounds = period_bounds(tgtver_start, tgtver_end)
+    tgtver_source = conn.execute(
+        "SELECT tvc.target_version AS target_version,"
+        " COUNT(DISTINCT tvc.id) AS campaigns,"
+        " COUNT(tvt.id) AS targets,"
+        " COALESCE(SUM(tvt.status = 'pending'), 0) AS pending,"
+        " COALESCE(SUM(tvt.status = 'updating'), 0) AS updating,"
+        " COALESCE(SUM(tvt.status = 'updated'), 0) AS updated,"
+        " COALESCE(SUM(tvt.status = 'failed'), 0) AS failed,"
+        " COALESCE(SUM(tvt.status = 'rolled_back'), 0) AS rolled_back,"
+        " COUNT(DISTINCT tvt.charge_point_id) AS charge_points"
+        " FROM firmware_campaigns tvc LEFT JOIN campaign_targets tvt ON tvt.campaign_id ="
+        " tvc.id"
+        " WHERE tvc.scheduled_for >= substr(?, 1, 10) AND tvc.scheduled_for < substr(?, 1,"
+        " 10)"
+        " GROUP BY target_version ORDER BY campaigns DESC, target_version",
+        tgtver_bounds).fetchall()
+    tgtver_rows = label_rows(tgtver_source,
+                             ints=("campaigns", "targets", "pending", "updating", "updated",
+                                 "failed", "rolled_back", "charge_points"),
+                             strs=("target_version",))
+    for tgtver_entry in tgtver_rows:
+        tgtver_entry["updated_permille"] = permille_of(
+            as_int(tgtver_entry, "updated"), as_int(tgtver_entry, "targets"))
+        tgtver_entry["failure_permille"] = permille_of(
+            as_int(tgtver_entry, "failed"), as_int(tgtver_entry, "targets"))
+        tgtver_entry["targets_per_campaign_milli"] = average_milli_or_zero(
+            as_int(tgtver_entry, "targets"), as_int(tgtver_entry, "campaigns"))
+    return {
+        "period": period_pair(tgtver_start, tgtver_end), "versions": tgtver_rows,
+        **totals_of(tgtver_rows, ("campaigns", "targets", "updated", "failed")),
     }

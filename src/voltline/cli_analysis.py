@@ -451,5 +451,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("roaming-partner", "commission-band-partners",
                 "settlements by partner commission band",
                 cross_risk.settlement_commission_band_partners),
+    period_verb("firmware-campaign", "target-version-outcomes",
+                "campaign target outcomes by target firmware version",
+                cross_risk.campaign_target_version_outcomes),
     # __VERBS__
 )
