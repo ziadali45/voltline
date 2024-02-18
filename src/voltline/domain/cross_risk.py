@@ -230,3 +230,47 @@ def campaign_target_version_outcomes(conn: sqlite3.Connection,
         "period": period_pair(tgtver_start, tgtver_end), "versions": tgtver_rows,
         **totals_of(tgtver_rows, ("campaigns", "targets", "updated", "failed")),
     }
+
+
+def load_event_reason_site_status(conn: sqlite3.Connection,
+                                  loadrs_start: date, loadrs_end: date) -> Record:
+    """Load events by reason with site status split in a period.
+
+    Emergency curtailment on an active site costs charging; the same
+    event on a maintenance site costs nothing. Events by reason carry
+    the site-status split so the expensive reasons are not averaged
+    with the free ones.
+    """
+    loadrs_bounds = period_bounds(loadrs_start, loadrs_end)
+    loadrs_source = conn.execute(
+        "SELECT lre.reason AS reason,"
+        " COUNT(*) AS events,"
+        " COALESCE(SUM(lre.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(lre.status = 'active'), 0) AS active_events,"
+        " COALESCE(SUM(lre.status = 'scheduled'), 0) AS scheduled,"
+        " COALESCE(SUM(lre.status = 'cancelled'), 0) AS cancelled,"
+        " COALESCE(SUM(lre.cap_kw), 0) AS cap_kw_total,"
+        " COALESCE(MIN(lre.cap_kw), 0) AS min_cap_kw,"
+        " COALESCE(MAX(lre.cap_kw), 0) AS max_cap_kw,"
+        " COUNT(DISTINCT lre.site_id) AS sites,"
+        " COALESCE(SUM(lrs.status = 'active'), 0) AS active_site_events,"
+        " COALESCE(SUM(lrs.status = 'maintenance'), 0) AS maintenance_site_events"
+        " FROM load_events lre JOIN sites lrs ON lrs.id = lre.site_id"
+        " WHERE lre.starts_at >= ? AND lre.starts_at < ?"
+        " GROUP BY reason ORDER BY events DESC, reason", loadrs_bounds).fetchall()
+    loadrs_rows = band_rows(loadrs_source, key="reason",
+                            labels=("grid_signal", "peak_shaving", "maintenance", "emergency"),
+                            ints=("events", "completed", "active_events", "scheduled",
+                                "cancelled", "cap_kw_total", "min_cap_kw", "max_cap_kw",
+                                "sites", "active_site_events", "maintenance_site_events"))
+    for loadrs_entry in loadrs_rows:
+        loadrs_entry["average_cap_milli_kw"] = average_milli_or_zero(
+            as_int(loadrs_entry, "cap_kw_total"), as_int(loadrs_entry, "events"))
+        loadrs_entry["completion_permille"] = permille_of(
+            as_int(loadrs_entry, "completed"), as_int(loadrs_entry, "events"))
+        loadrs_entry["active_site_permille"] = permille_of(
+            as_int(loadrs_entry, "active_site_events"), as_int(loadrs_entry, "events"))
+    return {
+        "period": period_pair(loadrs_start, loadrs_end), "reasons": loadrs_rows,
+        **totals_of(loadrs_rows, ("events", "cap_kw_total", "active_site_events")),
+    }
