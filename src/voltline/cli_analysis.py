@@ -454,5 +454,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("firmware-campaign", "target-version-outcomes",
                 "campaign target outcomes by target firmware version",
                 cross_risk.campaign_target_version_outcomes),
+    period_verb("load-event", "reason-site-status",
+                "load events by reason with site status split",
+                cross_risk.load_event_reason_site_status),
     # __VERBS__
 )

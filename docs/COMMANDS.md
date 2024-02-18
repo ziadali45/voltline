@@ -707,3 +707,5 @@ write in their help text and require `--actor` like every mutation.
   settlements by partner commission band.
 - `firmware-campaign target-version-outcomes --from DATE --to DATE` —
   campaign target outcomes by target firmware version.
+- `load-event reason-site-status --from DATE --to DATE` —
+  load events by reason with site status split.

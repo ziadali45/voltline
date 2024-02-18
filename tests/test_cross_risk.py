@@ -145,3 +145,30 @@ def test_campaign_target_version_outcomes(
     assert by_tgtver['2.1.0']["pending"] == 1
     assert report["campaigns"] == 2
     assert report["targets"] == 3
+
+
+def test_load_event_reason_site_status(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "load_event", site_id=rid(network["site"]), starts_at="2026-12-10T17:00:00Z",
+            ends_at="2026-12-10T19:00:00Z", cap_kw=200, reason="peak_shaving",
+            status="completed")
+    make(conn, "load_event", site_id=rid(network["site"]), starts_at="2026-12-11T17:00:00Z",
+            ends_at="2026-12-11T18:00:00Z", cap_kw=150, reason="emergency", status="active")
+    loadrs_site = make(conn, "site", status="maintenance", grid_capacity_kw=300)
+    make(conn, "load_event", site_id=rid(loadrs_site), starts_at="2026-12-12T17:00:00Z",
+            ends_at="2026-12-12T19:00:00Z", cap_kw=100, reason="grid_signal",
+            status="scheduled")
+    report = cross_risk.load_event_reason_site_status(conn, *DEC)
+    by_loadrs = {row["reason"]: row for row in report["reasons"]}
+    assert by_loadrs['peak_shaving']["events"] == 1
+    assert by_loadrs['peak_shaving']["cap_kw_total"] == 200
+    assert by_loadrs['peak_shaving']["active_site_events"] == 1
+    assert by_loadrs['emergency']["events"] == 1
+    assert by_loadrs['emergency']["cap_kw_total"] == 150
+    assert by_loadrs['emergency']["active_events"] == 1
+    assert by_loadrs['grid_signal']["events"] == 1
+    assert by_loadrs['grid_signal']["maintenance_site_events"] == 1
+    assert by_loadrs['maintenance']["events"] == 0
+    assert report["events"] == 3
+    assert report["cap_kw_total"] == 450
