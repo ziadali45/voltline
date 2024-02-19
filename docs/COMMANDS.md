@@ -709,3 +709,5 @@ write in their help text and require `--actor` like every mutation.
   campaign target outcomes by target firmware version.
 - `load-event reason-site-status --from DATE --to DATE` —
   load events by reason with site status split.
+- `site city-sessions --from DATE --to DATE` —
+  completed sessions by site city.

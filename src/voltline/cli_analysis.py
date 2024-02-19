@@ -21,6 +21,7 @@ from voltline.domain import (
     cross_customer,
     cross_energy,
     cross_estate,
+    cross_grid,
     cross_network,
     cross_operations,
     cross_people,
@@ -457,5 +458,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("load-event", "reason-site-status",
                 "load events by reason with site status split",
                 cross_risk.load_event_reason_site_status),
+    period_verb("site", "city-sessions", "completed sessions by site city",
+                cross_grid.site_city_sessions),
     # __VERBS__
 )
