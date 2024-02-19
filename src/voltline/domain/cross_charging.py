@@ -5,7 +5,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, band_rows, label_rows, period_pair, permille_of
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    label_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+)
 from voltline.money import average_milli_or_zero, average_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -43,7 +50,7 @@ def tariff_currency_sessions(conn: sqlite3.Connection,
     return {
         "period": period_pair(currency_start, currency_end), "currencies": currency_rows,
         "sessions": currency_total,
-        "energy_mwh": sum(as_int(r, "energy_mwh") for r in currency_rows),
+        **totals_of(currency_rows, ("energy_mwh",)),
     }
 
 
@@ -80,7 +87,7 @@ def vehicle_make_sessions(conn: sqlite3.Connection, make_start: date, make_end: 
     return {
         "period": period_pair(make_start, make_end), "makes": make_rows,
         "sessions": make_total,
-        "energy_mwh": sum(as_int(r, "energy_mwh") for r in make_rows),
+        **totals_of(make_rows, ("energy_mwh",)),
     }
 
 
@@ -159,7 +166,7 @@ def reservation_hold_fee_sessions(conn: sqlite3.Connection,
     return {
         "period": period_pair(holdsession_start, holdsession_end), "bands": holdsession_rows,
         "sessions": holdsession_total,
-        "completed": sum(as_int(r, "completed") for r in holdsession_rows),
+        **totals_of(holdsession_rows, ("completed",)),
     }
 
 
@@ -198,7 +205,7 @@ def tariff_idle_fee_sessions(conn: sqlite3.Connection,
     return {
         "period": period_pair(idlefee_start, idlefee_end), "bands": idlefee_rows,
         "sessions": idlefee_total,
-        "idle_minutes": sum(as_int(r, "idle_minutes") for r in idlefee_rows),
+        **totals_of(idlefee_rows, ("idle_minutes",)),
     }
 
 
@@ -241,5 +248,5 @@ def vehicle_battery_session_energy(conn: sqlite3.Connection,
     return {
         "period": period_pair(battery_start, battery_end), "bands": battery_rows,
         "sessions": battery_total,
-        "energy_mwh": sum(as_int(r, "energy_mwh") for r in battery_rows),
+        **totals_of(battery_rows, ("energy_mwh",)),
     }

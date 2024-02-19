@@ -5,7 +5,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, band_rows, label_rows, period_pair, permille_of
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    label_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+)
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -50,10 +57,7 @@ def fault_severity_maintenance(conn: sqlite3.Connection,
             as_int(sevjob_entry, "completed_jobs"), as_int(sevjob_entry, "jobs"))
     return {
         "period": period_pair(sevjob_start, sevjob_end), "severities": sevjob_rows,
-        "faults": sum(as_int(r, "faults") for r in sevjob_rows),
-        "jobs": sum(as_int(r, "jobs") for r in sevjob_rows),
-        "estimated_cents": sum(as_int(r, "estimated_cents") for r in sevjob_rows),
-        "actual_cents": sum(as_int(r, "actual_cents") for r in sevjob_rows),
+        **totals_of(sevjob_rows, ("faults", "jobs", "estimated_cents", "actual_cents")),
     }
 
 
@@ -95,10 +99,7 @@ def maintenance_technician_faults(conn: sqlite3.Connection,
             as_int(techjob_entry, "actual_cents"), as_int(techjob_entry, "estimated_cents"))
     return {
         "period": period_pair(techjob_start, techjob_end), "technicians": techjob_rows,
-        "jobs": sum(as_int(r, "jobs") for r in techjob_rows),
-        "completed": sum(as_int(r, "completed") for r in techjob_rows),
-        "estimated_cents": sum(as_int(r, "estimated_cents") for r in techjob_rows),
-        "actual_cents": sum(as_int(r, "actual_cents") for r in techjob_rows),
+        **totals_of(techjob_rows, ("jobs", "completed", "estimated_cents", "actual_cents")),
     }
 
 
@@ -141,9 +142,7 @@ def site_status_load_events(conn: sqlite3.Connection,
             as_int(siteload_entry, "completed"), as_int(siteload_entry, "events"))
     return {
         "period": period_pair(siteload_start, siteload_end), "statuses": siteload_rows,
-        "sites": sum(as_int(r, "sites") for r in siteload_rows),
-        "events": sum(as_int(r, "events") for r in siteload_rows),
-        "cap_kw_total": sum(as_int(r, "cap_kw_total") for r in siteload_rows),
+        **totals_of(siteload_rows, ("sites", "events", "cap_kw_total")),
     }
 
 
@@ -184,10 +183,7 @@ def campaign_status_targets(conn: sqlite3.Connection,
             as_int(campstat_entry, "targets"), as_int(campstat_entry, "campaigns"))
     return {
         "period": period_pair(campstat_start, campstat_end), "statuses": campstat_rows,
-        "campaigns": sum(as_int(r, "campaigns") for r in campstat_rows),
-        "targets": sum(as_int(r, "targets") for r in campstat_rows),
-        "updated": sum(as_int(r, "updated") for r in campstat_rows),
-        "failed": sum(as_int(r, "failed") for r in campstat_rows),
+        **totals_of(campstat_rows, ("campaigns", "targets", "updated", "failed")),
     }
 
 
@@ -226,10 +222,7 @@ def notification_template_customer_status(conn: sqlite3.Connection) -> Record:
             as_int(tmplcust_entry, "notifications"), as_int(tmplcust_entry, "customers"))
     return {
         "templates": tmplcust_rows,
-        "notifications": sum(as_int(r, "notifications") for r in tmplcust_rows),
-        "sent": sum(as_int(r, "sent") for r in tmplcust_rows),
-        "failed": sum(as_int(r, "failed") for r in tmplcust_rows),
-        "queued": sum(as_int(r, "queued") for r in tmplcust_rows),
+        **totals_of(tmplcust_rows, ("notifications", "sent", "failed", "queued")),
     }
 
 
@@ -270,8 +263,5 @@ def api_key_scope_customer_status(conn: sqlite3.Connection) -> Record:
             as_int(keyscope_entry, "keys"), as_int(keyscope_entry, "customers"))
     return {
         "bands": keyscope_rows,
-        "keys": sum(as_int(r, "keys") for r in keyscope_rows),
-        "active": sum(as_int(r, "active") for r in keyscope_rows),
-        "revoked": sum(as_int(r, "revoked") for r in keyscope_rows),
-        "never_used": sum(as_int(r, "never_used") for r in keyscope_rows),
+        **totals_of(keyscope_rows, ("keys", "active", "revoked", "never_used")),
     }

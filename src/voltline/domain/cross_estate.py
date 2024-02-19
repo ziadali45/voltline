@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, band_rows, period_pair, permille_of
+from voltline.domain.common import as_int, band_rows, period_pair, permille_of, totals_of
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -88,8 +88,7 @@ def site_grid_load_events(conn: sqlite3.Connection,
     return {
         "period": period_pair(gridload_start, gridload_end), "bands": gridload_rows,
         "load_events": gridload_total,
-        "capped_minutes": sum(as_int(r, "capped_minutes") for r in gridload_rows),
-        "emergency_events": sum(as_int(r, "emergency_events") for r in gridload_rows),
+        **totals_of(gridload_rows, ("capped_minutes", "emergency_events")),
     }
 
 
@@ -132,6 +131,5 @@ def charge_point_power_maintenance(conn: sqlite3.Connection,
     return {
         "period": period_pair(powermaint_start, powermaint_end), "bands": powermaint_rows,
         "jobs": powermaint_total,
-        "estimated_cents": sum(as_int(r, "estimated_cents") for r in powermaint_rows),
-        "actual_cents": sum(as_int(r, "actual_cents") for r in powermaint_rows),
+        **totals_of(powermaint_rows, ("estimated_cents", "actual_cents")),
     }
