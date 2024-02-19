@@ -5,7 +5,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, band_rows, label_rows, period_pair, permille_of
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    label_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+)
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -46,9 +53,7 @@ def vehicle_model_sessions(conn: sqlite3.Connection, modss_start: date, modss_en
             as_int(modss_entry, "amount_cents"), as_int(modss_entry, "sessions"))
     return {
         "period": period_pair(modss_start, modss_end), "models": modss_rows,
-        "sessions": sum(as_int(r, "sessions") for r in modss_rows),
-        "energy_mwh": sum(as_int(r, "energy_mwh") for r in modss_rows),
-        "amount_cents": sum(as_int(r, "amount_cents") for r in modss_rows),
+        **totals_of(modss_rows, ("sessions", "energy_mwh", "amount_cents")),
     }
 
 
@@ -84,10 +89,7 @@ def customer_email_domain_notifications(conn: sqlite3.Connection) -> Record:
             as_int(edom_entry, "notifications"), as_int(edom_entry, "customers"))
     return {
         "domains": edom_rows,
-        "notifications": sum(as_int(r, "notifications") for r in edom_rows),
-        "sent": sum(as_int(r, "sent") for r in edom_rows),
-        "failed": sum(as_int(r, "failed") for r in edom_rows),
-        "queued": sum(as_int(r, "queued") for r in edom_rows),
+        **totals_of(edom_rows, ("notifications", "sent", "failed", "queued")),
     }
 
 
@@ -129,10 +131,7 @@ def api_key_expiry_band_customers(conn: sqlite3.Connection, today: date) -> Reco
             as_int(keyexp_entry, "keys"), as_int(keyexp_entry, "customers"))
     return {
         "today": today.isoformat(), "bands": keyexp_rows,
-        "keys": sum(as_int(r, "keys") for r in keyexp_rows),
-        "active": sum(as_int(r, "active") for r in keyexp_rows),
-        "revoked": sum(as_int(r, "revoked") for r in keyexp_rows),
-        "admin_keys": sum(as_int(r, "admin_keys") for r in keyexp_rows),
+        **totals_of(keyexp_rows, ("keys", "active", "revoked", "admin_keys")),
     }
 
 
@@ -174,9 +173,7 @@ def vehicle_charge_band_sessions(conn: sqlite3.Connection,
             as_int(vehchg_entry, "amount_cents"), as_int(vehchg_entry, "sessions"))
     return {
         "period": period_pair(vehchg_start, vehchg_end), "bands": vehchg_rows,
-        "sessions": sum(as_int(r, "sessions") for r in vehchg_rows),
-        "energy_mwh": sum(as_int(r, "energy_mwh") for r in vehchg_rows),
-        "amount_cents": sum(as_int(r, "amount_cents") for r in vehchg_rows),
+        **totals_of(vehchg_rows, ("sessions", "energy_mwh", "amount_cents")),
     }
 
 
@@ -220,10 +217,7 @@ def customer_joined_weekday_sessions(conn: sqlite3.Connection,
             as_int(joinwd_entry, "energy_mwh"), as_int(joinwd_entry, "customers"))
     return {
         "period": period_pair(joinwd_start, joinwd_end), "weekdays": joinwd_rows,
-        "customers": sum(as_int(r, "customers") for r in joinwd_rows),
-        "sessions": sum(as_int(r, "sessions") for r in joinwd_rows),
-        "energy_mwh": sum(as_int(r, "energy_mwh") for r in joinwd_rows),
-        "amount_cents": sum(as_int(r, "amount_cents") for r in joinwd_rows),
+        **totals_of(joinwd_rows, ("customers", "sessions", "energy_mwh", "amount_cents")),
     }
 
 
@@ -261,8 +255,5 @@ def customer_credit_band_notifications(conn: sqlite3.Connection) -> Record:
             as_int(crednot_entry, "failed"), as_int(crednot_entry, "notifications"))
     return {
         "bands": crednot_rows,
-        "customers": sum(as_int(r, "customers") for r in crednot_rows),
-        "notifications": sum(as_int(r, "notifications") for r in crednot_rows),
-        "sent": sum(as_int(r, "sent") for r in crednot_rows),
-        "failed": sum(as_int(r, "failed") for r in crednot_rows),
+        **totals_of(crednot_rows, ("customers", "notifications", "sent", "failed")),
     }

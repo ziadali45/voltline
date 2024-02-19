@@ -5,7 +5,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, band_rows, label_rows, period_pair, permille_of
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    label_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+)
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -49,10 +56,7 @@ def site_timezone_sessions(conn: sqlite3.Connection,
             as_int(sitzone_entry, "sessions"), as_int(sitzone_entry, "sites"))
     return {
         "period": period_pair(sitzone_start, sitzone_end), "timezones": sitzone_rows,
-        "sites": sum(as_int(r, "sites") for r in sitzone_rows),
-        "sessions": sum(as_int(r, "sessions") for r in sitzone_rows),
-        "energy_mwh": sum(as_int(r, "energy_mwh") for r in sitzone_rows),
-        "amount_cents": sum(as_int(r, "amount_cents") for r in sitzone_rows),
+        **totals_of(sitzone_rows, ("sites", "sessions", "energy_mwh", "amount_cents")),
     }
 
 
@@ -94,10 +98,7 @@ def charge_point_vendor_sessions(conn: sqlite3.Connection,
             as_int(vendss_entry, "sessions"), as_int(vendss_entry, "charge_points"))
     return {
         "period": period_pair(vendss_start, vendss_end), "vendors": vendss_rows,
-        "charge_points": sum(as_int(r, "charge_points") for r in vendss_rows),
-        "sessions": sum(as_int(r, "sessions") for r in vendss_rows),
-        "energy_mwh": sum(as_int(r, "energy_mwh") for r in vendss_rows),
-        "amount_cents": sum(as_int(r, "amount_cents") for r in vendss_rows),
+        **totals_of(vendss_rows, ("charge_points", "sessions", "energy_mwh", "amount_cents")),
     }
 
 
@@ -139,10 +140,7 @@ def connector_cable_band_sessions(conn: sqlite3.Connection,
             as_int(cabss_entry, "sessions"), cabss_total)
     return {
         "period": period_pair(cabss_start, cabss_end), "bands": cabss_rows,
-        "connectors": sum(as_int(r, "connectors") for r in cabss_rows),
-        "sessions": sum(as_int(r, "sessions") for r in cabss_rows),
-        "energy_mwh": sum(as_int(r, "energy_mwh") for r in cabss_rows),
-        "amount_cents": sum(as_int(r, "amount_cents") for r in cabss_rows),
+        **totals_of(cabss_rows, ("connectors", "sessions", "energy_mwh", "amount_cents")),
     }
 
 
@@ -186,10 +184,7 @@ def site_grid_band_faults(conn: sqlite3.Connection,
             as_int(gridflt_entry, "open_faults"), as_int(gridflt_entry, "faults"))
     return {
         "period": period_pair(gridflt_start, gridflt_end), "bands": gridflt_rows,
-        "sites": sum(as_int(r, "sites") for r in gridflt_rows),
-        "charge_points": sum(as_int(r, "charge_points") for r in gridflt_rows),
-        "faults": sum(as_int(r, "faults") for r in gridflt_rows),
-        "severe": sum(as_int(r, "severe") for r in gridflt_rows),
+        **totals_of(gridflt_rows, ("sites", "charge_points", "faults", "severe")),
     }
 
 
@@ -229,10 +224,7 @@ def charge_point_firmware_faults(conn: sqlite3.Connection,
             as_int(fwflt_entry, "open_faults"), as_int(fwflt_entry, "faults"))
     return {
         "period": period_pair(fwflt_start, fwflt_end), "versions": fwflt_rows,
-        "charge_points": sum(as_int(r, "charge_points") for r in fwflt_rows),
-        "faults": sum(as_int(r, "faults") for r in fwflt_rows),
-        "severe": sum(as_int(r, "severe") for r in fwflt_rows),
-        "open_faults": sum(as_int(r, "open_faults") for r in fwflt_rows),
+        **totals_of(fwflt_rows, ("charge_points", "faults", "severe", "open_faults")),
     }
 
 
@@ -273,7 +265,5 @@ def connector_status_reservations(conn: sqlite3.Connection,
             as_int(cnres_entry, "reservations"), as_int(cnres_entry, "connectors"))
     return {
         "period": period_pair(cnres_start, cnres_end), "statuses": cnres_rows,
-        "connectors": sum(as_int(r, "connectors") for r in cnres_rows),
-        "reservations": sum(as_int(r, "reservations") for r in cnres_rows),
-        "hold_fees_cents": sum(as_int(r, "hold_fees_cents") for r in cnres_rows),
+        **totals_of(cnres_rows, ("connectors", "reservations", "hold_fees_cents")),
     }

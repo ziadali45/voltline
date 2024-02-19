@@ -5,7 +5,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, band_rows, label_rows, period_pair, permille_of
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    label_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+)
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -51,9 +58,7 @@ def invoice_status_payments(conn: sqlite3.Connection,
             as_int(invpay_entry, "completed_cents"), as_int(invpay_entry, "completed"))
     return {
         "period": period_pair(invpay_start, invpay_end), "statuses": invpay_rows,
-        "payments": sum(as_int(r, "payments") for r in invpay_rows),
-        "completed_cents": sum(as_int(r, "completed_cents") for r in invpay_rows),
-        "refunded_cents": sum(as_int(r, "refunded_cents") for r in invpay_rows),
+        **totals_of(invpay_rows, ("payments", "completed_cents", "refunded_cents")),
     }
 
 
@@ -94,10 +99,7 @@ def payment_method_invoice_linkage(conn: sqlite3.Connection,
             as_int(paylink_entry, "amount_cents"), as_int(paylink_entry, "payments"))
     return {
         "period": period_pair(paylink_start, paylink_end), "methods": paylink_rows,
-        "payments": sum(as_int(r, "payments") for r in paylink_rows),
-        "linked": sum(as_int(r, "linked") for r in paylink_rows),
-        "unlinked": sum(as_int(r, "unlinked") for r in paylink_rows),
-        "amount_cents": sum(as_int(r, "amount_cents") for r in paylink_rows),
+        **totals_of(paylink_rows, ("payments", "linked", "unlinked", "amount_cents")),
     }
 
 
@@ -139,9 +141,7 @@ def customer_status_invoices(conn: sqlite3.Connection,
             as_int(custinv_entry, "invoices"), as_int(custinv_entry, "customers"))
     return {
         "period": period_pair(custinv_start, custinv_end), "statuses": custinv_rows,
-        "invoices": sum(as_int(r, "invoices") for r in custinv_rows),
-        "total_cents": sum(as_int(r, "total_cents") for r in custinv_rows),
-        "outstanding_cents": sum(as_int(r, "outstanding_cents") for r in custinv_rows),
+        **totals_of(custinv_rows, ("invoices", "total_cents", "outstanding_cents")),
     }
 
 
@@ -186,9 +186,7 @@ def partner_status_settlements(conn: sqlite3.Connection,
             as_int(parset_entry, "settlements"), as_int(parset_entry, "partners"))
     return {
         "period": period_pair(parset_start, parset_end), "statuses": parset_rows,
-        "settlements": sum(as_int(r, "settlements") for r in parset_rows),
-        "gross_cents": sum(as_int(r, "gross_cents") for r in parset_rows),
-        "net_cents": sum(as_int(r, "net_cents") for r in parset_rows),
+        **totals_of(parset_rows, ("settlements", "gross_cents", "net_cents")),
     }
 
 
@@ -230,9 +228,7 @@ def tariff_status_sessions(conn: sqlite3.Connection,
             as_int(tarstat_entry, "energy_mwh"), as_int(tarstat_entry, "sessions"))
     return {
         "period": period_pair(tarstat_start, tarstat_end), "statuses": tarstat_rows,
-        "sessions": sum(as_int(r, "sessions") for r in tarstat_rows),
-        "energy_mwh": sum(as_int(r, "energy_mwh") for r in tarstat_rows),
-        "amount_cents": sum(as_int(r, "amount_cents") for r in tarstat_rows),
+        **totals_of(tarstat_rows, ("sessions", "energy_mwh", "amount_cents")),
     }
 
 
@@ -274,8 +270,5 @@ def customer_balance_band_invoices(conn: sqlite3.Connection,
             as_int(balband_entry, "outstanding_cents"), as_int(balband_entry, "total_cents"))
     return {
         "period": period_pair(balband_start, balband_end), "bands": balband_rows,
-        "customers": sum(as_int(r, "customers") for r in balband_rows),
-        "invoices": sum(as_int(r, "invoices") for r in balband_rows),
-        "total_cents": sum(as_int(r, "total_cents") for r in balband_rows),
-        "paid_cents": sum(as_int(r, "paid_cents") for r in balband_rows),
+        **totals_of(balband_rows, ("customers", "invoices", "total_cents", "paid_cents")),
     }

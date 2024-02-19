@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, band_rows, period_pair, permille_of
+from voltline.domain.common import as_int, band_rows, period_pair, permille_of, totals_of
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -47,7 +47,7 @@ def customer_status_payments(conn: sqlite3.Connection,
     return {
         "period": period_pair(custpay_start, custpay_end), "statuses": custpay_rows,
         "payments": custpay_total,
-        "net_cents": sum(as_int(r, "net_cents") for r in custpay_rows),
+        **totals_of(custpay_rows, ("net_cents",)),
     }
 
 
@@ -87,7 +87,7 @@ def customer_joined_cohort_sessions(conn: sqlite3.Connection,
     return {
         "period": period_pair(cohort_start, cohort_end), "cohorts": cohort_rows,
         "sessions": cohort_total,
-        "customers": sum(as_int(r, "customers") for r in cohort_rows),
+        **totals_of(cohort_rows, ("customers",)),
     }
 
 
@@ -159,8 +159,7 @@ def customer_status_api_keys(conn: sqlite3.Connection) -> Record:
             as_int(keystatus_entry, "active_keys"), as_int(keystatus_entry, "api_keys"))
     return {
         "statuses": keystatus_rows, "api_keys": keystatus_total,
-        "active_keys": sum(as_int(r, "active_keys") for r in keystatus_rows),
-        "admin_keys": sum(as_int(r, "admin_keys") for r in keystatus_rows),
+        **totals_of(keystatus_rows, ("active_keys", "admin_keys")),
     }
 
 
@@ -196,8 +195,7 @@ def notification_channel_customer_status(conn: sqlite3.Connection) -> Record:
             as_int(notifstatus_entry, "sent"), as_int(notifstatus_entry, "notifications"))
     return {
         "channels": notifstatus_rows, "notifications": notifstatus_total,
-        "queued": sum(as_int(r, "queued") for r in notifstatus_rows),
-        "failed": sum(as_int(r, "failed") for r in notifstatus_rows),
+        **totals_of(notifstatus_rows, ("queued", "failed")),
     }
 
 
@@ -237,5 +235,5 @@ def customer_credit_band_reservations(conn: sqlite3.Connection,
     return {
         "period": period_pair(creditres_start, creditres_end), "bands": creditres_rows,
         "reservations": creditres_total,
-        "no_show": sum(as_int(r, "no_show") for r in creditres_rows),
+        **totals_of(creditres_rows, ("no_show",)),
     }

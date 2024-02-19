@@ -5,7 +5,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, band_rows, label_rows, period_pair, permille_of
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    label_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+)
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -45,8 +52,7 @@ def connector_cable_fault_bands(conn: sqlite3.Connection,
     return {
         "period": period_pair(cable_start, cable_end), "bands": cable_rows,
         "faults": cable_total,
-        "connectors": sum(as_int(r, "connectors") for r in cable_rows),
-        "open_faults": sum(as_int(r, "open_faults") for r in cable_rows),
+        **totals_of(cable_rows, ("connectors", "open_faults")),
     }
 
 
@@ -84,8 +90,7 @@ def site_country_charging(conn: sqlite3.Connection,
     return {
         "period": period_pair(country_start, country_end), "countries": country_rows,
         "sessions": country_total,
-        "energy_mwh": sum(as_int(r, "energy_mwh") for r in country_rows),
-        "amount_cents": sum(as_int(r, "amount_cents") for r in country_rows),
+        **totals_of(country_rows, ("energy_mwh", "amount_cents")),
     }
 
 
@@ -122,8 +127,7 @@ def charge_point_model_faults(conn: sqlite3.Connection,
     return {
         "period": period_pair(model_start, model_end), "models": model_rows,
         "faults": model_total,
-        "open_faults": sum(as_int(r, "open_faults") for r in model_rows),
-        "charge_points": sum(as_int(r, "charge_points") for r in model_rows),
+        **totals_of(model_rows, ("open_faults", "charge_points")),
     }
 
 
@@ -160,8 +164,7 @@ def site_status_open_faults(conn: sqlite3.Connection) -> Record:
             as_int(sitestatus_entry, "severe_open"), as_int(sitestatus_entry, "open_faults"))
     return {
         "statuses": sitestatus_rows, "open_faults": sitestatus_total,
-        "severe_open": sum(as_int(r, "severe_open") for r in sitestatus_rows),
-        "sites": sum(as_int(r, "sites") for r in sitestatus_rows),
+        **totals_of(sitestatus_rows, ("severe_open", "sites")),
     }
 
 
@@ -202,6 +205,5 @@ def connector_standard_reservations(conn: sqlite3.Connection,
     return {
         "period": period_pair(stdres_start, stdres_end), "standards": stdres_rows,
         "reservations": stdres_total,
-        "no_show": sum(as_int(r, "no_show") for r in stdres_rows),
-        "hold_fees_cents": sum(as_int(r, "hold_fees_cents") for r in stdres_rows),
+        **totals_of(stdres_rows, ("no_show", "hold_fees_cents")),
     }
