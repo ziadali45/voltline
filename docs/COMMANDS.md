@@ -711,3 +711,5 @@ write in their help text and require `--actor` like every mutation.
   load events by reason with site status split.
 - `site city-sessions --from DATE --to DATE` —
   completed sessions by site city.
+- `connector standard-faults --from DATE --to DATE` —
+  connector faults by plug standard.
