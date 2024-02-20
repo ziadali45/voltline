@@ -96,3 +96,42 @@ def connector_standard_faults(conn: sqlite3.Connection,
         "period": period_pair(stdflt_start, stdflt_end), "standards": stdflt_rows,
         **totals_of(stdflt_rows, ("connectors", "faults", "severe", "open_faults")),
     }
+
+
+def charge_point_model_sessions(conn: sqlite3.Connection,
+                                modss2_start: date, modss2_end: date) -> Record:
+    """Completed sessions by charger model in a period.
+
+    Model is where firmware, spares and vendor contracts meet.
+    Sessions by model, unknown model apart, shows which hardware earns
+    and which merely occupies bays.
+    """
+    modss2_bounds = period_bounds(modss2_start, modss2_end)
+    modss2_source = conn.execute(
+        "SELECT COALESCE(mdp.model, 'unknown_model') AS model,"
+        " COUNT(DISTINCT mdp.id) AS charge_points,"
+        " COUNT(DISTINCT mdc.id) AS connectors,"
+        " COUNT(DISTINCT mdp.site_id) AS sites,"
+        " COUNT(mdss.id) AS sessions,"
+        " COALESCE(SUM(mdss.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(mdss.amount_cents), 0) AS amount_cents,"
+        " COUNT(DISTINCT mdss.customer_id) AS customers"
+        " FROM charge_points mdp LEFT JOIN connectors mdc ON mdc.charge_point_id = mdp.id"
+        " LEFT JOIN sessions mdss ON mdss.connector_id = mdc.id AND mdss.status ="
+        " 'completed' AND mdss.ended_at >= ? AND mdss.ended_at < ?"
+        " GROUP BY model ORDER BY charge_points DESC, model", modss2_bounds).fetchall()
+    modss2_total = sum(int(r["sessions"]) for r in modss2_source)
+    modss2_rows = label_rows(modss2_source,
+                             ints=("charge_points", "connectors", "sites", "sessions",
+                                 "energy_mwh", "amount_cents", "customers"), strs=("model",))
+    for modss2_entry in modss2_rows:
+        modss2_entry["session_share_permille"] = permille_of(
+            as_int(modss2_entry, "sessions"), modss2_total)
+        modss2_entry["sessions_per_point_milli"] = average_milli_or_zero(
+            as_int(modss2_entry, "sessions"), as_int(modss2_entry, "charge_points"))
+        modss2_entry["average_energy_milli_mwh"] = average_milli_or_zero(
+            as_int(modss2_entry, "energy_mwh"), as_int(modss2_entry, "sessions"))
+    return {
+        "period": period_pair(modss2_start, modss2_end), "models": modss2_rows,
+        **totals_of(modss2_rows, ("charge_points", "sessions", "energy_mwh", "amount_cents")),
+    }
