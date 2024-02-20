@@ -713,3 +713,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by site city.
 - `connector standard-faults --from DATE --to DATE` —
   connector faults by plug standard.
+- `charge-point model-sessions --from DATE --to DATE` —
+  completed sessions by charger model.

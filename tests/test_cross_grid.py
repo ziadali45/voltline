@@ -56,3 +56,26 @@ def test_connector_standard_faults(conn: sqlite3.Connection, network: dict[str, 
     assert by_stdflt['chademo']["connectors"] == 0
     assert report["faults"] == 2
     assert report["connectors"] == 2
+
+
+def test_charge_point_model_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=11)
+    modss2_point = make(conn, "charge_point", site_id=rid(network["site"]), vendor="Siemens",
+            model="Sicharge D")
+    modss2_plug = make(conn, "connector", charge_point_id=rid(modss2_point), label="D1",
+            standard="ccs", max_power_kw=150)
+    modss2_session = start_session(conn, network, connector_id=rid(modss2_plug),
+            started_at=datetime(2026, 12, 13, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(modss2_session), actor=ACTOR, end_meter_mwh=21_000_000,
+            ended_at=datetime(2026, 12, 13, 11, tzinfo=UTC))
+    make(conn, "charge_point", site_id=rid(network["site"]), vendor="ABB", model="Terra 360")
+    report = cross_grid.charge_point_model_sessions(conn, *DEC)
+    by_modss2 = {row["model"]: row for row in report["models"]}
+    assert by_modss2['unknown_model']["charge_points"] == 1
+    assert by_modss2['unknown_model']["sessions"] == 1
+    assert by_modss2['Sicharge D']["charge_points"] == 1
+    assert by_modss2['Sicharge D']["sessions"] == 1
+    assert by_modss2['Sicharge D']["amount_cents"] == 950
+    assert by_modss2['Terra 360']["charge_points"] == 1
+    assert by_modss2['Terra 360']["sessions"] == 0
+    assert report["sessions"] == 2
