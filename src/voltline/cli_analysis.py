@@ -460,5 +460,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_risk.load_event_reason_site_status),
     period_verb("site", "city-sessions", "completed sessions by site city",
                 cross_grid.site_city_sessions),
+    period_verb("connector", "standard-faults", "connector faults by plug standard",
+                cross_grid.connector_standard_faults),
     # __VERBS__
 )

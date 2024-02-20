@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from conftest import ACTOR, DEC, completed_session, make, start_session
+from conftest import ACTOR, DEC, completed_session, make, seeded_fault, start_session
 from voltline.domain import charging, cross_grid
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -31,3 +31,28 @@ def test_site_city_sessions(conn: sqlite3.Connection, network: dict[str, Record]
     assert by_cityss['Berlin']["amount_cents"] == 500
     assert report["sessions"] == 2
     assert report["sites"] == 2
+
+
+def test_connector_standard_faults(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "fault", charge_point_id=rid(network["charge_point"]),
+            connector_id=rid(network["connector"]), code="E-CCS", severity="high",
+            status="open", source="telemetry", reported_at="2026-12-10T09:00:00Z")
+    stdflt_plug = make(conn, "connector", charge_point_id=rid(network["charge_point"]),
+            label="T2", standard="type2", max_power_kw=22)
+    make(conn, "fault", charge_point_id=rid(network["charge_point"]),
+            connector_id=rid(stdflt_plug), code="E-T2", severity="low", status="open",
+            source="customer", reported_at="2026-12-11T09:00:00Z")
+    seeded_fault(conn, rid(network["charge_point"]), "E-CP", "critical", datetime(2026, 12, 12,
+            9, tzinfo=UTC))
+    report = cross_grid.connector_standard_faults(conn, *DEC)
+    by_stdflt = {row["standard"]: row for row in report["standards"]}
+    assert by_stdflt['ccs']["connectors"] == 1
+    assert by_stdflt['ccs']["faults"] == 1
+    assert by_stdflt['ccs']["severe"] == 1
+    assert by_stdflt['ccs']["open_faults"] == 1
+    assert by_stdflt['type2']["connectors"] == 1
+    assert by_stdflt['type2']["faults"] == 1
+    assert by_stdflt['type2']["severe"] == 0
+    assert by_stdflt['chademo']["connectors"] == 0
+    assert report["faults"] == 2
+    assert report["connectors"] == 2

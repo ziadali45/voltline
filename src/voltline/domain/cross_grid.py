@@ -5,7 +5,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, label_rows, period_pair, permille_of, totals_of
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    label_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+)
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -49,4 +56,43 @@ def site_city_sessions(conn: sqlite3.Connection, cityss_start: date, cityss_end:
     return {
         "period": period_pair(cityss_start, cityss_end), "cities": cityss_rows,
         **totals_of(cityss_rows, ("sites", "sessions", "energy_mwh", "amount_cents")),
+    }
+
+
+def connector_standard_faults(conn: sqlite3.Connection,
+                              stdflt_start: date, stdflt_end: date) -> Record:
+    """Connector faults by plug standard in a period.
+
+    A standard whose plugs fault often is a procurement signal, but
+    only faults pinned to a connector count. Connector faults by
+    standard, with unpinned faults excluded by the join, keeps that
+    signal clean.
+    """
+    stdflt_bounds = period_bounds(stdflt_start, stdflt_end)
+    stdflt_source = conn.execute(
+        "SELECT sfc.standard AS standard,"
+        " COUNT(DISTINCT sfc.id) AS connectors,"
+        " COUNT(DISTINCT sfc.charge_point_id) AS charge_points,"
+        " COUNT(sff.id) AS faults,"
+        " COALESCE(SUM(sff.severity IN ('high', 'critical')), 0) AS severe,"
+        " COALESCE(SUM(sff.status IN ('open', 'acknowledged', 'in_progress')), 0) AS"
+        " open_faults,"
+        " COALESCE(SUM(sff.status IN ('resolved', 'closed')), 0) AS resolved_faults"
+        " FROM connectors sfc LEFT JOIN faults sff ON sff.connector_id = sfc.id AND"
+        " sff.reported_at >= ? AND sff.reported_at < ?"
+        " GROUP BY standard ORDER BY connectors DESC, standard", stdflt_bounds).fetchall()
+    stdflt_rows = band_rows(stdflt_source, key="standard",
+                            labels=("ccs", "chademo", "type2", "type1", "nacs", "gbt"),
+                            ints=("connectors", "charge_points", "faults", "severe",
+                                "open_faults", "resolved_faults"))
+    for stdflt_entry in stdflt_rows:
+        stdflt_entry["faults_per_connector_milli"] = average_milli_or_zero(
+            as_int(stdflt_entry, "faults"), as_int(stdflt_entry, "connectors"))
+        stdflt_entry["severe_permille"] = permille_of(
+            as_int(stdflt_entry, "severe"), as_int(stdflt_entry, "faults"))
+        stdflt_entry["open_permille"] = permille_of(
+            as_int(stdflt_entry, "open_faults"), as_int(stdflt_entry, "faults"))
+    return {
+        "period": period_pair(stdflt_start, stdflt_end), "standards": stdflt_rows,
+        **totals_of(stdflt_rows, ("connectors", "faults", "severe", "open_faults")),
     }
