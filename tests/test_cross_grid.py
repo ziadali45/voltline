@@ -5,7 +5,15 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from conftest import ACTOR, DEC, completed_session, make, seeded_fault, start_session
+from conftest import (
+    ACTOR,
+    DEC,
+    completed_session,
+    make,
+    seeded_booking,
+    seeded_fault,
+    start_session,
+)
 from voltline.domain import charging, cross_grid
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -79,3 +87,27 @@ def test_charge_point_model_sessions(conn: sqlite3.Connection, network: dict[str
     assert by_modss2['Terra 360']["charge_points"] == 1
     assert by_modss2['Terra 360']["sessions"] == 0
     assert report["sessions"] == 2
+
+
+def test_site_status_reservations(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    seeded_booking(conn, network, network["customer"], datetime(2026, 12, 10, 10, tzinfo=UTC),
+            datetime(2026, 12, 10, 11, tzinfo=UTC), status="completed", hold_fee=500)
+    sitres_site = make(conn, "site", status="maintenance", grid_capacity_kw=250)
+    sitres_point = make(conn, "charge_point", site_id=rid(sitres_site), vendor="ABB")
+    sitres_plug = make(conn, "connector", charge_point_id=rid(sitres_point), label="M1",
+            standard="ccs")
+    seeded_booking(conn, network, network["customer"], datetime(2026, 12, 12, 10, tzinfo=UTC),
+            datetime(2026, 12, 12, 11, tzinfo=UTC), status="no_show", hold_fee=300,
+            connector=sitres_plug)
+    report = cross_grid.site_status_reservations(conn, *DEC)
+    by_sitres = {row["site_status"]: row for row in report["statuses"]}
+    assert by_sitres['active']["sites"] == 1
+    assert by_sitres['active']["reservations"] == 1
+    assert by_sitres['active']["completed"] == 1
+    assert by_sitres['active']["hold_fees_cents"] == 500
+    assert by_sitres['maintenance']["sites"] == 1
+    assert by_sitres['maintenance']["reservations"] == 1
+    assert by_sitres['maintenance']["no_show"] == 1
+    assert by_sitres['maintenance']["no_show_permille"] == 1000
+    assert by_sitres['planned']["sites"] == 0
+    assert report["reservations"] == 2

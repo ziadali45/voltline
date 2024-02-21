@@ -464,5 +464,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_grid.connector_standard_faults),
     period_verb("charge-point", "model-sessions", "completed sessions by charger model",
                 cross_grid.charge_point_model_sessions),
+    period_verb("site", "status-reservations", "reservations by current site status",
+                cross_grid.site_status_reservations),
     # __VERBS__
 )
