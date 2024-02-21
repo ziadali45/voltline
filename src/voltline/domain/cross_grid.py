@@ -135,3 +135,44 @@ def charge_point_model_sessions(conn: sqlite3.Connection,
         "period": period_pair(modss2_start, modss2_end), "models": modss2_rows,
         **totals_of(modss2_rows, ("charge_points", "sessions", "energy_mwh", "amount_cents")),
     }
+
+
+def site_status_reservations(conn: sqlite3.Connection,
+                             sitres_start: date, sitres_end: date) -> Record:
+    """Reservations by current site status in a period.
+
+    A booking at a site now in maintenance is a promise that will be
+    broken at the barrier. Reservations by current site status counts
+    that broken promise before the driver arrives.
+    """
+    sitres_bounds = period_bounds(sitres_start, sitres_end)
+    sitres_source = conn.execute(
+        "SELECT srs.status AS site_status,"
+        " COUNT(DISTINCT srs.id) AS sites,"
+        " COUNT(DISTINCT src.id) AS connectors,"
+        " COUNT(srr.id) AS reservations,"
+        " COALESCE(SUM(srr.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(srr.status = 'booked'), 0) AS booked,"
+        " COALESCE(SUM(srr.status = 'no_show'), 0) AS no_show,"
+        " COALESCE(SUM(srr.status = 'cancelled'), 0) AS cancelled,"
+        " COALESCE(SUM(srr.hold_fee_cents), 0) AS hold_fees_cents,"
+        " COUNT(DISTINCT srr.customer_id) AS customers"
+        " FROM sites srs JOIN charge_points srp ON srp.site_id = srs.id JOIN connectors src"
+        " ON src.charge_point_id = srp.id LEFT JOIN reservations srr ON srr.connector_id ="
+        " src.id AND srr.starts_at >= ? AND srr.starts_at < ?"
+        " GROUP BY site_status ORDER BY sites DESC, site_status", sitres_bounds).fetchall()
+    sitres_rows = band_rows(sitres_source, key="site_status",
+                            labels=("planned", "active", "maintenance", "decommissioned"),
+                            ints=("sites", "connectors", "reservations", "completed", "booked",
+                                "no_show", "cancelled", "hold_fees_cents", "customers"))
+    for sitres_entry in sitres_rows:
+        sitres_entry["no_show_permille"] = permille_of(
+            as_int(sitres_entry, "no_show"), as_int(sitres_entry, "reservations"))
+        sitres_entry["completion_permille"] = permille_of(
+            as_int(sitres_entry, "completed"), as_int(sitres_entry, "reservations"))
+        sitres_entry["reservations_per_site_milli"] = average_milli_or_zero(
+            as_int(sitres_entry, "reservations"), as_int(sitres_entry, "sites"))
+    return {
+        "period": period_pair(sitres_start, sitres_end), "statuses": sitres_rows,
+        **totals_of(sitres_rows, ("sites", "reservations", "hold_fees_cents")),
+    }
