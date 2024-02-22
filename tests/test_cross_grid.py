@@ -135,3 +135,27 @@ def test_load_event_cap_band_sites(conn: sqlite3.Connection, network: dict[str, 
     assert by_capband['100_to_199kw']["events"] == 0
     assert report["events"] == 3
     assert report["cap_kw_total"] == 730
+
+
+def test_connector_power_band_reservations(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    seeded_booking(conn, network, network["customer"], datetime(2026, 12, 10, 10, tzinfo=UTC),
+            datetime(2026, 12, 10, 11, tzinfo=UTC), status="completed", hold_fee=500)
+    pwres_plug = make(conn, "connector", charge_point_id=rid(network["charge_point"]),
+            label="T2", standard="type2", max_power_kw=22)
+    seeded_booking(conn, network, network["customer"], datetime(2026, 12, 12, 10, tzinfo=UTC),
+            datetime(2026, 12, 12, 12, tzinfo=UTC), status="no_show", hold_fee=200,
+            connector=pwres_plug)
+    report = cross_grid.connector_power_band_reservations(conn, *DEC)
+    by_pwres = {row["power_band"]: row for row in report["bands"]}
+    assert by_pwres['150_plus_kw']["connectors"] == 1
+    assert by_pwres['150_plus_kw']["reservations"] == 1
+    assert by_pwres['150_plus_kw']["completed"] == 1
+    assert by_pwres['22_to_49kw']["connectors"] == 1
+    assert by_pwres['22_to_49kw']["reservations"] == 1
+    assert by_pwres['22_to_49kw']["no_show"] == 1
+    assert by_pwres['22_to_49kw']["no_show_permille"] == 1000
+    assert by_pwres['under_22kw']["connectors"] == 0
+    assert report["reservations"] == 2
+    assert report["hold_fees_cents"] == 700

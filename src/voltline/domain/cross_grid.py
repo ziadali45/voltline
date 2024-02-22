@@ -220,3 +220,44 @@ def load_event_cap_band_sites(conn: sqlite3.Connection,
         "period": period_pair(capband_start, capband_end), "bands": capband_rows,
         **totals_of(capband_rows, ("events", "cap_kw_total", "active_site_events")),
     }
+
+
+def connector_power_band_reservations(conn: sqlite3.Connection,
+                                      pwres_start: date, pwres_end: date) -> Record:
+    """Reservations by connector power band in a period.
+
+    Drivers book rapid plugs for speed and slow plugs for dwell, and
+    no-shows differ between the two. Reservations by connector power
+    band shows where booked demand evaporates.
+    """
+    pwres_bounds = period_bounds(pwres_start, pwres_end)
+    pwres_source = conn.execute(
+        "SELECT CASE WHEN pwr.max_power_kw < 22 THEN 'under_22kw' WHEN pwr.max_power_kw < 50"
+        " THEN '22_to_49kw' WHEN pwr.max_power_kw < 150 THEN '50_to_149kw' ELSE"
+        " '150_plus_kw' END AS power_band,"
+        " COUNT(DISTINCT pwr.id) AS connectors,"
+        " COUNT(pwrr.id) AS reservations,"
+        " COALESCE(SUM(pwrr.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(pwrr.status = 'booked'), 0) AS booked,"
+        " COALESCE(SUM(pwrr.status = 'no_show'), 0) AS no_show,"
+        " COALESCE(SUM(pwrr.status = 'cancelled'), 0) AS cancelled,"
+        " COALESCE(SUM(pwrr.hold_fee_cents), 0) AS hold_fees_cents,"
+        " COUNT(DISTINCT pwrr.customer_id) AS customers"
+        " FROM connectors pwr LEFT JOIN reservations pwrr ON pwrr.connector_id = pwr.id AND"
+        " pwrr.starts_at >= ? AND pwrr.starts_at < ?"
+        " GROUP BY power_band ORDER BY connectors DESC, power_band", pwres_bounds).fetchall()
+    pwres_rows = band_rows(pwres_source, key="power_band",
+                           labels=("under_22kw", "22_to_49kw", "50_to_149kw", "150_plus_kw"),
+                           ints=("connectors", "reservations", "completed", "booked",
+                               "no_show", "cancelled", "hold_fees_cents", "customers"))
+    for pwres_entry in pwres_rows:
+        pwres_entry["no_show_permille"] = permille_of(
+            as_int(pwres_entry, "no_show"), as_int(pwres_entry, "reservations"))
+        pwres_entry["completion_permille"] = permille_of(
+            as_int(pwres_entry, "completed"), as_int(pwres_entry, "reservations"))
+        pwres_entry["reservations_per_connector_milli"] = average_milli_or_zero(
+            as_int(pwres_entry, "reservations"), as_int(pwres_entry, "connectors"))
+    return {
+        "period": period_pair(pwres_start, pwres_end), "bands": pwres_rows,
+        **totals_of(pwres_rows, ("connectors", "reservations", "hold_fees_cents")),
+    }
