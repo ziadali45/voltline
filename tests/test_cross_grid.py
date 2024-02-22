@@ -111,3 +111,27 @@ def test_site_status_reservations(conn: sqlite3.Connection, network: dict[str, R
     assert by_sitres['maintenance']["no_show_permille"] == 1000
     assert by_sitres['planned']["sites"] == 0
     assert report["reservations"] == 2
+
+
+def test_load_event_cap_band_sites(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "load_event", site_id=rid(network["site"]), starts_at="2026-12-10T17:00:00Z",
+            ends_at="2026-12-10T19:00:00Z", cap_kw=200, reason="peak_shaving",
+            status="completed")
+    make(conn, "load_event", site_id=rid(network["site"]), starts_at="2026-12-11T17:00:00Z",
+            ends_at="2026-12-11T18:00:00Z", cap_kw=80, reason="emergency", status="active")
+    capband_site = make(conn, "site", status="maintenance", grid_capacity_kw=600)
+    make(conn, "load_event", site_id=rid(capband_site), starts_at="2026-12-12T17:00:00Z",
+            ends_at="2026-12-12T20:00:00Z", cap_kw=450, reason="grid_signal",
+            status="scheduled")
+    report = cross_grid.load_event_cap_band_sites(conn, *DEC)
+    by_capband = {row["cap_band"]: row for row in report["bands"]}
+    assert by_capband['200_to_399kw']["events"] == 1
+    assert by_capband['200_to_399kw']["cap_kw_total"] == 200
+    assert by_capband['200_to_399kw']["active_site_events"] == 1
+    assert by_capband['under_100kw']["events"] == 1
+    assert by_capband['under_100kw']["active_events"] == 1
+    assert by_capband['400_plus_kw']["events"] == 1
+    assert by_capband['400_plus_kw']["active_site_events"] == 0
+    assert by_capband['100_to_199kw']["events"] == 0
+    assert report["events"] == 3
+    assert report["cap_kw_total"] == 730
