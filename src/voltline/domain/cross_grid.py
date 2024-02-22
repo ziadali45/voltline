@@ -176,3 +176,47 @@ def site_status_reservations(conn: sqlite3.Connection,
         "period": period_pair(sitres_start, sitres_end), "statuses": sitres_rows,
         **totals_of(sitres_rows, ("sites", "reservations", "hold_fees_cents")),
     }
+
+
+def load_event_cap_band_sites(conn: sqlite3.Connection,
+                              capband_start: date, capband_end: date) -> Record:
+    """Load events by cap size band in a period.
+
+    A shallow cap trims peaks; a deep cap turns drivers away. Events
+    by cap band, with active-site events inside each band, shows how
+    much curtailment was deep enough to matter where it landed.
+    """
+    capband_bounds = period_bounds(capband_start, capband_end)
+    capband_source = conn.execute(
+        "SELECT CASE WHEN cbe.cap_kw < 100 THEN 'under_100kw' WHEN cbe.cap_kw < 200 THEN"
+        " '100_to_199kw' WHEN cbe.cap_kw < 400 THEN '200_to_399kw' ELSE '400_plus_kw' END AS"
+        " cap_band,"
+        " COUNT(*) AS events,"
+        " COALESCE(SUM(cbe.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(cbe.status = 'active'), 0) AS active_events,"
+        " COALESCE(SUM(cbe.status = 'scheduled'), 0) AS scheduled,"
+        " COALESCE(SUM(cbe.cap_kw), 0) AS cap_kw_total,"
+        " COALESCE(MIN(cbe.cap_kw), 0) AS min_cap_kw,"
+        " COALESCE(MAX(cbe.cap_kw), 0) AS max_cap_kw,"
+        " COUNT(DISTINCT cbe.site_id) AS sites,"
+        " COALESCE(SUM(cbs3.status = 'active'), 0) AS active_site_events"
+        " FROM load_events cbe JOIN sites cbs3 ON cbs3.id = cbe.site_id"
+        " WHERE cbe.starts_at >= ? AND cbe.starts_at < ?"
+        " GROUP BY cap_band ORDER BY events DESC, cap_band", capband_bounds).fetchall()
+    capband_rows = band_rows(capband_source, key="cap_band",
+                             labels=("under_100kw", "100_to_199kw", "200_to_399kw",
+                                 "400_plus_kw"),
+                             ints=("events", "completed", "active_events", "scheduled",
+                                 "cap_kw_total", "min_cap_kw", "max_cap_kw", "sites",
+                                 "active_site_events"))
+    for capband_entry in capband_rows:
+        capband_entry["average_cap_milli_kw"] = average_milli_or_zero(
+            as_int(capband_entry, "cap_kw_total"), as_int(capband_entry, "events"))
+        capband_entry["completion_permille"] = permille_of(
+            as_int(capband_entry, "completed"), as_int(capband_entry, "events"))
+        capband_entry["active_site_permille"] = permille_of(
+            as_int(capband_entry, "active_site_events"), as_int(capband_entry, "events"))
+    return {
+        "period": period_pair(capband_start, capband_end), "bands": capband_rows,
+        **totals_of(capband_rows, ("events", "cap_kw_total", "active_site_events")),
+    }
