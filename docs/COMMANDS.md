@@ -717,3 +717,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by charger model.
 - `site status-reservations --from DATE --to DATE` —
   reservations by current site status.
+- `load-event cap-band-sites --from DATE --to DATE` —
+  load events by cap size band.
