@@ -5,7 +5,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, band_rows, period_pair, totals_of
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    label_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+)
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -51,4 +58,46 @@ def customer_vehicle_count_band_sessions(conn: sqlite3.Connection,
     return {
         "period": period_pair(vehcnt_start, vehcnt_end), "bands": vehcnt_rows,
         **totals_of(vehcnt_rows, ("customers", "sessions", "energy_mwh", "amount_cents")),
+    }
+
+
+def vehicle_standard_sessions(conn: sqlite3.Connection,
+                              vehstd_start: date, vehstd_end: date) -> Record:
+    """Completed sessions by vehicle plug standard in a period.
+
+    Connector mix is usually planned from registrations, but sessions
+    show which standards drivers actually bring. Vehicle standard per
+    session, no-vehicle apart, is the demand side of that planning.
+    """
+    vehstd_bounds = period_bounds(vehstd_start, vehstd_end)
+    vehstd_source = conn.execute(
+        "SELECT CASE WHEN vss2.vehicle_id IS NULL THEN 'no_vehicle' ELSE"
+        " COALESCE(vsv.connector_standard, 'unknown') END AS vehicle_standard,"
+        " COUNT(*) AS sessions,"
+        " COALESCE(SUM(vss2.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(vss2.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(vss2.tax_cents), 0) AS tax_cents,"
+        " COALESCE(SUM(vss2.idle_minutes), 0) AS idle_minutes,"
+        " COUNT(DISTINCT vss2.vehicle_id) AS vehicles,"
+        " COUNT(DISTINCT vss2.customer_id) AS customers,"
+        " COUNT(DISTINCT vss2.connector_id) AS connectors"
+        " FROM sessions vss2 LEFT JOIN vehicles vsv ON vsv.id = vss2.vehicle_id"
+        " WHERE vss2.status = 'completed' AND vss2.ended_at >= ? AND vss2.ended_at < ?"
+        " GROUP BY vehicle_standard ORDER BY sessions DESC, vehicle_standard",
+        vehstd_bounds).fetchall()
+    vehstd_total = sum(int(r["sessions"]) for r in vehstd_source)
+    vehstd_rows = label_rows(vehstd_source,
+                             ints=("sessions", "energy_mwh", "amount_cents", "tax_cents",
+                                 "idle_minutes", "vehicles", "customers", "connectors"),
+                             strs=("vehicle_standard",))
+    for vehstd_entry in vehstd_rows:
+        vehstd_entry["session_share_permille"] = permille_of(
+            as_int(vehstd_entry, "sessions"), vehstd_total)
+        vehstd_entry["average_energy_milli_mwh"] = average_milli_or_zero(
+            as_int(vehstd_entry, "energy_mwh"), as_int(vehstd_entry, "sessions"))
+        vehstd_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(vehstd_entry, "amount_cents"), as_int(vehstd_entry, "sessions"))
+    return {
+        "period": period_pair(vehstd_start, vehstd_end), "standards": vehstd_rows,
+        **totals_of(vehstd_rows, ("sessions", "energy_mwh", "amount_cents")),
     }
