@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime
 
-from conftest import DEC, completed_session, make
-from voltline.domain import cross_fleet
+from conftest import ACTOR, DEC, completed_session, make, start_session
+from voltline.domain import charging, cross_fleet
 from voltline.store import Record, rid
+from voltline.timeutil import UTC
 
 
 def test_customer_vehicle_count_band_sessions(
@@ -33,3 +35,32 @@ def test_customer_vehicle_count_band_sessions(
     assert by_vehcnt['one_vehicle']["sessions"] == 0
     assert report["customers"] == 3
     assert report["sessions"] == 2
+
+
+def test_vehicle_standard_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=10)
+    vehstd_ccs_car = make(conn, "vehicle", customer_id=rid(network["customer"]), make="Tesla",
+            model="Model Y", connector_standard="ccs")
+    vehstd_ccs = start_session(conn, network, vehicle_id=rid(vehstd_ccs_car),
+            started_at=datetime(2026, 12, 14, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(vehstd_ccs), actor=ACTOR, end_meter_mwh=21_000_000,
+            ended_at=datetime(2026, 12, 14, 11, tzinfo=UTC))
+    vehstd_plug = make(conn, "connector", charge_point_id=rid(network["charge_point"]),
+            label="T2", standard="type2", max_power_kw=22)
+    vehstd_t2_car = make(conn, "vehicle", customer_id=rid(network["customer"]), make="Renault",
+            model="Zoe", connector_standard="type2")
+    vehstd_t2 = start_session(conn, network, connector_id=rid(vehstd_plug),
+            vehicle_id=rid(vehstd_t2_car), started_at=datetime(2026, 12, 15, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(vehstd_t2), actor=ACTOR, end_meter_mwh=11_000_000,
+            ended_at=datetime(2026, 12, 15, 11, tzinfo=UTC))
+    report = cross_fleet.vehicle_standard_sessions(conn, *DEC)
+    by_vehstd = {row["vehicle_standard"]: row for row in report["standards"]}
+    assert by_vehstd['no_vehicle']["sessions"] == 1
+    assert by_vehstd['no_vehicle']["vehicles"] == 0
+    assert by_vehstd['ccs']["sessions"] == 1
+    assert by_vehstd['ccs']["amount_cents"] == 950
+    assert by_vehstd['type2']["sessions"] == 1
+    assert by_vehstd['type2']["energy_mwh"] == 10000000
+    assert by_vehstd['type2']["amount_cents"] == 500
+    assert report["sessions"] == 3
+    assert report["amount_cents"] == 2400

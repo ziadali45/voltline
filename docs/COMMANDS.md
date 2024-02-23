@@ -723,3 +723,5 @@ write in their help text and require `--actor` like every mutation.
   reservations by connector power band.
 - `customer vehicle-count-band-sessions --from DATE --to DATE` —
   sessions by how many vehicles the customer holds.
+- `vehicle standard-sessions --from DATE --to DATE` —
+  completed sessions by vehicle plug standard.
