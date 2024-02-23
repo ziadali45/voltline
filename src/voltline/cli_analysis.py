@@ -21,6 +21,7 @@ from voltline.domain import (
     cross_customer,
     cross_energy,
     cross_estate,
+    cross_fleet,
     cross_grid,
     cross_network,
     cross_operations,
@@ -470,5 +471,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_grid.load_event_cap_band_sites),
     period_verb("connector", "power-band-reservations", "reservations by connector power band",
                 cross_grid.connector_power_band_reservations),
+    period_verb("customer", "vehicle-count-band-sessions",
+                "sessions by how many vehicles the customer holds",
+                cross_fleet.customer_vehicle_count_band_sessions),
     # __VERBS__
 )

@@ -721,3 +721,5 @@ write in their help text and require `--actor` like every mutation.
   load events by cap size band.
 - `connector power-band-reservations --from DATE --to DATE` —
   reservations by connector power band.
+- `customer vehicle-count-band-sessions --from DATE --to DATE` —
+  sessions by how many vehicles the customer holds.
