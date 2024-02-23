@@ -474,5 +474,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("customer", "vehicle-count-band-sessions",
                 "sessions by how many vehicles the customer holds",
                 cross_fleet.customer_vehicle_count_band_sessions),
+    period_verb("vehicle", "standard-sessions", "completed sessions by vehicle plug standard",
+                cross_fleet.vehicle_standard_sessions),
     # __VERBS__
 )
