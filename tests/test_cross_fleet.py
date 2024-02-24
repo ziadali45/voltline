@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from conftest import ACTOR, DEC, completed_session, make, start_session
+from conftest import ACTOR, DEC, completed_session, make, seeded_booking, start_session
 from voltline.domain import charging, cross_fleet
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -64,3 +64,22 @@ def test_vehicle_standard_sessions(conn: sqlite3.Connection, network: dict[str, 
     assert by_vehstd['type2']["amount_cents"] == 500
     assert report["sessions"] == 3
     assert report["amount_cents"] == 2400
+
+
+def test_customer_status_reservations(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    seeded_booking(conn, network, network["customer"], datetime(2026, 12, 10, 10, tzinfo=UTC),
+            datetime(2026, 12, 10, 11, tzinfo=UTC), status="completed", hold_fee=500)
+    custres_suspended = make(conn, "customer", status="suspended", email="held@example.com")
+    seeded_booking(conn, network, custres_suspended, datetime(2026, 12, 12, 10, tzinfo=UTC),
+            datetime(2026, 12, 12, 11, tzinfo=UTC), status="booked", hold_fee=400)
+    report = cross_fleet.customer_status_reservations(conn, *DEC)
+    by_custres = {row["customer_status"]: row for row in report["statuses"]}
+    assert by_custres['active']["customers"] == 1
+    assert by_custres['active']["reservations"] == 1
+    assert by_custres['active']["completed"] == 1
+    assert by_custres['suspended']["customers"] == 1
+    assert by_custres['suspended']["reservations"] == 1
+    assert by_custres['suspended']["booked"] == 1
+    assert by_custres['suspended']["hold_fees_cents"] == 400
+    assert by_custres['closed']["customers"] == 0
+    assert report["reservations"] == 2

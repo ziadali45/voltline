@@ -101,3 +101,43 @@ def vehicle_standard_sessions(conn: sqlite3.Connection,
         "period": period_pair(vehstd_start, vehstd_end), "standards": vehstd_rows,
         **totals_of(vehstd_rows, ("sessions", "energy_mwh", "amount_cents")),
     }
+
+
+def customer_status_reservations(conn: sqlite3.Connection,
+                                 custres_start: date, custres_end: date) -> Record:
+    """Reservations by customer account status in a period.
+
+    A suspended account holding future bookings blocks plugs for
+    drivers who can pay. Reservations by customer status counts that
+    blockage and the hold fees attached to it.
+    """
+    custres_bounds = period_bounds(custres_start, custres_end)
+    custres_source = conn.execute(
+        "SELECT crc.status AS customer_status,"
+        " COUNT(DISTINCT crc.id) AS customers,"
+        " COUNT(crr.id) AS reservations,"
+        " COALESCE(SUM(crr.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(crr.status = 'booked'), 0) AS booked,"
+        " COALESCE(SUM(crr.status = 'no_show'), 0) AS no_show,"
+        " COALESCE(SUM(crr.status = 'cancelled'), 0) AS cancelled,"
+        " COALESCE(SUM(crr.hold_fee_cents), 0) AS hold_fees_cents,"
+        " COUNT(DISTINCT crr.connector_id) AS connectors"
+        " FROM customers crc LEFT JOIN reservations crr ON crr.customer_id = crc.id AND"
+        " crr.starts_at >= ? AND crr.starts_at < ?"
+        " GROUP BY customer_status ORDER BY customers DESC, customer_status",
+        custres_bounds).fetchall()
+    custres_rows = band_rows(custres_source, key="customer_status",
+                             labels=("active", "suspended", "closed"),
+                             ints=("customers", "reservations", "completed", "booked",
+                                 "no_show", "cancelled", "hold_fees_cents", "connectors"))
+    for custres_entry in custres_rows:
+        custres_entry["no_show_permille"] = permille_of(
+            as_int(custres_entry, "no_show"), as_int(custres_entry, "reservations"))
+        custres_entry["completion_permille"] = permille_of(
+            as_int(custres_entry, "completed"), as_int(custres_entry, "reservations"))
+        custres_entry["reservations_per_customer_milli"] = average_milli_or_zero(
+            as_int(custres_entry, "reservations"), as_int(custres_entry, "customers"))
+    return {
+        "period": period_pair(custres_start, custres_end), "statuses": custres_rows,
+        **totals_of(custres_rows, ("customers", "reservations", "hold_fees_cents")),
+    }
