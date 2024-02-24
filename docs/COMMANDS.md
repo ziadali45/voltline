@@ -725,3 +725,5 @@ write in their help text and require `--actor` like every mutation.
   sessions by how many vehicles the customer holds.
 - `vehicle standard-sessions --from DATE --to DATE` —
   completed sessions by vehicle plug standard.
+- `customer status-reservations --from DATE --to DATE` —
+  reservations by customer account status.
