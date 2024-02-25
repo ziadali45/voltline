@@ -178,3 +178,44 @@ def customer_balance_band_notifications(conn: sqlite3.Connection) -> Record:
         "bands": balnot_rows,
         **totals_of(balnot_rows, ("customers", "notifications", "sent", "failed")),
     }
+
+
+def vehicle_battery_band_customers(conn: sqlite3.Connection) -> Record:
+    """Vehicles by battery size band and owner status.
+
+    Battery size drives session length and tariff choice, and a big-
+    battery car owned by a suspended account is demand that cannot
+    charge. Vehicles by battery band carry the owner-status split for
+    that reason.
+    """
+    battcust_source = conn.execute(
+        "SELECT CASE WHEN bcv.battery_capacity_kwh < 40 THEN 'under_40kwh' WHEN"
+        " bcv.battery_capacity_kwh < 70 THEN '40_to_69kwh' ELSE '70_plus_kwh' END AS"
+        " battery_band,"
+        " COUNT(*) AS vehicles,"
+        " COUNT(DISTINCT bcv.customer_id) AS customers,"
+        " COUNT(DISTINCT CASE WHEN bcc.status = 'active' THEN bcc.id END) AS"
+        " active_customers,"
+        " COUNT(DISTINCT CASE WHEN bcc.status = 'suspended' THEN bcc.id END) AS"
+        " suspended_customers,"
+        " COALESCE(SUM(bcv.battery_capacity_kwh), 0) AS battery_kwh_total,"
+        " COALESCE(SUM(bcv.max_charge_kw), 0) AS max_charge_kw_total,"
+        " COUNT(DISTINCT bcv.connector_standard) AS standards"
+        " FROM vehicles bcv JOIN customers bcc ON bcc.id = bcv.customer_id"
+        " GROUP BY battery_band ORDER BY vehicles DESC, battery_band").fetchall()
+    battcust_rows = band_rows(battcust_source, key="battery_band",
+                              labels=("under_40kwh", "40_to_69kwh", "70_plus_kwh"),
+                              ints=("vehicles", "customers", "active_customers",
+                                  "suspended_customers", "battery_kwh_total",
+                                  "max_charge_kw_total", "standards"))
+    for battcust_entry in battcust_rows:
+        battcust_entry["vehicles_per_customer_milli"] = average_milli_or_zero(
+            as_int(battcust_entry, "vehicles"), as_int(battcust_entry, "customers"))
+        battcust_entry["average_battery_milli_kwh"] = average_milli_or_zero(
+            as_int(battcust_entry, "battery_kwh_total"), as_int(battcust_entry, "vehicles"))
+        battcust_entry["average_max_charge_milli_kw"] = average_milli_or_zero(
+            as_int(battcust_entry, "max_charge_kw_total"), as_int(battcust_entry, "vehicles"))
+    return {
+        "bands": battcust_rows,
+        **totals_of(battcust_rows, ("vehicles", "customers", "battery_kwh_total")),
+    }
