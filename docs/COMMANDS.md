@@ -729,3 +729,5 @@ write in their help text and require `--actor` like every mutation.
   reservations by customer account status.
 - `customer balance-band-notifications` —
   notifications by customer balance band.
+- `vehicle battery-band-customers` —
+  vehicles by battery size band and owner status.
