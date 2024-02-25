@@ -727,3 +727,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by vehicle plug standard.
 - `customer status-reservations --from DATE --to DATE` —
   reservations by customer account status.
+- `customer balance-band-notifications` —
+  notifications by customer balance band.
