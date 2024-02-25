@@ -141,3 +141,40 @@ def customer_status_reservations(conn: sqlite3.Connection,
         "period": period_pair(custres_start, custres_end), "statuses": custres_rows,
         **totals_of(custres_rows, ("customers", "reservations", "hold_fees_cents")),
     }
+
+
+def customer_balance_band_notifications(conn: sqlite3.Connection) -> Record:
+    """Notifications by customer balance band.
+
+    Billing messages should thicken as balances grow; if the largest
+    balances hear least, dunning is inverted. Notifications by balance
+    band, settled apart, checks the shape of that effort.
+    """
+    balnot_source = conn.execute(
+        "SELECT CASE WHEN bnc.balance_cents <= 0 THEN 'settled' WHEN bnc.balance_cents <"
+        " 1000 THEN 'under_10' WHEN bnc.balance_cents < 10000 THEN '10_to_99' ELSE"
+        " '100_plus' END AS balance_band,"
+        " COUNT(DISTINCT bnc.id) AS customers,"
+        " COUNT(bnn.id) AS notifications,"
+        " COALESCE(SUM(bnn.status = 'sent'), 0) AS sent,"
+        " COALESCE(SUM(bnn.status = 'failed'), 0) AS failed,"
+        " COALESCE(SUM(bnn.status = 'queued'), 0) AS queued,"
+        " COUNT(DISTINCT bnn.channel) AS channels,"
+        " COUNT(DISTINCT bnn.template) AS templates"
+        " FROM customers bnc LEFT JOIN notifications bnn ON bnn.customer_id = bnc.id"
+        " GROUP BY balance_band ORDER BY customers DESC, balance_band").fetchall()
+    balnot_rows = band_rows(balnot_source, key="balance_band",
+                            labels=("settled", "under_10", "10_to_99", "100_plus"),
+                            ints=("customers", "notifications", "sent", "failed", "queued",
+                                "channels", "templates"))
+    for balnot_entry in balnot_rows:
+        balnot_entry["notifications_per_customer_milli"] = average_milli_or_zero(
+            as_int(balnot_entry, "notifications"), as_int(balnot_entry, "customers"))
+        balnot_entry["sent_permille"] = permille_of(
+            as_int(balnot_entry, "sent"), as_int(balnot_entry, "notifications"))
+        balnot_entry["failure_permille"] = permille_of(
+            as_int(balnot_entry, "failed"), as_int(balnot_entry, "notifications"))
+    return {
+        "bands": balnot_rows,
+        **totals_of(balnot_rows, ("customers", "notifications", "sent", "failed")),
+    }
