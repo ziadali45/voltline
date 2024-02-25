@@ -83,3 +83,27 @@ def test_customer_status_reservations(conn: sqlite3.Connection, network: dict[st
     assert by_custres['suspended']["hold_fees_cents"] == 400
     assert by_custres['closed']["customers"] == 0
     assert report["reservations"] == 2
+
+
+def test_customer_balance_band_notifications(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "notification", customer_id=rid(network["customer"]), channel="email",
+            template="receipt", status="sent", payload_summary="receipt 950")
+    balnot_owing = make(conn, "customer", email="owing@example.com")
+    completed_session(conn, network, day=11, customer=balnot_owing)
+    make(conn, "notification", customer_id=rid(balnot_owing), channel="sms",
+            template="dunning", status="failed", payload_summary="balance due")
+    make(conn, "customer", email="quiet@example.com")
+    report = cross_fleet.customer_balance_band_notifications(conn)
+    by_balnot = {row["balance_band"]: row for row in report["bands"]}
+    assert by_balnot['settled']["customers"] == 2
+    assert by_balnot['settled']["notifications"] == 1
+    assert by_balnot['settled']["sent"] == 1
+    assert by_balnot['under_10']["customers"] == 1
+    assert by_balnot['under_10']["notifications"] == 1
+    assert by_balnot['under_10']["failed"] == 1
+    assert by_balnot['under_10']["failure_permille"] == 1000
+    assert by_balnot['100_plus']["customers"] == 0
+    assert report["notifications"] == 2
+    assert "balance due" not in str(report)
