@@ -107,3 +107,26 @@ def test_customer_balance_band_notifications(
     assert by_balnot['100_plus']["customers"] == 0
     assert report["notifications"] == 2
     assert "balance due" not in str(report)
+
+
+def test_vehicle_battery_band_customers(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "vehicle", customer_id=rid(network["customer"]), make="Tesla", model="Model 3",
+            battery_capacity_kwh=82, max_charge_kw=170, connector_standard="ccs")
+    make(conn, "vehicle", customer_id=rid(network["customer"]), make="VW", model="ID.4",
+            battery_capacity_kwh=55, max_charge_kw=110, connector_standard="ccs")
+    battcust_suspended = make(conn, "customer", status="suspended", email="parked@example.com")
+    make(conn, "vehicle", customer_id=rid(battcust_suspended), make="Nissan", model="Leaf",
+            battery_capacity_kwh=30, max_charge_kw=50, connector_standard="chademo")
+    report = cross_fleet.vehicle_battery_band_customers(conn)
+    by_battcust = {row["battery_band"]: row for row in report["bands"]}
+    assert by_battcust['70_plus_kwh']["vehicles"] == 1
+    assert by_battcust['70_plus_kwh']["battery_kwh_total"] == 82
+    assert by_battcust['70_plus_kwh']["active_customers"] == 1
+    assert by_battcust['40_to_69kwh']["vehicles"] == 1
+    assert by_battcust['40_to_69kwh']["average_battery_milli_kwh"] == 55000
+    assert by_battcust['under_40kwh']["vehicles"] == 1
+    assert by_battcust['under_40kwh']["suspended_customers"] == 1
+    assert report["vehicles"] == 3
+    assert report["battery_kwh_total"] == 167
