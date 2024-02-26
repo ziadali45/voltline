@@ -482,5 +482,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          cross_fleet.customer_balance_band_notifications, actor=False),
     Verb("vehicle", "battery-band-customers", "vehicles by battery size band and owner status",
          cross_fleet.vehicle_battery_band_customers, actor=False),
+    Verb("customer", "joined-year-notifications", "notifications by year the customer joined",
+         cross_fleet.customer_joined_year_notifications, actor=False),
     # __VERBS__
 )

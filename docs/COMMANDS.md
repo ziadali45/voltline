@@ -731,3 +731,5 @@ write in their help text and require `--actor` like every mutation.
   notifications by customer balance band.
 - `vehicle battery-band-customers` —
   vehicles by battery size band and owner status.
+- `customer joined-year-notifications` —
+  notifications by year the customer joined.

@@ -130,3 +130,26 @@ def test_vehicle_battery_band_customers(
     assert by_battcust['under_40kwh']["suspended_customers"] == 1
     assert report["vehicles"] == 3
     assert report["battery_kwh_total"] == 167
+
+
+def test_customer_joined_year_notifications(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "notification", customer_id=rid(network["customer"]), channel="email",
+            template="receipt", status="sent", payload_summary="receipt 950")
+    joinyr_old = make(conn, "customer", joined_on="2025-06-01", email="old@example.com")
+    make(conn, "notification", customer_id=rid(joinyr_old), channel="sms", template="dunning",
+            status="failed", payload_summary="balance due")
+    make(conn, "customer", joined_on="2026-01-15", email="new@example.com")
+    report = cross_fleet.customer_joined_year_notifications(conn)
+    by_joinyr = {row["joined_year"]: row for row in report["years"]}
+    assert by_joinyr['unknown']["customers"] == 1
+    assert by_joinyr['unknown']["notifications"] == 1
+    assert by_joinyr['unknown']["sent"] == 1
+    assert by_joinyr['2025']["customers"] == 1
+    assert by_joinyr['2025']["notifications"] == 1
+    assert by_joinyr['2025']["failed"] == 1
+    assert by_joinyr['2026']["customers"] == 1
+    assert by_joinyr['2026']["notifications"] == 0
+    assert report["customers"] == 3
+    assert report["notifications"] == 2
