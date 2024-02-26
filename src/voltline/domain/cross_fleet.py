@@ -219,3 +219,39 @@ def vehicle_battery_band_customers(conn: sqlite3.Connection) -> Record:
         "bands": battcust_rows,
         **totals_of(battcust_rows, ("vehicles", "customers", "battery_kwh_total")),
     }
+
+
+def customer_joined_year_notifications(conn: sqlite3.Connection) -> Record:
+    """Notifications by year the customer joined.
+
+    Older cohorts should need less hand-holding than new joiners; if
+    notifications per customer rise with tenure, something is
+    confusing the loyal. Join year, unknown apart, is the cohort split
+    already held.
+    """
+    joinyr_source = conn.execute(
+        "SELECT CASE WHEN jyc.joined_on IS NULL THEN 'unknown' ELSE substr(jyc.joined_on, 1,"
+        " 4) END AS joined_year,"
+        " COUNT(DISTINCT jyc.id) AS customers,"
+        " COUNT(jyn.id) AS notifications,"
+        " COALESCE(SUM(jyn.status = 'sent'), 0) AS sent,"
+        " COALESCE(SUM(jyn.status = 'failed'), 0) AS failed,"
+        " COALESCE(SUM(jyn.status = 'queued'), 0) AS queued,"
+        " COUNT(DISTINCT jyn.channel) AS channels,"
+        " COUNT(DISTINCT jyn.template) AS templates"
+        " FROM customers jyc LEFT JOIN notifications jyn ON jyn.customer_id = jyc.id"
+        " GROUP BY joined_year ORDER BY customers DESC, joined_year").fetchall()
+    joinyr_rows = label_rows(joinyr_source,
+                             ints=("customers", "notifications", "sent", "failed", "queued",
+                                 "channels", "templates"), strs=("joined_year",))
+    for joinyr_entry in joinyr_rows:
+        joinyr_entry["notifications_per_customer_milli"] = average_milli_or_zero(
+            as_int(joinyr_entry, "notifications"), as_int(joinyr_entry, "customers"))
+        joinyr_entry["sent_permille"] = permille_of(
+            as_int(joinyr_entry, "sent"), as_int(joinyr_entry, "notifications"))
+        joinyr_entry["failure_permille"] = permille_of(
+            as_int(joinyr_entry, "failed"), as_int(joinyr_entry, "notifications"))
+    return {
+        "years": joinyr_rows,
+        **totals_of(joinyr_rows, ("customers", "notifications", "sent", "failed")),
+    }
