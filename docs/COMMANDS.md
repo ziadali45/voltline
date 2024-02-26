@@ -733,3 +733,5 @@ write in their help text and require `--actor` like every mutation.
   vehicles by battery size band and owner status.
 - `customer joined-year-notifications` —
   notifications by year the customer joined.
+- `tariff session-fee-band-sessions --from DATE --to DATE` —
+  completed sessions by tariff session fee band.
