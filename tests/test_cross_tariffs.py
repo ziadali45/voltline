@@ -41,3 +41,29 @@ def test_tariff_session_fee_band_sessions(
     assert by_feeband['under_50']["sessions"] == 0
     assert report["sessions"] == 3
     assert report["amount_cents"] == 2900
+
+
+def test_tariff_min_charge_band_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    completed_session(conn, network, day=11)
+    minband_floor = make(conn, "tariff", status="active", energy_rate_cents_per_kwh=45,
+            session_fee_cents=50, min_charge_cents=800)
+    minband_session = start_session(conn, network, tariff_id=rid(minband_floor),
+            started_at=datetime(2026, 12, 14, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(minband_session), actor=ACTOR, end_meter_mwh=11_000_000,
+            ended_at=datetime(2026, 12, 14, 11, tzinfo=UTC))
+    make(conn, "tariff", status="active", energy_rate_cents_per_kwh=35, session_fee_cents=0,
+            min_charge_cents=1500)
+    report = cross_tariffs.tariff_min_charge_band_sessions(conn, *DEC)
+    by_minband = {row["min_charge_band"]: row for row in report["bands"]}
+    assert by_minband['no_minimum']["tariffs"] == 1
+    assert by_minband['no_minimum']["sessions"] == 1
+    assert by_minband['no_minimum']["amount_cents"] == 950
+    assert by_minband['500_to_999']["tariffs"] == 1
+    assert by_minband['500_to_999']["sessions"] == 1
+    assert by_minband['500_to_999']["energy_mwh"] == 10000000
+    assert by_minband['500_to_999']["amount_cents"] == 800
+    assert by_minband['1000_plus']["tariffs"] == 1
+    assert by_minband['1000_plus']["sessions"] == 0
+    assert report["sessions"] == 2

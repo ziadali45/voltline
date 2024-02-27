@@ -735,3 +735,5 @@ write in their help text and require `--actor` like every mutation.
   notifications by year the customer joined.
 - `tariff session-fee-band-sessions --from DATE --to DATE` —
   completed sessions by tariff session fee band.
+- `tariff min-charge-band-sessions --from DATE --to DATE` —
+  completed sessions by tariff minimum charge band.
