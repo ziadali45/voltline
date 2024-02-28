@@ -494,5 +494,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("tariff", "idle-grace-band-sessions",
                 "completed sessions by tariff idle grace band",
                 cross_tariffs.tariff_idle_grace_band_sessions),
+    period_verb("tariff", "tax-band-sessions", "completed sessions by tariff tax rate band",
+                cross_tariffs.tariff_tax_band_sessions),
     # __VERBS__
 )

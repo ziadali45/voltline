@@ -136,3 +136,45 @@ def tariff_idle_grace_band_sessions(conn: sqlite3.Connection,
         "period": period_pair(graceband_start, graceband_end), "bands": graceband_rows,
         **totals_of(graceband_rows, ("tariffs", "sessions", "idle_minutes", "amount_cents")),
     }
+
+
+def tariff_tax_band_sessions(conn: sqlite3.Connection,
+                             taxband_start: date, taxband_end: date) -> Record:
+    """Completed sessions by tariff tax rate band in a period.
+
+    Tax is collected per tariff, so a wrong tax rate on one tariff
+    misstates every session it prices. Sessions and tax by rate band
+    reconciles what was collected against the rate that should have
+    produced it.
+    """
+    taxband_bounds = period_bounds(taxband_start, taxband_end)
+    taxband_source = conn.execute(
+        "SELECT CASE WHEN txt.tax_bps = 0 THEN 'no_tax' WHEN txt.tax_bps < 1000 THEN"
+        " 'under_10pct' WHEN txt.tax_bps < 2500 THEN '10_to_24pct' ELSE '25_plus_pct' END AS"
+        " tax_band,"
+        " COUNT(DISTINCT txt.id) AS tariffs,"
+        " COUNT(txs.id) AS sessions,"
+        " COALESCE(SUM(txs.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(txs.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(txs.tax_cents), 0) AS tax_cents,"
+        " COUNT(DISTINCT txs.customer_id) AS customers,"
+        " COUNT(DISTINCT txs.connector_id) AS connectors"
+        " FROM tariffs txt LEFT JOIN sessions txs ON txs.tariff_id = txt.id AND txs.status ="
+        " 'completed' AND txs.ended_at >= ? AND txs.ended_at < ?"
+        " GROUP BY tax_band ORDER BY tariffs DESC, tax_band", taxband_bounds).fetchall()
+    taxband_total = sum(int(r["sessions"]) for r in taxband_source)
+    taxband_rows = band_rows(taxband_source, key="tax_band",
+                             labels=("no_tax", "under_10pct", "10_to_24pct", "25_plus_pct"),
+                             ints=("tariffs", "sessions", "energy_mwh", "amount_cents",
+                                 "tax_cents", "customers", "connectors"))
+    for taxband_entry in taxband_rows:
+        taxband_entry["tax_share_permille"] = permille_of(
+            as_int(taxband_entry, "tax_cents"), as_int(taxband_entry, "amount_cents"))
+        taxband_entry["average_tax_milli_cents"] = average_milli_or_zero(
+            as_int(taxband_entry, "tax_cents"), as_int(taxband_entry, "sessions"))
+        taxband_entry["session_share_permille"] = permille_of(
+            as_int(taxband_entry, "sessions"), taxband_total)
+    return {
+        "period": period_pair(taxband_start, taxband_end), "bands": taxband_rows,
+        **totals_of(taxband_rows, ("tariffs", "sessions", "amount_cents", "tax_cents")),
+    }
