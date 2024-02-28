@@ -92,3 +92,27 @@ def test_tariff_idle_grace_band_sessions(
     assert by_graceband['30_plus']["sessions"] == 0
     assert by_graceband['1_to_14']["tariffs"] == 0
     assert report["sessions"] == 2
+
+
+def test_tariff_tax_band_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=13)
+    taxband_taxed = make(conn, "tariff", status="active", energy_rate_cents_per_kwh=45,
+            session_fee_cents=50, tax_bps=2000)
+    taxband_session = start_session(conn, network, tariff_id=rid(taxband_taxed),
+            started_at=datetime(2026, 12, 16, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(taxband_session), actor=ACTOR, end_meter_mwh=21_000_000,
+            ended_at=datetime(2026, 12, 16, 11, tzinfo=UTC))
+    make(conn, "tariff", status="draft", energy_rate_cents_per_kwh=40, tax_bps=500)
+    report = cross_tariffs.tariff_tax_band_sessions(conn, *DEC)
+    by_taxband = {row["tax_band"]: row for row in report["bands"]}
+    assert by_taxband['no_tax']["tariffs"] == 1
+    assert by_taxband['no_tax']["sessions"] == 1
+    assert by_taxband['no_tax']["tax_cents"] == 0
+    assert by_taxband['10_to_24pct']["tariffs"] == 1
+    assert by_taxband['10_to_24pct']["sessions"] == 1
+    assert by_taxband['10_to_24pct']["amount_cents"] == 1140
+    assert by_taxband['10_to_24pct']["tax_cents"] == 190
+    assert by_taxband['under_10pct']["tariffs"] == 1
+    assert by_taxband['under_10pct']["sessions"] == 0
+    assert report["sessions"] == 2
+    assert report["tax_cents"] == 190
