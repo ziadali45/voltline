@@ -737,3 +737,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by tariff session fee band.
 - `tariff min-charge-band-sessions --from DATE --to DATE` —
   completed sessions by tariff minimum charge band.
+- `tariff idle-grace-band-sessions --from DATE --to DATE` —
+  completed sessions by tariff idle grace band.
