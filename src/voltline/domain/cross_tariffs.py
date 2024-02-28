@@ -94,3 +94,45 @@ def tariff_min_charge_band_sessions(conn: sqlite3.Connection,
         "period": period_pair(minband_start, minband_end), "bands": minband_rows,
         **totals_of(minband_rows, ("tariffs", "sessions", "amount_cents")),
     }
+
+
+def tariff_idle_grace_band_sessions(conn: sqlite3.Connection,
+                                    graceband_start: date, graceband_end: date) -> Record:
+    """Completed sessions by tariff idle grace band in a period.
+
+    Grace minutes decide when idle fees start biting, and drivers
+    learn the number fast. Sessions and idle minutes by grace band
+    shows whether generous grace buys goodwill or just longer
+    occupation.
+    """
+    graceband_bounds = period_bounds(graceband_start, graceband_end)
+    graceband_source = conn.execute(
+        "SELECT CASE WHEN gbt.idle_grace_min = 0 THEN 'no_grace' WHEN gbt.idle_grace_min <"
+        " 15 THEN '1_to_14' WHEN gbt.idle_grace_min < 30 THEN '15_to_29' ELSE '30_plus' END"
+        " AS grace_band,"
+        " COUNT(DISTINCT gbt.id) AS tariffs,"
+        " COUNT(gbs2.id) AS sessions,"
+        " COALESCE(SUM(gbs2.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(gbs2.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(gbs2.idle_minutes), 0) AS idle_minutes,"
+        " COUNT(DISTINCT gbs2.customer_id) AS customers,"
+        " COUNT(DISTINCT gbs2.connector_id) AS connectors"
+        " FROM tariffs gbt LEFT JOIN sessions gbs2 ON gbs2.tariff_id = gbt.id AND"
+        " gbs2.status = 'completed' AND gbs2.ended_at >= ? AND gbs2.ended_at < ?"
+        " GROUP BY grace_band ORDER BY tariffs DESC, grace_band", graceband_bounds).fetchall()
+    graceband_total = sum(int(r["sessions"]) for r in graceband_source)
+    graceband_rows = band_rows(graceband_source, key="grace_band",
+                               labels=("no_grace", "1_to_14", "15_to_29", "30_plus"),
+                               ints=("tariffs", "sessions", "energy_mwh", "amount_cents",
+                                   "idle_minutes", "customers", "connectors"))
+    for graceband_entry in graceband_rows:
+        graceband_entry["idle_per_session_milli"] = average_milli_or_zero(
+            as_int(graceband_entry, "idle_minutes"), as_int(graceband_entry, "sessions"))
+        graceband_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(graceband_entry, "amount_cents"), as_int(graceband_entry, "sessions"))
+        graceband_entry["session_share_permille"] = permille_of(
+            as_int(graceband_entry, "sessions"), graceband_total)
+    return {
+        "period": period_pair(graceband_start, graceband_end), "bands": graceband_rows,
+        **totals_of(graceband_rows, ("tariffs", "sessions", "idle_minutes", "amount_cents")),
+    }
