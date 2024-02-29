@@ -743,3 +743,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by tariff tax rate band.
 - `tariff band-count-band-sessions --from DATE --to DATE` —
   sessions by how many time bands the tariff carries.
+- `tariff status-bands` —
+  time bands by tariff status.
