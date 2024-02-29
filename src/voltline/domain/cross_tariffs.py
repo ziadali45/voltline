@@ -221,3 +221,40 @@ def tariff_band_count_band_sessions(conn: sqlite3.Connection,
         "period": period_pair(bandcnt_start, bandcnt_end), "bands": bandcnt_rows,
         **totals_of(bandcnt_rows, ("tariffs", "sessions", "energy_mwh", "amount_cents")),
     }
+
+
+def tariff_status_bands(conn: sqlite3.Connection) -> Record:
+    """Time bands by tariff status.
+
+    Bands on a retired tariff are dead configuration that still looks
+    like pricing. Bands and their rates by tariff status shows how
+    much of the price book is live, draft, or leftover.
+    """
+    tarband_source = conn.execute(
+        "SELECT tbt.status AS tariff_status,"
+        " COUNT(DISTINCT tbt.id) AS tariffs,"
+        " COUNT(tbb.id) AS bands,"
+        " COUNT(DISTINCT CASE WHEN tbb.id IS NOT NULL THEN tbt.id END) AS tariffs_with_bands,"
+        " COALESCE(MIN(tbb.rate_cents_per_kwh), 0) AS min_rate_cents,"
+        " COALESCE(MAX(tbb.rate_cents_per_kwh), 0) AS max_rate_cents,"
+        " COALESCE(SUM(tbb.rate_cents_per_kwh), 0) AS rate_cents_total,"
+        " COALESCE(SUM(tbb.days_mask = 127), 0) AS every_day_bands,"
+        " COALESCE(SUM(tbb.days_mask & 31 = 31), 0) AS weekday_bands"
+        " FROM tariffs tbt LEFT JOIN tariff_bands tbb ON tbb.tariff_id = tbt.id"
+        " GROUP BY tariff_status ORDER BY tariffs DESC, tariff_status").fetchall()
+    tarband_rows = band_rows(tarband_source, key="tariff_status",
+                             labels=("draft", "active", "retired"),
+                             ints=("tariffs", "bands", "tariffs_with_bands", "min_rate_cents",
+                                 "max_rate_cents", "rate_cents_total", "every_day_bands",
+                                 "weekday_bands"))
+    for tarband_entry in tarband_rows:
+        tarband_entry["bands_per_tariff_milli"] = average_milli_or_zero(
+            as_int(tarband_entry, "bands"), as_int(tarband_entry, "tariffs"))
+        tarband_entry["average_rate_milli_cents"] = average_milli_or_zero(
+            as_int(tarband_entry, "rate_cents_total"), as_int(tarband_entry, "bands"))
+        tarband_entry["banded_tariff_permille"] = permille_of(
+            as_int(tarband_entry, "tariffs_with_bands"), as_int(tarband_entry, "tariffs"))
+    return {
+        "statuses": tarband_rows,
+        **totals_of(tarband_rows, ("tariffs", "bands", "tariffs_with_bands")),
+    }

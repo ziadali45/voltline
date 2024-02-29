@@ -499,5 +499,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("tariff", "band-count-band-sessions",
                 "sessions by how many time bands the tariff carries",
                 cross_tariffs.tariff_band_count_band_sessions),
+    Verb("tariff", "status-bands", "time bands by tariff status",
+         cross_tariffs.tariff_status_bands, actor=False),
     # __VERBS__
 )

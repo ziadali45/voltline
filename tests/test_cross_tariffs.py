@@ -146,3 +146,27 @@ def test_tariff_band_count_band_sessions(
     assert by_bandcnt['one_band']["sessions"] == 0
     assert report["sessions"] == 2
     assert report["tariffs"] == 3
+
+
+def test_tariff_status_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    tarband_draft = make(conn, "tariff", status="draft", energy_rate_cents_per_kwh=40)
+    make_band(conn, rid(tarband_draft), label="peak", start_minute=1020, end_minute=1200,
+            days_mask=31, rate_cents_per_kwh=60)
+    make_band(conn, rid(tarband_draft), label="night", start_minute=0, end_minute=360,
+            days_mask=127, rate_cents_per_kwh=30)
+    tarband_retired = make(conn, "tariff", status="retired", energy_rate_cents_per_kwh=35)
+    make_band(conn, rid(tarband_retired), label="day", start_minute=480, end_minute=1080,
+            days_mask=127, rate_cents_per_kwh=45)
+    report = cross_tariffs.tariff_status_bands(conn)
+    by_tarband = {row["tariff_status"]: row for row in report["statuses"]}
+    assert by_tarband['active']["tariffs"] == 1
+    assert by_tarband['active']["bands"] == 0
+    assert by_tarband['draft']["tariffs"] == 1
+    assert by_tarband['draft']["bands"] == 2
+    assert by_tarband['draft']["min_rate_cents"] == 30
+    assert by_tarband['draft']["max_rate_cents"] == 60
+    assert by_tarband['draft']["every_day_bands"] == 1
+    assert by_tarband['retired']["tariffs"] == 1
+    assert by_tarband['retired']["bands"] == 1
+    assert report["tariffs"] == 3
+    assert report["bands"] == 3
