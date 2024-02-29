@@ -178,3 +178,46 @@ def tariff_tax_band_sessions(conn: sqlite3.Connection,
         "period": period_pair(taxband_start, taxband_end), "bands": taxband_rows,
         **totals_of(taxband_rows, ("tariffs", "sessions", "amount_cents", "tax_cents")),
     }
+
+
+def tariff_band_count_band_sessions(conn: sqlite3.Connection,
+                                    bandcnt_start: date, bandcnt_end: date) -> Record:
+    """Sessions by how many time bands the tariff carries in a period.
+
+    Time-of-use bands only earn if sessions actually land on banded
+    tariffs. Sessions by band-count band shows whether the pricing
+    complexity is used or merely maintained.
+    """
+    bandcnt_bounds = period_bounds(bandcnt_start, bandcnt_end)
+    bandcnt_source = conn.execute(
+        "SELECT CASE WHEN (SELECT COUNT(*) FROM tariff_bands bcb WHERE bcb.tariff_id ="
+        " bct.id) = 0 THEN 'no_bands' WHEN (SELECT COUNT(*) FROM tariff_bands bcb WHERE"
+        " bcb.tariff_id = bct.id) = 1 THEN 'one_band' ELSE 'multi_band' END AS"
+        " band_count_band,"
+        " COUNT(DISTINCT bct.id) AS tariffs,"
+        " COUNT(bcs.id) AS sessions,"
+        " COALESCE(SUM(bcs.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(bcs.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(bcs.idle_minutes), 0) AS idle_minutes,"
+        " COUNT(DISTINCT bcs.customer_id) AS customers,"
+        " COUNT(DISTINCT bcs.connector_id) AS connectors"
+        " FROM tariffs bct LEFT JOIN sessions bcs ON bcs.tariff_id = bct.id AND bcs.status ="
+        " 'completed' AND bcs.ended_at >= ? AND bcs.ended_at < ?"
+        " GROUP BY band_count_band ORDER BY tariffs DESC, band_count_band",
+        bandcnt_bounds).fetchall()
+    bandcnt_total = sum(int(r["sessions"]) for r in bandcnt_source)
+    bandcnt_rows = band_rows(bandcnt_source, key="band_count_band",
+                             labels=("no_bands", "one_band", "multi_band"),
+                             ints=("tariffs", "sessions", "energy_mwh", "amount_cents",
+                                 "idle_minutes", "customers", "connectors"))
+    for bandcnt_entry in bandcnt_rows:
+        bandcnt_entry["session_share_permille"] = permille_of(
+            as_int(bandcnt_entry, "sessions"), bandcnt_total)
+        bandcnt_entry["sessions_per_tariff_milli"] = average_milli_or_zero(
+            as_int(bandcnt_entry, "sessions"), as_int(bandcnt_entry, "tariffs"))
+        bandcnt_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(bandcnt_entry, "amount_cents"), as_int(bandcnt_entry, "sessions"))
+    return {
+        "period": period_pair(bandcnt_start, bandcnt_end), "bands": bandcnt_rows,
+        **totals_of(bandcnt_rows, ("tariffs", "sessions", "energy_mwh", "amount_cents")),
+    }
