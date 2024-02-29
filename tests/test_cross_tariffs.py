@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from conftest import ACTOR, DEC, completed_session, make, start_session
+from conftest import ACTOR, DEC, completed_session, make, make_band, start_session
 from voltline.domain import charging, cross_tariffs
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -116,3 +116,33 @@ def test_tariff_tax_band_sessions(conn: sqlite3.Connection, network: dict[str, R
     assert by_taxband['under_10pct']["sessions"] == 0
     assert report["sessions"] == 2
     assert report["tax_cents"] == 190
+
+
+def test_tariff_band_count_band_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    completed_session(conn, network, day=14)
+    bandcnt_tariff = make(conn, "tariff", status="active", energy_rate_cents_per_kwh=45,
+            session_fee_cents=50)
+    make_band(conn, rid(bandcnt_tariff), label="night", start_minute=0, end_minute=60,
+            rate_cents_per_kwh=99)
+    make_band(conn, rid(bandcnt_tariff), label="peak", start_minute=1020, end_minute=1200,
+            rate_cents_per_kwh=70)
+    bandcnt_session = start_session(conn, network, tariff_id=rid(bandcnt_tariff),
+            started_at=datetime(2026, 12, 17, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(bandcnt_session), actor=ACTOR, end_meter_mwh=21_000_000,
+            ended_at=datetime(2026, 12, 17, 11, tzinfo=UTC))
+    bandcnt_single = make(conn, "tariff", status="draft", energy_rate_cents_per_kwh=40)
+    make_band(conn, rid(bandcnt_single), label="day", start_minute=480, end_minute=1080,
+            rate_cents_per_kwh=55)
+    report = cross_tariffs.tariff_band_count_band_sessions(conn, *DEC)
+    by_bandcnt = {row["band_count_band"]: row for row in report["bands"]}
+    assert by_bandcnt['no_bands']["tariffs"] == 1
+    assert by_bandcnt['no_bands']["sessions"] == 1
+    assert by_bandcnt['multi_band']["tariffs"] == 1
+    assert by_bandcnt['multi_band']["sessions"] == 1
+    assert by_bandcnt['multi_band']["amount_cents"] == 950
+    assert by_bandcnt['one_band']["tariffs"] == 1
+    assert by_bandcnt['one_band']["sessions"] == 0
+    assert report["sessions"] == 2
+    assert report["tariffs"] == 3
