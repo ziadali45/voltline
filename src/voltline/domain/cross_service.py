@@ -5,7 +5,15 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, band_rows, period_pair, permille_of, totals_of
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    label_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+)
+from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -48,4 +56,44 @@ def maintenance_job_status_fault_severity(conn: sqlite3.Connection,
     return {
         "period": period_pair(jobsev_start, jobsev_end), "statuses": jobsev_rows,
         **totals_of(jobsev_rows, ("jobs", "fault_linked", "estimated_cents", "actual_cents")),
+    }
+
+
+def fault_code_recurrence_sites(conn: sqlite3.Connection,
+                                codeflt_start: date, codeflt_end: date) -> Record:
+    """Fault recurrence by code across sites in a period.
+
+    The same fault code at three sites is a fleet defect; at one site
+    it is a local problem. Recurrence by code with site spread
+    separates the two before spares are ordered for the wrong one.
+    """
+    codeflt_bounds = period_bounds(codeflt_start, codeflt_end)
+    codeflt_source = conn.execute(
+        "SELECT cdf.code AS code,"
+        " COUNT(*) AS faults,"
+        " COALESCE(SUM(cdf.severity IN ('high', 'critical')), 0) AS severe,"
+        " COALESCE(SUM(cdf.severity = 'critical'), 0) AS critical,"
+        " COALESCE(SUM(cdf.status IN ('open', 'acknowledged', 'in_progress')), 0) AS"
+        " open_faults,"
+        " COALESCE(SUM(cdf.status IN ('resolved', 'closed')), 0) AS resolved_faults,"
+        " COUNT(DISTINCT cdf.charge_point_id) AS charge_points,"
+        " COUNT(DISTINCT cdp.site_id) AS sites,"
+        " COUNT(DISTINCT cdf.connector_id) AS connectors"
+        " FROM faults cdf JOIN charge_points cdp ON cdp.id = cdf.charge_point_id"
+        " WHERE cdf.reported_at >= ? AND cdf.reported_at < ?"
+        " GROUP BY code ORDER BY faults DESC, code", codeflt_bounds).fetchall()
+    codeflt_rows = label_rows(codeflt_source,
+                              ints=("faults", "severe", "critical", "open_faults",
+                                  "resolved_faults", "charge_points", "sites", "connectors"),
+                              strs=("code",))
+    for codeflt_entry in codeflt_rows:
+        codeflt_entry["severe_permille"] = permille_of(
+            as_int(codeflt_entry, "severe"), as_int(codeflt_entry, "faults"))
+        codeflt_entry["open_permille"] = permille_of(
+            as_int(codeflt_entry, "open_faults"), as_int(codeflt_entry, "faults"))
+        codeflt_entry["faults_per_site_milli"] = average_milli_or_zero(
+            as_int(codeflt_entry, "faults"), as_int(codeflt_entry, "sites"))
+    return {
+        "period": period_pair(codeflt_start, codeflt_end), "codes": codeflt_rows,
+        **totals_of(codeflt_rows, ("faults", "severe", "open_faults")),
     }

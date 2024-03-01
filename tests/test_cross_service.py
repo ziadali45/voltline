@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from conftest import ACTOR, DEC, seeded_fault
+from conftest import ACTOR, DEC, make, seeded_fault
 from voltline.domain import cross_service, faults
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -45,3 +45,25 @@ def test_maintenance_job_status_fault_severity(
     assert by_jobsev['cancelled']["severe_linked"] == 0
     assert by_jobsev['in_progress']["jobs"] == 0
     assert report["jobs"] == 3
+
+
+def test_fault_code_recurrence_sites(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    seeded_fault(conn, rid(network["charge_point"]), "E-HEAT", "high", datetime(2026, 12, 10,
+            9, tzinfo=UTC))
+    codeflt_site = make(conn, "site", city="Leeds", country_code="GB", timezone="Europe/London")
+    codeflt_point = make(conn, "charge_point", site_id=rid(codeflt_site), vendor="ABB")
+    seeded_fault(conn, rid(codeflt_point), "E-HEAT", "low", datetime(2026, 12, 11, 9,
+            tzinfo=UTC))
+    seeded_fault(conn, rid(network["charge_point"]), "E-FAN", "medium", datetime(2026, 12, 12,
+            9, tzinfo=UTC))
+    report = cross_service.fault_code_recurrence_sites(conn, *DEC)
+    by_codeflt = {row["code"]: row for row in report["codes"]}
+    assert by_codeflt['E-HEAT']["faults"] == 2
+    assert by_codeflt['E-HEAT']["sites"] == 2
+    assert by_codeflt['E-HEAT']["severe"] == 1
+    assert by_codeflt['E-HEAT']["open_faults"] == 2
+    assert by_codeflt['E-HEAT']["faults_per_site_milli"] == 1000
+    assert by_codeflt['E-FAN']["faults"] == 1
+    assert by_codeflt['E-FAN']["sites"] == 1
+    assert by_codeflt['E-FAN']["severe"] == 0
+    assert report["faults"] == 3
