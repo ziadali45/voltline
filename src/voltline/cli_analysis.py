@@ -27,6 +27,7 @@ from voltline.domain import (
     cross_operations,
     cross_people,
     cross_risk,
+    cross_service,
     cross_sites,
     cross_tariffs,
     customer_analysis,
@@ -501,5 +502,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_tariffs.tariff_band_count_band_sessions),
     Verb("tariff", "status-bands", "time bands by tariff status",
          cross_tariffs.tariff_status_bands, actor=False),
+    period_verb("maintenance-job", "status-fault-severity",
+                "maintenance jobs by status and linked fault severity",
+                cross_service.maintenance_job_status_fault_severity),
     # __VERBS__
 )
