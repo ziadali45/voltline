@@ -1,0 +1,47 @@
+"""Cross-service reports: service work joined to assets. (seeded outcomes)."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date, datetime
+
+from conftest import ACTOR, DEC, seeded_fault
+from voltline.domain import cross_service, faults
+from voltline.store import Record, rid
+from voltline.timeutil import UTC
+
+
+def test_maintenance_job_status_fault_severity(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    jobsev_fault = seeded_fault(conn, rid(network["charge_point"]), "E-JOB", "high",
+            datetime(2026, 12, 10, 9, tzinfo=UTC))
+    jobsev_done = faults.schedule_maintenance(conn, actor=ACTOR,
+            charge_point_id=rid(network["charge_point"]), title="Replace fan",
+            scheduled_for=date(2026, 12, 11), fault_id=rid(jobsev_fault), technician="Ada",
+            estimated_cost_cents=8_000)
+    faults.complete_maintenance(conn, rid(jobsev_done), actor=ACTOR, actual_cost_cents=9_000,
+            moment=datetime(2026, 12, 11, 14, tzinfo=UTC))
+    faults.schedule_maintenance(conn, actor=ACTOR,
+            charge_point_id=rid(network["charge_point"]), title="Inspect cable",
+            scheduled_for=date(2026, 12, 12), technician="Ben", estimated_cost_cents=5_000)
+    jobsev_low = seeded_fault(conn, rid(network["charge_point"]), "E-LOW2", "low",
+            datetime(2026, 12, 12, 9, tzinfo=UTC))
+    jobsev_idle = faults.schedule_maintenance(conn, actor=ACTOR,
+            charge_point_id=rid(network["charge_point"]), title="Paint bay",
+            scheduled_for=date(2026, 12, 13), fault_id=rid(jobsev_low),
+            estimated_cost_cents=3_000)
+    faults.cancel_maintenance(conn, rid(jobsev_idle), actor=ACTOR)
+    report = cross_service.maintenance_job_status_fault_severity(conn, *DEC)
+    by_jobsev = {row["job_status"]: row for row in report["statuses"]}
+    assert by_jobsev['completed']["jobs"] == 1
+    assert by_jobsev['completed']["fault_linked"] == 1
+    assert by_jobsev['completed']["severe_linked"] == 1
+    assert by_jobsev['completed']["actual_cents"] == 9000
+    assert by_jobsev['scheduled']["jobs"] == 1
+    assert by_jobsev['scheduled']["fault_linked"] == 0
+    assert by_jobsev['cancelled']["jobs"] == 1
+    assert by_jobsev['cancelled']["fault_linked"] == 1
+    assert by_jobsev['cancelled']["severe_linked"] == 0
+    assert by_jobsev['in_progress']["jobs"] == 0
+    assert report["jobs"] == 3
