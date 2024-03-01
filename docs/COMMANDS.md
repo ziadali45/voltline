@@ -747,3 +747,5 @@ write in their help text and require `--actor` like every mutation.
   time bands by tariff status.
 - `maintenance-job status-fault-severity --from DATE --to DATE` —
   maintenance jobs by status and linked fault severity.
+- `fault code-recurrence-sites --from DATE --to DATE` —
+  fault recurrence by code across sites.

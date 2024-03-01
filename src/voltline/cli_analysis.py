@@ -505,5 +505,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("maintenance-job", "status-fault-severity",
                 "maintenance jobs by status and linked fault severity",
                 cross_service.maintenance_job_status_fault_severity),
+    period_verb("fault", "code-recurrence-sites", "fault recurrence by code across sites",
+                cross_service.fault_code_recurrence_sites),
     # __VERBS__
 )
