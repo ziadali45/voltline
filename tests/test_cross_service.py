@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from conftest import ACTOR, DEC, make, seeded_fault
+from conftest import ACTOR, DEC, make, make_campaign, seeded_fault
 from voltline.domain import cross_service, faults
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -67,3 +67,31 @@ def test_fault_code_recurrence_sites(conn: sqlite3.Connection, network: dict[str
     assert by_codeflt['E-FAN']["sites"] == 1
     assert by_codeflt['E-FAN']["severe"] == 0
     assert report["faults"] == 3
+
+
+def test_campaign_scheduled_weekday_targets(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    campwd_monday = make_campaign(conn, "Monday rollout")
+    make(conn, "campaign_target", campaign_id=rid(campwd_monday),
+            charge_point_id=rid(network["charge_point"]), status="updated")
+    campwd_point = make(conn, "charge_point", site_id=rid(network["site"]), vendor="ABB")
+    make(conn, "campaign_target", campaign_id=rid(campwd_monday),
+            charge_point_id=rid(campwd_point), status="failed")
+    campwd_sunday = make(conn, "firmware_campaign", name="Sunday rollout",
+            target_version="2.1.0", status="rolling", scheduled_for="2026-12-20")
+    make(conn, "campaign_target", campaign_id=rid(campwd_sunday),
+            charge_point_id=rid(network["charge_point"]), status="pending")
+    report = cross_service.campaign_scheduled_weekday_targets(conn, *DEC)
+    by_campwd = {row["scheduled_weekday"]: row for row in report["weekdays"]}
+    assert by_campwd['monday']["campaigns"] == 1
+    assert by_campwd['monday']["targets"] == 2
+    assert by_campwd['monday']["updated"] == 1
+    assert by_campwd['monday']["failed"] == 1
+    assert by_campwd['monday']["failure_permille"] == 500
+    assert by_campwd['sunday']["campaigns"] == 1
+    assert by_campwd['sunday']["targets"] == 1
+    assert by_campwd['sunday']["pending"] == 1
+    assert by_campwd['friday']["campaigns"] == 0
+    assert report["campaigns"] == 2
+    assert report["targets"] == 3

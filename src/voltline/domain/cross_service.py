@@ -97,3 +97,48 @@ def fault_code_recurrence_sites(conn: sqlite3.Connection,
         "period": period_pair(codeflt_start, codeflt_end), "codes": codeflt_rows,
         **totals_of(codeflt_rows, ("faults", "severe", "open_faults")),
     }
+
+
+def campaign_scheduled_weekday_targets(conn: sqlite3.Connection,
+                                       campwd_start: date, campwd_end: date) -> Record:
+    """Campaign targets by scheduled weekday in a period.
+
+    Rollouts scheduled on Mondays meet a full support desk; Sunday
+    rollouts meet nobody. Targets by scheduled weekday shows how much
+    firmware risk is placed on days when help is thin.
+    """
+    campwd_bounds = period_bounds(campwd_start, campwd_end)
+    campwd_source = conn.execute(
+        "SELECT CASE strftime('%w', cwc.scheduled_for) WHEN '1' THEN 'monday' WHEN '2' THEN"
+        " 'tuesday' WHEN '3' THEN 'wednesday' WHEN '4' THEN 'thursday' WHEN '5' THEN"
+        " 'friday' WHEN '6' THEN 'saturday' ELSE 'sunday' END AS scheduled_weekday,"
+        " COUNT(DISTINCT cwc.id) AS campaigns,"
+        " COUNT(cwt.id) AS targets,"
+        " COALESCE(SUM(cwt.status = 'pending'), 0) AS pending,"
+        " COALESCE(SUM(cwt.status = 'updating'), 0) AS updating,"
+        " COALESCE(SUM(cwt.status = 'updated'), 0) AS updated,"
+        " COALESCE(SUM(cwt.status = 'failed'), 0) AS failed,"
+        " COALESCE(SUM(cwt.status = 'rolled_back'), 0) AS rolled_back,"
+        " COUNT(DISTINCT cwt.charge_point_id) AS charge_points"
+        " FROM firmware_campaigns cwc LEFT JOIN campaign_targets cwt ON cwt.campaign_id ="
+        " cwc.id"
+        " WHERE cwc.scheduled_for >= substr(?, 1, 10) AND cwc.scheduled_for < substr(?, 1,"
+        " 10)"
+        " GROUP BY scheduled_weekday ORDER BY campaigns DESC, scheduled_weekday",
+        campwd_bounds).fetchall()
+    campwd_rows = band_rows(campwd_source, key="scheduled_weekday",
+                            labels=("monday", "tuesday", "wednesday", "thursday", "friday",
+                                "saturday", "sunday"),
+                            ints=("campaigns", "targets", "pending", "updating", "updated",
+                                "failed", "rolled_back", "charge_points"))
+    for campwd_entry in campwd_rows:
+        campwd_entry["updated_permille"] = permille_of(
+            as_int(campwd_entry, "updated"), as_int(campwd_entry, "targets"))
+        campwd_entry["failure_permille"] = permille_of(
+            as_int(campwd_entry, "failed"), as_int(campwd_entry, "targets"))
+        campwd_entry["targets_per_campaign_milli"] = average_milli_or_zero(
+            as_int(campwd_entry, "targets"), as_int(campwd_entry, "campaigns"))
+    return {
+        "period": period_pair(campwd_start, campwd_end), "weekdays": campwd_rows,
+        **totals_of(campwd_rows, ("campaigns", "targets", "updated", "failed")),
+    }
