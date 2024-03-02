@@ -749,3 +749,5 @@ write in their help text and require `--actor` like every mutation.
   maintenance jobs by status and linked fault severity.
 - `fault code-recurrence-sites --from DATE --to DATE` —
   fault recurrence by code across sites.
+- `firmware-campaign scheduled-weekday-targets --from DATE --to DATE` —
+  campaign targets by scheduled weekday.
