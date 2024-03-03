@@ -753,3 +753,5 @@ write in their help text and require `--actor` like every mutation.
   campaign targets by scheduled weekday.
 - `load-event duration-band-sites --from DATE --to DATE` —
   load events by duration band with site split.
+- `notification status-channel-customers` —
+  notifications by status with channel and customer split.
