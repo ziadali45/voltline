@@ -142,3 +142,48 @@ def campaign_scheduled_weekday_targets(conn: sqlite3.Connection,
         "period": period_pair(campwd_start, campwd_end), "weekdays": campwd_rows,
         **totals_of(campwd_rows, ("campaigns", "targets", "updated", "failed")),
     }
+
+
+def load_event_duration_band_sites(conn: sqlite3.Connection,
+                                   loaddur_start: date, loaddur_end: date) -> Record:
+    """Load events by duration band with site split in a period.
+
+    A half-hour cap is a trim; an eight-hour cap is a closure in
+    disguise. Events by duration band, with active-site events inside
+    each band, prices that difference in cap and count.
+    """
+    loaddur_bounds = period_bounds(loaddur_start, loaddur_end)
+    loaddur_source = conn.execute(
+        "SELECT CASE WHEN (julianday(lde.ends_at) - julianday(lde.starts_at)) * 24 < 1 THEN"
+        " 'under_1h' WHEN (julianday(lde.ends_at) - julianday(lde.starts_at)) * 24 < 3 THEN"
+        " '1_to_2h' WHEN (julianday(lde.ends_at) - julianday(lde.starts_at)) * 24 < 6 THEN"
+        " '3_to_5h' ELSE '6_plus_h' END AS duration_band,"
+        " COUNT(*) AS events,"
+        " COALESCE(SUM(lde.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(lde.status = 'active'), 0) AS active_events,"
+        " COALESCE(SUM(lde.status = 'scheduled'), 0) AS scheduled,"
+        " COALESCE(SUM(lde.cap_kw), 0) AS cap_kw_total,"
+        " COALESCE(MIN(lde.cap_kw), 0) AS min_cap_kw,"
+        " COALESCE(MAX(lde.cap_kw), 0) AS max_cap_kw,"
+        " COUNT(DISTINCT lde.site_id) AS sites,"
+        " COALESCE(SUM(lds.status = 'active'), 0) AS active_site_events"
+        " FROM load_events lde JOIN sites lds ON lds.id = lde.site_id"
+        " WHERE lde.starts_at >= ? AND lde.starts_at < ?"
+        " GROUP BY duration_band ORDER BY events DESC, duration_band",
+        loaddur_bounds).fetchall()
+    loaddur_rows = band_rows(loaddur_source, key="duration_band",
+                             labels=("under_1h", "1_to_2h", "3_to_5h", "6_plus_h"),
+                             ints=("events", "completed", "active_events", "scheduled",
+                                 "cap_kw_total", "min_cap_kw", "max_cap_kw", "sites",
+                                 "active_site_events"))
+    for loaddur_entry in loaddur_rows:
+        loaddur_entry["average_cap_milli_kw"] = average_milli_or_zero(
+            as_int(loaddur_entry, "cap_kw_total"), as_int(loaddur_entry, "events"))
+        loaddur_entry["completion_permille"] = permille_of(
+            as_int(loaddur_entry, "completed"), as_int(loaddur_entry, "events"))
+        loaddur_entry["active_site_permille"] = permille_of(
+            as_int(loaddur_entry, "active_site_events"), as_int(loaddur_entry, "events"))
+    return {
+        "period": period_pair(loaddur_start, loaddur_end), "bands": loaddur_rows,
+        **totals_of(loaddur_rows, ("events", "cap_kw_total", "active_site_events")),
+    }

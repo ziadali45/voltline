@@ -510,5 +510,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("firmware-campaign", "scheduled-weekday-targets",
                 "campaign targets by scheduled weekday",
                 cross_service.campaign_scheduled_weekday_targets),
+    period_verb("load-event", "duration-band-sites",
+                "load events by duration band with site split",
+                cross_service.load_event_duration_band_sites),
     # __VERBS__
 )
