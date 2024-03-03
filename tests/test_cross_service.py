@@ -95,3 +95,29 @@ def test_campaign_scheduled_weekday_targets(
     assert by_campwd['friday']["campaigns"] == 0
     assert report["campaigns"] == 2
     assert report["targets"] == 3
+
+
+def test_load_event_duration_band_sites(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "load_event", site_id=rid(network["site"]), starts_at="2026-12-10T17:00:00Z",
+            ends_at="2026-12-10T19:00:00Z", cap_kw=200, reason="peak_shaving",
+            status="completed")
+    make(conn, "load_event", site_id=rid(network["site"]), starts_at="2026-12-11T17:00:00Z",
+            ends_at="2026-12-11T17:30:00Z", cap_kw=80, reason="emergency", status="active")
+    loaddur_site = make(conn, "site", status="maintenance", grid_capacity_kw=700)
+    make(conn, "load_event", site_id=rid(loaddur_site), starts_at="2026-12-12T08:00:00Z",
+            ends_at="2026-12-12T16:00:00Z", cap_kw=450, reason="maintenance",
+            status="scheduled")
+    report = cross_service.load_event_duration_band_sites(conn, *DEC)
+    by_loaddur = {row["duration_band"]: row for row in report["bands"]}
+    assert by_loaddur['1_to_2h']["events"] == 1
+    assert by_loaddur['1_to_2h']["cap_kw_total"] == 200
+    assert by_loaddur['1_to_2h']["active_site_events"] == 1
+    assert by_loaddur['under_1h']["events"] == 1
+    assert by_loaddur['under_1h']["active_events"] == 1
+    assert by_loaddur['6_plus_h']["events"] == 1
+    assert by_loaddur['6_plus_h']["active_site_events"] == 0
+    assert by_loaddur['3_to_5h']["events"] == 0
+    assert report["events"] == 3
+    assert report["cap_kw_total"] == 730
