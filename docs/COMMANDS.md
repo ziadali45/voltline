@@ -751,3 +751,5 @@ write in their help text and require `--actor` like every mutation.
   fault recurrence by code across sites.
 - `firmware-campaign scheduled-weekday-targets --from DATE --to DATE` —
   campaign targets by scheduled weekday.
+- `load-event duration-band-sites --from DATE --to DATE` —
+  load events by duration band with site split.
