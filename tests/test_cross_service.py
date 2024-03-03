@@ -121,3 +121,27 @@ def test_load_event_duration_band_sites(
     assert by_loaddur['3_to_5h']["events"] == 0
     assert report["events"] == 3
     assert report["cap_kw_total"] == 730
+
+
+def test_notification_status_channel_customers(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "notification", customer_id=rid(network["customer"]), channel="email",
+            template="receipt", status="sent", payload_summary="receipt 950")
+    notstat_suspended = make(conn, "customer", status="suspended", email="held2@example.com")
+    make(conn, "notification", customer_id=rid(notstat_suspended), channel="sms",
+            template="dunning", status="failed", payload_summary="balance due")
+    make(conn, "notification", customer_id=rid(network["customer"]), channel="push",
+            template="receipt", status="queued", payload_summary="receipt 950")
+    report = cross_service.notification_status_channel_customers(conn)
+    by_notstat = {row["notification_status"]: row for row in report["statuses"]}
+    assert by_notstat['sent']["notifications"] == 1
+    assert by_notstat['sent']["email_count"] == 1
+    assert by_notstat['sent']["active_customers"] == 1
+    assert by_notstat['failed']["notifications"] == 1
+    assert by_notstat['failed']["sms_count"] == 1
+    assert by_notstat['failed']["suspended_customers"] == 1
+    assert by_notstat['queued']["notifications"] == 1
+    assert by_notstat['queued']["push_count"] == 1
+    assert report["notifications"] == 3
+    assert "balance due" not in str(report)

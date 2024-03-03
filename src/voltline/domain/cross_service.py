@@ -187,3 +187,43 @@ def load_event_duration_band_sites(conn: sqlite3.Connection,
         "period": period_pair(loaddur_start, loaddur_end), "bands": loaddur_rows,
         **totals_of(loaddur_rows, ("events", "cap_kw_total", "active_site_events")),
     }
+
+
+def notification_status_channel_customers(conn: sqlite3.Connection) -> Record:
+    """Notifications by status with channel and customer split.
+
+    A failed queue and a failed delivery need different fixes, and
+    both hide in one failure count. Status rows carry channel and
+    customer-status splits so the fix can be aimed.
+    """
+    notstat_source = conn.execute(
+        "SELECT nsn.status AS notification_status,"
+        " COUNT(*) AS notifications,"
+        " COUNT(DISTINCT nsn.customer_id) AS customers,"
+        " COUNT(DISTINCT nsn.channel) AS channels,"
+        " COUNT(DISTINCT nsn.template) AS templates,"
+        " COUNT(DISTINCT CASE WHEN nsc.status = 'active' THEN nsc.id END) AS"
+        " active_customers,"
+        " COUNT(DISTINCT CASE WHEN nsc.status = 'suspended' THEN nsc.id END) AS"
+        " suspended_customers,"
+        " COALESCE(SUM(nsn.channel = 'email'), 0) AS email_count,"
+        " COALESCE(SUM(nsn.channel = 'sms'), 0) AS sms_count,"
+        " COALESCE(SUM(nsn.channel = 'push'), 0) AS push_count"
+        " FROM notifications nsn JOIN customers nsc ON nsc.id = nsn.customer_id"
+        " GROUP BY notification_status ORDER BY notifications DESC, notification_status").fetchall()
+    notstat_rows = band_rows(notstat_source, key="notification_status",
+                             labels=("queued", "sent", "failed"),
+                             ints=("notifications", "customers", "channels", "templates",
+                                 "active_customers", "suspended_customers", "email_count",
+                                 "sms_count", "push_count"))
+    for notstat_entry in notstat_rows:
+        notstat_entry["notifications_per_customer_milli"] = average_milli_or_zero(
+            as_int(notstat_entry, "notifications"), as_int(notstat_entry, "customers"))
+        notstat_entry["email_permille"] = permille_of(
+            as_int(notstat_entry, "email_count"), as_int(notstat_entry, "notifications"))
+        notstat_entry["sms_permille"] = permille_of(
+            as_int(notstat_entry, "sms_count"), as_int(notstat_entry, "notifications"))
+    return {
+        "statuses": notstat_rows,
+        **totals_of(notstat_rows, ("notifications", "customers", "email_count", "sms_count")),
+    }
