@@ -227,3 +227,39 @@ def notification_status_channel_customers(conn: sqlite3.Connection) -> Record:
         "statuses": notstat_rows,
         **totals_of(notstat_rows, ("notifications", "customers", "email_count", "sms_count")),
     }
+
+
+def api_key_status_scope_customers(conn: sqlite3.Connection) -> Record:
+    """Api keys by status with scope and owner split.
+
+    Revoked admin keys are history; active admin keys held by
+    suspended owners are exposure. Status rows carry scope and owner
+    splits so the exposure row cannot hide inside the key count.
+    """
+    keystat_source = conn.execute(
+        "SELECT ksa.status AS key_status,"
+        " COUNT(*) AS keys,"
+        " COUNT(DISTINCT ksa.customer_id) AS customers,"
+        " COALESCE(SUM(ksa.scopes LIKE '%admin%'), 0) AS admin_keys,"
+        " COALESCE(SUM(ksa.scopes LIKE '%write%'), 0) AS write_keys,"
+        " COALESCE(SUM(ksa.expires_at IS NOT NULL), 0) AS expiring_keys,"
+        " COALESCE(SUM(ksa.last_used_at IS NULL), 0) AS never_used,"
+        " COUNT(DISTINCT CASE WHEN ksc.status = 'suspended' THEN ksc.id END) AS"
+        " suspended_customers"
+        " FROM api_keys ksa LEFT JOIN customers ksc ON ksc.id = ksa.customer_id"
+        " GROUP BY key_status ORDER BY keys DESC, key_status").fetchall()
+    keystat_rows = band_rows(keystat_source, key="key_status",
+                             labels=("active", "revoked", "expired"),
+                             ints=("keys", "customers", "admin_keys", "write_keys",
+                                 "expiring_keys", "never_used", "suspended_customers"))
+    for keystat_entry in keystat_rows:
+        keystat_entry["admin_permille"] = permille_of(
+            as_int(keystat_entry, "admin_keys"), as_int(keystat_entry, "keys"))
+        keystat_entry["never_used_permille"] = permille_of(
+            as_int(keystat_entry, "never_used"), as_int(keystat_entry, "keys"))
+        keystat_entry["keys_per_customer_milli"] = average_milli_or_zero(
+            as_int(keystat_entry, "keys"), as_int(keystat_entry, "customers"))
+    return {
+        "statuses": keystat_rows,
+        **totals_of(keystat_rows, ("keys", "customers", "admin_keys", "never_used")),
+    }

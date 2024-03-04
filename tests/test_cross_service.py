@@ -145,3 +145,27 @@ def test_notification_status_channel_customers(
     assert by_notstat['queued']["push_count"] == 1
     assert report["notifications"] == 3
     assert "balance due" not in str(report)
+
+
+def test_api_key_status_scope_customers(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "api_key", customer_id=rid(network["customer"]), label="ops console",
+            scopes="read,admin", status="active", expires_at="2027-06-01T00:00:00Z")
+    make(conn, "api_key", customer_id=rid(network["customer"]), label="dashboard",
+            scopes="read", status="revoked")
+    keystat_suspended = make(conn, "customer", status="suspended", email="parked2@example.com")
+    make(conn, "api_key", customer_id=rid(keystat_suspended), label="fleet sync",
+            scopes="read,write", status="active")
+    report = cross_service.api_key_status_scope_customers(conn)
+    by_keystat = {row["key_status"]: row for row in report["statuses"]}
+    assert by_keystat['active']["keys"] == 2
+    assert by_keystat['active']["admin_keys"] == 1
+    assert by_keystat['active']["write_keys"] == 1
+    assert by_keystat['active']["suspended_customers"] == 1
+    assert by_keystat['active']["expiring_keys"] == 1
+    assert by_keystat['revoked']["keys"] == 1
+    assert by_keystat['revoked']["admin_keys"] == 0
+    assert by_keystat['expired']["keys"] == 0
+    assert report["keys"] == 3
+    assert "key_hash" not in str(report)

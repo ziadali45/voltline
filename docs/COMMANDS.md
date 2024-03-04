@@ -755,3 +755,5 @@ write in their help text and require `--actor` like every mutation.
   load events by duration band with site split.
 - `notification status-channel-customers` —
   notifications by status with channel and customer split.
+- `api-key status-scope-customers` —
+  api keys by status with scope and owner split.
