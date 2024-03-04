@@ -516,5 +516,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("notification", "status-channel-customers",
          "notifications by status with channel and customer split",
          cross_service.notification_status_channel_customers, actor=False),
+    Verb("api-key", "status-scope-customers", "api keys by status with scope and owner split",
+         cross_service.api_key_status_scope_customers, actor=False),
     # __VERBS__
 )
