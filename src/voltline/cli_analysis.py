@@ -23,6 +23,7 @@ from voltline.domain import (
     cross_estate,
     cross_fleet,
     cross_grid,
+    cross_money,
     cross_network,
     cross_operations,
     cross_people,
@@ -518,5 +519,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          cross_service.notification_status_channel_customers, actor=False),
     Verb("api-key", "status-scope-customers", "api keys by status with scope and owner split",
          cross_service.api_key_status_scope_customers, actor=False),
+    period_verb("invoice", "status-customer-balance",
+                "invoices by status with customer balance split",
+                cross_money.invoice_status_customer_balance),
     # __VERBS__
 )
