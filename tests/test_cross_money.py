@@ -39,3 +39,31 @@ def test_invoice_status_customer_balance(
     assert by_invbal['draft']["outstanding_cents"] == 950
     assert by_invbal['overdue']["invoices"] == 0
     assert report["invoices"] == 3
+
+
+def test_payment_status_method_customers(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    paystat_invoice = issued_invoice(conn, network, day=8)
+    make(conn, "payment", customer_id=rid(network["customer"]),
+            invoice_id=rid(paystat_invoice), amount_cents=950, method="card",
+            status="completed", received_at="2026-12-12T09:00:00Z")
+    make(conn, "payment", customer_id=rid(network["customer"]), amount_cents=200,
+            method="wallet", status="failed", received_at="2026-12-12T10:00:00Z")
+    make(conn, "payment", customer_id=rid(network["customer"]), amount_cents=100,
+            method="cash", status="refunded", received_at="2026-12-13T09:00:00Z")
+    make(conn, "payment", customer_id=rid(network["customer"]), amount_cents=300,
+            method="bank_transfer", status="pending", received_at="2026-12-13T10:00:00Z")
+    report = cross_money.payment_status_method_customers(conn, *DEC)
+    by_paystat = {row["payment_status"]: row for row in report["statuses"]}
+    assert by_paystat['completed']["payments"] == 1
+    assert by_paystat['completed']["amount_cents"] == 950
+    assert by_paystat['completed']["linked"] == 1
+    assert by_paystat['completed']["card_permille"] == 1000
+    assert by_paystat['failed']["payments"] == 1
+    assert by_paystat['failed']["unlinked"] == 1
+    assert by_paystat['refunded']["payments"] == 1
+    assert by_paystat['pending']["payments"] == 1
+    assert by_paystat['pending']["amount_cents"] == 300
+    assert report["payments"] == 4
+    assert report["amount_cents"] == 1550

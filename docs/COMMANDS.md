@@ -759,3 +759,5 @@ write in their help text and require `--actor` like every mutation.
   api keys by status with scope and owner split.
 - `invoice status-customer-balance --from DATE --to DATE` —
   invoices by status with customer balance split.
+- `payment status-method-customers --from DATE --to DATE` —
+  payments by status with method and linkage split.
