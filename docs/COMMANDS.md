@@ -757,3 +757,5 @@ write in their help text and require `--actor` like every mutation.
   notifications by status with channel and customer split.
 - `api-key status-scope-customers` —
   api keys by status with scope and owner split.
+- `invoice status-customer-balance --from DATE --to DATE` —
+  invoices by status with customer balance split.
