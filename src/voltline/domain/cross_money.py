@@ -49,3 +49,44 @@ def invoice_status_customer_balance(conn: sqlite3.Connection,
         "period": period_pair(invbal_start, invbal_end), "statuses": invbal_rows,
         **totals_of(invbal_rows, ("invoices", "total_cents", "paid_cents", "outstanding_cents")),
     }
+
+
+def payment_status_method_customers(conn: sqlite3.Connection,
+                                    paystat_start: date, paystat_end: date) -> Record:
+    """Payments by status with method and linkage split in a period.
+
+    Pending money, failed money and refunded money each need a
+    different next step. Status rows carry method spread and invoice
+    linkage so the step can be chosen without opening the payment
+    list.
+    """
+    paystat_bounds = period_bounds(paystat_start, paystat_end)
+    paystat_source = conn.execute(
+        "SELECT psp.status AS payment_status,"
+        " COUNT(*) AS payments,"
+        " COALESCE(SUM(psp.amount_cents), 0) AS amount_cents,"
+        " COUNT(DISTINCT psp.customer_id) AS customers,"
+        " COUNT(DISTINCT psp.method) AS methods,"
+        " COALESCE(SUM(psp.invoice_id IS NOT NULL), 0) AS linked,"
+        " COALESCE(SUM(psp.invoice_id IS NULL), 0) AS unlinked,"
+        " COUNT(DISTINCT psp.invoice_id) AS invoices,"
+        " COALESCE(SUM(psp.method = 'card'), 0) AS card_count"
+        " FROM payments psp"
+        " WHERE psp.received_at >= ? AND psp.received_at < ?"
+        " GROUP BY payment_status ORDER BY payments DESC, payment_status",
+        paystat_bounds).fetchall()
+    paystat_rows = band_rows(paystat_source, key="payment_status",
+                             labels=("pending", "completed", "failed", "refunded"),
+                             ints=("payments", "amount_cents", "customers", "methods",
+                                 "linked", "unlinked", "invoices", "card_count"))
+    for paystat_entry in paystat_rows:
+        paystat_entry["linked_permille"] = permille_of(
+            as_int(paystat_entry, "linked"), as_int(paystat_entry, "payments"))
+        paystat_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(paystat_entry, "amount_cents"), as_int(paystat_entry, "payments"))
+        paystat_entry["card_permille"] = permille_of(
+            as_int(paystat_entry, "card_count"), as_int(paystat_entry, "payments"))
+    return {
+        "period": period_pair(paystat_start, paystat_end), "statuses": paystat_rows,
+        **totals_of(paystat_rows, ("payments", "amount_cents", "linked", "unlinked")),
+    }
