@@ -6,7 +6,7 @@ import sqlite3
 from datetime import datetime
 
 from conftest import ACTOR, DEC, completed_session, issued_invoice, make
-from voltline.domain import cross_money, invoicing
+from voltline.domain import cross_money, invoicing, roaming
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -67,3 +67,28 @@ def test_payment_status_method_customers(
     assert by_paystat['pending']["amount_cents"] == 300
     assert report["payments"] == 4
     assert report["amount_cents"] == 1550
+
+
+def test_settlement_status_partner_commission(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    setstat_partner = make(conn, "roaming_partner", status="active", commission_bps=1000,
+            settlement_currency="EUR")
+    completed_session(conn, network, day=9, partner=setstat_partner)
+    roaming.generate_settlement(conn, actor=ACTOR, partner_id=rid(setstat_partner),
+            period_start=DEC[0], period_end=DEC[1])
+    setstat_rival = make(conn, "roaming_partner", status="active", commission_bps=2500,
+            settlement_currency="USD")
+    make(conn, "settlement", roaming_partner_id=rid(setstat_rival), period_start="2026-12-01",
+            period_end="2026-12-31", status="disputed", due_on="2027-01-30")
+    report = cross_money.settlement_status_partner_commission(conn, *DEC)
+    by_setstat = {row["settlement_status"]: row for row in report["statuses"]}
+    assert by_setstat['draft']["settlements"] == 1
+    assert by_setstat['draft']["gross_cents"] == 950
+    assert by_setstat['draft']["commission_cents"] == 95
+    assert by_setstat['draft']["net_cents"] == 855
+    assert by_setstat['draft']["max_commission_bps"] == 1000
+    assert by_setstat['disputed']["settlements"] == 1
+    assert by_setstat['disputed']["max_commission_bps"] == 2500
+    assert by_setstat['issued']["settlements"] == 0
+    assert report["settlements"] == 2

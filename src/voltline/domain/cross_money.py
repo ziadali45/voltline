@@ -90,3 +90,44 @@ def payment_status_method_customers(conn: sqlite3.Connection,
         "period": period_pair(paystat_start, paystat_end), "statuses": paystat_rows,
         **totals_of(paystat_rows, ("payments", "amount_cents", "linked", "unlinked")),
     }
+
+
+def settlement_status_partner_commission(conn: sqlite3.Connection,
+                                         setstat_start: date, setstat_end: date) -> Record:
+    """Settlements by status with partner commission spread in a period.
+
+    A disputed settlement at high commission is worth a phone call; a
+    draft at low commission is paperwork. Status rows carry money and
+    the commission spread of the partners inside each status.
+    """
+    setstat_bounds = period_bounds(setstat_start, setstat_end)
+    setstat_source = conn.execute(
+        "SELECT sss.status AS settlement_status,"
+        " COUNT(*) AS settlements,"
+        " COUNT(DISTINCT sss.roaming_partner_id) AS partners,"
+        " COALESCE(SUM(sss.gross_cents), 0) AS gross_cents,"
+        " COALESCE(SUM(sss.commission_cents), 0) AS commission_cents,"
+        " COALESCE(SUM(sss.net_cents), 0) AS net_cents,"
+        " COALESCE(SUM(sss.session_count), 0) AS session_count,"
+        " COALESCE(MAX(ssr.commission_bps), 0) AS max_commission_bps,"
+        " COALESCE(MIN(ssr.commission_bps), 0) AS min_commission_bps"
+        " FROM settlements sss JOIN roaming_partners ssr ON ssr.id = sss.roaming_partner_id"
+        " WHERE sss.period_start >= substr(?, 1, 10) AND sss.period_start < substr(?, 1, 10)"
+        " GROUP BY settlement_status ORDER BY settlements DESC, settlement_status",
+        setstat_bounds).fetchall()
+    setstat_rows = band_rows(setstat_source, key="settlement_status",
+                             labels=("draft", "issued", "paid", "disputed", "cancelled"),
+                             ints=("settlements", "partners", "gross_cents",
+                                 "commission_cents", "net_cents", "session_count",
+                                 "max_commission_bps", "min_commission_bps"))
+    for setstat_entry in setstat_rows:
+        setstat_entry["commission_permille"] = permille_of(
+            as_int(setstat_entry, "commission_cents"), as_int(setstat_entry, "gross_cents"))
+        setstat_entry["average_net_milli_cents"] = average_milli_or_zero(
+            as_int(setstat_entry, "net_cents"), as_int(setstat_entry, "settlements"))
+        setstat_entry["sessions_per_settlement_milli"] = average_milli_or_zero(
+            as_int(setstat_entry, "session_count"), as_int(setstat_entry, "settlements"))
+    return {
+        "period": period_pair(setstat_start, setstat_end), "statuses": setstat_rows,
+        **totals_of(setstat_rows, ("settlements", "gross_cents", "net_cents")),
+    }

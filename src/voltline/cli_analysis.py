@@ -525,5 +525,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("payment", "status-method-customers",
                 "payments by status with method and linkage split",
                 cross_money.payment_status_method_customers),
+    period_verb("settlement", "status-partner-commission",
+                "settlements by status with partner commission spread",
+                cross_money.settlement_status_partner_commission),
     # __VERBS__
 )
