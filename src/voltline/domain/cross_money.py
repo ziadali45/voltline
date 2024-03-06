@@ -131,3 +131,45 @@ def settlement_status_partner_commission(conn: sqlite3.Connection,
         "period": period_pair(setstat_start, setstat_end), "statuses": setstat_rows,
         **totals_of(setstat_rows, ("settlements", "gross_cents", "net_cents")),
     }
+
+
+def customer_credit_limit_band_payments(conn: sqlite3.Connection,
+                                        credpay_start: date, credpay_end: date) -> Record:
+    """Payments by customer credit limit band in a period.
+
+    Payment failure from a high-limit account is a warning; from a
+    zero-limit account it is expected. Payments by credit band,
+    customers with none included, keeps the warning visible.
+    """
+    credpay_bounds = period_bounds(credpay_start, credpay_end)
+    credpay_source = conn.execute(
+        "SELECT CASE WHEN cpc.credit_limit_cents <= 0 THEN 'zero' WHEN"
+        " cpc.credit_limit_cents < 5000 THEN 'under_50' WHEN cpc.credit_limit_cents < 20000"
+        " THEN '50_to_199' ELSE '200_plus' END AS credit_band,"
+        " COUNT(DISTINCT cpc.id) AS customers,"
+        " COUNT(cpp.id) AS payments,"
+        " COALESCE(SUM(cpp.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(cpp.status = 'failed'), 0) AS failed,"
+        " COALESCE(SUM(cpp.status = 'refunded'), 0) AS refunded,"
+        " COALESCE(SUM(cpp.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(CASE WHEN cpp.status = 'completed' THEN cpp.amount_cents END), 0) AS"
+        " completed_cents,"
+        " COUNT(DISTINCT cpp.method) AS methods"
+        " FROM customers cpc LEFT JOIN payments cpp ON cpp.customer_id = cpc.id AND"
+        " cpp.received_at >= ? AND cpp.received_at < ?"
+        " GROUP BY credit_band ORDER BY customers DESC, credit_band", credpay_bounds).fetchall()
+    credpay_rows = band_rows(credpay_source, key="credit_band",
+                             labels=("zero", "under_50", "50_to_199", "200_plus"),
+                             ints=("customers", "payments", "completed", "failed", "refunded",
+                                 "amount_cents", "completed_cents", "methods"))
+    for credpay_entry in credpay_rows:
+        credpay_entry["completion_permille"] = permille_of(
+            as_int(credpay_entry, "completed"), as_int(credpay_entry, "payments"))
+        credpay_entry["failure_permille"] = permille_of(
+            as_int(credpay_entry, "failed"), as_int(credpay_entry, "payments"))
+        credpay_entry["payments_per_customer_milli"] = average_milli_or_zero(
+            as_int(credpay_entry, "payments"), as_int(credpay_entry, "customers"))
+    return {
+        "period": period_pair(credpay_start, credpay_end), "bands": credpay_rows,
+        **totals_of(credpay_rows, ("customers", "payments", "amount_cents", "completed_cents")),
+    }
