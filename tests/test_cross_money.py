@@ -92,3 +92,26 @@ def test_settlement_status_partner_commission(
     assert by_setstat['disputed']["max_commission_bps"] == 2500
     assert by_setstat['issued']["settlements"] == 0
     assert report["settlements"] == 2
+
+
+def test_customer_credit_limit_band_payments(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "payment", customer_id=rid(network["customer"]), amount_cents=950,
+            method="card", status="completed", received_at="2026-12-12T11:00:00Z")
+    credpay_zero = make(conn, "customer", credit_limit_cents=0, email="zero8@example.com")
+    make(conn, "payment", customer_id=rid(credpay_zero), amount_cents=200, method="wallet",
+            status="failed", received_at="2026-12-12T12:00:00Z")
+    make(conn, "customer", credit_limit_cents=10_000, email="mid8@example.com")
+    report = cross_money.customer_credit_limit_band_payments(conn, *DEC)
+    by_credpay = {row["credit_band"]: row for row in report["bands"]}
+    assert by_credpay['200_plus']["customers"] == 1
+    assert by_credpay['200_plus']["payments"] == 1
+    assert by_credpay['200_plus']["completed_cents"] == 950
+    assert by_credpay['zero']["customers"] == 1
+    assert by_credpay['zero']["payments"] == 1
+    assert by_credpay['zero']["failed"] == 1
+    assert by_credpay['zero']["failure_permille"] == 1000
+    assert by_credpay['50_to_199']["customers"] == 1
+    assert by_credpay['50_to_199']["payments"] == 0
+    assert report["payments"] == 2
