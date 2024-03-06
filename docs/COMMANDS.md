@@ -761,3 +761,5 @@ write in their help text and require `--actor` like every mutation.
   invoices by status with customer balance split.
 - `payment status-method-customers --from DATE --to DATE` —
   payments by status with method and linkage split.
+- `settlement status-partner-commission --from DATE --to DATE` —
+  settlements by status with partner commission spread.
