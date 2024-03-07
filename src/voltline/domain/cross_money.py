@@ -5,7 +5,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, band_rows, period_pair, permille_of, totals_of
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    label_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+)
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -212,4 +219,45 @@ def invoice_due_band_customers(conn: sqlite3.Connection, today: date) -> Record:
     return {
         "today": today.isoformat(), "bands": dueband_rows,
         **totals_of(dueband_rows, ("invoices", "total_cents", "outstanding_cents")),
+    }
+
+
+def roaming_partner_currency_sessions(conn: sqlite3.Connection,
+                                      partcur_start: date, partcur_end: date) -> Record:
+    """Roaming sessions by partner settlement currency in a period.
+
+    Settlement currency is where exchange risk sits, and session
+    volume says how much risk each currency carries. Roaming sessions
+    by partner currency, partners with none included, sizes that
+    exposure.
+    """
+    partcur_bounds = period_bounds(partcur_start, partcur_end)
+    partcur_source = conn.execute(
+        "SELECT pcr.settlement_currency AS settlement_currency,"
+        " COUNT(DISTINCT pcr.id) AS partners,"
+        " COUNT(pcs.id) AS sessions,"
+        " COALESCE(SUM(pcs.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(pcs.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(pcs.tax_cents), 0) AS tax_cents,"
+        " COUNT(DISTINCT pcs.connector_id) AS connectors,"
+        " COUNT(DISTINCT pcs.external_id) AS external_ids"
+        " FROM roaming_partners pcr LEFT JOIN sessions pcs ON pcs.roaming_partner_id ="
+        " pcr.id AND pcs.status = 'completed' AND pcs.ended_at >= ? AND pcs.ended_at < ?"
+        " GROUP BY settlement_currency ORDER BY partners DESC, settlement_currency",
+        partcur_bounds).fetchall()
+    partcur_total = sum(int(r["sessions"]) for r in partcur_source)
+    partcur_rows = label_rows(partcur_source,
+                              ints=("partners", "sessions", "energy_mwh", "amount_cents",
+                                  "tax_cents", "connectors", "external_ids"),
+                              strs=("settlement_currency",))
+    for partcur_entry in partcur_rows:
+        partcur_entry["session_share_permille"] = permille_of(
+            as_int(partcur_entry, "sessions"), partcur_total)
+        partcur_entry["sessions_per_partner_milli"] = average_milli_or_zero(
+            as_int(partcur_entry, "sessions"), as_int(partcur_entry, "partners"))
+        partcur_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(partcur_entry, "amount_cents"), as_int(partcur_entry, "sessions"))
+    return {
+        "period": period_pair(partcur_start, partcur_end), "currencies": partcur_rows,
+        **totals_of(partcur_rows, ("partners", "sessions", "energy_mwh", "amount_cents")),
     }

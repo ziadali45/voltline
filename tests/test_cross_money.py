@@ -146,3 +146,30 @@ def test_invoice_due_band_customers(conn: sqlite3.Connection, network: dict[str,
     assert by_dueband['closed']["paid_cents"] == 950
     assert by_dueband['due_within_14']["invoices"] == 0
     assert report["invoices"] == 3
+
+
+def test_roaming_partner_currency_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    partcur_euro = make(conn, "roaming_partner", status="active", commission_bps=1000,
+            settlement_currency="EUR")
+    completed_session(conn, network, day=10, partner=partcur_euro, external_id="EXT-EUR-1")
+    partcur_dollar = make(conn, "roaming_partner", status="active", commission_bps=1200,
+            settlement_currency="USD")
+    completed_session(conn, network, day=13, partner=partcur_dollar, external_id="EXT-USD-1",
+            end_meter=11_000_000)
+    make(conn, "roaming_partner", status="suspended", commission_bps=900,
+            settlement_currency="GBP")
+    report = cross_money.roaming_partner_currency_sessions(conn, *DEC)
+    by_partcur = {row["settlement_currency"]: row for row in report["currencies"]}
+    assert by_partcur['EUR']["partners"] == 1
+    assert by_partcur['EUR']["sessions"] == 1
+    assert by_partcur['EUR']["amount_cents"] == 950
+    assert by_partcur['USD']["partners"] == 1
+    assert by_partcur['USD']["sessions"] == 1
+    assert by_partcur['USD']["energy_mwh"] == 10000000
+    assert by_partcur['USD']["amount_cents"] == 500
+    assert by_partcur['GBP']["partners"] == 1
+    assert by_partcur['GBP']["sessions"] == 0
+    assert report["sessions"] == 2
+    assert report["partners"] == 3

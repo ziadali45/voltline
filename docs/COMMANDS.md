@@ -767,3 +767,5 @@ write in their help text and require `--actor` like every mutation.
   payments by customer credit limit band.
 - `invoice due-band-customers --today DATE` —
   invoices by due band as of a date.
+- `roaming-partner currency-sessions --from DATE --to DATE` —
+  roaming sessions by partner settlement currency.
