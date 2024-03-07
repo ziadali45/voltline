@@ -765,3 +765,5 @@ write in their help text and require `--actor` like every mutation.
   settlements by status with partner commission spread.
 - `customer credit-limit-band-payments --from DATE --to DATE` —
   payments by customer credit limit band.
+- `invoice due-band-customers --today DATE` —
+  invoices by due band as of a date.
