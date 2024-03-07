@@ -533,5 +533,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_money.customer_credit_limit_band_payments),
     today_verb("invoice", "due-band-customers", "invoices by due band as of a date",
                cross_money.invoice_due_band_customers),
+    period_verb("roaming-partner", "currency-sessions",
+                "roaming sessions by partner settlement currency",
+                cross_money.roaming_partner_currency_sessions),
     # __VERBS__
 )
