@@ -173,3 +173,43 @@ def customer_credit_limit_band_payments(conn: sqlite3.Connection,
         "period": period_pair(credpay_start, credpay_end), "bands": credpay_rows,
         **totals_of(credpay_rows, ("customers", "payments", "amount_cents", "completed_cents")),
     }
+
+
+def invoice_due_band_customers(conn: sqlite3.Connection, today: date) -> Record:
+    """Invoices by due band as of a date as of a date.
+
+    Due dates only matter against today: the same invoice is routine a
+    month out and urgent a day past. Banding open invoices by time to
+    due from a stated date, closed invoices apart, is the collections
+    queue.
+    """
+    dueband_source = conn.execute(
+        "SELECT CASE WHEN dbi.status IN ('paid', 'void') THEN 'closed' WHEN dbi.due_on IS"
+        " NULL THEN 'no_due_date' WHEN dbi.due_on < ? THEN 'overdue_by_date' WHEN dbi.due_on"
+        " < date(?, '+14 days') THEN 'due_within_14' ELSE 'later' END AS due_band,"
+        " COUNT(*) AS invoices,"
+        " COUNT(DISTINCT dbi.customer_id) AS customers,"
+        " COALESCE(SUM(dbi.total_cents), 0) AS total_cents,"
+        " COALESCE(SUM(dbi.paid_cents), 0) AS paid_cents,"
+        " COALESCE(SUM(dbi.total_cents - dbi.paid_cents), 0) AS outstanding_cents,"
+        " COUNT(DISTINCT CASE WHEN dbc.status = 'suspended' THEN dbc.id END) AS"
+        " suspended_customers"
+        " FROM invoices dbi JOIN customers dbc ON dbc.id = dbi.customer_id"
+        " GROUP BY due_band ORDER BY invoices DESC, due_band",
+        (today.isoformat(), today.isoformat())).fetchall()
+    dueband_rows = band_rows(dueband_source, key="due_band",
+                             labels=("overdue_by_date", "due_within_14", "later", "closed",
+                                 "no_due_date"),
+                             ints=("invoices", "customers", "total_cents", "paid_cents",
+                                 "outstanding_cents", "suspended_customers"))
+    for dueband_entry in dueband_rows:
+        dueband_entry["collection_permille"] = permille_of(
+            as_int(dueband_entry, "paid_cents"), as_int(dueband_entry, "total_cents"))
+        dueband_entry["average_invoice_milli_cents"] = average_milli_or_zero(
+            as_int(dueband_entry, "total_cents"), as_int(dueband_entry, "invoices"))
+        dueband_entry["outstanding_share_permille"] = permille_of(
+            as_int(dueband_entry, "outstanding_cents"), as_int(dueband_entry, "total_cents"))
+    return {
+        "today": today.isoformat(), "bands": dueband_rows,
+        **totals_of(dueband_rows, ("invoices", "total_cents", "outstanding_cents")),
+    }

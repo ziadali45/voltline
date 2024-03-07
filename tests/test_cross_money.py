@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime
 
-from conftest import ACTOR, DEC, completed_session, issued_invoice, make
-from voltline.domain import cross_money, invoicing, roaming
+from conftest import ACTOR, DEC, completed_session, issued_invoice, make, start_session
+from voltline.domain import charging, cross_money, invoicing, roaming
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -115,3 +115,34 @@ def test_customer_credit_limit_band_payments(
     assert by_credpay['50_to_199']["customers"] == 1
     assert by_credpay['50_to_199']["payments"] == 0
     assert report["payments"] == 2
+
+
+def test_invoice_due_band_customers(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    issued_invoice(conn, network, day=8)
+    dueband_old = make(conn, "customer", email="old8@example.com")
+    dueband_session = start_session(conn, network, customer_id=rid(dueband_old),
+            started_at=datetime(2026, 11, 10, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(dueband_session), actor=ACTOR, end_meter_mwh=21_000_000,
+            ended_at=datetime(2026, 11, 10, 11, tzinfo=UTC))
+    dueband_invoice = invoicing.generate_invoice(conn, actor=ACTOR,
+            customer_id=rid(dueband_old), period_start=date(2026, 11, 1), period_end=date(2026,
+            11, 30))
+    invoicing.issue_invoice(conn, rid(dueband_invoice), actor=ACTOR)
+    dueband_payer = make(conn, "customer", email="paid8@example.com")
+    completed_session(conn, network, day=9, customer=dueband_payer)
+    dueband_paid = invoicing.generate_invoice(conn, actor=ACTOR,
+            customer_id=rid(dueband_payer), period_start=DEC[0], period_end=DEC[1])
+    invoicing.issue_invoice(conn, rid(dueband_paid), actor=ACTOR)
+    invoicing.record_payment(conn, actor=ACTOR, customer_id=rid(dueband_payer),
+            amount_cents=950, method="card", invoice_id=rid(dueband_paid),
+            received_at=datetime(2026, 12, 12, 12, tzinfo=UTC))
+    report = cross_money.invoice_due_band_customers(conn, date(2026, 12, 20))
+    by_dueband = {row["due_band"]: row for row in report["bands"]}
+    assert by_dueband['later']["invoices"] == 1
+    assert by_dueband['later']["total_cents"] == 950
+    assert by_dueband['overdue_by_date']["invoices"] == 1
+    assert by_dueband['overdue_by_date']["outstanding_cents"] == 950
+    assert by_dueband['closed']["invoices"] == 1
+    assert by_dueband['closed']["paid_cents"] == 950
+    assert by_dueband['due_within_14']["invoices"] == 0
+    assert report["invoices"] == 3
