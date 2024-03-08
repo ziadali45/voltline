@@ -769,3 +769,5 @@ write in their help text and require `--actor` like every mutation.
   invoices by due band as of a date.
 - `roaming-partner currency-sessions --from DATE --to DATE` —
   roaming sessions by partner settlement currency.
+- `site grid-capacity-band-sessions --from DATE --to DATE` —
+  completed sessions by site grid capacity band.
