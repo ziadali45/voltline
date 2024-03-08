@@ -1,0 +1,42 @@
+"""Cross-asset reports: estate and fleet joined. (seeded outcomes)."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import datetime
+
+from conftest import ACTOR, DEC, completed_session, make, start_session
+from voltline.domain import charging, cross_assets
+from voltline.store import Record, rid
+from voltline.timeutil import UTC
+
+
+def test_site_grid_capacity_band_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    completed_session(conn, network, day=10)
+    gridss_big = make(conn, "site", grid_capacity_kw=1200, city="Manchester", country_code="GB")
+    gridss_point = make(conn, "charge_point", site_id=rid(gridss_big), vendor="ABB",
+            max_power_kw=350)
+    gridss_plug = make(conn, "connector", charge_point_id=rid(gridss_point), label="H1",
+            standard="ccs", max_power_kw=350)
+    gridss_session = start_session(conn, network, connector_id=rid(gridss_plug),
+            started_at=datetime(2026, 12, 14, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(gridss_session), actor=ACTOR, end_meter_mwh=21_000_000,
+            ended_at=datetime(2026, 12, 14, 11, tzinfo=UTC))
+    gridss_small = make(conn, "site", grid_capacity_kw=150, city="York", country_code="GB")
+    gridss_small_point = make(conn, "charge_point", site_id=rid(gridss_small), max_power_kw=22)
+    make(conn, "connector", charge_point_id=rid(gridss_small_point), label="Y1",
+            standard="type2", max_power_kw=22)
+    report = cross_assets.site_grid_capacity_band_sessions(conn, *DEC)
+    by_gridss = {row["grid_band"]: row for row in report["bands"]}
+    assert by_gridss['200_to_499kw']["sites"] == 1
+    assert by_gridss['200_to_499kw']["sessions"] == 1
+    assert by_gridss['1000_plus_kw']["sites"] == 1
+    assert by_gridss['1000_plus_kw']["sessions"] == 1
+    assert by_gridss['1000_plus_kw']["amount_cents"] == 950
+    assert by_gridss['under_200kw']["sites"] == 1
+    assert by_gridss['under_200kw']["sessions"] == 0
+    assert by_gridss['500_to_999kw']["sites"] == 0
+    assert report["sessions"] == 2
+    assert report["sites"] == 3
