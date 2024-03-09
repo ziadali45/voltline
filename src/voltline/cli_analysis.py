@@ -540,5 +540,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("site", "grid-capacity-band-sessions",
                 "completed sessions by site grid capacity band",
                 cross_assets.site_grid_capacity_band_sessions),
+    period_verb("charge-point", "power-band-faults", "faults by charge point power band",
+                cross_assets.charge_point_power_band_faults),
     # __VERBS__
 )
