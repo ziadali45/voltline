@@ -771,3 +771,5 @@ write in their help text and require `--actor` like every mutation.
   roaming sessions by partner settlement currency.
 - `site grid-capacity-band-sessions --from DATE --to DATE` —
   completed sessions by site grid capacity band.
+- `charge-point power-band-faults --from DATE --to DATE` —
+  faults by charge point power band.

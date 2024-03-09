@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from conftest import ACTOR, DEC, completed_session, make, start_session
+from conftest import ACTOR, DEC, completed_session, make, seeded_fault, start_session
 from voltline.domain import charging, cross_assets
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -40,3 +40,25 @@ def test_site_grid_capacity_band_sessions(
     assert by_gridss['500_to_999kw']["sites"] == 0
     assert report["sessions"] == 2
     assert report["sites"] == 3
+
+
+def test_charge_point_power_band_faults(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    seeded_fault(conn, rid(network["charge_point"]), "E-PW1", "high", datetime(2026, 12, 10, 9,
+            tzinfo=UTC))
+    pwflt_slow = make(conn, "charge_point", site_id=rid(network["site"]), vendor="Wallbox",
+            max_power_kw=22)
+    seeded_fault(conn, rid(pwflt_slow), "E-PW2", "low", datetime(2026, 12, 11, 9, tzinfo=UTC))
+    make(conn, "charge_point", site_id=rid(network["site"]), vendor="ABB", max_power_kw=350)
+    report = cross_assets.charge_point_power_band_faults(conn, *DEC)
+    by_pwflt = {row["power_band"]: row for row in report["bands"]}
+    assert by_pwflt['150_plus_kw']["charge_points"] == 2
+    assert by_pwflt['150_plus_kw']["faults"] == 1
+    assert by_pwflt['150_plus_kw']["severe"] == 1
+    assert by_pwflt['150_plus_kw']["faults_per_point_milli"] == 500
+    assert by_pwflt['22_to_49kw']["charge_points"] == 1
+    assert by_pwflt['22_to_49kw']["faults"] == 1
+    assert by_pwflt['22_to_49kw']["severe"] == 0
+    assert by_pwflt['under_22kw']["charge_points"] == 0
+    assert report["faults"] == 2
