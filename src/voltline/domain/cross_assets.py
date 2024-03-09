@@ -52,3 +52,44 @@ def site_grid_capacity_band_sessions(conn: sqlite3.Connection,
         "period": period_pair(gridss_start, gridss_end), "bands": gridss_rows,
         **totals_of(gridss_rows, ("sites", "sessions", "energy_mwh", "amount_cents")),
     }
+
+
+def charge_point_power_band_faults(conn: sqlite3.Connection,
+                                   pwflt_start: date, pwflt_end: date) -> Record:
+    """Faults by charge point power band in a period.
+
+    Rapid chargers run hotter and fault differently from slow posts.
+    Faults per charge point by power band shows whether the rapid
+    fleet needs a different maintenance regime from the slow one.
+    """
+    pwflt_bounds = period_bounds(pwflt_start, pwflt_end)
+    pwflt_source = conn.execute(
+        "SELECT CASE WHEN pfc.max_power_kw < 22 THEN 'under_22kw' WHEN pfc.max_power_kw < 50"
+        " THEN '22_to_49kw' WHEN pfc.max_power_kw < 150 THEN '50_to_149kw' ELSE"
+        " '150_plus_kw' END AS power_band,"
+        " COUNT(DISTINCT pfc.id) AS charge_points,"
+        " COUNT(DISTINCT pfc.site_id) AS sites,"
+        " COUNT(DISTINCT pfc.vendor) AS vendors,"
+        " COUNT(pff.id) AS faults,"
+        " COALESCE(SUM(pff.severity IN ('high', 'critical')), 0) AS severe,"
+        " COALESCE(SUM(pff.status IN ('open', 'acknowledged', 'in_progress')), 0) AS"
+        " open_faults,"
+        " COALESCE(SUM(pff.status IN ('resolved', 'closed')), 0) AS resolved_faults"
+        " FROM charge_points pfc LEFT JOIN faults pff ON pff.charge_point_id = pfc.id AND"
+        " pff.reported_at >= ? AND pff.reported_at < ?"
+        " GROUP BY power_band ORDER BY charge_points DESC, power_band", pwflt_bounds).fetchall()
+    pwflt_rows = band_rows(pwflt_source, key="power_band",
+                           labels=("under_22kw", "22_to_49kw", "50_to_149kw", "150_plus_kw"),
+                           ints=("charge_points", "sites", "vendors", "faults", "severe",
+                               "open_faults", "resolved_faults"))
+    for pwflt_entry in pwflt_rows:
+        pwflt_entry["faults_per_point_milli"] = average_milli_or_zero(
+            as_int(pwflt_entry, "faults"), as_int(pwflt_entry, "charge_points"))
+        pwflt_entry["severe_permille"] = permille_of(
+            as_int(pwflt_entry, "severe"), as_int(pwflt_entry, "faults"))
+        pwflt_entry["open_permille"] = permille_of(
+            as_int(pwflt_entry, "open_faults"), as_int(pwflt_entry, "faults"))
+    return {
+        "period": period_pair(pwflt_start, pwflt_end), "bands": pwflt_rows,
+        **totals_of(pwflt_rows, ("charge_points", "faults", "severe", "open_faults")),
+    }
