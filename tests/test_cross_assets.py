@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime
 
 from conftest import ACTOR, DEC, completed_session, make, seeded_fault, start_session
-from voltline.domain import charging, cross_assets
+from voltline.domain import charging, cross_assets, faults
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -62,3 +62,35 @@ def test_charge_point_power_band_faults(
     assert by_pwflt['22_to_49kw']["severe"] == 0
     assert by_pwflt['under_22kw']["charge_points"] == 0
     assert report["faults"] == 2
+
+
+def test_connector_standard_maintenance(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    stdjob_fault = make(conn, "fault", charge_point_id=rid(network["charge_point"]),
+            connector_id=rid(network["connector"]), code="E-STD", severity="high",
+            status="open", source="telemetry", reported_at="2026-12-10T09:00:00Z")
+    stdjob_job = faults.schedule_maintenance(conn, actor=ACTOR,
+            charge_point_id=rid(network["charge_point"]), title="Replace plug",
+            scheduled_for=date(2026, 12, 11), fault_id=rid(stdjob_fault), technician="Ada",
+            estimated_cost_cents=6_000)
+    faults.complete_maintenance(conn, rid(stdjob_job), actor=ACTOR, actual_cost_cents=7_500,
+            moment=datetime(2026, 12, 11, 13, tzinfo=UTC))
+    stdjob_plug = make(conn, "connector", charge_point_id=rid(network["charge_point"]),
+            label="T2", standard="type2", max_power_kw=22)
+    make(conn, "fault", charge_point_id=rid(network["charge_point"]),
+            connector_id=rid(stdjob_plug), code="E-T2J", severity="low", status="open",
+            source="customer", reported_at="2026-12-12T09:00:00Z")
+    report = cross_assets.connector_standard_maintenance(conn, *DEC)
+    by_stdjob = {row["standard"]: row for row in report["standards"]}
+    assert by_stdjob['ccs']["connectors"] == 1
+    assert by_stdjob['ccs']["faults"] == 1
+    assert by_stdjob['ccs']["severe_faults"] == 1
+    assert by_stdjob['ccs']["jobs"] == 1
+    assert by_stdjob['ccs']["completed_jobs"] == 1
+    assert by_stdjob['ccs']["actual_cents"] == 7500
+    assert by_stdjob['ccs']["actual_vs_estimate_permille"] == 1250
+    assert by_stdjob['type2']["faults"] == 1
+    assert by_stdjob['type2']["jobs"] == 0
+    assert by_stdjob['chademo']["connectors"] == 0
+    assert report["jobs"] == 1

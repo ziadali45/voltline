@@ -93,3 +93,43 @@ def charge_point_power_band_faults(conn: sqlite3.Connection,
         "period": period_pair(pwflt_start, pwflt_end), "bands": pwflt_rows,
         **totals_of(pwflt_rows, ("charge_points", "faults", "severe", "open_faults")),
     }
+
+
+def connector_standard_maintenance(conn: sqlite3.Connection,
+                                   stdjob_start: date, stdjob_end: date) -> Record:
+    """Connector fault maintenance by plug standard in a period.
+
+    Fault counts by standard say which plugs break; job cost by
+    standard says what breaking costs. Joining maintenance through
+    connector-pinned faults prices each standard's reliability.
+    """
+    stdjob_bounds = period_bounds(stdjob_start, stdjob_end)
+    stdjob_source = conn.execute(
+        "SELECT stc.standard AS standard,"
+        " COUNT(DISTINCT stc.id) AS connectors,"
+        " COUNT(DISTINCT stf.id) AS faults,"
+        " COUNT(DISTINCT CASE WHEN stf.severity IN ('high', 'critical') THEN stf.id END) AS"
+        " severe_faults,"
+        " COUNT(stj.id) AS jobs,"
+        " COALESCE(SUM(stj.status = 'completed'), 0) AS completed_jobs,"
+        " COALESCE(SUM(stj.estimated_cost_cents), 0) AS estimated_cents,"
+        " COALESCE(SUM(stj.actual_cost_cents), 0) AS actual_cents"
+        " FROM connectors stc LEFT JOIN faults stf ON stf.connector_id = stc.id AND"
+        " stf.reported_at >= ? AND stf.reported_at < ? LEFT JOIN maintenance_jobs stj ON"
+        " stj.fault_id = stf.id"
+        " GROUP BY standard ORDER BY connectors DESC, standard", stdjob_bounds).fetchall()
+    stdjob_rows = band_rows(stdjob_source, key="standard",
+                            labels=("ccs", "chademo", "type2", "type1", "nacs", "gbt"),
+                            ints=("connectors", "faults", "severe_faults", "jobs",
+                                "completed_jobs", "estimated_cents", "actual_cents"))
+    for stdjob_entry in stdjob_rows:
+        stdjob_entry["jobs_per_fault_milli"] = average_milli_or_zero(
+            as_int(stdjob_entry, "jobs"), as_int(stdjob_entry, "faults"))
+        stdjob_entry["job_completion_permille"] = permille_of(
+            as_int(stdjob_entry, "completed_jobs"), as_int(stdjob_entry, "jobs"))
+        stdjob_entry["actual_vs_estimate_permille"] = permille_of(
+            as_int(stdjob_entry, "actual_cents"), as_int(stdjob_entry, "estimated_cents"))
+    return {
+        "period": period_pair(stdjob_start, stdjob_end), "standards": stdjob_rows,
+        **totals_of(stdjob_rows, ("connectors", "faults", "jobs", "actual_cents")),
+    }

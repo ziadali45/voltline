@@ -773,3 +773,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by site grid capacity band.
 - `charge-point power-band-faults --from DATE --to DATE` —
   faults by charge point power band.
+- `connector standard-maintenance --from DATE --to DATE` —
+  connector fault maintenance by plug standard.
