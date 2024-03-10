@@ -777,3 +777,5 @@ write in their help text and require `--actor` like every mutation.
   connector fault maintenance by plug standard.
 - `vehicle make-customers` —
   vehicles by make with owner status split.
+- `customer status-vehicles` —
+  vehicles by owner account status.
