@@ -775,3 +775,5 @@ write in their help text and require `--actor` like every mutation.
   faults by charge point power band.
 - `connector standard-maintenance --from DATE --to DATE` —
   connector fault maintenance by plug standard.
+- `vehicle make-customers` —
+  vehicles by make with owner status split.

@@ -94,3 +94,24 @@ def test_connector_standard_maintenance(
     assert by_stdjob['type2']["jobs"] == 0
     assert by_stdjob['chademo']["connectors"] == 0
     assert report["jobs"] == 1
+
+
+def test_vehicle_make_customers(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "vehicle", customer_id=rid(network["customer"]), make="Tesla", model="Model 3",
+            battery_capacity_kwh=82, max_charge_kw=170, connector_standard="ccs")
+    make(conn, "vehicle", customer_id=rid(network["customer"]), make="Tesla", model="Model Y",
+            battery_capacity_kwh=75, max_charge_kw=170, connector_standard="ccs")
+    makecust_suspended = make(conn, "customer", status="suspended", email="leaf8@example.com")
+    make(conn, "vehicle", customer_id=rid(makecust_suspended), make="Nissan", model="Leaf",
+            battery_capacity_kwh=30, max_charge_kw=50, connector_standard="chademo")
+    report = cross_assets.vehicle_make_customers(conn)
+    by_makecust = {row["make"]: row for row in report["makes"]}
+    assert by_makecust['Tesla']["vehicles"] == 2
+    assert by_makecust['Tesla']["customers"] == 1
+    assert by_makecust['Tesla']["models"] == 2
+    assert by_makecust['Tesla']["battery_kwh_total"] == 157
+    assert by_makecust['Tesla']["active_customers"] == 1
+    assert by_makecust['Nissan']["vehicles"] == 1
+    assert by_makecust['Nissan']["suspended_customers"] == 1
+    assert report["vehicles"] == 3
+    assert report["battery_kwh_total"] == 187
