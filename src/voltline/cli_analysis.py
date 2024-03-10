@@ -547,5 +547,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_assets.connector_standard_maintenance),
     Verb("vehicle", "make-customers", "vehicles by make with owner status split",
          cross_assets.vehicle_make_customers, actor=False),
+    Verb("customer", "status-vehicles", "vehicles by owner account status",
+         cross_assets.customer_status_vehicles, actor=False),
     # __VERBS__
 )
