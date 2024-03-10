@@ -115,3 +115,26 @@ def test_vehicle_make_customers(conn: sqlite3.Connection, network: dict[str, Rec
     assert by_makecust['Nissan']["suspended_customers"] == 1
     assert report["vehicles"] == 3
     assert report["battery_kwh_total"] == 187
+
+
+def test_customer_status_vehicles(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "vehicle", customer_id=rid(network["customer"]), make="Tesla", model="Model 3",
+            battery_capacity_kwh=82, max_charge_kw=170, connector_standard="ccs")
+    make(conn, "vehicle", customer_id=rid(network["customer"]), make="VW", model="ID.4",
+            battery_capacity_kwh=55, max_charge_kw=110, connector_standard="ccs")
+    custveh_suspended = make(conn, "customer", status="suspended", email="held8@example.com")
+    make(conn, "vehicle", customer_id=rid(custveh_suspended), make="Nissan", model="Leaf",
+            battery_capacity_kwh=30, max_charge_kw=50, connector_standard="chademo")
+    make(conn, "customer", status="closed", email="gone8@example.com")
+    report = cross_assets.customer_status_vehicles(conn)
+    by_custveh = {row["customer_status"]: row for row in report["statuses"]}
+    assert by_custveh['active']["customers"] == 1
+    assert by_custveh['active']["vehicles"] == 2
+    assert by_custveh['active']["battery_kwh_total"] == 137
+    assert by_custveh['active']["makes"] == 2
+    assert by_custveh['suspended']["customers"] == 1
+    assert by_custveh['suspended']["vehicles"] == 1
+    assert by_custveh['closed']["customers"] == 1
+    assert by_custveh['closed']["vehicles"] == 0
+    assert report["vehicles"] == 3
+    assert report["customers"] == 3

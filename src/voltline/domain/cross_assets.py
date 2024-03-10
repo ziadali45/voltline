@@ -178,3 +178,40 @@ def vehicle_make_customers(conn: sqlite3.Connection) -> Record:
         "makes": makecust_rows,
         **totals_of(makecust_rows, ("vehicles", "customers", "battery_kwh_total")),
     }
+
+
+def customer_status_vehicles(conn: sqlite3.Connection) -> Record:
+    """Vehicles by owner account status.
+
+    Vehicles owned by closed accounts are dead registrations still
+    shaping connector plans. Vehicles by owner status, customers with
+    none included, keeps the live fleet separate from the paperwork.
+    """
+    custveh_source = conn.execute(
+        "SELECT cvc.status AS customer_status,"
+        " COUNT(DISTINCT cvc.id) AS customers,"
+        " COUNT(cvv.id) AS vehicles,"
+        " COUNT(DISTINCT CASE WHEN cvv.id IS NOT NULL THEN cvc.id END) AS"
+        " customers_with_vehicles,"
+        " COALESCE(SUM(cvv.battery_capacity_kwh), 0) AS battery_kwh_total,"
+        " COALESCE(SUM(cvv.max_charge_kw), 0) AS max_charge_kw_total,"
+        " COUNT(DISTINCT cvv.make) AS makes,"
+        " COUNT(DISTINCT cvv.connector_standard) AS standards"
+        " FROM customers cvc LEFT JOIN vehicles cvv ON cvv.customer_id = cvc.id"
+        " GROUP BY customer_status ORDER BY customers DESC, customer_status").fetchall()
+    custveh_rows = band_rows(custveh_source, key="customer_status",
+                             labels=("active", "suspended", "closed"),
+                             ints=("customers", "vehicles", "customers_with_vehicles",
+                                 "battery_kwh_total", "max_charge_kw_total", "makes",
+                                 "standards"))
+    for custveh_entry in custveh_rows:
+        custveh_entry["vehicles_per_customer_milli"] = average_milli_or_zero(
+            as_int(custveh_entry, "vehicles"), as_int(custveh_entry, "customers"))
+        custveh_entry["average_battery_milli_kwh"] = average_milli_or_zero(
+            as_int(custveh_entry, "battery_kwh_total"), as_int(custveh_entry, "vehicles"))
+        custveh_entry["owner_permille"] = permille_of(
+            as_int(custveh_entry, "customers_with_vehicles"), as_int(custveh_entry, "customers"))
+    return {
+        "statuses": custveh_rows,
+        **totals_of(custveh_rows, ("customers", "vehicles", "battery_kwh_total")),
+    }
