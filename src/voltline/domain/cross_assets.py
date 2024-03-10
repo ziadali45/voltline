@@ -5,7 +5,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, band_rows, period_pair, permille_of, totals_of
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    label_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+)
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -132,4 +139,42 @@ def connector_standard_maintenance(conn: sqlite3.Connection,
     return {
         "period": period_pair(stdjob_start, stdjob_end), "standards": stdjob_rows,
         **totals_of(stdjob_rows, ("connectors", "faults", "jobs", "actual_cents")),
+    }
+
+
+def vehicle_make_customers(conn: sqlite3.Connection) -> Record:
+    """Vehicles by make with owner status split.
+
+    Registrations by make plan connector mix, but owners who cannot
+    charge distort the plan. Vehicles by make carry the owner-status
+    split and battery totals behind each marque.
+    """
+    makecust_source = conn.execute(
+        "SELECT COALESCE(mkv.make, 'unknown_make') AS make,"
+        " COUNT(*) AS vehicles,"
+        " COUNT(DISTINCT mkv.customer_id) AS customers,"
+        " COUNT(DISTINCT CASE WHEN mkc.status = 'active' THEN mkc.id END) AS"
+        " active_customers,"
+        " COUNT(DISTINCT CASE WHEN mkc.status = 'suspended' THEN mkc.id END) AS"
+        " suspended_customers,"
+        " COALESCE(SUM(mkv.battery_capacity_kwh), 0) AS battery_kwh_total,"
+        " COALESCE(SUM(mkv.max_charge_kw), 0) AS max_charge_kw_total,"
+        " COUNT(DISTINCT mkv.connector_standard) AS standards,"
+        " COUNT(DISTINCT mkv.model) AS models"
+        " FROM vehicles mkv JOIN customers mkc ON mkc.id = mkv.customer_id"
+        " GROUP BY make ORDER BY vehicles DESC, make").fetchall()
+    makecust_rows = label_rows(makecust_source,
+                               ints=("vehicles", "customers", "active_customers",
+                                   "suspended_customers", "battery_kwh_total",
+                                   "max_charge_kw_total", "standards", "models"), strs=("make",))
+    for makecust_entry in makecust_rows:
+        makecust_entry["vehicles_per_customer_milli"] = average_milli_or_zero(
+            as_int(makecust_entry, "vehicles"), as_int(makecust_entry, "customers"))
+        makecust_entry["average_battery_milli_kwh"] = average_milli_or_zero(
+            as_int(makecust_entry, "battery_kwh_total"), as_int(makecust_entry, "vehicles"))
+        makecust_entry["average_max_charge_milli_kw"] = average_milli_or_zero(
+            as_int(makecust_entry, "max_charge_kw_total"), as_int(makecust_entry, "vehicles"))
+    return {
+        "makes": makecust_rows,
+        **totals_of(makecust_rows, ("vehicles", "customers", "battery_kwh_total")),
     }
