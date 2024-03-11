@@ -215,3 +215,44 @@ def customer_status_vehicles(conn: sqlite3.Connection) -> Record:
         "statuses": custveh_rows,
         **totals_of(custveh_rows, ("customers", "vehicles", "battery_kwh_total")),
     }
+
+
+def site_country_reservations(conn: sqlite3.Connection,
+                              ctryres_start: date, ctryres_end: date) -> Record:
+    """Reservations by site country in a period.
+
+    Booking behaviour and no-show rates follow local habits and local
+    enforcement. Reservations by site country, unknown apart, shows
+    which market's bookings can be trusted.
+    """
+    ctryres_bounds = period_bounds(ctryres_start, ctryres_end)
+    ctryres_source = conn.execute(
+        "SELECT COALESCE(crs.country_code, 'unknown') AS country_code,"
+        " COUNT(DISTINCT crs.id) AS sites,"
+        " COUNT(DISTINCT crc2.id) AS connectors,"
+        " COUNT(crr2.id) AS reservations,"
+        " COALESCE(SUM(crr2.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(crr2.status = 'booked'), 0) AS booked,"
+        " COALESCE(SUM(crr2.status = 'no_show'), 0) AS no_show,"
+        " COALESCE(SUM(crr2.status = 'cancelled'), 0) AS cancelled,"
+        " COALESCE(SUM(crr2.hold_fee_cents), 0) AS hold_fees_cents,"
+        " COUNT(DISTINCT crr2.customer_id) AS customers"
+        " FROM sites crs JOIN charge_points crp ON crp.site_id = crs.id JOIN connectors crc2"
+        " ON crc2.charge_point_id = crp.id LEFT JOIN reservations crr2 ON crr2.connector_id"
+        " = crc2.id AND crr2.starts_at >= ? AND crr2.starts_at < ?"
+        " GROUP BY country_code ORDER BY sites DESC, country_code", ctryres_bounds).fetchall()
+    ctryres_rows = label_rows(ctryres_source,
+                              ints=("sites", "connectors", "reservations", "completed",
+                                  "booked", "no_show", "cancelled", "hold_fees_cents",
+                                  "customers"), strs=("country_code",))
+    for ctryres_entry in ctryres_rows:
+        ctryres_entry["no_show_permille"] = permille_of(
+            as_int(ctryres_entry, "no_show"), as_int(ctryres_entry, "reservations"))
+        ctryres_entry["completion_permille"] = permille_of(
+            as_int(ctryres_entry, "completed"), as_int(ctryres_entry, "reservations"))
+        ctryres_entry["reservations_per_site_milli"] = average_milli_or_zero(
+            as_int(ctryres_entry, "reservations"), as_int(ctryres_entry, "sites"))
+    return {
+        "period": period_pair(ctryres_start, ctryres_end), "countries": ctryres_rows,
+        **totals_of(ctryres_rows, ("sites", "reservations", "hold_fees_cents")),
+    }

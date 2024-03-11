@@ -779,3 +779,5 @@ write in their help text and require `--actor` like every mutation.
   vehicles by make with owner status split.
 - `customer status-vehicles` —
   vehicles by owner account status.
+- `site country-reservations --from DATE --to DATE` —
+  reservations by site country.
