@@ -5,7 +5,15 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from conftest import ACTOR, DEC, completed_session, make, seeded_fault, start_session
+from conftest import (
+    ACTOR,
+    DEC,
+    completed_session,
+    make,
+    seeded_booking,
+    seeded_fault,
+    start_session,
+)
 from voltline.domain import charging, cross_assets, faults
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -138,3 +146,27 @@ def test_customer_status_vehicles(conn: sqlite3.Connection, network: dict[str, R
     assert by_custveh['closed']["vehicles"] == 0
     assert report["vehicles"] == 3
     assert report["customers"] == 3
+
+
+def test_site_country_reservations(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    seeded_booking(conn, network, network["customer"], datetime(2026, 12, 10, 10, tzinfo=UTC),
+            datetime(2026, 12, 10, 11, tzinfo=UTC), status="completed", hold_fee=500)
+    ctryres_site = make(conn, "site", city="Berlin", country_code="DE",
+            timezone="Europe/Berlin")
+    ctryres_point = make(conn, "charge_point", site_id=rid(ctryres_site), vendor="Siemens")
+    ctryres_plug = make(conn, "connector", charge_point_id=rid(ctryres_point), label="B1",
+            standard="type2", max_power_kw=22)
+    seeded_booking(conn, network, network["customer"], datetime(2026, 12, 12, 10, tzinfo=UTC),
+            datetime(2026, 12, 12, 12, tzinfo=UTC), status="no_show", hold_fee=300,
+            connector=ctryres_plug)
+    report = cross_assets.site_country_reservations(conn, *DEC)
+    by_ctryres = {row["country_code"]: row for row in report["countries"]}
+    assert by_ctryres['unknown']["sites"] == 1
+    assert by_ctryres['unknown']["reservations"] == 1
+    assert by_ctryres['unknown']["completed"] == 1
+    assert by_ctryres['DE']["sites"] == 1
+    assert by_ctryres['DE']["reservations"] == 1
+    assert by_ctryres['DE']["no_show"] == 1
+    assert by_ctryres['DE']["no_show_permille"] == 1000
+    assert report["reservations"] == 2
+    assert report["hold_fees_cents"] == 800
