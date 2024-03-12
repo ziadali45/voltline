@@ -20,6 +20,7 @@ from voltline.domain import (
     cross_billing,
     cross_charging,
     cross_customer,
+    cross_demand,
     cross_energy,
     cross_estate,
     cross_fleet,
@@ -551,5 +552,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          cross_assets.customer_status_vehicles, actor=False),
     period_verb("site", "country-reservations", "reservations by site country",
                 cross_assets.site_country_reservations),
+    period_verb("session", "start-hour-band-customers", "completed sessions by start hour band",
+                cross_demand.session_start_hour_band_customers),
     # __VERBS__
 )

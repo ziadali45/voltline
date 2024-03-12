@@ -781,3 +781,5 @@ write in their help text and require `--actor` like every mutation.
   vehicles by owner account status.
 - `site country-reservations --from DATE --to DATE` —
   reservations by site country.
+- `session start-hour-band-customers --from DATE --to DATE` —
+  completed sessions by start hour band.
