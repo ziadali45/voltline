@@ -52,3 +52,48 @@ def session_start_hour_band_customers(conn: sqlite3.Connection,
         "period": period_pair(hourband_start, hourband_end), "bands": hourband_rows,
         **totals_of(hourband_rows, ("sessions", "energy_mwh", "amount_cents")),
     }
+
+
+def reservation_start_hour_band_outcomes(conn: sqlite3.Connection,
+                                         reshour_start: date, reshour_end: date) -> Record:
+    """Reservation outcomes by start hour band in a period.
+
+    No-shows cluster by time of day: evening bookings are plans,
+    morning bookings are commitments. Outcomes by start band shows
+    where hold fees should bite harder.
+    """
+    reshour_bounds = period_bounds(reshour_start, reshour_end)
+    reshour_source = conn.execute(
+        "SELECT CASE WHEN CAST(strftime('%H', rhb.starts_at) AS INTEGER) < 6 THEN 'night'"
+        " WHEN CAST(strftime('%H', rhb.starts_at) AS INTEGER) < 12 THEN 'morning' WHEN"
+        " CAST(strftime('%H', rhb.starts_at) AS INTEGER) < 18 THEN 'afternoon' ELSE"
+        " 'evening' END AS hour_band,"
+        " COUNT(*) AS reservations,"
+        " COALESCE(SUM(rhb.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(rhb.status = 'booked'), 0) AS booked,"
+        " COALESCE(SUM(rhb.status = 'no_show'), 0) AS no_show,"
+        " COALESCE(SUM(rhb.status = 'cancelled'), 0) AS cancelled,"
+        " COALESCE(SUM(rhb.status = 'expired'), 0) AS expired,"
+        " COALESCE(SUM(rhb.hold_fee_cents), 0) AS hold_fees_cents,"
+        " COUNT(DISTINCT rhb.customer_id) AS customers,"
+        " COUNT(DISTINCT rhb.connector_id) AS connectors"
+        " FROM reservations rhb"
+        " WHERE rhb.starts_at >= ? AND rhb.starts_at < ?"
+        " GROUP BY hour_band ORDER BY reservations DESC, hour_band", reshour_bounds).fetchall()
+    reshour_total = sum(int(r["reservations"]) for r in reshour_source)
+    reshour_rows = band_rows(reshour_source, key="hour_band",
+                             labels=("night", "morning", "afternoon", "evening"),
+                             ints=("reservations", "completed", "booked", "no_show",
+                                 "cancelled", "expired", "hold_fees_cents", "customers",
+                                 "connectors"))
+    for reshour_entry in reshour_rows:
+        reshour_entry["no_show_permille"] = permille_of(
+            as_int(reshour_entry, "no_show"), as_int(reshour_entry, "reservations"))
+        reshour_entry["completion_permille"] = permille_of(
+            as_int(reshour_entry, "completed"), as_int(reshour_entry, "reservations"))
+        reshour_entry["reservation_share_permille"] = permille_of(
+            as_int(reshour_entry, "reservations"), reshour_total)
+    return {
+        "period": period_pair(reshour_start, reshour_end), "bands": reshour_rows,
+        **totals_of(reshour_rows, ("reservations", "completed", "no_show", "hold_fees_cents")),
+    }

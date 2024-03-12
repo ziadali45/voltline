@@ -554,5 +554,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_assets.site_country_reservations),
     period_verb("session", "start-hour-band-customers", "completed sessions by start hour band",
                 cross_demand.session_start_hour_band_customers),
+    period_verb("reservation", "start-hour-band-outcomes",
+                "reservation outcomes by start hour band",
+                cross_demand.reservation_start_hour_band_outcomes),
     # __VERBS__
 )
