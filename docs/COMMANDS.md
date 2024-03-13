@@ -785,3 +785,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by start hour band.
 - `reservation start-hour-band-outcomes --from DATE --to DATE` —
   reservation outcomes by start hour band.
+- `site status-sessions --from DATE --to DATE` —
+  completed sessions by site status.

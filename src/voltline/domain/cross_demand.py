@@ -97,3 +97,42 @@ def reservation_start_hour_band_outcomes(conn: sqlite3.Connection,
         "period": period_pair(reshour_start, reshour_end), "bands": reshour_rows,
         **totals_of(reshour_rows, ("reservations", "completed", "no_show", "hold_fees_cents")),
     }
+
+
+def site_status_sessions(conn: sqlite3.Connection, sitess_start: date, sitess_end: date) -> Record:
+    """Completed sessions by site status in a period.
+
+    Charging sold at a site marked maintenance is either a status
+    nobody updated or work happening around drivers. Sessions by
+    current site status counts that ambiguity in money.
+    """
+    sitess_bounds = period_bounds(sitess_start, sitess_end)
+    sitess_source = conn.execute(
+        "SELECT sss2.status AS site_status,"
+        " COUNT(DISTINCT sss2.id) AS sites,"
+        " COUNT(DISTINCT ssp.id) AS charge_points,"
+        " COUNT(DISTINCT ssc.id) AS connectors,"
+        " COUNT(ssss.id) AS sessions,"
+        " COALESCE(SUM(ssss.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(ssss.amount_cents), 0) AS amount_cents,"
+        " COUNT(DISTINCT ssss.customer_id) AS customers"
+        " FROM sites sss2 JOIN charge_points ssp ON ssp.site_id = sss2.id JOIN connectors"
+        " ssc ON ssc.charge_point_id = ssp.id LEFT JOIN sessions ssss ON ssss.connector_id ="
+        " ssc.id AND ssss.status = 'completed' AND ssss.ended_at >= ? AND ssss.ended_at < ?"
+        " GROUP BY site_status ORDER BY sites DESC, site_status", sitess_bounds).fetchall()
+    sitess_total = sum(int(r["sessions"]) for r in sitess_source)
+    sitess_rows = band_rows(sitess_source, key="site_status",
+                            labels=("planned", "active", "maintenance", "decommissioned"),
+                            ints=("sites", "charge_points", "connectors", "sessions",
+                                "energy_mwh", "amount_cents", "customers"))
+    for sitess_entry in sitess_rows:
+        sitess_entry["sessions_per_site_milli"] = average_milli_or_zero(
+            as_int(sitess_entry, "sessions"), as_int(sitess_entry, "sites"))
+        sitess_entry["session_share_permille"] = permille_of(
+            as_int(sitess_entry, "sessions"), sitess_total)
+        sitess_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(sitess_entry, "amount_cents"), as_int(sitess_entry, "sessions"))
+    return {
+        "period": period_pair(sitess_start, sitess_end), "statuses": sitess_rows,
+        **totals_of(sitess_rows, ("sites", "sessions", "energy_mwh", "amount_cents")),
+    }
