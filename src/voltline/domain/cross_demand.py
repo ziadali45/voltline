@@ -136,3 +136,43 @@ def site_status_sessions(conn: sqlite3.Connection, sitess_start: date, sitess_en
         "period": period_pair(sitess_start, sitess_end), "statuses": sitess_rows,
         **totals_of(sitess_rows, ("sites", "sessions", "energy_mwh", "amount_cents")),
     }
+
+
+def connector_status_sessions(conn: sqlite3.Connection,
+                              cnstat_start: date, cnstat_end: date) -> Record:
+    """Completed sessions by current connector status in a period.
+
+    A plug that sold charging yesterday and is faulted today is the
+    repair queue in one row. Sessions by current connector status
+    sizes the demand each unavailable plug was carrying.
+    """
+    cnstat_bounds = period_bounds(cnstat_start, cnstat_end)
+    cnstat_source = conn.execute(
+        "SELECT cnc.status AS connector_status,"
+        " COUNT(DISTINCT cnc.id) AS connectors,"
+        " COUNT(DISTINCT cnc.charge_point_id) AS charge_points,"
+        " COUNT(cns.id) AS sessions,"
+        " COALESCE(SUM(cns.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(cns.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(cns.idle_minutes), 0) AS idle_minutes,"
+        " COUNT(DISTINCT cns.customer_id) AS customers"
+        " FROM connectors cnc LEFT JOIN sessions cns ON cns.connector_id = cnc.id AND"
+        " cns.status = 'completed' AND cns.ended_at >= ? AND cns.ended_at < ?"
+        " GROUP BY connector_status ORDER BY connectors DESC, connector_status",
+        cnstat_bounds).fetchall()
+    cnstat_total = sum(int(r["sessions"]) for r in cnstat_source)
+    cnstat_rows = band_rows(cnstat_source, key="connector_status",
+                            labels=("available", "charging", "reserved", "faulted", "offline"),
+                            ints=("connectors", "charge_points", "sessions", "energy_mwh",
+                                "amount_cents", "idle_minutes", "customers"))
+    for cnstat_entry in cnstat_rows:
+        cnstat_entry["sessions_per_connector_milli"] = average_milli_or_zero(
+            as_int(cnstat_entry, "sessions"), as_int(cnstat_entry, "connectors"))
+        cnstat_entry["session_share_permille"] = permille_of(
+            as_int(cnstat_entry, "sessions"), cnstat_total)
+        cnstat_entry["average_energy_milli_mwh"] = average_milli_or_zero(
+            as_int(cnstat_entry, "energy_mwh"), as_int(cnstat_entry, "sessions"))
+    return {
+        "period": period_pair(cnstat_start, cnstat_end), "statuses": cnstat_rows,
+        **totals_of(cnstat_rows, ("connectors", "sessions", "energy_mwh", "amount_cents")),
+    }
