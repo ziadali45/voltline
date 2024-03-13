@@ -86,3 +86,29 @@ def test_site_status_sessions(conn: sqlite3.Connection, network: dict[str, Recor
     assert by_sitess['planned']["sessions"] == 0
     assert by_sitess['decommissioned']["sites"] == 0
     assert report["sessions"] == 2
+
+
+def test_connector_status_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=11)
+    cnstat_plug = make(conn, "connector", charge_point_id=rid(network["charge_point"]),
+            label="F2", standard="ccs", max_power_kw=150)
+    cnstat_session = start_session(conn, network, connector_id=rid(cnstat_plug),
+            started_at=datetime(2026, 12, 12, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(cnstat_session), actor=ACTOR, end_meter_mwh=21_000_000,
+            ended_at=datetime(2026, 12, 12, 11, tzinfo=UTC))
+    # Sold while available, faulted afterwards.
+    conn.execute("UPDATE connectors SET status = 'faulted'" " WHERE id = ?",
+            (rid(cnstat_plug),))
+    make(conn, "connector", charge_point_id=rid(network["charge_point"]), label="O1",
+            standard="type2", max_power_kw=22, status="offline")
+    report = cross_demand.connector_status_sessions(conn, *DEC)
+    by_cnstat = {row["connector_status"]: row for row in report["statuses"]}
+    assert by_cnstat['available']["connectors"] == 1
+    assert by_cnstat['available']["sessions"] == 1
+    assert by_cnstat['faulted']["connectors"] == 1
+    assert by_cnstat['faulted']["sessions"] == 1
+    assert by_cnstat['faulted']["amount_cents"] == 950
+    assert by_cnstat['offline']["connectors"] == 1
+    assert by_cnstat['offline']["sessions"] == 0
+    assert by_cnstat['charging']["connectors"] == 0
+    assert report["sessions"] == 2

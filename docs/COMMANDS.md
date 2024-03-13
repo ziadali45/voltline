@@ -787,3 +787,5 @@ write in their help text and require `--actor` like every mutation.
   reservation outcomes by start hour band.
 - `site status-sessions --from DATE --to DATE` —
   completed sessions by site status.
+- `connector status-sessions --from DATE --to DATE` —
+  completed sessions by current connector status.
