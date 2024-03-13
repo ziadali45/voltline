@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from conftest import ACTOR, DEC, completed_session, seeded_booking, start_session
+from conftest import ACTOR, DEC, completed_session, make, seeded_booking, start_session
 from voltline.domain import charging, cross_demand
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -55,3 +55,34 @@ def test_reservation_start_hour_band_outcomes(
     assert by_reshour['night']["booked"] == 1
     assert by_reshour['afternoon']["reservations"] == 0
     assert report["reservations"] == 3
+
+
+def test_site_status_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=10)
+    sitess_site = make(conn, "site", status="active", grid_capacity_kw=300, city="Hull")
+    sitess_point = make(conn, "charge_point", site_id=rid(sitess_site), vendor="ABB")
+    sitess_plug = make(conn, "connector", charge_point_id=rid(sitess_point), label="M1",
+            standard="ccs")
+    sitess_session = start_session(conn, network, connector_id=rid(sitess_plug),
+            started_at=datetime(2026, 12, 12, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(sitess_session), actor=ACTOR, end_meter_mwh=11_000_000,
+            ended_at=datetime(2026, 12, 12, 11, tzinfo=UTC))
+    # Sold while active, in maintenance afterwards.
+    conn.execute("UPDATE sites SET status = 'maintenance'" " WHERE id = ?", (rid(sitess_site),))
+    sitess_planned = make(conn, "site", status="planned", grid_capacity_kw=500, city="Bath")
+    sitess_planned_point = make(conn, "charge_point", site_id=rid(sitess_planned),
+            max_power_kw=150)
+    make(conn, "connector", charge_point_id=rid(sitess_planned_point), label="P1",
+            standard="ccs")
+    report = cross_demand.site_status_sessions(conn, *DEC)
+    by_sitess = {row["site_status"]: row for row in report["statuses"]}
+    assert by_sitess['active']["sites"] == 1
+    assert by_sitess['active']["sessions"] == 1
+    assert by_sitess['active']["amount_cents"] == 950
+    assert by_sitess['maintenance']["sites"] == 1
+    assert by_sitess['maintenance']["sessions"] == 1
+    assert by_sitess['maintenance']["energy_mwh"] == 10000000
+    assert by_sitess['planned']["sites"] == 1
+    assert by_sitess['planned']["sessions"] == 0
+    assert by_sitess['decommissioned']["sites"] == 0
+    assert report["sessions"] == 2
