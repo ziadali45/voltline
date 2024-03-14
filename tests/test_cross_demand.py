@@ -112,3 +112,24 @@ def test_connector_status_sessions(conn: sqlite3.Connection, network: dict[str, 
     assert by_cnstat['offline']["sessions"] == 0
     assert by_cnstat['charging']["connectors"] == 0
     assert report["sessions"] == 2
+
+
+def test_customer_joined_month_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    completed_session(conn, network, day=12)
+    joinmo_old = make(conn, "customer", joined_on="2025-06-15", email="june25@example.com")
+    completed_session(conn, network, day=14, customer=joinmo_old)
+    make(conn, "customer", joined_on="2026-12-01", email="dec26@example.com")
+    report = cross_demand.customer_joined_month_sessions(conn, *DEC)
+    by_joinmo = {row["joined_month"]: row for row in report["months"]}
+    assert by_joinmo['unknown']["customers"] == 1
+    assert by_joinmo['unknown']["sessions"] == 1
+    assert by_joinmo['2025-06']["customers"] == 1
+    assert by_joinmo['2025-06']["sessions"] == 1
+    assert by_joinmo['2025-06']["amount_cents"] == 950
+    assert by_joinmo['2025-06']["sessions_per_customer_milli"] == 1000
+    assert by_joinmo['2026-12']["customers"] == 1
+    assert by_joinmo['2026-12']["sessions"] == 0
+    assert report["customers"] == 3
+    assert report["sessions"] == 2

@@ -5,7 +5,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, band_rows, period_pair, permille_of, totals_of
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    label_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+)
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -175,4 +182,44 @@ def connector_status_sessions(conn: sqlite3.Connection,
     return {
         "period": period_pair(cnstat_start, cnstat_end), "statuses": cnstat_rows,
         **totals_of(cnstat_rows, ("connectors", "sessions", "energy_mwh", "amount_cents")),
+    }
+
+
+def customer_joined_month_sessions(conn: sqlite3.Connection,
+                                   joinmo_start: date, joinmo_end: date) -> Record:
+    """Sessions by month the customer joined in a period.
+
+    Monthly cohorts show whether new joiners charge at all in their
+    first season. Sessions per customer by join month, unknown join
+    dates apart, is the activation curve already sitting in the data.
+    """
+    joinmo_bounds = period_bounds(joinmo_start, joinmo_end)
+    joinmo_source = conn.execute(
+        "SELECT CASE WHEN jmc.joined_on IS NULL THEN 'unknown' ELSE substr(jmc.joined_on, 1,"
+        " 7) END AS joined_month,"
+        " COUNT(DISTINCT jmc.id) AS customers,"
+        " COUNT(jms.id) AS sessions,"
+        " COALESCE(SUM(jms.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(jms.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(jms.idle_minutes), 0) AS idle_minutes,"
+        " COUNT(DISTINCT jms.connector_id) AS connectors,"
+        " COUNT(DISTINCT jms.tariff_id) AS tariffs"
+        " FROM customers jmc LEFT JOIN sessions jms ON jms.customer_id = jmc.id AND"
+        " jms.status = 'completed' AND jms.ended_at >= ? AND jms.ended_at < ?"
+        " GROUP BY joined_month ORDER BY customers DESC, joined_month",
+        joinmo_bounds).fetchall()
+    joinmo_rows = label_rows(joinmo_source,
+                             ints=("customers", "sessions", "energy_mwh", "amount_cents",
+                                 "idle_minutes", "connectors", "tariffs"),
+                             strs=("joined_month",))
+    for joinmo_entry in joinmo_rows:
+        joinmo_entry["sessions_per_customer_milli"] = average_milli_or_zero(
+            as_int(joinmo_entry, "sessions"), as_int(joinmo_entry, "customers"))
+        joinmo_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(joinmo_entry, "amount_cents"), as_int(joinmo_entry, "sessions"))
+        joinmo_entry["energy_per_customer_milli_mwh"] = average_milli_or_zero(
+            as_int(joinmo_entry, "energy_mwh"), as_int(joinmo_entry, "customers"))
+    return {
+        "period": period_pair(joinmo_start, joinmo_end), "months": joinmo_rows,
+        **totals_of(joinmo_rows, ("customers", "sessions", "energy_mwh", "amount_cents")),
     }
