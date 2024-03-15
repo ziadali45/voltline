@@ -223,3 +223,47 @@ def customer_joined_month_sessions(conn: sqlite3.Connection,
         "period": period_pair(joinmo_start, joinmo_end), "months": joinmo_rows,
         **totals_of(joinmo_rows, ("customers", "sessions", "energy_mwh", "amount_cents")),
     }
+
+
+def session_energy_band_customers(conn: sqlite3.Connection,
+                                  energyband_start: date, energyband_end: date) -> Record:
+    """Completed sessions by energy delivered band in a period.
+
+    Top-ups and full charges are different products sharing one plug.
+    Sessions by energy band, with customer spread, shows which product
+    each part of the estate really sells.
+    """
+    energyband_bounds = period_bounds(energyband_start, energyband_end)
+    energyband_source = conn.execute(
+        "SELECT CASE WHEN ebs.energy_mwh < 5000000 THEN 'under_5kwh' WHEN ebs.energy_mwh <"
+        " 20000000 THEN '5_to_19kwh' WHEN ebs.energy_mwh < 50000000 THEN '20_to_49kwh' ELSE"
+        " '50_plus_kwh' END AS energy_band,"
+        " COUNT(*) AS sessions,"
+        " COALESCE(SUM(ebs.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(ebs.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(ebs.tax_cents), 0) AS tax_cents,"
+        " COALESCE(SUM(ebs.idle_minutes), 0) AS idle_minutes,"
+        " COUNT(DISTINCT ebs.customer_id) AS customers,"
+        " COUNT(DISTINCT ebs.vehicle_id) AS vehicles,"
+        " COUNT(DISTINCT ebs.connector_id) AS connectors"
+        " FROM sessions ebs"
+        " WHERE ebs.status = 'completed' AND ebs.ended_at >= ? AND ebs.ended_at < ?"
+        " GROUP BY energy_band ORDER BY sessions DESC, energy_band",
+        energyband_bounds).fetchall()
+    energyband_total = sum(int(r["sessions"]) for r in energyband_source)
+    energyband_rows = band_rows(energyband_source, key="energy_band",
+                                labels=("under_5kwh", "5_to_19kwh", "20_to_49kwh",
+                                    "50_plus_kwh"),
+                                ints=("sessions", "energy_mwh", "amount_cents", "tax_cents",
+                                    "idle_minutes", "customers", "vehicles", "connectors"))
+    for energyband_entry in energyband_rows:
+        energyband_entry["session_share_permille"] = permille_of(
+            as_int(energyband_entry, "sessions"), energyband_total)
+        energyband_entry["average_energy_milli_mwh"] = average_milli_or_zero(
+            as_int(energyband_entry, "energy_mwh"), as_int(energyband_entry, "sessions"))
+        energyband_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(energyband_entry, "amount_cents"), as_int(energyband_entry, "sessions"))
+    return {
+        "period": period_pair(energyband_start, energyband_end), "bands": energyband_rows,
+        **totals_of(energyband_rows, ("sessions", "energy_mwh", "amount_cents")),
+    }
