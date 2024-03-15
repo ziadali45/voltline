@@ -29,6 +29,7 @@ from voltline.domain import (
     cross_network,
     cross_operations,
     cross_people,
+    cross_quality,
     cross_risk,
     cross_service,
     cross_sites,
@@ -567,5 +568,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("session", "energy-band-customers",
                 "completed sessions by energy delivered band",
                 cross_demand.session_energy_band_customers),
+    period_verb("fault", "severity-source-matrix",
+                "faults by severity with reporting source split",
+                cross_quality.fault_severity_source_matrix),
     # __VERBS__
 )
