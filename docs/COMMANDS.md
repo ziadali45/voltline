@@ -791,3 +791,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by current connector status.
 - `customer joined-month-sessions --from DATE --to DATE` —
   sessions by month the customer joined.
+- `session energy-band-customers --from DATE --to DATE` —
+  completed sessions by energy delivered band.

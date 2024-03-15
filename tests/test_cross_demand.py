@@ -133,3 +133,25 @@ def test_customer_joined_month_sessions(
     assert by_joinmo['2026-12']["sessions"] == 0
     assert report["customers"] == 3
     assert report["sessions"] == 2
+
+
+def test_session_energy_band_customers(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    completed_session(conn, network, day=10)
+    completed_session(conn, network, day=12, end_meter=6_000_000)
+    completed_session(conn, network, day=14, end_meter=56_000_000)
+    report = cross_demand.session_energy_band_customers(conn, *DEC)
+    by_energyband = {row["energy_band"]: row for row in report["bands"]}
+    assert by_energyband['20_to_49kwh']["sessions"] == 1
+    assert by_energyband['20_to_49kwh']["energy_mwh"] == 20000000
+    assert by_energyband['20_to_49kwh']["amount_cents"] == 950
+    assert by_energyband['5_to_19kwh']["sessions"] == 1
+    assert by_energyband['5_to_19kwh']["energy_mwh"] == 5000000
+    assert by_energyband['5_to_19kwh']["amount_cents"] == 275
+    assert by_energyband['50_plus_kwh']["sessions"] == 1
+    assert by_energyband['50_plus_kwh']["energy_mwh"] == 55000000
+    assert by_energyband['50_plus_kwh']["amount_cents"] == 2525
+    assert by_energyband['under_5kwh']["sessions"] == 0
+    assert report["sessions"] == 3
+    assert report["energy_mwh"] == 80000000

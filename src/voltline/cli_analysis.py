@@ -564,5 +564,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_demand.connector_status_sessions),
     period_verb("customer", "joined-month-sessions", "sessions by month the customer joined",
                 cross_demand.customer_joined_month_sessions),
+    period_verb("session", "energy-band-customers",
+                "completed sessions by energy delivered band",
+                cross_demand.session_energy_band_customers),
     # __VERBS__
 )
