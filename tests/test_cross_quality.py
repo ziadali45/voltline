@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import date, datetime
 
-from conftest import DEC, make
-from voltline.domain import cross_quality
+from conftest import ACTOR, DEC, make, seeded_fault
+from voltline.domain import cross_quality, faults
 from voltline.store import Record, rid
+from voltline.timeutil import UTC
 
 
 def test_fault_severity_source_matrix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -34,3 +36,36 @@ def test_fault_severity_source_matrix(conn: sqlite3.Connection, network: dict[st
     assert by_sevsrc['critical']["open_faults"] == 1
     assert report["faults"] == 4
     assert report["telemetry"] == 1
+
+
+def test_maintenance_estimate_band_outcomes(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    estband_fault = seeded_fault(conn, rid(network["charge_point"]), "E-EST", "high",
+            datetime(2026, 12, 10, 9, tzinfo=UTC))
+    estband_done = faults.schedule_maintenance(conn, actor=ACTOR,
+            charge_point_id=rid(network["charge_point"]), title="Replace fan",
+            scheduled_for=date(2026, 12, 11), fault_id=rid(estband_fault), technician="Ada",
+            estimated_cost_cents=8_000)
+    faults.complete_maintenance(conn, rid(estband_done), actor=ACTOR, actual_cost_cents=9_000,
+            moment=datetime(2026, 12, 11, 14, tzinfo=UTC))
+    faults.schedule_maintenance(conn, actor=ACTOR,
+            charge_point_id=rid(network["charge_point"]), title="Inspect cable",
+            scheduled_for=date(2026, 12, 12), technician="Ben")
+    estband_big = faults.schedule_maintenance(conn, actor=ACTOR,
+            charge_point_id=rid(network["charge_point"]), title="Rebuild cabinet",
+            scheduled_for=date(2026, 12, 13), technician="Ada", estimated_cost_cents=25_000)
+    faults.cancel_maintenance(conn, rid(estband_big), actor=ACTOR)
+    report = cross_quality.maintenance_estimate_band_outcomes(conn, *DEC)
+    by_estband = {row["estimate_band"]: row for row in report["bands"]}
+    assert by_estband['50_to_199']["jobs"] == 1
+    assert by_estband['50_to_199']["completed"] == 1
+    assert by_estband['50_to_199']["actual_cents"] == 9000
+    assert by_estband['50_to_199']["actual_vs_estimate_permille"] == 1125
+    assert by_estband['50_to_199']["severe_linked"] == 1
+    assert by_estband['no_estimate']["jobs"] == 1
+    assert by_estband['no_estimate']["scheduled"] == 1
+    assert by_estband['200_plus']["jobs"] == 1
+    assert by_estband['200_plus']["cancelled"] == 1
+    assert by_estband['under_50']["jobs"] == 0
+    assert report["jobs"] == 3
