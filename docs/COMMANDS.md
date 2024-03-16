@@ -795,3 +795,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by energy delivered band.
 - `fault severity-source-matrix --from DATE --to DATE` —
   faults by severity with reporting source split.
+- `maintenance-job estimate-band-outcomes --from DATE --to DATE` —
+  maintenance outcomes by estimate size band.
