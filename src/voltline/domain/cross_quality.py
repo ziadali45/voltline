@@ -5,7 +5,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, band_rows, period_pair, permille_of, totals_of
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    label_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+)
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -139,4 +146,41 @@ def campaign_status_version_targets(conn: sqlite3.Connection,
     return {
         "period": period_pair(campver_start, campver_end), "statuses": campver_rows,
         **totals_of(campver_rows, ("campaigns", "targets", "updated", "failed")),
+    }
+
+
+def notification_template_channel_status(conn: sqlite3.Connection) -> Record:
+    """Notifications by template with channel split.
+
+    A template sent by email and SMS fails on different infrastructure
+    each time. Template rows carry the channel split beside delivery
+    outcomes so the failing route is named.
+    """
+    tmplchan_source = conn.execute(
+        "SELECT tcn.template AS template,"
+        " COUNT(*) AS notifications,"
+        " COALESCE(SUM(tcn.status = 'sent'), 0) AS sent,"
+        " COALESCE(SUM(tcn.status = 'failed'), 0) AS failed,"
+        " COALESCE(SUM(tcn.status = 'queued'), 0) AS queued,"
+        " COUNT(DISTINCT tcn.channel) AS channels,"
+        " COUNT(DISTINCT tcn.customer_id) AS customers,"
+        " COALESCE(SUM(tcn.channel = 'email'), 0) AS email_count,"
+        " COALESCE(SUM(tcn.channel = 'sms'), 0) AS sms_count,"
+        " COALESCE(SUM(tcn.channel = 'push'), 0) AS push_count"
+        " FROM notifications tcn"
+        " GROUP BY template ORDER BY notifications DESC, template").fetchall()
+    tmplchan_rows = label_rows(tmplchan_source,
+                               ints=("notifications", "sent", "failed", "queued", "channels",
+                                   "customers", "email_count", "sms_count", "push_count"),
+                               strs=("template",))
+    for tmplchan_entry in tmplchan_rows:
+        tmplchan_entry["sent_permille"] = permille_of(
+            as_int(tmplchan_entry, "sent"), as_int(tmplchan_entry, "notifications"))
+        tmplchan_entry["failure_permille"] = permille_of(
+            as_int(tmplchan_entry, "failed"), as_int(tmplchan_entry, "notifications"))
+        tmplchan_entry["notifications_per_customer_milli"] = average_milli_or_zero(
+            as_int(tmplchan_entry, "notifications"), as_int(tmplchan_entry, "customers"))
+    return {
+        "templates": tmplchan_rows,
+        **totals_of(tmplchan_rows, ("notifications", "sent", "failed", "queued")),
     }
