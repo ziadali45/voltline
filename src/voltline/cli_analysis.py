@@ -580,5 +580,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("notification", "template-channel-status",
          "notifications by template with channel split",
          cross_quality.notification_template_channel_status, actor=False),
+    today_verb("api-key", "scope-band-expiry", "api keys by scope band with expiry exposure",
+               cross_quality.api_key_scope_band_expiry),
     # __VERBS__
 )
