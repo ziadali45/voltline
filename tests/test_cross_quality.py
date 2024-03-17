@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from conftest import ACTOR, DEC, make, seeded_fault
+from conftest import ACTOR, DEC, make, make_campaign, seeded_fault
 from voltline.domain import cross_quality, faults
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -69,3 +69,31 @@ def test_maintenance_estimate_band_outcomes(
     assert by_estband['200_plus']["cancelled"] == 1
     assert by_estband['under_50']["jobs"] == 0
     assert report["jobs"] == 3
+
+
+def test_campaign_status_version_targets(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    campver_draft = make_campaign(conn, "Winter rollout")
+    make(conn, "campaign_target", campaign_id=rid(campver_draft),
+            charge_point_id=rid(network["charge_point"]), status="updated")
+    campver_point = make(conn, "charge_point", site_id=rid(network["site"]), vendor="ABB")
+    make(conn, "campaign_target", campaign_id=rid(campver_draft),
+            charge_point_id=rid(campver_point), status="failed")
+    campver_rolling = make(conn, "firmware_campaign", name="Spring rollout",
+            target_version="2.1.0", status="rolling", scheduled_for="2026-12-20")
+    make(conn, "campaign_target", campaign_id=rid(campver_rolling),
+            charge_point_id=rid(network["charge_point"]), status="pending")
+    report = cross_quality.campaign_status_version_targets(conn, *DEC)
+    by_campver = {row["campaign_status"]: row for row in report["statuses"]}
+    assert by_campver['draft']["campaigns"] == 1
+    assert by_campver['draft']["targets"] == 2
+    assert by_campver['draft']["updated"] == 1
+    assert by_campver['draft']["failed"] == 1
+    assert by_campver['draft']["versions"] == 1
+    assert by_campver['rolling']["campaigns"] == 1
+    assert by_campver['rolling']["targets"] == 1
+    assert by_campver['rolling']["pending"] == 1
+    assert by_campver['completed']["campaigns"] == 0
+    assert report["campaigns"] == 2
+    assert report["targets"] == 3

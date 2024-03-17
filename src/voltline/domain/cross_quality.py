@@ -6,6 +6,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import as_int, band_rows, period_pair, permille_of, totals_of
+from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -94,4 +95,48 @@ def maintenance_estimate_band_outcomes(conn: sqlite3.Connection,
     return {
         "period": period_pair(estband_start, estband_end), "bands": estband_rows,
         **totals_of(estband_rows, ("jobs", "completed", "estimated_cents", "actual_cents")),
+    }
+
+
+def campaign_status_version_targets(conn: sqlite3.Connection,
+                                    campver_start: date, campver_end: date) -> Record:
+    """Campaign targets by status with version spread in a period.
+
+    A rolling campaign and a draft campaign fail differently, and
+    version spread inside each status shows whether one release
+    dominates the risk. Status rows carry that spread beside target
+    outcomes.
+    """
+    campver_bounds = period_bounds(campver_start, campver_end)
+    campver_source = conn.execute(
+        "SELECT cvc2.status AS campaign_status,"
+        " COUNT(DISTINCT cvc2.id) AS campaigns,"
+        " COUNT(cvt.id) AS targets,"
+        " COALESCE(SUM(cvt.status = 'pending'), 0) AS pending,"
+        " COALESCE(SUM(cvt.status = 'updating'), 0) AS updating,"
+        " COALESCE(SUM(cvt.status = 'updated'), 0) AS updated,"
+        " COALESCE(SUM(cvt.status = 'failed'), 0) AS failed,"
+        " COALESCE(SUM(cvt.status = 'rolled_back'), 0) AS rolled_back_targets,"
+        " COUNT(DISTINCT cvc2.target_version) AS versions,"
+        " COUNT(DISTINCT cvt.charge_point_id) AS charge_points"
+        " FROM firmware_campaigns cvc2 LEFT JOIN campaign_targets cvt ON cvt.campaign_id ="
+        " cvc2.id"
+        " WHERE cvc2.scheduled_for >= substr(?, 1, 10) AND cvc2.scheduled_for < substr(?, 1,"
+        " 10)"
+        " GROUP BY campaign_status ORDER BY campaigns DESC, campaign_status",
+        campver_bounds).fetchall()
+    campver_rows = band_rows(campver_source, key="campaign_status",
+                             labels=("draft", "rolling", "completed", "rolled_back"),
+                             ints=("campaigns", "targets", "pending", "updating", "updated",
+                                 "failed", "rolled_back_targets", "versions", "charge_points"))
+    for campver_entry in campver_rows:
+        campver_entry["updated_permille"] = permille_of(
+            as_int(campver_entry, "updated"), as_int(campver_entry, "targets"))
+        campver_entry["failure_permille"] = permille_of(
+            as_int(campver_entry, "failed"), as_int(campver_entry, "targets"))
+        campver_entry["targets_per_campaign_milli"] = average_milli_or_zero(
+            as_int(campver_entry, "targets"), as_int(campver_entry, "campaigns"))
+    return {
+        "period": period_pair(campver_start, campver_end), "statuses": campver_rows,
+        **totals_of(campver_rows, ("campaigns", "targets", "updated", "failed")),
     }
