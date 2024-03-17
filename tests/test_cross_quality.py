@@ -97,3 +97,28 @@ def test_campaign_status_version_targets(
     assert by_campver['completed']["campaigns"] == 0
     assert report["campaigns"] == 2
     assert report["targets"] == 3
+
+
+def test_notification_template_channel_status(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "notification", customer_id=rid(network["customer"]), channel="email",
+            template="receipt", status="sent", payload_summary="receipt 950")
+    make(conn, "notification", customer_id=rid(network["customer"]), channel="sms",
+            template="receipt", status="failed", payload_summary="receipt 950")
+    tmplchan_suspended = make(conn, "customer", status="suspended", email="held9@example.com")
+    make(conn, "notification", customer_id=rid(tmplchan_suspended), channel="push",
+            template="dunning", status="queued", payload_summary="balance due")
+    report = cross_quality.notification_template_channel_status(conn)
+    by_tmplchan = {row["template"]: row for row in report["templates"]}
+    assert by_tmplchan['receipt']["notifications"] == 2
+    assert by_tmplchan['receipt']["sent"] == 1
+    assert by_tmplchan['receipt']["failed"] == 1
+    assert by_tmplchan['receipt']["channels"] == 2
+    assert by_tmplchan['receipt']["email_count"] == 1
+    assert by_tmplchan['receipt']["sms_count"] == 1
+    assert by_tmplchan['dunning']["notifications"] == 1
+    assert by_tmplchan['dunning']["queued"] == 1
+    assert by_tmplchan['dunning']["push_count"] == 1
+    assert report["notifications"] == 3
+    assert "receipt 950" not in str(report)
