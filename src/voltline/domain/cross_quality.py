@@ -184,3 +184,44 @@ def notification_template_channel_status(conn: sqlite3.Connection) -> Record:
         "templates": tmplchan_rows,
         **totals_of(tmplchan_rows, ("notifications", "sent", "failed", "queued")),
     }
+
+
+def api_key_scope_band_expiry(conn: sqlite3.Connection, today: date) -> Record:
+    """Api keys by scope band with expiry exposure as of a date.
+
+    Expiry risk concentrates where scope is widest: an admin key
+    lapsing breaks operations, a read key breaks a dashboard. Scope
+    bands carry expiry exposure from a stated date.
+    """
+    scopeexp_source = conn.execute(
+        "SELECT CASE WHEN ska.scopes LIKE '%admin%' THEN 'admin' WHEN ska.scopes LIKE"
+        " '%write%' THEN 'write' ELSE 'read_only' END AS scope_band,"
+        " COUNT(*) AS keys,"
+        " COALESCE(SUM(ska.status = 'active'), 0) AS active,"
+        " COALESCE(SUM(ska.status = 'revoked'), 0) AS revoked,"
+        " COUNT(DISTINCT ska.customer_id) AS customers,"
+        " COALESCE(SUM(ska.expires_at IS NOT NULL AND substr(ska.expires_at, 1, 10) >= ? AND"
+        " substr(ska.expires_at, 1, 10) < date(?, '+90 days')), 0) AS expiring_within_90,"
+        " COALESCE(SUM(ska.expires_at IS NOT NULL AND substr(ska.expires_at, 1, 10) < ?), 0)"
+        " AS expired_by_date,"
+        " COALESCE(SUM(ska.expires_at IS NULL), 0) AS no_expiry,"
+        " COALESCE(SUM(ska.last_used_at IS NULL), 0) AS never_used"
+        " FROM api_keys ska"
+        " GROUP BY scope_band ORDER BY keys DESC, scope_band",
+        (today.isoformat(), today.isoformat(), today.isoformat())).fetchall()
+    scopeexp_rows = band_rows(scopeexp_source, key="scope_band",
+                              labels=("admin", "write", "read_only"),
+                              ints=("keys", "active", "revoked", "customers",
+                                  "expiring_within_90", "expired_by_date", "no_expiry",
+                                  "never_used"))
+    for scopeexp_entry in scopeexp_rows:
+        scopeexp_entry["active_permille"] = permille_of(
+            as_int(scopeexp_entry, "active"), as_int(scopeexp_entry, "keys"))
+        scopeexp_entry["expiring_permille"] = permille_of(
+            as_int(scopeexp_entry, "expiring_within_90"), as_int(scopeexp_entry, "keys"))
+        scopeexp_entry["never_used_permille"] = permille_of(
+            as_int(scopeexp_entry, "never_used"), as_int(scopeexp_entry, "keys"))
+    return {
+        "today": today.isoformat(), "bands": scopeexp_rows,
+        **totals_of(scopeexp_rows, ("keys", "active", "expiring_within_90", "no_expiry")),
+    }

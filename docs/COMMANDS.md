@@ -801,3 +801,5 @@ write in their help text and require `--actor` like every mutation.
   campaign targets by status with version spread.
 - `notification template-channel-status` —
   notifications by template with channel split.
+- `api-key scope-band-expiry --today DATE` —
+  api keys by scope band with expiry exposure.
