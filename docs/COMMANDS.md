@@ -799,3 +799,5 @@ write in their help text and require `--actor` like every mutation.
   maintenance outcomes by estimate size band.
 - `firmware-campaign status-version-targets --from DATE --to DATE` —
   campaign targets by status with version spread.
+- `notification template-channel-status` —
+  notifications by template with channel split.
