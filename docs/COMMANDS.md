@@ -797,3 +797,5 @@ write in their help text and require `--actor` like every mutation.
   faults by severity with reporting source split.
 - `maintenance-job estimate-band-outcomes --from DATE --to DATE` —
   maintenance outcomes by estimate size band.
+- `firmware-campaign status-version-targets --from DATE --to DATE` —
+  campaign targets by status with version spread.
