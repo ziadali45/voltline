@@ -122,3 +122,25 @@ def test_notification_template_channel_status(
     assert by_tmplchan['dunning']["push_count"] == 1
     assert report["notifications"] == 3
     assert "receipt 950" not in str(report)
+
+
+def test_api_key_scope_band_expiry(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "api_key", customer_id=rid(network["customer"]), label="ops console",
+            scopes="read,admin", status="active", expires_at="2027-02-01T00:00:00Z")
+    scopeexp_suspended = make(conn, "customer", status="suspended", email="parked9@example.com")
+    make(conn, "api_key", customer_id=rid(scopeexp_suspended), label="fleet sync",
+            scopes="read,write", status="active")
+    make(conn, "api_key", customer_id=rid(network["customer"]), label="dashboard",
+            scopes="read", status="revoked", expires_at="2026-12-01T00:00:00Z")
+    report = cross_quality.api_key_scope_band_expiry(conn, date(2026, 12, 20))
+    by_scopeexp = {row["scope_band"]: row for row in report["bands"]}
+    assert by_scopeexp['admin']["keys"] == 1
+    assert by_scopeexp['admin']["active"] == 1
+    assert by_scopeexp['admin']["expiring_within_90"] == 1
+    assert by_scopeexp['write']["keys"] == 1
+    assert by_scopeexp['write']["no_expiry"] == 1
+    assert by_scopeexp['read_only']["keys"] == 1
+    assert by_scopeexp['read_only']["revoked"] == 1
+    assert by_scopeexp['read_only']["expired_by_date"] == 1
+    assert report["keys"] == 3
+    assert "key_hash" not in str(report)
