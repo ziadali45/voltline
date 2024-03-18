@@ -803,3 +803,5 @@ write in their help text and require `--actor` like every mutation.
   notifications by template with channel split.
 - `api-key scope-band-expiry --today DATE` —
   api keys by scope band with expiry exposure.
+- `load-event reason-duration --from DATE --to DATE` —
+  load events by reason with total capped duration.
