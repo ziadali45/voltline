@@ -582,5 +582,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          cross_quality.notification_template_channel_status, actor=False),
     today_verb("api-key", "scope-band-expiry", "api keys by scope band with expiry exposure",
                cross_quality.api_key_scope_band_expiry),
+    period_verb("load-event", "reason-duration",
+                "load events by reason with total capped duration",
+                cross_quality.load_event_reason_duration),
     # __VERBS__
 )
