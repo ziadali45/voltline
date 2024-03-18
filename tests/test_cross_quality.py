@@ -144,3 +144,28 @@ def test_api_key_scope_band_expiry(conn: sqlite3.Connection, network: dict[str, 
     assert by_scopeexp['read_only']["expired_by_date"] == 1
     assert report["keys"] == 3
     assert "key_hash" not in str(report)
+
+
+def test_load_event_reason_duration(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "load_event", site_id=rid(network["site"]), starts_at="2026-12-10T17:00:00Z",
+            ends_at="2026-12-10T19:00:00Z", cap_kw=200, reason="peak_shaving",
+            status="completed")
+    make(conn, "load_event", site_id=rid(network["site"]), starts_at="2026-12-11T17:00:00Z",
+            ends_at="2026-12-11T17:30:00Z", cap_kw=80, reason="emergency", status="active")
+    loaddur2_site = make(conn, "site", status="maintenance", grid_capacity_kw=700, city="Hull")
+    make(conn, "load_event", site_id=rid(loaddur2_site), starts_at="2026-12-12T08:00:00Z",
+            ends_at="2026-12-12T16:00:00Z", cap_kw=450, reason="grid_signal",
+            status="scheduled")
+    report = cross_quality.load_event_reason_duration(conn, *DEC)
+    by_loaddur2 = {row["reason"]: row for row in report["reasons"]}
+    assert by_loaddur2['peak_shaving']["events"] == 1
+    assert by_loaddur2['peak_shaving']["duration_minutes"] == 120
+    assert by_loaddur2['peak_shaving']["cap_kw_total"] == 200
+    assert by_loaddur2['emergency']["events"] == 1
+    assert by_loaddur2['emergency']["duration_minutes"] == 30
+    assert by_loaddur2['grid_signal']["events"] == 1
+    assert by_loaddur2['grid_signal']["duration_minutes"] == 480
+    assert by_loaddur2['grid_signal']["active_site_events"] == 0
+    assert by_loaddur2['maintenance']["events"] == 0
+    assert report["events"] == 3
+    assert report["duration_minutes"] == 630

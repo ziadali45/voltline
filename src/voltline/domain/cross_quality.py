@@ -225,3 +225,47 @@ def api_key_scope_band_expiry(conn: sqlite3.Connection, today: date) -> Record:
         "today": today.isoformat(), "bands": scopeexp_rows,
         **totals_of(scopeexp_rows, ("keys", "active", "expiring_within_90", "no_expiry")),
     }
+
+
+def load_event_reason_duration(conn: sqlite3.Connection,
+                               loaddur2_start: date, loaddur2_end: date) -> Record:
+    """Load events by reason with total capped duration in a period.
+
+    Reason counts hide duration: one emergency hour and one
+    maintenance day are both one event. Reason rows carry capped
+    minutes beside cap size so curtailment is weighed, not just
+    counted.
+    """
+    loaddur2_bounds = period_bounds(loaddur2_start, loaddur2_end)
+    loaddur2_source = conn.execute(
+        "SELECT ldr.reason AS reason,"
+        " COUNT(*) AS events,"
+        " COALESCE(SUM(ldr.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(ldr.status = 'active'), 0) AS active_events,"
+        " COALESCE(SUM(ldr.status = 'scheduled'), 0) AS scheduled,"
+        " COALESCE(SUM(ldr.cap_kw), 0) AS cap_kw_total,"
+        " COALESCE(MIN(ldr.cap_kw), 0) AS min_cap_kw,"
+        " COALESCE(MAX(ldr.cap_kw), 0) AS max_cap_kw,"
+        " COALESCE(SUM(CAST(ROUND((julianday(ldr.ends_at) - julianday(ldr.starts_at)) *"
+        " 1440) AS INTEGER)), 0) AS duration_minutes,"
+        " COUNT(DISTINCT ldr.site_id) AS sites,"
+        " COALESCE(SUM(lds2.status = 'active'), 0) AS active_site_events"
+        " FROM load_events ldr JOIN sites lds2 ON lds2.id = ldr.site_id"
+        " WHERE ldr.starts_at >= ? AND ldr.starts_at < ?"
+        " GROUP BY reason ORDER BY events DESC, reason", loaddur2_bounds).fetchall()
+    loaddur2_rows = band_rows(loaddur2_source, key="reason",
+                              labels=("grid_signal", "peak_shaving", "maintenance", "emergency"),
+                              ints=("events", "completed", "active_events", "scheduled",
+                                  "cap_kw_total", "min_cap_kw", "max_cap_kw",
+                                  "duration_minutes", "sites", "active_site_events"))
+    for loaddur2_entry in loaddur2_rows:
+        loaddur2_entry["average_duration_milli_minutes"] = average_milli_or_zero(
+            as_int(loaddur2_entry, "duration_minutes"), as_int(loaddur2_entry, "events"))
+        loaddur2_entry["average_cap_milli_kw"] = average_milli_or_zero(
+            as_int(loaddur2_entry, "cap_kw_total"), as_int(loaddur2_entry, "events"))
+        loaddur2_entry["completion_permille"] = permille_of(
+            as_int(loaddur2_entry, "completed"), as_int(loaddur2_entry, "events"))
+    return {
+        "period": period_pair(loaddur2_start, loaddur2_end), "reasons": loaddur2_rows,
+        **totals_of(loaddur2_rows, ("events", "cap_kw_total", "duration_minutes")),
+    }
