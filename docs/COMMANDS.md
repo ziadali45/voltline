@@ -807,3 +807,5 @@ write in their help text and require `--actor` like every mutation.
   load events by reason with total capped duration.
 - `invoice period-length-band-customers --from DATE --to DATE` —
   invoices by billing period length band.
+- `payment method-customer-status --from DATE --to DATE` —
+  payments by method with customer status split.
