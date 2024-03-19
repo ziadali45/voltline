@@ -25,6 +25,7 @@ from voltline.domain import (
     cross_estate,
     cross_fleet,
     cross_grid,
+    cross_income,
     cross_money,
     cross_network,
     cross_operations,
@@ -585,5 +586,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("load-event", "reason-duration",
                 "load events by reason with total capped duration",
                 cross_quality.load_event_reason_duration),
+    period_verb("invoice", "period-length-band-customers",
+                "invoices by billing period length band",
+                cross_income.invoice_period_length_band_customers),
     # __VERBS__
 )
