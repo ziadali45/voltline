@@ -805,3 +805,5 @@ write in their help text and require `--actor` like every mutation.
   api keys by scope band with expiry exposure.
 - `load-event reason-duration --from DATE --to DATE` —
   load events by reason with total capped duration.
+- `invoice period-length-band-customers --from DATE --to DATE` —
+  invoices by billing period length band.
