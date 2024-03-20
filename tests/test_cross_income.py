@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 
 from conftest import ACTOR, DEC, completed_session, issued_invoice, make
-from voltline.domain import cross_income, invoicing
+from voltline.domain import cross_income, invoicing, roaming
 from voltline.store import Record, rid
 
 
@@ -54,3 +54,29 @@ def test_payment_method_customer_status(
     assert by_paymeth['cash']["refunded"] == 1
     assert by_paymeth['bank_transfer']["pending"] == 1
     assert report["payments"] == 4
+
+
+def test_settlement_due_band_partners(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    setdue_partner = make(conn, "roaming_partner", status="active", commission_bps=1000,
+            settlement_currency="EUR")
+    completed_session(conn, network, day=9, partner=setdue_partner, external_id="EXT-DUE-1")
+    roaming.generate_settlement(conn, actor=ACTOR, partner_id=rid(setdue_partner),
+            period_start=DEC[0], period_end=DEC[1])
+    setdue_rival = make(conn, "roaming_partner", status="active", commission_bps=2500,
+            settlement_currency="USD")
+    make(conn, "settlement", roaming_partner_id=rid(setdue_rival), period_start="2026-11-01",
+            period_end="2026-11-30", status="disputed", due_on="2026-12-10")
+    setdue_third = make(conn, "roaming_partner", status="suspended", commission_bps=900,
+            settlement_currency="GBP")
+    make(conn, "settlement", roaming_partner_id=rid(setdue_third), period_start="2026-11-01",
+            period_end="2026-11-30", status="paid", due_on="2026-12-25")
+    report = cross_income.settlement_due_band_partners(conn, date(2026, 12, 20))
+    by_setdue = {row["due_band"]: row for row in report["bands"]}
+    assert by_setdue['later']["settlements"] == 1
+    assert by_setdue['later']["gross_cents"] == 950
+    assert by_setdue['later']["net_cents"] == 855
+    assert by_setdue['overdue_by_date']["settlements"] == 1
+    assert by_setdue['overdue_by_date']["disputed"] == 1
+    assert by_setdue['closed']["settlements"] == 1
+    assert by_setdue['due_within_14']["settlements"] == 0
+    assert report["settlements"] == 3
