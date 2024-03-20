@@ -96,3 +96,42 @@ def payment_method_customer_status(conn: sqlite3.Connection,
         "period": period_pair(paymeth_start, paymeth_end), "methods": paymeth_rows,
         **totals_of(paymeth_rows, ("payments", "amount_cents", "completed_cents")),
     }
+
+
+def settlement_due_band_partners(conn: sqlite3.Connection, today: date) -> Record:
+    """Settlements by due band as of a date as of a date.
+
+    Partner settlements age like invoices but with a relationship
+    attached. Banding by time to due from a stated date, closed
+    settlements apart, is the partner payment queue.
+    """
+    setdue_source = conn.execute(
+        "SELECT CASE WHEN sdi.status IN ('paid', 'cancelled') THEN 'closed' WHEN sdi.due_on"
+        " IS NULL THEN 'no_due_date' WHEN sdi.due_on < ? THEN 'overdue_by_date' WHEN"
+        " sdi.due_on < date(?, '+14 days') THEN 'due_within_14' ELSE 'later' END AS due_band,"
+        " COUNT(*) AS settlements,"
+        " COUNT(DISTINCT sdi.roaming_partner_id) AS partners,"
+        " COALESCE(SUM(sdi.gross_cents), 0) AS gross_cents,"
+        " COALESCE(SUM(sdi.commission_cents), 0) AS commission_cents,"
+        " COALESCE(SUM(sdi.net_cents), 0) AS net_cents,"
+        " COALESCE(SUM(sdi.session_count), 0) AS session_count,"
+        " COALESCE(SUM(sdi.status = 'disputed'), 0) AS disputed"
+        " FROM settlements sdi"
+        " GROUP BY due_band ORDER BY settlements DESC, due_band",
+        (today.isoformat(), today.isoformat())).fetchall()
+    setdue_rows = band_rows(setdue_source, key="due_band",
+                            labels=("overdue_by_date", "due_within_14", "later", "closed",
+                                "no_due_date"),
+                            ints=("settlements", "partners", "gross_cents", "commission_cents",
+                                "net_cents", "session_count", "disputed"))
+    for setdue_entry in setdue_rows:
+        setdue_entry["commission_permille"] = permille_of(
+            as_int(setdue_entry, "commission_cents"), as_int(setdue_entry, "gross_cents"))
+        setdue_entry["average_net_milli_cents"] = average_milli_or_zero(
+            as_int(setdue_entry, "net_cents"), as_int(setdue_entry, "settlements"))
+        setdue_entry["sessions_per_settlement_milli"] = average_milli_or_zero(
+            as_int(setdue_entry, "session_count"), as_int(setdue_entry, "settlements"))
+    return {
+        "today": today.isoformat(), "bands": setdue_rows,
+        **totals_of(setdue_rows, ("settlements", "gross_cents", "net_cents")),
+    }

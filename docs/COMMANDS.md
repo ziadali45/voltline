@@ -809,3 +809,5 @@ write in their help text and require `--actor` like every mutation.
   invoices by billing period length band.
 - `payment method-customer-status --from DATE --to DATE` —
   payments by method with customer status split.
+- `settlement due-band-partners --today DATE` —
+  settlements by due band as of a date.
