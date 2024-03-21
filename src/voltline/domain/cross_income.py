@@ -178,3 +178,43 @@ def customer_balance_band_payments(conn: sqlite3.Connection,
         "period": period_pair(balpay_start, balpay_end), "bands": balpay_rows,
         **totals_of(balpay_rows, ("customers", "payments", "amount_cents", "completed_cents")),
     }
+
+
+def roaming_partner_status_sessions(conn: sqlite3.Connection,
+                                    partstat_start: date, partstat_end: date) -> Record:
+    """Roaming sessions by current partner status in a period.
+
+    Sessions sold through a partner since terminated are settlement
+    arguments waiting to happen. Roaming sessions by current partner
+    status sizes that argument before it starts.
+    """
+    partstat_bounds = period_bounds(partstat_start, partstat_end)
+    partstat_source = conn.execute(
+        "SELECT psr.status AS partner_status,"
+        " COUNT(DISTINCT psr.id) AS partners,"
+        " COUNT(pss.id) AS sessions,"
+        " COALESCE(SUM(pss.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(pss.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(pss.tax_cents), 0) AS tax_cents,"
+        " COUNT(DISTINCT pss.connector_id) AS connectors,"
+        " COUNT(DISTINCT pss.external_id) AS external_ids"
+        " FROM roaming_partners psr LEFT JOIN sessions pss ON pss.roaming_partner_id ="
+        " psr.id AND pss.status = 'completed' AND pss.ended_at >= ? AND pss.ended_at < ?"
+        " GROUP BY partner_status ORDER BY partners DESC, partner_status",
+        partstat_bounds).fetchall()
+    partstat_total = sum(int(r["sessions"]) for r in partstat_source)
+    partstat_rows = band_rows(partstat_source, key="partner_status",
+                              labels=("active", "suspended", "terminated"),
+                              ints=("partners", "sessions", "energy_mwh", "amount_cents",
+                                  "tax_cents", "connectors", "external_ids"))
+    for partstat_entry in partstat_rows:
+        partstat_entry["session_share_permille"] = permille_of(
+            as_int(partstat_entry, "sessions"), partstat_total)
+        partstat_entry["sessions_per_partner_milli"] = average_milli_or_zero(
+            as_int(partstat_entry, "sessions"), as_int(partstat_entry, "partners"))
+        partstat_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(partstat_entry, "amount_cents"), as_int(partstat_entry, "sessions"))
+    return {
+        "period": period_pair(partstat_start, partstat_end), "statuses": partstat_rows,
+        **totals_of(partstat_rows, ("partners", "sessions", "energy_mwh", "amount_cents")),
+    }
