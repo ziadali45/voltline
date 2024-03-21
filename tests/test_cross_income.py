@@ -80,3 +80,26 @@ def test_settlement_due_band_partners(conn: sqlite3.Connection, network: dict[st
     assert by_setdue['closed']["settlements"] == 1
     assert by_setdue['due_within_14']["settlements"] == 0
     assert report["settlements"] == 3
+
+
+def test_customer_balance_band_payments(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "payment", customer_id=rid(network["customer"]), amount_cents=950,
+            method="card", status="completed", received_at="2026-12-12T11:00:00Z")
+    balpay_owing = make(conn, "customer", email="owing10@example.com")
+    completed_session(conn, network, day=11, customer=balpay_owing)
+    make(conn, "payment", customer_id=rid(balpay_owing), amount_cents=200, method="wallet",
+            status="failed", received_at="2026-12-12T12:00:00Z")
+    make(conn, "customer", email="quiet10@example.com")
+    report = cross_income.customer_balance_band_payments(conn, *DEC)
+    by_balpay = {row["balance_band"]: row for row in report["bands"]}
+    assert by_balpay['settled']["customers"] == 2
+    assert by_balpay['settled']["payments"] == 1
+    assert by_balpay['settled']["completed_cents"] == 950
+    assert by_balpay['under_10']["customers"] == 1
+    assert by_balpay['under_10']["payments"] == 1
+    assert by_balpay['under_10']["failed"] == 1
+    assert by_balpay['under_10']["failure_permille"] == 1000
+    assert by_balpay['100_plus']["customers"] == 0
+    assert report["payments"] == 2
