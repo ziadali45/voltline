@@ -103,3 +103,31 @@ def test_customer_balance_band_payments(
     assert by_balpay['under_10']["failure_permille"] == 1000
     assert by_balpay['100_plus']["customers"] == 0
     assert report["payments"] == 2
+
+
+def test_roaming_partner_status_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    partstat_active = make(conn, "roaming_partner", status="active", commission_bps=1000,
+            settlement_currency="EUR")
+    completed_session(conn, network, day=10, partner=partstat_active, external_id="EXT-ACT-1")
+    partstat_gone = make(conn, "roaming_partner", status="active", commission_bps=1500,
+            settlement_currency="USD")
+    completed_session(conn, network, day=12, partner=partstat_gone, external_id="EXT-GONE-1",
+            end_meter=11_000_000)
+    # Sold while active, terminated afterwards.
+    conn.execute("UPDATE roaming_partners" " SET status = 'terminated' WHERE id = ?",
+            (rid(partstat_gone),))
+    make(conn, "roaming_partner", status="suspended", commission_bps=900,
+            settlement_currency="GBP")
+    report = cross_income.roaming_partner_status_sessions(conn, *DEC)
+    by_partstat = {row["partner_status"]: row for row in report["statuses"]}
+    assert by_partstat['active']["partners"] == 1
+    assert by_partstat['active']["sessions"] == 1
+    assert by_partstat['active']["amount_cents"] == 950
+    assert by_partstat['terminated']["partners"] == 1
+    assert by_partstat['terminated']["sessions"] == 1
+    assert by_partstat['terminated']["energy_mwh"] == 10000000
+    assert by_partstat['suspended']["partners"] == 1
+    assert by_partstat['suspended']["sessions"] == 0
+    assert report["sessions"] == 2
