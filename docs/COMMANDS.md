@@ -811,3 +811,5 @@ write in their help text and require `--actor` like every mutation.
   payments by method with customer status split.
 - `settlement due-band-partners --today DATE` —
   settlements by due band as of a date.
+- `customer balance-band-payments --from DATE --to DATE` —
+  payments by customer balance band.

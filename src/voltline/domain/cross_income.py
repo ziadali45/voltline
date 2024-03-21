@@ -135,3 +135,46 @@ def settlement_due_band_partners(conn: sqlite3.Connection, today: date) -> Recor
         "today": today.isoformat(), "bands": setdue_rows,
         **totals_of(setdue_rows, ("settlements", "gross_cents", "net_cents")),
     }
+
+
+def customer_balance_band_payments(conn: sqlite3.Connection,
+                                   balpay_start: date, balpay_end: date) -> Record:
+    """Payments by customer balance band in a period.
+
+    Payments from settled customers are prepayments or mistakes;
+    payments from owing customers are collection. Balance bands
+    separate the two so neither inflates the other's success rate.
+    """
+    balpay_bounds = period_bounds(balpay_start, balpay_end)
+    balpay_source = conn.execute(
+        "SELECT CASE WHEN bpc.balance_cents <= 0 THEN 'settled' WHEN bpc.balance_cents <"
+        " 1000 THEN 'under_10' WHEN bpc.balance_cents < 10000 THEN '10_to_99' ELSE"
+        " '100_plus' END AS balance_band,"
+        " COUNT(DISTINCT bpc.id) AS customers,"
+        " COUNT(bpp.id) AS payments,"
+        " COALESCE(SUM(bpp.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(bpp.status = 'failed'), 0) AS failed,"
+        " COALESCE(SUM(bpp.status = 'refunded'), 0) AS refunded,"
+        " COALESCE(SUM(bpp.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(CASE WHEN bpp.status = 'completed' THEN bpp.amount_cents END), 0) AS"
+        " completed_cents,"
+        " COUNT(DISTINCT bpp.method) AS methods"
+        " FROM customers bpc LEFT JOIN payments bpp ON bpp.customer_id = bpc.id AND"
+        " bpp.received_at >= ? AND bpp.received_at < ?"
+        " GROUP BY balance_band ORDER BY customers DESC, balance_band",
+        balpay_bounds).fetchall()
+    balpay_rows = band_rows(balpay_source, key="balance_band",
+                            labels=("settled", "under_10", "10_to_99", "100_plus"),
+                            ints=("customers", "payments", "completed", "failed", "refunded",
+                                "amount_cents", "completed_cents", "methods"))
+    for balpay_entry in balpay_rows:
+        balpay_entry["completion_permille"] = permille_of(
+            as_int(balpay_entry, "completed"), as_int(balpay_entry, "payments"))
+        balpay_entry["failure_permille"] = permille_of(
+            as_int(balpay_entry, "failed"), as_int(balpay_entry, "payments"))
+        balpay_entry["payments_per_customer_milli"] = average_milli_or_zero(
+            as_int(balpay_entry, "payments"), as_int(balpay_entry, "customers"))
+    return {
+        "period": period_pair(balpay_start, balpay_end), "bands": balpay_rows,
+        **totals_of(balpay_rows, ("customers", "payments", "amount_cents", "completed_cents")),
+    }
