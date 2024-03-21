@@ -813,3 +813,5 @@ write in their help text and require `--actor` like every mutation.
   settlements by due band as of a date.
 - `customer balance-band-payments --from DATE --to DATE` —
   payments by customer balance band.
+- `roaming-partner status-sessions --from DATE --to DATE` —
+  roaming sessions by current partner status.

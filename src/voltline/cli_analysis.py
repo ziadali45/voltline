@@ -596,5 +596,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                cross_income.settlement_due_band_partners),
     period_verb("customer", "balance-band-payments", "payments by customer balance band",
                 cross_income.customer_balance_band_payments),
+    period_verb("roaming-partner", "status-sessions",
+                "roaming sessions by current partner status",
+                cross_income.roaming_partner_status_sessions),
     # __VERBS__
 )
