@@ -599,5 +599,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("roaming-partner", "status-sessions",
                 "roaming sessions by current partner status",
                 cross_income.roaming_partner_status_sessions),
+    period_verb("invoice", "customer-credit-band", "invoices by customer credit limit band",
+                cross_income.invoice_customer_credit_band),
     # __VERBS__
 )
