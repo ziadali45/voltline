@@ -815,3 +815,5 @@ write in their help text and require `--actor` like every mutation.
   payments by customer balance band.
 - `roaming-partner status-sessions --from DATE --to DATE` —
   roaming sessions by current partner status.
+- `invoice customer-credit-band --from DATE --to DATE` —
+  invoices by customer credit limit band.

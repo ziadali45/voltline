@@ -218,3 +218,44 @@ def roaming_partner_status_sessions(conn: sqlite3.Connection,
         "period": period_pair(partstat_start, partstat_end), "statuses": partstat_rows,
         **totals_of(partstat_rows, ("partners", "sessions", "energy_mwh", "amount_cents")),
     }
+
+
+def invoice_customer_credit_band(conn: sqlite3.Connection,
+                                 credinv_start: date, credinv_end: date) -> Record:
+    """Invoices by customer credit limit band in a period.
+
+    Credit limit is agreed exposure; invoices against it show how much
+    of that exposure is drawn. Invoice totals by credit band,
+    customers with none included, keeps undrawn headroom in the same
+    picture.
+    """
+    credinv_bounds = period_bounds(credinv_start, credinv_end)
+    credinv_source = conn.execute(
+        "SELECT CASE WHEN cic.credit_limit_cents <= 0 THEN 'zero' WHEN"
+        " cic.credit_limit_cents < 5000 THEN 'under_50' WHEN cic.credit_limit_cents < 20000"
+        " THEN '50_to_199' ELSE '200_plus' END AS credit_band,"
+        " COUNT(DISTINCT cic.id) AS customers,"
+        " COUNT(cii.id) AS invoices,"
+        " COALESCE(SUM(cii.status = 'issued'), 0) AS issued,"
+        " COALESCE(SUM(cii.status = 'paid'), 0) AS paid_invoices,"
+        " COALESCE(SUM(cii.total_cents), 0) AS total_cents,"
+        " COALESCE(SUM(cii.paid_cents), 0) AS paid_cents,"
+        " COALESCE(SUM(cii.total_cents - cii.paid_cents), 0) AS outstanding_cents"
+        " FROM customers cic LEFT JOIN invoices cii ON cii.customer_id = cic.id AND"
+        " cii.period_start >= substr(?, 1, 10) AND cii.period_start < substr(?, 1, 10)"
+        " GROUP BY credit_band ORDER BY customers DESC, credit_band", credinv_bounds).fetchall()
+    credinv_rows = band_rows(credinv_source, key="credit_band",
+                             labels=("zero", "under_50", "50_to_199", "200_plus"),
+                             ints=("customers", "invoices", "issued", "paid_invoices",
+                                 "total_cents", "paid_cents", "outstanding_cents"))
+    for credinv_entry in credinv_rows:
+        credinv_entry["collection_permille"] = permille_of(
+            as_int(credinv_entry, "paid_cents"), as_int(credinv_entry, "total_cents"))
+        credinv_entry["invoices_per_customer_milli"] = average_milli_or_zero(
+            as_int(credinv_entry, "invoices"), as_int(credinv_entry, "customers"))
+        credinv_entry["average_invoice_milli_cents"] = average_milli_or_zero(
+            as_int(credinv_entry, "total_cents"), as_int(credinv_entry, "invoices"))
+    return {
+        "period": period_pair(credinv_start, credinv_end), "bands": credinv_rows,
+        **totals_of(credinv_rows, ("customers", "invoices", "total_cents", "outstanding_cents")),
+    }
