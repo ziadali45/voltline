@@ -817,3 +817,5 @@ write in their help text and require `--actor` like every mutation.
   roaming sessions by current partner status.
 - `invoice customer-credit-band --from DATE --to DATE` —
   invoices by customer credit limit band.
+- `charge-point vendor-faults --from DATE --to DATE` —
+  faults by charge point vendor.

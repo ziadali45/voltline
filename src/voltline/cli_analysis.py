@@ -25,6 +25,7 @@ from voltline.domain import (
     cross_estate,
     cross_fleet,
     cross_grid,
+    cross_hardware,
     cross_income,
     cross_money,
     cross_network,
@@ -601,5 +602,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_income.roaming_partner_status_sessions),
     period_verb("invoice", "customer-credit-band", "invoices by customer credit limit band",
                 cross_income.invoice_customer_credit_band),
+    period_verb("charge-point", "vendor-faults", "faults by charge point vendor",
+                cross_hardware.charge_point_vendor_faults),
     # __VERBS__
 )
