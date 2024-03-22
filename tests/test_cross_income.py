@@ -131,3 +131,24 @@ def test_roaming_partner_status_sessions(
     assert by_partstat['suspended']["partners"] == 1
     assert by_partstat['suspended']["sessions"] == 0
     assert report["sessions"] == 2
+
+
+def test_invoice_customer_credit_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    issued_invoice(conn, network, day=8)
+    credinv_zero = make(conn, "customer", credit_limit_cents=0, email="zeroinv@example.com")
+    completed_session(conn, network, day=9, customer=credinv_zero)
+    invoicing.generate_invoice(conn, actor=ACTOR, customer_id=rid(credinv_zero),
+            period_start=DEC[0], period_end=DEC[1])
+    make(conn, "customer", credit_limit_cents=10_000, email="midinv@example.com")
+    report = cross_income.invoice_customer_credit_band(conn, *DEC)
+    by_credinv = {row["credit_band"]: row for row in report["bands"]}
+    assert by_credinv['200_plus']["customers"] == 1
+    assert by_credinv['200_plus']["invoices"] == 1
+    assert by_credinv['200_plus']["issued"] == 1
+    assert by_credinv['200_plus']["total_cents"] == 950
+    assert by_credinv['zero']["customers"] == 1
+    assert by_credinv['zero']["invoices"] == 1
+    assert by_credinv['zero']["issued"] == 0
+    assert by_credinv['50_to_199']["customers"] == 1
+    assert by_credinv['50_to_199']["invoices"] == 0
+    assert report["invoices"] == 2
