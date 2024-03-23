@@ -604,5 +604,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_income.invoice_customer_credit_band),
     period_verb("charge-point", "vendor-faults", "faults by charge point vendor",
                 cross_hardware.charge_point_vendor_faults),
+    period_verb("connector", "cable-band-faults", "connector faults by cable length band",
+                cross_hardware.connector_cable_band_faults),
     # __VERBS__
 )

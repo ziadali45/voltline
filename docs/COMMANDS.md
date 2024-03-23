@@ -819,3 +819,5 @@ write in their help text and require `--actor` like every mutation.
   invoices by customer credit limit band.
 - `charge-point vendor-faults --from DATE --to DATE` —
   faults by charge point vendor.
+- `connector cable-band-faults --from DATE --to DATE` —
+  connector faults by cable length band.

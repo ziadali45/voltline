@@ -5,7 +5,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, label_rows, period_pair, permille_of, totals_of
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    label_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+)
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -46,4 +53,44 @@ def charge_point_vendor_faults(conn: sqlite3.Connection,
     return {
         "period": period_pair(vendflt_start, vendflt_end), "vendors": vendflt_rows,
         **totals_of(vendflt_rows, ("charge_points", "faults", "severe", "open_faults")),
+    }
+
+
+def connector_cable_band_faults(conn: sqlite3.Connection,
+                                cabflt_start: date, cabflt_end: date) -> Record:
+    """Connector faults by cable length band in a period.
+
+    Long cables get driven over; short cables get yanked. Connector-
+    pinned faults by cable band, unknown length apart, tests whether
+    cable choice is a reliability decision or a parking one.
+    """
+    cabflt_bounds = period_bounds(cabflt_start, cabflt_end)
+    cabflt_source = conn.execute(
+        "SELECT CASE WHEN cfc.cable_length_m IS NULL THEN 'unknown' WHEN cfc.cable_length_m"
+        " < 5 THEN 'under_5m' WHEN cfc.cable_length_m < 10 THEN '5_to_9m' ELSE '10_plus_m'"
+        " END AS cable_band,"
+        " COUNT(DISTINCT cfc.id) AS connectors,"
+        " COUNT(DISTINCT cfc.charge_point_id) AS charge_points,"
+        " COUNT(cff.id) AS faults,"
+        " COALESCE(SUM(cff.severity IN ('high', 'critical')), 0) AS severe,"
+        " COALESCE(SUM(cff.status IN ('open', 'acknowledged', 'in_progress')), 0) AS"
+        " open_faults,"
+        " COALESCE(SUM(cff.status IN ('resolved', 'closed')), 0) AS resolved_faults"
+        " FROM connectors cfc LEFT JOIN faults cff ON cff.connector_id = cfc.id AND"
+        " cff.reported_at >= ? AND cff.reported_at < ?"
+        " GROUP BY cable_band ORDER BY connectors DESC, cable_band", cabflt_bounds).fetchall()
+    cabflt_rows = band_rows(cabflt_source, key="cable_band",
+                            labels=("unknown", "under_5m", "5_to_9m", "10_plus_m"),
+                            ints=("connectors", "charge_points", "faults", "severe",
+                                "open_faults", "resolved_faults"))
+    for cabflt_entry in cabflt_rows:
+        cabflt_entry["faults_per_connector_milli"] = average_milli_or_zero(
+            as_int(cabflt_entry, "faults"), as_int(cabflt_entry, "connectors"))
+        cabflt_entry["severe_permille"] = permille_of(
+            as_int(cabflt_entry, "severe"), as_int(cabflt_entry, "faults"))
+        cabflt_entry["open_permille"] = permille_of(
+            as_int(cabflt_entry, "open_faults"), as_int(cabflt_entry, "faults"))
+    return {
+        "period": period_pair(cabflt_start, cabflt_end), "bands": cabflt_rows,
+        **totals_of(cabflt_rows, ("connectors", "faults", "severe", "open_faults")),
     }
