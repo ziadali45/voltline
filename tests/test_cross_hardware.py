@@ -30,3 +30,28 @@ def test_charge_point_vendor_faults(conn: sqlite3.Connection, network: dict[str,
     assert by_vendflt['ABB']["charge_points"] == 1
     assert by_vendflt['ABB']["faults"] == 0
     assert report["faults"] == 2
+
+
+def test_connector_cable_band_faults(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "fault", charge_point_id=rid(network["charge_point"]),
+            connector_id=rid(network["connector"]), code="E-CF1", severity="high",
+            status="open", source="telemetry", reported_at="2026-12-10T09:00:00Z")
+    cabflt_long = make(conn, "connector", charge_point_id=rid(network["charge_point"]),
+            label="L12", standard="ccs", cable_length_m=12)
+    make(conn, "fault", charge_point_id=rid(network["charge_point"]),
+            connector_id=rid(cabflt_long), code="E-CF2", severity="low", status="open",
+            source="customer", reported_at="2026-12-11T09:00:00Z")
+    make(conn, "connector", charge_point_id=rid(network["charge_point"]), label="S3",
+            standard="type2", cable_length_m=3)
+    report = cross_hardware.connector_cable_band_faults(conn, *DEC)
+    by_cabflt = {row["cable_band"]: row for row in report["bands"]}
+    assert by_cabflt['unknown']["connectors"] == 1
+    assert by_cabflt['unknown']["faults"] == 1
+    assert by_cabflt['unknown']["severe"] == 1
+    assert by_cabflt['10_plus_m']["connectors"] == 1
+    assert by_cabflt['10_plus_m']["faults"] == 1
+    assert by_cabflt['10_plus_m']["severe"] == 0
+    assert by_cabflt['under_5m']["connectors"] == 1
+    assert by_cabflt['under_5m']["faults"] == 0
+    assert by_cabflt['5_to_9m']["connectors"] == 0
+    assert report["faults"] == 2
