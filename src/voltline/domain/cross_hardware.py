@@ -94,3 +94,39 @@ def connector_cable_band_faults(conn: sqlite3.Connection,
         "period": period_pair(cabflt_start, cabflt_end), "bands": cabflt_rows,
         **totals_of(cabflt_rows, ("connectors", "faults", "severe", "open_faults")),
     }
+
+
+def site_timezone_faults(conn: sqlite3.Connection, tzflt_start: date, tzflt_end: date) -> Record:
+    """Faults by site timezone in a period.
+
+    Support rotas follow timezones, so fault queues should too. Faults
+    by site timezone shows which rota carries the open backlog when
+    its morning starts.
+    """
+    tzflt_bounds = period_bounds(tzflt_start, tzflt_end)
+    tzflt_source = conn.execute(
+        "SELECT COALESCE(tzs.timezone, 'unset') AS timezone,"
+        " COUNT(DISTINCT tzs.id) AS sites,"
+        " COUNT(DISTINCT tzp.id) AS charge_points,"
+        " COUNT(tzf.id) AS faults,"
+        " COALESCE(SUM(tzf.severity IN ('high', 'critical')), 0) AS severe,"
+        " COALESCE(SUM(tzf.status IN ('open', 'acknowledged', 'in_progress')), 0) AS"
+        " open_faults,"
+        " COALESCE(SUM(tzf.status IN ('resolved', 'closed')), 0) AS resolved_faults"
+        " FROM sites tzs JOIN charge_points tzp ON tzp.site_id = tzs.id LEFT JOIN faults tzf"
+        " ON tzf.charge_point_id = tzp.id AND tzf.reported_at >= ? AND tzf.reported_at < ?"
+        " GROUP BY timezone ORDER BY sites DESC, timezone", tzflt_bounds).fetchall()
+    tzflt_rows = label_rows(tzflt_source,
+                            ints=("sites", "charge_points", "faults", "severe", "open_faults",
+                                "resolved_faults"), strs=("timezone",))
+    for tzflt_entry in tzflt_rows:
+        tzflt_entry["faults_per_site_milli"] = average_milli_or_zero(
+            as_int(tzflt_entry, "faults"), as_int(tzflt_entry, "sites"))
+        tzflt_entry["severe_permille"] = permille_of(
+            as_int(tzflt_entry, "severe"), as_int(tzflt_entry, "faults"))
+        tzflt_entry["open_permille"] = permille_of(
+            as_int(tzflt_entry, "open_faults"), as_int(tzflt_entry, "faults"))
+    return {
+        "period": period_pair(tzflt_start, tzflt_end), "timezones": tzflt_rows,
+        **totals_of(tzflt_rows, ("sites", "charge_points", "faults", "open_faults")),
+    }

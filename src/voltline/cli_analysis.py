@@ -606,5 +606,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_hardware.charge_point_vendor_faults),
     period_verb("connector", "cable-band-faults", "connector faults by cable length band",
                 cross_hardware.connector_cable_band_faults),
+    period_verb("site", "timezone-faults", "faults by site timezone",
+                cross_hardware.site_timezone_faults),
     # __VERBS__
 )

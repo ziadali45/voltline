@@ -821,3 +821,5 @@ write in their help text and require `--actor` like every mutation.
   faults by charge point vendor.
 - `connector cable-band-faults --from DATE --to DATE` —
   connector faults by cable length band.
+- `site timezone-faults --from DATE --to DATE` —
+  faults by site timezone.

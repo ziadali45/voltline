@@ -55,3 +55,24 @@ def test_connector_cable_band_faults(conn: sqlite3.Connection, network: dict[str
     assert by_cabflt['under_5m']["faults"] == 0
     assert by_cabflt['5_to_9m']["connectors"] == 0
     assert report["faults"] == 2
+
+
+def test_site_timezone_faults(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    seeded_fault(conn, rid(network["charge_point"]), "E-TZ1", "high", datetime(2026, 12, 10, 9,
+            tzinfo=UTC))
+    tzflt_site = make(conn, "site", city="Berlin", country_code="DE", timezone="Europe/Berlin")
+    tzflt_point = make(conn, "charge_point", site_id=rid(tzflt_site), vendor="Siemens")
+    seeded_fault(conn, rid(tzflt_point), "E-TZ2", "low", datetime(2026, 12, 11, 9, tzinfo=UTC))
+    tzflt_paris = make(conn, "site", city="Paris", country_code="FR", timezone="Europe/Paris")
+    make(conn, "charge_point", site_id=rid(tzflt_paris), vendor="ABB")
+    report = cross_hardware.site_timezone_faults(conn, *DEC)
+    by_tzflt = {row["timezone"]: row for row in report["timezones"]}
+    assert by_tzflt['UTC']["sites"] == 1
+    assert by_tzflt['UTC']["faults"] == 1
+    assert by_tzflt['UTC']["severe"] == 1
+    assert by_tzflt['Europe/Berlin']["sites"] == 1
+    assert by_tzflt['Europe/Berlin']["faults"] == 1
+    assert by_tzflt['Europe/Berlin']["severe"] == 0
+    assert by_tzflt['Europe/Paris']["sites"] == 1
+    assert by_tzflt['Europe/Paris']["faults"] == 0
+    assert report["faults"] == 2
