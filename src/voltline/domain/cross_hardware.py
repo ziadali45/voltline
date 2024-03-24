@@ -130,3 +130,41 @@ def site_timezone_faults(conn: sqlite3.Connection, tzflt_start: date, tzflt_end:
         "period": period_pair(tzflt_start, tzflt_end), "timezones": tzflt_rows,
         **totals_of(tzflt_rows, ("sites", "charge_points", "faults", "open_faults")),
     }
+
+
+def vehicle_connector_standard_customers(conn: sqlite3.Connection) -> Record:
+    """Vehicles by plug standard with owner split.
+
+    Registered standards plan the plug mix, but suspended owners
+    inflate it. Vehicles by standard carry owner status and battery
+    totals so the live demand behind each plug is visible.
+    """
+    vehstd2_source = conn.execute(
+        "SELECT vsv2.connector_standard AS connector_standard,"
+        " COUNT(*) AS vehicles,"
+        " COUNT(DISTINCT vsv2.customer_id) AS customers,"
+        " COUNT(DISTINCT CASE WHEN vsc.status = 'active' THEN vsc.id END) AS"
+        " active_customers,"
+        " COUNT(DISTINCT CASE WHEN vsc.status = 'suspended' THEN vsc.id END) AS"
+        " suspended_customers,"
+        " COALESCE(SUM(vsv2.battery_capacity_kwh), 0) AS battery_kwh_total,"
+        " COALESCE(SUM(vsv2.max_charge_kw), 0) AS max_charge_kw_total,"
+        " COUNT(DISTINCT vsv2.make) AS makes"
+        " FROM vehicles vsv2 JOIN customers vsc ON vsc.id = vsv2.customer_id"
+        " GROUP BY connector_standard ORDER BY vehicles DESC, connector_standard").fetchall()
+    vehstd2_rows = band_rows(vehstd2_source, key="connector_standard",
+                             labels=("ccs", "chademo", "type2", "type1", "nacs", "gbt"),
+                             ints=("vehicles", "customers", "active_customers",
+                                 "suspended_customers", "battery_kwh_total",
+                                 "max_charge_kw_total", "makes"))
+    for vehstd2_entry in vehstd2_rows:
+        vehstd2_entry["vehicles_per_customer_milli"] = average_milli_or_zero(
+            as_int(vehstd2_entry, "vehicles"), as_int(vehstd2_entry, "customers"))
+        vehstd2_entry["average_battery_milli_kwh"] = average_milli_or_zero(
+            as_int(vehstd2_entry, "battery_kwh_total"), as_int(vehstd2_entry, "vehicles"))
+        vehstd2_entry["average_max_charge_milli_kw"] = average_milli_or_zero(
+            as_int(vehstd2_entry, "max_charge_kw_total"), as_int(vehstd2_entry, "vehicles"))
+    return {
+        "standards": vehstd2_rows,
+        **totals_of(vehstd2_rows, ("vehicles", "customers", "battery_kwh_total")),
+    }

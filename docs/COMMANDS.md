@@ -823,3 +823,5 @@ write in their help text and require `--actor` like every mutation.
   connector faults by cable length band.
 - `site timezone-faults --from DATE --to DATE` —
   faults by site timezone.
+- `vehicle connector-standard-customers` —
+  vehicles by plug standard with owner split.

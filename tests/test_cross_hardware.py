@@ -76,3 +76,26 @@ def test_site_timezone_faults(conn: sqlite3.Connection, network: dict[str, Recor
     assert by_tzflt['Europe/Paris']["sites"] == 1
     assert by_tzflt['Europe/Paris']["faults"] == 0
     assert report["faults"] == 2
+
+
+def test_vehicle_connector_standard_customers(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "vehicle", customer_id=rid(network["customer"]), make="Tesla", model="Model 3",
+            battery_capacity_kwh=82, max_charge_kw=170, connector_standard="ccs")
+    make(conn, "vehicle", customer_id=rid(network["customer"]), make="Renault", model="Zoe",
+            battery_capacity_kwh=52, max_charge_kw=50, connector_standard="type2")
+    vehstd2_suspended = make(conn, "customer", status="suspended", email="leaf10@example.com")
+    make(conn, "vehicle", customer_id=rid(vehstd2_suspended), make="Nissan", model="Leaf",
+            battery_capacity_kwh=30, max_charge_kw=50, connector_standard="chademo")
+    report = cross_hardware.vehicle_connector_standard_customers(conn)
+    by_vehstd2 = {row["connector_standard"]: row for row in report["standards"]}
+    assert by_vehstd2['ccs']["vehicles"] == 1
+    assert by_vehstd2['ccs']["battery_kwh_total"] == 82
+    assert by_vehstd2['ccs']["active_customers"] == 1
+    assert by_vehstd2['type2']["vehicles"] == 1
+    assert by_vehstd2['type2']["battery_kwh_total"] == 52
+    assert by_vehstd2['chademo']["vehicles"] == 1
+    assert by_vehstd2['chademo']["suspended_customers"] == 1
+    assert by_vehstd2['nacs']["vehicles"] == 0
+    assert report["vehicles"] == 3
