@@ -129,3 +129,29 @@ def test_charge_point_status_sessions(conn: sqlite3.Connection, network: dict[st
     assert by_cpstat['offline']["sessions"] == 0
     assert by_cpstat['maintenance']["charge_points"] == 0
     assert report["sessions"] == 2
+
+
+def test_connector_standard_customers(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=12)
+    stdcust_plug = make(conn, "connector", charge_point_id=rid(network["charge_point"]),
+            label="T2", standard="type2", max_power_kw=22)
+    stdcust_driver = make(conn, "customer", email="zoe10@example.com")
+    stdcust_session = start_session(conn, network, connector_id=rid(stdcust_plug),
+            customer_id=rid(stdcust_driver), started_at=datetime(2026, 12, 14, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(stdcust_session), actor=ACTOR, end_meter_mwh=11_000_000,
+            ended_at=datetime(2026, 12, 14, 11, tzinfo=UTC))
+    make(conn, "connector", charge_point_id=rid(network["charge_point"]), label="CH1",
+            standard="chademo", max_power_kw=50)
+    report = cross_hardware.connector_standard_customers(conn, *DEC)
+    by_stdcust = {row["standard"]: row for row in report["standards"]}
+    assert by_stdcust['ccs']["connectors"] == 1
+    assert by_stdcust['ccs']["sessions"] == 1
+    assert by_stdcust['ccs']["customers"] == 1
+    assert by_stdcust['ccs']["amount_cents"] == 950
+    assert by_stdcust['type2']["connectors"] == 1
+    assert by_stdcust['type2']["sessions"] == 1
+    assert by_stdcust['type2']["customers"] == 1
+    assert by_stdcust['type2']["energy_mwh"] == 10000000
+    assert by_stdcust['chademo']["connectors"] == 1
+    assert by_stdcust['chademo']["sessions"] == 0
+    assert report["sessions"] == 2
