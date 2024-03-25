@@ -5,8 +5,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from conftest import DEC, make, seeded_fault
-from voltline.domain import cross_hardware
+from conftest import ACTOR, DEC, completed_session, make, seeded_fault, start_session
+from voltline.domain import charging, cross_hardware
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -99,3 +99,33 @@ def test_vehicle_connector_standard_customers(
     assert by_vehstd2['chademo']["suspended_customers"] == 1
     assert by_vehstd2['nacs']["vehicles"] == 0
     assert report["vehicles"] == 3
+
+
+def test_charge_point_status_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=11)
+    cpstat_point = make(conn, "charge_point", site_id=rid(network["site"]), vendor="ABB",
+            max_power_kw=150)
+    cpstat_plug = make(conn, "connector", charge_point_id=rid(cpstat_point), label="F1",
+            standard="ccs", max_power_kw=150)
+    cpstat_session = start_session(conn, network, connector_id=rid(cpstat_plug),
+            started_at=datetime(2026, 12, 13, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(cpstat_session), actor=ACTOR, end_meter_mwh=21_000_000,
+            ended_at=datetime(2026, 12, 13, 11, tzinfo=UTC))
+    # Sold while online, faulted afterwards.
+    conn.execute("UPDATE charge_points" " SET status = 'faulted' WHERE id = ?",
+            (rid(cpstat_point),))
+    cpstat_offline = make(conn, "charge_point", site_id=rid(network["site"]), vendor="Wallbox",
+            max_power_kw=22, status="offline")
+    make(conn, "connector", charge_point_id=rid(cpstat_offline), label="O1", standard="type2",
+            max_power_kw=22)
+    report = cross_hardware.charge_point_status_sessions(conn, *DEC)
+    by_cpstat = {row["charge_point_status"]: row for row in report["statuses"]}
+    assert by_cpstat['online']["charge_points"] == 1
+    assert by_cpstat['online']["sessions"] == 1
+    assert by_cpstat['faulted']["charge_points"] == 1
+    assert by_cpstat['faulted']["sessions"] == 1
+    assert by_cpstat['faulted']["amount_cents"] == 950
+    assert by_cpstat['offline']["charge_points"] == 1
+    assert by_cpstat['offline']["sessions"] == 0
+    assert by_cpstat['maintenance']["charge_points"] == 0
+    assert report["sessions"] == 2

@@ -168,3 +168,45 @@ def vehicle_connector_standard_customers(conn: sqlite3.Connection) -> Record:
         "standards": vehstd2_rows,
         **totals_of(vehstd2_rows, ("vehicles", "customers", "battery_kwh_total")),
     }
+
+
+def charge_point_status_sessions(conn: sqlite3.Connection,
+                                 cpstat_start: date, cpstat_end: date) -> Record:
+    """Completed sessions by current charge point status in a period.
+
+    A charger that sold sessions and is now faulted is lost revenue
+    with a name. Sessions by current charge point status sizes what
+    each unavailable charger was carrying.
+    """
+    cpstat_bounds = period_bounds(cpstat_start, cpstat_end)
+    cpstat_source = conn.execute(
+        "SELECT cpc2.status AS charge_point_status,"
+        " COUNT(DISTINCT cpc2.id) AS charge_points,"
+        " COUNT(DISTINCT cpn.id) AS connectors,"
+        " COUNT(DISTINCT cpc2.site_id) AS sites,"
+        " COUNT(cps2.id) AS sessions,"
+        " COALESCE(SUM(cps2.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(cps2.amount_cents), 0) AS amount_cents,"
+        " COUNT(DISTINCT cps2.customer_id) AS customers"
+        " FROM charge_points cpc2 JOIN connectors cpn ON cpn.charge_point_id = cpc2.id LEFT"
+        " JOIN sessions cps2 ON cps2.connector_id = cpn.id AND cps2.status = 'completed' AND"
+        " cps2.ended_at >= ? AND cps2.ended_at < ?"
+        " GROUP BY charge_point_status ORDER BY charge_points DESC, charge_point_status",
+        cpstat_bounds).fetchall()
+    cpstat_total = sum(int(r["sessions"]) for r in cpstat_source)
+    cpstat_rows = band_rows(cpstat_source, key="charge_point_status",
+                            labels=("online", "offline", "faulted", "maintenance",
+                                "decommissioned"),
+                            ints=("charge_points", "connectors", "sites", "sessions",
+                                "energy_mwh", "amount_cents", "customers"))
+    for cpstat_entry in cpstat_rows:
+        cpstat_entry["sessions_per_point_milli"] = average_milli_or_zero(
+            as_int(cpstat_entry, "sessions"), as_int(cpstat_entry, "charge_points"))
+        cpstat_entry["session_share_permille"] = permille_of(
+            as_int(cpstat_entry, "sessions"), cpstat_total)
+        cpstat_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(cpstat_entry, "amount_cents"), as_int(cpstat_entry, "sessions"))
+    return {
+        "period": period_pair(cpstat_start, cpstat_end), "statuses": cpstat_rows,
+        **totals_of(cpstat_rows, ("charge_points", "sessions", "energy_mwh", "amount_cents")),
+    }
