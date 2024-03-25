@@ -210,3 +210,42 @@ def charge_point_status_sessions(conn: sqlite3.Connection,
         "period": period_pair(cpstat_start, cpstat_end), "statuses": cpstat_rows,
         **totals_of(cpstat_rows, ("charge_points", "sessions", "energy_mwh", "amount_cents")),
     }
+
+
+def connector_standard_customers(conn: sqlite3.Connection,
+                                 stdcust_start: date, stdcust_end: date) -> Record:
+    """Sessions and customers by connector standard in a period.
+
+    Plug standards earn from distinct drivers, not just session
+    counts: one fleet can make a dying standard look alive. Sessions
+    by standard carry customer spread beside energy and money.
+    """
+    stdcust_bounds = period_bounds(stdcust_start, stdcust_end)
+    stdcust_source = conn.execute(
+        "SELECT stc2.standard AS standard,"
+        " COUNT(DISTINCT stc2.id) AS connectors,"
+        " COUNT(DISTINCT stc2.charge_point_id) AS charge_points,"
+        " COUNT(sts.id) AS sessions,"
+        " COALESCE(SUM(sts.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(sts.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(sts.idle_minutes), 0) AS idle_minutes,"
+        " COUNT(DISTINCT sts.customer_id) AS customers"
+        " FROM connectors stc2 LEFT JOIN sessions sts ON sts.connector_id = stc2.id AND"
+        " sts.status = 'completed' AND sts.ended_at >= ? AND sts.ended_at < ?"
+        " GROUP BY standard ORDER BY connectors DESC, standard", stdcust_bounds).fetchall()
+    stdcust_total = sum(int(r["sessions"]) for r in stdcust_source)
+    stdcust_rows = band_rows(stdcust_source, key="standard",
+                             labels=("ccs", "chademo", "type2", "type1", "nacs", "gbt"),
+                             ints=("connectors", "charge_points", "sessions", "energy_mwh",
+                                 "amount_cents", "idle_minutes", "customers"))
+    for stdcust_entry in stdcust_rows:
+        stdcust_entry["sessions_per_connector_milli"] = average_milli_or_zero(
+            as_int(stdcust_entry, "sessions"), as_int(stdcust_entry, "connectors"))
+        stdcust_entry["sessions_per_customer_milli"] = average_milli_or_zero(
+            as_int(stdcust_entry, "sessions"), as_int(stdcust_entry, "customers"))
+        stdcust_entry["session_share_permille"] = permille_of(
+            as_int(stdcust_entry, "sessions"), stdcust_total)
+    return {
+        "period": period_pair(stdcust_start, stdcust_end), "standards": stdcust_rows,
+        **totals_of(stdcust_rows, ("connectors", "sessions", "energy_mwh", "amount_cents")),
+    }
