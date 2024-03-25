@@ -825,3 +825,5 @@ write in their help text and require `--actor` like every mutation.
   faults by site timezone.
 - `vehicle connector-standard-customers` —
   vehicles by plug standard with owner split.
+- `charge-point status-sessions --from DATE --to DATE` —
+  completed sessions by current charge point status.
