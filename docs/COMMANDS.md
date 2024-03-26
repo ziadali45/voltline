@@ -829,3 +829,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by current charge point status.
 - `connector standard-customers --from DATE --to DATE` —
   sessions and customers by connector standard.
+- `session weekday-band-customers --from DATE --to DATE` —
+  completed sessions by weekday with customer spread.
