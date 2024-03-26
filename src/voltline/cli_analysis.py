@@ -36,6 +36,7 @@ from voltline.domain import (
     cross_service,
     cross_sites,
     cross_tariffs,
+    cross_usage,
     customer_analysis,
     demand_analysis,
     fault_analysis,
@@ -617,5 +618,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("connector", "standard-customers",
                 "sessions and customers by connector standard",
                 cross_hardware.connector_standard_customers),
+    period_verb("session", "weekday-band-customers",
+                "completed sessions by weekday with customer spread",
+                cross_usage.session_weekday_band_customers),
     # __VERBS__
 )
