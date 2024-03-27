@@ -5,7 +5,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, band_rows, period_pair, permille_of, totals_of
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    label_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+)
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -94,4 +101,41 @@ def reservation_weekday_outcomes(conn: sqlite3.Connection,
     return {
         "period": period_pair(reswd_start, reswd_end), "weekdays": reswd_rows,
         **totals_of(reswd_rows, ("reservations", "completed", "no_show", "hold_fees_cents")),
+    }
+
+
+def site_city_faults(conn: sqlite3.Connection, cityflt_start: date, cityflt_end: date) -> Record:
+    """Faults by site city in a period.
+
+    Field engineers are dispatched by city, so the fault queue should
+    be readable by city. Faults per site by city, unknown city apart,
+    is that dispatch view.
+    """
+    cityflt_bounds = period_bounds(cityflt_start, cityflt_end)
+    cityflt_source = conn.execute(
+        "SELECT COALESCE(cfs.city, 'unknown_city') AS city,"
+        " COUNT(DISTINCT cfs.id) AS sites,"
+        " COUNT(DISTINCT cfp.id) AS charge_points,"
+        " COUNT(cff2.id) AS faults,"
+        " COALESCE(SUM(cff2.severity IN ('high', 'critical')), 0) AS severe,"
+        " COALESCE(SUM(cff2.status IN ('open', 'acknowledged', 'in_progress')), 0) AS"
+        " open_faults,"
+        " COALESCE(SUM(cff2.status IN ('resolved', 'closed')), 0) AS resolved_faults"
+        " FROM sites cfs JOIN charge_points cfp ON cfp.site_id = cfs.id LEFT JOIN faults"
+        " cff2 ON cff2.charge_point_id = cfp.id AND cff2.reported_at >= ? AND"
+        " cff2.reported_at < ?"
+        " GROUP BY city ORDER BY sites DESC, city", cityflt_bounds).fetchall()
+    cityflt_rows = label_rows(cityflt_source,
+                              ints=("sites", "charge_points", "faults", "severe",
+                                  "open_faults", "resolved_faults"), strs=("city",))
+    for cityflt_entry in cityflt_rows:
+        cityflt_entry["faults_per_site_milli"] = average_milli_or_zero(
+            as_int(cityflt_entry, "faults"), as_int(cityflt_entry, "sites"))
+        cityflt_entry["severe_permille"] = permille_of(
+            as_int(cityflt_entry, "severe"), as_int(cityflt_entry, "faults"))
+        cityflt_entry["open_permille"] = permille_of(
+            as_int(cityflt_entry, "open_faults"), as_int(cityflt_entry, "faults"))
+    return {
+        "period": period_pair(cityflt_start, cityflt_end), "cities": cityflt_rows,
+        **totals_of(cityflt_rows, ("sites", "charge_points", "faults", "open_faults")),
     }
