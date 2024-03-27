@@ -623,5 +623,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_usage.session_weekday_band_customers),
     period_verb("reservation", "weekday-outcomes", "reservation outcomes by weekday",
                 cross_usage.reservation_weekday_outcomes),
+    period_verb("site", "city-faults", "faults by site city",
+                cross_usage.site_city_faults),
     # __VERBS__
 )

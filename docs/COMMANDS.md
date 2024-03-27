@@ -833,3 +833,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by weekday with customer spread.
 - `reservation weekday-outcomes --from DATE --to DATE` —
   reservation outcomes by weekday.
+- `site city-faults --from DATE --to DATE` —
+  faults by site city.
