@@ -5,8 +5,16 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from conftest import DEC, completed_session, make, seeded_booking, seeded_fault
-from voltline.domain import cross_usage
+from conftest import (
+    ACTOR,
+    DEC,
+    completed_session,
+    make,
+    seeded_booking,
+    seeded_fault,
+    start_session,
+)
+from voltline.domain import charging, cross_usage
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -70,3 +78,29 @@ def test_site_city_faults(conn: sqlite3.Connection, network: dict[str, Record]) 
     assert by_cityflt['Paris']["sites"] == 1
     assert by_cityflt['Paris']["faults"] == 0
     assert report["faults"] == 2
+
+
+def test_connector_power_band_customers(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    completed_session(conn, network, day=12)
+    pwcust_plug = make(conn, "connector", charge_point_id=rid(network["charge_point"]),
+            label="T2", standard="type2", max_power_kw=22)
+    pwcust_driver = make(conn, "customer", email="zoe11@example.com")
+    pwcust_session = start_session(conn, network, connector_id=rid(pwcust_plug),
+            customer_id=rid(pwcust_driver), started_at=datetime(2026, 12, 14, 10, tzinfo=UTC))
+    charging.stop_session(conn, rid(pwcust_session), actor=ACTOR, end_meter_mwh=11_000_000,
+            ended_at=datetime(2026, 12, 14, 11, tzinfo=UTC))
+    make(conn, "connector", charge_point_id=rid(network["charge_point"]), label="S7",
+            standard="type2", max_power_kw=7)
+    report = cross_usage.connector_power_band_customers(conn, *DEC)
+    by_pwcust = {row["power_band"]: row for row in report["bands"]}
+    assert by_pwcust['150_plus_kw']["connectors"] == 1
+    assert by_pwcust['150_plus_kw']["sessions"] == 1
+    assert by_pwcust['150_plus_kw']["customers"] == 1
+    assert by_pwcust['22_to_49kw']["connectors"] == 1
+    assert by_pwcust['22_to_49kw']["sessions"] == 1
+    assert by_pwcust['22_to_49kw']["customers"] == 1
+    assert by_pwcust['under_22kw']["connectors"] == 1
+    assert by_pwcust['under_22kw']["sessions"] == 0
+    assert report["sessions"] == 2
