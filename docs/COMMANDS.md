@@ -835,3 +835,5 @@ write in their help text and require `--actor` like every mutation.
   reservation outcomes by weekday.
 - `site city-faults --from DATE --to DATE` —
   faults by site city.
+- `connector power-band-customers --from DATE --to DATE` —
+  sessions and customers by connector power band.
