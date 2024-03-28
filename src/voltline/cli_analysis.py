@@ -628,5 +628,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("connector", "power-band-customers",
                 "sessions and customers by connector power band",
                 cross_usage.connector_power_band_customers),
+    period_verb("customer", "status-sessions", "completed sessions by customer account status",
+                cross_usage.customer_status_sessions),
     # __VERBS__
 )

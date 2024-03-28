@@ -180,3 +180,43 @@ def connector_power_band_customers(conn: sqlite3.Connection,
         "period": period_pair(pwcust_start, pwcust_end), "bands": pwcust_rows,
         **totals_of(pwcust_rows, ("connectors", "sessions", "energy_mwh", "amount_cents")),
     }
+
+
+def customer_status_sessions(conn: sqlite3.Connection,
+                             custss_start: date, custss_end: date) -> Record:
+    """Completed sessions by customer account status in a period.
+
+    Charging sold to an account since suspended is revenue at
+    collection risk. Sessions by current customer status sizes that
+    risk in energy and money.
+    """
+    custss_bounds = period_bounds(custss_start, custss_end)
+    custss_source = conn.execute(
+        "SELECT csc3.status AS customer_status,"
+        " COUNT(DISTINCT csc3.id) AS customers,"
+        " COUNT(css.id) AS sessions,"
+        " COALESCE(SUM(css.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(css.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(css.idle_minutes), 0) AS idle_minutes,"
+        " COUNT(DISTINCT css.connector_id) AS connectors,"
+        " COUNT(DISTINCT css.tariff_id) AS tariffs"
+        " FROM customers csc3 LEFT JOIN sessions css ON css.customer_id = csc3.id AND"
+        " css.status = 'completed' AND css.ended_at >= ? AND css.ended_at < ?"
+        " GROUP BY customer_status ORDER BY customers DESC, customer_status",
+        custss_bounds).fetchall()
+    custss_total = sum(int(r["sessions"]) for r in custss_source)
+    custss_rows = band_rows(custss_source, key="customer_status",
+                            labels=("active", "suspended", "closed"),
+                            ints=("customers", "sessions", "energy_mwh", "amount_cents",
+                                "idle_minutes", "connectors", "tariffs"))
+    for custss_entry in custss_rows:
+        custss_entry["sessions_per_customer_milli"] = average_milli_or_zero(
+            as_int(custss_entry, "sessions"), as_int(custss_entry, "customers"))
+        custss_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(custss_entry, "amount_cents"), as_int(custss_entry, "sessions"))
+        custss_entry["session_share_permille"] = permille_of(
+            as_int(custss_entry, "sessions"), custss_total)
+    return {
+        "period": period_pair(custss_start, custss_end), "statuses": custss_rows,
+        **totals_of(custss_rows, ("customers", "sessions", "energy_mwh", "amount_cents")),
+    }

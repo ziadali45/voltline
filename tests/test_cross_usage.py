@@ -14,7 +14,7 @@ from conftest import (
     seeded_fault,
     start_session,
 )
-from voltline.domain import charging, cross_usage
+from voltline.domain import accounts, charging, cross_usage
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -103,4 +103,23 @@ def test_connector_power_band_customers(
     assert by_pwcust['22_to_49kw']["customers"] == 1
     assert by_pwcust['under_22kw']["connectors"] == 1
     assert by_pwcust['under_22kw']["sessions"] == 0
+    assert report["sessions"] == 2
+
+
+def test_customer_status_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=10)
+    custss_other = make(conn, "customer", email="held11@example.com")
+    completed_session(conn, network, day=12, customer=custss_other, end_meter=11_000_000)
+    accounts.set_customer_status(conn, rid(custss_other), "suspended", actor=ACTOR)
+    make(conn, "customer", status="closed", email="gone11@example.com")
+    report = cross_usage.customer_status_sessions(conn, *DEC)
+    by_custss = {row["customer_status"]: row for row in report["statuses"]}
+    assert by_custss['active']["customers"] == 1
+    assert by_custss['active']["sessions"] == 1
+    assert by_custss['active']["amount_cents"] == 950
+    assert by_custss['suspended']["customers"] == 1
+    assert by_custss['suspended']["sessions"] == 1
+    assert by_custss['suspended']["energy_mwh"] == 10000000
+    assert by_custss['closed']["customers"] == 1
+    assert by_custss['closed']["sessions"] == 0
     assert report["sessions"] == 2
