@@ -139,3 +139,44 @@ def site_city_faults(conn: sqlite3.Connection, cityflt_start: date, cityflt_end:
         "period": period_pair(cityflt_start, cityflt_end), "cities": cityflt_rows,
         **totals_of(cityflt_rows, ("sites", "charge_points", "faults", "open_faults")),
     }
+
+
+def connector_power_band_customers(conn: sqlite3.Connection,
+                                   pwcust_start: date, pwcust_end: date) -> Record:
+    """Sessions and customers by connector power band in a period.
+
+    Rapid plugs can look busy while serving one fleet. Sessions by
+    power band carry customer spread so capacity decisions rest on
+    breadth of demand, not one account's rota.
+    """
+    pwcust_bounds = period_bounds(pwcust_start, pwcust_end)
+    pwcust_source = conn.execute(
+        "SELECT CASE WHEN pwc.max_power_kw < 22 THEN 'under_22kw' WHEN pwc.max_power_kw < 50"
+        " THEN '22_to_49kw' WHEN pwc.max_power_kw < 150 THEN '50_to_149kw' ELSE"
+        " '150_plus_kw' END AS power_band,"
+        " COUNT(DISTINCT pwc.id) AS connectors,"
+        " COUNT(DISTINCT pwc.charge_point_id) AS charge_points,"
+        " COUNT(pws.id) AS sessions,"
+        " COALESCE(SUM(pws.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(pws.amount_cents), 0) AS amount_cents,"
+        " COALESCE(SUM(pws.idle_minutes), 0) AS idle_minutes,"
+        " COUNT(DISTINCT pws.customer_id) AS customers"
+        " FROM connectors pwc LEFT JOIN sessions pws ON pws.connector_id = pwc.id AND"
+        " pws.status = 'completed' AND pws.ended_at >= ? AND pws.ended_at < ?"
+        " GROUP BY power_band ORDER BY connectors DESC, power_band", pwcust_bounds).fetchall()
+    pwcust_total = sum(int(r["sessions"]) for r in pwcust_source)
+    pwcust_rows = band_rows(pwcust_source, key="power_band",
+                            labels=("under_22kw", "22_to_49kw", "50_to_149kw", "150_plus_kw"),
+                            ints=("connectors", "charge_points", "sessions", "energy_mwh",
+                                "amount_cents", "idle_minutes", "customers"))
+    for pwcust_entry in pwcust_rows:
+        pwcust_entry["sessions_per_connector_milli"] = average_milli_or_zero(
+            as_int(pwcust_entry, "sessions"), as_int(pwcust_entry, "connectors"))
+        pwcust_entry["sessions_per_customer_milli"] = average_milli_or_zero(
+            as_int(pwcust_entry, "sessions"), as_int(pwcust_entry, "customers"))
+        pwcust_entry["session_share_permille"] = permille_of(
+            as_int(pwcust_entry, "sessions"), pwcust_total)
+    return {
+        "period": period_pair(pwcust_start, pwcust_end), "bands": pwcust_rows,
+        **totals_of(pwcust_rows, ("connectors", "sessions", "energy_mwh", "amount_cents")),
+    }
