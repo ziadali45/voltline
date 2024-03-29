@@ -123,3 +123,23 @@ def test_customer_status_sessions(conn: sqlite3.Connection, network: dict[str, R
     assert by_custss['closed']["customers"] == 1
     assert by_custss['closed']["sessions"] == 0
     assert report["sessions"] == 2
+
+
+def test_vehicle_model_customers(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "vehicle", customer_id=rid(network["customer"]), make="Tesla", model="Model 3",
+            battery_capacity_kwh=82, max_charge_kw=170, connector_standard="ccs")
+    make(conn, "vehicle", customer_id=rid(network["customer"]), make="Tesla", model="Model Y",
+            battery_capacity_kwh=75, max_charge_kw=170, connector_standard="ccs")
+    modcust_suspended = make(conn, "customer", status="suspended", email="leaf11@example.com")
+    make(conn, "vehicle", customer_id=rid(modcust_suspended), make="Nissan", model="Leaf",
+            battery_capacity_kwh=30, max_charge_kw=50, connector_standard="chademo")
+    report = cross_usage.vehicle_model_customers(conn)
+    by_modcust = {row["model"]: row for row in report["models"]}
+    assert by_modcust['Model 3']["vehicles"] == 1
+    assert by_modcust['Model 3']["battery_kwh_total"] == 82
+    assert by_modcust['Model Y']["vehicles"] == 1
+    assert by_modcust['Model Y']["active_customers"] == 1
+    assert by_modcust['Leaf']["vehicles"] == 1
+    assert by_modcust['Leaf']["suspended_customers"] == 1
+    assert report["vehicles"] == 3
+    assert report["battery_kwh_total"] == 187
