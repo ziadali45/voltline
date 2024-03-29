@@ -841,3 +841,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by customer account status.
 - `vehicle model-customers` —
   vehicles by model with owner status split.
+- `fault status-severity-sources --from DATE --to DATE` —
+  faults by status with severity and source split.
