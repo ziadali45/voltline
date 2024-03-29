@@ -839,3 +839,5 @@ write in their help text and require `--actor` like every mutation.
   sessions and customers by connector power band.
 - `customer status-sessions --from DATE --to DATE` —
   completed sessions by customer account status.
+- `vehicle model-customers` —
+  vehicles by model with owner status split.

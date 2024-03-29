@@ -220,3 +220,41 @@ def customer_status_sessions(conn: sqlite3.Connection,
         "period": period_pair(custss_start, custss_end), "statuses": custss_rows,
         **totals_of(custss_rows, ("customers", "sessions", "energy_mwh", "amount_cents")),
     }
+
+
+def vehicle_model_customers(conn: sqlite3.Connection) -> Record:
+    """Vehicles by model with owner status split.
+
+    Model mix plans everything from plug types to tariff offers, but
+    suspended owners inflate it. Vehicles by model carry owner status
+    and battery totals behind each nameplate.
+    """
+    modcust_source = conn.execute(
+        "SELECT COALESCE(mcv.model, 'unknown_model') AS model,"
+        " COUNT(*) AS vehicles,"
+        " COUNT(DISTINCT mcv.customer_id) AS customers,"
+        " COUNT(DISTINCT CASE WHEN mcc.status = 'active' THEN mcc.id END) AS"
+        " active_customers,"
+        " COUNT(DISTINCT CASE WHEN mcc.status = 'suspended' THEN mcc.id END) AS"
+        " suspended_customers,"
+        " COALESCE(SUM(mcv.battery_capacity_kwh), 0) AS battery_kwh_total,"
+        " COALESCE(SUM(mcv.max_charge_kw), 0) AS max_charge_kw_total,"
+        " COUNT(DISTINCT mcv.make) AS makes,"
+        " COUNT(DISTINCT mcv.connector_standard) AS standards"
+        " FROM vehicles mcv JOIN customers mcc ON mcc.id = mcv.customer_id"
+        " GROUP BY model ORDER BY vehicles DESC, model").fetchall()
+    modcust_rows = label_rows(modcust_source,
+                              ints=("vehicles", "customers", "active_customers",
+                                  "suspended_customers", "battery_kwh_total",
+                                  "max_charge_kw_total", "makes", "standards"), strs=("model",))
+    for modcust_entry in modcust_rows:
+        modcust_entry["vehicles_per_customer_milli"] = average_milli_or_zero(
+            as_int(modcust_entry, "vehicles"), as_int(modcust_entry, "customers"))
+        modcust_entry["average_battery_milli_kwh"] = average_milli_or_zero(
+            as_int(modcust_entry, "battery_kwh_total"), as_int(modcust_entry, "vehicles"))
+        modcust_entry["average_max_charge_milli_kw"] = average_milli_or_zero(
+            as_int(modcust_entry, "max_charge_kw_total"), as_int(modcust_entry, "vehicles"))
+    return {
+        "models": modcust_rows,
+        **totals_of(modcust_rows, ("vehicles", "customers", "battery_kwh_total")),
+    }

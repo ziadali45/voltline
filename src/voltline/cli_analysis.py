@@ -630,5 +630,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_usage.connector_power_band_customers),
     period_verb("customer", "status-sessions", "completed sessions by customer account status",
                 cross_usage.customer_status_sessions),
+    Verb("vehicle", "model-customers", "vehicles by model with owner status split",
+         cross_usage.vehicle_model_customers, actor=False),
     # __VERBS__
 )
