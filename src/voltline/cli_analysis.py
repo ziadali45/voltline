@@ -35,6 +35,7 @@ from voltline.domain import (
     cross_risk,
     cross_service,
     cross_sites,
+    cross_support,
     cross_tariffs,
     cross_usage,
     customer_analysis,
@@ -632,5 +633,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
                 cross_usage.customer_status_sessions),
     Verb("vehicle", "model-customers", "vehicles by model with owner status split",
          cross_usage.vehicle_model_customers, actor=False),
+    period_verb("fault", "status-severity-sources",
+                "faults by status with severity and source split",
+                cross_support.fault_status_severity_sources),
     # __VERBS__
 )
