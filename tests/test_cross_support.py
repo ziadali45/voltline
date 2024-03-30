@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import date, datetime
 
-from conftest import DEC, make
-from voltline.domain import cross_support
+from conftest import ACTOR, DEC, make, seeded_fault
+from voltline.domain import cross_support, faults
 from voltline.store import Record, rid
+from voltline.timeutil import UTC
 
 
 def test_fault_status_severity_sources(
@@ -33,3 +35,34 @@ def test_fault_status_severity_sources(
     assert by_fltstat['acknowledged']["operator"] == 1
     assert by_fltstat['closed']["faults"] == 0
     assert report["faults"] == 3
+
+
+def test_maintenance_technician_status_faults(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    techstat_fault = seeded_fault(conn, rid(network["charge_point"]), "E-TS", "high",
+            datetime(2026, 12, 10, 9, tzinfo=UTC))
+    techstat_done = faults.schedule_maintenance(conn, actor=ACTOR,
+            charge_point_id=rid(network["charge_point"]), title="Replace fan",
+            scheduled_for=date(2026, 12, 11), fault_id=rid(techstat_fault), technician="Ada",
+            estimated_cost_cents=8_000)
+    faults.complete_maintenance(conn, rid(techstat_done), actor=ACTOR, actual_cost_cents=9_000,
+            moment=datetime(2026, 12, 11, 14, tzinfo=UTC))
+    faults.schedule_maintenance(conn, actor=ACTOR,
+            charge_point_id=rid(network["charge_point"]), title="Inspect cable",
+            scheduled_for=date(2026, 12, 12), technician="Ben", estimated_cost_cents=5_000)
+    techstat_idle = faults.schedule_maintenance(conn, actor=ACTOR,
+            charge_point_id=rid(network["charge_point"]), title="Paint bay",
+            scheduled_for=date(2026, 12, 13), estimated_cost_cents=3_000)
+    faults.cancel_maintenance(conn, rid(techstat_idle), actor=ACTOR)
+    report = cross_support.maintenance_technician_status_faults(conn, *DEC)
+    by_techstat = {row["technician"]: row for row in report["technicians"]}
+    assert by_techstat['Ada']["jobs"] == 1
+    assert by_techstat['Ada']["completed"] == 1
+    assert by_techstat['Ada']["severe_linked"] == 1
+    assert by_techstat['Ada']["actual_cents"] == 9000
+    assert by_techstat['Ben']["jobs"] == 1
+    assert by_techstat['Ben']["scheduled"] == 1
+    assert by_techstat['unassigned']["jobs"] == 1
+    assert by_techstat['unassigned']["cancelled"] == 1
+    assert report["jobs"] == 3

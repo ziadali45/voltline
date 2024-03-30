@@ -843,3 +843,5 @@ write in their help text and require `--actor` like every mutation.
   vehicles by model with owner status split.
 - `fault status-severity-sources --from DATE --to DATE` —
   faults by status with severity and source split.
+- `maintenance-job technician-status-faults --from DATE --to DATE` —
+  maintenance jobs by technician and status.
