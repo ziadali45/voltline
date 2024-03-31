@@ -642,5 +642,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("firmware-campaign", "target-status-versions",
                 "campaign targets by status with version spread",
                 cross_support.campaign_target_status_versions),
+    Verb("notification", "channel-status-customers",
+         "notifications by channel with status and owner split",
+         cross_support.notification_channel_status_customers, actor=False),
     # __VERBS__
 )
