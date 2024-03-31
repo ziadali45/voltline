@@ -13,6 +13,7 @@ from voltline.domain.common import (
     permille_of,
     totals_of,
 )
+from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -99,4 +100,45 @@ def maintenance_technician_status_faults(conn: sqlite3.Connection,
     return {
         "period": period_pair(techstat_start, techstat_end), "technicians": techstat_rows,
         **totals_of(techstat_rows, ("jobs", "completed", "estimated_cents", "actual_cents")),
+    }
+
+
+def campaign_target_status_versions(conn: sqlite3.Connection,
+                                    tgtstat_start: date, tgtstat_end: date) -> Record:
+    """Campaign targets by status with version spread in a period.
+
+    Failed targets concentrated on one version indict the release;
+    spread across versions they indict the estate. Target status rows
+    carry version and campaign spread to tell the two apart.
+    """
+    tgtstat_bounds = period_bounds(tgtstat_start, tgtstat_end)
+    tgtstat_source = conn.execute(
+        "SELECT tst.status AS target_status,"
+        " COUNT(*) AS targets,"
+        " COUNT(DISTINCT tst.campaign_id) AS campaigns,"
+        " COUNT(DISTINCT tsc.target_version) AS versions,"
+        " COUNT(DISTINCT tst.charge_point_id) AS charge_points,"
+        " COUNT(DISTINCT CASE WHEN tsc.status = 'draft' THEN tsc.id END) AS draft_campaigns,"
+        " COUNT(DISTINCT CASE WHEN tsc.status = 'rolling' THEN tsc.id END) AS"
+        " rolling_campaigns"
+        " FROM campaign_targets tst JOIN firmware_campaigns tsc ON tsc.id = tst.campaign_id"
+        " WHERE tsc.scheduled_for >= substr(?, 1, 10) AND tsc.scheduled_for < substr(?, 1,"
+        " 10)"
+        " GROUP BY target_status ORDER BY targets DESC, target_status",
+        tgtstat_bounds).fetchall()
+    tgtstat_total = sum(int(r["targets"]) for r in tgtstat_source)
+    tgtstat_rows = band_rows(tgtstat_source, key="target_status",
+                             labels=("pending", "updating", "updated", "failed", "rolled_back"),
+                             ints=("targets", "campaigns", "versions", "charge_points",
+                                 "draft_campaigns", "rolling_campaigns"))
+    for tgtstat_entry in tgtstat_rows:
+        tgtstat_entry["target_share_permille"] = permille_of(
+            as_int(tgtstat_entry, "targets"), tgtstat_total)
+        tgtstat_entry["targets_per_campaign_milli"] = average_milli_or_zero(
+            as_int(tgtstat_entry, "targets"), as_int(tgtstat_entry, "campaigns"))
+        tgtstat_entry["targets_per_version_milli"] = average_milli_or_zero(
+            as_int(tgtstat_entry, "targets"), as_int(tgtstat_entry, "versions"))
+    return {
+        "period": period_pair(tgtstat_start, tgtstat_end), "statuses": tgtstat_rows,
+        **totals_of(tgtstat_rows, ("targets", "campaigns", "versions")),
     }
