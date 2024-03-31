@@ -142,3 +142,40 @@ def campaign_target_status_versions(conn: sqlite3.Connection,
         "period": period_pair(tgtstat_start, tgtstat_end), "statuses": tgtstat_rows,
         **totals_of(tgtstat_rows, ("targets", "campaigns", "versions")),
     }
+
+
+def notification_channel_status_customers(conn: sqlite3.Connection) -> Record:
+    """Notifications by channel with status and owner split.
+
+    Email failure is a provider problem; SMS failure to suspended
+    accounts is a dunning problem. Channel rows carry status and owner
+    splits so each failure lands with its owner.
+    """
+    chanstat_source = conn.execute(
+        "SELECT chn.channel AS channel,"
+        " COUNT(*) AS notifications,"
+        " COALESCE(SUM(chn.status = 'sent'), 0) AS sent,"
+        " COALESCE(SUM(chn.status = 'failed'), 0) AS failed,"
+        " COALESCE(SUM(chn.status = 'queued'), 0) AS queued,"
+        " COUNT(DISTINCT chn.customer_id) AS customers,"
+        " COUNT(DISTINCT chn.template) AS templates,"
+        " COUNT(DISTINCT CASE WHEN chc.status = 'active' THEN chc.id END) AS"
+        " active_customers,"
+        " COUNT(DISTINCT CASE WHEN chc.status = 'suspended' THEN chc.id END) AS"
+        " suspended_customers"
+        " FROM notifications chn JOIN customers chc ON chc.id = chn.customer_id"
+        " GROUP BY channel ORDER BY notifications DESC, channel").fetchall()
+    chanstat_rows = band_rows(chanstat_source, key="channel", labels=("email", "sms", "push"),
+                              ints=("notifications", "sent", "failed", "queued", "customers",
+                                  "templates", "active_customers", "suspended_customers"))
+    for chanstat_entry in chanstat_rows:
+        chanstat_entry["sent_permille"] = permille_of(
+            as_int(chanstat_entry, "sent"), as_int(chanstat_entry, "notifications"))
+        chanstat_entry["failure_permille"] = permille_of(
+            as_int(chanstat_entry, "failed"), as_int(chanstat_entry, "notifications"))
+        chanstat_entry["notifications_per_customer_milli"] = average_milli_or_zero(
+            as_int(chanstat_entry, "notifications"), as_int(chanstat_entry, "customers"))
+    return {
+        "channels": chanstat_rows,
+        **totals_of(chanstat_rows, ("notifications", "sent", "failed", "queued")),
+    }

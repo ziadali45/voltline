@@ -92,3 +92,27 @@ def test_campaign_target_status_versions(
     assert by_tgtstat['pending']["rolling_campaigns"] == 1
     assert by_tgtstat['updating']["targets"] == 0
     assert report["targets"] == 3
+
+
+def test_notification_channel_status_customers(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "notification", customer_id=rid(network["customer"]), channel="email",
+            template="receipt", status="sent", payload_summary="receipt 950")
+    chanstat_suspended = make(conn, "customer", status="suspended", email="held11b@example.com")
+    make(conn, "notification", customer_id=rid(chanstat_suspended), channel="sms",
+            template="dunning", status="failed", payload_summary="balance due")
+    make(conn, "notification", customer_id=rid(network["customer"]), channel="push",
+            template="receipt", status="queued", payload_summary="receipt 950")
+    report = cross_support.notification_channel_status_customers(conn)
+    by_chanstat = {row["channel"]: row for row in report["channels"]}
+    assert by_chanstat['email']["notifications"] == 1
+    assert by_chanstat['email']["sent"] == 1
+    assert by_chanstat['email']["active_customers"] == 1
+    assert by_chanstat['sms']["notifications"] == 1
+    assert by_chanstat['sms']["failed"] == 1
+    assert by_chanstat['sms']["suspended_customers"] == 1
+    assert by_chanstat['push']["notifications"] == 1
+    assert by_chanstat['push']["queued"] == 1
+    assert report["notifications"] == 3
+    assert "balance due" not in str(report)

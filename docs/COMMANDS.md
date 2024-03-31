@@ -847,3 +847,5 @@ write in their help text and require `--actor` like every mutation.
   maintenance jobs by technician and status.
 - `firmware-campaign target-status-versions --from DATE --to DATE` —
   campaign targets by status with version spread.
+- `notification channel-status-customers` —
+  notifications by channel with status and owner split.
