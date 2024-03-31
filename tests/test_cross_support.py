@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from conftest import ACTOR, DEC, make, seeded_fault
+from conftest import ACTOR, DEC, make, make_campaign, seeded_fault
 from voltline.domain import cross_support, faults
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -66,3 +66,29 @@ def test_maintenance_technician_status_faults(
     assert by_techstat['unassigned']["jobs"] == 1
     assert by_techstat['unassigned']["cancelled"] == 1
     assert report["jobs"] == 3
+
+
+def test_campaign_target_status_versions(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    tgtstat_draft = make_campaign(conn, "Winter rollout")
+    make(conn, "campaign_target", campaign_id=rid(tgtstat_draft),
+            charge_point_id=rid(network["charge_point"]), status="updated")
+    tgtstat_point = make(conn, "charge_point", site_id=rid(network["site"]), vendor="ABB")
+    make(conn, "campaign_target", campaign_id=rid(tgtstat_draft),
+            charge_point_id=rid(tgtstat_point), status="failed")
+    tgtstat_rolling = make(conn, "firmware_campaign", name="Spring rollout",
+            target_version="2.1.0", status="rolling", scheduled_for="2026-12-20")
+    make(conn, "campaign_target", campaign_id=rid(tgtstat_rolling),
+            charge_point_id=rid(network["charge_point"]), status="pending")
+    report = cross_support.campaign_target_status_versions(conn, *DEC)
+    by_tgtstat = {row["target_status"]: row for row in report["statuses"]}
+    assert by_tgtstat['updated']["targets"] == 1
+    assert by_tgtstat['updated']["versions"] == 1
+    assert by_tgtstat['updated']["draft_campaigns"] == 1
+    assert by_tgtstat['failed']["targets"] == 1
+    assert by_tgtstat['failed']["campaigns"] == 1
+    assert by_tgtstat['pending']["targets"] == 1
+    assert by_tgtstat['pending']["rolling_campaigns"] == 1
+    assert by_tgtstat['updating']["targets"] == 0
+    assert report["targets"] == 3
