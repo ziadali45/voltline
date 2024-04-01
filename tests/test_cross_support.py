@@ -142,3 +142,29 @@ def test_customer_status_api_key_scopes(
     assert by_custkey['closed']["keys"] == 0
     assert report["keys"] == 3
     assert "key_hash" not in str(report)
+
+
+def test_load_event_site_status_reason(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "load_event", site_id=rid(network["site"]), starts_at="2026-12-10T17:00:00Z",
+            ends_at="2026-12-10T19:00:00Z", cap_kw=200, reason="peak_shaving",
+            status="completed")
+    make(conn, "load_event", site_id=rid(network["site"]), starts_at="2026-12-11T17:00:00Z",
+            ends_at="2026-12-11T18:00:00Z", cap_kw=80, reason="emergency", status="active")
+    loadstat_site = make(conn, "site", status="maintenance", grid_capacity_kw=700, city="Hull")
+    make(conn, "load_event", site_id=rid(loadstat_site), starts_at="2026-12-12T08:00:00Z",
+            ends_at="2026-12-12T16:00:00Z", cap_kw=450, reason="grid_signal",
+            status="scheduled")
+    report = cross_support.load_event_site_status_reason(conn, *DEC)
+    by_loadstat = {row["site_status"]: row for row in report["statuses"]}
+    assert by_loadstat['active']["sites"] == 1
+    assert by_loadstat['active']["events"] == 2
+    assert by_loadstat['active']["cap_kw_total"] == 280
+    assert by_loadstat['active']["peak_shaving_events"] == 1
+    assert by_loadstat['active']["emergency_events"] == 1
+    assert by_loadstat['maintenance']["sites"] == 1
+    assert by_loadstat['maintenance']["events"] == 1
+    assert by_loadstat['maintenance']["grid_signal_events"] == 1
+    assert by_loadstat['planned']["sites"] == 0
+    assert report["events"] == 3
