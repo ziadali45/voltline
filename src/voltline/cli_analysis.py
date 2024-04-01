@@ -647,5 +647,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
          cross_support.notification_channel_status_customers, actor=False),
     Verb("customer", "status-api-key-scopes", "api keys by owner status with scope split",
          cross_support.customer_status_api_key_scopes, actor=False),
+    period_verb("load-event", "site-status-reason",
+                "load events by site status with reason split",
+                cross_support.load_event_site_status_reason),
     # __VERBS__
 )
