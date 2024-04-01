@@ -217,3 +217,45 @@ def customer_status_api_key_scopes(conn: sqlite3.Connection) -> Record:
         "statuses": custkey_rows,
         **totals_of(custkey_rows, ("customers", "keys", "admin_keys", "never_used")),
     }
+
+
+def load_event_site_status_reason(conn: sqlite3.Connection,
+                                  loadstat_start: date, loadstat_end: date) -> Record:
+    """Load events by site status with reason split in a period.
+
+    Curtailment at an active site costs charging; at a maintenance
+    site it is free, and the reason says who asked. Site-status rows
+    carry the reason split beside cap totals.
+    """
+    loadstat_bounds = period_bounds(loadstat_start, loadstat_end)
+    loadstat_source = conn.execute(
+        "SELECT lss.status AS site_status,"
+        " COUNT(DISTINCT lss.id) AS sites,"
+        " COUNT(lse.id) AS events,"
+        " COALESCE(SUM(lse.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(lse.status = 'active'), 0) AS active_events,"
+        " COALESCE(SUM(lse.status = 'scheduled'), 0) AS scheduled,"
+        " COALESCE(SUM(lse.status = 'cancelled'), 0) AS cancelled,"
+        " COALESCE(SUM(lse.cap_kw), 0) AS cap_kw_total,"
+        " COALESCE(SUM(lse.reason = 'emergency'), 0) AS emergency_events,"
+        " COALESCE(SUM(lse.reason = 'peak_shaving'), 0) AS peak_shaving_events,"
+        " COALESCE(SUM(lse.reason = 'grid_signal'), 0) AS grid_signal_events"
+        " FROM sites lss LEFT JOIN load_events lse ON lse.site_id = lss.id AND lse.starts_at"
+        " >= ? AND lse.starts_at < ?"
+        " GROUP BY site_status ORDER BY sites DESC, site_status", loadstat_bounds).fetchall()
+    loadstat_rows = band_rows(loadstat_source, key="site_status",
+                              labels=("planned", "active", "maintenance", "decommissioned"),
+                              ints=("sites", "events", "completed", "active_events",
+                                  "scheduled", "cancelled", "cap_kw_total", "emergency_events",
+                                  "peak_shaving_events", "grid_signal_events"))
+    for loadstat_entry in loadstat_rows:
+        loadstat_entry["events_per_site_milli"] = average_milli_or_zero(
+            as_int(loadstat_entry, "events"), as_int(loadstat_entry, "sites"))
+        loadstat_entry["average_cap_milli_kw"] = average_milli_or_zero(
+            as_int(loadstat_entry, "cap_kw_total"), as_int(loadstat_entry, "events"))
+        loadstat_entry["completion_permille"] = permille_of(
+            as_int(loadstat_entry, "completed"), as_int(loadstat_entry, "events"))
+    return {
+        "period": period_pair(loadstat_start, loadstat_end), "statuses": loadstat_rows,
+        **totals_of(loadstat_rows, ("sites", "events", "cap_kw_total")),
+    }
