@@ -116,3 +116,29 @@ def test_notification_channel_status_customers(
     assert by_chanstat['push']["queued"] == 1
     assert report["notifications"] == 3
     assert "balance due" not in str(report)
+
+
+def test_customer_status_api_key_scopes(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "api_key", customer_id=rid(network["customer"]), label="ops console",
+            scopes="read,admin", status="active", expires_at="2027-06-01T00:00:00Z")
+    make(conn, "api_key", customer_id=rid(network["customer"]), label="dashboard",
+            scopes="read", status="revoked")
+    custkey_suspended = make(conn, "customer", status="suspended", email="parked11@example.com")
+    make(conn, "api_key", customer_id=rid(custkey_suspended), label="fleet sync",
+            scopes="read,write", status="active")
+    make(conn, "customer", status="closed", email="gone11b@example.com")
+    report = cross_support.customer_status_api_key_scopes(conn)
+    by_custkey = {row["customer_status"]: row for row in report["statuses"]}
+    assert by_custkey['active']["customers"] == 1
+    assert by_custkey['active']["keys"] == 2
+    assert by_custkey['active']["admin_keys"] == 1
+    assert by_custkey['active']["revoked_keys"] == 1
+    assert by_custkey['suspended']["customers"] == 1
+    assert by_custkey['suspended']["keys"] == 1
+    assert by_custkey['suspended']["write_keys"] == 1
+    assert by_custkey['closed']["customers"] == 1
+    assert by_custkey['closed']["keys"] == 0
+    assert report["keys"] == 3
+    assert "key_hash" not in str(report)
