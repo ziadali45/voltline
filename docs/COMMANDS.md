@@ -849,3 +849,5 @@ write in their help text and require `--actor` like every mutation.
   campaign targets by status with version spread.
 - `notification channel-status-customers` —
   notifications by channel with status and owner split.
+- `customer status-api-key-scopes` —
+  api keys by owner status with scope split.

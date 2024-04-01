@@ -179,3 +179,41 @@ def notification_channel_status_customers(conn: sqlite3.Connection) -> Record:
         "channels": chanstat_rows,
         **totals_of(chanstat_rows, ("notifications", "sent", "failed", "queued")),
     }
+
+
+def customer_status_api_key_scopes(conn: sqlite3.Connection) -> Record:
+    """Api keys by owner status with scope split.
+
+    Keys held by suspended or closed accounts are standing access
+    nobody reviews. Owner-status rows carry scope and expiry splits so
+    the widest standing access is named first.
+    """
+    custkey_source = conn.execute(
+        "SELECT ckc.status AS customer_status,"
+        " COUNT(DISTINCT ckc.id) AS customers,"
+        " COUNT(cka.id) AS keys,"
+        " COALESCE(SUM(cka.status = 'active'), 0) AS active_keys,"
+        " COALESCE(SUM(cka.status = 'revoked'), 0) AS revoked_keys,"
+        " COALESCE(SUM(cka.status = 'expired'), 0) AS expired_keys,"
+        " COALESCE(SUM(cka.scopes LIKE '%admin%'), 0) AS admin_keys,"
+        " COALESCE(SUM(cka.scopes LIKE '%write%'), 0) AS write_keys,"
+        " COALESCE(SUM(cka.expires_at IS NOT NULL), 0) AS expiring_keys,"
+        " COALESCE(SUM(cka.last_used_at IS NULL), 0) AS never_used"
+        " FROM customers ckc LEFT JOIN api_keys cka ON cka.customer_id = ckc.id"
+        " GROUP BY customer_status ORDER BY customers DESC, customer_status").fetchall()
+    custkey_rows = band_rows(custkey_source, key="customer_status",
+                             labels=("active", "suspended", "closed"),
+                             ints=("customers", "keys", "active_keys", "revoked_keys",
+                                 "expired_keys", "admin_keys", "write_keys", "expiring_keys",
+                                 "never_used"))
+    for custkey_entry in custkey_rows:
+        custkey_entry["keys_per_customer_milli"] = average_milli_or_zero(
+            as_int(custkey_entry, "keys"), as_int(custkey_entry, "customers"))
+        custkey_entry["admin_permille"] = permille_of(
+            as_int(custkey_entry, "admin_keys"), as_int(custkey_entry, "keys"))
+        custkey_entry["never_used_permille"] = permille_of(
+            as_int(custkey_entry, "never_used"), as_int(custkey_entry, "keys"))
+    return {
+        "statuses": custkey_rows,
+        **totals_of(custkey_rows, ("customers", "keys", "admin_keys", "never_used")),
+    }
