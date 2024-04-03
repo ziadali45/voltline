@@ -54,3 +54,29 @@ def test_reservation_connector_standard_customers(
     assert by_resstd['type2']["no_show_permille"] == 1000
     assert by_resstd['chademo']["connectors"] == 0
     assert report["reservations"] == 2
+
+
+def test_fault_connector_standard_sites(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "fault", charge_point_id=rid(network["charge_point"]),
+            connector_id=rid(network["connector"]), code="E-FS9", severity="high",
+            status="open", source="telemetry", reported_at="2026-12-10T09:00:00Z")
+    fltstd_plug = make(conn, "connector", charge_point_id=rid(network["charge_point"]),
+            label="T2", standard="type2", max_power_kw=22)
+    make(conn, "fault", charge_point_id=rid(network["charge_point"]),
+            connector_id=rid(fltstd_plug), code="E-T29", severity="low", status="open",
+            source="customer", reported_at="2026-12-11T09:00:00Z")
+    make(conn, "connector", charge_point_id=rid(network["charge_point"]), label="CH1",
+            standard="chademo", max_power_kw=50)
+    report = cross_mix.fault_connector_standard_sites(conn, *DEC)
+    by_fltstd = {row["standard"]: row for row in report["standards"]}
+    assert by_fltstd['ccs']["connectors"] == 1
+    assert by_fltstd['ccs']["faults"] == 1
+    assert by_fltstd['ccs']["severe"] == 1
+    assert by_fltstd['ccs']["sites"] == 1
+    assert by_fltstd['type2']["faults"] == 1
+    assert by_fltstd['type2']["severe"] == 0
+    assert by_fltstd['chademo']["connectors"] == 1
+    assert by_fltstd['chademo']["faults"] == 0
+    assert report["faults"] == 2
