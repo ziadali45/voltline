@@ -5,7 +5,14 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, label_rows, period_pair, permille_of, totals_of
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    label_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+)
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -48,4 +55,45 @@ def session_tariff_currency_customers(conn: sqlite3.Connection,
     return {
         "period": period_pair(sesscur_start, sesscur_end), "currencies": sesscur_rows,
         **totals_of(sesscur_rows, ("sessions", "energy_mwh")),
+    }
+
+
+def reservation_connector_standard_customers(conn: sqlite3.Connection,
+                                             resstd_start: date, resstd_end: date) -> Record:
+    """Reservations by connector standard and customers in a period.
+
+    Bookings by plug standard plan which plugs to reserve capacity on,
+    and customer spread says whether the demand is broad or one
+    account. Standard rows carry both beside outcomes.
+    """
+    resstd_bounds = period_bounds(resstd_start, resstd_end)
+    resstd_source = conn.execute(
+        "SELECT rsc.standard AS standard,"
+        " COUNT(DISTINCT rsc.id) AS connectors,"
+        " COUNT(DISTINCT rsc.charge_point_id) AS charge_points,"
+        " COUNT(rsr.id) AS reservations,"
+        " COALESCE(SUM(rsr.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(rsr.status = 'booked'), 0) AS booked,"
+        " COALESCE(SUM(rsr.status = 'no_show'), 0) AS no_show,"
+        " COALESCE(SUM(rsr.status = 'cancelled'), 0) AS cancelled,"
+        " COALESCE(SUM(rsr.hold_fee_cents), 0) AS hold_fees_cents,"
+        " COUNT(DISTINCT rsr.customer_id) AS customers"
+        " FROM connectors rsc LEFT JOIN reservations rsr ON rsr.connector_id = rsc.id AND"
+        " rsr.starts_at >= ? AND rsr.starts_at < ?"
+        " GROUP BY standard ORDER BY connectors DESC, standard", resstd_bounds).fetchall()
+    resstd_rows = band_rows(resstd_source, key="standard",
+                            labels=("ccs", "chademo", "type2", "type1", "nacs", "gbt"),
+                            ints=("connectors", "charge_points", "reservations", "completed",
+                                "booked", "no_show", "cancelled", "hold_fees_cents",
+                                "customers"))
+    for resstd_entry in resstd_rows:
+        resstd_entry["no_show_permille"] = permille_of(
+            as_int(resstd_entry, "no_show"), as_int(resstd_entry, "reservations"))
+        resstd_entry["completion_permille"] = permille_of(
+            as_int(resstd_entry, "completed"), as_int(resstd_entry, "reservations"))
+        resstd_entry["reservations_per_connector_milli"] = average_milli_or_zero(
+            as_int(resstd_entry, "reservations"), as_int(resstd_entry, "connectors"))
+    return {
+        "period": period_pair(resstd_start, resstd_end), "standards": resstd_rows,
+        **totals_of(resstd_rows, ("connectors", "reservations", "hold_fees_cents")),
     }
