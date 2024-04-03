@@ -855,3 +855,5 @@ write in their help text and require `--actor` like every mutation.
   load events by site status with reason split.
 - `session tariff-currency-customers --from DATE --to DATE` —
   completed sessions by tariff currency and customers.
+- `reservation connector-standard-customers --from DATE --to DATE` —
+  reservations by connector standard and customers.
