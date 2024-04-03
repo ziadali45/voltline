@@ -857,3 +857,5 @@ write in their help text and require `--actor` like every mutation.
   completed sessions by tariff currency and customers.
 - `reservation connector-standard-customers --from DATE --to DATE` —
   reservations by connector standard and customers.
+- `fault connector-standard-sites --from DATE --to DATE` —
+  connector faults by standard across sites.

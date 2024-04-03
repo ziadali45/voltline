@@ -97,3 +97,43 @@ def reservation_connector_standard_customers(conn: sqlite3.Connection,
         "period": period_pair(resstd_start, resstd_end), "standards": resstd_rows,
         **totals_of(resstd_rows, ("connectors", "reservations", "hold_fees_cents")),
     }
+
+
+def fault_connector_standard_sites(conn: sqlite3.Connection,
+                                   fltstd_start: date, fltstd_end: date) -> Record:
+    """Connector faults by standard across sites in a period.
+
+    A standard faulting at one site is local; faulting everywhere it
+    is installed is a design problem. Standard rows carry site spread
+    beside severity to separate the two.
+    """
+    fltstd_bounds = period_bounds(fltstd_start, fltstd_end)
+    fltstd_source = conn.execute(
+        "SELECT fsc.standard AS standard,"
+        " COUNT(DISTINCT fsc.id) AS connectors,"
+        " COUNT(DISTINCT fsc.charge_point_id) AS charge_points,"
+        " COUNT(DISTINCT fsp.site_id) AS sites,"
+        " COUNT(fsf2.id) AS faults,"
+        " COALESCE(SUM(fsf2.severity IN ('high', 'critical')), 0) AS severe,"
+        " COALESCE(SUM(fsf2.status IN ('open', 'acknowledged', 'in_progress')), 0) AS"
+        " open_faults,"
+        " COALESCE(SUM(fsf2.status IN ('resolved', 'closed')), 0) AS resolved_faults"
+        " FROM connectors fsc JOIN charge_points fsp ON fsp.id = fsc.charge_point_id LEFT"
+        " JOIN faults fsf2 ON fsf2.connector_id = fsc.id AND fsf2.reported_at >= ? AND"
+        " fsf2.reported_at < ?"
+        " GROUP BY standard ORDER BY connectors DESC, standard", fltstd_bounds).fetchall()
+    fltstd_rows = band_rows(fltstd_source, key="standard",
+                            labels=("ccs", "chademo", "type2", "type1", "nacs", "gbt"),
+                            ints=("connectors", "charge_points", "sites", "faults", "severe",
+                                "open_faults", "resolved_faults"))
+    for fltstd_entry in fltstd_rows:
+        fltstd_entry["faults_per_connector_milli"] = average_milli_or_zero(
+            as_int(fltstd_entry, "faults"), as_int(fltstd_entry, "connectors"))
+        fltstd_entry["severe_permille"] = permille_of(
+            as_int(fltstd_entry, "severe"), as_int(fltstd_entry, "faults"))
+        fltstd_entry["open_permille"] = permille_of(
+            as_int(fltstd_entry, "open_faults"), as_int(fltstd_entry, "faults"))
+    return {
+        "period": period_pair(fltstd_start, fltstd_end), "standards": fltstd_rows,
+        **totals_of(fltstd_rows, ("connectors", "faults", "severe", "open_faults")),
+    }
