@@ -116,3 +116,26 @@ def test_invoice_status_due_customers(conn: sqlite3.Connection, network: dict[st
     assert by_invdue['draft']["invoices"] == 1
     assert by_invdue['draft']["outstanding_cents"] == 950
     assert report["invoices"] == 3
+
+
+def test_payment_customer_credit_band_status(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "payment", customer_id=rid(network["customer"]), amount_cents=950,
+            method="card", status="completed", received_at="2026-12-12T09:00:00Z")
+    paycred_zero = make(conn, "customer", credit_limit_cents=0, email="zero12@example.com")
+    make(conn, "payment", customer_id=rid(paycred_zero), amount_cents=200, method="wallet",
+            status="failed", received_at="2026-12-12T10:00:00Z")
+    make(conn, "customer", credit_limit_cents=10_000, email="mid12@example.com")
+    report = cross_mix.payment_customer_credit_band_status(conn, *DEC)
+    by_paycred = {row["credit_band"]: row for row in report["bands"]}
+    assert by_paycred['200_plus']["customers"] == 1
+    assert by_paycred['200_plus']["payments"] == 1
+    assert by_paycred['200_plus']["completed"] == 1
+    assert by_paycred['zero']["customers"] == 1
+    assert by_paycred['zero']["payments"] == 1
+    assert by_paycred['zero']["failed"] == 1
+    assert by_paycred['zero']["failure_permille"] == 1000
+    assert by_paycred['50_to_199']["customers"] == 1
+    assert by_paycred['50_to_199']["payments"] == 0
+    assert report["payments"] == 2

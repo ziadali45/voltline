@@ -663,5 +663,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("invoice", "status-due-customers",
                 "invoices by status with tax and customer split",
                 cross_mix.invoice_status_due_customers),
+    period_verb("payment", "customer-credit-band-status",
+                "payments by customer credit band and status",
+                cross_mix.payment_customer_credit_band_status),
     # __VERBS__
 )

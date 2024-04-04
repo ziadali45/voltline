@@ -861,3 +861,5 @@ write in their help text and require `--actor` like every mutation.
   connector faults by standard across sites.
 - `invoice status-due-customers --from DATE --to DATE` —
   invoices by status with tax and customer split.
+- `payment customer-credit-band-status --from DATE --to DATE` —
+  payments by customer credit band and status.
