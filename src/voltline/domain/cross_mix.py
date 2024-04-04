@@ -137,3 +137,46 @@ def fault_connector_standard_sites(conn: sqlite3.Connection,
         "period": period_pair(fltstd_start, fltstd_end), "standards": fltstd_rows,
         **totals_of(fltstd_rows, ("connectors", "faults", "severe", "open_faults")),
     }
+
+
+def invoice_status_due_customers(conn: sqlite3.Connection,
+                                 invdue_start: date, invdue_end: date) -> Record:
+    """Invoices by status with tax and customer split in a period.
+
+    Draft, issued and paid invoices are three different kinds of
+    money, and tax sits differently in each. Status rows carry
+    subtotal, tax and customer spread so the book reconciles by
+    status.
+    """
+    invdue_bounds = period_bounds(invdue_start, invdue_end)
+    invdue_source = conn.execute(
+        "SELECT idi.status AS invoice_status,"
+        " COUNT(*) AS invoices,"
+        " COUNT(DISTINCT idi.customer_id) AS customers,"
+        " COALESCE(SUM(idi.subtotal_cents), 0) AS subtotal_cents,"
+        " COALESCE(SUM(idi.tax_cents), 0) AS tax_cents,"
+        " COALESCE(SUM(idi.total_cents), 0) AS total_cents,"
+        " COALESCE(SUM(idi.paid_cents), 0) AS paid_cents,"
+        " COALESCE(SUM(idi.total_cents - idi.paid_cents), 0) AS outstanding_cents,"
+        " COUNT(DISTINCT CASE WHEN idc.status = 'suspended' THEN idc.id END) AS"
+        " suspended_customers"
+        " FROM invoices idi JOIN customers idc ON idc.id = idi.customer_id"
+        " WHERE idi.period_start >= substr(?, 1, 10) AND idi.period_start < substr(?, 1, 10)"
+        " GROUP BY invoice_status ORDER BY invoices DESC, invoice_status",
+        invdue_bounds).fetchall()
+    invdue_rows = band_rows(invdue_source, key="invoice_status",
+                            labels=("draft", "issued", "paid", "overdue", "void"),
+                            ints=("invoices", "customers", "subtotal_cents", "tax_cents",
+                                "total_cents", "paid_cents", "outstanding_cents",
+                                "suspended_customers"))
+    for invdue_entry in invdue_rows:
+        invdue_entry["collection_permille"] = permille_of(
+            as_int(invdue_entry, "paid_cents"), as_int(invdue_entry, "total_cents"))
+        invdue_entry["tax_share_permille"] = permille_of(
+            as_int(invdue_entry, "tax_cents"), as_int(invdue_entry, "total_cents"))
+        invdue_entry["average_invoice_milli_cents"] = average_milli_or_zero(
+            as_int(invdue_entry, "total_cents"), as_int(invdue_entry, "invoices"))
+    return {
+        "period": period_pair(invdue_start, invdue_end), "statuses": invdue_rows,
+        **totals_of(invdue_rows, ("invoices", "total_cents", "paid_cents", "outstanding_cents")),
+    }

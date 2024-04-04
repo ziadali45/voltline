@@ -5,8 +5,16 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from conftest import ACTOR, DEC, completed_session, make, seeded_booking, start_session
-from voltline.domain import charging, cross_mix
+from conftest import (
+    ACTOR,
+    DEC,
+    completed_session,
+    issued_invoice,
+    make,
+    seeded_booking,
+    start_session,
+)
+from voltline.domain import charging, cross_mix, invoicing
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -80,3 +88,31 @@ def test_fault_connector_standard_sites(
     assert by_fltstd['chademo']["connectors"] == 1
     assert by_fltstd['chademo']["faults"] == 0
     assert report["faults"] == 2
+
+
+def test_invoice_status_due_customers(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    issued_invoice(conn, network, day=8)
+    invdue_payer = make(conn, "customer", email="payer12@example.com")
+    completed_session(conn, network, day=9, customer=invdue_payer)
+    invdue_paid = invoicing.generate_invoice(conn, actor=ACTOR, customer_id=rid(invdue_payer),
+            period_start=DEC[0], period_end=DEC[1], tax_bps=2000)
+    invoicing.issue_invoice(conn, rid(invdue_paid), actor=ACTOR)
+    invoicing.record_payment(conn, actor=ACTOR, customer_id=rid(invdue_payer),
+            amount_cents=1140, method="card", invoice_id=rid(invdue_paid),
+            received_at=datetime(2026, 12, 12, 12, tzinfo=UTC))
+    invdue_drafter = make(conn, "customer", email="draft12@example.com")
+    completed_session(conn, network, day=10, customer=invdue_drafter)
+    invoicing.generate_invoice(conn, actor=ACTOR, customer_id=rid(invdue_drafter),
+            period_start=DEC[0], period_end=DEC[1])
+    report = cross_mix.invoice_status_due_customers(conn, *DEC)
+    by_invdue = {row["invoice_status"]: row for row in report["statuses"]}
+    assert by_invdue['issued']["invoices"] == 1
+    assert by_invdue['issued']["total_cents"] == 950
+    assert by_invdue['issued']["tax_cents"] == 0
+    assert by_invdue['paid']["invoices"] == 1
+    assert by_invdue['paid']["total_cents"] == 1140
+    assert by_invdue['paid']["tax_cents"] == 190
+    assert by_invdue['paid']["collection_permille"] == 1000
+    assert by_invdue['draft']["invoices"] == 1
+    assert by_invdue['draft']["outstanding_cents"] == 950
+    assert report["invoices"] == 3
