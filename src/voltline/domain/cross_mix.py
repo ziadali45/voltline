@@ -180,3 +180,44 @@ def invoice_status_due_customers(conn: sqlite3.Connection,
         "period": period_pair(invdue_start, invdue_end), "statuses": invdue_rows,
         **totals_of(invdue_rows, ("invoices", "total_cents", "paid_cents", "outstanding_cents")),
     }
+
+
+def payment_customer_credit_band_status(conn: sqlite3.Connection,
+                                        paycred_start: date, paycred_end: date) -> Record:
+    """Payments by customer credit band and status in a period.
+
+    Failure rates mean different things at different credit limits:
+    expected at zero, alarming at the top. Credit bands carry full
+    payment status so each rate is read against its own expectation.
+    """
+    paycred_bounds = period_bounds(paycred_start, paycred_end)
+    paycred_source = conn.execute(
+        "SELECT CASE WHEN pcc.credit_limit_cents <= 0 THEN 'zero' WHEN"
+        " pcc.credit_limit_cents < 5000 THEN 'under_50' WHEN pcc.credit_limit_cents < 20000"
+        " THEN '50_to_199' ELSE '200_plus' END AS credit_band,"
+        " COUNT(DISTINCT pcc.id) AS customers,"
+        " COUNT(pcp.id) AS payments,"
+        " COALESCE(SUM(pcp.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(pcp.status = 'failed'), 0) AS failed,"
+        " COALESCE(SUM(pcp.status = 'refunded'), 0) AS refunded,"
+        " COALESCE(SUM(pcp.status = 'pending'), 0) AS pending,"
+        " COALESCE(SUM(pcp.amount_cents), 0) AS amount_cents,"
+        " COUNT(DISTINCT pcp.method) AS methods"
+        " FROM customers pcc LEFT JOIN payments pcp ON pcp.customer_id = pcc.id AND"
+        " pcp.received_at >= ? AND pcp.received_at < ?"
+        " GROUP BY credit_band ORDER BY customers DESC, credit_band", paycred_bounds).fetchall()
+    paycred_rows = band_rows(paycred_source, key="credit_band",
+                             labels=("zero", "under_50", "50_to_199", "200_plus"),
+                             ints=("customers", "payments", "completed", "failed", "refunded",
+                                 "pending", "amount_cents", "methods"))
+    for paycred_entry in paycred_rows:
+        paycred_entry["completion_permille"] = permille_of(
+            as_int(paycred_entry, "completed"), as_int(paycred_entry, "payments"))
+        paycred_entry["failure_permille"] = permille_of(
+            as_int(paycred_entry, "failed"), as_int(paycred_entry, "payments"))
+        paycred_entry["payments_per_customer_milli"] = average_milli_or_zero(
+            as_int(paycred_entry, "payments"), as_int(paycred_entry, "customers"))
+    return {
+        "period": period_pair(paycred_start, paycred_end), "bands": paycred_rows,
+        **totals_of(paycred_rows, ("customers", "payments", "amount_cents")),
+    }
