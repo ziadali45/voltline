@@ -859,3 +859,5 @@ write in their help text and require `--actor` like every mutation.
   reservations by connector standard and customers.
 - `fault connector-standard-sites --from DATE --to DATE` —
   connector faults by standard across sites.
+- `invoice status-due-customers --from DATE --to DATE` —
+  invoices by status with tax and customer split.
