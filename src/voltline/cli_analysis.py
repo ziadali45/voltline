@@ -19,6 +19,7 @@ from voltline.domain import (
     cross_assets,
     cross_billing,
     cross_charging,
+    cross_checks,
     cross_customer,
     cross_demand,
     cross_energy,
@@ -666,5 +667,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("payment", "customer-credit-band-status",
                 "payments by customer credit band and status",
                 cross_mix.payment_customer_credit_band_status),
+    Verb("firmware-campaign", "target-charge-point-status",
+         "campaign targets by charge point status",
+         cross_checks.campaign_target_charge_point_status, actor=False),
     # __VERBS__
 )

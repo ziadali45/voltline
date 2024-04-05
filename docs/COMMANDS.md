@@ -863,3 +863,5 @@ write in their help text and require `--actor` like every mutation.
   invoices by status with tax and customer split.
 - `payment customer-credit-band-status --from DATE --to DATE` —
   payments by customer credit band and status.
+- `firmware-campaign target-charge-point-status` —
+  campaign targets by charge point status.
