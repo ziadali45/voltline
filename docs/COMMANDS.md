@@ -867,3 +867,5 @@ write in their help text and require `--actor` like every mutation.
   campaign targets by charge point status.
 - `load-event reason-site-country --from DATE --to DATE` —
   load events by reason across site countries.
+- `notification customer-credit-band` —
+  notifications by customer credit limit band.

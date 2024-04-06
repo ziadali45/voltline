@@ -673,5 +673,7 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     period_verb("load-event", "reason-site-country",
                 "load events by reason across site countries",
                 cross_checks.load_event_reason_site_country),
+    Verb("notification", "customer-credit-band", "notifications by customer credit limit band",
+         cross_checks.notification_customer_credit_band, actor=False),
     # __VERBS__
 )

@@ -61,3 +61,26 @@ def test_load_event_reason_site_country(
     assert by_loadctry['maintenance']["events"] == 0
     assert report["events"] == 3
     assert report["duration_minutes"] == 630
+
+
+def test_notification_customer_credit_band(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "notification", customer_id=rid(network["customer"]), channel="email",
+            template="receipt", status="sent", payload_summary="receipt 950")
+    notcred_zero = make(conn, "customer", credit_limit_cents=0, email="zero12b@example.com")
+    make(conn, "notification", customer_id=rid(notcred_zero), channel="sms",
+            template="dunning", status="failed", payload_summary="balance due")
+    make(conn, "customer", credit_limit_cents=10_000, email="mid12b@example.com")
+    report = cross_checks.notification_customer_credit_band(conn)
+    by_notcred = {row["credit_band"]: row for row in report["bands"]}
+    assert by_notcred['200_plus']["customers"] == 1
+    assert by_notcred['200_plus']["notifications"] == 1
+    assert by_notcred['200_plus']["sent"] == 1
+    assert by_notcred['zero']["customers"] == 1
+    assert by_notcred['zero']["notifications"] == 1
+    assert by_notcred['zero']["failed"] == 1
+    assert by_notcred['50_to_199']["customers"] == 1
+    assert by_notcred['50_to_199']["notifications"] == 0
+    assert report["notifications"] == 2
+    assert "balance due" not in str(report)

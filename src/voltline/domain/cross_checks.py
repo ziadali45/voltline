@@ -91,3 +91,40 @@ def load_event_reason_site_country(conn: sqlite3.Connection,
         "period": period_pair(loadctry_start, loadctry_end), "reasons": loadctry_rows,
         **totals_of(loadctry_rows, ("events", "cap_kw_total", "duration_minutes")),
     }
+
+
+def notification_customer_credit_band(conn: sqlite3.Connection) -> Record:
+    """Notifications by customer credit limit band.
+
+    Billing messages should follow agreed exposure, not just arrears.
+    Notifications by credit band, customers with none included, shows
+    whether high-limit accounts hear early or only when overdue.
+    """
+    notcred_source = conn.execute(
+        "SELECT CASE WHEN ncc.credit_limit_cents <= 0 THEN 'zero' WHEN"
+        " ncc.credit_limit_cents < 5000 THEN 'under_50' WHEN ncc.credit_limit_cents < 20000"
+        " THEN '50_to_199' ELSE '200_plus' END AS credit_band,"
+        " COUNT(DISTINCT ncc.id) AS customers,"
+        " COUNT(ncn.id) AS notifications,"
+        " COALESCE(SUM(ncn.status = 'sent'), 0) AS sent,"
+        " COALESCE(SUM(ncn.status = 'failed'), 0) AS failed,"
+        " COALESCE(SUM(ncn.status = 'queued'), 0) AS queued,"
+        " COUNT(DISTINCT ncn.channel) AS channels,"
+        " COUNT(DISTINCT ncn.template) AS templates"
+        " FROM customers ncc LEFT JOIN notifications ncn ON ncn.customer_id = ncc.id"
+        " GROUP BY credit_band ORDER BY customers DESC, credit_band").fetchall()
+    notcred_rows = band_rows(notcred_source, key="credit_band",
+                             labels=("zero", "under_50", "50_to_199", "200_plus"),
+                             ints=("customers", "notifications", "sent", "failed", "queued",
+                                 "channels", "templates"))
+    for notcred_entry in notcred_rows:
+        notcred_entry["notifications_per_customer_milli"] = average_milli_or_zero(
+            as_int(notcred_entry, "notifications"), as_int(notcred_entry, "customers"))
+        notcred_entry["sent_permille"] = permille_of(
+            as_int(notcred_entry, "sent"), as_int(notcred_entry, "notifications"))
+        notcred_entry["failure_permille"] = permille_of(
+            as_int(notcred_entry, "failed"), as_int(notcred_entry, "notifications"))
+    return {
+        "bands": notcred_rows,
+        **totals_of(notcred_rows, ("customers", "notifications", "sent", "failed")),
+    }
