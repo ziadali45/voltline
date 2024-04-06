@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from conftest import make, make_campaign
+from conftest import DEC, make, make_campaign
 from voltline.domain import cross_checks
 from voltline.store import Record, rid
 
@@ -34,3 +34,30 @@ def test_campaign_target_charge_point_status(
     assert by_tgtcp['faulted']["pending"] == 1
     assert by_tgtcp['maintenance']["charge_points"] == 0
     assert report["targets"] == 3
+
+
+def test_load_event_reason_site_country(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "load_event", site_id=rid(network["site"]), starts_at="2026-12-10T17:00:00Z",
+            ends_at="2026-12-10T19:00:00Z", cap_kw=200, reason="peak_shaving",
+            status="completed")
+    make(conn, "load_event", site_id=rid(network["site"]), starts_at="2026-12-11T17:00:00Z",
+            ends_at="2026-12-11T17:30:00Z", cap_kw=80, reason="emergency", status="active")
+    loadctry_site = make(conn, "site", city="Berlin", country_code="DE",
+            timezone="Europe/Berlin", status="maintenance", grid_capacity_kw=700)
+    make(conn, "load_event", site_id=rid(loadctry_site), starts_at="2026-12-12T08:00:00Z",
+            ends_at="2026-12-12T16:00:00Z", cap_kw=450, reason="grid_signal",
+            status="scheduled")
+    report = cross_checks.load_event_reason_site_country(conn, *DEC)
+    by_loadctry = {row["reason"]: row for row in report["reasons"]}
+    assert by_loadctry['peak_shaving']["events"] == 1
+    assert by_loadctry['peak_shaving']["duration_minutes"] == 120
+    assert by_loadctry['emergency']["events"] == 1
+    assert by_loadctry['emergency']["duration_minutes"] == 30
+    assert by_loadctry['grid_signal']["events"] == 1
+    assert by_loadctry['grid_signal']["countries"] == 1
+    assert by_loadctry['grid_signal']["active_site_events"] == 0
+    assert by_loadctry['maintenance']["events"] == 0
+    assert report["events"] == 3
+    assert report["duration_minutes"] == 630
