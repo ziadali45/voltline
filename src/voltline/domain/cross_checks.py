@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import date
 
-from voltline.domain.common import as_int, band_rows, permille_of, totals_of
+from voltline.domain.common import as_int, band_rows, period_pair, permille_of, totals_of
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
+from voltline.timeutil import period_bounds
 
 
 def campaign_target_charge_point_status(conn: sqlite3.Connection) -> Record:
@@ -46,4 +48,46 @@ def campaign_target_charge_point_status(conn: sqlite3.Connection) -> Record:
     return {
         "statuses": tgtcp_rows,
         **totals_of(tgtcp_rows, ("charge_points", "targets", "updated", "failed")),
+    }
+
+
+def load_event_reason_site_country(conn: sqlite3.Connection,
+                                   loadctry_start: date, loadctry_end: date) -> Record:
+    """Load events by reason across site countries in a period.
+
+    Grid signals are national, emergencies are local, and pooling them
+    hides both. Reason rows carry country spread and capped duration
+    beside cap size.
+    """
+    loadctry_bounds = period_bounds(loadctry_start, loadctry_end)
+    loadctry_source = conn.execute(
+        "SELECT lcr.reason AS reason,"
+        " COUNT(*) AS events,"
+        " COALESCE(SUM(lcr.status = 'completed'), 0) AS completed,"
+        " COALESCE(SUM(lcr.status = 'active'), 0) AS active_events,"
+        " COALESCE(SUM(lcr.status = 'scheduled'), 0) AS scheduled,"
+        " COALESCE(SUM(lcr.cap_kw), 0) AS cap_kw_total,"
+        " COALESCE(SUM(CAST(ROUND((julianday(lcr.ends_at) - julianday(lcr.starts_at)) *"
+        " 1440) AS INTEGER)), 0) AS duration_minutes,"
+        " COUNT(DISTINCT lcr.site_id) AS sites,"
+        " COUNT(DISTINCT lcs.country_code) AS countries,"
+        " COALESCE(SUM(lcs.status = 'active'), 0) AS active_site_events"
+        " FROM load_events lcr JOIN sites lcs ON lcs.id = lcr.site_id"
+        " WHERE lcr.starts_at >= ? AND lcr.starts_at < ?"
+        " GROUP BY reason ORDER BY events DESC, reason", loadctry_bounds).fetchall()
+    loadctry_rows = band_rows(loadctry_source, key="reason",
+                              labels=("grid_signal", "peak_shaving", "maintenance", "emergency"),
+                              ints=("events", "completed", "active_events", "scheduled",
+                                  "cap_kw_total", "duration_minutes", "sites", "countries",
+                                  "active_site_events"))
+    for loadctry_entry in loadctry_rows:
+        loadctry_entry["average_duration_milli_minutes"] = average_milli_or_zero(
+            as_int(loadctry_entry, "duration_minutes"), as_int(loadctry_entry, "events"))
+        loadctry_entry["average_cap_milli_kw"] = average_milli_or_zero(
+            as_int(loadctry_entry, "cap_kw_total"), as_int(loadctry_entry, "events"))
+        loadctry_entry["completion_permille"] = permille_of(
+            as_int(loadctry_entry, "completed"), as_int(loadctry_entry, "events"))
+    return {
+        "period": period_pair(loadctry_start, loadctry_end), "reasons": loadctry_rows,
+        **totals_of(loadctry_rows, ("events", "cap_kw_total", "duration_minutes")),
     }

@@ -670,5 +670,8 @@ ANALYSIS_VERBS: tuple[Verb, ...] = (
     Verb("firmware-campaign", "target-charge-point-status",
          "campaign targets by charge point status",
          cross_checks.campaign_target_charge_point_status, actor=False),
+    period_verb("load-event", "reason-site-country",
+                "load events by reason across site countries",
+                cross_checks.load_event_reason_site_country),
     # __VERBS__
 )
