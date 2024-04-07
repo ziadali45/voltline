@@ -128,3 +128,41 @@ def notification_customer_credit_band(conn: sqlite3.Connection) -> Record:
         "bands": notcred_rows,
         **totals_of(notcred_rows, ("customers", "notifications", "sent", "failed")),
     }
+
+
+def api_key_customer_balance_band(conn: sqlite3.Connection) -> Record:
+    """Api keys by owner balance band.
+
+    An admin key held by a customer deep in arrears is access tied to
+    a failing account. Keys by owner balance band, settled apart, puts
+    that exposure in one row.
+    """
+    keybal_source = conn.execute(
+        "SELECT CASE WHEN kbc.balance_cents <= 0 THEN 'settled' WHEN kbc.balance_cents <"
+        " 1000 THEN 'under_10' WHEN kbc.balance_cents < 10000 THEN '10_to_99' ELSE"
+        " '100_plus' END AS balance_band,"
+        " COUNT(DISTINCT kbc.id) AS customers,"
+        " COUNT(kba.id) AS keys,"
+        " COALESCE(SUM(kba.status = 'active'), 0) AS active_keys,"
+        " COALESCE(SUM(kba.status = 'revoked'), 0) AS revoked_keys,"
+        " COALESCE(SUM(kba.scopes LIKE '%admin%'), 0) AS admin_keys,"
+        " COALESCE(SUM(kba.scopes LIKE '%write%'), 0) AS write_keys,"
+        " COALESCE(SUM(kba.expires_at IS NOT NULL), 0) AS expiring_keys,"
+        " COALESCE(SUM(kba.last_used_at IS NULL), 0) AS never_used"
+        " FROM customers kbc LEFT JOIN api_keys kba ON kba.customer_id = kbc.id"
+        " GROUP BY balance_band ORDER BY customers DESC, balance_band").fetchall()
+    keybal_rows = band_rows(keybal_source, key="balance_band",
+                            labels=("settled", "under_10", "10_to_99", "100_plus"),
+                            ints=("customers", "keys", "active_keys", "revoked_keys",
+                                "admin_keys", "write_keys", "expiring_keys", "never_used"))
+    for keybal_entry in keybal_rows:
+        keybal_entry["keys_per_customer_milli"] = average_milli_or_zero(
+            as_int(keybal_entry, "keys"), as_int(keybal_entry, "customers"))
+        keybal_entry["admin_permille"] = permille_of(
+            as_int(keybal_entry, "admin_keys"), as_int(keybal_entry, "keys"))
+        keybal_entry["never_used_permille"] = permille_of(
+            as_int(keybal_entry, "never_used"), as_int(keybal_entry, "keys"))
+    return {
+        "bands": keybal_rows,
+        **totals_of(keybal_rows, ("customers", "keys", "admin_keys", "never_used")),
+    }

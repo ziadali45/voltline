@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from conftest import DEC, make, make_campaign
+from conftest import DEC, completed_session, make, make_campaign
 from voltline.domain import cross_checks
 from voltline.store import Record, rid
 
@@ -84,3 +84,26 @@ def test_notification_customer_credit_band(
     assert by_notcred['50_to_199']["notifications"] == 0
     assert report["notifications"] == 2
     assert "balance due" not in str(report)
+
+
+def test_api_key_customer_balance_band(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "api_key", customer_id=rid(network["customer"]), label="ops console",
+            scopes="read,admin", status="active", expires_at="2027-06-01T00:00:00Z")
+    keybal_owing = make(conn, "customer", email="owing12@example.com")
+    completed_session(conn, network, day=11, customer=keybal_owing)
+    make(conn, "api_key", customer_id=rid(keybal_owing), label="fleet sync",
+            scopes="read,write", status="active")
+    make(conn, "customer", email="quiet12@example.com")
+    report = cross_checks.api_key_customer_balance_band(conn)
+    by_keybal = {row["balance_band"]: row for row in report["bands"]}
+    assert by_keybal['settled']["customers"] == 2
+    assert by_keybal['settled']["keys"] == 1
+    assert by_keybal['settled']["admin_keys"] == 1
+    assert by_keybal['under_10']["customers"] == 1
+    assert by_keybal['under_10']["keys"] == 1
+    assert by_keybal['under_10']["write_keys"] == 1
+    assert by_keybal['100_plus']["customers"] == 0
+    assert report["keys"] == 2
+    assert "key_hash" not in str(report)
