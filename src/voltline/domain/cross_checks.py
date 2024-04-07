@@ -166,3 +166,42 @@ def api_key_customer_balance_band(conn: sqlite3.Connection) -> Record:
         "bands": keybal_rows,
         **totals_of(keybal_rows, ("customers", "keys", "admin_keys", "never_used")),
     }
+
+
+def vehicle_customer_credit_band(conn: sqlite3.Connection) -> Record:
+    """Vehicles by owner credit limit band.
+
+    Fleet size and credit limit should grow together; vehicles held
+    against zero credit are unsecured exposure. Vehicles by owner
+    credit band, customers with none included, shows the mismatch.
+    """
+    vehcred_source = conn.execute(
+        "SELECT CASE WHEN vcc2.credit_limit_cents <= 0 THEN 'zero' WHEN"
+        " vcc2.credit_limit_cents < 5000 THEN 'under_50' WHEN vcc2.credit_limit_cents <"
+        " 20000 THEN '50_to_199' ELSE '200_plus' END AS credit_band,"
+        " COUNT(DISTINCT vcc2.id) AS customers,"
+        " COUNT(vcv2.id) AS vehicles,"
+        " COUNT(DISTINCT CASE WHEN vcv2.id IS NOT NULL THEN vcc2.id END) AS"
+        " customers_with_vehicles,"
+        " COALESCE(SUM(vcv2.battery_capacity_kwh), 0) AS battery_kwh_total,"
+        " COALESCE(SUM(vcv2.max_charge_kw), 0) AS max_charge_kw_total,"
+        " COUNT(DISTINCT vcv2.make) AS makes,"
+        " COUNT(DISTINCT vcv2.connector_standard) AS standards"
+        " FROM customers vcc2 LEFT JOIN vehicles vcv2 ON vcv2.customer_id = vcc2.id"
+        " GROUP BY credit_band ORDER BY customers DESC, credit_band").fetchall()
+    vehcred_rows = band_rows(vehcred_source, key="credit_band",
+                             labels=("zero", "under_50", "50_to_199", "200_plus"),
+                             ints=("customers", "vehicles", "customers_with_vehicles",
+                                 "battery_kwh_total", "max_charge_kw_total", "makes",
+                                 "standards"))
+    for vehcred_entry in vehcred_rows:
+        vehcred_entry["vehicles_per_customer_milli"] = average_milli_or_zero(
+            as_int(vehcred_entry, "vehicles"), as_int(vehcred_entry, "customers"))
+        vehcred_entry["average_battery_milli_kwh"] = average_milli_or_zero(
+            as_int(vehcred_entry, "battery_kwh_total"), as_int(vehcred_entry, "vehicles"))
+        vehcred_entry["owner_permille"] = permille_of(
+            as_int(vehcred_entry, "customers_with_vehicles"), as_int(vehcred_entry, "customers"))
+    return {
+        "bands": vehcred_rows,
+        **totals_of(vehcred_rows, ("customers", "vehicles", "battery_kwh_total")),
+    }

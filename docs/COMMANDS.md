@@ -871,3 +871,5 @@ write in their help text and require `--actor` like every mutation.
   notifications by customer credit limit band.
 - `api-key customer-balance-band` —
   api keys by owner balance band.
+- `vehicle customer-credit-band` —
+  vehicles by owner credit limit band.
