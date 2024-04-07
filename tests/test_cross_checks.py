@@ -107,3 +107,26 @@ def test_api_key_customer_balance_band(
     assert by_keybal['100_plus']["customers"] == 0
     assert report["keys"] == 2
     assert "key_hash" not in str(report)
+
+
+def test_vehicle_customer_credit_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "vehicle", customer_id=rid(network["customer"]), make="Tesla", model="Model 3",
+            battery_capacity_kwh=82, max_charge_kw=170, connector_standard="ccs")
+    make(conn, "vehicle", customer_id=rid(network["customer"]), make="VW", model="ID.4",
+            battery_capacity_kwh=55, max_charge_kw=110, connector_standard="ccs")
+    vehcred_zero = make(conn, "customer", credit_limit_cents=0, email="zeroveh@example.com")
+    make(conn, "vehicle", customer_id=rid(vehcred_zero), make="Nissan", model="Leaf",
+            battery_capacity_kwh=30, max_charge_kw=50, connector_standard="chademo")
+    make(conn, "customer", credit_limit_cents=10_000, email="midveh@example.com")
+    report = cross_checks.vehicle_customer_credit_band(conn)
+    by_vehcred = {row["credit_band"]: row for row in report["bands"]}
+    assert by_vehcred['200_plus']["customers"] == 1
+    assert by_vehcred['200_plus']["vehicles"] == 2
+    assert by_vehcred['200_plus']["battery_kwh_total"] == 137
+    assert by_vehcred['zero']["customers"] == 1
+    assert by_vehcred['zero']["vehicles"] == 1
+    assert by_vehcred['zero']["battery_kwh_total"] == 30
+    assert by_vehcred['50_to_199']["customers"] == 1
+    assert by_vehcred['50_to_199']["vehicles"] == 0
+    assert report["vehicles"] == 3
+    assert report["customers"] == 3
