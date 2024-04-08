@@ -92,6 +92,24 @@ def restore_backup(source: Path, destination: Path) -> Record:
         )
     if not destination.parent.exists():
         raise EnvironmentError_(f"restore directory does not exist: {destination.parent}")
+    if destination.exists():
+        # Replacing the file under a live connection would strand
+        # that process on the old inode while new readers see the
+        # restore. Probe for an exclusive lock without waiting: a
+        # busy destination is refused, never swapped underneath.
+        probe = sqlite3.connect(str(destination), timeout=0,
+                                isolation_level=None)
+        try:
+            probe.execute("BEGIN EXCLUSIVE")
+            probe.execute("ROLLBACK")
+        except sqlite3.OperationalError as exc:
+            if "locked" in str(exc):
+                raise EnvironmentError_(
+                    f"restore destination is in use: {destination}",
+                    code="restore_destination_busy",
+                ) from exc
+        finally:
+            probe.close()
     temporary = destination.with_suffix(destination.suffix + ".restore-tmp")
     source_conn = connect(source)
     target_conn = sqlite3.connect(str(temporary))

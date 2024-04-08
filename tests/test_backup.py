@@ -101,3 +101,19 @@ def test_actor_recorded_in_backup_audit(tmp_path: Path) -> None:
             "SELECT actor, action FROM audit_log WHERE entity = 'site'"
         ).fetchall()
     assert [(row[0], row[1]) for row in rows] == [(ACTOR, "create")]
+
+
+def test_restore_refuses_busy_destination(tmp_path: Path) -> None:
+    with _seeded_db(tmp_path) as (conn, path):
+        backup = _backup(conn, tmp_path)
+    holder = sqlite3.connect(str(path), timeout=0, isolation_level=None)
+    try:
+        holder.execute("BEGIN EXCLUSIVE")
+        with pytest.raises(EnvironmentError_) as excinfo:
+            restore_backup(backup, path)
+        assert excinfo.value.code == "restore_destination_busy"
+    finally:
+        holder.execute("ROLLBACK")
+        holder.close()
+    restored = restore_backup(backup, path)
+    assert restored["ok"] is True
