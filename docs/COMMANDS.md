@@ -643,7 +643,7 @@ write in their help text and require `--actor` like every mutation.
   how often each payment method arrives linked to an invoice, with failure and amount beside it.
 - `customer status-invoices --from DATE --to DATE` —
   invoice counts, totals and outstanding money split by whether the customer account is active or suspended.
-- `roaming partner-status-settlements --from DATE --to DATE` —
+- `roaming-partner status-settlements --from DATE --to DATE` —
   settlement money grouped by whether the partner is active, suspended or terminated.
 - `tariff status-sessions --from DATE --to DATE` —
   charging sold on draft, active and retired tariffs, so retired-price leakage is visible.
@@ -651,11 +651,11 @@ write in their help text and require `--actor` like every mutation.
   invoice totals for settled customers against each balance band still owing money.
 - `fault severity-maintenance --from DATE --to DATE` —
   jobs, estimate and actual cost for faults of each severity, with faults still open beside them.
-- `maintenance technician-faults --from DATE --to DATE` —
+- `maintenance-job technician-faults --from DATE --to DATE` —
   jobs per technician with how many came from a fault and how severe those faults were.
 - `site status-load-events --from DATE --to DATE` —
   curtailment events and caps grouped by whether the site is active, in maintenance or planned.
-- `campaign status-targets --from DATE --to DATE` —
+- `firmware-campaign status-targets --from DATE --to DATE` —
   target outcomes grouped by whether the firmware campaign is draft, rolling or finished.
 - `notification template-customer-status` —
   delivery outcomes per template, with how many went to suspended accounts.
