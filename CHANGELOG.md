@@ -5,6 +5,39 @@ Keep a Changelog; versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-25
+
+### Added
+
+- Cross-entity analysis reports joining demand, billing, assets,
+  people, energy, risk, grid, fleet, tariffs, service, money,
+  hardware, usage and support: sessions, reservations, faults,
+  invoices, payments, settlements, campaigns, notifications, API
+  keys, vehicles, sites, connectors and load events each split by a
+  second entity's status, band or label, with seeded zero rows,
+  permille shares, milli-averages and report totals. Leaf commands
+  now total 544.
+
+### Changed
+
+- Band, weekday and hour report rows are seeded from one shared
+  builder in `domain/common.py`; undeclared or duplicate source
+  labels refuse with typed errors instead of dropping silently.
+- The duplication gate is red at this release (8.65% filtered,
+  extra 1607 against ratcheted ceilings of 5.34% and 668, repeated
+  blocks 0). Ceilings were not raised; a conversion round follows
+  before further depth.
+
+### Fixed
+
+- Restore refuses a destination held by a live connection
+  (`restore_destination_busy`) instead of replacing the file
+  underneath it.
+- Three analysis verbs registered under unregistered groups
+  (`roaming`, `maintenance`, `campaign`) broke parser construction
+  for every CLI path; they now live under `roaming-partner`,
+  `maintenance-job` and `firmware-campaign`.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added
