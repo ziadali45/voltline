@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import date
 
 import pytest
 
@@ -10,8 +11,10 @@ import voltline.specs as specs_module
 from voltline.domain.common import (
     as_opt_int,
     as_opt_str,
+    band_report,
     band_rows,
     hour_rows,
+    label_report,
     label_rows,
     weekday_rows,
 )
@@ -113,3 +116,42 @@ def test_seeded_rows_refuse_undeclared_and_duplicate_labels() -> None:
                   key="hour", ints=("sessions",))
     with pytest.raises(StateError, match="not a declared"):
         weekday_rows(_rows((None, 7, None, 1, "x")), ints=("sessions",))
+
+
+def test_band_and_label_report_runner(conn: sqlite3.Connection) -> None:
+    conn.execute("CREATE TABLE slices (band TEXT, hits INTEGER,"
+                 " misses INTEGER)")
+    conn.executemany("INSERT INTO slices VALUES (?, ?, ?)",
+                     [("low", 3, 1), ("high", 1, 3)])
+    report = band_report(
+        conn, "SELECT band, hits, misses FROM slices",
+        rows_key="bands", key="band", labels=("low", "mid", "high"),
+        ints=("hits", "misses"),
+        derived=(("hit_share_permille", "share", "hits", "hits"),
+                 ("hit_permille", "permille", "hits", "misses"),
+                 ("hits_per_miss_milli", "avg_milli", "hits", "misses"),
+                 ("hits_per_miss", "avg", "hits", "misses"),
+                 ("net", "diff", "hits", "misses")),
+        totals=("hits", "misses"),
+        period=(date(2026, 12, 1), date(2026, 12, 31)))
+    by_band = {row["band"]: row for row in report["bands"]}
+    assert report["period"] == ["2026-12-01", "2026-12-31"]
+    assert report["hits"] == 4 and report["misses"] == 4
+    assert by_band["low"]["hit_share_permille"] == 750
+    assert by_band["low"]["hits_per_miss_milli"] == 3000
+    assert by_band["low"]["net"] == 2
+    assert by_band["mid"]["hits"] == 0
+    assert by_band["mid"]["hit_share_permille"] == 0
+    assert by_band["mid"]["hits_per_miss_milli"] == 0
+    labelled = label_report(
+        conn, "SELECT band, hits FROM slices ORDER BY band",
+        rows_key="bands", ints=("hits",), strs=("band",),
+        totals=("hits",), today=date(2026, 12, 20))
+    assert labelled["today"] == "2026-12-20"
+    assert labelled["hits"] == 4
+    with pytest.raises(StateError) as excinfo:
+        band_report(conn, "SELECT band, hits FROM slices WHERE band = 'low'",
+                    rows_key="bands", key="band", labels=("low",),
+                    ints=("hits",),
+                    derived=(("bogus", "median", "hits", "hits"),))
+    assert excinfo.value.code == "unknown_derived_kind"
