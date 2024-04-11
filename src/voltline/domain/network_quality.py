@@ -171,7 +171,8 @@ def age_days_on(today: date, installed: object) -> int | None:
 
 
 def _age_bucket(age_days: int | None) -> str:
-    if age_days is None: return "unknown"  # noqa: E701 - bucket guard
+    if age_days is None:
+        return "unknown"
     if age_days < 365:
         return "under_1y"
     if age_days < 3 * 365:

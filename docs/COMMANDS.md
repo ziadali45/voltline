@@ -597,3 +597,279 @@ write in their help text and require `--actor` like every mutation.
   campaign targets by pending/updating/updated/failed/rolled-back.
 - `connector standard-outcomes --from DATE --to DATE` —
   session outcomes and completion share by connector standard.
+- `connector cable-fault-bands --from DATE --to DATE` —
+  connectors and period faults by cable band, unknown apart.
+- `site country-charging --from DATE --to DATE` —
+  completed sessions, energy and revenue by site country.
+- `charge-point model-faults --from DATE --to DATE` —
+  faults, severe and open weight by charge point model.
+- `site status-open-faults` —
+  sites, points, plugs and open faults by site status.
+- `connector standard-reservations --from DATE --to DATE` —
+  bookings, outcomes and hold fees by connector standard.
+- `charge-point heartbeat-bands --today DATE` —
+  points by heartbeat age against today, never apart.
+- `site grid-load-events --from DATE --to DATE` —
+  load events and capped minutes by site grid band.
+- `charge-point power-maintenance --from DATE --to DATE` —
+  jobs, completion and estimate accuracy by point power.
+- `tariff currency-sessions --from DATE --to DATE` —
+  completed sessions, energy and amount by tariff currency.
+- `vehicle make-sessions --from DATE --to DATE` —
+  completed sessions and energy by vehicle make, no-vehicle apart.
+- `connector standard-meter-power --from DATE --to DATE` —
+  readings, known power and peak by connector standard.
+- `reservation hold-fee-sessions --from DATE --to DATE` —
+  reservations with sessions, outcomes by hold fee band.
+- `tariff idle-fee-sessions --from DATE --to DATE` —
+  completed sessions and idle dwell by tariff idle fee band.
+- `vehicle battery-session-energy --from DATE --to DATE` —
+  completed session energy by vehicle battery capacity band.
+- `customer status-payments --from DATE --to DATE` —
+  payment outcomes and net cash by customer status.
+- `customer joined-cohort-sessions --from DATE --to DATE` —
+  customers and period sessions by joined-year cohort.
+- `vehicle standard-customer-status` —
+  vehicles, owners and suspended owners by connector standard.
+- `customer status-api-keys` —
+  key counts and scopes by customer status; hashes never shown.
+- `notification channel-customer-status` —
+  notification outcomes by channel, suspended recipients apart.
+- `customer credit-band-reservations --from DATE --to DATE` —
+  bookings and outcomes by customer credit limit band.
+- `invoice status-payments --from DATE --to DATE` —
+  payment outcomes grouped by the status of the invoice each payment was linked to, unlinked payments apart.
+- `payment method-invoice-linkage --from DATE --to DATE` —
+  how often each payment method arrives linked to an invoice, with failure and amount beside it.
+- `customer status-invoices --from DATE --to DATE` —
+  invoice counts, totals and outstanding money split by whether the customer account is active or suspended.
+- `roaming-partner status-settlements --from DATE --to DATE` —
+  settlement money grouped by whether the partner is active, suspended or terminated.
+- `tariff status-sessions --from DATE --to DATE` —
+  charging sold on draft, active and retired tariffs, so retired-price leakage is visible.
+- `customer balance-band-invoices --from DATE --to DATE` —
+  invoice totals for settled customers against each balance band still owing money.
+- `fault severity-maintenance --from DATE --to DATE` —
+  jobs, estimate and actual cost for faults of each severity, with faults still open beside them.
+- `maintenance-job technician-faults --from DATE --to DATE` —
+  jobs per technician with how many came from a fault and how severe those faults were.
+- `site status-load-events --from DATE --to DATE` —
+  curtailment events and caps grouped by whether the site is active, in maintenance or planned.
+- `firmware-campaign status-targets --from DATE --to DATE` —
+  target outcomes grouped by whether the firmware campaign is draft, rolling or finished.
+- `notification template-customer-status` —
+  delivery outcomes per template, with how many went to suspended accounts.
+- `api-key scope-customer-status` —
+  key counts by widest scope held, with keys belonging to suspended accounts called out.
+- `site timezone-sessions --from DATE --to DATE` —
+  completed sessions by site timezone.
+- `charge-point vendor-sessions --from DATE --to DATE` —
+  completed sessions by charger vendor.
+- `connector cable-band-sessions --from DATE --to DATE` —
+  completed sessions by connector cable length band.
+- `site grid-band-faults --from DATE --to DATE` —
+  faults by site grid capacity band.
+- `charge-point firmware-faults --from DATE --to DATE` —
+  faults by charge point firmware.
+- `connector status-reservations --from DATE --to DATE` —
+  reservations by current connector status.
+- `vehicle model-sessions --from DATE --to DATE` —
+  completed sessions by vehicle model.
+- `customer email-domain-notifications` —
+  notifications by customer email domain.
+- `api-key expiry-band-customers --today DATE` —
+  api keys by expiry band as of a date.
+- `vehicle charge-band-sessions --from DATE --to DATE` —
+  completed sessions by vehicle charge rate band.
+- `customer joined-weekday-sessions --from DATE --to DATE` —
+  sessions by weekday the customer joined.
+- `customer credit-band-notifications` —
+  notifications by customer credit limit band.
+- `meter-reading power-band-sessions --from DATE --to DATE` —
+  meter readings by delivered power band.
+- `session duration-band-meter-readings --from DATE --to DATE` —
+  meter readings by completed session duration band.
+- `connector power-band-meter-readings --from DATE --to DATE` —
+  meter readings by connector nameplate power band.
+- `site country-faults --from DATE --to DATE` —
+  faults by site country.
+- `charge-point age-band-faults --today DATE` —
+  faults by charge point age band as of a date.
+- `vehicle battery-band-meter-readings --from DATE --to DATE` —
+  meter readings by vehicle battery size band.
+- `fault source-maintenance --from DATE --to DATE` —
+  maintenance raised per fault source.
+- `payment reference-band-outcomes --from DATE --to DATE` —
+  payment outcomes by reference completeness.
+- `invoice tax-band-payments --from DATE --to DATE` —
+  payments against invoices by invoice tax band.
+- `roaming-partner commission-band-partners --from DATE --to DATE` —
+  settlements by partner commission band.
+- `firmware-campaign target-version-outcomes --from DATE --to DATE` —
+  campaign target outcomes by target firmware version.
+- `load-event reason-site-status --from DATE --to DATE` —
+  load events by reason with site status split.
+- `site city-sessions --from DATE --to DATE` —
+  completed sessions by site city.
+- `connector standard-faults --from DATE --to DATE` —
+  connector faults by plug standard.
+- `charge-point model-sessions --from DATE --to DATE` —
+  completed sessions by charger model.
+- `site status-reservations --from DATE --to DATE` —
+  reservations by current site status.
+- `load-event cap-band-sites --from DATE --to DATE` —
+  load events by cap size band.
+- `connector power-band-reservations --from DATE --to DATE` —
+  reservations by connector power band.
+- `customer vehicle-count-band-sessions --from DATE --to DATE` —
+  sessions by how many vehicles the customer holds.
+- `vehicle standard-sessions --from DATE --to DATE` —
+  completed sessions by vehicle plug standard.
+- `customer status-reservations --from DATE --to DATE` —
+  reservations by customer account status.
+- `customer balance-band-notifications` —
+  notifications by customer balance band.
+- `vehicle battery-band-customers` —
+  vehicles by battery size band and owner status.
+- `customer joined-year-notifications` —
+  notifications by year the customer joined.
+- `tariff session-fee-band-sessions --from DATE --to DATE` —
+  completed sessions by tariff session fee band.
+- `tariff min-charge-band-sessions --from DATE --to DATE` —
+  completed sessions by tariff minimum charge band.
+- `tariff idle-grace-band-sessions --from DATE --to DATE` —
+  completed sessions by tariff idle grace band.
+- `tariff tax-band-sessions --from DATE --to DATE` —
+  completed sessions by tariff tax rate band.
+- `tariff band-count-band-sessions --from DATE --to DATE` —
+  sessions by how many time bands the tariff carries.
+- `tariff status-bands` —
+  time bands by tariff status.
+- `maintenance-job status-fault-severity --from DATE --to DATE` —
+  maintenance jobs by status and linked fault severity.
+- `fault code-recurrence-sites --from DATE --to DATE` —
+  fault recurrence by code across sites.
+- `firmware-campaign scheduled-weekday-targets --from DATE --to DATE` —
+  campaign targets by scheduled weekday.
+- `load-event duration-band-sites --from DATE --to DATE` —
+  load events by duration band with site split.
+- `notification status-channel-customers` —
+  notifications by status with channel and customer split.
+- `api-key status-scope-customers` —
+  api keys by status with scope and owner split.
+- `invoice status-customer-balance --from DATE --to DATE` —
+  invoices by status with customer balance split.
+- `payment status-method-customers --from DATE --to DATE` —
+  payments by status with method and linkage split.
+- `settlement status-partner-commission --from DATE --to DATE` —
+  settlements by status with partner commission spread.
+- `customer credit-limit-band-payments --from DATE --to DATE` —
+  payments by customer credit limit band.
+- `invoice due-band-customers --today DATE` —
+  invoices by due band as of a date.
+- `roaming-partner currency-sessions --from DATE --to DATE` —
+  roaming sessions by partner settlement currency.
+- `site grid-capacity-band-sessions --from DATE --to DATE` —
+  completed sessions by site grid capacity band.
+- `charge-point power-band-faults --from DATE --to DATE` —
+  faults by charge point power band.
+- `connector standard-maintenance --from DATE --to DATE` —
+  connector fault maintenance by plug standard.
+- `vehicle make-customers` —
+  vehicles by make with owner status split.
+- `customer status-vehicles` —
+  vehicles by owner account status.
+- `site country-reservations --from DATE --to DATE` —
+  reservations by site country.
+- `session start-hour-band-customers --from DATE --to DATE` —
+  completed sessions by start hour band.
+- `reservation start-hour-band-outcomes --from DATE --to DATE` —
+  reservation outcomes by start hour band.
+- `site status-sessions --from DATE --to DATE` —
+  completed sessions by site status.
+- `connector status-sessions --from DATE --to DATE` —
+  completed sessions by current connector status.
+- `customer joined-month-sessions --from DATE --to DATE` —
+  sessions by month the customer joined.
+- `session energy-band-customers --from DATE --to DATE` —
+  completed sessions by energy delivered band.
+- `fault severity-source-matrix --from DATE --to DATE` —
+  faults by severity with reporting source split.
+- `maintenance-job estimate-band-outcomes --from DATE --to DATE` —
+  maintenance outcomes by estimate size band.
+- `firmware-campaign status-version-targets --from DATE --to DATE` —
+  campaign targets by status with version spread.
+- `notification template-channel-status` —
+  notifications by template with channel split.
+- `api-key scope-band-expiry --today DATE` —
+  api keys by scope band with expiry exposure.
+- `load-event reason-duration --from DATE --to DATE` —
+  load events by reason with total capped duration.
+- `invoice period-length-band-customers --from DATE --to DATE` —
+  invoices by billing period length band.
+- `payment method-customer-status --from DATE --to DATE` —
+  payments by method with customer status split.
+- `settlement due-band-partners --today DATE` —
+  settlements by due band as of a date.
+- `customer balance-band-payments --from DATE --to DATE` —
+  payments by customer balance band.
+- `roaming-partner status-sessions --from DATE --to DATE` —
+  roaming sessions by current partner status.
+- `invoice customer-credit-band --from DATE --to DATE` —
+  invoices by customer credit limit band.
+- `charge-point vendor-faults --from DATE --to DATE` —
+  faults by charge point vendor.
+- `connector cable-band-faults --from DATE --to DATE` —
+  connector faults by cable length band.
+- `site timezone-faults --from DATE --to DATE` —
+  faults by site timezone.
+- `vehicle connector-standard-customers` —
+  vehicles by plug standard with owner split.
+- `charge-point status-sessions --from DATE --to DATE` —
+  completed sessions by current charge point status.
+- `connector standard-customers --from DATE --to DATE` —
+  sessions and customers by connector standard.
+- `session weekday-band-customers --from DATE --to DATE` —
+  completed sessions by weekday with customer spread.
+- `reservation weekday-outcomes --from DATE --to DATE` —
+  reservation outcomes by weekday.
+- `site city-faults --from DATE --to DATE` —
+  faults by site city.
+- `connector power-band-customers --from DATE --to DATE` —
+  sessions and customers by connector power band.
+- `customer status-sessions --from DATE --to DATE` —
+  completed sessions by customer account status.
+- `vehicle model-customers` —
+  vehicles by model with owner status split.
+- `fault status-severity-sources --from DATE --to DATE` —
+  faults by status with severity and source split.
+- `maintenance-job technician-status-faults --from DATE --to DATE` —
+  maintenance jobs by technician and status.
+- `firmware-campaign target-status-versions --from DATE --to DATE` —
+  campaign targets by status with version spread.
+- `notification channel-status-customers` —
+  notifications by channel with status and owner split.
+- `customer status-api-key-scopes` —
+  api keys by owner status with scope split.
+- `load-event site-status-reason --from DATE --to DATE` —
+  load events by site status with reason split.
+- `session tariff-currency-customers --from DATE --to DATE` —
+  completed sessions by tariff currency and customers.
+- `reservation connector-standard-customers --from DATE --to DATE` —
+  reservations by connector standard and customers.
+- `fault connector-standard-sites --from DATE --to DATE` —
+  connector faults by standard across sites.
+- `invoice status-due-customers --from DATE --to DATE` —
+  invoices by status with tax and customer split.
+- `payment customer-credit-band-status --from DATE --to DATE` —
+  payments by customer credit band and status.
+- `firmware-campaign target-charge-point-status` —
+  campaign targets by charge point status.
+- `load-event reason-site-country --from DATE --to DATE` —
+  load events by reason across site countries.
+- `notification customer-credit-band` —
+  notifications by customer credit limit band.
+- `api-key customer-balance-band` —
+  api keys by owner balance band.
+- `vehicle customer-credit-band` —
+  vehicles by owner credit limit band.

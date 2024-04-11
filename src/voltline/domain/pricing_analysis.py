@@ -12,8 +12,8 @@ import sqlite3
 from datetime import date
 
 from voltline.domain import common
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row
-from voltline.money import average_milli
+from voltline.domain.common import as_int, band_rows, period_pair, permille_of, typed_row
+from voltline.money import average_milli, average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -248,28 +248,18 @@ def session_fee_bands(conn: sqlite3.Connection, sfee_start: date,
         " AND sr.ended_at < ?)), 0) AS revenue_cents"
         " FROM tariffs tf GROUP BY band",
         (*sfee_bounds, *sfee_bounds)).fetchall()
-    sfee_found = {str(r["band"]): r for r in sfee_source}
     sfee_total = sum(int(r["tariffs"]) for r in sfee_source)
-    sfee_rows: list[Record] = []
-    for sfee_label in ("free", "low", "standard", "premium"):
-        sfee_row = sfee_found.get(sfee_label)
-        if sfee_row is None:
-            sfee_rows.append({
-                "band": sfee_label, "tariffs": 0, "active_tariffs": 0,
-                "sessions": 0, "revenue_cents": 0, "share_permille": 0,
-                "average_rate_milli_cents": 0, "average_idle_milli_cents": 0})
-        else:
-            sfee_entry = typed_row(
-                sfee_row, ints=("tariffs", "active_tariffs", "rate_total",
-                                "idle_fee_total", "sessions", "revenue_cents"), strs=("band",))
-            sfee_count = as_int(sfee_entry, "tariffs")
-            sfee_entry["share_permille"] = permille_of(sfee_count, sfee_total)
-            sfee_entry["average_rate_milli_cents"] = average_milli(
-                as_int(sfee_entry, "rate_total"), sfee_count)
-            sfee_entry["average_idle_milli_cents"] = average_milli(
-                as_int(sfee_entry, "idle_fee_total"), sfee_count)
-            del sfee_entry["rate_total"], sfee_entry["idle_fee_total"]
-            sfee_rows.append(sfee_entry)
+    sfee_rows = band_rows(sfee_source, key="band", labels=("free", "low", "standard", "premium"),
+                          ints=("tariffs", "active_tariffs", "rate_total", "idle_fee_total",
+                              "sessions", "revenue_cents"))
+    for sfee_entry in sfee_rows:
+        sfee_count = as_int(sfee_entry, "tariffs")
+        sfee_entry["share_permille"] = permille_of(sfee_count, sfee_total)
+        sfee_entry["average_rate_milli_cents"] = average_milli_or_zero(
+            as_int(sfee_entry, "rate_total"), sfee_count)
+        sfee_entry["average_idle_milli_cents"] = average_milli_or_zero(
+            as_int(sfee_entry, "idle_fee_total"), sfee_count)
+        del sfee_entry["rate_total"], sfee_entry["idle_fee_total"]
     return {
         "period": period_pair(sfee_start, sfee_end), "bands": sfee_rows,
         "tariffs": sfee_total,

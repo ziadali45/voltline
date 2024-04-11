@@ -12,8 +12,8 @@ import sqlite3
 from datetime import date
 
 from voltline.domain import common
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row
-from voltline.money import average_milli
+from voltline.domain.common import as_int, band_rows, period_pair, permille_of, typed_row
+from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -36,29 +36,18 @@ def method_mix(conn: sqlite3.Connection, method_start: date, method_end: date) -
         " AS refunded_cents, COUNT(DISTINCT pm.customer_id) AS customers"
         " FROM payments pm WHERE pm.received_at >= ? AND pm.received_at < ?"
         " GROUP BY pm.method", method_bounds).fetchall()
-    method_found = {str(r["method"]): r for r in method_source}
     completed_total = sum(int(r["completed_cents"]) for r in method_source)
-    method_rows: list[Record] = []
-    for method_label in ("card", "bank_transfer", "wallet", "cash"):
-        method_row = method_found.get(method_label)
-        if method_row is None:
-            method_rows.append({
-                "method": method_label, "payments": 0, "completed_payments": 0,
-                "completed_cents": 0, "refunded_payments": 0, "refunded_cents": 0,
-                "net_cents": 0, "customers": 0, "share_permille": 0,
-                "average_completed_milli_cents": 0})
-        else:
-            method_entry = typed_row(
-                method_row, ints=("payments", "completed_payments", "completed_cents",
-                                  "refunded_payments", "refunded_cents", "customers"),
-                strs=("method",))
-            method_done = as_int(method_entry, "completed_payments")
-            method_cents = as_int(method_entry, "completed_cents")
-            method_entry["net_cents"] = method_cents - as_int(method_entry, "refunded_cents")
-            method_entry["average_completed_milli_cents"] = (
-                average_milli(method_cents, method_done) if method_done else 0)
-            method_entry["share_permille"] = permille_of(method_cents, completed_total)
-            method_rows.append(method_entry)
+    method_rows = band_rows(method_source, key="method",
+                            labels=("card", "bank_transfer", "wallet", "cash"),
+                            ints=("payments", "completed_payments", "completed_cents",
+                                "refunded_payments", "refunded_cents", "customers"))
+    for method_entry in method_rows:
+        method_done = as_int(method_entry, "completed_payments")
+        method_cents = as_int(method_entry, "completed_cents")
+        method_entry["net_cents"] = method_cents - as_int(method_entry, "refunded_cents")
+        method_entry["average_completed_milli_cents"] = (
+            average_milli_or_zero(method_cents, method_done) if method_done else 0)
+        method_entry["share_permille"] = permille_of(method_cents, completed_total)
     return {
         "period": period_pair(method_start, method_end), "methods": method_rows,
         **common.totals_of(method_rows, ("payments", "completed_cents", "refunded_cents",
@@ -84,27 +73,18 @@ def status_mix(conn: sqlite3.Connection, status_start: date, status_end: date) -
         " COALESCE(SUM(ps.invoice_id IS NOT NULL), 0) AS allocated"
         " FROM payments ps WHERE ps.received_at >= ? AND ps.received_at < ?"
         " GROUP BY ps.status", status_bounds).fetchall()
-    status_found = {str(r["status"]): r for r in status_source}
     status_amount_total = sum(int(r["amount_cents"]) for r in status_source)
-    status_rows: list[Record] = []
-    for status_label in ("pending", "completed", "failed", "refunded"):
-        status_row = status_found.get(status_label)
-        if status_row is None:
-            status_rows.append({
-                "status": status_label, "payments": 0, "amount_cents": 0,
-                "customers": 0, "referenced": 0, "allocated": 0, "share_permille": 0,
-                "referenced_permille": 0, "average_milli_cents": 0})
-        else:
-            status_entry = typed_row(
-                status_row, ints=("payments", "amount_cents", "customers",
-                                  "referenced", "allocated"), strs=("status",))
-            status_count = as_int(status_entry, "payments")
-            status_cents = as_int(status_entry, "amount_cents")
-            status_entry["share_permille"] = permille_of(status_cents, status_amount_total)
-            status_entry["referenced_permille"] = permille_of(
-                as_int(status_entry, "referenced"), status_count)
-            status_entry["average_milli_cents"] = average_milli(status_cents, status_count)
-            status_rows.append(status_entry)
+    status_rows = band_rows(status_source, key="status",
+                            labels=("pending", "completed", "failed", "refunded"),
+                            ints=("payments", "amount_cents", "customers", "referenced",
+                                "allocated"))
+    for status_entry in status_rows:
+        status_count = as_int(status_entry, "payments")
+        status_cents = as_int(status_entry, "amount_cents")
+        status_entry["share_permille"] = permille_of(status_cents, status_amount_total)
+        status_entry["referenced_permille"] = permille_of(
+            as_int(status_entry, "referenced"), status_count)
+        status_entry["average_milli_cents"] = average_milli_or_zero(status_cents, status_count)
     return {
         "period": period_pair(status_start, status_end), "statuses": status_rows,
         **common.totals_of(status_rows, ("payments", "amount_cents", "referenced",
@@ -173,25 +153,14 @@ def allocation_profile(conn: sqlite3.Connection, alloc_start: date,
         " FROM payments pa WHERE pa.status = 'completed'"
         " AND pa.received_at >= ? AND pa.received_at < ?"
         " GROUP BY allocation", alloc_bounds).fetchall()
-    alloc_found = {str(r["allocation"]): r for r in alloc_all}
     alloc_total = sum(int(r["amount_cents"]) for r in alloc_all)
-    alloc_rows: list[Record] = []
-    for alloc_label in ("allocated", "unallocated"):
-        alloc_row = alloc_found.get(alloc_label)
-        if alloc_row is None:
-            alloc_rows.append({
-                "allocation": alloc_label, "payments": 0, "amount_cents": 0,
-                "customers": 0, "invoices": 0, "share_permille": 0,
-                "average_milli_cents": 0})
-        else:
-            alloc_entry = typed_row(
-                alloc_row, ints=("payments", "amount_cents", "customers", "invoices"),
-                strs=("allocation",))
-            alloc_count = as_int(alloc_entry, "payments")
-            alloc_cents = as_int(alloc_entry, "amount_cents")
-            alloc_entry["share_permille"] = permille_of(alloc_cents, alloc_total)
-            alloc_entry["average_milli_cents"] = average_milli(alloc_cents, alloc_count)
-            alloc_rows.append(alloc_entry)
+    alloc_rows = band_rows(alloc_all, key="allocation", labels=("allocated", "unallocated"),
+                           ints=("payments", "amount_cents", "customers", "invoices"))
+    for alloc_entry in alloc_rows:
+        alloc_count = as_int(alloc_entry, "payments")
+        alloc_cents = as_int(alloc_entry, "amount_cents")
+        alloc_entry["share_permille"] = permille_of(alloc_cents, alloc_total)
+        alloc_entry["average_milli_cents"] = average_milli_or_zero(alloc_cents, alloc_count)
     refunded_row = conn.execute(
         "SELECT COUNT(*) AS payments, COALESCE(SUM(pr.amount_cents), 0) AS amount_cents"
         " FROM payments pr WHERE pr.status = 'refunded'"
