@@ -13,7 +13,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain import common
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row
+from voltline.domain.common import as_int, band_rows, period_pair, permille_of, typed_row
 from voltline.money import average_milli, round_ratio
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -45,32 +45,21 @@ def power_bands(conn: sqlite3.Connection, meter_power_start: date,
         " FROM meter_readings mp JOIN sessions ms ON ms.id = mp.session_id"
         " WHERE mp.recorded_at >= ? AND mp.recorded_at < ?"
         " GROUP BY power_band", meter_power_window).fetchall()
-    power_found = {str(r["power_band"]): r for r in power_source}
     total_power_readings = sum(int(r["readings"]) for r in power_source)
-    meter_power_rows: list[Record] = []
-    for power_label in ("unknown", "under_7kw", "7_to_21kw", "22_to_49kw", "50_plus_kw"):
-        power_row = power_found.get(power_label)
-        if power_row is None:
-            meter_power_rows.append({
-                "power_band": power_label, "readings": 0, "sessions": 0,
-                "customers": 0, "connectors": 0, "power_known": 0,
-                "power_total_milli_kw": 0, "peak_power_milli_kw": 0,
-                "first_recorded_at": None, "last_recorded_at": None,
-                "average_power_milli_kw": 0, "share_permille": 0})
-        else:
-            power_entry = typed_row(
-                power_row, ints=("readings", "sessions", "customers", "connectors",
-                                 "power_known", "power_total_milli_kw",
-                                 "peak_power_milli_kw"), strs=("power_band",))
-            power_entry["first_recorded_at"] = power_row["first_recorded_at"]
-            power_entry["last_recorded_at"] = power_row["last_recorded_at"]
-            power_known = as_int(power_entry, "power_known")
-            power_entry["average_power_milli_kw"] = (
-                round_ratio(as_int(power_entry, "power_total_milli_kw"), power_known)
-                if power_known else 0)
-            power_entry["share_permille"] = permille_of(
-                as_int(power_entry, "readings"), total_power_readings)
-            meter_power_rows.append(power_entry)
+    meter_power_rows = band_rows(power_source, key="power_band",
+                                 labels=("unknown", "under_7kw", "7_to_21kw", "22_to_49kw",
+                                     "50_plus_kw"),
+                                 ints=("readings", "sessions", "customers", "connectors",
+                                     "power_known", "power_total_milli_kw",
+                                     "peak_power_milli_kw"),
+                                 texts=("first_recorded_at", "last_recorded_at"))
+    for power_entry in meter_power_rows:
+        power_known = as_int(power_entry, "power_known")
+        power_entry["average_power_milli_kw"] = (
+            round_ratio(as_int(power_entry, "power_total_milli_kw"), power_known)
+            if power_known else 0)
+        power_entry["share_permille"] = permille_of(
+            as_int(power_entry, "readings"), total_power_readings)
     return {
         "period": period_pair(meter_power_start, meter_power_end), "bands": meter_power_rows,
         "readings": total_power_readings,

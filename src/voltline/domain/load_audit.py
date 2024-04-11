@@ -101,8 +101,7 @@ def peak_profile(conn: sqlite3.Connection, site_id: int, start_date: date,
         " WHERE point.site_id = ? AND s.status = 'completed'"
         " AND s.ended_at >= ? AND s.ended_at < ? GROUP BY hour",
         (site_id, peak_start, peak_end)).fetchall()
-    found = {int(row["hour"]): dict(row) for row in rows}
-    hours, totals = hourly_buckets(found)
+    hours, totals = hourly_buckets(rows)
     return {
         "site_id": site_id, "site_code": peak_site["code"],
         "period": period_pair(start_date, end_date), "hours": hours,
