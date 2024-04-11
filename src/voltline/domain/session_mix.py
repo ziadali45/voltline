@@ -5,8 +5,15 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
-from voltline.money import average_milli
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    period_pair,
+    permille_of,
+    typed_row,
+    validate_limit,
+)
+from voltline.money import average_milli, average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -80,25 +87,19 @@ def day_type_mix(conn: sqlite3.Connection, daytype_start: date,
         " FROM sessions dt WHERE dt.status = 'completed'"
         " AND dt.started_at >= ? AND dt.started_at < ? GROUP BY day_type",
         daytype_bounds).fetchall()
-    found = {str(row["day_type"]): dict(row) for row in rows}
-    total_revenue = sum(as_int(row, "revenue_cents") for row in found.values())
-    kinds: list[Record] = []
-    for label in ("weekday", "weekend"):
-        cell = found.get(label, {"sessions": 0, "active_days": 0,
-                                 "energy_mwh": 0, "revenue_cents": 0,
-                                 "idle_minutes": 0})
-        active = as_int(cell, "active_days")
-        kinds.append({
-            "day_type": label, "sessions": as_int(cell, "sessions"),
-            "active_days": active, "energy_mwh": as_int(cell, "energy_mwh"),
-            "revenue_cents": as_int(cell, "revenue_cents"),
-            "idle_minutes": as_int(cell, "idle_minutes"), "traded": active > 0,
-            "revenue_share_permille": permille_of(
-                as_int(cell, "revenue_cents"), total_revenue),
-            "sessions_per_active_day_milli": average_milli(
-                as_int(cell, "sessions"), active) if active else 0,
-            "revenue_per_active_day_milli_cents": average_milli(
-                as_int(cell, "revenue_cents"), active) if active else 0})
+    total_revenue = sum(int(row["revenue_cents"]) for row in rows)
+    kinds = band_rows(rows, key="day_type", labels=("weekday", "weekend"),
+                      ints=("sessions", "active_days", "energy_mwh", "revenue_cents",
+                          "idle_minutes"))
+    for kind_entry in kinds:
+        active = as_int(kind_entry, "active_days")
+        kind_entry["traded"] = active > 0
+        kind_entry["revenue_share_permille"] = permille_of(
+            as_int(kind_entry, "revenue_cents"), total_revenue)
+        kind_entry["sessions_per_active_day_milli"] = average_milli_or_zero(
+            as_int(kind_entry, "sessions"), active)
+        kind_entry["revenue_per_active_day_milli_cents"] = (
+            average_milli_or_zero(as_int(kind_entry, "revenue_cents"), active))
     return {
         "period": period_pair(daytype_start, daytype_end), "day_types": kinds,
         "sessions": sum(as_int(row, "sessions") for row in kinds),
@@ -158,25 +159,15 @@ def payer_mix(conn: sqlite3.Connection, payer_start: date, payer_end: date) -> R
         " FROM sessions spay WHERE spay.status = 'completed'"
         " AND spay.ended_at >= ? AND spay.ended_at < ? GROUP BY payer",
         payermix_bounds).fetchall()
-    payermix_found = {str(r["payer"]): r for r in payermix_source}
     payermix_total = sum(int(r["sessions"]) for r in payermix_source)
-    payermix_rows: list[Record] = []
-    for payermix_label in ("customer", "roaming", "unattributed"):
-        payermix_row = payermix_found.get(payermix_label)
-        if payermix_row is None:
-            payermix_rows.append({
-                "payer": payermix_label, "sessions": 0, "energy_mwh": 0,
-                "amount_cents": 0, "idle_minutes": 0, "share_permille": 0,
-                "average_amount_milli_cents": 0})
-        else:
-            payermix_entry = typed_row(
-                payermix_row, ints=("sessions", "energy_mwh", "amount_cents",
-                                 "idle_minutes"), strs=("payer",))
-            payermix_sessions = as_int(payermix_entry, "sessions")
-            payermix_entry["share_permille"] = permille_of(payermix_sessions, payermix_total)
-            payermix_entry["average_amount_milli_cents"] = average_milli(
-                as_int(payermix_entry, "amount_cents"), payermix_sessions)
-            payermix_rows.append(payermix_entry)
+    payermix_rows = band_rows(payermix_source, key="payer",
+                              labels=("customer", "roaming", "unattributed"),
+                              ints=("sessions", "energy_mwh", "amount_cents", "idle_minutes"))
+    for payermix_entry in payermix_rows:
+        payermix_sessions = as_int(payermix_entry, "sessions")
+        payermix_entry["share_permille"] = permille_of(payermix_sessions, payermix_total)
+        payermix_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(payermix_entry, "amount_cents"), payermix_sessions)
     return {
         "period": period_pair(payer_start, payer_end), "payers": payermix_rows,
         "sessions": payermix_total,
@@ -203,25 +194,16 @@ def value_bands(conn: sqlite3.Connection, value_start: date, value_end: date) ->
         " FROM sessions vs WHERE vs.status = 'completed'"
         " AND vs.ended_at >= ? AND vs.ended_at < ? GROUP BY value_band",
         value_bounds).fetchall()
-    value_found = {str(r["value_band"]): r for r in value_source}
     value_total = sum(int(r["sessions"]) for r in value_source)
-    value_entries: list[Record] = []
-    for value_label in ("free", "under_500", "500_to_999", "1000_to_1999",
-                        "2000_plus"):
-        value_row = value_found.get(value_label)
-        if value_row is None:
-            value_entries.append({
-                "value_band": value_label, "sessions": 0, "amount_cents": 0, "tax_cents": 0,
-                "energy_mwh": 0, "share_permille": 0, "average_amount_milli_cents": 0})
-        else:
-            value_entry = typed_row(
-                value_row, ints=("sessions", "amount_cents", "energy_mwh", "tax_cents"),
-                strs=("value_band",))
-            value_sessions = as_int(value_entry, "sessions")
-            value_entry["share_permille"] = permille_of(value_sessions, value_total)
-            value_entry["average_amount_milli_cents"] = average_milli(
-                as_int(value_entry, "amount_cents"), value_sessions)
-            value_entries.append(value_entry)
+    value_entries = band_rows(value_source, key="value_band",
+                              labels=("free", "under_500", "500_to_999", "1000_to_1999",
+                                  "2000_plus"),
+                              ints=("sessions", "amount_cents", "energy_mwh", "tax_cents"))
+    for value_entry in value_entries:
+        value_sessions = as_int(value_entry, "sessions")
+        value_entry["share_permille"] = permille_of(value_sessions, value_total)
+        value_entry["average_amount_milli_cents"] = average_milli_or_zero(
+            as_int(value_entry, "amount_cents"), value_sessions)
     return {
         "period": period_pair(value_start, value_end), "bands": value_entries,
         "sessions": value_total,

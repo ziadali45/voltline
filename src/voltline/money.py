@@ -63,3 +63,29 @@ def average_milli(total: int, count: int) -> int:
     if count <= 0:
         raise ValidationError("cannot average over zero items", code="empty_average")
     return round_ratio(total * 1000, count)
+
+
+def average_milli_or_zero(total: int, count: int) -> int:
+    """Average milli for seeded report rows: an empty slice averages 0.
+
+    Band/weekday/hour rows are seeded at zero so every label appears;
+    their derived average is defined as 0 rather than refused, the
+    same convention permille_of uses for shares. A negative count is
+    still a programming error and refuses loudly via average_milli.
+    """
+    if count == 0:
+        return 0
+    return average_milli(total, count)
+
+
+def average_or_zero(total: int, count: int) -> int:
+    """Exact rounded average for seeded report rows; empty slice is 0.
+
+    The unscaled sibling of average_milli_or_zero, for per-vehicle /
+    per-connector figures reported in whole units. Negative counts
+    refuse loudly, as in average_milli.
+    """
+    if count < 0:
+        raise ValidationError("cannot average over a negative count",
+                              code="empty_average")
+    return round_ratio(total, count) if count else 0

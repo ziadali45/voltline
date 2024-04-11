@@ -6,8 +6,8 @@ import sqlite3
 from datetime import date, timedelta
 
 from voltline.domain import common
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row
-from voltline.money import round_ratio
+from voltline.domain.common import as_int, band_rows, period_pair, permille_of, typed_row
+from voltline.money import average_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -35,21 +35,18 @@ def session_power_bands(conn: sqlite3.Connection, power_start: date,
         " FROM sessions pss WHERE pss.status = 'completed'"
         " AND pss.started_at >= ? AND pss.started_at < ?) ps GROUP BY band",
         power_window).fetchall()
-    power_found = {str(r["band"]): dict(r) for r in power_source}
-    total_sessions = sum(as_int(r, "sessions") for r in power_found.values())
-    power_rows: list[Record] = []
-    for label in ("under_7kw", "7_to_22kw", "22_to_50kw", "50kw_plus"):
-        cell = power_found.get(label, {"sessions": 0, "energy_mwh": 0,
-                                 "revenue_cents": 0, "milli_kw_total": 0})
-        power_rows.append({
-            "band": label, "energy_mwh": as_int(cell, "energy_mwh"),
-            "sessions": as_int(cell, "sessions"),
-            "revenue_cents": as_int(cell, "revenue_cents"), "live": as_int(cell, "sessions") > 0,
-            "share_permille": permille_of(as_int(cell, "sessions"),
-                                          total_sessions),
-            "average_power_milli_kw": round_ratio(
-                as_int(cell, "milli_kw_total"),
-                as_int(cell, "sessions")) if cell["sessions"] else 0})
+    total_sessions = sum(int(r["sessions"]) for r in power_source)
+    power_rows = band_rows(power_source, key="band",
+                           labels=("under_7kw", "7_to_22kw", "22_to_50kw", "50kw_plus"),
+                           ints=("sessions", "energy_mwh", "revenue_cents", "milli_kw_total"))
+    for power_entry in power_rows:
+        power_entry["live"] = as_int(power_entry, "sessions") > 0
+        power_entry["share_permille"] = permille_of(
+            as_int(power_entry, "sessions"), total_sessions)
+        power_entry["average_power_milli_kw"] = average_or_zero(
+            as_int(power_entry, "milli_kw_total"),
+            as_int(power_entry, "sessions"))
+        del power_entry["milli_kw_total"]
     return {
         "period": period_pair(power_start, power_end), "bands": power_rows,
         "sessions": total_sessions, "band_count": len(power_rows),

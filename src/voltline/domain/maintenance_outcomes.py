@@ -5,9 +5,16 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain import common
-from voltline.domain.common import as_int, period_pair, permille_of, totals_of, typed_row
-from voltline.money import average_milli
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+    typed_row,
+    weekday_rows,
+)
+from voltline.money import average_milli, average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -102,37 +109,24 @@ def cost_bands(conn: sqlite3.Connection, cost_start: date,
         " JOIN charge_points ccp ON ccp.id = cj.charge_point_id"
         " WHERE cj.status = 'completed' AND cj.completed_at >= ?"
         " AND cj.completed_at < ? GROUP BY cost_band", cost_window).fetchall()
-    cost_found = {str(r["cost_band"]): r for r in cost_source}
     total_cost_jobs = sum(int(r["jobs"]) for r in cost_source)
-    cost_band_rows: list[Record] = []
-    for cost_label in ("zero", "under_100", "100_to_499", "500_plus"):
-        cost_row = cost_found.get(cost_label)
-        if cost_row is None:
-            cost_band_rows.append({
-                "cost_band": cost_label, "jobs": 0, "estimated_cents": 0,
-                "actual_cents": 0, "over_estimate_jobs": 0, "charge_points": 0,
-                "sites": 0, "technicians": 0, "linked_faults": 0,
-                "variance_cents": 0, "average_actual_milli_cents": 0,
-                "actual_vs_estimate_permille": 0, "over_estimate_permille": 0,
-                "share_permille": 0})
-        else:
-            cost_entry = typed_row(
-                cost_row, ints=("jobs", "estimated_cents", "actual_cents",
-                                "over_estimate_jobs", "charge_points", "sites",
-                                "technicians", "linked_faults"),
-                strs=("cost_band",))
-            cost_jobs = as_int(cost_entry, "jobs")
-            cost_entry["variance_cents"] = (as_int(cost_entry, "actual_cents")
-                                            - as_int(cost_entry, "estimated_cents"))
-            cost_entry["average_actual_milli_cents"] = average_milli(
-                as_int(cost_entry, "actual_cents"), cost_jobs)
-            cost_entry["actual_vs_estimate_permille"] = permille_of(
-                as_int(cost_entry, "actual_cents"),
-                as_int(cost_entry, "estimated_cents"))
-            cost_entry["over_estimate_permille"] = permille_of(
-                as_int(cost_entry, "over_estimate_jobs"), cost_jobs)
-            cost_entry["share_permille"] = permille_of(cost_jobs, total_cost_jobs)
-            cost_band_rows.append(cost_entry)
+    cost_band_rows = band_rows(cost_source, key="cost_band",
+                               labels=("zero", "under_100", "100_to_499", "500_plus"),
+                               ints=("jobs", "estimated_cents", "actual_cents",
+                                   "over_estimate_jobs", "charge_points", "sites",
+                                   "technicians", "linked_faults"))
+    for cost_entry in cost_band_rows:
+        cost_jobs = as_int(cost_entry, "jobs")
+        cost_entry["variance_cents"] = (as_int(cost_entry, "actual_cents")
+                                        - as_int(cost_entry, "estimated_cents"))
+        cost_entry["average_actual_milli_cents"] = average_milli_or_zero(
+            as_int(cost_entry, "actual_cents"), cost_jobs)
+        cost_entry["actual_vs_estimate_permille"] = permille_of(
+            as_int(cost_entry, "actual_cents"),
+            as_int(cost_entry, "estimated_cents"))
+        cost_entry["over_estimate_permille"] = permille_of(
+            as_int(cost_entry, "over_estimate_jobs"), cost_jobs)
+        cost_entry["share_permille"] = permille_of(cost_jobs, total_cost_jobs)
     return {
         "period": period_pair(cost_start, cost_end), "bands": cost_band_rows,
         "jobs": total_cost_jobs,
@@ -162,27 +156,15 @@ def scheduled_weekday(conn: sqlite3.Connection, mday_start: date,
         " WHERE mwj.scheduled_for >= substr(?, 1, 10)"
         " AND mwj.scheduled_for < substr(?, 1, 10) GROUP BY weekday",
         mday_bounds).fetchall()
-    mday_found = {int(r["weekday"]): r for r in mday_source}
     mday_total = sum(int(r["jobs"]) for r in mday_source)
-    mday_rows: list[Record] = []
-    for mday_number, mday_label in common.WEEKDAY_ORDER:
-        mday_row = mday_found.get(mday_number)
-        if mday_row is None:
-            mday_rows.append({
-                "weekday": mday_label, "jobs": 0, "completed": 0,
-                "open_jobs": 0, "estimated_cents": 0, "actual_cents": 0,
-                "technicians": 0, "share_permille": 0,
-                "completion_permille": 0})
-        else:
-            mday_entry = typed_row(
-                mday_row, ints=("jobs", "completed", "open_jobs",
-                                "estimated_cents", "actual_cents", "technicians"))
-            mday_jobs = as_int(mday_entry, "jobs")
-            mday_entry["weekday"] = mday_label
-            mday_entry["share_permille"] = permille_of(mday_jobs, mday_total)
-            mday_entry["completion_permille"] = permille_of(
-                as_int(mday_entry, "completed"), mday_jobs)
-            mday_rows.append(mday_entry)
+    mday_rows = weekday_rows(mday_source,
+                             ints=("jobs", "completed", "open_jobs", "estimated_cents",
+                                 "actual_cents", "technicians"))
+    for mday_entry in mday_rows:
+        mday_jobs = as_int(mday_entry, "jobs")
+        mday_entry["share_permille"] = permille_of(mday_jobs, mday_total)
+        mday_entry["completion_permille"] = permille_of(
+            as_int(mday_entry, "completed"), mday_jobs)
     mday_busiest = max(mday_rows, key=lambda r: as_int(r, "jobs"))
     return {
         "period": period_pair(mday_start, mday_end), "weekdays": mday_rows,
@@ -216,30 +198,20 @@ def estimate_accuracy(conn: sqlite3.Connection, acc_start: date,
         " AND maj.scheduled_for >= substr(?, 1, 10)"
         " AND maj.scheduled_for < substr(?, 1, 10) GROUP BY band",
         acc_bounds).fetchall()
-    acc_found = {str(r["band"]): r for r in acc_source}
     acc_total = sum(int(r["jobs"]) for r in acc_source)
-    acc_rows: list[Record] = []
-    for acc_label in ("under", "accurate", "over", "no_estimate"):
-        acc_row = acc_found.get(acc_label)
-        if acc_row is None:
-            acc_rows.append({
-                "band": acc_label, "jobs": 0, "estimated_cents": 0,
-                "actual_cents": 0, "variance_cents": 0, "technicians": 0,
-                "charge_points": 0, "share_permille": 0,
-                "average_variance_milli_cents": 0})
-        else:
-            acc_entry = typed_row(
-                acc_row, ints=("jobs", "estimated_cents", "actual_cents",
-                               "technicians", "charge_points"), strs=("band",))
-            acc_jobs = as_int(acc_entry, "jobs")
-            acc_variance = (as_int(acc_entry, "actual_cents")
-                            - as_int(acc_entry, "estimated_cents"))
-            acc_entry["variance_cents"] = acc_variance
-            acc_entry["share_permille"] = permille_of(acc_jobs, acc_total)
-            acc_entry["average_variance_milli_cents"] = (
-                average_milli(acc_variance, acc_jobs) if acc_variance >= 0
-                else -average_milli(-acc_variance, acc_jobs))
-            acc_rows.append(acc_entry)
+    acc_rows = band_rows(acc_source, key="band",
+                         labels=("under", "accurate", "over", "no_estimate"),
+                         ints=("jobs", "estimated_cents", "actual_cents", "technicians",
+                             "charge_points"))
+    for acc_entry in acc_rows:
+        acc_jobs = as_int(acc_entry, "jobs")
+        acc_variance = (as_int(acc_entry, "actual_cents")
+                        - as_int(acc_entry, "estimated_cents"))
+        acc_entry["variance_cents"] = acc_variance
+        acc_entry["share_permille"] = permille_of(acc_jobs, acc_total)
+        acc_entry["average_variance_milli_cents"] = (
+            average_milli_or_zero(acc_variance, acc_jobs) if acc_variance >= 0
+            else -average_milli_or_zero(-acc_variance, acc_jobs))
     return {
         "period": period_pair(acc_start, acc_end), "bands": acc_rows,
         "jobs": acc_total,

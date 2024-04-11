@@ -10,8 +10,15 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, period_pair, permille_of, typed_row, validate_limit
-from voltline.money import average_milli
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    period_pair,
+    permille_of,
+    typed_row,
+    validate_limit,
+)
+from voltline.money import average_milli, average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -176,27 +183,17 @@ def band_mask_mix(conn: sqlite3.Connection) -> Record:
         " COALESCE(MIN(tb.rate_cents_per_kwh), 0) AS min_rate_cents,"
         " COALESCE(MAX(tb.rate_cents_per_kwh), 0) AS max_rate_cents"
         " FROM tariff_bands tb GROUP BY mask_kind").fetchall()
-    mask_found = {str(r["mask_kind"]): r for r in mask_source}
     mask_total = sum(int(r["bands"]) for r in mask_source)
-    mask_rows: list[Record] = []
-    for mask_label in ("daily", "weekdays", "weekend", "custom"):
-        mask_row = mask_found.get(mask_label)
-        if mask_row is None:
-            mask_rows.append({
-                "mask_kind": mask_label, "bands": 0, "tariffs": 0,
-                "min_rate_cents": 0, "max_rate_cents": 0, "share_permille": 0,
-                "average_rate_milli_cents": 0})
-        else:
-            mask_entry = typed_row(
-                mask_row, ints=("bands", "tariffs", "rate_total",
-                                "min_rate_cents", "max_rate_cents"),
-                strs=("mask_kind",))
-            mask_bands = as_int(mask_entry, "bands")
-            mask_entry["share_permille"] = permille_of(mask_bands, mask_total)
-            mask_entry["average_rate_milli_cents"] = average_milli(
-                as_int(mask_entry, "rate_total"), mask_bands)
-            del mask_entry["rate_total"]
-            mask_rows.append(mask_entry)
+    mask_rows = band_rows(mask_source, key="mask_kind",
+                          labels=("daily", "weekdays", "weekend", "custom"),
+                          ints=("bands", "tariffs", "rate_total", "min_rate_cents",
+                              "max_rate_cents"))
+    for mask_entry in mask_rows:
+        mask_bands = as_int(mask_entry, "bands")
+        mask_entry["share_permille"] = permille_of(mask_bands, mask_total)
+        mask_entry["average_rate_milli_cents"] = average_milli_or_zero(
+            as_int(mask_entry, "rate_total"), mask_bands)
+        del mask_entry["rate_total"]
     return {
         "masks": mask_rows, "bands": mask_total,
         "tariffs_with_bands": conn.execute(
@@ -223,27 +220,17 @@ def band_start_profile(conn: sqlite3.Connection) -> Record:
         " COALESCE(MAX(tbs.rate_cents_per_kwh), 0) AS max_rate_cents,"
         " COALESCE(SUM(tbs.days_mask = 127), 0) AS daily_bands"
         " FROM tariff_bands tbs GROUP BY daypart").fetchall()
-    bstart_found = {str(r["daypart"]): r for r in bstart_source}
     bstart_total = sum(int(r["bands"]) for r in bstart_source)
-    bstart_rows: list[Record] = []
-    for bstart_label in ("overnight", "morning", "midday", "evening"):
-        bstart_row = bstart_found.get(bstart_label)
-        if bstart_row is None:
-            bstart_rows.append({
-                "daypart": bstart_label, "bands": 0, "tariffs": 0,
-                "min_rate_cents": 0, "max_rate_cents": 0, "daily_bands": 0,
-                "share_permille": 0, "average_rate_milli_cents": 0})
-        else:
-            bstart_entry = typed_row(
-                bstart_row, ints=("bands", "tariffs", "rate_total",
-                                  "min_rate_cents", "max_rate_cents",
-                                  "daily_bands"), strs=("daypart",))
-            bstart_count = as_int(bstart_entry, "bands")
-            bstart_entry["share_permille"] = permille_of(bstart_count, bstart_total)
-            bstart_entry["average_rate_milli_cents"] = average_milli(
-                as_int(bstart_entry, "rate_total"), bstart_count)
-            del bstart_entry["rate_total"]
-            bstart_rows.append(bstart_entry)
+    bstart_rows = band_rows(bstart_source, key="daypart",
+                            labels=("overnight", "morning", "midday", "evening"),
+                            ints=("bands", "tariffs", "rate_total", "min_rate_cents",
+                                "max_rate_cents", "daily_bands"))
+    for bstart_entry in bstart_rows:
+        bstart_count = as_int(bstart_entry, "bands")
+        bstart_entry["share_permille"] = permille_of(bstart_count, bstart_total)
+        bstart_entry["average_rate_milli_cents"] = average_milli_or_zero(
+            as_int(bstart_entry, "rate_total"), bstart_count)
+        del bstart_entry["rate_total"]
     bstart_peak = max(bstart_rows, key=lambda r: as_int(r, "max_rate_cents"))
     return {
         "dayparts": bstart_rows, "bands": bstart_total,

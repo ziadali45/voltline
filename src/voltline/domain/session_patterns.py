@@ -5,8 +5,15 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import WEEKDAY_ORDER, as_int, period_pair, permille_of, typed_row
-from voltline.money import average_milli
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    hour_rows,
+    period_pair,
+    permille_of,
+    weekday_rows,
+)
+from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -30,27 +37,15 @@ def weekday_profile(conn: sqlite3.Connection, sday_start: date,
         " FROM sessions sw WHERE sw.status = 'completed'"
         " AND sw.started_at >= ? AND sw.started_at < ? GROUP BY weekday",
         sday_bounds).fetchall()
-    sday_found = {int(r["weekday"]): r for r in sday_source}
     sday_total = sum(int(r["sessions"]) for r in sday_source)
-    sday_rows: list[Record] = []
-    for sday_number, sday_label in WEEKDAY_ORDER:
-        sday_row = sday_found.get(sday_number)
-        if sday_row is None:
-            sday_rows.append({
-                "weekday": sday_label, "sessions": 0, "energy_mwh": 0,
-                "amount_cents": 0, "idle_minutes": 0, "customers": 0,
-                "connectors": 0, "share_permille": 0,
-                "average_energy_milli_mwh": 0})
-        else:
-            sday_entry = typed_row(
-                sday_row, ints=("sessions", "energy_mwh", "amount_cents",
-                                "idle_minutes", "customers", "connectors"))
-            sday_sessions = as_int(sday_entry, "sessions")
-            sday_entry["weekday"] = sday_label
-            sday_entry["share_permille"] = permille_of(sday_sessions, sday_total)
-            sday_entry["average_energy_milli_mwh"] = average_milli(
-                as_int(sday_entry, "energy_mwh"), sday_sessions)
-            sday_rows.append(sday_entry)
+    sday_rows = weekday_rows(sday_source,
+                             ints=("sessions", "energy_mwh", "amount_cents", "idle_minutes",
+                                 "customers", "connectors"))
+    for sday_entry in sday_rows:
+        sday_sessions = as_int(sday_entry, "sessions")
+        sday_entry["share_permille"] = permille_of(sday_sessions, sday_total)
+        sday_entry["average_energy_milli_mwh"] = average_milli_or_zero(
+            as_int(sday_entry, "energy_mwh"), sday_sessions)
     sday_busiest = max(sday_rows, key=lambda r: as_int(r, "sessions"))
     return {
         "period": period_pair(sday_start, sday_end), "weekdays": sday_rows,
@@ -80,25 +75,15 @@ def stop_hour_profile(conn: sqlite3.Connection, stop_start: date,
         " FROM sessions se WHERE se.status = 'completed'"
         " AND se.ended_at >= ? AND se.ended_at < ? GROUP BY stop_hour",
         stop_bounds).fetchall()
-    stop_found = {int(r["stop_hour"]): r for r in stop_source}
     stop_total = sum(int(r["sessions"]) for r in stop_source)
-    stop_rows: list[Record] = []
-    for stop_label in range(24):
-        stop_row = stop_found.get(stop_label)
-        if stop_row is None:
-            stop_rows.append({
-                "stop_hour": stop_label, "sessions": 0, "energy_mwh": 0,
-                "amount_cents": 0, "idle_minutes": 0, "idle_sessions": 0,
-                "share_permille": 0, "idle_permille": 0})
-        else:
-            stop_entry = typed_row(
-                stop_row, ints=("stop_hour", "sessions", "energy_mwh",
-                                "amount_cents", "idle_minutes", "idle_sessions"))
-            stop_sessions = as_int(stop_entry, "sessions")
-            stop_entry["share_permille"] = permille_of(stop_sessions, stop_total)
-            stop_entry["idle_permille"] = permille_of(
-                as_int(stop_entry, "idle_sessions"), stop_sessions)
-            stop_rows.append(stop_entry)
+    stop_rows = hour_rows(stop_source, key="stop_hour",
+                          ints=("sessions", "energy_mwh", "amount_cents", "idle_minutes",
+                              "idle_sessions"))
+    for stop_entry in stop_rows:
+        stop_sessions = as_int(stop_entry, "sessions")
+        stop_entry["share_permille"] = permille_of(stop_sessions, stop_total)
+        stop_entry["idle_permille"] = permille_of(
+            as_int(stop_entry, "idle_sessions"), stop_sessions)
     stop_peak = max(stop_rows, key=lambda r: as_int(r, "sessions"))
     return {
         "period": period_pair(stop_start, stop_end), "hours": stop_rows,
@@ -130,27 +115,17 @@ def idle_duration_bands(conn: sqlite3.Connection, idleband_start: date,
         " FROM sessions si WHERE si.status = 'completed'"
         " AND si.ended_at >= ? AND si.ended_at < ? GROUP BY band",
         idleband_bounds).fetchall()
-    idleband_found = {str(r["band"]): r for r in idleband_source}
     idleband_total = sum(int(r["sessions"]) for r in idleband_source)
-    idleband_rows: list[Record] = []
-    for idleband_label in ("none", "brief", "lingering", "blocking"):
-        idleband_row = idleband_found.get(idleband_label)
-        if idleband_row is None:
-            idleband_rows.append({
-                "band": idleband_label, "sessions": 0, "energy_mwh": 0,
-                "idle_minutes": 0, "amount_cents": 0, "connectors": 0,
-                "customers": 0, "share_permille": 0,
-                "average_idle_milli_minutes": 0})
-        else:
-            idleband_entry = typed_row(
-                idleband_row, ints=("sessions", "energy_mwh", "amount_cents",
-                                    "idle_minutes", "customers", "connectors"), strs=("band",))
-            idleband_count = as_int(idleband_entry, "sessions")
-            idleband_entry["share_permille"] = permille_of(
-                idleband_count, idleband_total)
-            idleband_entry["average_idle_milli_minutes"] = average_milli(
-                as_int(idleband_entry, "idle_minutes"), idleband_count)
-            idleband_rows.append(idleband_entry)
+    idleband_rows = band_rows(idleband_source, key="band",
+                              labels=("none", "brief", "lingering", "blocking"),
+                              ints=("sessions", "energy_mwh", "amount_cents", "idle_minutes",
+                                  "customers", "connectors"))
+    for idleband_entry in idleband_rows:
+        idleband_count = as_int(idleband_entry, "sessions")
+        idleband_entry["share_permille"] = permille_of(
+            idleband_count, idleband_total)
+        idleband_entry["average_idle_milli_minutes"] = average_milli_or_zero(
+            as_int(idleband_entry, "idle_minutes"), idleband_count)
     return {
         "period": period_pair(idleband_start, idleband_end),
         "bands": idleband_rows, "sessions": idleband_total,

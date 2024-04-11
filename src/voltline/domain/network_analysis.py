@@ -10,8 +10,15 @@ from __future__ import annotations
 
 import sqlite3
 
-from voltline.domain.common import as_int, permille_of, totals_of, typed_row, validate_limit
-from voltline.money import average_milli
+from voltline.domain.common import (
+    as_int,
+    band_rows,
+    permille_of,
+    totals_of,
+    typed_row,
+    validate_limit,
+)
+from voltline.money import average_milli, average_milli_or_zero
 from voltline.store import Record
 
 
@@ -158,30 +165,19 @@ def charge_point_status_mix(conn: sqlite3.Connection) -> Record:
         " FROM charge_points pp"
         " LEFT JOIN connectors pc ON pc.charge_point_id = pp.id"
         " GROUP BY pp.status ORDER BY pp.status").fetchall()
-    point_found = {str(r["point_status"]): r for r in point_source}
-    point_status_rows: list[Record] = []
-    for point_label in ("online", "offline", "faulted", "maintenance", "decommissioned"):
-        point_row = point_found.get(point_label)
-        if point_row is None:
-            point_status_rows.append({
-                "point_status": point_label, "charge_points": 0, "sites": 0,
-                "connectors": 0, "connector_power_kw": 0, "available_connectors": 0,
-                "faulted_connectors": 0, "firmware_versions": 0, "vendors": 0,
-                "heartbeat_seen": 0,
-                "heartbeat_permille": 0, "connectors_per_point_milli": 0})
-        else:
-            point_entry = typed_row(
-                point_row, ints=("charge_points", "sites", "connectors",
-                                 "connector_power_kw", "available_connectors",
-                                 "faulted_connectors", "firmware_versions", "vendors",
-                                 "heartbeat_seen"),
-                strs=("point_status",))
-            point_total = as_int(point_entry, "charge_points")
-            point_entry["heartbeat_permille"] = permille_of(
-                as_int(point_entry, "heartbeat_seen"), point_total)
-            point_entry["connectors_per_point_milli"] = average_milli(
-                as_int(point_entry, "connectors"), point_total)
-            point_status_rows.append(point_entry)
+    point_status_rows = band_rows(point_source, key="point_status",
+                                  labels=("online", "offline", "faulted", "maintenance",
+                                      "decommissioned"),
+                                  ints=("charge_points", "sites", "connectors",
+                                      "connector_power_kw", "available_connectors",
+                                      "faulted_connectors", "firmware_versions", "vendors",
+                                      "heartbeat_seen"))
+    for point_entry in point_status_rows:
+        point_total = as_int(point_entry, "charge_points")
+        point_entry["heartbeat_permille"] = permille_of(
+            as_int(point_entry, "heartbeat_seen"), point_total)
+        point_entry["connectors_per_point_milli"] = average_milli_or_zero(
+            as_int(point_entry, "connectors"), point_total)
     return {
         "statuses": point_status_rows,
         **totals_of(point_status_rows, ("charge_points", "connectors")),

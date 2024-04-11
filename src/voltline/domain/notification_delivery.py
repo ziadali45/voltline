@@ -6,13 +6,14 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import (
-    WEEKDAY_ORDER,
     as_int,
+    hour_rows,
     period_pair,
     permille_of,
     totals_of,
     typed_row,
     validate_limit,
+    weekday_rows,
 )
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -142,22 +143,12 @@ def sent_hour_profile(conn: sqlite3.Connection, sent_start: date,
         "SELECT COALESCE(SUM(status = 'queued'), 0) AS queued,"
         " COALESCE(SUM(status = 'failed'), 0) AS failed"
         " FROM notifications").fetchone()
-    sent_found = {int(r["sent_hour"]): r for r in sent_source}
     sent_total = sum(int(r["sent"]) for r in sent_source)
-    sent_rows: list[Record] = []
-    for sent_label in range(24):
-        sent_row = sent_found.get(sent_label)
-        if sent_row is None:
-            sent_rows.append({
-                "sent_hour": sent_label, "sent": 0, "email": 0, "sms": 0,
-                "push": 0, "customers": 0, "share_permille": 0})
-        else:
-            sent_entry = typed_row(
-                sent_row, ints=("sent_hour", "sent", "email", "sms", "push",
-                                "customers"))
-            sent_entry["share_permille"] = permille_of(
-                as_int(sent_entry, "sent"), sent_total)
-            sent_rows.append(sent_entry)
+    sent_rows = hour_rows(sent_source, key="sent_hour",
+                          ints=("sent", "email", "sms", "push", "customers"))
+    for sent_entry in sent_rows:
+        sent_entry["share_permille"] = permille_of(
+            as_int(sent_entry, "sent"), sent_total)
     sent_peak = max(sent_rows, key=lambda r: as_int(r, "sent"))
     return {
         "period": period_pair(sent_start, sent_end), "hours": sent_rows,
@@ -186,23 +177,12 @@ def sent_weekday(conn: sqlite3.Connection, nday_start: date,
         " FROM notifications nw WHERE nw.status = 'sent'"
         " AND nw.sent_at >= ? AND nw.sent_at < ? GROUP BY weekday",
         nday_bounds).fetchall()
-    nday_found = {int(r["weekday"]): r for r in nday_source}
     nday_total = sum(int(r["sent"]) for r in nday_source)
-    nday_rows: list[Record] = []
-    for nday_number, nday_label in WEEKDAY_ORDER:
-        nday_row = nday_found.get(nday_number)
-        if nday_row is None:
-            nday_rows.append({
-                "weekday": nday_label, "sent": 0, "email": 0, "sms": 0,
-                "push": 0, "customers": 0, "templates": 0, "share_permille": 0})
-        else:
-            nday_entry = typed_row(
-                nday_row, ints=("sent", "email", "sms", "push",
-                                "customers", "templates"))
-            nday_entry["weekday"] = nday_label
-            nday_entry["share_permille"] = permille_of(
-                as_int(nday_entry, "sent"), nday_total)
-            nday_rows.append(nday_entry)
+    nday_rows = weekday_rows(nday_source,
+                             ints=("sent", "email", "sms", "push", "customers", "templates"))
+    for nday_entry in nday_rows:
+        nday_entry["share_permille"] = permille_of(
+            as_int(nday_entry, "sent"), nday_total)
     nday_busiest = max(nday_rows, key=lambda r: as_int(r, "sent"))
     nday_backlog = conn.execute(
         "SELECT COALESCE(SUM(nq.status = 'queued'), 0) AS queued,"
