@@ -8,7 +8,7 @@ from datetime import date
 from typing import cast
 
 from voltline.errors import StateError, ValidationError
-from voltline.money import round_ratio
+from voltline.money import average_milli_or_zero, average_or_zero, round_ratio
 from voltline.specs import get_entity
 from voltline.store import Record, create_record, get_record, update_record
 
@@ -17,6 +17,21 @@ WEEKDAY_ORDER = ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
                  (4, "thursday"), (5, "friday"), (6, "saturday"),
                  (0, "sunday"))
 WEEKDAY_NAMES = tuple(label for _number, label in WEEKDAY_ORDER)
+
+# Band label sets shared by reports whose SQL CASE spells the same
+# thresholds; the labels live here so seeding and presentation
+# cannot drift apart. Status/standard label sets live with their
+# entity specs (specs_*.py) and are imported from there.
+CREDIT_BANDS = ("zero", "under_50", "50_to_199", "200_plus")
+BALANCE_BANDS = ("settled", "under_10", "10_to_99", "100_plus")
+POWER_BANDS = ("under_22kw", "22_to_49kw", "50_to_149kw", "150_plus_kw")
+GRID_BANDS = ("under_200kw", "200_to_499kw", "500_to_999kw", "1000_plus_kw")
+DAY_PARTS = ("night", "morning", "afternoon", "evening")
+CABLE_BANDS = ("unknown", "under_5m", "5_to_9m", "10_plus_m")
+DUE_BANDS = ("overdue_by_date", "due_within_14", "later", "closed",
+             "no_due_date")
+SCOPE_BANDS = ("admin", "write", "read_only")
+TAX_BANDS = ("no_tax", "under_10pct", "10_to_24pct", "25_plus_pct")
 
 
 def typed_row(row: sqlite3.Row, *, ints: tuple[str, ...] = (),
@@ -165,6 +180,90 @@ def totals_of(entries: Iterable[Record], fields: tuple[str, ...]) -> Record:
     """
     rows = list(entries)
     return {field: sum(as_int(row, field) for row in rows) for field in fields}
+
+
+# One derived row field: (field, kind, numerator, denominator).
+# Kinds: "share" permille of the numerator over the denominator's
+# column total, "permille" row over row, "avg_milli"/"avg" rounded
+# averages (empty slice reads zero), "diff" numerator minus
+# denominator. Declaring these as data keeps every report's derived
+# arithmetic in this one home instead of a copied loop per report.
+Derived = tuple[str, str, str, str]
+
+
+def _derive(rows: list[Record], derived: tuple[Derived, ...]) -> None:
+    column_totals = {
+        denominator: sum(as_int(row, denominator) for row in rows)
+        for _field, kind, _num, denominator in derived if kind == "share"
+    }
+    for row in rows:
+        for field, kind, numerator, denominator in derived:
+            top = as_int(row, numerator)
+            bottom = as_int(row, denominator)
+            if kind == "share":
+                row[field] = permille_of(top, column_totals[denominator])
+            elif kind == "permille":
+                row[field] = permille_of(top, bottom)
+            elif kind == "avg_milli":
+                row[field] = average_milli_or_zero(top, bottom)
+            elif kind == "avg":
+                row[field] = average_or_zero(top, bottom)
+            elif kind == "diff":
+                row[field] = top - bottom
+            else:
+                raise StateError(f"unknown derived kind {kind!r}",
+                                 code="unknown_derived_kind")
+
+
+def _finish(rows: list[Record], *, rows_key: str,
+            derived: tuple[Derived, ...], totals: tuple[str, ...],
+            period: tuple[date, date] | None,
+            today: date | None) -> Record:
+    _derive(rows, derived)
+    report: Record = {}
+    if period is not None:
+        report["period"] = period_pair(period[0], period[1])
+    if today is not None:
+        report["today"] = today.isoformat()
+    report[rows_key] = rows
+    report.update(totals_of(rows, totals))
+    return report
+
+
+def band_report(conn: sqlite3.Connection, sql: str,
+                params: tuple[object, ...] = (), *, rows_key: str,
+                key: str, labels: tuple[str, ...],
+                ints: tuple[str, ...], texts: tuple[str, ...] = (),
+                derived: tuple[Derived, ...] = (),
+                totals: tuple[str, ...] = (),
+                period: tuple[date, date] | None = None,
+                today: date | None = None) -> Record:
+    """One band/status report: query, seed labels, derive, total.
+
+    The SQL stays with the report that owns its meaning; everything
+    after the query — zero-seeded rows in label order, derived
+    shares/averages over seeded rows, column totals, the period or
+    today echo — is this one home.
+    """
+    source = conn.execute(sql, params).fetchall()
+    rows = band_rows(source, key=key, labels=labels, ints=ints,
+                     texts=texts)
+    return _finish(rows, rows_key=rows_key, derived=derived,
+                   totals=totals, period=period, today=today)
+
+
+def label_report(conn: sqlite3.Connection, sql: str,
+                 params: tuple[object, ...] = (), *, rows_key: str,
+                 ints: tuple[str, ...], strs: tuple[str, ...],
+                 derived: tuple[Derived, ...] = (),
+                 totals: tuple[str, ...] = (),
+                 period: tuple[date, date] | None = None,
+                 today: date | None = None) -> Record:
+    """One free-label report: query, type rows, derive, total."""
+    source = conn.execute(sql, params).fetchall()
+    rows = label_rows(source, ints=ints, strs=strs)
+    return _finish(rows, rows_key=rows_key, derived=derived,
+                   totals=totals, period=period, today=today)
 
 
 def validate_limit(limit: int, maximum: int = 1000) -> None:
