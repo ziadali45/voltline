@@ -3,40 +3,44 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
 
-from conftest import ACTOR, DEC, completed_session, make, seeded_booking
+from conftest import (
+    ACTOR,
+    DEC,
+    at,
+    completed_session,
+    connector_on,
+    expect_rows,
+    fault_on,
+    make,
+    seeded_booking,
+    type2_plug,
+)
 from voltline.domain import charging, cross_network
 from voltline.store import Record, rid
-from voltline.timeutil import UTC
 
 
 def test_connector_cable_fault_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    short = make(conn, "connector", charge_point_id=rid(network["charge_point"]),
-                 label="S", standard="ccs", max_power_kw=50, cable_length_m=2)
-    long = make(conn, "connector", charge_point_id=rid(network["charge_point"]),
-                label="L", standard="type2", max_power_kw=22, cable_length_m=6)
-    make(conn, "fault", charge_point_id=rid(network["charge_point"]),
-         connector_id=rid(short), code="CABLE-STRAIN", severity="critical",
-         reported_at="2026-12-10T09:00:00Z")
-    make(conn, "fault", charge_point_id=rid(network["charge_point"]),
-         connector_id=rid(long), code="CABLE-WEAR", severity="low",
-         status="resolved", reported_at="2026-12-11T09:00:00Z")
+    short =connector_on(conn, network, label="S", standard="ccs", max_power_kw=50, cable_length_m=2)
+    long =connector_on(conn, network, label="L", standard="type2", max_power_kw=22,
+        cable_length_m=6)
+    fault_on(conn, network, connector_id=rid(short), code="CABLE-STRAIN", severity="critical",
+        reported_at="2026-12-10T09:00:00Z")
+    fault_on(conn, network, connector_id=rid(long), code="CABLE-WEAR", severity="low",
+        status="resolved", reported_at="2026-12-11T09:00:00Z")
     report = cross_network.connector_cable_fault_bands(conn, *DEC)
-    by_cable_band = {row["cable_band"]: row for row in report["bands"]}
-    assert by_cable_band["unknown"]["connectors"] == 1
-    assert by_cable_band["unknown"]["faults"] == 0
-    assert by_cable_band["short"]["faults"] == 1
-    assert by_cable_band["short"]["severe"] == 1
-    assert by_cable_band["short"]["open_faults"] == 1
-    assert by_cable_band["short"]["faults_per_connector_milli"] == 1000
-    assert by_cable_band["short"]["severe_permille"] == 1000
-    assert by_cable_band["standard"]["connectors"] == 0
-    assert by_cable_band["long"]["faults"] == 1
-    assert by_cable_band["long"]["severe_permille"] == 0
-    assert report["faults"] == 2
-    assert report["connectors"] == 3
-    assert report["open_faults"] == 1
+    expect_rows(report, "bands", "cable_band", {
+        "unknown": {"connectors": 1, "faults": 0},
+        "short": {
+            "faults": 1,
+            "severe": 1,
+            "open_faults": 1,
+            "faults_per_connector_milli": 1000,
+            "severe_permille": 1000,
+        },
+        "standard": {"connectors": 0},
+        "long": {"faults": 1, "severe_permille": 0},
+    }, faults=2, connectors=3, open_faults=1)
 
 
 def test_site_country_charging(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -52,21 +56,20 @@ def test_site_country_charging(conn: sqlite3.Connection, network: dict[str, Reco
         tariff_id=rid(network["tariff"]),
         customer_id=rid(network["customer"]),
         start_meter_mwh=1_000_000,
-        started_at=datetime(2026, 12, 12, 10, tzinfo=UTC))
+        started_at=at(12, 10))
     charging.stop_session(
         conn, rid(eg_session), actor=ACTOR, end_meter_mwh=21_000_000,
-        ended_at=datetime(2026, 12, 12, 11, tzinfo=UTC))
+        ended_at=at(12, 11))
     report = cross_network.site_country_charging(conn, *DEC)
-    by_country_code = {row["country_code"]: row for row in report["countries"]}
-    assert by_country_code["unknown"]["sites"] == 1
-    assert by_country_code["unknown"]["sessions"] == 1
-    assert by_country_code["unknown"]["amount_cents"] == 950
-    assert by_country_code["EG"]["sessions"] == 1
-    assert by_country_code["EG"]["energy_mwh"] == 20_000_000
-    assert by_country_code["EG"]["session_share_permille"] == 500
-    assert by_country_code["EG"]["average_amount_milli_cents"] == 950_000
-    assert report["sessions"] == 2
-    assert report["amount_cents"] == 1900
+    expect_rows(report, "countries", "country_code", {
+        "unknown": {"sites": 1, "sessions": 1, "amount_cents": 950},
+        "EG": {
+            "sessions": 1,
+            "energy_mwh": 20_000_000,
+            "session_share_permille": 500,
+            "average_amount_milli_cents": 950_000,
+        },
+    }, sessions=2, amount_cents=1900)
 
 
 def test_charge_point_model_faults(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -74,74 +77,70 @@ def test_charge_point_model_faults(conn: sqlite3.Connection, network: dict[str, 
                 model="VoltBox X", max_power_kw=50, status="faulted")
     make(conn, "fault", charge_point_id=rid(volt), code="PSU",
          severity="critical", reported_at="2026-12-10T09:00:00Z")
-    make(conn, "fault", charge_point_id=rid(network["charge_point"]),
-         code="FAN", severity="low", status="resolved",
-         reported_at="2026-12-11T09:00:00Z")
+    fault_on(conn, network, code="FAN", severity="low", status="resolved",
+        reported_at="2026-12-11T09:00:00Z")
     report = cross_network.charge_point_model_faults(conn, *DEC)
-    by_model = {row["model"]: row for row in report["models"]}
-    assert by_model["VoltBox X"]["charge_points"] == 1
-    assert by_model["VoltBox X"]["faults"] == 1
-    assert by_model["VoltBox X"]["severe"] == 1
-    assert by_model["VoltBox X"]["open_faults"] == 1
-    assert by_model["VoltBox X"]["faults_per_point_milli"] == 1000
-    assert by_model["unknown"]["resolved"] == 1
-    assert by_model["unknown"]["severe_permille"] == 0
-    assert report["faults"] == 2
-    assert report["charge_points"] == 2
+    expect_rows(report, "models", "model", {
+        "VoltBox X": {
+            "charge_points": 1,
+            "faults": 1,
+            "severe": 1,
+            "open_faults": 1,
+            "faults_per_point_milli": 1000,
+        },
+        "unknown": {"resolved": 1, "severe_permille": 0},
+    }, faults=2, charge_points=2)
 
 
 def test_site_status_open_faults(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "fault", charge_point_id=rid(network["charge_point"]),
-         code="GRID", severity="critical",
-         reported_at="2026-12-10T09:00:00Z")
+    fault_on(conn, network, code="GRID", severity="critical", reported_at="2026-12-10T09:00:00Z")
     works = make(conn, "site", grid_capacity_kw=200, status="maintenance")
     works_point = make(conn, "charge_point", site_id=rid(works),
                        max_power_kw=50, status="maintenance")
     make(conn, "fault", charge_point_id=rid(works_point), code="FAN",
          severity="low", reported_at="2026-12-11T09:00:00Z")
     report = cross_network.site_status_open_faults(conn)
-    by_site_status = {row["site_status"]: row for row in report["statuses"]}
-    assert by_site_status["active"]["sites"] == 1
-    assert by_site_status["active"]["connectors"] == 1
-    assert by_site_status["active"]["open_faults"] == 1
-    assert by_site_status["active"]["severe_open"] == 1
-    assert by_site_status["active"]["severe_permille"] == 1000
-    assert by_site_status["maintenance"]["open_faults"] == 1
-    assert by_site_status["maintenance"]["severe_open"] == 0
-    assert by_site_status["planned"]["sites"] == 0
-    assert by_site_status["decommissioned"]["open_faults"] == 0
-    assert report["open_faults"] == 2
-    assert report["sites"] == 2
+    expect_rows(report, "statuses", "site_status", {
+        "active": {
+            "sites": 1,
+            "connectors": 1,
+            "open_faults": 1,
+            "severe_open": 1,
+            "severe_permille": 1000,
+        },
+        "maintenance": {"open_faults": 1, "severe_open": 0},
+        "planned": {"sites": 0},
+        "decommissioned": {"open_faults": 0},
+    }, open_faults=2, sites=2)
 
 
 def test_connector_standard_reservations(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     seeded_booking(conn, network, network["customer"],
-                   datetime(2026, 12, 10, 10, tzinfo=UTC),
-                   datetime(2026, 12, 10, 11, tzinfo=UTC),
+                   at(10, 10),
+                   at(10, 11),
                    status="completed", hold_fee=500)
     seeded_booking(conn, network, network["customer"],
-                   datetime(2026, 12, 11, 10, tzinfo=UTC),
-                   datetime(2026, 12, 11, 10, 30, tzinfo=UTC),
+                   at(11, 10),
+                   at(11, 10, 30),
                    status="cancelled")
-    type2 = make(conn, "connector", charge_point_id=rid(network["charge_point"]),
-                 label="T2", standard="type2", max_power_kw=22)
+    type2 = type2_plug(conn, network)
     seeded_booking(conn, network, network["customer"],
-                   datetime(2026, 12, 12, 10, tzinfo=UTC),
-                   datetime(2026, 12, 12, 11, tzinfo=UTC),
+                   at(12, 10),
+                   at(12, 11),
                    status="no_show", hold_fee=300, connector=type2)
     report = cross_network.connector_standard_reservations(conn, *DEC)
-    by_connector = {row["standard"]: row for row in report["standards"]}
-    assert by_connector["ccs"]["connectors"] == 1
-    assert by_connector["ccs"]["reservations"] == 2
-    assert by_connector["ccs"]["completed"] == 1
-    assert by_connector["ccs"]["cancelled"] == 1
-    assert by_connector["ccs"]["hold_fees_cents"] == 500
-    assert by_connector["ccs"]["held_minutes"] == 90
-    assert by_connector["ccs"]["average_held_milli_minutes"] == 45_000
-    assert by_connector["type2"]["no_show"] == 1
-    assert by_connector["type2"]["no_show_permille"] == 1000
-    assert by_connector["chademo"]["reservations"] == 0
-    assert report["reservations"] == 3
-    assert report["hold_fees_cents"] == 800
+    expect_rows(report, "standards", "standard", {
+        "ccs": {
+            "connectors": 1,
+            "reservations": 2,
+            "completed": 1,
+            "cancelled": 1,
+            "hold_fees_cents": 500,
+            "held_minutes": 90,
+            "average_held_milli_minutes": 45_000,
+        },
+        "type2": {"no_show": 1, "no_show_permille": 1000},
+        "chademo": {"reservations": 0},
+    }, reservations=3, hold_fees_cents=800)

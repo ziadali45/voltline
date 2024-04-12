@@ -329,3 +329,122 @@ def vehicle_session(conn: object, network: dict[str, Record], vehicle: Record,
     return charging.stop_session(
         conn, rid(started), actor=ACTOR, end_meter_mwh=end_meter,  # type: ignore[arg-type]
         ended_at=vehicle_started + timedelta(hours=hours))
+
+
+def at(day: int, hour: int = 10, minute: int = 0) -> datetime:
+    """A December 2026 moment; the seeded month every report reads."""
+    return datetime(2026, 12, day, hour, minute, tzinfo=UTC)
+
+
+def expect(report: Record, *, hidden: tuple[str, ...] = (),
+           **fields: object) -> None:
+    """Exact report fields, plus text that must never render."""
+    for field, value in fields.items():
+        assert report[field] == value, field
+    for text in hidden:
+        assert text not in str(report)
+
+
+def expect_rows(report: Record, rows_key: str, key: str,
+                expected: dict[str, dict[str, object]], *,
+                hidden: tuple[str, ...] = (),
+                count: int | None = None, **totals: object) -> None:
+    """Exact fields per labelled row, plus report totals.
+
+    Replaces the by-label dict plus one assert per field that every
+    report test spelled out; the assertions are the same, grouped
+    by the row they describe.
+    """
+    rows = report[rows_key]
+    assert isinstance(rows, list)
+    if count is not None:
+        assert len(rows) == count
+    by_label = {row[key]: row for row in rows}
+    for label, fields in expected.items():
+        assert label in by_label, label
+        for field, value in fields.items():
+            assert by_label[label][field] == value, (label, field)
+    expect(report, hidden=hidden, **totals)
+
+
+def fault_on(conn: object, network: dict[str, Record],
+             **kw: object) -> Record:
+    """A fault on the seeded charge point and plug; overrides win."""
+    values: dict[str, object] = {
+        "charge_point_id": rid(network["charge_point"]),
+        "connector_id": rid(network["connector"]),
+    }
+    values.update(kw)
+    return make(conn, "fault", **values)
+
+
+def payment_for(conn: object, network: dict[str, Record],
+                **kw: object) -> Record:
+    return make(conn, "payment",
+                customer_id=rid(network["customer"]), **kw)
+
+
+def vehicle_for(conn: object, network: dict[str, Record],
+                **kw: object) -> Record:
+    return make(conn, "vehicle",
+                customer_id=rid(network["customer"]), **kw)
+
+
+def api_key_for(conn: object, network: dict[str, Record],
+                **kw: object) -> Record:
+    return make(conn, "api_key",
+                customer_id=rid(network["customer"]), **kw)
+
+
+def notification_for(conn: object, network: dict[str, Record],
+                     **kw: object) -> Record:
+    return make(conn, "notification",
+                customer_id=rid(network["customer"]), **kw)
+
+
+def load_event_on(conn: object, network: dict[str, Record],
+                  **kw: object) -> Record:
+    return make(conn, "load_event",
+                site_id=rid(network["site"]), **kw)
+
+
+def connector_on(conn: object, network: dict[str, Record],
+                 **kw: object) -> Record:
+    return make(conn, "connector",
+                charge_point_id=rid(network["charge_point"]), **kw)
+
+
+def type2_plug(conn: object, network: dict[str, Record]) -> Record:
+    """The second plug most standard reports seed: type2 at 22 kW."""
+    return connector_on(conn, network, label="T2", standard="type2",
+                        max_power_kw=22)
+
+
+def target_on(conn: object, campaign: Record, charge_point: Record,
+              **kw: object) -> Record:
+    return make(conn, "campaign_target", campaign_id=rid(campaign),
+                charge_point_id=rid(charge_point), **kw)
+
+
+def reservation_on(conn: object, network: dict[str, Record], *,
+                   day: int = 10, hour: int = 10, hours: int = 1,
+                   customer: Record | None = None,
+                   connector: Record | None = None,
+                   status: str = "booked",
+                   hold_fee: int = 0) -> Record:
+    """A December reservation row on the seeded plug."""
+    return seeded_booking(
+        conn, network, customer or network["customer"],
+        at(day, hour), at(day, hour + hours), status=status,
+        hold_fee=hold_fee, connector=connector)
+
+
+def session_on(conn: object, network: dict[str, Record], *,
+               day: int = 12, hour: int = 10, hours: int = 1,
+               end_meter: int = 11_000_000, **start_kw: object) -> Record:
+    """Start and stop one December session; start overrides win."""
+    session = start_session(conn, network, started_at=at(day, hour),
+                            **start_kw)
+    return charging.stop_session(
+        conn, rid(session), actor=ACTOR,  # type: ignore[arg-type]
+        end_meter_mwh=end_meter, ended_at=at(day, hour + hours))
