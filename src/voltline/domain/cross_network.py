@@ -39,8 +39,7 @@ def connector_cable_fault_bands(conn: sqlite3.Connection, start: date, end: date
         ints=("connectors", "faults", "severe", "open_faults"),
         derived=(("faults_per_connector_milli", "avg_milli", "faults", "connectors"),
                  ("severe_permille", "permille", "severe", "faults")),
-        totals=("connectors", "open_faults", "faults"),
-        period=(start, end))
+        totals=("connectors", "open_faults", "faults"), period=(start, end))
 
 
 def site_country_charging(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -64,8 +63,7 @@ def site_country_charging(conn: sqlite3.Connection, start: date, end: date) -> R
         ints=("sites", "sessions", "energy_mwh", "amount_cents", "customers"),
         derived=(("session_share_permille", "share", "sessions", "sessions"),
                  ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions")),
-        totals=("energy_mwh", "amount_cents", "sessions"),
-        period=(start, end))
+        totals=("energy_mwh", "amount_cents", "sessions"), period=(start, end))
 
 
 def charge_point_model_faults(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -89,8 +87,7 @@ def charge_point_model_faults(conn: sqlite3.Connection, start: date, end: date) 
         ints=("charge_points", "faults", "severe", "open_faults", "resolved"),
         derived=(("faults_per_point_milli", "avg_milli", "faults", "charge_points"),
                  ("severe_permille", "permille", "severe", "faults")),
-        totals=("open_faults", "charge_points", "faults"),
-        period=(start, end))
+        totals=("open_faults", "charge_points", "faults"), period=(start, end))
 
 
 def site_status_open_faults(conn: sqlite3.Connection) -> Record:
@@ -144,5 +141,4 @@ def connector_standard_reservations(conn: sqlite3.Connection, start: date, end: 
         derived=(("no_show_permille", "permille", "no_show", "reservations"),
                  ("completion_permille", "permille", "completed", "reservations"),
                  ("average_held_milli_minutes", "avg_milli", "held_minutes", "reservations")),
-        totals=("no_show", "hold_fees_cents", "reservations"),
-        period=(start, end))
+        totals=("no_show", "hold_fees_cents", "reservations"), period=(start, end))

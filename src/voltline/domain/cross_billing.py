@@ -44,8 +44,7 @@ def invoice_status_payments(conn: sqlite3.Connection, start: date, end: date) ->
         derived=(("completion_permille", "permille", "completed", "payments"),
                  ("refund_permille", "permille", "refunded", "payments"),
                  ("average_completed_milli_cents", "avg_milli", "completed_cents", "completed")),
-        totals=("payments", "completed_cents", "refunded_cents"),
-        period=(start, end))
+        totals=("payments", "completed_cents", "refunded_cents"), period=(start, end))
 
 
 def payment_method_invoice_linkage(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -73,8 +72,7 @@ def payment_method_invoice_linkage(conn: sqlite3.Connection, start: date, end: d
         derived=(("linked_permille", "permille", "linked", "payments"),
                  ("failure_permille", "permille", "failed", "payments"),
                  ("average_amount_milli_cents", "avg_milli", "amount_cents", "payments")),
-        totals=("payments", "linked", "unlinked", "amount_cents"),
-        period=(start, end))
+        totals=("payments", "linked", "unlinked", "amount_cents"), period=(start, end))
 
 
 def customer_status_invoices(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -104,8 +102,7 @@ def customer_status_invoices(conn: sqlite3.Connection, start: date, end: date) -
         derived=(("collection_permille", "permille", "paid_cents", "total_cents"),
                  ("average_invoice_milli_cents", "avg_milli", "total_cents", "invoices"),
                  ("invoices_per_customer_milli", "avg_milli", "invoices", "customers")),
-        totals=("invoices", "total_cents", "outstanding_cents"),
-        period=(start, end))
+        totals=("invoices", "total_cents", "outstanding_cents"), period=(start, end))
 
 
 def partner_status_settlements(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -137,8 +134,7 @@ def partner_status_settlements(conn: sqlite3.Connection, start: date, end: date)
         derived=(("commission_permille", "permille", "commission_cents", "gross_cents"),
                  ("average_net_milli_cents", "avg_milli", "net_cents", "settlements"),
                  ("settlements_per_partner_milli", "avg_milli", "settlements", "partners")),
-        totals=("settlements", "gross_cents", "net_cents"),
-        period=(start, end))
+        totals=("settlements", "gross_cents", "net_cents"), period=(start, end))
 
 
 def tariff_status_sessions(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -166,8 +162,7 @@ def tariff_status_sessions(conn: sqlite3.Connection, start: date, end: date) -> 
         derived=(("session_share_permille", "share", "sessions", "sessions"),
                  ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions"),
                  ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions")),
-        totals=("sessions", "energy_mwh", "amount_cents"),
-        period=(start, end))
+        totals=("sessions", "energy_mwh", "amount_cents"), period=(start, end))
 
 
 def customer_balance_band_invoices(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -196,5 +191,4 @@ def customer_balance_band_invoices(conn: sqlite3.Connection, start: date, end: d
         derived=(("collection_permille", "permille", "paid_cents", "total_cents"),
                  ("average_invoice_milli_cents", "avg_milli", "total_cents", "invoices"),
                  ("outstanding_share_permille", "permille", "outstanding_cents", "total_cents")),
-        totals=("customers", "invoices", "total_cents", "paid_cents"),
-        period=(start, end))
+        totals=("customers", "invoices", "total_cents", "paid_cents"), period=(start, end))
