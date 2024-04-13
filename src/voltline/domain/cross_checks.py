@@ -71,8 +71,7 @@ def load_event_reason_site_country(conn: sqlite3.Connection, start: date, end: d
         derived=(("average_duration_milli_minutes", "avg_milli", "duration_minutes", "events"),
                  ("average_cap_milli_kw", "avg_milli", "cap_kw_total", "events"),
                  ("completion_permille", "permille", "completed", "events")),
-        totals=("events", "cap_kw_total", "duration_minutes"),
-        period=(start, end))
+        totals=("events", "cap_kw_total", "duration_minutes"), period=(start, end))
 
 
 def notification_customer_credit_band(conn: sqlite3.Connection) -> Record:
@@ -82,9 +81,7 @@ def notification_customer_credit_band(conn: sqlite3.Connection) -> Record:
     Notifications by credit band, customers with none included, shows
     whether high-limit accounts hear early or only when overdue.
     """
-    return band_report(
-        conn,
-        "SELECT CASE WHEN ncc.credit_limit_cents <= 0 THEN 'zero' WHEN "
+    return band_report(conn, "SELECT CASE WHEN ncc.credit_limit_cents <= 0 THEN 'zero' WHEN "
         "ncc.credit_limit_cents < 5000 THEN 'under_50' WHEN ncc.credit_limit_cents < 20000 "
         "THEN '50_to_199' ELSE '200_plus' END AS credit_band, COUNT(DISTINCT ncc.id) AS "
         "customers, COUNT(ncn.id) AS notifications, COALESCE(SUM(ncn.status = 'sent'), 0) "
@@ -138,9 +135,7 @@ def vehicle_customer_credit_band(conn: sqlite3.Connection) -> Record:
     against zero credit are unsecured exposure. Vehicles by owner
     credit band, customers with none included, shows the mismatch.
     """
-    return band_report(
-        conn,
-        "SELECT CASE WHEN vcc2.credit_limit_cents <= 0 THEN 'zero' WHEN "
+    return band_report(conn, "SELECT CASE WHEN vcc2.credit_limit_cents <= 0 THEN 'zero' WHEN "
         "vcc2.credit_limit_cents < 5000 THEN 'under_50' WHEN vcc2.credit_limit_cents < "
         "20000 THEN '50_to_199' ELSE '200_plus' END AS credit_band, COUNT(DISTINCT vcc2.id) "
         "AS customers, COUNT(vcv2.id) AS vehicles, COUNT(DISTINCT CASE WHEN vcv2.id IS NOT "

@@ -23,9 +23,7 @@ def session_tariff_currency_customers(conn: sqlite3.Connection, start: date, end
     which currencies drivers actually pay in. Currency rows carry
     customer spread so one fleet cannot masquerade as a market.
     """
-    return label_report(
-        conn,
-        "SELECT sct.currency AS currency, COUNT(*) AS sessions, "
+    return label_report(conn, "SELECT sct.currency AS currency, COUNT(*) AS sessions, "
         "COALESCE(SUM(scs.energy_mwh), 0) AS energy_mwh, COALESCE(SUM(scs.amount_cents), 0) "
         "AS amount_cents, COALESCE(SUM(scs.tax_cents), 0) AS tax_cents, "
         "COALESCE(SUM(scs.idle_minutes), 0) AS idle_minutes, COUNT(DISTINCT "
@@ -39,8 +37,7 @@ def session_tariff_currency_customers(conn: sqlite3.Connection, start: date, end
         derived=(("session_share_permille", "share", "sessions", "sessions"),
                  ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions"),
                  ("sessions_per_customer_milli", "avg_milli", "sessions", "customers")),
-        totals=("sessions", "energy_mwh"),
-        period=(start, end))
+        totals=("sessions", "energy_mwh"), period=(start, end))
 
 
 def reservation_connector_standard_customers(
@@ -70,8 +67,7 @@ def reservation_connector_standard_customers(
         derived=(("no_show_permille", "permille", "no_show", "reservations"),
                  ("completion_permille", "permille", "completed", "reservations"),
                  ("reservations_per_connector_milli", "avg_milli", "reservations", "connectors")),
-        totals=("connectors", "reservations", "hold_fees_cents"),
-        period=(start, end))
+        totals=("connectors", "reservations", "hold_fees_cents"), period=(start, end))
 
 
 def fault_connector_standard_sites(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -99,8 +95,7 @@ def fault_connector_standard_sites(conn: sqlite3.Connection, start: date, end: d
         derived=(("faults_per_connector_milli", "avg_milli", "faults", "connectors"),
                  ("severe_permille", "permille", "severe", "faults"),
                  ("open_permille", "permille", "open_faults", "faults")),
-        totals=("connectors", "faults", "severe", "open_faults"),
-        period=(start, end))
+        totals=("connectors", "faults", "severe", "open_faults"), period=(start, end))
 
 
 def invoice_status_due_customers(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -129,8 +124,7 @@ def invoice_status_due_customers(conn: sqlite3.Connection, start: date, end: dat
         derived=(("collection_permille", "permille", "paid_cents", "total_cents"),
                  ("tax_share_permille", "permille", "tax_cents", "total_cents"),
                  ("average_invoice_milli_cents", "avg_milli", "total_cents", "invoices")),
-        totals=("invoices", "total_cents", "paid_cents", "outstanding_cents"),
-        period=(start, end))
+        totals=("invoices", "total_cents", "paid_cents", "outstanding_cents"), period=(start, end))
 
 
 def payment_customer_credit_band_status(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -140,9 +134,7 @@ def payment_customer_credit_band_status(conn: sqlite3.Connection, start: date, e
     expected at zero, alarming at the top. Credit bands carry full
     payment status so each rate is read against its own expectation.
     """
-    return band_report(
-        conn,
-        "SELECT CASE WHEN pcc.credit_limit_cents <= 0 THEN 'zero' WHEN "
+    return band_report(conn, "SELECT CASE WHEN pcc.credit_limit_cents <= 0 THEN 'zero' WHEN "
         "pcc.credit_limit_cents < 5000 THEN 'under_50' WHEN pcc.credit_limit_cents < 20000 "
         "THEN '50_to_199' ELSE '200_plus' END AS credit_band, COUNT(DISTINCT pcc.id) AS "
         "customers, COUNT(pcp.id) AS payments, COALESCE(SUM(pcp.status = 'completed'), 0) "
@@ -159,5 +151,4 @@ def payment_customer_credit_band_status(conn: sqlite3.Connection, start: date, e
         derived=(("completion_permille", "permille", "completed", "payments"),
                  ("failure_permille", "permille", "failed", "payments"),
                  ("payments_per_customer_milli", "avg_milli", "payments", "customers")),
-        totals=("customers", "payments", "amount_cents"),
-        period=(start, end))
+        totals=("customers", "payments", "amount_cents"), period=(start, end))
