@@ -24,9 +24,7 @@ def site_grid_capacity_band_sessions(conn: sqlite3.Connection, start: date, end:
     capacity band shows whether small connections are saturated with
     demand or simply small, which decides where upgrades pay.
     """
-    return band_report(
-        conn,
-        "SELECT CASE WHEN gss.grid_capacity_kw < 200 THEN 'under_200kw' WHEN "
+    return band_report(conn, "SELECT CASE WHEN gss.grid_capacity_kw < 200 THEN 'under_200kw' WHEN "
         "gss.grid_capacity_kw < 500 THEN '200_to_499kw' WHEN gss.grid_capacity_kw < 1000 "
         "THEN '500_to_999kw' ELSE '1000_plus_kw' END AS grid_band, COUNT(DISTINCT gss.id) "
         "AS sites, COUNT(DISTINCT gsp.id) AS charge_points, COUNT(DISTINCT gsc.id) AS "
@@ -44,8 +42,7 @@ def site_grid_capacity_band_sessions(conn: sqlite3.Connection, start: date, end:
         derived=(("sessions_per_site_milli", "avg_milli", "sessions", "sites"),
                  ("session_share_permille", "share", "sessions", "sessions"),
                  ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions")),
-        totals=("sites", "sessions", "energy_mwh", "amount_cents"),
-        period=(start, end))
+        totals=("sites", "sessions", "energy_mwh", "amount_cents"), period=(start, end))
 
 
 def charge_point_power_band_faults(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -74,8 +71,7 @@ def charge_point_power_band_faults(conn: sqlite3.Connection, start: date, end: d
         derived=(("faults_per_point_milli", "avg_milli", "faults", "charge_points"),
                  ("severe_permille", "permille", "severe", "faults"),
                  ("open_permille", "permille", "open_faults", "faults")),
-        totals=("charge_points", "faults", "severe", "open_faults"),
-        period=(start, end))
+        totals=("charge_points", "faults", "severe", "open_faults"), period=(start, end))
 
 
 def connector_standard_maintenance(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -103,8 +99,7 @@ def connector_standard_maintenance(conn: sqlite3.Connection, start: date, end: d
         derived=(("jobs_per_fault_milli", "avg_milli", "jobs", "faults"),
                  ("job_completion_permille", "permille", "completed_jobs", "jobs"),
                  ("actual_vs_estimate_permille", "permille", "actual_cents", "estimated_cents")),
-        totals=("connectors", "faults", "jobs", "actual_cents"),
-        period=(start, end))
+        totals=("connectors", "faults", "jobs", "actual_cents"), period=(start, end))
 
 
 def vehicle_make_customers(conn: sqlite3.Connection) -> Record:
@@ -185,5 +180,4 @@ def site_country_reservations(conn: sqlite3.Connection, start: date, end: date) 
         derived=(("no_show_permille", "permille", "no_show", "reservations"),
                  ("completion_permille", "permille", "completed", "reservations"),
                  ("reservations_per_site_milli", "avg_milli", "reservations", "sites")),
-        totals=("sites", "reservations", "hold_fees_cents"),
-        period=(start, end))
+        totals=("sites", "reservations", "hold_fees_cents"), period=(start, end))
