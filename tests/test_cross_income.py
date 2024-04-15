@@ -5,7 +5,15 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from conftest import ACTOR, DEC, completed_session, issued_invoice, make
+from conftest import (
+    ACTOR,
+    DEC,
+    completed_session,
+    expect_rows,
+    issued_invoice,
+    make,
+    payment_for,
+)
 from voltline.domain import cross_income, invoicing, roaming
 from voltline.store import Record, rid
 
@@ -21,39 +29,32 @@ def test_invoice_period_length_band_customers(
             period_end=date(2026, 12, 13))
     invoicing.issue_invoice(conn, rid(invlen_week_invoice), actor=ACTOR)
     report = cross_income.invoice_period_length_band_customers(conn, *DEC)
-    by_invlen = {row["period_length_band"]: row for row in report["bands"]}
-    assert by_invlen['1_to_4w']["invoices"] == 1
-    assert by_invlen['1_to_4w']["total_cents"] == 950
-    assert by_invlen['1_to_4w']["customers"] == 1
-    assert by_invlen['under_1w']["invoices"] == 1
-    assert by_invlen['under_1w']["total_cents"] == 950
-    assert by_invlen['1_to_3m']["invoices"] == 0
-    assert report["invoices"] == 2
+    expect_rows(report, "bands", "period_length_band", {
+        "1_to_4w": {"invoices": 1, "total_cents": 950, "customers": 1},
+        "under_1w": {"invoices": 1, "total_cents": 950},
+        "1_to_3m": {"invoices": 0},
+    }, invoices=2)
 
 
 def test_payment_method_customer_status(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    make(conn, "payment", customer_id=rid(network["customer"]), amount_cents=950,
-            method="card", status="completed", received_at="2026-12-12T09:00:00Z")
+    payment_for(conn, network, amount_cents=950, method="card", status="completed",
+        received_at="2026-12-12T09:00:00Z")
     paymeth_suspended = make(conn, "customer", status="suspended", email="held10@example.com")
     make(conn, "payment", customer_id=rid(paymeth_suspended), amount_cents=200,
             method="wallet", status="failed", received_at="2026-12-12T10:00:00Z")
-    make(conn, "payment", customer_id=rid(network["customer"]), amount_cents=100,
-            method="cash", status="refunded", received_at="2026-12-13T09:00:00Z")
-    make(conn, "payment", customer_id=rid(network["customer"]), amount_cents=300,
-            method="bank_transfer", status="pending", received_at="2026-12-13T10:00:00Z")
+    payment_for(conn, network, amount_cents=100, method="cash", status="refunded",
+        received_at="2026-12-13T09:00:00Z")
+    payment_for(conn, network, amount_cents=300, method="bank_transfer", status="pending",
+        received_at="2026-12-13T10:00:00Z")
     report = cross_income.payment_method_customer_status(conn, *DEC)
-    by_paymeth = {row["method"]: row for row in report["methods"]}
-    assert by_paymeth['card']["payments"] == 1
-    assert by_paymeth['card']["completed"] == 1
-    assert by_paymeth['card']["completed_cents"] == 950
-    assert by_paymeth['wallet']["payments"] == 1
-    assert by_paymeth['wallet']["failed"] == 1
-    assert by_paymeth['wallet']["suspended_customers"] == 1
-    assert by_paymeth['cash']["refunded"] == 1
-    assert by_paymeth['bank_transfer']["pending"] == 1
-    assert report["payments"] == 4
+    expect_rows(report, "methods", "method", {
+        "card": {"payments": 1, "completed": 1, "completed_cents": 950},
+        "wallet": {"payments": 1, "failed": 1, "suspended_customers": 1},
+        "cash": {"refunded": 1},
+        "bank_transfer": {"pending": 1},
+    }, payments=4)
 
 
 def test_settlement_due_band_partners(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -71,38 +72,30 @@ def test_settlement_due_band_partners(conn: sqlite3.Connection, network: dict[st
     make(conn, "settlement", roaming_partner_id=rid(setdue_third), period_start="2026-11-01",
             period_end="2026-11-30", status="paid", due_on="2026-12-25")
     report = cross_income.settlement_due_band_partners(conn, date(2026, 12, 20))
-    by_setdue = {row["due_band"]: row for row in report["bands"]}
-    assert by_setdue['later']["settlements"] == 1
-    assert by_setdue['later']["gross_cents"] == 950
-    assert by_setdue['later']["net_cents"] == 855
-    assert by_setdue['overdue_by_date']["settlements"] == 1
-    assert by_setdue['overdue_by_date']["disputed"] == 1
-    assert by_setdue['closed']["settlements"] == 1
-    assert by_setdue['due_within_14']["settlements"] == 0
-    assert report["settlements"] == 3
+    expect_rows(report, "bands", "due_band", {
+        "later": {"settlements": 1, "gross_cents": 950, "net_cents": 855},
+        "overdue_by_date": {"settlements": 1, "disputed": 1},
+        "closed": {"settlements": 1},
+        "due_within_14": {"settlements": 0},
+    }, settlements=3)
 
 
 def test_customer_balance_band_payments(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    make(conn, "payment", customer_id=rid(network["customer"]), amount_cents=950,
-            method="card", status="completed", received_at="2026-12-12T11:00:00Z")
+    payment_for(conn, network, amount_cents=950, method="card", status="completed",
+        received_at="2026-12-12T11:00:00Z")
     balpay_owing = make(conn, "customer", email="owing10@example.com")
     completed_session(conn, network, day=11, customer=balpay_owing)
     make(conn, "payment", customer_id=rid(balpay_owing), amount_cents=200, method="wallet",
             status="failed", received_at="2026-12-12T12:00:00Z")
     make(conn, "customer", email="quiet10@example.com")
     report = cross_income.customer_balance_band_payments(conn, *DEC)
-    by_balpay = {row["balance_band"]: row for row in report["bands"]}
-    assert by_balpay['settled']["customers"] == 2
-    assert by_balpay['settled']["payments"] == 1
-    assert by_balpay['settled']["completed_cents"] == 950
-    assert by_balpay['under_10']["customers"] == 1
-    assert by_balpay['under_10']["payments"] == 1
-    assert by_balpay['under_10']["failed"] == 1
-    assert by_balpay['under_10']["failure_permille"] == 1000
-    assert by_balpay['100_plus']["customers"] == 0
-    assert report["payments"] == 2
+    expect_rows(report, "bands", "balance_band", {
+        "settled": {"customers": 2, "payments": 1, "completed_cents": 950},
+        "under_10": {"customers": 1, "payments": 1, "failed": 1, "failure_permille": 1000},
+        "100_plus": {"customers": 0},
+    }, payments=2)
 
 
 def test_roaming_partner_status_sessions(
@@ -121,16 +114,11 @@ def test_roaming_partner_status_sessions(
     make(conn, "roaming_partner", status="suspended", commission_bps=900,
             settlement_currency="GBP")
     report = cross_income.roaming_partner_status_sessions(conn, *DEC)
-    by_partstat = {row["partner_status"]: row for row in report["statuses"]}
-    assert by_partstat['active']["partners"] == 1
-    assert by_partstat['active']["sessions"] == 1
-    assert by_partstat['active']["amount_cents"] == 950
-    assert by_partstat['terminated']["partners"] == 1
-    assert by_partstat['terminated']["sessions"] == 1
-    assert by_partstat['terminated']["energy_mwh"] == 10000000
-    assert by_partstat['suspended']["partners"] == 1
-    assert by_partstat['suspended']["sessions"] == 0
-    assert report["sessions"] == 2
+    expect_rows(report, "statuses", "partner_status", {
+        "active": {"partners": 1, "sessions": 1, "amount_cents": 950},
+        "terminated": {"partners": 1, "sessions": 1, "energy_mwh": 10000000},
+        "suspended": {"partners": 1, "sessions": 0},
+    }, sessions=2)
 
 
 def test_invoice_customer_credit_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -141,14 +129,8 @@ def test_invoice_customer_credit_band(conn: sqlite3.Connection, network: dict[st
             period_start=DEC[0], period_end=DEC[1])
     make(conn, "customer", credit_limit_cents=10_000, email="midinv@example.com")
     report = cross_income.invoice_customer_credit_band(conn, *DEC)
-    by_credinv = {row["credit_band"]: row for row in report["bands"]}
-    assert by_credinv['200_plus']["customers"] == 1
-    assert by_credinv['200_plus']["invoices"] == 1
-    assert by_credinv['200_plus']["issued"] == 1
-    assert by_credinv['200_plus']["total_cents"] == 950
-    assert by_credinv['zero']["customers"] == 1
-    assert by_credinv['zero']["invoices"] == 1
-    assert by_credinv['zero']["issued"] == 0
-    assert by_credinv['50_to_199']["customers"] == 1
-    assert by_credinv['50_to_199']["invoices"] == 0
-    assert report["invoices"] == 2
+    expect_rows(report, "bands", "credit_band", {
+        "200_plus": {"customers": 1, "invoices": 1, "issued": 1, "total_cents": 950},
+        "zero": {"customers": 1, "invoices": 1, "issued": 0},
+        "50_to_199": {"customers": 1, "invoices": 0},
+    }, invoices=2)
