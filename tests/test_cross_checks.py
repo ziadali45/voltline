@@ -6,13 +6,14 @@ import sqlite3
 
 from conftest import (
     DEC,
-    api_key_for,
     completed_session,
     expect_rows,
     load_event_on,
     make,
     make_campaign,
-    notification_for,
+    ops_key,
+    peak_load_event,
+    receipt_notification,
     target_on,
     vehicle_for,
 )
@@ -44,8 +45,7 @@ def test_campaign_target_charge_point_status(
 def test_load_event_reason_site_country(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    load_event_on(conn, network, starts_at="2026-12-10T17:00:00Z", ends_at="2026-12-10T19:00:00Z",
-        cap_kw=200, reason="peak_shaving", status="completed")
+    peak_load_event(conn, network)
     load_event_on(conn, network, starts_at="2026-12-11T17:00:00Z", ends_at="2026-12-11T17:30:00Z",
         cap_kw=80, reason="emergency", status="active")
     loadctry_site = make(conn, "site", city="Berlin", country_code="DE",
@@ -65,8 +65,7 @@ def test_load_event_reason_site_country(
 def test_notification_customer_credit_band(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    notification_for(conn, network, channel="email", template="receipt", status="sent",
-        payload_summary="receipt 950")
+    receipt_notification(conn, network)
     notcred_zero = make(conn, "customer", credit_limit_cents=0, email="zero12b@example.com")
     make(conn, "notification", customer_id=rid(notcred_zero), channel="sms",
             template="dunning", status="failed", payload_summary="balance due")
@@ -82,8 +81,7 @@ def test_notification_customer_credit_band(
 def test_api_key_customer_balance_band(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    api_key_for(conn, network, label="ops console", scopes="read,admin", status="active",
-        expires_at="2027-06-01T00:00:00Z")
+    ops_key(conn, network, expires_at="2027-06-01T00:00:00Z")
     keybal_owing = make(conn, "customer", email="owing12@example.com")
     completed_session(conn, network, day=11, customer=keybal_owing)
     make(conn, "api_key", customer_id=rid(keybal_owing), label="fleet sync",

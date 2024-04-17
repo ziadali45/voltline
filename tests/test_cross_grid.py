@@ -12,6 +12,7 @@ from conftest import (
     fault_on,
     load_event_on,
     make,
+    peak_load_event,
     reservation_on,
     seeded_fault,
     session_on,
@@ -84,8 +85,7 @@ def test_site_status_reservations(conn: sqlite3.Connection, network: dict[str, R
 
 
 def test_load_event_cap_band_sites(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    load_event_on(conn, network, starts_at="2026-12-10T17:00:00Z", ends_at="2026-12-10T19:00:00Z",
-        cap_kw=200, reason="peak_shaving", status="completed")
+    peak_load_event(conn, network)
     load_event_on(conn, network, starts_at="2026-12-11T17:00:00Z", ends_at="2026-12-11T18:00:00Z",
         cap_kw=80, reason="emergency", status="active")
     capband_site = make(conn, "site", status="maintenance", grid_capacity_kw=600)

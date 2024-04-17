@@ -15,6 +15,9 @@ from conftest import (
     make,
     make_campaign,
     notification_for,
+    ops_key,
+    peak_load_event,
+    receipt_notification,
     seeded_fault,
     target_on,
 )
@@ -104,8 +107,7 @@ def test_maintenance_technician_faults(
 
 
 def test_site_status_load_events(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    load_event_on(conn, network, starts_at="2026-12-10T17:00:00Z", ends_at="2026-12-10T19:00:00Z",
-        cap_kw=200, reason="peak_shaving", status="completed")
+    peak_load_event(conn, network)
     load_event_on(conn, network, starts_at="2026-12-11T17:00:00Z", ends_at="2026-12-11T18:00:00Z",
         cap_kw=150, reason="emergency", status="active")
     siteload_site = make(conn, "site", status="maintenance")
@@ -164,8 +166,7 @@ def test_campaign_status_targets(conn: sqlite3.Connection, network: dict[str, Re
 def test_notification_template_customer_status(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    notification_for(conn, network, channel="email", template="receipt", status="sent",
-        payload_summary="receipt 950")
+    receipt_notification(conn, network)
     notification_for(conn, network, channel="sms", template="receipt", status="failed",
         payload_summary="receipt 950")
     tmplcust_suspended = make(
@@ -191,8 +192,7 @@ def test_notification_template_customer_status(
 def test_api_key_scope_customer_status(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    api_key_for(conn, network, label="ops console", scopes="read,admin", status="active",
-        expires_at="2027-06-01T00:00:00Z")
+    ops_key(conn, network, expires_at="2027-06-01T00:00:00Z")
     api_key_for(conn, network, label="dashboard", scopes="read", status="revoked")
     keyscope_suspended = make(
         conn, "customer", status="suspended")

@@ -13,6 +13,7 @@ from conftest import (
     make,
     notification_for,
     payment_for,
+    receipt_notification,
     seeded_booking,
     vehicle_for,
 )
@@ -86,8 +87,7 @@ def test_customer_status_api_keys(conn: sqlite3.Connection, network: dict[str, R
 def test_notification_channel_customer_status(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    notification_for(conn, network, channel="email", template="receipt", status="sent",
-        payload_summary="receipt 950")
+    receipt_notification(conn, network)
     notification_suspended = make(conn, "customer", status="suspended")
     make(conn, "notification", customer_id=rid(notification_suspended),
          channel="sms", template="dunning", status="failed")

@@ -13,7 +13,8 @@ from conftest import (
     completed_session,
     expect_rows,
     make,
-    notification_for,
+    ops_key,
+    receipt_notification,
     start_session,
     vehicle_for,
 )
@@ -66,8 +67,7 @@ def test_api_key_expiry_band_customers(
 ) -> None:
     api_key_for(conn, network, label="old sync", scopes="read", status="active",
         expires_at="2026-12-01T00:00:00Z")
-    api_key_for(conn, network, label="ops console", scopes="read,admin", status="active",
-        expires_at="2027-02-01T00:00:00Z")
+    ops_key(conn, network, expires_at="2027-02-01T00:00:00Z")
     api_key_for(conn, network, label="fleet writer", scopes="read,write", status="revoked")
     keyexp_suspended = make(conn, "customer",
                             status="suspended")
@@ -132,8 +132,7 @@ def test_customer_joined_weekday_sessions(
 def test_customer_credit_band_notifications(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    notification_for(conn, network, channel="email", template="receipt", status="sent",
-        payload_summary="receipt 950")
+    receipt_notification(conn, network)
     crednot_zero = make(conn, "customer",
                         credit_limit_cents=0)
     make(conn, "notification", customer_id=rid(crednot_zero),
