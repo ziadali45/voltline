@@ -9,7 +9,7 @@ from conftest import (
     completed_session,
     expect_rows,
     make,
-    notification_for,
+    receipt_notification,
     reservation_on,
     session_on,
     type2_plug,
@@ -74,8 +74,7 @@ def test_customer_status_reservations(conn: sqlite3.Connection, network: dict[st
 def test_customer_balance_band_notifications(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    notification_for(conn, network, channel="email", template="receipt", status="sent",
-        payload_summary="receipt 950")
+    receipt_notification(conn, network)
     balnot_owing = make(conn, "customer", email="owing@example.com")
     completed_session(conn, network, day=11, customer=balnot_owing)
     make(conn, "notification", customer_id=rid(balnot_owing), channel="sms",
@@ -110,8 +109,7 @@ def test_vehicle_battery_band_customers(
 def test_customer_joined_year_notifications(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    notification_for(conn, network, channel="email", template="receipt", status="sent",
-        payload_summary="receipt 950")
+    receipt_notification(conn, network)
     joinyr_old = make(conn, "customer", joined_on="2025-06-01", email="old@example.com")
     make(conn, "notification", customer_id=rid(joinyr_old), channel="sms", template="dunning",
             status="failed", payload_summary="balance due")
