@@ -17,6 +17,7 @@ from conftest import (
     make,
     make_campaign,
     payment_for,
+    peak_load_event,
     target_on,
 )
 from voltline.domain import cross_risk, faults, invoicing, roaming
@@ -129,8 +130,7 @@ def test_campaign_target_version_outcomes(
 def test_load_event_reason_site_status(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    load_event_on(conn, network, starts_at="2026-12-10T17:00:00Z", ends_at="2026-12-10T19:00:00Z",
-        cap_kw=200, reason="peak_shaving", status="completed")
+    peak_load_event(conn, network)
     load_event_on(conn, network, starts_at="2026-12-11T17:00:00Z", ends_at="2026-12-11T18:00:00Z",
         cap_kw=150, reason="emergency", status="active")
     loadrs_site = make(conn, "site", status="maintenance", grid_capacity_kw=300)

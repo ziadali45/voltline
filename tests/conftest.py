@@ -448,3 +448,37 @@ def session_on(conn: object, network: dict[str, Record], *,
     return charging.stop_session(
         conn, rid(session), actor=ACTOR,  # type: ignore[arg-type]
         end_meter_mwh=end_meter, ended_at=at(day, hour + hours))
+
+
+def receipt_notification(conn: object, network: dict[str, Record],
+                         **kw: object) -> Record:
+    """The sent receipt email most notification reports seed."""
+    values: dict[str, object] = {
+        "channel": "email", "template": "receipt", "status": "sent",
+        "payload_summary": "receipt 950",
+    }
+    values.update(kw)
+    return notification_for(conn, network, **values)
+
+
+def peak_load_event(conn: object, network: dict[str, Record],
+                    **kw: object) -> Record:
+    """The completed evening peak-shaving cap most load reports seed."""
+    values: dict[str, object] = {
+        "starts_at": "2026-12-10T17:00:00Z",
+        "ends_at": "2026-12-10T19:00:00Z", "cap_kw": 200,
+        "reason": "peak_shaving", "status": "completed",
+    }
+    values.update(kw)
+    return load_event_on(conn, network, **values)
+
+
+def ops_key(conn: object, network: dict[str, Record],
+            **kw: object) -> Record:
+    """The active admin API key most key reports seed."""
+    values: dict[str, object] = {
+        "label": "ops console", "scopes": "read,admin",
+        "status": "active",
+    }
+    values.update(kw)
+    return api_key_for(conn, network, **values)
