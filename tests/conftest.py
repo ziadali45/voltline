@@ -482,3 +482,14 @@ def ops_key(conn: object, network: dict[str, Record],
     }
     values.update(kw)
     return api_key_for(conn, network, **values)
+
+
+@pytest.fixture()
+def dec_session(conn: object, network: dict[str, Record]) -> Record:
+    """Seeded network plus one completed 10 December session.
+
+    The 20 kWh / 950-cent session most period reports start from;
+    tests that seed it first take this fixture instead of repeating
+    the seed line.
+    """
+    return completed_session(conn, network, day=10)

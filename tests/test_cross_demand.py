@@ -23,9 +23,8 @@ from voltline.timeutil import UTC
 
 
 def test_session_start_hour_band_customers(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record
 ) -> None:
-    completed_session(conn, network, day=10)
     hourband_evening = start_session(conn, network, started_at=datetime(2026, 12, 12, 18, 30,
             tzinfo=UTC))
     charging.stop_session(conn, rid(hourband_evening), actor=ACTOR, end_meter_mwh=11_000_000,
@@ -58,8 +57,7 @@ def test_reservation_start_hour_band_outcomes(
     }, reservations=3)
 
 
-def test_site_status_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=10)
+def test_site_status_sessions(conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record) -> None:
     sitess_site = make(conn, "site", status="active", grid_capacity_kw=300, city="Hull")
     sitess_point = make(conn, "charge_point", site_id=rid(sitess_site), vendor="ABB")
     sitess_plug = make(conn, "connector", charge_point_id=rid(sitess_point), label="M1",
@@ -119,9 +117,8 @@ def test_customer_joined_month_sessions(
 
 
 def test_session_energy_band_customers(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record
 ) -> None:
-    completed_session(conn, network, day=10)
     completed_session(conn, network, day=12, end_meter=6_000_000)
     completed_session(conn, network, day=14, end_meter=56_000_000)
     report = cross_demand.session_energy_band_customers(conn, *DEC)

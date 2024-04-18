@@ -25,9 +25,8 @@ from voltline.timeutil import UTC
 
 
 def test_site_grid_capacity_band_sessions(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record
 ) -> None:
-    completed_session(conn, network, day=10)
     gridss_big = make(conn, "site", grid_capacity_kw=1200, city="Manchester", country_code="GB")
     gridss_point = make(conn, "charge_point", site_id=rid(gridss_big), vendor="ABB",
             max_power_kw=350)

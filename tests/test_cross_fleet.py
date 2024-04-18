@@ -20,9 +20,8 @@ from voltline.store import Record, rid
 
 
 def test_customer_vehicle_count_band_sessions(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record
 ) -> None:
-    completed_session(conn, network, day=10)
     vehcnt_fleet = make(conn, "customer", email="fleet@example.com")
     make(conn, "vehicle", customer_id=rid(vehcnt_fleet), make="Ford", model="Transit",
             connector_standard="ccs")
@@ -40,8 +39,7 @@ def test_customer_vehicle_count_band_sessions(
     }, customers=3, sessions=2)
 
 
-def test_vehicle_standard_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=10)
+def test_vehicle_standard_sessions(conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record) -> None:
     vehstd_ccs_car = vehicle_for(conn, network, make="Tesla", model="Model Y",
         connector_standard="ccs")
     session_on(conn, network, day=14, end_meter=21_000_000, vehicle_id=rid(vehstd_ccs_car))
