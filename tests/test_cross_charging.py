@@ -19,8 +19,7 @@ from voltline.domain import charging, cross_charging
 from voltline.store import Record, rid
 
 
-def test_tariff_currency_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=10)
+def test_tariff_currency_sessions(conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record) -> None:
     eur = make(conn, "tariff", currency="EUR", status="active",
                energy_rate_cents_per_kwh=45, session_fee_cents=50)
     eur_session = start_session(

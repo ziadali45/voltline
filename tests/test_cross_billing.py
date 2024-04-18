@@ -125,8 +125,7 @@ def test_partner_status_settlements(conn: sqlite3.Connection, network: dict[str,
     }, settlements=1, net_cents=855)
 
 
-def test_tariff_status_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=10)
+def test_tariff_status_sessions(conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record) -> None:
     tarstat_retired = make(
         conn, "tariff", status="active",
         energy_rate_cents_per_kwh=45, session_fee_cents=50)

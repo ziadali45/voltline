@@ -23,8 +23,7 @@ from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
 
-def test_site_city_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=10)
+def test_site_city_sessions(conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record) -> None:
     cityss_site = make(conn, "site", city="Berlin", country_code="DE", timezone="Europe/Berlin")
     cityss_point = make(conn, "charge_point", site_id=rid(cityss_site), vendor="Siemens")
     cityss_plug = make(conn, "connector", charge_point_id=rid(cityss_point), label="B1",
