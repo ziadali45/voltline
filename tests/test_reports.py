@@ -27,9 +27,8 @@ def test_revenue_by_site_includes_idle_sites(
 
 
 def test_revenue_by_tariff_and_day(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record
 ) -> None:
-    completed_session(conn, network, day=10)
     completed_session(conn, network, day=10, end_meter=11_000_000)
     completed_session(conn, network, day=12, end_meter=6_000_000)
     by_tariff = reports.revenue_by_tariff(conn, *DEC)
@@ -43,9 +42,8 @@ def test_revenue_by_tariff_and_day(
 
 
 def test_revenue_period_excludes_outside(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record
 ) -> None:
-    completed_session(conn, network, day=10)
     november = reports.revenue_by_day(conn, date(2026, 11, 1), date(2026, 11, 30))
     assert november == []
 
@@ -62,9 +60,8 @@ def test_connector_status_counts(
 
 
 def test_site_utilisation_permille(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record
 ) -> None:
-    completed_session(conn, network, day=10)  # 60 busy minutes, 1 connector
     rows = reports.site_utilisation(conn, date(2026, 12, 10), date(2026, 12, 10))
     row = rows[0]
     assert row["connectors"] == 1
@@ -74,9 +71,8 @@ def test_site_utilisation_permille(
 
 
 def test_session_statistics_exact_averages(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record
 ) -> None:
-    completed_session(conn, network, day=10)
     completed_session(conn, network, day=11, end_meter=11_000_000)
     stats = reports.session_statistics(conn, *DEC)
     assert stats["sessions"] == 2

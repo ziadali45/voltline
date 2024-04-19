@@ -22,8 +22,7 @@ from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
 
-def test_site_timezone_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=10)
+def test_site_timezone_sessions(conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record) -> None:
     sitzone_site = make(conn, "site", timezone="Europe/Berlin")
     sitzone_point = make(conn, "charge_point",
                          site_id=rid(sitzone_site))
@@ -45,8 +44,7 @@ def test_site_timezone_sessions(conn: sqlite3.Connection, network: dict[str, Rec
     }, sessions=2, sites=2)
 
 
-def test_charge_point_vendor_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=10)
+def test_charge_point_vendor_sessions(conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record) -> None:
     vendss_point = make(conn, "charge_point",
                         site_id=rid(network["site"]),
                         vendor="Siemens", model="Sicharge")
