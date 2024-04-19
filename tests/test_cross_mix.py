@@ -24,9 +24,8 @@ from voltline.store import Record, rid
 
 
 def test_session_tariff_currency_customers(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record
 ) -> None:
-    completed_session(conn, network, day=10)
     sesscur_euro = make(conn, "tariff", status="active", currency="EUR",
             energy_rate_cents_per_kwh=45, session_fee_cents=50)
     session_on(conn, network, day=12, tariff_id=rid(sesscur_euro))
