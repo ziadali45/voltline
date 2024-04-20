@@ -28,8 +28,7 @@ def test_charge_point_heartbeat_bands(conn: sqlite3.Connection, network: dict[st
          max_power_kw=22, status="offline",
          last_heartbeat_at="2026-12-21T10:00:00Z")
     report = cross_estate.charge_point_heartbeat_bands(conn, date(2026, 12, 25))
-    expect_rows(report, "bands", "heartbeat_band", {
-        "never": {"charge_points": 1, "online": 1},
+    expect_rows(report, "bands", "heartbeat_band", { "never": {"charge_points": 1, "online": 1},
         "fresh": {"charge_points": 1, "online_permille": 1000},
         "stale": {"charge_points": 1},
         "dark": {"charge_points": 1, "faulted": 1, "share_permille": 250},

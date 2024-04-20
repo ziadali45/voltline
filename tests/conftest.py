@@ -441,13 +441,45 @@ def reservation_on(conn: object, network: dict[str, Record], *,
 
 def session_on(conn: object, network: dict[str, Record], *,
                day: int = 12, hour: int = 10, hours: int = 1,
-               end_meter: int = 11_000_000, **start_kw: object) -> Record:
+               end_meter: int = 11_000_000, idle_minutes: int = 0,
+               **start_kw: object) -> Record:
     """Start and stop one December session; start overrides win."""
     session = start_session(conn, network, started_at=at(day, hour),
                             **start_kw)
     return charging.stop_session(
         conn, rid(session), actor=ACTOR,  # type: ignore[arg-type]
-        end_meter_mwh=end_meter, ended_at=at(day, hour + hours))
+        end_meter_mwh=end_meter, ended_at=at(day, hour + hours),
+        idle_minutes=idle_minutes)
+
+
+def job_on(conn: object, network: dict[str, Record],
+           **kw: object) -> Record:
+    return make(conn, "maintenance_job",
+                charge_point_id=rid(network["charge_point"]), **kw)
+
+
+def tesla_model3(conn: object, network: dict[str, Record],
+                 **kw: object) -> Record:
+    """The 82 kWh CCS car most vehicle reports seed."""
+    values: dict[str, object] = {
+        "make": "Tesla", "model": "Model 3",
+        "battery_capacity_kwh": 82, "max_charge_kw": 170,
+        "connector_standard": "ccs",
+    }
+    values.update(kw)
+    return vehicle_for(conn, network, **values)
+
+
+def nissan_leaf(conn: object, customer: Record,
+                **kw: object) -> Record:
+    """The 30 kWh CHAdeMO car seeded for a second customer."""
+    values: dict[str, object] = {
+        "make": "Nissan", "model": "Leaf",
+        "battery_capacity_kwh": 30, "max_charge_kw": 50,
+        "connector_standard": "chademo",
+    }
+    values.update(kw)
+    return make(conn, "vehicle", customer_id=rid(customer), **values)
 
 
 def receipt_notification(conn: object, network: dict[str, Record],
