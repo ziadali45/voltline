@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
 
 from conftest import (
     ACTOR,
@@ -19,18 +18,15 @@ from conftest import (
 )
 from voltline.domain import charging, cross_demand
 from voltline.store import Record, rid
-from voltline.timeutil import UTC
 
 
 def test_session_start_hour_band_customers(
     conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record
 ) -> None:
-    hourband_evening = start_session(conn, network, started_at=datetime(2026, 12, 12, 18, 30,
-            tzinfo=UTC))
+    hourband_evening = start_session(conn, network, started_at=at(12, 18, 30))
     charging.stop_session(conn, rid(hourband_evening), actor=ACTOR, end_meter_mwh=11_000_000,
             ended_at=at(12, 19, 30))
-    hourband_night = start_session(conn, network, started_at=datetime(2026, 12, 13, 2,
-            tzinfo=UTC))
+    hourband_night = start_session(conn, network, started_at=at(13, 2))
     charging.stop_session(conn, rid(hourband_night), actor=ACTOR, end_meter_mwh=21_000_000,
             ended_at=at(13, 3))
     report = cross_demand.session_start_hour_band_customers(conn, *DEC)
@@ -72,8 +68,8 @@ def test_site_status_sessions(
     make(conn, "connector", charge_point_id=rid(sitess_planned_point), label="P1",
             standard="ccs")
     report = cross_demand.site_status_sessions(conn, *DEC)
-    expect_rows(report, "statuses", "site_status", {
-        "active": {"sites": 1, "sessions": 1, "amount_cents": 950},
+    expect_rows(report, "statuses", "site_status", { "active": {"sites": 1, "sessions": 1,
+            "amount_cents": 950},
         "maintenance": {"sites": 1, "sessions": 1, "energy_mwh": 10000000},
         "planned": {"sites": 1, "sessions": 0},
         "decommissioned": {"sites": 0},
@@ -89,8 +85,8 @@ def test_connector_status_sessions(conn: sqlite3.Connection, network: dict[str, 
             (rid(cnstat_plug),))
     connector_on(conn, network, label="O1", standard="type2", max_power_kw=22, status="offline")
     report = cross_demand.connector_status_sessions(conn, *DEC)
-    expect_rows(report, "statuses", "connector_status", {
-        "available": {"connectors": 1, "sessions": 1},
+    expect_rows(report, "statuses", "connector_status", { "available": {"connectors": 1,
+            "sessions": 1},
         "faulted": {"connectors": 1, "sessions": 1, "amount_cents": 950},
         "offline": {"connectors": 1, "sessions": 0},
         "charging": {"connectors": 0},
@@ -122,8 +118,8 @@ def test_session_energy_band_customers(
     completed_session(conn, network, day=12, end_meter=6_000_000)
     completed_session(conn, network, day=14, end_meter=56_000_000)
     report = cross_demand.session_energy_band_customers(conn, *DEC)
-    expect_rows(report, "bands", "energy_band", {
-        "20_to_49kwh": {"sessions": 1, "energy_mwh": 20000000, "amount_cents": 950},
+    expect_rows(report, "bands", "energy_band", { "20_to_49kwh": {"sessions": 1,
+            "energy_mwh": 20000000, "amount_cents": 950},
         "5_to_19kwh": {"sessions": 1, "energy_mwh": 5000000, "amount_cents": 275},
         "50_plus_kwh": {"sessions": 1, "energy_mwh": 55000000, "amount_cents": 2525},
         "under_5kwh": {"sessions": 0},

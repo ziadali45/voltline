@@ -27,8 +27,8 @@ def test_tariff_currency_sessions(
                energy_rate_cents_per_kwh=45, session_fee_cents=50)
     session_on(conn, network, day=12, end_meter=21_000_000, tariff_id=rid(eur))
     report = cross_charging.tariff_currency_sessions(conn, *DEC)
-    expect_rows(report, "currencies", "currency", {
-        "USD": {"tariffs": 1, "sessions": 1, "amount_cents": 950},
+    expect_rows(report, "currencies", "currency", { "USD": {"tariffs": 1, "sessions": 1,
+            "amount_cents": 950},
         "EUR": {
             "sessions": 1,
             "session_share_permille": 500,
@@ -109,8 +109,8 @@ def test_tariff_idle_fee_sessions(conn: sqlite3.Connection, network: dict[str, R
     session_on(conn, network, day=12, end_meter=21_000_000, idle_minutes=30,
         tariff_id=rid(strict))
     report = cross_charging.tariff_idle_fee_sessions(conn, *DEC)
-    expect_rows(report, "bands", "idle_band", {
-        "free": {"tariffs": 1, "sessions": 1, "idle_minutes": 0},
+    expect_rows(report, "bands", "idle_band", { "free": {"tariffs": 1, "sessions": 1,
+            "idle_minutes": 0},
         "5_to_14": {
             "sessions": 1,
             "idle_minutes": 30,
