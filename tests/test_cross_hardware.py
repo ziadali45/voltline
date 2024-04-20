@@ -13,8 +13,10 @@ from conftest import (
     expect_rows,
     fault_on,
     make,
+    nissan_leaf,
     seeded_fault,
     session_on,
+    tesla_model3,
     type2_plug,
     vehicle_for,
 )
@@ -74,13 +76,11 @@ def test_site_timezone_faults(conn: sqlite3.Connection, network: dict[str, Recor
 def test_vehicle_connector_standard_customers(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    vehicle_for(conn, network, make="Tesla", model="Model 3", battery_capacity_kwh=82,
-        max_charge_kw=170, connector_standard="ccs")
+    tesla_model3(conn, network)
     vehicle_for(conn, network, make="Renault", model="Zoe", battery_capacity_kwh=52,
         max_charge_kw=50, connector_standard="type2")
     vehstd2_suspended = make(conn, "customer", status="suspended", email="leaf10@example.com")
-    make(conn, "vehicle", customer_id=rid(vehstd2_suspended), make="Nissan", model="Leaf",
-            battery_capacity_kwh=30, max_charge_kw=50, connector_standard="chademo")
+    nissan_leaf(conn, vehstd2_suspended)
     report = cross_hardware.vehicle_connector_standard_customers(conn)
     expect_rows(report, "standards", "connector_standard", {
         "ccs": {"vehicles": 1, "battery_kwh_total": 82, "active_customers": 1},

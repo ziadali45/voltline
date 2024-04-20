@@ -12,9 +12,11 @@ from conftest import (
     connector_on,
     expect_rows,
     make,
+    nissan_leaf,
     reservation_on,
     seeded_fault,
     session_on,
+    tesla_model3,
     type2_plug,
     vehicle_for,
 )
@@ -103,13 +105,11 @@ def test_customer_status_sessions(
 
 
 def test_vehicle_model_customers(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    vehicle_for(conn, network, make="Tesla", model="Model 3", battery_capacity_kwh=82,
-        max_charge_kw=170, connector_standard="ccs")
+    tesla_model3(conn, network)
     vehicle_for(conn, network, make="Tesla", model="Model Y", battery_capacity_kwh=75,
         max_charge_kw=170, connector_standard="ccs")
     modcust_suspended = make(conn, "customer", status="suspended", email="leaf11@example.com")
-    make(conn, "vehicle", customer_id=rid(modcust_suspended), make="Nissan", model="Leaf",
-            battery_capacity_kwh=30, max_charge_kw=50, connector_standard="chademo")
+    nissan_leaf(conn, modcust_suspended)
     report = cross_usage.vehicle_model_customers(conn)
     expect_rows(report, "models", "model", {
         "Model 3": {"vehicles": 1, "battery_kwh_total": 82},

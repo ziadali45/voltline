@@ -22,7 +22,10 @@ from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
 
-def test_site_timezone_sessions(conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record) -> None:
+def test_site_timezone_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec_session: Record,
+) -> None:
     sitzone_site = make(conn, "site", timezone="Europe/Berlin")
     sitzone_point = make(conn, "charge_point",
                          site_id=rid(sitzone_site))
@@ -37,14 +40,16 @@ def test_site_timezone_sessions(conn: sqlite3.Connection, network: dict[str, Rec
                           ended_at=datetime(2026, 12, 12, 11,
                                             tzinfo=UTC))
     report = cross_sites.site_timezone_sessions(conn, *DEC)
-    expect_rows(report, "timezones", "timezone", {
-        "UTC": {"sites": 1, "sessions": 1},
+    expect_rows(report, "timezones", "timezone", { "UTC": {"sites": 1, "sessions": 1},
         "Europe/Berlin": { "sites": 1, "sessions": 1, "amount_cents": 950,
             "session_share_permille": 500},
     }, sessions=2, sites=2)
 
 
-def test_charge_point_vendor_sessions(conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record) -> None:
+def test_charge_point_vendor_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec_session: Record,
+) -> None:
     vendss_point = make(conn, "charge_point",
                         site_id=rid(network["site"]),
                         vendor="Siemens", model="Sicharge")
@@ -80,8 +85,7 @@ def test_connector_cable_band_sessions(
                                             tzinfo=UTC))
     connector_on(conn, network, label="S3", standard="type2", cable_length_m=3)
     report = cross_sites.connector_cable_band_sessions(conn, *DEC)
-    expect_rows(report, "bands", "cable_band", {
-        "unknown": {"connectors": 1, "sessions": 1},
+    expect_rows(report, "bands", "cable_band", { "unknown": {"connectors": 1, "sessions": 1},
         "10_plus_m": {"connectors": 1, "sessions": 1},
         "under_5m": {"connectors": 1, "sessions": 0},
         "5_to_9m": {"connectors": 0},

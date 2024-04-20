@@ -34,8 +34,7 @@ def test_vehicle_model_sessions(conn: sqlite3.Connection, network: dict[str, Rec
                           ended_at=datetime(2026, 12, 15, 11,
                                             tzinfo=UTC))
     report = cross_people.vehicle_model_sessions(conn, *DEC)
-    expect_rows(report, "models", "model", {
-        "no_vehicle": {"sessions": 1, "vehicles": 0},
+    expect_rows(report, "models", "model", { "no_vehicle": {"sessions": 1, "vehicles": 0},
         "Model 3": {"sessions": 1, "energy_mwh": 10000000, "amount_cents": 500, "vehicles": 1},
     }, sessions=2, amount_cents=1450)
 
@@ -75,8 +74,7 @@ def test_api_key_expiry_band_customers(
          label="long lived", scopes="read", status="active",
          expires_at="2028-01-01T00:00:00Z")
     report = cross_people.api_key_expiry_band_customers(conn, date(2026, 12, 20))
-    expect_rows(report, "bands", "expiry_band", {
-        "expired_by_date": {"keys": 1, "active": 1},
+    expect_rows(report, "bands", "expiry_band", { "expired_by_date": {"keys": 1, "active": 1},
         "within_90_days": {"keys": 1, "admin_keys": 1},
         "no_expiry": {"keys": 1, "revoked": 1},
         "later": {"keys": 1, "suspended_customers": 1},
@@ -102,8 +100,7 @@ def test_vehicle_charge_band_sessions(conn: sqlite3.Connection, network: dict[st
                           ended_at=datetime(2026, 12, 17, 11,
                                             tzinfo=UTC))
     report = cross_people.vehicle_charge_band_sessions(conn, *DEC)
-    expect_rows(report, "bands", "charge_band", {
-        "no_vehicle": {"sessions": 1},
+    expect_rows(report, "bands", "charge_band", { "no_vehicle": {"sessions": 1},
         "under_50kw": {"sessions": 1, "energy_mwh": 10000000, "amount_cents": 500},
         "150_plus_kw": {"sessions": 1, "energy_mwh": 20000000, "amount_cents": 950},
         "50_to_149kw": {"sessions": 0},
