@@ -27,8 +27,7 @@ def test_campaign_target_charge_point_status(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     tgtcp_campaign = make_campaign(conn, "Winter rollout")
-    make(conn, "campaign_target", campaign_id=rid(tgtcp_campaign),
-            charge_point_id=rid(network["charge_point"]), status="updated")
+    target_on(conn, tgtcp_campaign, network["charge_point"], status="updated")
     tgtcp_offline = make(conn, "charge_point", site_id=rid(network["site"]), vendor="Wallbox",
             max_power_kw=22, status="offline")
     target_on(conn, tgtcp_campaign, tgtcp_offline, status="failed")
@@ -36,8 +35,8 @@ def test_campaign_target_charge_point_status(
             max_power_kw=150, status="faulted")
     target_on(conn, tgtcp_campaign, tgtcp_faulted, status="pending")
     report = cross_checks.campaign_target_charge_point_status(conn)
-    expect_rows(report, "statuses", "charge_point_status", {
-        "online": {"charge_points": 1, "targets": 1, "updated": 1},
+    expect_rows(report, "statuses", "charge_point_status", { "online": {"charge_points": 1,
+            "targets": 1, "updated": 1},
         "offline": {"targets": 1, "failed": 1},
         "faulted": {"targets": 1, "pending": 1},
         "maintenance": {"charge_points": 0},
@@ -56,8 +55,8 @@ def test_load_event_reason_site_country(
             ends_at="2026-12-12T16:00:00Z", cap_kw=450, reason="grid_signal",
             status="scheduled")
     report = cross_checks.load_event_reason_site_country(conn, *DEC)
-    expect_rows(report, "reasons", "reason", {
-        "peak_shaving": {"events": 1, "duration_minutes": 120},
+    expect_rows(report, "reasons", "reason", { "peak_shaving": {"events": 1,
+            "duration_minutes": 120},
         "emergency": {"events": 1, "duration_minutes": 30},
         "grid_signal": {"events": 1, "countries": 1, "active_site_events": 0},
         "maintenance": {"events": 0},
@@ -73,8 +72,8 @@ def test_notification_customer_credit_band(
             template="dunning", status="failed", payload_summary="balance due")
     make(conn, "customer", credit_limit_cents=10_000, email="mid12b@example.com")
     report = cross_checks.notification_customer_credit_band(conn)
-    expect_rows(report, "bands", "credit_band", {
-        "200_plus": {"customers": 1, "notifications": 1, "sent": 1},
+    expect_rows(report, "bands", "credit_band", { "200_plus": {"customers": 1,
+            "notifications": 1, "sent": 1},
         "zero": {"customers": 1, "notifications": 1, "failed": 1},
         "50_to_199": {"customers": 1, "notifications": 0},
     }, notifications=2, hidden=("balance due",))
@@ -90,8 +89,8 @@ def test_api_key_customer_balance_band(
             scopes="read,write", status="active")
     make(conn, "customer", email="quiet12@example.com")
     report = cross_checks.api_key_customer_balance_band(conn)
-    expect_rows(report, "bands", "balance_band", {
-        "settled": {"customers": 2, "keys": 1, "admin_keys": 1},
+    expect_rows(report, "bands", "balance_band", { "settled": {"customers": 2, "keys": 1,
+            "admin_keys": 1},
         "under_10": {"customers": 1, "keys": 1, "write_keys": 1},
         "100_plus": {"customers": 0},
     }, keys=2, hidden=("key_hash",))
@@ -105,8 +104,8 @@ def test_vehicle_customer_credit_band(conn: sqlite3.Connection, network: dict[st
     nissan_leaf(conn, vehcred_zero)
     make(conn, "customer", credit_limit_cents=10_000, email="midveh@example.com")
     report = cross_checks.vehicle_customer_credit_band(conn)
-    expect_rows(report, "bands", "credit_band", {
-        "200_plus": {"customers": 1, "vehicles": 2, "battery_kwh_total": 137},
+    expect_rows(report, "bands", "credit_band", { "200_plus": {"customers": 1, "vehicles": 2,
+            "battery_kwh_total": 137},
         "zero": {"customers": 1, "vehicles": 1, "battery_kwh_total": 30},
         "50_to_199": {"customers": 1, "vehicles": 0},
     }, vehicles=3, customers=3)

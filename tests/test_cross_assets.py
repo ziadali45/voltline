@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, datetime
 
 from conftest import (
     ACTOR,
@@ -14,6 +13,7 @@ from conftest import (
     make,
     nissan_leaf,
     reservation_on,
+    scheduled_job,
     seeded_fault,
     session_on,
     tesla_model3,
@@ -22,7 +22,6 @@ from conftest import (
 )
 from voltline.domain import cross_assets, faults
 from voltline.store import Record, rid
-from voltline.timeutil import UTC
 
 
 def test_site_grid_capacity_band_sessions(
@@ -49,8 +48,7 @@ def test_site_grid_capacity_band_sessions(
 def test_charge_point_power_band_faults(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    seeded_fault(conn, rid(network["charge_point"]), "E-PW1", "high", datetime(2026, 12, 10, 9,
-            tzinfo=UTC))
+    seeded_fault(conn, rid(network["charge_point"]), "E-PW1", "high", at(10, 9))
     pwflt_slow = make(conn, "charge_point", site_id=rid(network["site"]), vendor="Wallbox",
             max_power_kw=22)
     seeded_fault(conn, rid(pwflt_slow), "E-PW2", "low", at(11, 9))
@@ -72,10 +70,8 @@ def test_connector_standard_maintenance(
 ) -> None:
     stdjob_fault =fault_on(conn, network, code="E-STD", severity="high", status="open",
         source="telemetry", reported_at="2026-12-10T09:00:00Z")
-    stdjob_job = faults.schedule_maintenance(conn, actor=ACTOR,
-            charge_point_id=rid(network["charge_point"]), title="Replace plug",
-            scheduled_for=date(2026, 12, 11), fault_id=rid(stdjob_fault), technician="Ada",
-            estimated_cost_cents=6_000)
+    stdjob_job = scheduled_job(conn, network, "Replace plug", estimated=6_000, technician="Ada",
+        fault=stdjob_fault)
     faults.complete_maintenance(conn, rid(stdjob_job), actor=ACTOR, actual_cost_cents=7_500,
             moment=at(11, 13))
     stdjob_plug = type2_plug(conn, network)
@@ -122,8 +118,8 @@ def test_customer_status_vehicles(conn: sqlite3.Connection, network: dict[str, R
     nissan_leaf(conn, custveh_suspended)
     make(conn, "customer", status="closed", email="gone8@example.com")
     report = cross_assets.customer_status_vehicles(conn)
-    expect_rows(report, "statuses", "customer_status", {
-        "active": {"customers": 1, "vehicles": 2, "battery_kwh_total": 137, "makes": 2},
+    expect_rows(report, "statuses", "customer_status", { "active": {"customers": 1,
+            "vehicles": 2, "battery_kwh_total": 137, "makes": 2},
         "suspended": {"customers": 1, "vehicles": 1},
         "closed": {"customers": 1, "vehicles": 0},
     }, vehicles=3, customers=3)
@@ -139,7 +135,7 @@ def test_site_country_reservations(conn: sqlite3.Connection, network: dict[str, 
     reservation_on(conn, network, day=12, hours=2, connector=ctryres_plug, status="no_show",
         hold_fee=300)
     report = cross_assets.site_country_reservations(conn, *DEC)
-    expect_rows(report, "countries", "country_code", {
-        "unknown": {"sites": 1, "reservations": 1, "completed": 1},
+    expect_rows(report, "countries", "country_code", { "unknown": {"sites": 1,
+            "reservations": 1, "completed": 1},
         "DE": {"sites": 1, "reservations": 1, "no_show": 1, "no_show_permille": 1000},
     }, reservations=2, hold_fees_cents=800)
