@@ -13,9 +13,9 @@ from conftest import (
     issued_invoice,
     make,
     payment_for,
-    start_session,
+    session_on,
 )
-from voltline.domain import accounts, charging, cross_billing, invoicing, roaming
+from voltline.domain import accounts, cross_billing, invoicing, roaming
 from voltline.store import Record, rid
 
 
@@ -30,8 +30,7 @@ def test_invoice_status_payments(conn: sqlite3.Connection, network: dict[str, Re
     payment_for(conn, network, amount_cents=300, method="cash", status="completed",
         received_at="2026-12-15T12:00:00Z")
     report = cross_billing.invoice_status_payments(conn, *DEC)
-    expect_rows(report, "statuses", "invoice_status", {
-        "issued": {
+    expect_rows(report, "statuses", "invoice_status", { "issued": {
             "payments": 3,
             "completed": 1,
             "failed": 1,
@@ -58,8 +57,7 @@ def test_payment_method_invoice_linkage(
     payment_for(conn, network, amount_cents=100, method="cash", status="refunded",
         received_at="2026-12-12T10:00:00Z")
     report = cross_billing.payment_method_invoice_linkage(conn, *DEC)
-    expect_rows(report, "methods", "method", {
-        "card": {
+    expect_rows(report, "methods", "method", { "card": {
             "payments": 2,
             "linked": 2,
             "linked_permille": 1000,
@@ -84,8 +82,7 @@ def test_customer_status_invoices(conn: sqlite3.Connection, network: dict[str, R
     accounts.set_customer_status(
         conn, rid(custinv_other), "suspended", actor=ACTOR)
     report = cross_billing.customer_status_invoices(conn, *DEC)
-    expect_rows(report, "statuses", "customer_status", {
-        "active": {
+    expect_rows(report, "statuses", "customer_status", { "active": {
             "customers": 1,
             "invoices": 1,
             "issued": 1,
@@ -110,8 +107,7 @@ def test_partner_status_settlements(conn: sqlite3.Connection, network: dict[str,
     make(conn, "roaming_partner", status="suspended",
          commission_bps=1500, settlement_currency="USD")
     report = cross_billing.partner_status_settlements(conn, *DEC)
-    expect_rows(report, "statuses", "partner_status", {
-        "active": {
+    expect_rows(report, "statuses", "partner_status", { "active": {
             "partners": 1,
             "settlements": 1,
             "gross_cents": 950,
@@ -125,25 +121,21 @@ def test_partner_status_settlements(conn: sqlite3.Connection, network: dict[str,
     }, settlements=1, net_cents=855)
 
 
-def test_tariff_status_sessions(conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record) -> None:
+def test_tariff_status_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec_session: Record,
+) -> None:
     tarstat_retired = make(
         conn, "tariff", status="active",
         energy_rate_cents_per_kwh=45, session_fee_cents=50)
-    tarstat_session = start_session(
-        conn, network, tariff_id=rid(tarstat_retired),
-        started_at=at(11, 10))
-    charging.stop_session(
-        conn, rid(tarstat_session), actor=ACTOR,
-        end_meter_mwh=21_000_000,
-        ended_at=at(11, 11))
+    session_on(conn, network, day=11, end_meter=21_000_000, tariff_id=rid(tarstat_retired))
     # Priced while active, retired afterwards.
     conn.execute("UPDATE tariffs SET status = 'retired'"
                  " WHERE id = ?", (rid(tarstat_retired),))
     make(conn, "tariff", status="draft",
          energy_rate_cents_per_kwh=60, session_fee_cents=0)
     report = cross_billing.tariff_status_sessions(conn, *DEC)
-    expect_rows(report, "statuses", "tariff_status", {
-        "active": {
+    expect_rows(report, "statuses", "tariff_status", { "active": {
             "tariffs": 1,
             "sessions": 1,
             "amount_cents": 950,
@@ -172,8 +164,7 @@ def test_customer_balance_band_invoices(
         invoice_id=rid(balband_invoice),
         received_at=at(12, 12))
     report = cross_billing.customer_balance_band_invoices(conn, *DEC)
-    expect_rows(report, "bands", "balance_band", {
-        "settled": {
+    expect_rows(report, "bands", "balance_band", { "settled": {
             "customers": 1,
             "invoices": 1,
             "paid_cents": 950,

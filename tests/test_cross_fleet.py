@@ -9,9 +9,11 @@ from conftest import (
     completed_session,
     expect_rows,
     make,
+    nissan_leaf,
     receipt_notification,
     reservation_on,
     session_on,
+    tesla_model3,
     type2_plug,
     vehicle_for,
 )
@@ -29,8 +31,7 @@ def test_customer_vehicle_count_band_sessions(
             connector_standard="ccs")
     completed_session(conn, network, day=12, customer=vehcnt_fleet)
     vehcnt_single = make(conn, "customer", email="single@example.com")
-    make(conn, "vehicle", customer_id=rid(vehcnt_single), make="Nissan", model="Leaf",
-            connector_standard="chademo")
+    nissan_leaf(conn, vehcnt_single)
     report = cross_fleet.customer_vehicle_count_band_sessions(conn, *DEC)
     expect_rows(report, "bands", "vehicle_count_band", {
         "no_vehicle": {"customers": 1, "sessions": 1},
@@ -39,7 +40,10 @@ def test_customer_vehicle_count_band_sessions(
     }, customers=3, sessions=2)
 
 
-def test_vehicle_standard_sessions(conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record) -> None:
+def test_vehicle_standard_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec_session: Record,
+) -> None:
     vehstd_ccs_car = vehicle_for(conn, network, make="Tesla", model="Model Y",
         connector_standard="ccs")
     session_on(conn, network, day=14, end_meter=21_000_000, vehicle_id=rid(vehstd_ccs_car))
@@ -89,13 +93,11 @@ def test_customer_balance_band_notifications(
 def test_vehicle_battery_band_customers(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    vehicle_for(conn, network, make="Tesla", model="Model 3", battery_capacity_kwh=82,
-        max_charge_kw=170, connector_standard="ccs")
+    tesla_model3(conn, network)
     vehicle_for(conn, network, make="VW", model="ID.4", battery_capacity_kwh=55, max_charge_kw=110,
         connector_standard="ccs")
     battcust_suspended = make(conn, "customer", status="suspended", email="parked@example.com")
-    make(conn, "vehicle", customer_id=rid(battcust_suspended), make="Nissan", model="Leaf",
-            battery_capacity_kwh=30, max_charge_kw=50, connector_standard="chademo")
+    nissan_leaf(conn, battcust_suspended)
     report = cross_fleet.vehicle_battery_band_customers(conn)
     expect_rows(report, "bands", "battery_band", {
         "70_plus_kwh": {"vehicles": 1, "battery_kwh_total": 82, "active_customers": 1},
