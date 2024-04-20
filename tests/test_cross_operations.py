@@ -44,8 +44,7 @@ def test_fault_severity_maintenance(conn: sqlite3.Connection, network: dict[str,
                  "E-LOW", "low",
                  at(12, 9))
     report = cross_operations.fault_severity_maintenance(conn, *DEC)
-    expect_rows(report, "severities", "severity", {
-        "high": {
+    expect_rows(report, "severities", "severity", { "high": {
             "faults": 1,
             "jobs": 1,
             "completed_jobs": 1,
@@ -92,8 +91,7 @@ def test_maintenance_technician_faults(
     faults.cancel_maintenance(
         conn, rid(techjob_idle), actor=ACTOR)
     report = cross_operations.maintenance_technician_faults(conn, *DEC)
-    expect_rows(report, "technicians", "technician", {
-        "Ada": {
+    expect_rows(report, "technicians", "technician", { "Ada": {
             "jobs": 1,
             "completed": 1,
             "fault_linked": 1,
@@ -116,8 +114,7 @@ def test_site_status_load_events(conn: sqlite3.Connection, network: dict[str, Re
          ends_at="2026-12-12T19:00:00Z", cap_kw=100,
          reason="grid_signal", status="scheduled")
     report = cross_operations.site_status_load_events(conn, *DEC)
-    expect_rows(report, "statuses", "site_status", {
-        "active": {
+    expect_rows(report, "statuses", "site_status", { "active": {
             "sites": 1,
             "events": 2,
             "cap_kw_total": 350,
@@ -149,8 +146,7 @@ def test_campaign_status_targets(conn: sqlite3.Connection, network: dict[str, Re
          charge_point_id=rid(network["charge_point"]),
          status="pending")
     report = cross_operations.campaign_status_targets(conn, *DEC)
-    expect_rows(report, "statuses", "campaign_status", {
-        "draft": {
+    expect_rows(report, "statuses", "campaign_status", { "draft": {
             "campaigns": 1,
             "targets": 2,
             "updated": 1,
@@ -176,8 +172,7 @@ def test_notification_template_customer_status(
          channel="push", template="dunning", status="queued",
          payload_summary="balance due")
     report = cross_operations.notification_template_customer_status(conn)
-    expect_rows(report, "templates", "template", {
-        "receipt": {
+    expect_rows(report, "templates", "template", { "receipt": {
             "notifications": 2,
             "sent": 1,
             "failed": 1,
@@ -201,8 +196,7 @@ def test_api_key_scope_customer_status(
          label="fleet sync", scopes="read,write",
          status="active")
     report = cross_operations.api_key_scope_customer_status(conn)
-    expect_rows(report, "bands", "scope_band", {
-        "admin": {
+    expect_rows(report, "bands", "scope_band", { "admin": {
             "keys": 1,
             "active": 1,
             "expiring_keys": 1,

@@ -5,17 +5,14 @@ from __future__ import annotations
 import sqlite3
 
 from conftest import (
-    ACTOR,
     DEC,
-    at,
     completed_session,
     expect_rows,
     make,
     make_band,
     session_on,
-    start_session,
 )
-from voltline.domain import charging, cross_tariffs
+from voltline.domain import cross_tariffs
 from voltline.store import Record, rid
 
 
@@ -24,16 +21,10 @@ def test_tariff_session_fee_band_sessions(
 ) -> None:
     feeband_free = make(conn, "tariff", status="active", energy_rate_cents_per_kwh=60,
             session_fee_cents=0)
-    feeband_free_session = start_session(conn, network, tariff_id=rid(feeband_free),
-            started_at=at(12, 10))
-    charging.stop_session(conn, rid(feeband_free_session), actor=ACTOR,
-            end_meter_mwh=21_000_000, ended_at=at(12, 11))
+    session_on(conn, network, day=12, end_meter=21_000_000, tariff_id=rid(feeband_free))
     feeband_heavy = make(conn, "tariff", status="active", energy_rate_cents_per_kwh=30,
             session_fee_cents=150)
-    feeband_heavy_session = start_session(conn, network, tariff_id=rid(feeband_heavy),
-            started_at=at(13, 10))
-    charging.stop_session(conn, rid(feeband_heavy_session), actor=ACTOR,
-            end_meter_mwh=21_000_000, ended_at=at(13, 11))
+    session_on(conn, network, day=13, end_meter=21_000_000, tariff_id=rid(feeband_heavy))
     make(conn, "tariff", status="draft", energy_rate_cents_per_kwh=40, session_fee_cents=25)
     report = cross_tariffs.tariff_session_fee_band_sessions(conn, *DEC)
     expect_rows(report, "bands", "fee_band", {
@@ -72,8 +63,7 @@ def test_tariff_idle_grace_band_sessions(
     make(conn, "tariff", status="draft", energy_rate_cents_per_kwh=50, session_fee_cents=0,
             idle_fee_cents_per_min=10, idle_grace_min=45)
     report = cross_tariffs.tariff_idle_grace_band_sessions(conn, *DEC)
-    expect_rows(report, "bands", "grace_band", {
-        "no_grace": {"tariffs": 1, "sessions": 1},
+    expect_rows(report, "bands", "grace_band", { "no_grace": {"tariffs": 1, "sessions": 1},
         "15_to_29": {"tariffs": 1, "sessions": 1, "energy_mwh": 20000000},
         "30_plus": {"tariffs": 1, "sessions": 0},
         "1_to_14": {"tariffs": 0},
@@ -109,8 +99,7 @@ def test_tariff_band_count_band_sessions(
     make_band(conn, rid(bandcnt_single), label="day", start_minute=480, end_minute=1080,
             rate_cents_per_kwh=55)
     report = cross_tariffs.tariff_band_count_band_sessions(conn, *DEC)
-    expect_rows(report, "bands", "band_count_band", {
-        "no_bands": {"tariffs": 1, "sessions": 1},
+    expect_rows(report, "bands", "band_count_band", { "no_bands": {"tariffs": 1, "sessions": 1},
         "multi_band": {"tariffs": 1, "sessions": 1, "amount_cents": 950},
         "one_band": {"tariffs": 1, "sessions": 0},
     }, sessions=2, tariffs=3)
@@ -126,8 +115,7 @@ def test_tariff_status_bands(conn: sqlite3.Connection, network: dict[str, Record
     make_band(conn, rid(tarband_retired), label="day", start_minute=480, end_minute=1080,
             days_mask=127, rate_cents_per_kwh=45)
     report = cross_tariffs.tariff_status_bands(conn)
-    expect_rows(report, "statuses", "tariff_status", {
-        "active": {"tariffs": 1, "bands": 0},
+    expect_rows(report, "statuses", "tariff_status", { "active": {"tariffs": 1, "bands": 0},
         "draft": { "tariffs": 1, "bands": 2, "min_rate_cents": 30, "max_rate_cents": 60,
             "every_day_bands": 1},
         "retired": {"tariffs": 1, "bands": 1},
