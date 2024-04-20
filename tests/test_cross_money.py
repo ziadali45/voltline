@@ -80,8 +80,7 @@ def test_settlement_status_partner_commission(
     make(conn, "settlement", roaming_partner_id=rid(setstat_rival), period_start="2026-12-01",
             period_end="2026-12-31", status="disputed", due_on="2027-01-30")
     report = cross_money.settlement_status_partner_commission(conn, *DEC)
-    expect_rows(report, "statuses", "settlement_status", {
-        "draft": {
+    expect_rows(report, "statuses", "settlement_status", { "draft": {
             "settlements": 1,
             "gross_cents": 950,
             "commission_cents": 95,
@@ -130,8 +129,7 @@ def test_invoice_due_band_customers(conn: sqlite3.Connection, network: dict[str,
             amount_cents=950, method="card", invoice_id=rid(dueband_paid),
             received_at=at(12, 12))
     report = cross_money.invoice_due_band_customers(conn, date(2026, 12, 20))
-    expect_rows(report, "bands", "due_band", {
-        "later": {"invoices": 1, "total_cents": 950},
+    expect_rows(report, "bands", "due_band", { "later": {"invoices": 1, "total_cents": 950},
         "overdue_by_date": {"invoices": 1, "outstanding_cents": 950},
         "closed": {"invoices": 1, "paid_cents": 950},
         "due_within_14": {"invoices": 0},

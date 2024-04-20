@@ -29,8 +29,7 @@ def test_connector_cable_fault_bands(conn: sqlite3.Connection, network: dict[str
     fault_on(conn, network, connector_id=rid(long), code="CABLE-WEAR", severity="low",
         status="resolved", reported_at="2026-12-11T09:00:00Z")
     report = cross_network.connector_cable_fault_bands(conn, *DEC)
-    expect_rows(report, "bands", "cable_band", {
-        "unknown": {"connectors": 1, "faults": 0},
+    expect_rows(report, "bands", "cable_band", { "unknown": {"connectors": 1, "faults": 0},
         "short": {
             "faults": 1,
             "severe": 1,
@@ -80,8 +79,7 @@ def test_charge_point_model_faults(conn: sqlite3.Connection, network: dict[str, 
     fault_on(conn, network, code="FAN", severity="low", status="resolved",
         reported_at="2026-12-11T09:00:00Z")
     report = cross_network.charge_point_model_faults(conn, *DEC)
-    expect_rows(report, "models", "model", {
-        "VoltBox X": {
+    expect_rows(report, "models", "model", { "VoltBox X": {
             "charge_points": 1,
             "faults": 1,
             "severe": 1,
@@ -100,8 +98,7 @@ def test_site_status_open_faults(conn: sqlite3.Connection, network: dict[str, Re
     make(conn, "fault", charge_point_id=rid(works_point), code="FAN",
          severity="low", reported_at="2026-12-11T09:00:00Z")
     report = cross_network.site_status_open_faults(conn)
-    expect_rows(report, "statuses", "site_status", {
-        "active": {
+    expect_rows(report, "statuses", "site_status", { "active": {
             "sites": 1,
             "connectors": 1,
             "open_faults": 1,
@@ -131,8 +128,7 @@ def test_connector_standard_reservations(
                    at(12, 11),
                    status="no_show", hold_fee=300, connector=type2)
     report = cross_network.connector_standard_reservations(conn, *DEC)
-    expect_rows(report, "standards", "standard", {
-        "ccs": {
+    expect_rows(report, "standards", "standard", { "ccs": {
             "connectors": 1,
             "reservations": 2,
             "completed": 1,
