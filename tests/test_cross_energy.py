@@ -56,8 +56,7 @@ def test_session_duration_band_meter_readings(
     make(conn, "meter_reading", session_id=rid(durmeter_short),
             recorded_at="2026-12-12T10:10:00Z", meter_mwh=3_500_000, power_kw_milli=30_000)
     report = cross_energy.session_duration_band_meter_readings(conn, *DEC)
-    expect_rows(report, "bands", "duration_band", {
-        "60_to_119m": {
+    expect_rows(report, "bands", "duration_band", { "60_to_119m": {
             "sessions": 1,
             "readings": 2,
             "readings_per_session_milli": 2000,
@@ -79,8 +78,7 @@ def test_connector_power_band_meter_readings(
     make(conn, "meter_reading", session_id=rid(cpmeter_slow),
             recorded_at="2026-12-13T10:30:00Z", meter_mwh=6_000_000, power_kw_milli=20_000)
     report = cross_energy.connector_power_band_meter_readings(conn, *DEC)
-    expect_rows(report, "bands", "power_band", {
-        "150_plus_kw": {
+    expect_rows(report, "bands", "power_band", { "150_plus_kw": {
             "connectors": 1,
             "sessions": 1,
             "readings": 1,
@@ -137,8 +135,7 @@ def test_vehicle_battery_band_meter_readings(
     make(conn, "meter_reading", session_id=rid(battmeter_session),
             recorded_at="2026-12-14T10:50:00Z", meter_mwh=18_000_000, power_kw_milli=65_000)
     report = cross_energy.vehicle_battery_band_meter_readings(conn, *DEC)
-    expect_rows(report, "bands", "battery_band", {
-        "no_vehicle": {"sessions": 1, "readings": 1},
+    expect_rows(report, "bands", "battery_band", { "no_vehicle": {"sessions": 1, "readings": 1},
         "70_plus_kwh": {
             "sessions": 1,
             "readings": 2,

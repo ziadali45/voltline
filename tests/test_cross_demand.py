@@ -34,8 +34,7 @@ def test_session_start_hour_band_customers(
     charging.stop_session(conn, rid(hourband_night), actor=ACTOR, end_meter_mwh=21_000_000,
             ended_at=at(13, 3))
     report = cross_demand.session_start_hour_band_customers(conn, *DEC)
-    expect_rows(report, "bands", "hour_band", {
-        "morning": {"sessions": 1, "amount_cents": 950},
+    expect_rows(report, "bands", "hour_band", { "morning": {"sessions": 1, "amount_cents": 950},
         "evening": {"sessions": 1, "energy_mwh": 10000000},
         "night": {"sessions": 1, "customers": 1},
         "afternoon": {"sessions": 0},
@@ -49,15 +48,17 @@ def test_reservation_start_hour_band_outcomes(
     reservation_on(conn, network, day=11, hour=18, status="no_show", hold_fee=300)
     reservation_on(conn, network, day=12, hour=2, hold_fee=200)
     report = cross_demand.reservation_start_hour_band_outcomes(conn, *DEC)
-    expect_rows(report, "bands", "hour_band", {
-        "morning": {"reservations": 1, "completed": 1},
+    expect_rows(report, "bands", "hour_band", { "morning": {"reservations": 1, "completed": 1},
         "evening": {"reservations": 1, "no_show": 1, "no_show_permille": 1000},
         "night": {"reservations": 1, "booked": 1},
         "afternoon": {"reservations": 0},
     }, reservations=3)
 
 
-def test_site_status_sessions(conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record) -> None:
+def test_site_status_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec_session: Record,
+) -> None:
     sitess_site = make(conn, "site", status="active", grid_capacity_kw=300, city="Hull")
     sitess_point = make(conn, "charge_point", site_id=rid(sitess_site), vendor="ABB")
     sitess_plug = make(conn, "connector", charge_point_id=rid(sitess_point), label="M1",
@@ -104,8 +105,7 @@ def test_customer_joined_month_sessions(
     completed_session(conn, network, day=14, customer=joinmo_old)
     make(conn, "customer", joined_on="2026-12-01", email="dec26@example.com")
     report = cross_demand.customer_joined_month_sessions(conn, *DEC)
-    expect_rows(report, "months", "joined_month", {
-        "unknown": {"customers": 1, "sessions": 1},
+    expect_rows(report, "months", "joined_month", { "unknown": {"customers": 1, "sessions": 1},
         "2025-06": {
             "customers": 1,
             "sessions": 1,

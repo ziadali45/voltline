@@ -11,10 +11,12 @@ from conftest import (
     load_event_on,
     make,
     make_campaign,
+    nissan_leaf,
     ops_key,
     peak_load_event,
     receipt_notification,
     target_on,
+    tesla_model3,
     vehicle_for,
 )
 from voltline.domain import cross_checks
@@ -96,13 +98,11 @@ def test_api_key_customer_balance_band(
 
 
 def test_vehicle_customer_credit_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    vehicle_for(conn, network, make="Tesla", model="Model 3", battery_capacity_kwh=82,
-        max_charge_kw=170, connector_standard="ccs")
+    tesla_model3(conn, network)
     vehicle_for(conn, network, make="VW", model="ID.4", battery_capacity_kwh=55, max_charge_kw=110,
         connector_standard="ccs")
     vehcred_zero = make(conn, "customer", credit_limit_cents=0, email="zeroveh@example.com")
-    make(conn, "vehicle", customer_id=rid(vehcred_zero), make="Nissan", model="Leaf",
-            battery_capacity_kwh=30, max_charge_kw=50, connector_standard="chademo")
+    nissan_leaf(conn, vehcred_zero)
     make(conn, "customer", credit_limit_cents=10_000, email="midveh@example.com")
     report = cross_checks.vehicle_customer_credit_band(conn)
     expect_rows(report, "bands", "credit_band", {
