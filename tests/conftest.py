@@ -249,12 +249,36 @@ def book(conn: object, network: dict[str, Record], start: datetime,
     )
 
 
-def generated_invoice(conn: object, network: dict[str, Record], **kw: object) -> Record:
-    """December invoice for the seeded customer; overrides win."""
+def generated_invoice(conn: object, network: dict[str, Record],
+                      customer: Record | None = None,
+                      **kw: object) -> Record:
+    """December invoice for a customer; overrides win."""
     return invoicing.generate_invoice(
-        conn, actor=ACTOR, customer_id=rid(network["customer"]),  # type: ignore[arg-type]
+        conn, actor=ACTOR,  # type: ignore[arg-type]
+        customer_id=rid(customer or network["customer"]),
         period_start=DEC[0], period_end=DEC[1], **kw,  # type: ignore[arg-type]
     )
+
+
+def settlement_for(conn: object, partner: Record,
+                   **kw: object) -> Record:
+    """December roaming settlement for one partner."""
+    return roaming.generate_settlement(
+        conn, actor=ACTOR, partner_id=rid(partner),  # type: ignore[arg-type]
+        period_start=DEC[0], period_end=DEC[1], **kw)  # type: ignore[arg-type]
+
+
+def scheduled_job(conn: object, network: dict[str, Record], title: str,
+                  *, day: int = 11, estimated: int = 0,
+                  technician: str | None = None,
+                  fault: Record | None = None) -> Record:
+    """A maintenance job on the seeded charge point in December."""
+    return faults.schedule_maintenance(
+        conn, actor=ACTOR,  # type: ignore[arg-type]
+        charge_point_id=rid(network["charge_point"]), title=title,
+        scheduled_for=date(2026, 12, day), technician=technician,
+        fault_id=rid(fault) if fault is not None else None,
+        estimated_cost_cents=estimated)
 
 
 def make_campaign(conn: object, name: str = "Winter rollout") -> Record:
@@ -331,9 +355,10 @@ def vehicle_session(conn: object, network: dict[str, Record], vehicle: Record,
         ended_at=vehicle_started + timedelta(hours=hours))
 
 
-def at(day: int, hour: int = 10, minute: int = 0) -> datetime:
-    """A December 2026 moment; the seeded month every report reads."""
-    return datetime(2026, 12, day, hour, minute, tzinfo=UTC)
+def at(day: int, hour: int = 10, minute: int = 0,
+       month: int = 12) -> datetime:
+    """A 2026 moment, December unless stated; the seeded month."""
+    return datetime(2026, month, day, hour, minute, tzinfo=UTC)
 
 
 def expect(report: Record, *, hidden: tuple[str, ...] = (),
@@ -430,12 +455,12 @@ def reservation_on(conn: object, network: dict[str, Record], *,
                    day: int = 10, hour: int = 10, hours: int = 1,
                    customer: Record | None = None,
                    connector: Record | None = None,
-                   status: str = "booked",
-                   hold_fee: int = 0) -> Record:
+                   status: str = "booked", hold_fee: int = 0,
+                   minutes: int = 0) -> Record:
     """A December reservation row on the seeded plug."""
     return seeded_booking(
         conn, network, customer or network["customer"],
-        at(day, hour), at(day, hour + hours), status=status,
+        at(day, hour), at(day, hour + hours, minutes), status=status,
         hold_fee=hold_fee, connector=connector)
 
 

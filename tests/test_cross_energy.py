@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, datetime
+from datetime import date
 
 from conftest import (
     ACTOR,
@@ -20,7 +20,6 @@ from conftest import (
 )
 from voltline.domain import charging, cross_energy
 from voltline.store import Record, rid
-from voltline.timeutil import UTC
 
 
 def test_meter_power_band_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -33,8 +32,8 @@ def test_meter_power_band_sessions(conn: sqlite3.Connection, network: dict[str, 
     make(conn, "meter_reading", session_id=rid(mpband_second),
             recorded_at="2026-12-11T10:30:00Z", meter_mwh=5_000_000)
     report = cross_energy.meter_power_band_sessions(conn, *DEC)
-    expect_rows(report, "bands", "power_band", {
-        "50_plus_kw": {"readings": 1, "sessions": 1, "max_power_kw_milli": 60000},
+    expect_rows(report, "bands", "power_band", { "50_plus_kw": {"readings": 1, "sessions": 1,
+            "max_power_kw_milli": 60000},
         "22_to_49kw": {"readings": 1, "average_power_kw_milli": 45000},
         "unknown": {"readings": 1},
         "under_7kw": {"readings": 0},
@@ -49,8 +48,7 @@ def test_session_duration_band_meter_readings(
             recorded_at="2026-12-10T10:20:00Z", meter_mwh=8_000_000, power_kw_milli=55_000)
     make(conn, "meter_reading", session_id=rid(durmeter_long),
             recorded_at="2026-12-10T10:50:00Z", meter_mwh=18_000_000, power_kw_milli=40_000)
-    durmeter_short = start_session(conn, network, started_at=datetime(2026, 12, 12, 10,
-            tzinfo=UTC))
+    durmeter_short = start_session(conn, network, started_at=at(12, 10))
     charging.stop_session(conn, rid(durmeter_short), actor=ACTOR, end_meter_mwh=6_000_000,
             ended_at=at(12, 10, 20))
     make(conn, "meter_reading", session_id=rid(durmeter_short),
@@ -90,31 +88,29 @@ def test_connector_power_band_meter_readings(
 
 
 def test_site_country_faults(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    seeded_fault(conn, rid(network["charge_point"]), "E-CTRY", "high", datetime(2026, 12, 10,
-            9, tzinfo=UTC))
+    seeded_fault(conn, rid(network["charge_point"]), "E-CTRY", "high", at(10, 9))
     ctryflt_site = make(conn, "site", country_code="DE", timezone="Europe/Berlin")
     ctryflt_point = make(conn, "charge_point", site_id=rid(ctryflt_site), vendor="Siemens")
     seeded_fault(conn, rid(ctryflt_point), "E-DE", "low", at(11, 9))
     make(conn, "site", country_code="FR", timezone="Europe/Paris")
     report = cross_energy.site_country_faults(conn, *DEC)
-    expect_rows(report, "countries", "country_code", {
-        "unknown": {"sites": 1, "faults": 1, "severe": 1, "open_faults": 1},
+    expect_rows(report, "countries", "country_code", { "unknown": {"sites": 1, "faults": 1,
+            "severe": 1, "open_faults": 1},
         "DE": {"sites": 1, "faults": 1, "severe": 0},
         "FR": {"sites": 1, "faults": 0},
     }, faults=2)
 
 
 def test_charge_point_age_band_faults(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    seeded_fault(conn, rid(network["charge_point"]), "E-AGE", "high", datetime(2026, 12, 10, 7,
-            tzinfo=UTC))
+    seeded_fault(conn, rid(network["charge_point"]), "E-AGE", "high", at(10, 7))
     ageflt_old = make(conn, "charge_point", site_id=rid(network["site"]), vendor="ABB",
             installed_on="2020-01-15")
     seeded_fault(conn, rid(ageflt_old), "E-OLD", "low", at(11, 7))
     make(conn, "charge_point", site_id=rid(network["site"]), vendor="Siemens",
             installed_on="2026-06-01")
     report = cross_energy.charge_point_age_band_faults(conn, date(2026, 12, 20))
-    expect_rows(report, "bands", "age_band", {
-        "unknown": {"charge_points": 1, "faults": 1, "severe": 1},
+    expect_rows(report, "bands", "age_band", { "unknown": {"charge_points": 1, "faults": 1,
+            "severe": 1},
         "over_3y": {"charge_points": 1, "faults": 1, "severe": 0},
         "under_1y": {"charge_points": 1, "faults": 0},
         "1_to_3y": {"charge_points": 0},

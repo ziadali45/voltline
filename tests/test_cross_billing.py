@@ -10,12 +10,14 @@ from conftest import (
     at,
     completed_session,
     expect_rows,
+    generated_invoice,
     issued_invoice,
     make,
     payment_for,
     session_on,
+    settlement_for,
 )
-from voltline.domain import accounts, cross_billing, invoicing, roaming
+from voltline.domain import accounts, cross_billing, invoicing
 from voltline.store import Record, rid
 
 
@@ -76,9 +78,7 @@ def test_customer_status_invoices(conn: sqlite3.Connection, network: dict[str, R
     custinv_other = make(conn, "customer")
     completed_session(conn, network, day=8,
                       customer=custinv_other)
-    invoicing.generate_invoice(
-        conn, actor=ACTOR, customer_id=rid(custinv_other),
-        period_start=DEC[0], period_end=DEC[1])
+    generated_invoice(conn, network, custinv_other)
     accounts.set_customer_status(
         conn, rid(custinv_other), "suspended", actor=ACTOR)
     report = cross_billing.customer_status_invoices(conn, *DEC)
@@ -101,9 +101,7 @@ def test_partner_status_settlements(conn: sqlite3.Connection, network: dict[str,
         commission_bps=1000, settlement_currency="EUR")
     completed_session(conn, network, day=9,
                       partner=parset_partner)
-    roaming.generate_settlement(
-        conn, actor=ACTOR, partner_id=rid(parset_partner),
-        period_start=DEC[0], period_end=DEC[1])
+    settlement_for(conn, parset_partner)
     make(conn, "roaming_partner", status="suspended",
          commission_bps=1500, settlement_currency="USD")
     report = cross_billing.partner_status_settlements(conn, *DEC)
@@ -153,9 +151,7 @@ def test_customer_balance_band_invoices(
     balband_payer = make(conn, "customer")
     completed_session(conn, network, day=7,
                       customer=balband_payer)
-    balband_invoice = invoicing.generate_invoice(
-        conn, actor=ACTOR, customer_id=rid(balband_payer),
-        period_start=DEC[0], period_end=DEC[1])
+    balband_invoice = generated_invoice(conn, network, balband_payer)
     invoicing.issue_invoice(
         conn, rid(balband_invoice), actor=ACTOR)
     invoicing.record_payment(
