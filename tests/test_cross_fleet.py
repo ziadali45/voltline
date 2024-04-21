@@ -33,8 +33,8 @@ def test_customer_vehicle_count_band_sessions(
     vehcnt_single = make(conn, "customer", email="single@example.com")
     nissan_leaf(conn, vehcnt_single)
     report = cross_fleet.customer_vehicle_count_band_sessions(conn, *DEC)
-    expect_rows(report, "bands", "vehicle_count_band", {
-        "no_vehicle": {"customers": 1, "sessions": 1},
+    expect_rows(report, "bands", "vehicle_count_band", { "no_vehicle": {"customers": 1,
+            "sessions": 1},
         "multi_vehicle": {"customers": 1, "sessions": 1, "amount_cents": 950},
         "one_vehicle": {"customers": 1, "sessions": 0},
     }, customers=3, sessions=2)
@@ -54,8 +54,8 @@ def test_vehicle_standard_sessions(
         connector_id=rid(vehstd_plug),
             vehicle_id=rid(vehstd_t2_car))
     report = cross_fleet.vehicle_standard_sessions(conn, *DEC)
-    expect_rows(report, "standards", "vehicle_standard", {
-        "no_vehicle": {"sessions": 1, "vehicles": 0},
+    expect_rows(report, "standards", "vehicle_standard", { "no_vehicle": {"sessions": 1,
+            "vehicles": 0},
         "ccs": {"sessions": 1, "amount_cents": 950},
         "type2": {"sessions": 1, "energy_mwh": 10000000, "amount_cents": 500},
     }, sessions=3, amount_cents=2400)
@@ -66,8 +66,8 @@ def test_customer_status_reservations(conn: sqlite3.Connection, network: dict[st
     custres_suspended = make(conn, "customer", status="suspended", email="held@example.com")
     reservation_on(conn, network, day=12, customer=custres_suspended, hold_fee=400)
     report = cross_fleet.customer_status_reservations(conn, *DEC)
-    expect_rows(report, "statuses", "customer_status", {
-        "active": {"customers": 1, "reservations": 1, "completed": 1},
+    expect_rows(report, "statuses", "customer_status", { "active": {"customers": 1,
+            "reservations": 1, "completed": 1},
         "suspended": {"customers": 1, "reservations": 1, "booked": 1, "hold_fees_cents": 400},
         "closed": {"customers": 0},
     }, reservations=2)
@@ -83,8 +83,8 @@ def test_customer_balance_band_notifications(
             template="dunning", status="failed", payload_summary="balance due")
     make(conn, "customer", email="quiet@example.com")
     report = cross_fleet.customer_balance_band_notifications(conn)
-    expect_rows(report, "bands", "balance_band", {
-        "settled": {"customers": 2, "notifications": 1, "sent": 1},
+    expect_rows(report, "bands", "balance_band", { "settled": {"customers": 2,
+            "notifications": 1, "sent": 1},
         "under_10": {"customers": 1, "notifications": 1, "failed": 1, "failure_permille": 1000},
         "100_plus": {"customers": 0},
     }, notifications=2, hidden=("balance due",))
@@ -99,8 +99,8 @@ def test_vehicle_battery_band_customers(
     battcust_suspended = make(conn, "customer", status="suspended", email="parked@example.com")
     nissan_leaf(conn, battcust_suspended)
     report = cross_fleet.vehicle_battery_band_customers(conn)
-    expect_rows(report, "bands", "battery_band", {
-        "70_plus_kwh": {"vehicles": 1, "battery_kwh_total": 82, "active_customers": 1},
+    expect_rows(report, "bands", "battery_band", { "70_plus_kwh": {"vehicles": 1,
+            "battery_kwh_total": 82, "active_customers": 1},
         "40_to_69kwh": {"vehicles": 1, "average_battery_milli_kwh": 55000},
         "under_40kwh": {"vehicles": 1, "suspended_customers": 1},
     }, vehicles=3, battery_kwh_total=167)
@@ -115,8 +115,8 @@ def test_customer_joined_year_notifications(
             status="failed", payload_summary="balance due")
     make(conn, "customer", joined_on="2026-01-15", email="new@example.com")
     report = cross_fleet.customer_joined_year_notifications(conn)
-    expect_rows(report, "years", "joined_year", {
-        "unknown": {"customers": 1, "notifications": 1, "sent": 1},
+    expect_rows(report, "years", "joined_year", { "unknown": {"customers": 1,
+            "notifications": 1, "sent": 1},
         "2025": {"customers": 1, "notifications": 1, "failed": 1},
         "2026": {"customers": 1, "notifications": 0},
     }, customers=3, notifications=2)
