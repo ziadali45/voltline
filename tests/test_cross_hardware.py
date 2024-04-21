@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
 
 from conftest import (
     DEC,
@@ -22,20 +21,17 @@ from conftest import (
 )
 from voltline.domain import cross_hardware
 from voltline.store import Record, rid
-from voltline.timeutil import UTC
 
 
 def test_charge_point_vendor_faults(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    seeded_fault(conn, rid(network["charge_point"]), "E-VF1", "high", datetime(2026, 12, 10, 9,
-            tzinfo=UTC))
+    seeded_fault(conn, rid(network["charge_point"]), "E-VF1", "high", at(10, 9))
     vendflt_siemens = make(conn, "charge_point", site_id=rid(network["site"]),
             vendor="Siemens", model="Sicharge D")
-    seeded_fault(conn, rid(vendflt_siemens), "E-VF2", "low", datetime(2026, 12, 11, 9,
-            tzinfo=UTC))
+    seeded_fault(conn, rid(vendflt_siemens), "E-VF2", "low", at(11, 9))
     make(conn, "charge_point", site_id=rid(network["site"]), vendor="ABB", model="Terra 360")
     report = cross_hardware.charge_point_vendor_faults(conn, *DEC)
-    expect_rows(report, "vendors", "vendor", {
-        "unknown_vendor": {"charge_points": 1, "faults": 1, "severe": 1},
+    expect_rows(report, "vendors", "vendor", { "unknown_vendor": {"charge_points": 1,
+            "faults": 1, "severe": 1},
         "Siemens": {"charge_points": 1, "faults": 1, "severe": 0},
         "ABB": {"charge_points": 1, "faults": 0},
     }, faults=2)
@@ -49,8 +45,8 @@ def test_connector_cable_band_faults(conn: sqlite3.Connection, network: dict[str
         status="open", source="customer", reported_at="2026-12-11T09:00:00Z")
     connector_on(conn, network, label="S3", standard="type2", cable_length_m=3)
     report = cross_hardware.connector_cable_band_faults(conn, *DEC)
-    expect_rows(report, "bands", "cable_band", {
-        "unknown": {"connectors": 1, "faults": 1, "severe": 1},
+    expect_rows(report, "bands", "cable_band", { "unknown": {"connectors": 1, "faults": 1,
+            "severe": 1},
         "10_plus_m": {"connectors": 1, "faults": 1, "severe": 0},
         "under_5m": {"connectors": 1, "faults": 0},
         "5_to_9m": {"connectors": 0},
@@ -58,8 +54,7 @@ def test_connector_cable_band_faults(conn: sqlite3.Connection, network: dict[str
 
 
 def test_site_timezone_faults(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    seeded_fault(conn, rid(network["charge_point"]), "E-TZ1", "high", datetime(2026, 12, 10, 9,
-            tzinfo=UTC))
+    seeded_fault(conn, rid(network["charge_point"]), "E-TZ1", "high", at(10, 9))
     tzflt_site = make(conn, "site", city="Berlin", country_code="DE", timezone="Europe/Berlin")
     tzflt_point = make(conn, "charge_point", site_id=rid(tzflt_site), vendor="Siemens")
     seeded_fault(conn, rid(tzflt_point), "E-TZ2", "low", at(11, 9))
@@ -82,8 +77,8 @@ def test_vehicle_connector_standard_customers(
     vehstd2_suspended = make(conn, "customer", status="suspended", email="leaf10@example.com")
     nissan_leaf(conn, vehstd2_suspended)
     report = cross_hardware.vehicle_connector_standard_customers(conn)
-    expect_rows(report, "standards", "connector_standard", {
-        "ccs": {"vehicles": 1, "battery_kwh_total": 82, "active_customers": 1},
+    expect_rows(report, "standards", "connector_standard", { "ccs": {"vehicles": 1,
+            "battery_kwh_total": 82, "active_customers": 1},
         "type2": {"vehicles": 1, "battery_kwh_total": 52},
         "chademo": {"vehicles": 1, "suspended_customers": 1},
         "nacs": {"vehicles": 0},
@@ -105,8 +100,8 @@ def test_charge_point_status_sessions(conn: sqlite3.Connection, network: dict[st
     make(conn, "connector", charge_point_id=rid(cpstat_offline), label="O1", standard="type2",
             max_power_kw=22)
     report = cross_hardware.charge_point_status_sessions(conn, *DEC)
-    expect_rows(report, "statuses", "charge_point_status", {
-        "online": {"charge_points": 1, "sessions": 1},
+    expect_rows(report, "statuses", "charge_point_status", { "online": {"charge_points": 1,
+            "sessions": 1},
         "faulted": {"charge_points": 1, "sessions": 1, "amount_cents": 950},
         "offline": {"charge_points": 1, "sessions": 0},
         "maintenance": {"charge_points": 0},
@@ -122,8 +117,8 @@ def test_connector_standard_customers(conn: sqlite3.Connection, network: dict[st
             customer_id=rid(stdcust_driver))
     connector_on(conn, network, label="CH1", standard="chademo", max_power_kw=50)
     report = cross_hardware.connector_standard_customers(conn, *DEC)
-    expect_rows(report, "standards", "standard", {
-        "ccs": {"connectors": 1, "sessions": 1, "customers": 1, "amount_cents": 950},
+    expect_rows(report, "standards", "standard", { "ccs": {"connectors": 1, "sessions": 1,
+            "customers": 1, "amount_cents": 950},
         "type2": {"connectors": 1, "sessions": 1, "customers": 1, "energy_mwh": 10000000},
         "chademo": {"connectors": 1, "sessions": 0},
     }, sessions=2)

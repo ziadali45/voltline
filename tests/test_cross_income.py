@@ -10,11 +10,13 @@ from conftest import (
     DEC,
     completed_session,
     expect_rows,
+    generated_invoice,
     issued_invoice,
     make,
     payment_for,
+    settlement_for,
 )
-from voltline.domain import cross_income, invoicing, roaming
+from voltline.domain import cross_income, invoicing
 from voltline.store import Record, rid
 
 
@@ -29,8 +31,8 @@ def test_invoice_period_length_band_customers(
             period_end=date(2026, 12, 13))
     invoicing.issue_invoice(conn, rid(invlen_week_invoice), actor=ACTOR)
     report = cross_income.invoice_period_length_band_customers(conn, *DEC)
-    expect_rows(report, "bands", "period_length_band", {
-        "1_to_4w": {"invoices": 1, "total_cents": 950, "customers": 1},
+    expect_rows(report, "bands", "period_length_band", { "1_to_4w": {"invoices": 1,
+            "total_cents": 950, "customers": 1},
         "under_1w": {"invoices": 1, "total_cents": 950},
         "1_to_3m": {"invoices": 0},
     }, invoices=2)
@@ -49,8 +51,8 @@ def test_payment_method_customer_status(
     payment_for(conn, network, amount_cents=300, method="bank_transfer", status="pending",
         received_at="2026-12-13T10:00:00Z")
     report = cross_income.payment_method_customer_status(conn, *DEC)
-    expect_rows(report, "methods", "method", {
-        "card": {"payments": 1, "completed": 1, "completed_cents": 950},
+    expect_rows(report, "methods", "method", { "card": {"payments": 1, "completed": 1,
+            "completed_cents": 950},
         "wallet": {"payments": 1, "failed": 1, "suspended_customers": 1},
         "cash": {"refunded": 1},
         "bank_transfer": {"pending": 1},
@@ -61,8 +63,7 @@ def test_settlement_due_band_partners(conn: sqlite3.Connection, network: dict[st
     setdue_partner = make(conn, "roaming_partner", status="active", commission_bps=1000,
             settlement_currency="EUR")
     completed_session(conn, network, day=9, partner=setdue_partner, external_id="EXT-DUE-1")
-    roaming.generate_settlement(conn, actor=ACTOR, partner_id=rid(setdue_partner),
-            period_start=DEC[0], period_end=DEC[1])
+    settlement_for(conn, setdue_partner)
     setdue_rival = make(conn, "roaming_partner", status="active", commission_bps=2500,
             settlement_currency="USD")
     make(conn, "settlement", roaming_partner_id=rid(setdue_rival), period_start="2026-11-01",
@@ -72,8 +73,8 @@ def test_settlement_due_band_partners(conn: sqlite3.Connection, network: dict[st
     make(conn, "settlement", roaming_partner_id=rid(setdue_third), period_start="2026-11-01",
             period_end="2026-11-30", status="paid", due_on="2026-12-25")
     report = cross_income.settlement_due_band_partners(conn, date(2026, 12, 20))
-    expect_rows(report, "bands", "due_band", {
-        "later": {"settlements": 1, "gross_cents": 950, "net_cents": 855},
+    expect_rows(report, "bands", "due_band", { "later": {"settlements": 1, "gross_cents": 950,
+            "net_cents": 855},
         "overdue_by_date": {"settlements": 1, "disputed": 1},
         "closed": {"settlements": 1},
         "due_within_14": {"settlements": 0},
@@ -91,8 +92,8 @@ def test_customer_balance_band_payments(
             status="failed", received_at="2026-12-12T12:00:00Z")
     make(conn, "customer", email="quiet10@example.com")
     report = cross_income.customer_balance_band_payments(conn, *DEC)
-    expect_rows(report, "bands", "balance_band", {
-        "settled": {"customers": 2, "payments": 1, "completed_cents": 950},
+    expect_rows(report, "bands", "balance_band", { "settled": {"customers": 2, "payments": 1,
+            "completed_cents": 950},
         "under_10": {"customers": 1, "payments": 1, "failed": 1, "failure_permille": 1000},
         "100_plus": {"customers": 0},
     }, payments=2)
@@ -114,8 +115,8 @@ def test_roaming_partner_status_sessions(
     make(conn, "roaming_partner", status="suspended", commission_bps=900,
             settlement_currency="GBP")
     report = cross_income.roaming_partner_status_sessions(conn, *DEC)
-    expect_rows(report, "statuses", "partner_status", {
-        "active": {"partners": 1, "sessions": 1, "amount_cents": 950},
+    expect_rows(report, "statuses", "partner_status", { "active": {"partners": 1, "sessions": 1,
+            "amount_cents": 950},
         "terminated": {"partners": 1, "sessions": 1, "energy_mwh": 10000000},
         "suspended": {"partners": 1, "sessions": 0},
     }, sessions=2)
@@ -125,12 +126,11 @@ def test_invoice_customer_credit_band(conn: sqlite3.Connection, network: dict[st
     issued_invoice(conn, network, day=8)
     credinv_zero = make(conn, "customer", credit_limit_cents=0, email="zeroinv@example.com")
     completed_session(conn, network, day=9, customer=credinv_zero)
-    invoicing.generate_invoice(conn, actor=ACTOR, customer_id=rid(credinv_zero),
-            period_start=DEC[0], period_end=DEC[1])
+    generated_invoice(conn, network, credinv_zero)
     make(conn, "customer", credit_limit_cents=10_000, email="midinv@example.com")
     report = cross_income.invoice_customer_credit_band(conn, *DEC)
-    expect_rows(report, "bands", "credit_band", {
-        "200_plus": {"customers": 1, "invoices": 1, "issued": 1, "total_cents": 950},
+    expect_rows(report, "bands", "credit_band", { "200_plus": {"customers": 1, "invoices": 1,
+            "issued": 1, "total_cents": 950},
         "zero": {"customers": 1, "invoices": 1, "issued": 0},
         "50_to_199": {"customers": 1, "invoices": 0},
     }, invoices=2)

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
 
 from conftest import (
     ACTOR,
@@ -18,6 +17,7 @@ from conftest import (
     ops_key,
     peak_load_event,
     receipt_notification,
+    scheduled_job,
     seeded_fault,
     target_on,
 )
@@ -29,13 +29,8 @@ def test_fault_severity_maintenance(conn: sqlite3.Connection, network: dict[str,
     sevjob_fault = seeded_fault(
         conn, rid(network["charge_point"]), "E-HIGH", "high",
         at(10, 9))
-    sevjob_job = faults.schedule_maintenance(
-        conn, actor=ACTOR,
-        charge_point_id=rid(network["charge_point"]),
-        title="Replace contactor",
-        scheduled_for=date(2026, 12, 11),
-        fault_id=rid(sevjob_fault), technician="Ada",
-        estimated_cost_cents=10_000)
+    sevjob_job = scheduled_job(conn, network, "Replace contactor", estimated=10_000,
+        technician="Ada", fault=sevjob_fault)
     faults.complete_maintenance(
         conn, rid(sevjob_job), actor=ACTOR,
         actual_cost_cents=12_000,
@@ -65,29 +60,14 @@ def test_maintenance_technician_faults(
     techjob_fault = seeded_fault(
         conn, rid(network["charge_point"]), "E-CRIT",
         "critical", at(9, 8))
-    techjob_ada = faults.schedule_maintenance(
-        conn, actor=ACTOR,
-        charge_point_id=rid(network["charge_point"]),
-        title="Swap power module",
-        scheduled_for=date(2026, 12, 10),
-        fault_id=rid(techjob_fault), technician="Ada",
-        estimated_cost_cents=10_000)
+    techjob_ada = scheduled_job(conn, network, "Swap power module", day=10, estimated=10_000,
+        technician="Ada", fault=techjob_fault)
     faults.complete_maintenance(
         conn, rid(techjob_ada), actor=ACTOR,
         actual_cost_cents=12_000,
         moment=at(10, 16))
-    faults.schedule_maintenance(
-        conn, actor=ACTOR,
-        charge_point_id=rid(network["charge_point"]),
-        title="Inspect cable",
-        scheduled_for=date(2026, 12, 12), technician="Ben",
-        estimated_cost_cents=5_000)
-    techjob_idle = faults.schedule_maintenance(
-        conn, actor=ACTOR,
-        charge_point_id=rid(network["charge_point"]),
-        title="Paint bay lines",
-        scheduled_for=date(2026, 12, 13),
-        estimated_cost_cents=3_000)
+    scheduled_job(conn, network, "Inspect cable", day=12, estimated=5_000, technician="Ben")
+    techjob_idle = scheduled_job(conn, network, "Paint bay lines", day=13, estimated=3_000)
     faults.cancel_maintenance(
         conn, rid(techjob_idle), actor=ACTOR)
     report = cross_operations.maintenance_technician_faults(conn, *DEC)
@@ -130,10 +110,7 @@ def test_site_status_load_events(conn: sqlite3.Connection, network: dict[str, Re
 
 def test_campaign_status_targets(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     campstat_draft = make_campaign(conn, "Winter rollout")
-    make(conn, "campaign_target",
-         campaign_id=rid(campstat_draft),
-         charge_point_id=rid(network["charge_point"]),
-         status="updated")
+    target_on(conn, campstat_draft, network["charge_point"], status="updated")
     campstat_point = make(
         conn, "charge_point", site_id=rid(network["site"]))
     target_on(conn, campstat_draft, campstat_point, status="failed")
@@ -141,10 +118,7 @@ def test_campaign_status_targets(conn: sqlite3.Connection, network: dict[str, Re
         conn, "firmware_campaign", name="Spring rollout",
         target_version="2.1.0", status="rolling",
         scheduled_for="2026-12-20")
-    make(conn, "campaign_target",
-         campaign_id=rid(campstat_rolling),
-         charge_point_id=rid(network["charge_point"]),
-         status="pending")
+    target_on(conn, campstat_rolling, network["charge_point"], status="pending")
     report = cross_operations.campaign_status_targets(conn, *DEC)
     expect_rows(report, "statuses", "campaign_status", { "draft": {
             "campaigns": 1,
