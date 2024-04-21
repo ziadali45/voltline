@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
 
 from conftest import (
     DEC,
+    at,
     completed_session,
     expect_rows,
     fault_on,
@@ -20,7 +20,6 @@ from conftest import (
 )
 from voltline.domain import cross_grid
 from voltline.store import Record, rid
-from voltline.timeutil import UTC
 
 
 def test_site_city_sessions(
@@ -44,11 +43,10 @@ def test_connector_standard_faults(conn: sqlite3.Connection, network: dict[str, 
     stdflt_plug = type2_plug(conn, network)
     fault_on(conn, network, connector_id=rid(stdflt_plug), code="E-T2", severity="low",
         status="open", source="customer", reported_at="2026-12-11T09:00:00Z")
-    seeded_fault(conn, rid(network["charge_point"]), "E-CP", "critical", datetime(2026, 12, 12,
-            9, tzinfo=UTC))
+    seeded_fault(conn, rid(network["charge_point"]), "E-CP", "critical", at(12, 9))
     report = cross_grid.connector_standard_faults(conn, *DEC)
-    expect_rows(report, "standards", "standard", {
-        "ccs": {"connectors": 1, "faults": 1, "severe": 1, "open_faults": 1},
+    expect_rows(report, "standards", "standard", { "ccs": {"connectors": 1, "faults": 1,
+            "severe": 1, "open_faults": 1},
         "type2": {"connectors": 1, "faults": 1, "severe": 0},
         "chademo": {"connectors": 0},
     }, faults=2, connectors=2)
@@ -63,8 +61,8 @@ def test_charge_point_model_sessions(conn: sqlite3.Connection, network: dict[str
     session_on(conn, network, day=13, end_meter=21_000_000, connector_id=rid(modss2_plug))
     make(conn, "charge_point", site_id=rid(network["site"]), vendor="ABB", model="Terra 360")
     report = cross_grid.charge_point_model_sessions(conn, *DEC)
-    expect_rows(report, "models", "model", {
-        "unknown_model": {"charge_points": 1, "sessions": 1},
+    expect_rows(report, "models", "model", { "unknown_model": {"charge_points": 1,
+            "sessions": 1},
         "Sicharge D": {"charge_points": 1, "sessions": 1, "amount_cents": 950},
         "Terra 360": {"charge_points": 1, "sessions": 0},
     }, sessions=2)
@@ -78,8 +76,8 @@ def test_site_status_reservations(conn: sqlite3.Connection, network: dict[str, R
             standard="ccs")
     reservation_on(conn, network, day=12, connector=sitres_plug, status="no_show", hold_fee=300)
     report = cross_grid.site_status_reservations(conn, *DEC)
-    expect_rows(report, "statuses", "site_status", {
-        "active": {"sites": 1, "reservations": 1, "completed": 1, "hold_fees_cents": 500},
+    expect_rows(report, "statuses", "site_status", { "active": {"sites": 1, "reservations": 1,
+            "completed": 1, "hold_fees_cents": 500},
         "maintenance": {"sites": 1, "reservations": 1, "no_show": 1, "no_show_permille": 1000},
         "planned": {"sites": 0},
     }, reservations=2)
@@ -94,8 +92,8 @@ def test_load_event_cap_band_sites(conn: sqlite3.Connection, network: dict[str, 
             ends_at="2026-12-12T20:00:00Z", cap_kw=450, reason="grid_signal",
             status="scheduled")
     report = cross_grid.load_event_cap_band_sites(conn, *DEC)
-    expect_rows(report, "bands", "cap_band", {
-        "200_to_399kw": {"events": 1, "cap_kw_total": 200, "active_site_events": 1},
+    expect_rows(report, "bands", "cap_band", { "200_to_399kw": {"events": 1,
+            "cap_kw_total": 200, "active_site_events": 1},
         "under_100kw": {"events": 1, "active_events": 1},
         "400_plus_kw": {"events": 1, "active_site_events": 0},
         "100_to_199kw": {"events": 0},
@@ -110,8 +108,8 @@ def test_connector_power_band_reservations(
     reservation_on(conn, network, day=12, hours=2, connector=pwres_plug, status="no_show",
         hold_fee=200)
     report = cross_grid.connector_power_band_reservations(conn, *DEC)
-    expect_rows(report, "bands", "power_band", {
-        "150_plus_kw": {"connectors": 1, "reservations": 1, "completed": 1},
+    expect_rows(report, "bands", "power_band", { "150_plus_kw": {"connectors": 1,
+            "reservations": 1, "completed": 1},
         "22_to_49kw": {
             "connectors": 1,
             "reservations": 1,

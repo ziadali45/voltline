@@ -13,7 +13,7 @@ from conftest import (
     expect_rows,
     fault_on,
     make,
-    seeded_booking,
+    reservation_on,
     type2_plug,
 )
 from voltline.domain import charging, cross_network
@@ -60,8 +60,8 @@ def test_site_country_charging(conn: sqlite3.Connection, network: dict[str, Reco
         conn, rid(eg_session), actor=ACTOR, end_meter_mwh=21_000_000,
         ended_at=at(12, 11))
     report = cross_network.site_country_charging(conn, *DEC)
-    expect_rows(report, "countries", "country_code", {
-        "unknown": {"sites": 1, "sessions": 1, "amount_cents": 950},
+    expect_rows(report, "countries", "country_code", { "unknown": {"sites": 1, "sessions": 1,
+            "amount_cents": 950},
         "EG": {
             "sessions": 1,
             "energy_mwh": 20_000_000,
@@ -114,19 +114,10 @@ def test_site_status_open_faults(conn: sqlite3.Connection, network: dict[str, Re
 def test_connector_standard_reservations(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    seeded_booking(conn, network, network["customer"],
-                   at(10, 10),
-                   at(10, 11),
-                   status="completed", hold_fee=500)
-    seeded_booking(conn, network, network["customer"],
-                   at(11, 10),
-                   at(11, 10, 30),
-                   status="cancelled")
+    reservation_on(conn, network, day=10, status="completed", hold_fee=500)
+    reservation_on(conn, network, day=11, hours=0, minutes=30, status="cancelled")
     type2 = type2_plug(conn, network)
-    seeded_booking(conn, network, network["customer"],
-                   at(12, 10),
-                   at(12, 11),
-                   status="no_show", hold_fee=300, connector=type2)
+    reservation_on(conn, network, day=12, connector=type2, status="no_show", hold_fee=300)
     report = cross_network.connector_standard_reservations(conn, *DEC)
     expect_rows(report, "standards", "standard", { "ccs": {
             "connectors": 1,
