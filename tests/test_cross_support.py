@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
 
 from conftest import (
     ACTOR,
@@ -19,6 +18,7 @@ from conftest import (
     ops_key,
     peak_load_event,
     receipt_notification,
+    scheduled_job,
     seeded_fault,
     target_on,
 )
@@ -36,8 +36,8 @@ def test_fault_status_severity_sources(
     fault_on(conn, network, code="E-FS3", severity="medium", status="acknowledged",
         source="operator", reported_at="2026-12-12T09:00:00Z")
     report = cross_support.fault_status_severity_sources(conn, *DEC)
-    expect_rows(report, "statuses", "fault_status", {
-        "open": {"faults": 1, "severe": 1, "critical": 1, "telemetry": 1},
+    expect_rows(report, "statuses", "fault_status", { "open": {"faults": 1, "severe": 1,
+            "critical": 1, "telemetry": 1},
         "resolved": {"faults": 1, "customer": 1},
         "acknowledged": {"faults": 1, "operator": 1},
         "closed": {"faults": 0},
@@ -49,22 +49,16 @@ def test_maintenance_technician_status_faults(
 ) -> None:
     techstat_fault = seeded_fault(conn, rid(network["charge_point"]), "E-TS", "high",
             at(10, 9))
-    techstat_done = faults.schedule_maintenance(conn, actor=ACTOR,
-            charge_point_id=rid(network["charge_point"]), title="Replace fan",
-            scheduled_for=date(2026, 12, 11), fault_id=rid(techstat_fault), technician="Ada",
-            estimated_cost_cents=8_000)
+    techstat_done = scheduled_job(conn, network, "Replace fan", estimated=8_000,
+        technician="Ada", fault=techstat_fault)
     faults.complete_maintenance(conn, rid(techstat_done), actor=ACTOR, actual_cost_cents=9_000,
             moment=at(11, 14))
-    faults.schedule_maintenance(conn, actor=ACTOR,
-            charge_point_id=rid(network["charge_point"]), title="Inspect cable",
-            scheduled_for=date(2026, 12, 12), technician="Ben", estimated_cost_cents=5_000)
-    techstat_idle = faults.schedule_maintenance(conn, actor=ACTOR,
-            charge_point_id=rid(network["charge_point"]), title="Paint bay",
-            scheduled_for=date(2026, 12, 13), estimated_cost_cents=3_000)
+    scheduled_job(conn, network, "Inspect cable", day=12, estimated=5_000, technician="Ben")
+    techstat_idle = scheduled_job(conn, network, "Paint bay", day=13, estimated=3_000)
     faults.cancel_maintenance(conn, rid(techstat_idle), actor=ACTOR)
     report = cross_support.maintenance_technician_status_faults(conn, *DEC)
-    expect_rows(report, "technicians", "technician", {
-        "Ada": {"jobs": 1, "completed": 1, "severe_linked": 1, "actual_cents": 9000},
+    expect_rows(report, "technicians", "technician", { "Ada": {"jobs": 1, "completed": 1,
+            "severe_linked": 1, "actual_cents": 9000},
         "Ben": {"jobs": 1, "scheduled": 1},
         "unassigned": {"jobs": 1, "cancelled": 1},
     }, jobs=3)
@@ -74,17 +68,15 @@ def test_campaign_target_status_versions(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     tgtstat_draft = make_campaign(conn, "Winter rollout")
-    make(conn, "campaign_target", campaign_id=rid(tgtstat_draft),
-            charge_point_id=rid(network["charge_point"]), status="updated")
+    target_on(conn, tgtstat_draft, network["charge_point"], status="updated")
     tgtstat_point = make(conn, "charge_point", site_id=rid(network["site"]), vendor="ABB")
     target_on(conn, tgtstat_draft, tgtstat_point, status="failed")
     tgtstat_rolling = make(conn, "firmware_campaign", name="Spring rollout",
             target_version="2.1.0", status="rolling", scheduled_for="2026-12-20")
-    make(conn, "campaign_target", campaign_id=rid(tgtstat_rolling),
-            charge_point_id=rid(network["charge_point"]), status="pending")
+    target_on(conn, tgtstat_rolling, network["charge_point"], status="pending")
     report = cross_support.campaign_target_status_versions(conn, *DEC)
-    expect_rows(report, "statuses", "target_status", {
-        "updated": {"targets": 1, "versions": 1, "draft_campaigns": 1},
+    expect_rows(report, "statuses", "target_status", { "updated": {"targets": 1, "versions": 1,
+            "draft_campaigns": 1},
         "failed": {"targets": 1, "campaigns": 1},
         "pending": {"targets": 1, "rolling_campaigns": 1},
         "updating": {"targets": 0},
@@ -101,8 +93,8 @@ def test_notification_channel_status_customers(
     notification_for(conn, network, channel="push", template="receipt", status="queued",
         payload_summary="receipt 950")
     report = cross_support.notification_channel_status_customers(conn)
-    expect_rows(report, "channels", "channel", {
-        "email": {"notifications": 1, "sent": 1, "active_customers": 1},
+    expect_rows(report, "channels", "channel", { "email": {"notifications": 1, "sent": 1,
+            "active_customers": 1},
         "sms": {"notifications": 1, "failed": 1, "suspended_customers": 1},
         "push": {"notifications": 1, "queued": 1},
     }, notifications=3, hidden=("balance due",))
@@ -118,8 +110,8 @@ def test_customer_status_api_key_scopes(
             scopes="read,write", status="active")
     make(conn, "customer", status="closed", email="gone11b@example.com")
     report = cross_support.customer_status_api_key_scopes(conn)
-    expect_rows(report, "statuses", "customer_status", {
-        "active": {"customers": 1, "keys": 2, "admin_keys": 1, "revoked_keys": 1},
+    expect_rows(report, "statuses", "customer_status", { "active": {"customers": 1, "keys": 2,
+            "admin_keys": 1, "revoked_keys": 1},
         "suspended": {"customers": 1, "keys": 1, "write_keys": 1},
         "closed": {"customers": 1, "keys": 0},
     }, keys=3, hidden=("key_hash",))

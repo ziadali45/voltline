@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
 
 from conftest import (
     ACTOR,
     DEC,
+    at,
     completed_session,
     connector_on,
     expect_rows,
@@ -22,7 +22,6 @@ from conftest import (
 )
 from voltline.domain import accounts, cross_usage
 from voltline.store import Record, rid
-from voltline.timeutil import UTC
 
 
 def test_session_weekday_band_customers(
@@ -31,8 +30,8 @@ def test_session_weekday_band_customers(
     completed_session(conn, network, day=12, end_meter=11_000_000)
     completed_session(conn, network, day=14)
     report = cross_usage.session_weekday_band_customers(conn, *DEC)
-    expect_rows(report, "weekdays", "weekday", {
-        "thursday": {"sessions": 1, "amount_cents": 950},
+    expect_rows(report, "weekdays", "weekday", { "thursday": {"sessions": 1,
+            "amount_cents": 950},
         "saturday": {"sessions": 1, "energy_mwh": 10000000},
         "monday": {"sessions": 1, "customers": 1},
         "friday": {"sessions": 0},
@@ -53,18 +52,16 @@ def test_reservation_weekday_outcomes(conn: sqlite3.Connection, network: dict[st
 
 
 def test_site_city_faults(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    seeded_fault(conn, rid(network["charge_point"]), "E-CF9", "high", datetime(2026, 12, 10, 9,
-            tzinfo=UTC))
+    seeded_fault(conn, rid(network["charge_point"]), "E-CF9", "high", at(10, 9))
     cityflt_site = make(conn, "site", city="Berlin", country_code="DE",
             timezone="Europe/Berlin")
     cityflt_point = make(conn, "charge_point", site_id=rid(cityflt_site), vendor="Siemens")
-    seeded_fault(conn, rid(cityflt_point), "E-BER", "low", datetime(2026, 12, 11, 9,
-            tzinfo=UTC))
+    seeded_fault(conn, rid(cityflt_point), "E-BER", "low", at(11, 9))
     cityflt_paris = make(conn, "site", city="Paris", country_code="FR", timezone="Europe/Paris")
     make(conn, "charge_point", site_id=rid(cityflt_paris), vendor="ABB")
     report = cross_usage.site_city_faults(conn, *DEC)
-    expect_rows(report, "cities", "city", {
-        "unknown_city": {"sites": 1, "faults": 1, "severe": 1},
+    expect_rows(report, "cities", "city", { "unknown_city": {"sites": 1, "faults": 1,
+            "severe": 1},
         "Berlin": {"sites": 1, "faults": 1, "severe": 0},
         "Paris": {"sites": 1, "faults": 0},
     }, faults=2)
@@ -81,8 +78,8 @@ def test_connector_power_band_customers(
             customer_id=rid(pwcust_driver))
     connector_on(conn, network, label="S7", standard="type2", max_power_kw=7)
     report = cross_usage.connector_power_band_customers(conn, *DEC)
-    expect_rows(report, "bands", "power_band", {
-        "150_plus_kw": {"connectors": 1, "sessions": 1, "customers": 1},
+    expect_rows(report, "bands", "power_band", { "150_plus_kw": {"connectors": 1, "sessions": 1,
+            "customers": 1},
         "22_to_49kw": {"connectors": 1, "sessions": 1, "customers": 1},
         "under_22kw": {"connectors": 1, "sessions": 0},
     }, sessions=2)
@@ -97,8 +94,8 @@ def test_customer_status_sessions(
     accounts.set_customer_status(conn, rid(custss_other), "suspended", actor=ACTOR)
     make(conn, "customer", status="closed", email="gone11@example.com")
     report = cross_usage.customer_status_sessions(conn, *DEC)
-    expect_rows(report, "statuses", "customer_status", {
-        "active": {"customers": 1, "sessions": 1, "amount_cents": 950},
+    expect_rows(report, "statuses", "customer_status", { "active": {"customers": 1,
+            "sessions": 1, "amount_cents": 950},
         "suspended": {"customers": 1, "sessions": 1, "energy_mwh": 10000000},
         "closed": {"customers": 1, "sessions": 0},
     }, sessions=2)
