@@ -171,6 +171,15 @@ def period_verb(group: str, name: str, help_text: str,
                 actor=False, args=(*PERIOD_ARGS, *extra))
 
 
+def period_limit_verb(group: str, name: str, help_text: str,
+                      func: Callable[..., object], *, limit: int = 20,
+                      limit_help: str | None = None) -> Verb:
+    """A period report verb bounded by --limit (top-N read models)."""
+    return period_verb(
+        group, name, help_text, func,
+        extra=(arg("--limit", int, default=limit, help=limit_help),))
+
+
 def record_verb(group: str, name: str, help_text: str,
                 func: Callable[..., object]) -> Verb:
     """A read-only verb over one record id, with no other arguments."""
@@ -185,9 +194,20 @@ def limit_verb(group: str, name: str, help_text: str,
 
 
 def today_verb(group: str, name: str, help_text: str,
-               func: Callable[..., object]) -> Verb:
+               func: Callable[..., object], *,
+               extra: tuple[Arg, ...] = ()) -> Verb:
     """A read-only aging verb anchored on an explicit --today date."""
-    return Verb(group, name, help_text, func, actor=False, args=TODAY_ARGS)
+    return Verb(group, name, help_text, func, actor=False,
+                args=(*TODAY_ARGS, *extra))
+
+
+def today_limit_verb(group: str, name: str, help_text: str,
+                     func: Callable[..., object], *, limit: int = 20,
+                     limit_help: str | None = None) -> Verb:
+    """A today-anchored report verb bounded by --limit."""
+    return today_verb(
+        group, name, help_text, func,
+        extra=(arg("--limit", int, default=limit, help=limit_help),))
 
 
 def _verb_handler(verb: Verb) -> Handler:
