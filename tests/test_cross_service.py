@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, datetime
 
 from conftest import (
     ACTOR,
@@ -18,12 +17,12 @@ from conftest import (
     ops_key,
     peak_load_event,
     receipt_notification,
+    scheduled_job,
     seeded_fault,
     target_on,
 )
 from voltline.domain import cross_service, faults
 from voltline.store import Record, rid
-from voltline.timeutil import UTC
 
 
 def test_maintenance_job_status_fault_severity(
@@ -31,25 +30,19 @@ def test_maintenance_job_status_fault_severity(
 ) -> None:
     jobsev_fault = seeded_fault(conn, rid(network["charge_point"]), "E-JOB", "high",
             at(10, 9))
-    jobsev_done = faults.schedule_maintenance(conn, actor=ACTOR,
-            charge_point_id=rid(network["charge_point"]), title="Replace fan",
-            scheduled_for=date(2026, 12, 11), fault_id=rid(jobsev_fault), technician="Ada",
-            estimated_cost_cents=8_000)
+    jobsev_done = scheduled_job(conn, network, "Replace fan", estimated=8_000, technician="Ada",
+        fault=jobsev_fault)
     faults.complete_maintenance(conn, rid(jobsev_done), actor=ACTOR, actual_cost_cents=9_000,
             moment=at(11, 14))
-    faults.schedule_maintenance(conn, actor=ACTOR,
-            charge_point_id=rid(network["charge_point"]), title="Inspect cable",
-            scheduled_for=date(2026, 12, 12), technician="Ben", estimated_cost_cents=5_000)
+    scheduled_job(conn, network, "Inspect cable", day=12, estimated=5_000, technician="Ben")
     jobsev_low = seeded_fault(conn, rid(network["charge_point"]), "E-LOW2", "low",
             at(12, 9))
-    jobsev_idle = faults.schedule_maintenance(conn, actor=ACTOR,
-            charge_point_id=rid(network["charge_point"]), title="Paint bay",
-            scheduled_for=date(2026, 12, 13), fault_id=rid(jobsev_low),
-            estimated_cost_cents=3_000)
+    jobsev_idle = scheduled_job(conn, network, "Paint bay", day=13, estimated=3_000,
+        fault=jobsev_low)
     faults.cancel_maintenance(conn, rid(jobsev_idle), actor=ACTOR)
     report = cross_service.maintenance_job_status_fault_severity(conn, *DEC)
-    expect_rows(report, "statuses", "job_status", {
-        "completed": {"jobs": 1, "fault_linked": 1, "severe_linked": 1, "actual_cents": 9000},
+    expect_rows(report, "statuses", "job_status", { "completed": {"jobs": 1, "fault_linked": 1,
+            "severe_linked": 1, "actual_cents": 9000},
         "scheduled": {"jobs": 1, "fault_linked": 0},
         "cancelled": {"jobs": 1, "fault_linked": 1, "severe_linked": 0},
         "in_progress": {"jobs": 0},
@@ -57,14 +50,11 @@ def test_maintenance_job_status_fault_severity(
 
 
 def test_fault_code_recurrence_sites(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    seeded_fault(conn, rid(network["charge_point"]), "E-HEAT", "high", datetime(2026, 12, 10,
-            9, tzinfo=UTC))
+    seeded_fault(conn, rid(network["charge_point"]), "E-HEAT", "high", at(10, 9))
     codeflt_site = make(conn, "site", city="Leeds", country_code="GB", timezone="Europe/London")
     codeflt_point = make(conn, "charge_point", site_id=rid(codeflt_site), vendor="ABB")
-    seeded_fault(conn, rid(codeflt_point), "E-HEAT", "low", datetime(2026, 12, 11, 9,
-            tzinfo=UTC))
-    seeded_fault(conn, rid(network["charge_point"]), "E-FAN", "medium", datetime(2026, 12, 12,
-            9, tzinfo=UTC))
+    seeded_fault(conn, rid(codeflt_point), "E-HEAT", "low", at(11, 9))
+    seeded_fault(conn, rid(network["charge_point"]), "E-FAN", "medium", at(12, 9))
     report = cross_service.fault_code_recurrence_sites(conn, *DEC)
     expect_rows(report, "codes", "code", {
         "E-HEAT": { "faults": 2, "sites": 2, "severe": 1, "open_faults": 2,
@@ -77,14 +67,12 @@ def test_campaign_scheduled_weekday_targets(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     campwd_monday = make_campaign(conn, "Monday rollout")
-    make(conn, "campaign_target", campaign_id=rid(campwd_monday),
-            charge_point_id=rid(network["charge_point"]), status="updated")
+    target_on(conn, campwd_monday, network["charge_point"], status="updated")
     campwd_point = make(conn, "charge_point", site_id=rid(network["site"]), vendor="ABB")
     target_on(conn, campwd_monday, campwd_point, status="failed")
     campwd_sunday = make(conn, "firmware_campaign", name="Sunday rollout",
             target_version="2.1.0", status="rolling", scheduled_for="2026-12-20")
-    make(conn, "campaign_target", campaign_id=rid(campwd_sunday),
-            charge_point_id=rid(network["charge_point"]), status="pending")
+    target_on(conn, campwd_sunday, network["charge_point"], status="pending")
     report = cross_service.campaign_scheduled_weekday_targets(conn, *DEC)
     expect_rows(report, "weekdays", "scheduled_weekday", {
         "monday": { "campaigns": 1, "targets": 2, "updated": 1, "failed": 1,
@@ -105,8 +93,8 @@ def test_load_event_duration_band_sites(
             ends_at="2026-12-12T16:00:00Z", cap_kw=450, reason="maintenance",
             status="scheduled")
     report = cross_service.load_event_duration_band_sites(conn, *DEC)
-    expect_rows(report, "bands", "duration_band", {
-        "1_to_2h": {"events": 1, "cap_kw_total": 200, "active_site_events": 1},
+    expect_rows(report, "bands", "duration_band", { "1_to_2h": {"events": 1,
+            "cap_kw_total": 200, "active_site_events": 1},
         "under_1h": {"events": 1, "active_events": 1},
         "6_plus_h": {"events": 1, "active_site_events": 0},
         "3_to_5h": {"events": 0},
@@ -123,8 +111,8 @@ def test_notification_status_channel_customers(
     notification_for(conn, network, channel="push", template="receipt", status="queued",
         payload_summary="receipt 950")
     report = cross_service.notification_status_channel_customers(conn)
-    expect_rows(report, "statuses", "notification_status", {
-        "sent": {"notifications": 1, "email_count": 1, "active_customers": 1},
+    expect_rows(report, "statuses", "notification_status", { "sent": {"notifications": 1,
+            "email_count": 1, "active_customers": 1},
         "failed": {"notifications": 1, "sms_count": 1, "suspended_customers": 1},
         "queued": {"notifications": 1, "push_count": 1},
     }, notifications=3, hidden=("balance due",))
