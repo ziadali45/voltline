@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, datetime
+from datetime import date
 
 from conftest import (
     ACTOR,
@@ -20,7 +20,6 @@ from conftest import (
 )
 from voltline.domain import charging, cross_people
 from voltline.store import Record, rid
-from voltline.timeutil import UTC
 
 
 def test_vehicle_model_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -31,8 +30,7 @@ def test_vehicle_model_sessions(conn: sqlite3.Connection, network: dict[str, Rec
         started_at=at(15, 10))
     charging.stop_session(conn, rid(modss_session),
                           actor=ACTOR, end_meter_mwh=11_000_000,
-                          ended_at=datetime(2026, 12, 15, 11,
-                                            tzinfo=UTC))
+                          ended_at=at(15, 11))
     report = cross_people.vehicle_model_sessions(conn, *DEC)
     expect_rows(report, "models", "model", { "no_vehicle": {"sessions": 1, "vehicles": 0},
         "Model 3": {"sessions": 1, "energy_mwh": 10000000, "amount_cents": 500, "vehicles": 1},
@@ -89,16 +87,14 @@ def test_vehicle_charge_band_sessions(conn: sqlite3.Connection, network: dict[st
         started_at=at(16, 10))
     charging.stop_session(conn, rid(vehchg_slow_session),
                           actor=ACTOR, end_meter_mwh=11_000_000,
-                          ended_at=datetime(2026, 12, 16, 11,
-                                            tzinfo=UTC))
+                          ended_at=at(16, 11))
     vehchg_fast = vehicle_for(conn, network, max_charge_kw=200, connector_standard="ccs")
     vehchg_fast_session = start_session(
         conn, network, vehicle_id=rid(vehchg_fast),
         started_at=at(17, 10))
     charging.stop_session(conn, rid(vehchg_fast_session),
                           actor=ACTOR, end_meter_mwh=21_000_000,
-                          ended_at=datetime(2026, 12, 17, 11,
-                                            tzinfo=UTC))
+                          ended_at=at(17, 11))
     report = cross_people.vehicle_charge_band_sessions(conn, *DEC)
     expect_rows(report, "bands", "charge_band", { "no_vehicle": {"sessions": 1},
         "under_50kw": {"sessions": 1, "energy_mwh": 10000000, "amount_cents": 500},
@@ -117,8 +113,8 @@ def test_customer_joined_weekday_sessions(
                       customer=joinwd_monday)
     make(conn, "customer", joined_on="2026-12-12")
     report = cross_people.customer_joined_weekday_sessions(conn, *DEC)
-    expect_rows(report, "weekdays", "joined_weekday", {
-        "unknown": {"customers": 1, "sessions": 1},
+    expect_rows(report, "weekdays", "joined_weekday", { "unknown": {"customers": 1,
+            "sessions": 1},
         "monday": { "customers": 1, "sessions": 1, "amount_cents": 950,
             "sessions_per_customer_milli": 1000},
         "saturday": {"customers": 1, "sessions": 0},
@@ -137,8 +133,8 @@ def test_customer_credit_band_notifications(
          payload_summary="balance due")
     make(conn, "customer", credit_limit_cents=10_000)
     report = cross_people.customer_credit_band_notifications(conn)
-    expect_rows(report, "bands", "credit_band", {
-        "200_plus": {"customers": 1, "notifications": 1, "sent": 1},
+    expect_rows(report, "bands", "credit_band", { "200_plus": {"customers": 1,
+            "notifications": 1, "sent": 1},
         "zero": {"customers": 1, "notifications": 1, "failed": 1, "failure_permille": 1000},
         "50_to_199": {"customers": 1, "notifications": 0},
         "under_50": {"customers": 0},

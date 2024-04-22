@@ -27,8 +27,8 @@ def test_tariff_session_fee_band_sessions(
     session_on(conn, network, day=13, end_meter=21_000_000, tariff_id=rid(feeband_heavy))
     make(conn, "tariff", status="draft", energy_rate_cents_per_kwh=40, session_fee_cents=25)
     report = cross_tariffs.tariff_session_fee_band_sessions(conn, *DEC)
-    expect_rows(report, "bands", "fee_band", {
-        "50_to_99": {"tariffs": 1, "sessions": 1, "amount_cents": 950},
+    expect_rows(report, "bands", "fee_band", { "50_to_99": {"tariffs": 1, "sessions": 1,
+            "amount_cents": 950},
         "no_fee": {"sessions": 1, "amount_cents": 1200},
         "100_plus": {"sessions": 1, "amount_cents": 750},
         "under_50": {"tariffs": 1, "sessions": 0},
@@ -45,8 +45,8 @@ def test_tariff_min_charge_band_sessions(
     make(conn, "tariff", status="active", energy_rate_cents_per_kwh=35, session_fee_cents=0,
             min_charge_cents=1500)
     report = cross_tariffs.tariff_min_charge_band_sessions(conn, *DEC)
-    expect_rows(report, "bands", "min_charge_band", {
-        "no_minimum": {"tariffs": 1, "sessions": 1, "amount_cents": 950},
+    expect_rows(report, "bands", "min_charge_band", { "no_minimum": {"tariffs": 1,
+            "sessions": 1, "amount_cents": 950},
         "500_to_999": { "tariffs": 1, "sessions": 1, "energy_mwh": 10000000,
             "amount_cents": 800},
         "1000_plus": {"tariffs": 1, "sessions": 0},
@@ -77,8 +77,8 @@ def test_tariff_tax_band_sessions(conn: sqlite3.Connection, network: dict[str, R
     session_on(conn, network, day=16, end_meter=21_000_000, tariff_id=rid(taxband_taxed))
     make(conn, "tariff", status="draft", energy_rate_cents_per_kwh=40, tax_bps=500)
     report = cross_tariffs.tariff_tax_band_sessions(conn, *DEC)
-    expect_rows(report, "bands", "tax_band", {
-        "no_tax": {"tariffs": 1, "sessions": 1, "tax_cents": 0},
+    expect_rows(report, "bands", "tax_band", { "no_tax": {"tariffs": 1, "sessions": 1,
+            "tax_cents": 0},
         "10_to_24pct": {"tariffs": 1, "sessions": 1, "amount_cents": 1140, "tax_cents": 190},
         "under_10pct": {"tariffs": 1, "sessions": 0},
     }, sessions=2, tax_cents=190)
