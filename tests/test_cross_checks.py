@@ -13,10 +13,7 @@ from conftest import (
     make_campaign,
     nissan_leaf,
     ops_key,
-    peak_load_event,
-    receipt_notification,
     target_on,
-    tesla_model3,
     vehicle_for,
 )
 from voltline.domain import cross_checks
@@ -44,9 +41,8 @@ def test_campaign_target_charge_point_status(
 
 
 def test_load_event_reason_site_country(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], peak_event: Record
 ) -> None:
-    peak_load_event(conn, network)
     load_event_on(conn, network, starts_at="2026-12-11T17:00:00Z", ends_at="2026-12-11T17:30:00Z",
         cap_kw=80, reason="emergency", status="active")
     loadctry_site = make(conn, "site", city="Berlin", country_code="DE",
@@ -64,9 +60,8 @@ def test_load_event_reason_site_country(
 
 
 def test_notification_customer_credit_band(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], receipt: Record
 ) -> None:
-    receipt_notification(conn, network)
     notcred_zero = make(conn, "customer", credit_limit_cents=0, email="zero12b@example.com")
     make(conn, "notification", customer_id=rid(notcred_zero), channel="sms",
             template="dunning", status="failed", payload_summary="balance due")
@@ -96,8 +91,10 @@ def test_api_key_customer_balance_band(
     }, keys=2, hidden=("key_hash",))
 
 
-def test_vehicle_customer_credit_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    tesla_model3(conn, network)
+def test_vehicle_customer_credit_band(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    tesla: Record,
+) -> None:
     vehicle_for(conn, network, make="VW", model="ID.4", battery_capacity_kwh=55, max_charge_kw=110,
         connector_standard="ccs")
     vehcred_zero = make(conn, "customer", credit_limit_cents=0, email="zeroveh@example.com")

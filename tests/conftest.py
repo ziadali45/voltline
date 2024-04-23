@@ -550,3 +550,29 @@ def dec_session(conn: object, network: dict[str, Record]) -> Record:
     the seed line.
     """
     return completed_session(conn, network, day=10)
+
+
+@pytest.fixture()
+def receipt(conn: object, network: dict[str, Record]) -> Record:
+    """Seeded network plus the standard sent receipt notification."""
+    return receipt_notification(conn, network)
+
+
+@pytest.fixture()
+def peak_event(conn: object, network: dict[str, Record]) -> Record:
+    """Seeded network plus the standard completed peak load event."""
+    return peak_load_event(conn, network)
+
+
+@pytest.fixture()
+def completed_booking(conn: object,
+                      network: dict[str, Record]) -> Record:
+    """Seeded network plus a completed 10 December reservation."""
+    return reservation_on(conn, network, day=10, status="completed",
+                          hold_fee=500)
+
+
+@pytest.fixture()
+def tesla(conn: object, network: dict[str, Record]) -> Record:
+    """Seeded network plus the standard Tesla Model 3 vehicle."""
+    return tesla_model3(conn, network)

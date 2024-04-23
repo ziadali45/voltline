@@ -12,7 +12,6 @@ from conftest import (
     make,
     notification_for,
     payment_for,
-    receipt_notification,
     reservation_on,
     vehicle_for,
 )
@@ -84,9 +83,8 @@ def test_customer_status_api_keys(conn: sqlite3.Connection, network: dict[str, R
 
 
 def test_notification_channel_customer_status(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], receipt: Record
 ) -> None:
-    receipt_notification(conn, network)
     notification_suspended = make(conn, "customer", status="suspended")
     make(conn, "notification", customer_id=rid(notification_suspended),
          channel="sms", template="dunning", status="failed")
@@ -100,9 +98,8 @@ def test_notification_channel_customer_status(
 
 
 def test_customer_credit_band_reservations(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], completed_booking: Record
 ) -> None:
-    reservation_on(conn, network, day=10, status="completed", hold_fee=500)
     small = make(conn, "customer", credit_limit_cents=10_000)
     reservation_on(conn, network, day=11, customer=small, status="no_show", hold_fee=300)
     make(conn, "customer", credit_limit_cents=0)
