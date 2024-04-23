@@ -38,9 +38,8 @@ def test_session_start_hour_band_customers(
 
 
 def test_reservation_start_hour_band_outcomes(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], completed_booking: Record
 ) -> None:
-    reservation_on(conn, network, day=10, status="completed", hold_fee=500)
     reservation_on(conn, network, day=11, hour=18, status="no_show", hold_fee=300)
     reservation_on(conn, network, day=12, hour=2, hold_fee=200)
     report = cross_demand.reservation_start_hour_band_outcomes(conn, *DEC)

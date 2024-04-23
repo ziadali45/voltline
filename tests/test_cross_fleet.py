@@ -10,10 +10,8 @@ from conftest import (
     expect_rows,
     make,
     nissan_leaf,
-    receipt_notification,
     reservation_on,
     session_on,
-    tesla_model3,
     type2_plug,
     vehicle_for,
 )
@@ -61,8 +59,10 @@ def test_vehicle_standard_sessions(
     }, sessions=3, amount_cents=2400)
 
 
-def test_customer_status_reservations(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    reservation_on(conn, network, day=10, status="completed", hold_fee=500)
+def test_customer_status_reservations(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    completed_booking: Record,
+) -> None:
     custres_suspended = make(conn, "customer", status="suspended", email="held@example.com")
     reservation_on(conn, network, day=12, customer=custres_suspended, hold_fee=400)
     report = cross_fleet.customer_status_reservations(conn, *DEC)
@@ -74,9 +74,8 @@ def test_customer_status_reservations(conn: sqlite3.Connection, network: dict[st
 
 
 def test_customer_balance_band_notifications(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], receipt: Record
 ) -> None:
-    receipt_notification(conn, network)
     balnot_owing = make(conn, "customer", email="owing@example.com")
     completed_session(conn, network, day=11, customer=balnot_owing)
     make(conn, "notification", customer_id=rid(balnot_owing), channel="sms",
@@ -91,9 +90,8 @@ def test_customer_balance_band_notifications(
 
 
 def test_vehicle_battery_band_customers(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], tesla: Record
 ) -> None:
-    tesla_model3(conn, network)
     vehicle_for(conn, network, make="VW", model="ID.4", battery_capacity_kwh=55, max_charge_kw=110,
         connector_standard="ccs")
     battcust_suspended = make(conn, "customer", status="suspended", email="parked@example.com")
@@ -107,9 +105,8 @@ def test_vehicle_battery_band_customers(
 
 
 def test_customer_joined_year_notifications(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], receipt: Record
 ) -> None:
-    receipt_notification(conn, network)
     joinyr_old = make(conn, "customer", joined_on="2025-06-01", email="old@example.com")
     make(conn, "notification", customer_id=rid(joinyr_old), channel="sms", template="dunning",
             status="failed", payload_summary="balance due")

@@ -15,7 +15,6 @@ from conftest import (
     nissan_leaf,
     seeded_fault,
     session_on,
-    tesla_model3,
     type2_plug,
     vehicle_for,
 )
@@ -69,9 +68,8 @@ def test_site_timezone_faults(conn: sqlite3.Connection, network: dict[str, Recor
 
 
 def test_vehicle_connector_standard_customers(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], tesla: Record
 ) -> None:
-    tesla_model3(conn, network)
     vehicle_for(conn, network, make="Renault", model="Zoe", battery_capacity_kwh=52,
         max_charge_kw=50, connector_standard="type2")
     vehstd2_suspended = make(conn, "customer", status="suspended", email="leaf10@example.com")

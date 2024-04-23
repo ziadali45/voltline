@@ -38,9 +38,8 @@ def test_session_tariff_currency_customers(
 
 
 def test_reservation_connector_standard_customers(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], completed_booking: Record
 ) -> None:
-    reservation_on(conn, network, day=10, status="completed", hold_fee=500)
     resstd_plug = type2_plug(conn, network)
     resstd_driver = make(conn, "customer", email="zoe12@example.com")
     reservation_on(conn, network, day=12, hours=2, customer=resstd_driver,
