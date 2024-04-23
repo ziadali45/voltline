@@ -12,7 +12,6 @@ from conftest import (
     fault_on,
     load_event_on,
     make,
-    peak_load_event,
     reservation_on,
     seeded_fault,
     session_on,
@@ -68,8 +67,10 @@ def test_charge_point_model_sessions(conn: sqlite3.Connection, network: dict[str
     }, sessions=2)
 
 
-def test_site_status_reservations(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    reservation_on(conn, network, day=10, status="completed", hold_fee=500)
+def test_site_status_reservations(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    completed_booking: Record,
+) -> None:
     sitres_site = make(conn, "site", status="maintenance", grid_capacity_kw=250)
     sitres_point = make(conn, "charge_point", site_id=rid(sitres_site), vendor="ABB")
     sitres_plug = make(conn, "connector", charge_point_id=rid(sitres_point), label="M1",
@@ -83,8 +84,10 @@ def test_site_status_reservations(conn: sqlite3.Connection, network: dict[str, R
     }, reservations=2)
 
 
-def test_load_event_cap_band_sites(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    peak_load_event(conn, network)
+def test_load_event_cap_band_sites(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    peak_event: Record,
+) -> None:
     load_event_on(conn, network, starts_at="2026-12-11T17:00:00Z", ends_at="2026-12-11T18:00:00Z",
         cap_kw=80, reason="emergency", status="active")
     capband_site = make(conn, "site", status="maintenance", grid_capacity_kw=600)
@@ -101,9 +104,8 @@ def test_load_event_cap_band_sites(conn: sqlite3.Connection, network: dict[str, 
 
 
 def test_connector_power_band_reservations(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], completed_booking: Record
 ) -> None:
-    reservation_on(conn, network, day=10, status="completed", hold_fee=500)
     pwres_plug = type2_plug(conn, network)
     reservation_on(conn, network, day=12, hours=2, connector=pwres_plug, status="no_show",
         hold_fee=200)

@@ -16,7 +16,6 @@ from conftest import (
     scheduled_job,
     seeded_fault,
     session_on,
-    tesla_model3,
     type2_plug,
     vehicle_for,
 )
@@ -92,8 +91,10 @@ def test_connector_standard_maintenance(
     }, jobs=1)
 
 
-def test_vehicle_make_customers(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    tesla_model3(conn, network)
+def test_vehicle_make_customers(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    tesla: Record,
+) -> None:
     vehicle_for(conn, network, make="Tesla", model="Model Y", battery_capacity_kwh=75,
         max_charge_kw=170, connector_standard="ccs")
     makecust_suspended = make(conn, "customer", status="suspended", email="leaf8@example.com")
@@ -110,8 +111,10 @@ def test_vehicle_make_customers(conn: sqlite3.Connection, network: dict[str, Rec
     }, vehicles=3, battery_kwh_total=187)
 
 
-def test_customer_status_vehicles(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    tesla_model3(conn, network)
+def test_customer_status_vehicles(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    tesla: Record,
+) -> None:
     vehicle_for(conn, network, make="VW", model="ID.4", battery_capacity_kwh=55, max_charge_kw=110,
         connector_standard="ccs")
     custveh_suspended = make(conn, "customer", status="suspended", email="held8@example.com")
@@ -125,8 +128,10 @@ def test_customer_status_vehicles(conn: sqlite3.Connection, network: dict[str, R
     }, vehicles=3, customers=3)
 
 
-def test_site_country_reservations(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    reservation_on(conn, network, day=10, status="completed", hold_fee=500)
+def test_site_country_reservations(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    completed_booking: Record,
+) -> None:
     ctryres_site = make(conn, "site", city="Berlin", country_code="DE",
             timezone="Europe/Berlin")
     ctryres_point = make(conn, "charge_point", site_id=rid(ctryres_site), vendor="Siemens")
