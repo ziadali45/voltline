@@ -16,7 +16,6 @@ from conftest import (
     reservation_on,
     seeded_fault,
     session_on,
-    tesla_model3,
     type2_plug,
     vehicle_for,
 )
@@ -38,8 +37,10 @@ def test_session_weekday_band_customers(
     }, sessions=3)
 
 
-def test_reservation_weekday_outcomes(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    reservation_on(conn, network, day=10, status="completed", hold_fee=500)
+def test_reservation_weekday_outcomes(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    completed_booking: Record,
+) -> None:
     reservation_on(conn, network, day=12, status="no_show", hold_fee=300)
     reservation_on(conn, network, day=14, hold_fee=200)
     report = cross_usage.reservation_weekday_outcomes(conn, *DEC)
@@ -101,8 +102,10 @@ def test_customer_status_sessions(
     }, sessions=2)
 
 
-def test_vehicle_model_customers(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    tesla_model3(conn, network)
+def test_vehicle_model_customers(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    tesla: Record,
+) -> None:
     vehicle_for(conn, network, make="Tesla", model="Model Y", battery_capacity_kwh=75,
         max_charge_kw=170, connector_standard="ccs")
     modcust_suspended = make(conn, "customer", status="suspended", email="leaf11@example.com")

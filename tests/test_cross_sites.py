@@ -125,9 +125,8 @@ def test_charge_point_firmware_faults(conn: sqlite3.Connection, network: dict[st
 
 
 def test_connector_status_reservations(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], completed_booking: Record
 ) -> None:
-    reservation_on(conn, network, day=10, status="completed", hold_fee=500)
     cnres_faulted = make(
         conn, "connector",
         charge_point_id=rid(network["charge_point"]),
