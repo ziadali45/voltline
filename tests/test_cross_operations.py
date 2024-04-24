@@ -15,8 +15,6 @@ from conftest import (
     make_campaign,
     notification_for,
     ops_key,
-    peak_load_event,
-    receipt_notification,
     scheduled_job,
     seeded_fault,
     target_on,
@@ -84,8 +82,10 @@ def test_maintenance_technician_faults(
     }, jobs=3, estimated_cents=18000)
 
 
-def test_site_status_load_events(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    peak_load_event(conn, network)
+def test_site_status_load_events(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    peak_event: Record,
+) -> None:
     load_event_on(conn, network, starts_at="2026-12-11T17:00:00Z", ends_at="2026-12-11T18:00:00Z",
         cap_kw=150, reason="emergency", status="active")
     siteload_site = make(conn, "site", status="maintenance")
@@ -134,9 +134,8 @@ def test_campaign_status_targets(conn: sqlite3.Connection, network: dict[str, Re
 
 
 def test_notification_template_customer_status(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], receipt: Record
 ) -> None:
-    receipt_notification(conn, network)
     notification_for(conn, network, channel="sms", template="receipt", status="failed",
         payload_summary="receipt 950")
     tmplcust_suspended = make(

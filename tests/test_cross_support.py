@@ -16,8 +16,6 @@ from conftest import (
     make_campaign,
     notification_for,
     ops_key,
-    peak_load_event,
-    receipt_notification,
     scheduled_job,
     seeded_fault,
     target_on,
@@ -84,9 +82,8 @@ def test_campaign_target_status_versions(
 
 
 def test_notification_channel_status_customers(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], receipt: Record
 ) -> None:
-    receipt_notification(conn, network)
     chanstat_suspended = make(conn, "customer", status="suspended", email="held11b@example.com")
     make(conn, "notification", customer_id=rid(chanstat_suspended), channel="sms",
             template="dunning", status="failed", payload_summary="balance due")
@@ -118,9 +115,8 @@ def test_customer_status_api_key_scopes(
 
 
 def test_load_event_site_status_reason(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], peak_event: Record
 ) -> None:
-    peak_load_event(conn, network)
     load_event_on(conn, network, starts_at="2026-12-11T17:00:00Z", ends_at="2026-12-11T18:00:00Z",
         cap_kw=80, reason="emergency", status="active")
     loadstat_site = make(conn, "site", status="maintenance", grid_capacity_kw=700, city="Hull")
