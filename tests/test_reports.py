@@ -12,9 +12,8 @@ from voltline.timeutil import UTC
 
 
 def test_revenue_by_site_includes_idle_sites(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record
 ) -> None:
-    completed_session(conn, network)
     make(conn, "site", name="Quiet", code="QUIET")
     rows = reports.revenue_by_site(conn, *DEC)
     assert rows[0]["site_code"] == network["site"]["code"]
