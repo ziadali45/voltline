@@ -14,7 +14,6 @@ from conftest import (
     expect_rows,
     make,
     ops_key,
-    receipt_notification,
     start_session,
     vehicle_for,
 )
@@ -123,9 +122,8 @@ def test_customer_joined_weekday_sessions(
 
 
 def test_customer_credit_band_notifications(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], receipt: Record
 ) -> None:
-    receipt_notification(conn, network)
     crednot_zero = make(conn, "customer",
                         credit_limit_cents=0)
     make(conn, "notification", customer_id=rid(crednot_zero),

@@ -112,9 +112,8 @@ def test_site_status_open_faults(conn: sqlite3.Connection, network: dict[str, Re
 
 
 def test_connector_standard_reservations(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], completed_booking: Record
 ) -> None:
-    reservation_on(conn, network, day=10, status="completed", hold_fee=500)
     reservation_on(conn, network, day=11, hours=0, minutes=30, status="cancelled")
     type2 = type2_plug(conn, network)
     reservation_on(conn, network, day=12, connector=type2, status="no_show", hold_fee=300)
