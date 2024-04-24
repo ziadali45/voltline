@@ -93,9 +93,8 @@ def test_sweep_stuck_faults_only_old_sessions(
 
 
 def test_idle_analysis_counts_share_and_tariff_split(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record
 ) -> None:
-    completed_session(conn, network)
     idle_session = start_session(
         conn, network, started_at=datetime(2026, 12, 11, 10, 0, tzinfo=UTC))
     charging.stop_session(
@@ -114,9 +113,8 @@ def test_idle_analysis_counts_share_and_tariff_split(
 
 
 def test_duration_distribution_buckets_exactly(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record
 ) -> None:
-    completed_session(conn, network)  # 60 minutes
     half_hour = start_session(
         conn, network, started_at=datetime(2026, 12, 11, 10, 0, tzinfo=UTC))
     charging.stop_session(
@@ -133,9 +131,8 @@ def test_duration_distribution_buckets_exactly(
 
 
 def test_connector_history_summary_and_recent(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record
 ) -> None:
-    completed_session(conn, network)
     start_session(conn, network, started_at=datetime(2026, 12, 12, 9, 0, tzinfo=UTC))
     history = session_history.connector_history(
         conn, rid(network["connector"]), limit=1)
