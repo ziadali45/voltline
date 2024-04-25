@@ -5,7 +5,15 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, band_rows, period_pair, permille_of, totals_of
+from voltline.domain.common import (
+    POWER_BANDS,
+    as_int,
+    band_report,
+    band_rows,
+    period_pair,
+    permille_of,
+    totals_of,
+)
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -92,44 +100,25 @@ def site_grid_load_events(conn: sqlite3.Connection,
     }
 
 
-def charge_point_power_maintenance(conn: sqlite3.Connection,
-                                   powermaint_start: date, powermaint_end: date) -> Record:
+def charge_point_power_maintenance(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Maintenance jobs by charge point power band in a period.
 
-            Rapid points carry power electronics that cost more to fix;
-            banding jobs by nameplate shows whether estimate overruns
-            concentrate there or spread evenly. Jobs count by scheduled
-            date; actuals only exist once a job completes.
+    Rapid points carry power electronics that cost more to fix;
+    banding jobs by nameplate shows whether estimate overruns
+    concentrate there or spread evenly. Jobs count by scheduled
+    date; actuals only exist once a job completes.
     """
-    powermaint_bounds = period_bounds(powermaint_start, powermaint_end)
-    powermaint_source = conn.execute(
-        "SELECT CASE WHEN mp.max_power_kw < 22 THEN 'under_22kw'"
-        " WHEN mp.max_power_kw < 50 THEN '22_to_49kw'"
-        " WHEN mp.max_power_kw < 150 THEN '50_to_149kw'"
-        " ELSE '150_plus_kw' END AS power_band,"
-        " COUNT(DISTINCT mp.id) AS charge_points, COUNT(mj.id) AS jobs,"
-        " COALESCE(SUM(mj.status = 'completed'), 0) AS completed,"
-        " COALESCE(SUM(mj.status = 'cancelled'), 0) AS cancelled,"
-        " COALESCE(SUM(mj.estimated_cost_cents), 0) AS estimated_cents,"
-        " COALESCE(SUM(mj.actual_cost_cents), 0) AS actual_cents"
-        " FROM charge_points mp LEFT JOIN maintenance_jobs mj"
-        " ON mj.charge_point_id = mp.id"
-        " AND mj.scheduled_for >= substr(?, 1, 10)"
-        " AND mj.scheduled_for < substr(?, 1, 10) GROUP BY power_band",
-        powermaint_bounds).fetchall()
-    powermaint_total = sum(int(r["jobs"]) for r in powermaint_source)
-    powermaint_rows = band_rows(powermaint_source, key="power_band",
-                                labels=("under_22kw", "22_to_49kw", "50_to_149kw",
-                                    "150_plus_kw"),
-                                ints=("charge_points", "jobs", "completed", "cancelled",
-                                    "estimated_cents", "actual_cents"))
-    for powermaint_entry in powermaint_rows:
-        powermaint_entry["completion_permille"] = permille_of(
-            as_int(powermaint_entry, "completed"), as_int(powermaint_entry, "jobs"))
-        powermaint_entry["actual_of_estimate_permille"] = permille_of(
-            as_int(powermaint_entry, "actual_cents"), as_int(powermaint_entry, "estimated_cents"))
-    return {
-        "period": period_pair(powermaint_start, powermaint_end), "bands": powermaint_rows,
-        "jobs": powermaint_total,
-        **totals_of(powermaint_rows, ("estimated_cents", "actual_cents")),
-    }
+    return band_report(conn, "SELECT CASE WHEN mp.max_power_kw < 22 THEN 'under_22kw' WHEN "
+        "mp.max_power_kw < 50 THEN '22_to_49kw' WHEN mp.max_power_kw < 150 THEN "
+        "'50_to_149kw' ELSE '150_plus_kw' END AS power_band, COUNT(DISTINCT mp.id) AS "
+        "charge_points, COUNT(mj.id) AS jobs, COALESCE(SUM(mj.status = 'completed'), 0) AS "
+        "completed, COALESCE(SUM(mj.status = 'cancelled'), 0) AS cancelled, "
+        "COALESCE(SUM(mj.estimated_cost_cents), 0) AS estimated_cents, "
+        "COALESCE(SUM(mj.actual_cost_cents), 0) AS actual_cents FROM charge_points mp LEFT "
+        "JOIN maintenance_jobs mj ON mj.charge_point_id = mp.id AND mj.scheduled_for >= "
+        "substr(?, 1, 10) AND mj.scheduled_for < substr(?, 1, 10) GROUP BY power_band",
+        period_bounds(start, end), rows_key="bands", key="power_band", labels=POWER_BANDS,
+        totals=("estimated_cents", "actual_cents", "jobs"), period=(start, end),
+        ints=("charge_points", "jobs", "completed", "cancelled", "estimated_cents",
+        "actual_cents"), derived=(("completion_permille", "permille", "completed", "jobs"),
+        ("actual_of_estimate_permille", "permille", "actual_cents", "estimated_cents")))
