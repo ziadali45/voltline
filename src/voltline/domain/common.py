@@ -218,8 +218,14 @@ def _derive(rows: list[Record], derived: tuple[Derived, ...]) -> None:
 def _finish(rows: list[Record], *, rows_key: str,
             derived: tuple[Derived, ...], totals: tuple[str, ...],
             period: tuple[date, date] | None,
-            today: date | None) -> Record:
+            today: date | None,
+            drop: tuple[str, ...] = ()) -> Record:
     _derive(rows, derived)
+    # Intermediate aggregates (a total only an average needed) are
+    # declared in drop so they derive, then leave the row.
+    for row in rows:
+        for field in drop:
+            del row[field]
     report: Record = {}
     if period is not None:
         report["period"] = period_pair(period[0], period[1])
@@ -237,7 +243,8 @@ def band_report(conn: sqlite3.Connection, sql: str,
                 derived: tuple[Derived, ...] = (),
                 totals: tuple[str, ...] = (),
                 period: tuple[date, date] | None = None,
-                today: date | None = None) -> Record:
+                today: date | None = None,
+                drop: tuple[str, ...] = ()) -> Record:
     """One band/status report: query, seed labels, derive, total.
 
     The SQL stays with the report that owns its meaning; everything
@@ -249,7 +256,7 @@ def band_report(conn: sqlite3.Connection, sql: str,
     rows = band_rows(source, key=key, labels=labels, ints=ints,
                      texts=texts)
     return _finish(rows, rows_key=rows_key, derived=derived,
-                   totals=totals, period=period, today=today)
+                   totals=totals, period=period, today=today, drop=drop)
 
 
 def label_report(conn: sqlite3.Connection, sql: str,
@@ -258,12 +265,13 @@ def label_report(conn: sqlite3.Connection, sql: str,
                  derived: tuple[Derived, ...] = (),
                  totals: tuple[str, ...] = (),
                  period: tuple[date, date] | None = None,
-                 today: date | None = None) -> Record:
+                 today: date | None = None,
+                 drop: tuple[str, ...] = ()) -> Record:
     """One free-label report: query, type rows, derive, total."""
     source = conn.execute(sql, params).fetchall()
     rows = label_rows(source, ints=ints, strs=strs)
     return _finish(rows, rows_key=rows_key, derived=derived,
-                   totals=totals, period=period, today=today)
+                   totals=totals, period=period, today=today, drop=drop)
 
 
 def validate_limit(limit: int, maximum: int = 1000) -> None:

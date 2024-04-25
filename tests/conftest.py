@@ -392,8 +392,7 @@ def expect_rows(report: Record, rows_key: str, key: str,
     expect(report, hidden=hidden, **totals)
 
 
-def fault_on(conn: object, network: dict[str, Record],
-             **kw: object) -> Record:
+def fault_on(conn: object, network: dict[str, Record], **kw: object) -> Record:
     """A fault on the seeded charge point and plug; overrides win."""
     values: dict[str, object] = {
         "charge_point_id": rid(network["charge_point"]),
@@ -403,38 +402,32 @@ def fault_on(conn: object, network: dict[str, Record],
     return make(conn, "fault", **values)
 
 
-def payment_for(conn: object, network: dict[str, Record],
-                **kw: object) -> Record:
+def payment_for(conn: object, network: dict[str, Record], **kw: object) -> Record:
     return make(conn, "payment",
                 customer_id=rid(network["customer"]), **kw)
 
 
-def vehicle_for(conn: object, network: dict[str, Record],
-                **kw: object) -> Record:
+def vehicle_for(conn: object, network: dict[str, Record], **kw: object) -> Record:
     return make(conn, "vehicle",
                 customer_id=rid(network["customer"]), **kw)
 
 
-def api_key_for(conn: object, network: dict[str, Record],
-                **kw: object) -> Record:
+def api_key_for(conn: object, network: dict[str, Record], **kw: object) -> Record:
     return make(conn, "api_key",
                 customer_id=rid(network["customer"]), **kw)
 
 
-def notification_for(conn: object, network: dict[str, Record],
-                     **kw: object) -> Record:
+def notification_for(conn: object, network: dict[str, Record], **kw: object) -> Record:
     return make(conn, "notification",
                 customer_id=rid(network["customer"]), **kw)
 
 
-def load_event_on(conn: object, network: dict[str, Record],
-                  **kw: object) -> Record:
+def load_event_on(conn: object, network: dict[str, Record], **kw: object) -> Record:
     return make(conn, "load_event",
                 site_id=rid(network["site"]), **kw)
 
 
-def connector_on(conn: object, network: dict[str, Record],
-                 **kw: object) -> Record:
+def connector_on(conn: object, network: dict[str, Record], **kw: object) -> Record:
     return make(conn, "connector",
                 charge_point_id=rid(network["charge_point"]), **kw)
 
@@ -477,14 +470,12 @@ def session_on(conn: object, network: dict[str, Record], *,
         idle_minutes=idle_minutes)
 
 
-def job_on(conn: object, network: dict[str, Record],
-           **kw: object) -> Record:
+def job_on(conn: object, network: dict[str, Record], **kw: object) -> Record:
     return make(conn, "maintenance_job",
                 charge_point_id=rid(network["charge_point"]), **kw)
 
 
-def tesla_model3(conn: object, network: dict[str, Record],
-                 **kw: object) -> Record:
+def tesla_model3(conn: object, network: dict[str, Record], **kw: object) -> Record:
     """The 82 kWh CCS car most vehicle reports seed."""
     values: dict[str, object] = {
         "make": "Tesla", "model": "Model 3",
@@ -507,8 +498,7 @@ def nissan_leaf(conn: object, customer: Record,
     return make(conn, "vehicle", customer_id=rid(customer), **values)
 
 
-def receipt_notification(conn: object, network: dict[str, Record],
-                         **kw: object) -> Record:
+def receipt_notification(conn: object, network: dict[str, Record], **kw: object) -> Record:
     """The sent receipt email most notification reports seed."""
     values: dict[str, object] = {
         "channel": "email", "template": "receipt", "status": "sent",
@@ -518,8 +508,7 @@ def receipt_notification(conn: object, network: dict[str, Record],
     return notification_for(conn, network, **values)
 
 
-def peak_load_event(conn: object, network: dict[str, Record],
-                    **kw: object) -> Record:
+def peak_load_event(conn: object, network: dict[str, Record], **kw: object) -> Record:
     """The completed evening peak-shaving cap most load reports seed."""
     values: dict[str, object] = {
         "starts_at": "2026-12-10T17:00:00Z",
@@ -530,8 +519,7 @@ def peak_load_event(conn: object, network: dict[str, Record],
     return load_event_on(conn, network, **values)
 
 
-def ops_key(conn: object, network: dict[str, Record],
-            **kw: object) -> Record:
+def ops_key(conn: object, network: dict[str, Record], **kw: object) -> Record:
     """The active admin API key most key reports seed."""
     values: dict[str, object] = {
         "label": "ops console", "scopes": "read,admin",

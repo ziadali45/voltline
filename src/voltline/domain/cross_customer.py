@@ -7,12 +7,9 @@ from datetime import date
 
 from voltline.domain.common import (
     CREDIT_BANDS,
-    as_int,
     band_report,
-    band_rows,
-    permille_of,
 )
-from voltline.money import average_milli_or_zero
+from voltline.specs_network import CONNECTOR_STANDARDS
 from voltline.specs_people import CUSTOMER_STATUSES
 from voltline.specs_platform import NOTIFICATION_CHANNELS
 from voltline.store import Record
@@ -70,39 +67,24 @@ def customer_joined_cohort_sessions(conn: sqlite3.Connection, start: date, end: 
 def vehicle_standard_customer_status(conn: sqlite3.Connection) -> Record:
     """Vehicles by connector standard with owner account status.
 
-          A standard whose owners are disproportionately suspended is a
-          collections or fraud pattern, not a fleet pattern. Battery
-          average uses only vehicles with capacity recorded, so missing
-          data cannot read as small batteries.
+    A standard whose owners are disproportionately suspended is a
+    collections or fraud pattern, not a fleet pattern. Battery
+    average uses only vehicles with capacity recorded, so missing
+    data cannot read as small batteries.
     """
-    vehstd_source = conn.execute(
-        "SELECT vh.connector_standard AS standard,"
-        " COUNT(*) AS vehicles, COUNT(DISTINCT vh.customer_id) AS customers,"
-        " COUNT(DISTINCT CASE WHEN cu.status = 'suspended'"
-        " THEN cu.id END) AS suspended_customers,"
-        " COALESCE(SUM(vh.battery_capacity_kwh IS NOT NULL), 0)"
-        " AS battery_known,"
-        " COALESCE(SUM(vh.battery_capacity_kwh), 0) AS battery_kwh_total"
-        " FROM vehicles vh JOIN customers cu ON cu.id = vh.customer_id"
-        " WHERE vh.connector_standard IS NOT NULL GROUP BY standard").fetchall()
-    vehstd_total = sum(int(r["vehicles"]) for r in vehstd_source)
-    vehstd_rows = band_rows(vehstd_source, key="standard",
-                            labels=("ccs", "chademo", "type2", "type1", "nacs", "gbt"),
-                            ints=("vehicles", "customers", "suspended_customers",
-                                "battery_known", "battery_kwh_total"))
-    for vehstd_entry in vehstd_rows:
-        vehstd_entry["suspended_permille"] = permille_of(
-            as_int(vehstd_entry, "suspended_customers"),
-            as_int(vehstd_entry, "customers"))
-        vehstd_entry["average_battery_milli_kwh"] = average_milli_or_zero(
-            as_int(vehstd_entry, "battery_kwh_total"),
-            as_int(vehstd_entry, "battery_known"))
-        del vehstd_entry["battery_kwh_total"]
-    return {
-        "standards": vehstd_rows, "vehicles": vehstd_total,
-        "suspended_customers": sum(
-            as_int(r, "suspended_customers") for r in vehstd_rows),
-    }
+    return band_report(conn, "SELECT vh.connector_standard AS standard, COUNT(*) AS "
+        "vehicles, COUNT(DISTINCT vh.customer_id) AS customers, COUNT(DISTINCT CASE WHEN "
+        "cu.status = 'suspended' THEN cu.id END) AS suspended_customers, "
+        "COALESCE(SUM(vh.battery_capacity_kwh IS NOT NULL), 0) AS battery_known, "
+        "COALESCE(SUM(vh.battery_capacity_kwh), 0) AS battery_kwh_total FROM vehicles vh "
+        "JOIN customers cu ON cu.id = vh.customer_id WHERE vh.connector_standard IS NOT "
+        "NULL GROUP BY standard",
+        rows_key="standards", key="standard", labels=CONNECTOR_STANDARDS,
+        totals=("vehicles", "suspended_customers"), drop=("battery_kwh_total",),
+        ints=("vehicles", "customers", "suspended_customers", "battery_known",
+        "battery_kwh_total"),
+        derived=(("suspended_permille", "permille", "suspended_customers", "customers"),
+        ("average_battery_milli_kwh", "avg_milli", "battery_kwh_total", "battery_known")))
 
 
 def customer_status_api_keys(conn: sqlite3.Connection) -> Record:
