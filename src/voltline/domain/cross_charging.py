@@ -4,16 +4,14 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date
+from typing import cast
 
 from voltline.domain.common import (
     as_int,
     band_report,
-    band_rows,
     label_report,
-    period_pair,
-    permille_of,
 )
-from voltline.money import average_or_zero
+from voltline.specs_network import CONNECTOR_STANDARDS
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -61,44 +59,33 @@ def vehicle_make_sessions(conn: sqlite3.Connection, start: date, end: date) -> R
         ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions")))
 
 
-def connector_standard_meter_power(conn: sqlite3.Connection,
-                                   stdmeter_start: date, stdmeter_end: date) -> Record:
+def connector_standard_meter_power(conn: sqlite3.Connection, start: date,
+                                   end: date) -> Record:
     """Meter reading power by connector standard in a period.
 
-          Nameplate bands say what a plug could deliver; meter samples
-          say what it did deliver. Readings without power are counted
-          apart from the average so missing telemetry cannot drag a
-          standard's delivered power toward zero.
+    Nameplate bands say what a plug could deliver; meter samples
+    say what it did deliver. Readings without power are counted
+    apart from the average so missing telemetry cannot drag a
+    standard's delivered power toward zero.
     """
-    stdmeter_bounds = period_bounds(stdmeter_start, stdmeter_end)
-    stdmeter_source = conn.execute(
-        "SELECT cn.standard AS standard, COUNT(mr.id) AS readings,"
-        " COUNT(DISTINCT mr.session_id) AS sessions,"
-        " COALESCE(SUM(mr.power_kw_milli IS NOT NULL), 0) AS power_known,"
-        " COALESCE(SUM(mr.power_kw_milli), 0) AS power_total_milli_kw,"
-        " COALESCE(MAX(mr.power_kw_milli), 0) AS peak_power_milli_kw"
-        " FROM connectors cn JOIN sessions mt ON mt.connector_id = cn.id"
-        " LEFT JOIN meter_readings mr ON mr.session_id = mt.id"
-        " AND mr.recorded_at >= ? AND mr.recorded_at < ?"
-        " GROUP BY standard", stdmeter_bounds).fetchall()
-    stdmeter_total = sum(int(r["readings"]) for r in stdmeter_source)
-    stdmeter_rows = band_rows(stdmeter_source, key="standard",
-                              labels=("ccs", "chademo", "type2", "type1", "nacs", "gbt"),
-                              ints=("readings", "sessions", "power_known",
-                                  "power_total_milli_kw", "peak_power_milli_kw"))
-    for stdmeter_entry in stdmeter_rows:
-        stdmeter_entry["average_power_milli_kw"] = average_or_zero(
-            as_int(stdmeter_entry, "power_total_milli_kw"),
-            as_int(stdmeter_entry, "power_known"))
-        stdmeter_entry["power_known_permille"] = permille_of(
-            as_int(stdmeter_entry, "power_known"), as_int(stdmeter_entry, "readings"))
-        del stdmeter_entry["power_total_milli_kw"]
-    return {
-        "period": period_pair(stdmeter_start, stdmeter_end), "standards": stdmeter_rows,
-        "readings": stdmeter_total,
-        "peak_power_milli_kw": max(
-            (as_int(r, "peak_power_milli_kw") for r in stdmeter_rows), default=0),
-    }
+    report = band_report(conn, "SELECT cn.standard AS standard, COUNT(mr.id) AS readings, "
+        "COUNT(DISTINCT mr.session_id) AS sessions, COALESCE(SUM(mr.power_kw_milli IS NOT "
+        "NULL), 0) AS power_known, COALESCE(SUM(mr.power_kw_milli), 0) AS "
+        "power_total_milli_kw, COALESCE(MAX(mr.power_kw_milli), 0) AS peak_power_milli_kw "
+        "FROM connectors cn JOIN sessions mt ON mt.connector_id = cn.id LEFT JOIN "
+        "meter_readings mr ON mr.session_id = mt.id AND mr.recorded_at >= ? AND "
+        "mr.recorded_at < ? GROUP BY standard",
+        period_bounds(start, end), rows_key="standards", key="standard",
+        labels=CONNECTOR_STANDARDS, totals=("readings",), period=(start, end),
+        drop=("power_total_milli_kw",),
+        ints=("readings", "sessions", "power_known", "power_total_milli_kw",
+        "peak_power_milli_kw"),
+        derived=(("average_power_milli_kw", "avg", "power_total_milli_kw", "power_known"),
+        ("power_known_permille", "permille", "power_known", "readings")))
+    standards = cast(list[Record], report["standards"])
+    report["peak_power_milli_kw"] = max(
+        (as_int(row, "peak_power_milli_kw") for row in standards), default=0)
+    return report
 
 
 def reservation_hold_fee_sessions(conn: sqlite3.Connection, start: date, end: date) -> Record:
