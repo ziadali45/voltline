@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from voltline.spec import day, entity, enum, kw, ref, stamp, status, text
+from voltline.spec import day, entity, enum, kw, ref, ref_to, stamp, status, text
 
 LOAD_REASONS = ("grid_signal", "peak_shaving", "maintenance", "emergency")
 LOAD_STATUSES = ("scheduled", "active", "completed", "cancelled")
@@ -13,7 +13,7 @@ TARGET_STATUSES = ("pending", "updating", "updated", "failed", "rolled_back")
 
 LOAD_EVENT = entity("load_event", "load_events",
     "A window during which a site's charging power is capped.",
-    ref("site_id", "site", required=True),
+    ref_to("site"),
     stamp("starts_at", required=True, indexed=True),
     stamp("ends_at", required=True),
     kw("cap_kw", required=True, minimum=0, maximum=100_000),
@@ -22,7 +22,7 @@ LOAD_EVENT = entity("load_event", "load_events",
 
 NOTIFICATION = entity("notification", "notifications",
     "A queued customer message; delivery is recorded, not performed.",
-    ref("customer_id", "customer", required=True),
+    ref_to("customer"),
     enum("channel", NOTIFICATION_CHANNELS, required=True),
     text("template", required=True, max_length=80),
     status(NOTIFICATION_STATUSES, "queued"),
@@ -41,7 +41,7 @@ FIRMWARE_CAMPAIGN = entity("firmware_campaign", "firmware_campaigns",
 CAMPAIGN_TARGET = entity("campaign_target", "campaign_targets",
     "One charge point enrolled in a firmware campaign.",
     ref("campaign_id", "firmware_campaign", required=True),
-    ref("charge_point_id", "charge_point", required=True),
+    ref_to("charge_point"),
     status(TARGET_STATUSES, "pending"),
     text("previous_version", max_length=64, protected=True),
     stamp("reported_at", protected=True),
