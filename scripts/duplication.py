@@ -36,7 +36,9 @@ NOISE = re.compile(
     r"import |from |@|\)|\]|\}|\(|\[|\{|return$|return None$|pass$|else:$|"
     r"try:$|finally:$|continue$|break$|\"\"\"|'''|#|"
     # parameter-declaration fragments: ``conn: sqlite3.Connection,``
-    r"[a-z_]+: [\w.\[\], |]+(,[ ]*[a-z_]+: [\w.\[\], |]+)*,?$|"
+    # (names may carry digits: ``dec11_session: Record,``)
+    r"[a-z_][a-z0-9_]*: [\w.\[\], |]+"
+    r"(,[ ]*[a-z_][a-z0-9_]*: [\w.\[\], |]+)*,?$|"
     # call / raise / dict openers carrying no arguments on the line
     r"(return )?[a-z_][\w.]*\($|raise [A-Z]\w*\($|return \{$|fields=\($|"
     r"[a-z_]+ = [a-z_][\w.]*\($|"
