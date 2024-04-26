@@ -470,6 +470,12 @@ def session_on(conn: object, network: dict[str, Record], *,
         idle_minutes=idle_minutes)
 
 
+def _merged(defaults: dict[str, object],
+            kw: dict[str, object]) -> dict[str, object]:
+    """Scenario seed defaults with call-site overrides winning."""
+    return {**defaults, **kw}
+
+
 def job_on(conn: object, network: dict[str, Record], **kw: object) -> Record:
     return make(conn, "maintenance_job",
                 charge_point_id=rid(network["charge_point"]), **kw)
@@ -477,56 +483,39 @@ def job_on(conn: object, network: dict[str, Record], **kw: object) -> Record:
 
 def tesla_model3(conn: object, network: dict[str, Record], **kw: object) -> Record:
     """The 82 kWh CCS car most vehicle reports seed."""
-    values: dict[str, object] = {
-        "make": "Tesla", "model": "Model 3",
-        "battery_capacity_kwh": 82, "max_charge_kw": 170,
-        "connector_standard": "ccs",
-    }
-    values.update(kw)
-    return vehicle_for(conn, network, **values)
+    return vehicle_for(conn, network, **_merged(
+        {"make": "Tesla", "model": "Model 3", "battery_capacity_kwh": 82,
+         "max_charge_kw": 170, "connector_standard": "ccs"}, kw))
 
 
 def nissan_leaf(conn: object, customer: Record,
                 **kw: object) -> Record:
     """The 30 kWh CHAdeMO car seeded for a second customer."""
-    values: dict[str, object] = {
-        "make": "Nissan", "model": "Leaf",
-        "battery_capacity_kwh": 30, "max_charge_kw": 50,
-        "connector_standard": "chademo",
-    }
-    values.update(kw)
-    return make(conn, "vehicle", customer_id=rid(customer), **values)
+    return make(conn, "vehicle", customer_id=rid(customer), **_merged(
+        {"make": "Nissan", "model": "Leaf", "battery_capacity_kwh": 30,
+         "max_charge_kw": 50, "connector_standard": "chademo"}, kw))
 
 
 def receipt_notification(conn: object, network: dict[str, Record], **kw: object) -> Record:
     """The sent receipt email most notification reports seed."""
-    values: dict[str, object] = {
-        "channel": "email", "template": "receipt", "status": "sent",
-        "payload_summary": "receipt 950",
-    }
-    values.update(kw)
-    return notification_for(conn, network, **values)
+    return notification_for(conn, network, **_merged(
+        {"channel": "email", "template": "receipt", "status": "sent",
+         "payload_summary": "receipt 950"}, kw))
 
 
 def peak_load_event(conn: object, network: dict[str, Record], **kw: object) -> Record:
     """The completed evening peak-shaving cap most load reports seed."""
-    values: dict[str, object] = {
-        "starts_at": "2026-12-10T17:00:00Z",
-        "ends_at": "2026-12-10T19:00:00Z", "cap_kw": 200,
-        "reason": "peak_shaving", "status": "completed",
-    }
-    values.update(kw)
-    return load_event_on(conn, network, **values)
+    return load_event_on(conn, network, **_merged(
+        {"starts_at": "2026-12-10T17:00:00Z", "cap_kw": 200,
+         "ends_at": "2026-12-10T19:00:00Z", "reason": "peak_shaving",
+         "status": "completed"}, kw))
 
 
 def ops_key(conn: object, network: dict[str, Record], **kw: object) -> Record:
     """The active admin API key most key reports seed."""
-    values: dict[str, object] = {
-        "label": "ops console", "scopes": "read,admin",
-        "status": "active",
-    }
-    values.update(kw)
-    return api_key_for(conn, network, **values)
+    return api_key_for(conn, network, **_merged(
+        {"label": "ops console", "scopes": "read,admin",
+         "status": "active"}, kw))
 
 
 @pytest.fixture()
