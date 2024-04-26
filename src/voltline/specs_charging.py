@@ -2,19 +2,19 @@
 
 from __future__ import annotations
 
-from voltline.spec import cents, entity, integer, mwh, ref, stamp, status, text
+from voltline.spec import cents, entity, integer, mwh, ref_to, stamp, status, text
 
 SESSION_STATUSES = ("active", "completed", "cancelled", "faulted")
 RESERVATION_STATUSES = ("booked", "checked_in", "completed", "cancelled", "no_show", "expired")
 
 SESSION = entity("session", "sessions", "One charging session on a connector, priced at stop time.",
-    ref("connector_id", "connector", required=True),
-    ref("customer_id", "customer"),
-    ref("vehicle_id", "vehicle"),
-    ref("tariff_id", "tariff", required=True),
-    ref("roaming_partner_id", "roaming_partner"),
-    ref("reservation_id", "reservation"),
-    ref("invoice_id", "invoice"),
+    ref_to("connector"),
+    ref_to("customer", required=False),
+    ref_to("vehicle", required=False),
+    ref_to("tariff"),
+    ref_to("roaming_partner", required=False),
+    ref_to("reservation", required=False),
+    ref_to("invoice", required=False),
     status(SESSION_STATUSES, "active"),
     stamp("started_at", required=True, indexed=True),
     stamp("ended_at"),
@@ -28,18 +28,18 @@ SESSION = entity("session", "sessions", "One charging session on a connector, pr
 
 METER_READING = entity("meter_reading", "meter_readings",
     "A timestamped meter sample during a session.",
-    ref("session_id", "session", required=True),
+    ref_to("session"),
     stamp("recorded_at", required=True, indexed=True),
     mwh("meter_mwh", required=True, minimum=0),
     integer("power_kw_milli", minimum=0, maximum=2_000_000), domain_writes_only=True)
 
 RESERVATION = entity("reservation", "reservations", "A booked connector window for a customer.",
-    ref("connector_id", "connector", required=True),
-    ref("customer_id", "customer", required=True),
+    ref_to("connector"),
+    ref_to("customer"),
     stamp("starts_at", required=True, indexed=True),
     stamp("ends_at", required=True),
     status(RESERVATION_STATUSES, "booked"),
     cents("hold_fee_cents", default=0, minimum=0),
-    ref("session_id", "session"), domain_writes_only=True)
+    ref_to("session", required=False), domain_writes_only=True)
 
 CHARGING_ENTITIES = (SESSION, METER_READING, RESERVATION)

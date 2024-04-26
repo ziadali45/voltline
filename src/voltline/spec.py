@@ -113,6 +113,11 @@ def ref(name: str, target: str, **kw: object) -> Field:
     return Field(name, "ref", ref=target, indexed=True, **kw)  # type: ignore[arg-type]
 
 
+def ref_to(target: str, *, required: bool = True) -> Field:
+    """The conventional ``<target>_id`` reference field."""
+    return ref(f"{target}_id", target, required=required)
+
+
 def stamp(name: str, **kw: object) -> Field:
     return Field(name, "timestamp", **kw)  # type: ignore[arg-type]
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from voltline.spec import cents, day, entity, enum, integer, ref, stamp, status, text
+from voltline.spec import cents, day, entity, enum, integer, ref_to, stamp, status, text
 
 SETTLEMENT_STATUSES = ("draft", "issued", "paid", "disputed", "cancelled")
 INVOICE_STATUSES = ("draft", "issued", "paid", "overdue", "void")
@@ -11,7 +11,7 @@ PAYMENT_STATUSES = ("pending", "completed", "failed", "refunded")
 
 SETTLEMENT = entity("settlement", "settlements",
     "Periodic roaming settlement: gross, commission and net.",
-    ref("roaming_partner_id", "roaming_partner", required=True),
+    ref_to("roaming_partner"),
     day("period_start", required=True),
     day("period_end", required=True),
     status(SETTLEMENT_STATUSES, "draft"),
@@ -24,7 +24,7 @@ SETTLEMENT = entity("settlement", "settlements",
     unique_together=(("roaming_partner_id", "period_start", "period_end"),))
 
 INVOICE = entity("invoice", "invoices", "A customer invoice aggregating completed sessions.",
-    ref("customer_id", "customer", required=True),
+    ref_to("customer"),
     day("period_start", required=True),
     day("period_end", required=True),
     status(INVOICE_STATUSES, "draft"),
@@ -37,8 +37,8 @@ INVOICE = entity("invoice", "invoices", "A customer invoice aggregating complete
 
 PAYMENT = entity("payment", "payments",
     "Money received from a customer, optionally against an invoice.",
-    ref("customer_id", "customer", required=True),
-    ref("invoice_id", "invoice"),
+    ref_to("customer"),
+    ref_to("invoice", required=False),
     cents("amount_cents", required=True, minimum=1),
     enum("method", PAYMENT_METHODS, required=True),
     status(PAYMENT_STATUSES, "completed"),
