@@ -8,7 +8,6 @@ from conftest import (
     ACTOR,
     DEC,
     at,
-    completed_session,
     connector_on,
     expect_rows,
     make,
@@ -68,9 +67,9 @@ def test_charge_point_vendor_sessions(
 
 
 def test_connector_cable_band_sessions(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec11_session: Record,
 ) -> None:
-    completed_session(conn, network, day=11)
     cabss_long = connector_on(conn, network, label="L12", standard="ccs", cable_length_m=12)
     cabss_session = start_session(
         conn, network, connector_id=rid(cabss_long),

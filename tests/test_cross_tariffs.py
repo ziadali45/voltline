@@ -36,9 +36,9 @@ def test_tariff_session_fee_band_sessions(
 
 
 def test_tariff_min_charge_band_sessions(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec11_session: Record,
 ) -> None:
-    completed_session(conn, network, day=11)
     minband_floor = make(conn, "tariff", status="active", energy_rate_cents_per_kwh=45,
             session_fee_cents=50, min_charge_cents=800)
     session_on(conn, network, day=14, tariff_id=rid(minband_floor))
@@ -54,9 +54,9 @@ def test_tariff_min_charge_band_sessions(
 
 
 def test_tariff_idle_grace_band_sessions(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec12_session: Record,
 ) -> None:
-    completed_session(conn, network, day=12)
     graceband_mid = make(conn, "tariff", status="active", energy_rate_cents_per_kwh=45,
             session_fee_cents=50, idle_fee_cents_per_min=30, idle_grace_min=20)
     session_on(conn, network, day=15, end_meter=21_000_000, tariff_id=rid(graceband_mid))

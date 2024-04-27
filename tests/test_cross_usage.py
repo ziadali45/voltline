@@ -69,9 +69,9 @@ def test_site_city_faults(conn: sqlite3.Connection, network: dict[str, Record]) 
 
 
 def test_connector_power_band_customers(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec12_session: Record,
 ) -> None:
-    completed_session(conn, network, day=12)
     pwcust_plug = type2_plug(conn, network)
     pwcust_driver = make(conn, "customer", email="zoe11@example.com")
     session_on(conn, network, day=14,

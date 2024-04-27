@@ -21,8 +21,10 @@ from voltline.domain import charging, cross_people
 from voltline.store import Record, rid
 
 
-def test_vehicle_model_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=12)
+def test_vehicle_model_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec12_session: Record,
+) -> None:
     modss_car = vehicle_for(conn, network, make="Tesla", model="Model 3", connector_standard="ccs")
     modss_session = start_session(
         conn, network, vehicle_id=rid(modss_car),
