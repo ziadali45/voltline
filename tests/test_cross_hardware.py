@@ -7,7 +7,6 @@ import sqlite3
 from conftest import (
     DEC,
     at,
-    completed_session,
     connector_on,
     expect_rows,
     fault_on,
@@ -83,8 +82,10 @@ def test_vehicle_connector_standard_customers(
     }, vehicles=3)
 
 
-def test_charge_point_status_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=11)
+def test_charge_point_status_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec11_session: Record,
+) -> None:
     cpstat_point = make(conn, "charge_point", site_id=rid(network["site"]), vendor="ABB",
             max_power_kw=150)
     cpstat_plug = make(conn, "connector", charge_point_id=rid(cpstat_point), label="F1",
@@ -106,8 +107,10 @@ def test_charge_point_status_sessions(conn: sqlite3.Connection, network: dict[st
     }, sessions=2)
 
 
-def test_connector_standard_customers(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=12)
+def test_connector_standard_customers(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec12_session: Record,
+) -> None:
     stdcust_plug = type2_plug(conn, network)
     stdcust_driver = make(conn, "customer", email="zoe10@example.com")
     session_on(conn, network, day=14,

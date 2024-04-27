@@ -7,7 +7,6 @@ import sqlite3
 from conftest import (
     DEC,
     at,
-    completed_session,
     expect_rows,
     fault_on,
     load_event_on,
@@ -51,8 +50,10 @@ def test_connector_standard_faults(conn: sqlite3.Connection, network: dict[str, 
     }, faults=2, connectors=2)
 
 
-def test_charge_point_model_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=11)
+def test_charge_point_model_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec11_session: Record,
+) -> None:
     modss2_point = make(conn, "charge_point", site_id=rid(network["site"]), vendor="Siemens",
             model="Sicharge D")
     modss2_plug = make(conn, "connector", charge_point_id=rid(modss2_point), label="D1",

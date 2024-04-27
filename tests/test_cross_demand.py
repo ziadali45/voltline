@@ -75,8 +75,10 @@ def test_site_status_sessions(
     }, sessions=2)
 
 
-def test_connector_status_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=11)
+def test_connector_status_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec11_session: Record,
+) -> None:
     cnstat_plug =connector_on(conn, network, label="F2", standard="ccs", max_power_kw=150)
     session_on(conn, network, day=12, end_meter=21_000_000, connector_id=rid(cnstat_plug))
     # Sold while available, faulted afterwards.
@@ -93,9 +95,9 @@ def test_connector_status_sessions(conn: sqlite3.Connection, network: dict[str, 
 
 
 def test_customer_joined_month_sessions(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec12_session: Record,
 ) -> None:
-    completed_session(conn, network, day=12)
     joinmo_old = make(conn, "customer", joined_on="2025-06-15", email="june25@example.com")
     completed_session(conn, network, day=14, customer=joinmo_old)
     make(conn, "customer", joined_on="2026-12-01", email="dec26@example.com")

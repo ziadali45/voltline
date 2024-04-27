@@ -530,6 +530,22 @@ def dec_session(conn: object, network: dict[str, Record]) -> Record:
 
 
 @pytest.fixture()
+def dec11_session(conn: object, network: dict[str, Record]) -> Record:
+    """Seeded network plus one completed 11 December session.
+
+    The day after dec_session's: reports that seed a second
+    December day first take this instead of repeating the seed.
+    """
+    return completed_session(conn, network, day=11)
+
+
+@pytest.fixture()
+def dec12_session(conn: object, network: dict[str, Record]) -> Record:
+    """Seeded network plus one completed 12 December session."""
+    return completed_session(conn, network, day=12)
+
+
+@pytest.fixture()
 def receipt(conn: object, network: dict[str, Record]) -> Record:
     """Seeded network plus the standard sent receipt notification."""
     return receipt_notification(conn, network)
