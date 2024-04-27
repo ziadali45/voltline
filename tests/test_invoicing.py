@@ -30,9 +30,9 @@ def test_invoice_claims_sessions_once(
 
 
 def test_invoice_tax_at_invoice_level(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec11_session: Record,
 ) -> None:
-    completed_session(conn, network, day=11)
     taxed_invoice = generated_invoice(conn, network, tax_bps=2000)
     assert taxed_invoice["subtotal_cents"] == 950
     assert taxed_invoice["tax_cents"] == 190
@@ -40,9 +40,9 @@ def test_invoice_tax_at_invoice_level(
 
 
 def test_issue_pay_and_balance(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec12_session: Record,
 ) -> None:
-    completed_session(conn, network, day=12)
     issued_invoice = generated_invoice(conn, network)
     issued_invoice_id = rid(issued_invoice)
     customer_id = rid(network["customer"])
