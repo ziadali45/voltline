@@ -55,9 +55,7 @@ def test_session_duration_band_meter_readings(
             recorded_at="2026-12-12T10:10:00Z", meter_mwh=3_500_000, power_kw_milli=30_000)
     report = cross_energy.session_duration_band_meter_readings(conn, *DEC)
     expect_rows(report, "bands", "duration_band", { "60_to_119m": {
-            "sessions": 1,
-            "readings": 2,
-            "readings_per_session_milli": 2000,
+            "sessions": 1, "readings": 2, "readings_per_session_milli": 2000,
             "max_power_kw_milli": 55000,
         },
         "under_30m": {"sessions": 1, "readings": 1},
@@ -77,10 +75,7 @@ def test_connector_power_band_meter_readings(
             recorded_at="2026-12-13T10:30:00Z", meter_mwh=6_000_000, power_kw_milli=20_000)
     report = cross_energy.connector_power_band_meter_readings(conn, *DEC)
     expect_rows(report, "bands", "power_band", { "150_plus_kw": {
-            "connectors": 1,
-            "sessions": 1,
-            "readings": 1,
-            "average_power_kw_milli": 60000,
+            "connectors": 1, "sessions": 1, "readings": 1, "average_power_kw_milli": 60000,
         },
         "22_to_49kw": {"connectors": 1, "readings": 1, "max_power_kw_milli": 20000},
         "under_22kw": {"connectors": 0},
@@ -133,9 +128,7 @@ def test_vehicle_battery_band_meter_readings(
     report = cross_energy.vehicle_battery_band_meter_readings(conn, *DEC)
     expect_rows(report, "bands", "battery_band", { "no_vehicle": {"sessions": 1, "readings": 1},
         "70_plus_kwh": {
-            "sessions": 1,
-            "readings": 2,
-            "readings_per_session_milli": 2000,
+            "sessions": 1, "readings": 2, "readings_per_session_milli": 2000,
             "max_power_kw_milli": 70000,
         },
         "under_40kwh": {"sessions": 0},

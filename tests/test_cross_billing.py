@@ -33,13 +33,8 @@ def test_invoice_status_payments(conn: sqlite3.Connection, network: dict[str, Re
         received_at="2026-12-15T12:00:00Z")
     report = cross_billing.invoice_status_payments(conn, *DEC)
     expect_rows(report, "statuses", "invoice_status", { "issued": {
-            "payments": 3,
-            "completed": 1,
-            "failed": 1,
-            "refunded": 1,
-            "completed_cents": 950,
-            "completion_permille": 333,
-            "refund_permille": 333,
+            "payments": 3, "completed": 1, "failed": 1, "refunded": 1, "completed_cents": 950,
+            "completion_permille": 333, "refund_permille": 333,
             "average_completed_milli_cents": 950000,
         },
         "unlinked": {"payments": 1, "completed_cents": 300},
@@ -60,12 +55,8 @@ def test_payment_method_invoice_linkage(
         received_at="2026-12-12T10:00:00Z")
     report = cross_billing.payment_method_invoice_linkage(conn, *DEC)
     expect_rows(report, "methods", "method", { "card": {
-            "payments": 2,
-            "linked": 2,
-            "linked_permille": 1000,
-            "failure_permille": 500,
-            "amount_cents": 1150,
-            "average_amount_milli_cents": 575000,
+            "payments": 2, "linked": 2, "linked_permille": 1000, "failure_permille": 500,
+            "amount_cents": 1150, "average_amount_milli_cents": 575000,
         },
         "wallet": {"unlinked": 1},
         "cash": {"payments": 1},
@@ -83,12 +74,8 @@ def test_customer_status_invoices(conn: sqlite3.Connection, network: dict[str, R
         conn, rid(custinv_other), "suspended", actor=ACTOR)
     report = cross_billing.customer_status_invoices(conn, *DEC)
     expect_rows(report, "statuses", "customer_status", { "active": {
-            "customers": 1,
-            "invoices": 1,
-            "issued": 1,
-            "total_cents": 950,
-            "outstanding_cents": 950,
-            "collection_permille": 0,
+            "customers": 1, "invoices": 1, "issued": 1, "total_cents": 950,
+            "outstanding_cents": 950, "collection_permille": 0,
         },
         "suspended": {"customers": 1, "invoices": 1, "issued": 0, "total_cents": 950},
         "closed": {"customers": 0, "invoices": 0},
@@ -106,13 +93,8 @@ def test_partner_status_settlements(conn: sqlite3.Connection, network: dict[str,
          commission_bps=1500, settlement_currency="USD")
     report = cross_billing.partner_status_settlements(conn, *DEC)
     expect_rows(report, "statuses", "partner_status", { "active": {
-            "partners": 1,
-            "settlements": 1,
-            "gross_cents": 950,
-            "commission_cents": 95,
-            "net_cents": 855,
-            "commission_permille": 100,
-            "session_count": 1,
+            "partners": 1, "settlements": 1, "gross_cents": 950, "commission_cents": 95,
+            "net_cents": 855, "commission_permille": 100, "session_count": 1,
         },
         "suspended": {"partners": 1, "settlements": 0},
         "terminated": {"partners": 0},
@@ -134,10 +116,7 @@ def test_tariff_status_sessions(
          energy_rate_cents_per_kwh=60, session_fee_cents=0)
     report = cross_billing.tariff_status_sessions(conn, *DEC)
     expect_rows(report, "statuses", "tariff_status", { "active": {
-            "tariffs": 1,
-            "sessions": 1,
-            "amount_cents": 950,
-            "session_share_permille": 500,
+            "tariffs": 1, "sessions": 1, "amount_cents": 950, "session_share_permille": 500,
         },
         "retired": {"tariffs": 1, "sessions": 1, "energy_mwh": 20000000},
         "draft": {"tariffs": 1, "sessions": 0},
@@ -161,15 +140,10 @@ def test_customer_balance_band_invoices(
         received_at=at(12, 12))
     report = cross_billing.customer_balance_band_invoices(conn, *DEC)
     expect_rows(report, "bands", "balance_band", { "settled": {
-            "customers": 1,
-            "invoices": 1,
-            "paid_cents": 950,
-            "collection_permille": 1000,
+            "customers": 1, "invoices": 1, "paid_cents": 950, "collection_permille": 1000,
         },
         "under_10": {
-            "customers": 1,
-            "invoices": 1,
-            "outstanding_cents": 950,
+            "customers": 1, "invoices": 1, "outstanding_cents": 950,
             "outstanding_share_permille": 1000,
         },
         "100_plus": {"customers": 0},
