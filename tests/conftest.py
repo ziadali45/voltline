@@ -546,6 +546,24 @@ def dec12_session(conn: object, network: dict[str, Record]) -> Record:
 
 
 @pytest.fixture()
+def dec13_session(conn: object, network: dict[str, Record]) -> Record:
+    """Seeded network plus one completed 13 December session."""
+    return completed_session(conn, network, day=13)
+
+
+@pytest.fixture()
+def dec14_session(conn: object, network: dict[str, Record]) -> Record:
+    """Seeded network plus one completed 14 December session."""
+    return completed_session(conn, network, day=14)
+
+
+@pytest.fixture()
+def dec8_invoice(conn: object, network: dict[str, Record]) -> Record:
+    """Seeded network plus an issued invoice for an 8 December session."""
+    return issued_invoice(conn, network, day=8)
+
+
+@pytest.fixture()
 def receipt(conn: object, network: dict[str, Record]) -> Record:
     """Seeded network plus the standard sent receipt notification."""
     return receipt_notification(conn, network)

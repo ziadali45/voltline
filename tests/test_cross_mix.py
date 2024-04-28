@@ -13,7 +13,6 @@ from conftest import (
     expect_rows,
     fault_on,
     generated_invoice,
-    issued_invoice,
     make,
     payment_for,
     reservation_on,
@@ -69,8 +68,10 @@ def test_fault_connector_standard_sites(
     }, faults=2)
 
 
-def test_invoice_status_due_customers(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    issued_invoice(conn, network, day=8)
+def test_invoice_status_due_customers(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec8_invoice: Record,
+) -> None:
     invdue_payer = make(conn, "customer", email="payer12@example.com")
     completed_session(conn, network, day=9, customer=invdue_payer)
     invdue_paid = generated_invoice(conn, network, invdue_payer, tax_bps=2000)
