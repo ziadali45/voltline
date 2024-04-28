@@ -104,10 +104,7 @@ def test_customer_joined_month_sessions(
     report = cross_demand.customer_joined_month_sessions(conn, *DEC)
     expect_rows(report, "months", "joined_month", { "unknown": {"customers": 1, "sessions": 1},
         "2025-06": {
-            "customers": 1,
-            "sessions": 1,
-            "amount_cents": 950,
-            "sessions_per_customer_milli": 1000,
+            "customers": 1, "sessions": 1, "amount_cents": 950, "sessions_per_customer_milli": 1000,
         },
         "2026-12": {"customers": 1, "sessions": 0},
     }, customers=3, sessions=2)
