@@ -80,8 +80,10 @@ def test_api_key_expiry_band_customers(
     }, keys=4, admin_keys=1, hidden=("key_hash",))
 
 
-def test_vehicle_charge_band_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=13)
+def test_vehicle_charge_band_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec13_session: Record,
+) -> None:
     vehchg_slow = vehicle_for(conn, network, max_charge_kw=40, connector_standard="ccs")
     vehchg_slow_session = start_session(
         conn, network, vehicle_id=rid(vehchg_slow),
@@ -105,9 +107,9 @@ def test_vehicle_charge_band_sessions(conn: sqlite3.Connection, network: dict[st
 
 
 def test_customer_joined_weekday_sessions(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec14_session: Record,
 ) -> None:
-    completed_session(conn, network, day=14)
     joinwd_monday = make(conn, "customer",
                          joined_on="2026-12-07")
     completed_session(conn, network, day=18,

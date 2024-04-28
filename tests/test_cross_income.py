@@ -11,7 +11,6 @@ from conftest import (
     completed_session,
     expect_rows,
     generated_invoice,
-    issued_invoice,
     make,
     payment_for,
     settlement_for,
@@ -21,9 +20,9 @@ from voltline.store import Record, rid
 
 
 def test_invoice_period_length_band_customers(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec8_invoice: Record,
 ) -> None:
-    issued_invoice(conn, network, day=8)
     invlen_weekly = make(conn, "customer", email="weekly10@example.com")
     completed_session(conn, network, day=9, customer=invlen_weekly)
     invlen_week_invoice = invoicing.generate_invoice(conn, actor=ACTOR,
@@ -122,8 +121,10 @@ def test_roaming_partner_status_sessions(
     }, sessions=2)
 
 
-def test_invoice_customer_credit_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    issued_invoice(conn, network, day=8)
+def test_invoice_customer_credit_band(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec8_invoice: Record,
+) -> None:
     credinv_zero = make(conn, "customer", credit_limit_cents=0, email="zeroinv@example.com")
     completed_session(conn, network, day=9, customer=credinv_zero)
     generated_invoice(conn, network, credinv_zero)

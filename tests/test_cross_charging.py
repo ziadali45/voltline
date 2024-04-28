@@ -37,8 +37,10 @@ def test_tariff_currency_sessions(
     }, sessions=2, energy_mwh=40_000_000)
 
 
-def test_vehicle_make_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=13)
+def test_vehicle_make_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec13_session: Record,
+) -> None:
     tesla =vehicle_for(conn, network, make="Tesla", connector_standard="ccs")
     session_on(conn, network, day=12, vehicle_id=rid(tesla))
     report = cross_charging.vehicle_make_sessions(conn, *DEC)

@@ -6,7 +6,6 @@ import sqlite3
 
 from conftest import (
     DEC,
-    completed_session,
     expect_rows,
     make,
     make_band,
@@ -70,8 +69,10 @@ def test_tariff_idle_grace_band_sessions(
     }, sessions=2)
 
 
-def test_tariff_tax_band_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=13)
+def test_tariff_tax_band_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec13_session: Record,
+) -> None:
     taxband_taxed = make(conn, "tariff", status="active", energy_rate_cents_per_kwh=45,
             session_fee_cents=50, tax_bps=2000)
     session_on(conn, network, day=16, end_meter=21_000_000, tariff_id=rid(taxband_taxed))
@@ -85,9 +86,9 @@ def test_tariff_tax_band_sessions(conn: sqlite3.Connection, network: dict[str, R
 
 
 def test_tariff_band_count_band_sessions(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec14_session: Record,
 ) -> None:
-    completed_session(conn, network, day=14)
     bandcnt_tariff = make(conn, "tariff", status="active", energy_rate_cents_per_kwh=45,
             session_fee_cents=50)
     make_band(conn, rid(bandcnt_tariff), label="night", start_minute=0, end_minute=60,
