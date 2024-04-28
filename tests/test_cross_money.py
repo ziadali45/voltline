@@ -23,9 +23,9 @@ from voltline.store import Record, rid
 
 
 def test_invoice_status_customer_balance(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec8_invoice: Record,
 ) -> None:
-    issued_invoice(conn, network, day=8)
     invbal_payer = make(conn, "customer", email="payer8@example.com")
     completed_session(conn, network, day=9, customer=invbal_payer)
     invbal_paid = generated_invoice(conn, network, invbal_payer)
@@ -107,8 +107,10 @@ def test_customer_credit_limit_band_payments(
     }, payments=2)
 
 
-def test_invoice_due_band_customers(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    issued_invoice(conn, network, day=8)
+def test_invoice_due_band_customers(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec8_invoice: Record,
+) -> None:
     dueband_old = make(conn, "customer", email="old8@example.com")
     dueband_session = start_session(conn, network, customer_id=rid(dueband_old),
             started_at=at(10, 10, month=11))

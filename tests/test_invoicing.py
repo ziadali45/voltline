@@ -76,9 +76,9 @@ def test_issue_pay_and_balance(
 
 
 def test_refund_reverses_exactly(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec13_session: Record,
 ) -> None:
-    completed_session(conn, network, day=13)
     wallet_invoice = generated_invoice(conn, network)
     wallet_invoice_id = rid(wallet_invoice)
     customer_id = rid(network["customer"])
@@ -99,9 +99,9 @@ def test_refund_reverses_exactly(
 
 
 def test_void_releases_sessions(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec14_session: Record,
 ) -> None:
-    completed_session(conn, network, day=14)
     voided_invoice = generated_invoice(conn, network)
     invoicing.void_invoice(conn, rid(voided_invoice), actor=ACTOR)
     rebilled = generated_invoice(conn, network)
