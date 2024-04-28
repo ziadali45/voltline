@@ -54,10 +54,7 @@ def test_charge_point_power_band_faults(
     make(conn, "charge_point", site_id=rid(network["site"]), vendor="ABB", max_power_kw=350)
     report = cross_assets.charge_point_power_band_faults(conn, *DEC)
     expect_rows(report, "bands", "power_band", { "150_plus_kw": {
-            "charge_points": 2,
-            "faults": 1,
-            "severe": 1,
-            "faults_per_point_milli": 500,
+            "charge_points": 2, "faults": 1, "severe": 1, "faults_per_point_milli": 500,
         },
         "22_to_49kw": {"charge_points": 1, "faults": 1, "severe": 0},
         "under_22kw": {"charge_points": 0},
@@ -78,13 +75,8 @@ def test_connector_standard_maintenance(
         status="open", source="customer", reported_at="2026-12-12T09:00:00Z")
     report = cross_assets.connector_standard_maintenance(conn, *DEC)
     expect_rows(report, "standards", "standard", { "ccs": {
-            "connectors": 1,
-            "faults": 1,
-            "severe_faults": 1,
-            "jobs": 1,
-            "completed_jobs": 1,
-            "actual_cents": 7500,
-            "actual_vs_estimate_permille": 1250,
+            "connectors": 1, "faults": 1, "severe_faults": 1, "jobs": 1, "completed_jobs": 1,
+            "actual_cents": 7500, "actual_vs_estimate_permille": 1250,
         },
         "type2": {"faults": 1, "jobs": 0},
         "chademo": {"connectors": 0},
@@ -101,10 +93,7 @@ def test_vehicle_make_customers(
     nissan_leaf(conn, makecust_suspended)
     report = cross_assets.vehicle_make_customers(conn)
     expect_rows(report, "makes", "make", { "Tesla": {
-            "vehicles": 2,
-            "customers": 1,
-            "models": 2,
-            "battery_kwh_total": 157,
+            "vehicles": 2, "customers": 1, "models": 2, "battery_kwh_total": 157,
             "active_customers": 1,
         },
         "Nissan": {"vehicles": 1, "suspended_customers": 1},
