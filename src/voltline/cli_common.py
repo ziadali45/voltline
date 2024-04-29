@@ -127,6 +127,19 @@ PERIOD_ARGS = (arg("--from", date_arg, required=True, dest="period_start",
 LIMIT_ARGS = (arg("--limit", int, default=20),)
 TODAY_ARGS = (arg("--today", date_arg, required=True, positional=True),)
 
+# Shared operational argument shapes: the required ids and windows
+# several verb tables spell identically, declared once so a flag
+# cannot drift between the verbs that take it.
+CUSTOMER_ID_ARG = arg("--customer-id", int, required=True)
+CONNECTOR_ID_ARG = arg("--connector-id", int, required=True)
+CHARGE_POINT_ID_ARG = arg("--charge-point-id", int, required=True)
+IDLE_MINUTES_ARG = arg("--idle-minutes", int, default=0)
+TARIFF_ID_ARG = arg("--tariff-id", int, required=True)
+START_METER_ARG = arg("--start-meter-mwh", int, required=True)
+SESSION_START_ARGS = (CONNECTOR_ID_ARG, TARIFF_ID_ARG, START_METER_ARG)
+WINDOW_ARGS = (arg("--starts-at", ts_arg, required=True),
+               arg("--ends-at", ts_arg, required=True))
+
 
 @dataclass(frozen=True)
 class Verb:

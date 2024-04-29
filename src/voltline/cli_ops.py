@@ -11,22 +11,34 @@ from __future__ import annotations
 import argparse
 from datetime import datetime
 
-from voltline.cli_common import Context, Verb, arg, date_arg, register_verbs, ts_arg
+from voltline.cli_common import (
+    CHARGE_POINT_ID_ARG,
+    CONNECTOR_ID_ARG,
+    CUSTOMER_ID_ARG,
+    IDLE_MINUTES_ARG,
+    SESSION_START_ARGS,
+    START_METER_ARG,
+    TARIFF_ID_ARG,
+    WINDOW_ARGS,
+    Context,
+    Verb,
+    arg,
+    date_arg,
+    register_verbs,
+)
 from voltline.domain import charging, faults, loadmgmt, network, pricing, reservations
 from voltline.timeutil import now_utc
 
 _SESSION_VERBS = (
     Verb("session", "start", "start a charging session", charging.start_session,
          at=True, at_param="started_at", args=(
-             arg("--connector-id", int, required=True),
-             arg("--tariff-id", int, required=True),
-             arg("--start-meter-mwh", int, required=True),
+             *SESSION_START_ARGS,
              arg("--customer-id", int), arg("--vehicle-id", int),
              arg("--roaming-partner-id", int), arg("--external-id"))),
     Verb("session", "stop", "stop and price a session", charging.stop_session,
          with_id=True, at=True, at_param="ended_at", args=(
              arg("--end-meter-mwh", int, required=True),
-             arg("--idle-minutes", int, default=0))),
+             IDLE_MINUTES_ARG)),
     Verb("session", "meter", "record a meter reading",
          charging.record_meter_reading, with_id=True, at=True,
          at_param="recorded_at", args=(
@@ -55,17 +67,13 @@ _RESERVATION_VERBS = (
              arg("--idle-minutes", int, default=0, param=""))),
     Verb("reservation", "book", "book a connector window",
          reservations.book_reservation, args=(
-             arg("--connector-id", int, required=True),
-             arg("--customer-id", int, required=True),
-             arg("--starts-at", ts_arg, required=True),
-             arg("--ends-at", ts_arg, required=True),
+             CONNECTOR_ID_ARG, CUSTOMER_ID_ARG, *WINDOW_ARGS,
              arg("--hold-fee-cents", int, default=0))),
     Verb("reservation", "cancel", "cancel a booking",
          reservations.cancel_reservation, with_id=True),
     Verb("reservation", "check-in", "start charging from a booking",
          reservations.check_in, with_id=True, at=True, at_param="moment",
-         args=(arg("--tariff-id", int, required=True),
-               arg("--start-meter-mwh", int, required=True),
+         args=(TARIFF_ID_ARG, START_METER_ARG,
                arg("--vehicle-id", int))),
     Verb("reservation", "sweep", "expire and no-show old bookings",
          reservations.sweep_reservations, at=True, at_param="moment"),
@@ -80,8 +88,7 @@ _RESERVATION_VERBS = (
 _FAULT_VERBS = (
     Verb("fault", "open", "report a fault", faults.open_fault, at=True,
          at_param="reported_at", args=(
-             arg("--charge-point-id", int, required=True),
-             arg("--code", required=True),
+             CHARGE_POINT_ID_ARG, arg("--code", required=True),
              arg("--severity", required=True,
                  choices=("low", "medium", "high", "critical")),
              arg("--connector-id", int),
@@ -98,8 +105,7 @@ _FAULT_VERBS = (
          faults.close_fault, with_id=True),
     Verb("maintenance-job", "schedule", "schedule maintenance",
          faults.schedule_maintenance, args=(
-             arg("--charge-point-id", int, required=True),
-             arg("--title", required=True),
+             CHARGE_POINT_ID_ARG, arg("--title", required=True),
              arg("--scheduled-for", date_arg, required=True),
              arg("--fault-id", int), arg("--technician"),
              arg("--estimated-cost-cents", int, default=0))),
@@ -115,9 +121,7 @@ _FAULT_VERBS = (
 _LOAD_VERBS = (
     Verb("load-event", "schedule", "schedule a load cap window",
          loadmgmt.create_load_event, args=(
-             arg("--site-id", int, required=True),
-             arg("--starts-at", ts_arg, required=True),
-             arg("--ends-at", ts_arg, required=True),
+             arg("--site-id", int, required=True), *WINDOW_ARGS,
              arg("--cap-kw", int, required=True),
              arg("--reason", required=True, choices=(
                  "grid_signal", "peak_shaving", "maintenance", "emergency")))),
