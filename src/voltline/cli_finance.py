@@ -11,7 +11,16 @@ import argparse
 import sys
 from datetime import date
 
-from voltline.cli_common import Context, Verb, arg, date_arg, register_verbs, ts_arg
+from voltline.cli_common import (
+    CUSTOMER_ID_ARG,
+    SESSION_START_ARGS,
+    Context,
+    Verb,
+    arg,
+    date_arg,
+    register_verbs,
+    ts_arg,
+)
 from voltline.domain import accounts, campaigns, invoicing, roaming
 from voltline.errors import ValidationError
 
@@ -41,11 +50,8 @@ _SETTLEMENT_VERBS = (
                            ("dispute", "disputed"), ("cancel", "cancelled"))),
     Verb("roaming-partner", "authorize", "authorise a roaming session",
          roaming.authorize_roaming_session, with_id=True,
-         id_param="partner_id", at=True, at_param="started_at", args=(
-             arg("--connector-id", int, required=True),
-             arg("--tariff-id", int, required=True),
-             arg("--start-meter-mwh", int, required=True),
-             arg("--external-id", required=True))),
+         id_param="partner_id", at=True, at_param="started_at",
+         args=(*SESSION_START_ARGS, arg("--external-id", required=True))),
 )
 
 
@@ -58,7 +64,7 @@ def _sweep_overdue(ctx: Context, args: argparse.Namespace) -> tuple[object, int]
 _INVOICE_VERBS = (
     Verb("invoice", "generate", "invoice a customer's sessions",
          invoicing.generate_invoice, args=(
-             arg("--customer-id", int, required=True), *_PERIOD,
+             CUSTOMER_ID_ARG, *_PERIOD,
              arg("--tax-bps", int, default=0),
              arg("--due-days", int, default=14))),
     Verb("invoice", "issue", "issue a draft invoice",
@@ -69,8 +75,7 @@ _INVOICE_VERBS = (
          handler=_sweep_overdue, args=(arg("--today", date_arg, param=""),)),
     Verb("payment", "record", "record money received",
          invoicing.record_payment, at=True, at_param="received_at", args=(
-             arg("--customer-id", int, required=True),
-             arg("--amount-cents", int, required=True),
+             CUSTOMER_ID_ARG, arg("--amount-cents", int, required=True),
              arg("--method", required=True,
                  choices=("card", "bank_transfer", "wallet", "cash")),
              arg("--invoice-id", int), arg("--reference"))),
@@ -137,7 +142,7 @@ _ACCESS_VERBS = (
                  positional=True),)),
     Verb("notification", "queue", "queue a customer notification",
          campaigns.queue_notification, args=(
-             arg("--customer-id", int, required=True),
+             CUSTOMER_ID_ARG,
              arg("--channel", required=True, choices=("email", "sms", "push")),
              arg("--template", required=True), arg("--payload-summary"))),
     Verb("notification", "mark", "record a delivery outcome",
