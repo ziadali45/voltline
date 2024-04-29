@@ -38,14 +38,9 @@ def test_fault_severity_maintenance(conn: sqlite3.Connection, network: dict[str,
                  at(12, 9))
     report = cross_operations.fault_severity_maintenance(conn, *DEC)
     expect_rows(report, "severities", "severity", { "high": {
-            "faults": 1,
-            "jobs": 1,
-            "completed_jobs": 1,
-            "estimated_cents": 10000,
-            "actual_cents": 12000,
-            "actual_vs_estimate_permille": 1200,
-            "job_completion_permille": 1000,
-            "open_faults": 1,
+            "faults": 1, "jobs": 1, "completed_jobs": 1, "estimated_cents": 10000,
+            "actual_cents": 12000, "actual_vs_estimate_permille": 1200,
+            "job_completion_permille": 1000, "open_faults": 1,
         },
         "low": {"faults": 1, "jobs": 0},
         "critical": {"faults": 0},
@@ -70,11 +65,7 @@ def test_maintenance_technician_faults(
         conn, rid(techjob_idle), actor=ACTOR)
     report = cross_operations.maintenance_technician_faults(conn, *DEC)
     expect_rows(report, "technicians", "technician", { "Ada": {
-            "jobs": 1,
-            "completed": 1,
-            "fault_linked": 1,
-            "severe_linked": 1,
-            "actual_cents": 12000,
+            "jobs": 1, "completed": 1, "fault_linked": 1, "severe_linked": 1, "actual_cents": 12000,
             "actual_vs_estimate_permille": 1200,
         },
         "Ben": {"scheduled": 1, "fault_linked": 0},
@@ -95,13 +86,8 @@ def test_site_status_load_events(
          reason="grid_signal", status="scheduled")
     report = cross_operations.site_status_load_events(conn, *DEC)
     expect_rows(report, "statuses", "site_status", { "active": {
-            "sites": 1,
-            "events": 2,
-            "cap_kw_total": 350,
-            "average_cap_milli_kw": 175000,
-            "emergency_events": 1,
-            "min_cap_kw": 150,
-            "max_cap_kw": 200,
+            "sites": 1, "events": 2, "cap_kw_total": 350, "average_cap_milli_kw": 175000,
+            "emergency_events": 1, "min_cap_kw": 150, "max_cap_kw": 200,
         },
         "maintenance": {"sites": 1, "events": 1},
         "planned": {"sites": 0},
@@ -121,11 +107,7 @@ def test_campaign_status_targets(conn: sqlite3.Connection, network: dict[str, Re
     target_on(conn, campstat_rolling, network["charge_point"], status="pending")
     report = cross_operations.campaign_status_targets(conn, *DEC)
     expect_rows(report, "statuses", "campaign_status", { "draft": {
-            "campaigns": 1,
-            "targets": 2,
-            "updated": 1,
-            "failed": 1,
-            "updated_permille": 500,
+            "campaigns": 1, "targets": 2, "updated": 1, "failed": 1, "updated_permille": 500,
             "failure_permille": 500,
         },
         "rolling": {"campaigns": 1, "targets": 1, "pending": 1},
@@ -146,11 +128,7 @@ def test_notification_template_customer_status(
          payload_summary="balance due")
     report = cross_operations.notification_template_customer_status(conn)
     expect_rows(report, "templates", "template", { "receipt": {
-            "notifications": 2,
-            "sent": 1,
-            "failed": 1,
-            "sent_permille": 500,
-            "channels": 2,
+            "notifications": 2, "sent": 1, "failed": 1, "sent_permille": 500, "channels": 2,
             "active_customers": 1,
         },
         "dunning": {"queued": 1, "suspended_customers": 1},
@@ -170,11 +148,7 @@ def test_api_key_scope_customer_status(
          status="active")
     report = cross_operations.api_key_scope_customer_status(conn)
     expect_rows(report, "bands", "scope_band", { "admin": {
-            "keys": 1,
-            "active": 1,
-            "expiring_keys": 1,
-            "never_used": 1,
-            "active_permille": 1000,
+            "keys": 1, "active": 1, "expiring_keys": 1, "never_used": 1, "active_permille": 1000,
         },
         "write": {"keys": 1, "suspended_customers": 1},
         "read_only": {"keys": 1, "revoked": 1, "active_permille": 0},

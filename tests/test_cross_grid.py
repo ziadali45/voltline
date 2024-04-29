@@ -114,10 +114,7 @@ def test_connector_power_band_reservations(
     expect_rows(report, "bands", "power_band", { "150_plus_kw": {"connectors": 1,
             "reservations": 1, "completed": 1},
         "22_to_49kw": {
-            "connectors": 1,
-            "reservations": 1,
-            "no_show": 1,
-            "no_show_permille": 1000,
+            "connectors": 1, "reservations": 1, "no_show": 1, "no_show_permille": 1000,
         },
         "under_22kw": {"connectors": 0},
     }, reservations=2, hold_fees_cents=700)

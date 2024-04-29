@@ -31,10 +31,7 @@ def test_connector_cable_fault_bands(conn: sqlite3.Connection, network: dict[str
     report = cross_network.connector_cable_fault_bands(conn, *DEC)
     expect_rows(report, "bands", "cable_band", { "unknown": {"connectors": 1, "faults": 0},
         "short": {
-            "faults": 1,
-            "severe": 1,
-            "open_faults": 1,
-            "faults_per_connector_milli": 1000,
+            "faults": 1, "severe": 1, "open_faults": 1, "faults_per_connector_milli": 1000,
             "severe_permille": 1000,
         },
         "standard": {"connectors": 0},
@@ -63,9 +60,7 @@ def test_site_country_charging(conn: sqlite3.Connection, network: dict[str, Reco
     expect_rows(report, "countries", "country_code", { "unknown": {"sites": 1, "sessions": 1,
             "amount_cents": 950},
         "EG": {
-            "sessions": 1,
-            "energy_mwh": 20_000_000,
-            "session_share_permille": 500,
+            "sessions": 1, "energy_mwh": 20_000_000, "session_share_permille": 500,
             "average_amount_milli_cents": 950_000,
         },
     }, sessions=2, amount_cents=1900)
@@ -80,10 +75,7 @@ def test_charge_point_model_faults(conn: sqlite3.Connection, network: dict[str, 
         reported_at="2026-12-11T09:00:00Z")
     report = cross_network.charge_point_model_faults(conn, *DEC)
     expect_rows(report, "models", "model", { "VoltBox X": {
-            "charge_points": 1,
-            "faults": 1,
-            "severe": 1,
-            "open_faults": 1,
+            "charge_points": 1, "faults": 1, "severe": 1, "open_faults": 1,
             "faults_per_point_milli": 1000,
         },
         "unknown": {"resolved": 1, "severe_permille": 0},
@@ -99,10 +91,7 @@ def test_site_status_open_faults(conn: sqlite3.Connection, network: dict[str, Re
          severity="low", reported_at="2026-12-11T09:00:00Z")
     report = cross_network.site_status_open_faults(conn)
     expect_rows(report, "statuses", "site_status", { "active": {
-            "sites": 1,
-            "connectors": 1,
-            "open_faults": 1,
-            "severe_open": 1,
+            "sites": 1, "connectors": 1, "open_faults": 1, "severe_open": 1,
             "severe_permille": 1000,
         },
         "maintenance": {"open_faults": 1, "severe_open": 0},
@@ -119,13 +108,8 @@ def test_connector_standard_reservations(
     reservation_on(conn, network, day=12, connector=type2, status="no_show", hold_fee=300)
     report = cross_network.connector_standard_reservations(conn, *DEC)
     expect_rows(report, "standards", "standard", { "ccs": {
-            "connectors": 1,
-            "reservations": 2,
-            "completed": 1,
-            "cancelled": 1,
-            "hold_fees_cents": 500,
-            "held_minutes": 90,
-            "average_held_milli_minutes": 45_000,
+            "connectors": 1, "reservations": 2, "completed": 1, "cancelled": 1,
+            "hold_fees_cents": 500, "held_minutes": 90, "average_held_milli_minutes": 45_000,
         },
         "type2": {"no_show": 1, "no_show_permille": 1000},
         "chademo": {"reservations": 0},
