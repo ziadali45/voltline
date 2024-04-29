@@ -79,10 +79,7 @@ def test_settlement_status_partner_commission(
             period_end="2026-12-31", status="disputed", due_on="2027-01-30")
     report = cross_money.settlement_status_partner_commission(conn, *DEC)
     expect_rows(report, "statuses", "settlement_status", { "draft": {
-            "settlements": 1,
-            "gross_cents": 950,
-            "commission_cents": 95,
-            "net_cents": 855,
+            "settlements": 1, "gross_cents": 950, "commission_cents": 95, "net_cents": 855,
             "max_commission_bps": 1000,
         },
         "disputed": {"settlements": 1, "max_commission_bps": 2500},

@@ -86,10 +86,7 @@ def test_invoice_status_due_customers(
     expect_rows(report, "statuses", "invoice_status", { "issued": {"invoices": 1,
             "total_cents": 950, "tax_cents": 0},
         "paid": {
-            "invoices": 1,
-            "total_cents": 1140,
-            "tax_cents": 190,
-            "collection_permille": 1000,
+            "invoices": 1, "total_cents": 1140, "tax_cents": 190, "collection_permille": 1000,
         },
         "draft": {"invoices": 1, "outstanding_cents": 950},
     }, invoices=3)
