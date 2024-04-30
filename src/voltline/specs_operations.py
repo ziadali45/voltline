@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from voltline.spec import cents, day, entity, enum, integer, ref, stamp, status, text
+from voltline.spec import cents, day, entity, enum, integer, ref_to, stamp, status, text
 
 PARTNER_STATUSES = ("active", "suspended", "terminated")
 FAULT_SEVERITIES = ("low", "medium", "high", "critical")
@@ -22,8 +22,8 @@ ROAMING_PARTNER = entity("roaming_partner", "roaming_partners",
 )
 
 FAULT = entity("fault", "faults", "A reported defect on a charge point or connector.",
-    ref("charge_point_id", "charge_point", required=True),
-    ref("connector_id", "connector"),
+    ref_to("charge_point"),
+    ref_to("connector", required=False),
     text("code", required=True, max_length=64),
     enum("severity", FAULT_SEVERITIES, required=True, indexed=True),
     status(FAULT_STATUSES, "open"),
@@ -34,8 +34,8 @@ FAULT = entity("fault", "faults", "A reported defect on a charge point or connec
 
 MAINTENANCE_JOB = entity("maintenance_job", "maintenance_jobs",
     "Scheduled or corrective work on a charge point.",
-    ref("charge_point_id", "charge_point", required=True),
-    ref("fault_id", "fault"),
+    ref_to("charge_point"),
+    ref_to("fault", required=False),
     text("title", required=True, max_length=200),
     status(JOB_STATUSES, "scheduled"),
     day("scheduled_for", required=True, indexed=True),

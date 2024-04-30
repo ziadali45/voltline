@@ -13,8 +13,7 @@ from voltline.store import Record, rid
 
 
 def test_hourly_profile(conn: sqlite3.Connection,
-                        network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=10)
+                        network: dict[str, Record], dec_session: Record) -> None:
     profile = session_analysis.hourly_profile(conn, *DEC)
     assert len(profile["hours"]) == 24
     assert profile["peak_hour"] == 10
@@ -29,8 +28,7 @@ def test_hourly_profile(conn: sqlite3.Connection,
 
 
 def test_energy_bands(conn: sqlite3.Connection,
-                      network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=10)
+                      network: dict[str, Record], dec_session: Record) -> None:
     completed_session(conn, network, day=11, end_meter=3_000_000)
     report = session_analysis.energy_bands(conn, *DEC)
     by_band = {row["band"]: row for row in report["bands"]}
@@ -43,8 +41,7 @@ def test_energy_bands(conn: sqlite3.Connection,
 
 
 def test_customer_concentration(conn: sqlite3.Connection,
-                                network: dict[str, Record]) -> None:
-    completed_session(conn, network, day=10)
+                                network: dict[str, Record], dec_session: Record) -> None:
     rival = make(conn, "customer")
     completed_session(conn, network, day=11, customer=rival)
     report = session_analysis.customer_concentration(conn, *DEC)
