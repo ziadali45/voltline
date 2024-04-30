@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from voltline.spec import cents, entity, integer, ref, status, text
+from voltline.spec import cents, entity, integer, ref_to, status, text
 
 TARIFF_STATUSES = ("draft", "active", "retired")
 
@@ -20,7 +20,7 @@ TARIFF = entity("tariff", "tariffs", "A price plan: energy rate, session and idl
 
 TARIFF_BAND = entity("tariff_band", "tariff_bands",
     "A time-of-use override rate for a tariff, by minute and weekday.",
-    ref("tariff_id", "tariff", required=True),
+    ref_to("tariff"),
     text("label", required=True, max_length=80),
     integer("start_minute", required=True, minimum=0, maximum=1439),
     integer("end_minute", required=True, minimum=0, maximum=1439),

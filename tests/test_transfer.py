@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, completed_session, make
+from conftest import ACTOR, make
 from voltline.domain import accounts
 from voltline.errors import PartialError, ValidationError
 from voltline.queries import list_records
@@ -45,9 +45,8 @@ def test_schema_derived_from_specs() -> None:
 
 
 def test_export_excludes_hidden_and_protected(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record
 ) -> None:
-    completed_session(conn, network)
     issued = accounts.issue_api_key(conn, actor=ACTOR, label="app")
     data = export_data(conn)
     text = json.dumps(data)
