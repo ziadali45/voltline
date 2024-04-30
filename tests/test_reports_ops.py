@@ -39,8 +39,10 @@ def test_fault_summary_mttr(
     assert low["mttr_minutes_milli"] == 0
 
 
-def test_top_customers(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    completed_session(conn, network)
+def test_top_customers(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec_session: Record,
+) -> None:
     other = make(conn, "customer", name="Big Spender")
     completed_session(conn, network, day=11, end_meter=41_000_000, customer=other)
     rows = reports_ops.top_customers(conn, *DEC, limit=10)
@@ -70,9 +72,8 @@ def test_roaming_summary(conn: sqlite3.Connection, network: dict[str, Record]) -
 
 
 def test_overdue_and_maintenance_reports(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record
 ) -> None:
-    completed_session(conn, network)
     invoice = invoicing.generate_invoice(
         conn, actor=ACTOR, customer_id=rid(network["customer"]),
         period_start=DEC[0], period_end=DEC[1], due_days=5,

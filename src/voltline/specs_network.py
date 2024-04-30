@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from voltline.spec import day, entity, enum, integer, kw, ref, stamp, status, text
+from voltline.spec import day, entity, enum, integer, kw, ref_to, stamp, status, text
 
 SITE_STATUSES = ("planned", "active", "maintenance", "decommissioned")
 CHARGE_POINT_STATUSES = ("online", "offline", "faulted", "maintenance", "decommissioned")
@@ -23,7 +23,7 @@ SITE = entity("site", "sites", "A physical charging location with a grid connect
 )
 
 CHARGE_POINT = entity("charge_point", "charge_points", "A charging station installed at a site.",
-    ref("site_id", "site", required=True),
+    ref_to("site"),
     text("serial", required=True, unique=True, max_length=64),
     text("vendor", max_length=120),
     text("model", max_length=120),
@@ -36,7 +36,7 @@ CHARGE_POINT = entity("charge_point", "charge_points", "A charging station insta
 
 CONNECTOR = entity("connector", "connectors",
     "One plug on a charge point; the unit drivers reserve and use.",
-    ref("charge_point_id", "charge_point", required=True),
+    ref_to("charge_point"),
     text("label", required=True, max_length=16),
     enum("standard", CONNECTOR_STANDARDS, required=True, indexed=True),
     kw("max_power_kw", required=True, minimum=1, maximum=2000),

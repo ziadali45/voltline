@@ -127,6 +127,19 @@ PERIOD_ARGS = (arg("--from", date_arg, required=True, dest="period_start",
 LIMIT_ARGS = (arg("--limit", int, default=20),)
 TODAY_ARGS = (arg("--today", date_arg, required=True, positional=True),)
 
+# Shared operational argument shapes: the required ids and windows
+# several verb tables spell identically, declared once so a flag
+# cannot drift between the verbs that take it.
+CUSTOMER_ID_ARG = arg("--customer-id", int, required=True)
+CONNECTOR_ID_ARG = arg("--connector-id", int, required=True)
+CHARGE_POINT_ID_ARG = arg("--charge-point-id", int, required=True)
+IDLE_MINUTES_ARG = arg("--idle-minutes", int, default=0)
+TARIFF_ID_ARG = arg("--tariff-id", int, required=True)
+START_METER_ARG = arg("--start-meter-mwh", int, required=True)
+SESSION_START_ARGS = (CONNECTOR_ID_ARG, TARIFF_ID_ARG, START_METER_ARG)
+WINDOW_ARGS = (arg("--starts-at", ts_arg, required=True),
+               arg("--ends-at", ts_arg, required=True))
+
 
 @dataclass(frozen=True)
 class Verb:
@@ -171,6 +184,15 @@ def period_verb(group: str, name: str, help_text: str,
                 actor=False, args=(*PERIOD_ARGS, *extra))
 
 
+def period_limit_verb(group: str, name: str, help_text: str,
+                      func: Callable[..., object], *, limit: int = 20,
+                      limit_help: str | None = None) -> Verb:
+    """A period report verb bounded by --limit (top-N read models)."""
+    return period_verb(
+        group, name, help_text, func,
+        extra=(arg("--limit", int, default=limit, help=limit_help),))
+
+
 def record_verb(group: str, name: str, help_text: str,
                 func: Callable[..., object]) -> Verb:
     """A read-only verb over one record id, with no other arguments."""
@@ -185,9 +207,20 @@ def limit_verb(group: str, name: str, help_text: str,
 
 
 def today_verb(group: str, name: str, help_text: str,
-               func: Callable[..., object]) -> Verb:
+               func: Callable[..., object], *,
+               extra: tuple[Arg, ...] = ()) -> Verb:
     """A read-only aging verb anchored on an explicit --today date."""
-    return Verb(group, name, help_text, func, actor=False, args=TODAY_ARGS)
+    return Verb(group, name, help_text, func, actor=False,
+                args=(*TODAY_ARGS, *extra))
+
+
+def today_limit_verb(group: str, name: str, help_text: str,
+                     func: Callable[..., object], *, limit: int = 20,
+                     limit_help: str | None = None) -> Verb:
+    """A today-anchored report verb bounded by --limit."""
+    return today_verb(
+        group, name, help_text, func,
+        extra=(arg("--limit", int, default=limit, help=limit_help),))
 
 
 def _verb_handler(verb: Verb) -> Handler:

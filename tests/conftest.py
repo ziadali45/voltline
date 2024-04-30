@@ -249,12 +249,36 @@ def book(conn: object, network: dict[str, Record], start: datetime,
     )
 
 
-def generated_invoice(conn: object, network: dict[str, Record], **kw: object) -> Record:
-    """December invoice for the seeded customer; overrides win."""
+def generated_invoice(conn: object, network: dict[str, Record],
+                      customer: Record | None = None,
+                      **kw: object) -> Record:
+    """December invoice for a customer; overrides win."""
     return invoicing.generate_invoice(
-        conn, actor=ACTOR, customer_id=rid(network["customer"]),  # type: ignore[arg-type]
+        conn, actor=ACTOR,  # type: ignore[arg-type]
+        customer_id=rid(customer or network["customer"]),
         period_start=DEC[0], period_end=DEC[1], **kw,  # type: ignore[arg-type]
     )
+
+
+def settlement_for(conn: object, partner: Record,
+                   **kw: object) -> Record:
+    """December roaming settlement for one partner."""
+    return roaming.generate_settlement(
+        conn, actor=ACTOR, partner_id=rid(partner),  # type: ignore[arg-type]
+        period_start=DEC[0], period_end=DEC[1], **kw)  # type: ignore[arg-type]
+
+
+def scheduled_job(conn: object, network: dict[str, Record], title: str,
+                  *, day: int = 11, estimated: int = 0,
+                  technician: str | None = None,
+                  fault: Record | None = None) -> Record:
+    """A maintenance job on the seeded charge point in December."""
+    return faults.schedule_maintenance(
+        conn, actor=ACTOR,  # type: ignore[arg-type]
+        charge_point_id=rid(network["charge_point"]), title=title,
+        scheduled_for=date(2026, 12, day), technician=technician,
+        fault_id=rid(fault) if fault is not None else None,
+        estimated_cost_cents=estimated)
 
 
 def make_campaign(conn: object, name: str = "Winter rollout") -> Record:
@@ -329,3 +353,237 @@ def vehicle_session(conn: object, network: dict[str, Record], vehicle: Record,
     return charging.stop_session(
         conn, rid(started), actor=ACTOR, end_meter_mwh=end_meter,  # type: ignore[arg-type]
         ended_at=vehicle_started + timedelta(hours=hours))
+
+
+def at(day: int, hour: int = 10, minute: int = 0,
+       month: int = 12) -> datetime:
+    """A 2026 moment, December unless stated; the seeded month."""
+    return datetime(2026, month, day, hour, minute, tzinfo=UTC)
+
+
+def expect(report: Record, *, hidden: tuple[str, ...] = (),
+           **fields: object) -> None:
+    """Exact report fields, plus text that must never render."""
+    for field, value in fields.items():
+        assert report[field] == value, field
+    for text in hidden:
+        assert text not in str(report)
+
+
+def expect_rows(report: Record, rows_key: str, key: str,
+                expected: dict[str, dict[str, object]], *,
+                hidden: tuple[str, ...] = (),
+                count: int | None = None, **totals: object) -> None:
+    """Exact fields per labelled row, plus report totals.
+
+    Replaces the by-label dict plus one assert per field that every
+    report test spelled out; the assertions are the same, grouped
+    by the row they describe.
+    """
+    rows = report[rows_key]
+    assert isinstance(rows, list)
+    if count is not None:
+        assert len(rows) == count
+    by_label = {row[key]: row for row in rows}
+    for label, fields in expected.items():
+        assert label in by_label, label
+        for field, value in fields.items():
+            assert by_label[label][field] == value, (label, field)
+    expect(report, hidden=hidden, **totals)
+
+
+def fault_on(conn: object, network: dict[str, Record], **kw: object) -> Record:
+    """A fault on the seeded charge point and plug; overrides win."""
+    values: dict[str, object] = {
+        "charge_point_id": rid(network["charge_point"]),
+        "connector_id": rid(network["connector"]),
+    }
+    values.update(kw)
+    return make(conn, "fault", **values)
+
+
+def payment_for(conn: object, network: dict[str, Record], **kw: object) -> Record:
+    return make(conn, "payment",
+                customer_id=rid(network["customer"]), **kw)
+
+
+def vehicle_for(conn: object, network: dict[str, Record], **kw: object) -> Record:
+    return make(conn, "vehicle",
+                customer_id=rid(network["customer"]), **kw)
+
+
+def api_key_for(conn: object, network: dict[str, Record], **kw: object) -> Record:
+    return make(conn, "api_key",
+                customer_id=rid(network["customer"]), **kw)
+
+
+def notification_for(conn: object, network: dict[str, Record], **kw: object) -> Record:
+    return make(conn, "notification",
+                customer_id=rid(network["customer"]), **kw)
+
+
+def load_event_on(conn: object, network: dict[str, Record], **kw: object) -> Record:
+    return make(conn, "load_event",
+                site_id=rid(network["site"]), **kw)
+
+
+def connector_on(conn: object, network: dict[str, Record], **kw: object) -> Record:
+    return make(conn, "connector",
+                charge_point_id=rid(network["charge_point"]), **kw)
+
+
+def type2_plug(conn: object, network: dict[str, Record]) -> Record:
+    """The second plug most standard reports seed: type2 at 22 kW."""
+    return connector_on(conn, network, label="T2", standard="type2",
+                        max_power_kw=22)
+
+
+def target_on(conn: object, campaign: Record, charge_point: Record,
+              **kw: object) -> Record:
+    return make(conn, "campaign_target", campaign_id=rid(campaign),
+                charge_point_id=rid(charge_point), **kw)
+
+
+def reservation_on(conn: object, network: dict[str, Record], *,
+                   day: int = 10, hour: int = 10, hours: int = 1,
+                   customer: Record | None = None,
+                   connector: Record | None = None,
+                   status: str = "booked", hold_fee: int = 0,
+                   minutes: int = 0) -> Record:
+    """A December reservation row on the seeded plug."""
+    return seeded_booking(
+        conn, network, customer or network["customer"],
+        at(day, hour), at(day, hour + hours, minutes), status=status,
+        hold_fee=hold_fee, connector=connector)
+
+
+def session_on(conn: object, network: dict[str, Record], *,
+               day: int = 12, hour: int = 10, hours: int = 1,
+               end_meter: int = 11_000_000, idle_minutes: int = 0,
+               **start_kw: object) -> Record:
+    """Start and stop one December session; start overrides win."""
+    session = start_session(conn, network, started_at=at(day, hour),
+                            **start_kw)
+    return charging.stop_session(
+        conn, rid(session), actor=ACTOR,  # type: ignore[arg-type]
+        end_meter_mwh=end_meter, ended_at=at(day, hour + hours),
+        idle_minutes=idle_minutes)
+
+
+def _merged(defaults: dict[str, object],
+            kw: dict[str, object]) -> dict[str, object]:
+    """Scenario seed defaults with call-site overrides winning."""
+    return {**defaults, **kw}
+
+
+def job_on(conn: object, network: dict[str, Record], **kw: object) -> Record:
+    return make(conn, "maintenance_job",
+                charge_point_id=rid(network["charge_point"]), **kw)
+
+
+def tesla_model3(conn: object, network: dict[str, Record], **kw: object) -> Record:
+    """The 82 kWh CCS car most vehicle reports seed."""
+    return vehicle_for(conn, network, **_merged(
+        {"make": "Tesla", "model": "Model 3", "battery_capacity_kwh": 82,
+         "max_charge_kw": 170, "connector_standard": "ccs"}, kw))
+
+
+def nissan_leaf(conn: object, customer: Record,
+                **kw: object) -> Record:
+    """The 30 kWh CHAdeMO car seeded for a second customer."""
+    return make(conn, "vehicle", customer_id=rid(customer), **_merged(
+        {"make": "Nissan", "model": "Leaf", "battery_capacity_kwh": 30,
+         "max_charge_kw": 50, "connector_standard": "chademo"}, kw))
+
+
+def receipt_notification(conn: object, network: dict[str, Record], **kw: object) -> Record:
+    """The sent receipt email most notification reports seed."""
+    return notification_for(conn, network, **_merged(
+        {"channel": "email", "template": "receipt", "status": "sent",
+         "payload_summary": "receipt 950"}, kw))
+
+
+def peak_load_event(conn: object, network: dict[str, Record], **kw: object) -> Record:
+    """The completed evening peak-shaving cap most load reports seed."""
+    return load_event_on(conn, network, **_merged(
+        {"starts_at": "2026-12-10T17:00:00Z", "cap_kw": 200,
+         "ends_at": "2026-12-10T19:00:00Z", "reason": "peak_shaving",
+         "status": "completed"}, kw))
+
+
+def ops_key(conn: object, network: dict[str, Record], **kw: object) -> Record:
+    """The active admin API key most key reports seed."""
+    return api_key_for(conn, network, **_merged(
+        {"label": "ops console", "scopes": "read,admin",
+         "status": "active"}, kw))
+
+
+@pytest.fixture()
+def dec_session(conn: object, network: dict[str, Record]) -> Record:
+    """Seeded network plus one completed 10 December session.
+
+    The 20 kWh / 950-cent session most period reports start from;
+    tests that seed it first take this fixture instead of repeating
+    the seed line.
+    """
+    return completed_session(conn, network, day=10)
+
+
+@pytest.fixture()
+def dec11_session(conn: object, network: dict[str, Record]) -> Record:
+    """Seeded network plus one completed 11 December session.
+
+    The day after dec_session's: reports that seed a second
+    December day first take this instead of repeating the seed.
+    """
+    return completed_session(conn, network, day=11)
+
+
+@pytest.fixture()
+def dec12_session(conn: object, network: dict[str, Record]) -> Record:
+    """Seeded network plus one completed 12 December session."""
+    return completed_session(conn, network, day=12)
+
+
+@pytest.fixture()
+def dec13_session(conn: object, network: dict[str, Record]) -> Record:
+    """Seeded network plus one completed 13 December session."""
+    return completed_session(conn, network, day=13)
+
+
+@pytest.fixture()
+def dec14_session(conn: object, network: dict[str, Record]) -> Record:
+    """Seeded network plus one completed 14 December session."""
+    return completed_session(conn, network, day=14)
+
+
+@pytest.fixture()
+def dec8_invoice(conn: object, network: dict[str, Record]) -> Record:
+    """Seeded network plus an issued invoice for an 8 December session."""
+    return issued_invoice(conn, network, day=8)
+
+
+@pytest.fixture()
+def receipt(conn: object, network: dict[str, Record]) -> Record:
+    """Seeded network plus the standard sent receipt notification."""
+    return receipt_notification(conn, network)
+
+
+@pytest.fixture()
+def peak_event(conn: object, network: dict[str, Record]) -> Record:
+    """Seeded network plus the standard completed peak load event."""
+    return peak_load_event(conn, network)
+
+
+@pytest.fixture()
+def completed_booking(conn: object,
+                      network: dict[str, Record]) -> Record:
+    """Seeded network plus a completed 10 December reservation."""
+    return reservation_on(conn, network, day=10, status="completed",
+                          hold_fee=500)
+
+
+@pytest.fixture()
+def tesla(conn: object, network: dict[str, Record]) -> Record:
+    """Seeded network plus the standard Tesla Model 3 vehicle."""
+    return tesla_model3(conn, network)
