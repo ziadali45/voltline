@@ -13,7 +13,7 @@ from voltline.errors import ValidationError
 from voltline.spec import SQL_TYPES, Entity, Field
 from voltline.specs import BY_NAME, ENTITIES
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _SYSTEM_IDENTIFIERS = frozenset(
     {
