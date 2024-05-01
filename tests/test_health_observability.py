@@ -32,7 +32,7 @@ def test_health_ok_on_fresh_database(conn: sqlite3.Connection) -> None:
     assert isinstance(checks, dict)
     assert checks["integrity"] == "ok"
     assert checks["foreign_key_violations"] == 0
-    assert checks["schema_version"] == 1
+    assert checks["schema_version"] == 2
     assert report["warnings"] == []
     entities = report["entities"]
     assert isinstance(entities, dict)

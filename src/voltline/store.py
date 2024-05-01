@@ -78,11 +78,17 @@ def initialise(conn: sqlite3.Connection) -> None:
     version = schema_version(conn)
     if version == SCHEMA_VERSION:
         return
-    if version is not None:
+    if version is not None and not 1 <= version < SCHEMA_VERSION:
         raise EnvironmentError_(
             f"unsupported schema version {version} (expected {SCHEMA_VERSION})",
             code="bad_schema_version",
         )
+    # Fresh database (version None) or migration from an older stamp:
+    # every DDL statement is IF NOT EXISTS, so creating the full
+    # current schema adds exactly the tables/indexes the older
+    # version lacked and leaves existing rows untouched. Schema
+    # changes that alter an existing table would need a dedicated
+    # step here before the stamp moves; adding entities does not.
     with transaction(conn):
         for statement in SYSTEM_DDL:
             conn.execute(statement)
@@ -92,7 +98,7 @@ def initialise(conn: sqlite3.Connection) -> None:
                 conn.execute(statement)
         conn.execute(
             "INSERT INTO schema_meta (key, value) VALUES ('schema_version', ?) "
-            "ON CONFLICT(key) DO NOTHING",
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             (str(SCHEMA_VERSION),),
         )
 

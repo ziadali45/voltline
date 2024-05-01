@@ -118,7 +118,7 @@ def test_connect_bad_directory_and_schema_version(tmp_path: Path) -> None:
     fresh = connect(tmp_path / "fresh.db")
     assert schema_version(fresh) is None
     initialise(fresh)
-    assert schema_version(fresh) == 1
+    assert schema_version(fresh) == 2
     fresh.close()
 
 
@@ -203,3 +203,22 @@ def test_schema_version_refuses_corrupt_database(tmp_path: Path) -> None:
         schema_version(stamped)
     assert bad_stamp.value.code == "corrupt_database"
     stamped.close()
+
+
+def test_initialise_migrates_v1_database_forward(tmp_path: Path) -> None:
+    """A v1 database gains tables added since, keeps its rows, restamps."""
+    with open_db(tmp_path / "v1.db") as conn:
+        site = make(conn, "site", name="Legacy Yard", code="LEGACY-1")
+        conn.execute("DROP TABLE notifications")
+        conn.execute(
+            "UPDATE schema_meta SET value = '1' WHERE key = 'schema_version'")
+        initialise(conn)
+        assert schema_version(conn) == 2
+        tables = {row[0] for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'")}
+        assert "notifications" in tables
+        kept = conn.execute(
+            "SELECT name FROM sites WHERE id = ?", (site["id"],)).fetchone()
+        assert kept[0] == "Legacy Yard"
+        initialise(conn)  # current stamp: read-only fast path, no error
+        assert schema_version(conn) == 2
