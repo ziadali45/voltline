@@ -14,7 +14,7 @@ import sqlite3
 from datetime import date, datetime, timedelta
 
 from voltline.domain.charging import start_session
-from voltline.domain.common import apply, as_int, insert, load, require_status
+from voltline.domain.common import as_int, insert, load, require_status, transition
 from voltline.errors import ConflictError, ValidationError
 from voltline.money import bps_of
 from voltline.store import Record, transaction
@@ -118,7 +118,5 @@ def set_settlement_status(
 ) -> Record:
     if target not in _SETTLEMENT_FLOW:
         raise ValidationError(f"unknown settlement target {target!r}", code="bad_target")
-    with transaction(conn):
-        settlement = load(conn, "settlement", settlement_id)
-        require_status(settlement, "settlement", _SETTLEMENT_FLOW[target], f"mark {target}")
-        return apply(conn, "settlement", settlement_id, actor, status=target)
+    return transition(conn, "settlement", settlement_id, actor=actor,
+                      allowed=_SETTLEMENT_FLOW[target], target=target, verb=f"mark {target}")

@@ -58,10 +58,8 @@ def generate_invoice(
 
 
 def issue_invoice(conn: sqlite3.Connection, invoice_id: int, *, actor: str) -> Record:
-    with transaction(conn):
-        invoice = load(conn, "invoice", invoice_id)
-        common.require_status(invoice, "invoice", ("draft",), "issue")
-        return apply(conn, "invoice", invoice_id, actor, status="issued")
+    return common.transition(conn, "invoice", invoice_id, actor=actor,
+                             allowed=("draft",), target="issued", verb="issue")
 
 
 def void_invoice(conn: sqlite3.Connection, invoice_id: int, *, actor: str) -> Record:
