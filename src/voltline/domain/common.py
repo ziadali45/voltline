@@ -10,7 +10,7 @@ from typing import cast
 from voltline.errors import StateError, ValidationError
 from voltline.money import average_milli_or_zero, average_or_zero, round_ratio
 from voltline.specs import get_entity
-from voltline.store import Record, create_record, get_record, update_record
+from voltline.store import Record, create_record, get_record, transaction, update_record
 
 # SQLite strftime('%w') numbers Sunday as 0; reports present Monday first.
 WEEKDAY_ORDER = ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
@@ -355,3 +355,21 @@ def insert(
         conn, get_entity(entity_name), values,
         actor=actor, allow_protected=True, allow_hidden=hidden,
     )
+
+
+def transition(conn: sqlite3.Connection, entity_name: str, record_id: int, *,
+               actor: str, allowed: tuple[str, ...], target: str, verb: str,
+               **values: object) -> Record:
+    """Move one record to ``target`` if its status allows ``verb``.
+
+    The load-check-apply shape every lifecycle verb spelled out, in
+    one home: the status guard and the write share one transaction,
+    and ``values`` carry the stamps/amounts the transition records
+    beside the new status. Callers with side effects wrap this in
+    their own transaction (nested calls join it) so the whole move
+    still commits or rolls back together.
+    """
+    with transaction(conn):
+        current = load(conn, entity_name, record_id)
+        require_status(current, entity_name, allowed, verb)
+        return apply(conn, entity_name, record_id, actor, status=target, **values)
