@@ -13,7 +13,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from voltline.domain.common import apply, as_int, insert, load, require_status
+from voltline.domain.common import apply, as_int, insert, load, transition
 from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, validate_window
@@ -185,10 +185,8 @@ def set_load_event_status(
     }
     if target not in allowed:
         raise ValidationError(f"unknown load event target {target!r}", code="bad_target")
-    with transaction(conn):
-        event = load(conn, "load_event", event_id)
-        require_status(event, "load_event", allowed[target], f"mark {target}")
-        return apply(conn, "load_event", event_id, actor, status=target)
+    return transition(conn, "load_event", event_id, actor=actor,
+                      allowed=allowed[target], target=target, verb=f"mark {target}")
 
 
 def sweep_load_events(conn: sqlite3.Connection, *, actor: str, moment: datetime) -> Record:
