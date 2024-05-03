@@ -134,6 +134,10 @@ def mwh(name: str, **kw: object) -> Field:
     return Field(name, "mwh", **kw)  # type: ignore[arg-type]
 
 
+def boolean(name: str, **kw: object) -> Field:
+    return Field(name, "bool", **kw)  # type: ignore[arg-type]
+
+
 def status(choices: tuple[str, ...], default: str) -> Field:
     """The indexed lifecycle status field every operational entity has."""
     return Field("status", "enum", choices=choices, default=default, indexed=True)

@@ -26,7 +26,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `api-key`, `tariff`, `tariff-band`, `roaming-partner`, `fault`,
 `maintenance-job`, `session`, `meter-reading`, `reservation`,
 `settlement`, `invoice`, `payment`, `load-event`, `notification`,
-`firmware-campaign`, `campaign-target`.
+`firmware-campaign`, `campaign-target`, `service-contract`, `inspection`,
+`warranty-claim`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,

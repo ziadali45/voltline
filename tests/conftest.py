@@ -121,6 +121,13 @@ def make(conn: object, entity: str, **overrides: object) -> Record:
                    "session_fee_cents": 50, "status": "active"},
         "roaming_partner": {"name": f"Partner {n}", "code": f"PARTNER-{n}",
                             "commission_bps": 1000},
+        "service_contract": {"vendor": f"Vendor {n}", "tier": "standard",
+                             "monthly_fee_cents": 25_000, "response_hours": 24,
+                             "starts_on": "2026-01-01", "ends_on": "2026-12-31",
+                             "status": "active"},
+        "inspection": {"kind": "electrical", "scheduled_for": "2026-12-15"},
+        "warranty_claim": {"vendor": f"Vendor {n}", "claimed_on": "2026-12-10",
+                           "amount_cents": 40_000},
     }
     values = {**defaults.get(entity, {}), **overrides}
     return create_record(conn, get_entity(entity), values, actor=ACTOR)  # type: ignore[arg-type]
