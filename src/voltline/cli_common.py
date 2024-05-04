@@ -85,6 +85,16 @@ def ts_arg(text: str) -> datetime:
         raise argparse.ArgumentTypeError(exc.message) from exc
 
 
+def bool_arg(text: str) -> bool:
+    """Parse an explicit true/false flag value; anything else refuses."""
+    lowered = text.lower()
+    if lowered in {"true", "yes", "1"}:
+        return True
+    if lowered in {"false", "no", "0"}:
+        return False
+    raise argparse.ArgumentTypeError(f"expected true/false, got {text!r}")
+
+
 def date_arg(text: str) -> date:
     try:
         return parse_date(text)

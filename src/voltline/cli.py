@@ -21,6 +21,7 @@ from voltline.cli_finance import register_finance_commands
 from voltline.cli_insights import register_insight_commands
 from voltline.cli_ops import register_ops_commands
 from voltline.cli_platform import register_platform_commands
+from voltline.cli_workflows import register_workflow_commands
 from voltline.errors import PartialError, VoltlineError
 from voltline.observability import (
     capture_exception,
@@ -65,6 +66,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_finance_commands(subparsers)
     register_platform_commands(subparsers)
     register_insight_commands(subparsers)
+    register_workflow_commands(subparsers)
     return parser
 
 
