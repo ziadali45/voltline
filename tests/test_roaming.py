@@ -7,7 +7,7 @@ from datetime import date, datetime
 
 import pytest
 
-from conftest import ACTOR, completed_session, make
+from conftest import ACTOR, completed_session, make, settlement_for
 from voltline.domain import charging, roaming
 from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.specs import get_entity
@@ -30,10 +30,7 @@ def test_authorize_and_settle_exact(
     assert preview["gross_cents"] == 950
     assert preview["commission_cents"] == 95
     assert preview["net_cents"] == 855
-    settlement = roaming.generate_settlement(
-        conn, actor=ACTOR, partner_id=rid(partner),
-        period_start=date(2026, 12, 1), period_end=date(2026, 12, 31),
-    )
+    settlement = settlement_for(conn, partner)
     assert settlement["status"] == "draft"
     assert settlement["net_cents"] == 855
     assert settlement["due_on"] == "2027-01-30"
@@ -44,10 +41,7 @@ def test_settlement_flow_and_duplicate_refusal(
 ) -> None:
     partner = make(conn, "roaming_partner")
     completed_session(conn, network, partner=partner, external_id="EXT-2")
-    settlement = roaming.generate_settlement(
-        conn, actor=ACTOR, partner_id=rid(partner),
-        period_start=date(2026, 12, 1), period_end=date(2026, 12, 31),
-    )
+    settlement = settlement_for(conn, partner)
     settlement_id = rid(settlement)
     with pytest.raises(ConflictError):
         roaming.generate_settlement(
