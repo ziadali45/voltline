@@ -7,7 +7,7 @@ from datetime import date, datetime
 
 import pytest
 
-from conftest import ACTOR, DEC, completed_session, generated_invoice, make
+from conftest import ACTOR, DEC, completed_session, generated_invoice, make, settlement_for
 from voltline.domain import billing_insights, charging, finance_insights, invoicing, roaming
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
@@ -169,9 +169,7 @@ def test_settlement_currency_exposure(conn: sqlite3.Connection, network: dict[st
     for index, (partner, target) in enumerate(exposure_seeds):
         completed_session(conn, network, day=10 + index, partner=partner,
                           external_id=f"EXT-EXP-{index}")
-        settlement = roaming.generate_settlement(
-            conn, actor=ACTOR, partner_id=rid(partner), period_start=DEC[0],
-            period_end=DEC[1], due_days=0)
+        settlement = settlement_for(conn, partner, due_days=0)
         if target != "draft":
             roaming.set_settlement_status(
                 conn, rid(settlement), "issued", actor=ACTOR)
