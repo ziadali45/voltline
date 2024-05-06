@@ -132,3 +132,109 @@ def sweep_expired_contracts(conn: sqlite3.Connection, *, actor: str,
                 expired += 1
     return {"today": today.isoformat(), "expired": expired,
             "renewed": renewed, "examined": len(rows)}
+
+
+INSPECTION_PASS_SCORE = 70
+
+
+def schedule_inspection(conn: sqlite3.Connection, *, actor: str,
+                        charge_point_id: int, kind: str, scheduled_for: date,
+                        inspector: str | None = None) -> Record:
+    """Book an inspection; one open inspection per kind per point."""
+    with transaction(conn):
+        inspected_point = load(conn, "charge_point", charge_point_id)
+        require_status(inspected_point, "charge_point",
+                       ("online", "offline", "faulted", "maintenance"),
+                       "inspect")
+        pending = conn.execute(
+            "SELECT id FROM inspections WHERE charge_point_id = ? AND kind = ?"
+            " AND status IN ('scheduled', 'in_progress')",
+            (charge_point_id, kind)).fetchone()
+        if pending is not None:
+            raise ConflictError(
+                f"{kind} inspection {int(pending['id'])} already open for"
+                f" charge point {charge_point_id}", code="inspection_open")
+        return insert(conn, "inspection", actor,
+            charge_point_id=charge_point_id, kind=kind, status="scheduled",
+            scheduled_for=scheduled_for.isoformat(), inspector=inspector)
+
+
+def start_inspection(conn: sqlite3.Connection, inspection_id: int, *, actor: str) -> Record:
+    return transition(conn, "inspection", inspection_id, actor=actor,
+                      allowed=("scheduled",), target="in_progress",
+                      verb="start inspection")
+
+
+def complete_inspection(conn: sqlite3.Connection, inspection_id: int, *,
+                        actor: str, score: int, completed_on: date,
+                        findings: str | None = None) -> Record:
+    """Score an inspection; below the pass mark fails and faults the point.
+
+    The score decides the status, never the caller: a caller cannot
+    record a pass with a failing score or hide a failure behind a
+    pass. A failed inspection takes an online point out of service;
+    a later pass returns a faulted point only when no blocking fault
+    is open, mirroring fault restoration.
+    """
+    if not 0 <= score <= 100:
+        raise ValidationError(f"inspection score {score} outside 0..100",
+                              code="bad_score")
+    outcome = "passed" if score >= INSPECTION_PASS_SCORE else "failed"
+    with transaction(conn):
+        inspection = load(conn, "inspection", inspection_id)
+        require_status(inspection, "inspection",
+                       ("scheduled", "in_progress"), "complete inspection")
+        if completed_on.isoformat() < as_str(inspection, "scheduled_for"):
+            raise ConflictError(
+                f"inspection {inspection_id} completed {completed_on} before"
+                f" its scheduled date {inspection['scheduled_for']}",
+                code="inspection_early")
+        updated = apply(conn, "inspection", inspection_id, actor,
+            status=outcome, score=score,
+            completed_on=completed_on.isoformat(), findings=findings)
+        point_id = as_int(inspection, "charge_point_id")
+        point = load(conn, "charge_point", point_id)
+        if outcome == "failed" and point["status"] == "online":
+            apply(conn, "charge_point", point_id, actor, status="faulted")
+        if outcome == "passed" and point["status"] == "faulted":
+            blocking = conn.execute(
+                "SELECT COUNT(*) AS n FROM faults WHERE charge_point_id = ?"
+                " AND severity IN ('high', 'critical')"
+                " AND status IN ('open', 'acknowledged', 'in_progress')",
+                (point_id,)).fetchone()
+            if int(blocking["n"]) == 0:
+                apply(conn, "charge_point", point_id, actor, status="online")
+    return updated
+
+
+def waive_inspection(conn: sqlite3.Connection, inspection_id: int, *, actor: str,
+                     findings: str) -> Record:
+    """Waive a scheduled inspection, recording why on the record."""
+    if not findings.strip():
+        raise ValidationError("waiving an inspection needs a reason",
+                              code="waive_reason_required")
+    return transition(conn, "inspection", inspection_id, actor=actor,
+                      allowed=("scheduled",), target="waived",
+                      verb="waive inspection", findings=findings)
+
+
+def overdue_inspections(conn: sqlite3.Connection, today: date,
+                        limit: int = 50) -> Record:
+    """Open inspections scheduled before today, oldest first."""
+    if not 1 <= limit <= 1000:
+        raise ValidationError(f"limit must be between 1 and 1000, got {limit}",
+                              code="bad_limit")
+    rows = conn.execute(
+        "SELECT i.id AS inspection_id, i.charge_point_id, i.kind, i.status,"
+        " i.scheduled_for, i.inspector, cp.serial AS charge_point_serial,"
+        " CAST(julianday(?) - julianday(i.scheduled_for) AS INTEGER)"
+        " AS days_overdue FROM inspections i"
+        " JOIN charge_points cp ON cp.id = i.charge_point_id"
+        " WHERE i.status IN ('scheduled', 'in_progress')"
+        " AND i.scheduled_for < ? ORDER BY i.scheduled_for, i.id LIMIT ?",
+        (today.isoformat(), today.isoformat(), limit)).fetchall()
+    overdue = [dict(row) for row in rows]
+    return {"today": today.isoformat(), "overdue": overdue,
+            "total": len(overdue),
+            "worst_days_overdue": max(
+                (int(row["days_overdue"]) for row in overdue), default=0)}
