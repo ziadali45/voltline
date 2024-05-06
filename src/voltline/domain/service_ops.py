@@ -21,6 +21,7 @@ from voltline.domain.common import (
     require_status,
     transition,
 )
+from voltline.domain.faults import open_blocking_faults
 from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, transaction
 
@@ -86,9 +87,8 @@ def activate_service_contract(conn: sqlite3.Connection, contract_id: int,
 
 def suspend_service_contract(conn: sqlite3.Connection, contract_id: int,
                              *, actor: str) -> Record:
-    return transition(conn, "service_contract", contract_id, actor=actor,
-                      allowed=("active",), target="suspended",
-                      verb="suspend")
+    return transition(conn, "service_contract", contract_id, actor=actor, allowed=("active",),
+                      target="suspended", verb="suspend")
 
 
 def resume_service_contract(conn: sqlite3.Connection, contract_id: int,
@@ -160,9 +160,8 @@ def schedule_inspection(conn: sqlite3.Connection, *, actor: str,
 
 
 def start_inspection(conn: sqlite3.Connection, inspection_id: int, *, actor: str) -> Record:
-    return transition(conn, "inspection", inspection_id, actor=actor,
-                      allowed=("scheduled",), target="in_progress",
-                      verb="start inspection")
+    return transition(conn, "inspection", inspection_id, actor=actor, allowed=("scheduled",),
+                      target="in_progress", verb="start inspection")
 
 
 def complete_inspection(conn: sqlite3.Connection, inspection_id: int, *,
@@ -196,15 +195,10 @@ def complete_inspection(conn: sqlite3.Connection, inspection_id: int, *,
         point = load(conn, "charge_point", point_id)
         if outcome == "failed" and point["status"] == "online":
             apply(conn, "charge_point", point_id, actor, status="faulted")
-        if outcome == "passed" and point["status"] == "faulted":
-            blocking = conn.execute(
-                "SELECT COUNT(*) AS n FROM faults WHERE charge_point_id = ?"
-                " AND severity IN ('high', 'critical')"
-                " AND status IN ('open', 'acknowledged', 'in_progress')",
-                (point_id,)).fetchone()
-            if int(blocking["n"]) == 0:
-                apply(conn, "charge_point", point_id, actor, status="online")
-    return updated
+        if outcome == "passed" and point["status"] == "faulted" \
+                and open_blocking_faults(conn, point_id) == 0:
+            apply(conn, "charge_point", point_id, actor, status="online")
+        return updated
 
 
 def waive_inspection(conn: sqlite3.Connection, inspection_id: int, *, actor: str,
@@ -213,9 +207,8 @@ def waive_inspection(conn: sqlite3.Connection, inspection_id: int, *, actor: str
     if not findings.strip():
         raise ValidationError("waiving an inspection needs a reason",
                               code="waive_reason_required")
-    return transition(conn, "inspection", inspection_id, actor=actor,
-                      allowed=("scheduled",), target="waived",
-                      verb="waive inspection", findings=findings)
+    return transition(conn, "inspection", inspection_id, actor=actor, allowed=("scheduled",),
+                      target="waived", verb="waive inspection", findings=findings)
 
 
 def overdue_inspections(conn: sqlite3.Connection, today: date,
