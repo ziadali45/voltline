@@ -7,7 +7,7 @@ from datetime import date, datetime
 
 import pytest
 
-from conftest import ACTOR, DEC, completed_session, make
+from conftest import ACTOR, DEC, completed_session, generated_invoice, make
 from voltline.domain import (
     account_cohorts,
     account_insights,
@@ -26,9 +26,7 @@ def test_credit_risk_report(conn: sqlite3.Connection, network: dict[str, Record]
     assert network_session["amount_cents"] == 950
     tight = make(conn, "customer", credit_limit_cents=1_000)
     completed_session(conn, network, day=11, customer=tight)
-    tight_invoice = invoicing.generate_invoice(
-        conn, actor=ACTOR, customer_id=rid(tight), due_days=0,
-        period_start=DEC[0], period_end=DEC[1])
+    tight_invoice = generated_invoice(conn, network, customer=tight, due_days=0)
     invoicing.issue_invoice(conn, rid(tight_invoice), actor=ACTOR)
     invoicing.sweep_overdue_invoices(conn, actor=ACTOR, today=date(2027, 1, 20))
     over = make(conn, "customer", credit_limit_cents=500)
