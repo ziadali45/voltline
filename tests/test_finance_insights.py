@@ -129,13 +129,9 @@ def test_invoice_tax_reconciliation(conn: sqlite3.Connection, network: dict[str,
     taxed_tariff = make(conn, "tariff", currency="EUR", tax_bps=1000)
     carried_customer = make(conn, "customer")
     _tariff_session(conn, network, carried_customer, taxed_tariff, 11)
-    invoicing.generate_invoice(conn, actor=ACTOR, period_start=DEC[0],
-                               customer_id=rid(carried_customer),
-                               period_end=DEC[1])
+    generated_invoice(conn, network, customer=carried_customer)
     void_customer = make(conn, "customer")
-    voided = invoicing.generate_invoice(
-        conn, actor=ACTOR, customer_id=rid(void_customer), period_end=DEC[1],
-        period_start=DEC[0])
+    voided = generated_invoice(conn, network, customer=void_customer)
     invoicing.void_invoice(conn, rid(voided), actor=ACTOR)
     report = billing_insights.invoice_tax_reconciliation(conn, *DEC)
     by_rate = {row["tax_bps"]: row for row in report["by_tax_bps"]}
