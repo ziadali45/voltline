@@ -7,7 +7,7 @@ from datetime import date
 
 import pytest
 
-from conftest import ACTOR, DEC, completed_session, issued_invoice, make
+from conftest import ACTOR, completed_session, generated_invoice, issued_invoice, make
 from voltline.domain import collections_insights, invoice_insights, invoicing
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
@@ -20,8 +20,7 @@ def test_invoice_aging(conn: sqlite3.Connection, network: dict[str, Record]) -> 
     issued_invoice(conn, network, customer=later, day=11, due_days=60)
     draft_customer = make(conn, "customer")
     completed_session(conn, network, day=12, customer=draft_customer)
-    invoicing.generate_invoice(conn, actor=ACTOR, customer_id=rid(draft_customer),
-                               period_start=DEC[0], period_end=DEC[1], due_days=0)
+    generated_invoice(conn, network, customer=draft_customer, due_days=0)
     aging = invoice_insights.invoice_aging(conn, date(2027, 1, 20))
     aging_by_label = {row["bucket"]: row for row in aging["buckets"]}
     assert aging["open_invoices"] == 2

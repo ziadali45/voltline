@@ -19,16 +19,15 @@ DEC31 = date(2026, 12, 31)
 
 def _draft(conn: sqlite3.Connection, network: dict[str, Record],
            vendor: str = "ChargeCare", **kw: object) -> Record:
-    values: dict[str, object] = {
+    contract_values: dict[str, object] = {
         "actor": ACTOR, "site_id": rid(network["site"]), "vendor": vendor,
         "tier": "premium", "monthly_fee_cents": 48_000, "response_hours": 8,
         "starts_on": JAN, "ends_on": DEC31}
-    values.update(kw)
-    return service_ops.open_service_contract(conn, **values)  # type: ignore[arg-type]
+    contract_values.update(kw)
+    return service_ops.open_service_contract(conn, **contract_values)  # type: ignore[arg-type]
 
 
-def test_contract_lifecycle(conn: sqlite3.Connection,
-                            network: dict[str, Record]) -> None:
+def test_contract_lifecycle(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     draft = _draft(conn, network, reference="SC-2026-1")
     expect(draft, status="draft", tier="premium", monthly_fee_cents=48_000,
            response_hours=8, auto_renew=0)
@@ -43,8 +42,7 @@ def test_contract_lifecycle(conn: sqlite3.Connection,
     expect(ended, status="terminated", monthly_fee_cents=48_000)
 
 
-def test_contract_refusals(conn: sqlite3.Connection,
-                           network: dict[str, Record]) -> None:
+def test_contract_refusals(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     with pytest.raises(ValidationError) as window:
         _draft(conn, network, starts_on=DEC31, ends_on=JAN)
     assert window.value.code == "contract_window"
@@ -68,8 +66,7 @@ def test_contract_refusals(conn: sqlite3.Connection,
     assert overlap.value.code == "contract_overlap"
 
 
-def test_contract_expiry_sweep(conn: sqlite3.Connection,
-                               network: dict[str, Record]) -> None:
+def test_contract_expiry_sweep(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     plain = _draft(conn, network, vendor="PlainCare")
     service_ops.activate_service_contract(
         conn, rid(plain), actor=ACTOR, today=date(2026, 2, 1))
@@ -94,8 +91,7 @@ def test_contract_expiry_sweep(conn: sqlite3.Connection,
     assert rid(future) > rid(renewing)
 
 
-def test_contract_cli_roundtrip(db_path: Path,
-                                cli_network: dict[str, int]) -> None:
+def test_contract_cli_roundtrip(db_path: Path, cli_network: dict[str, int]) -> None:
     opened = cli_json(
         db_path, "service-contract", "open", "--site-id", "1",
         "--vendor", "CliCare", "--tier", "critical",
