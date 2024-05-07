@@ -107,3 +107,71 @@ def test_contract_cli_roundtrip(db_path: Path, cli_network: dict[str, int]) -> N
     swept = cli_json(db_path, "service-contract", "sweep-expired",
                      "--today", "2027-02-01")
     expect(swept, expired=0, renewed=1, examined=1)
+
+
+def test_inspection_propagation(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    point_id = rid(network["charge_point"])
+    booked = service_ops.schedule_inspection(
+        conn, actor=ACTOR, charge_point_id=point_id, kind="electrical",
+        scheduled_for=date(2026, 12, 15), inspector="Ada Volt")
+    expect(booked, status="scheduled", kind="electrical", inspector="Ada Volt",
+           scheduled_for="2026-12-15", score=None)
+    started = service_ops.start_inspection(conn, rid(booked), actor=ACTOR)
+    expect(started, status="in_progress", charge_point_id=point_id)
+    failed = service_ops.complete_inspection(
+        conn, rid(booked), actor=ACTOR, score=42,
+        completed_on=date(2026, 12, 15), findings="earth bond corroded")
+    expect(failed, status="failed", score=42, findings="earth bond corroded",
+           completed_on="2026-12-15")
+    point_row = conn.execute(
+        "SELECT status FROM charge_points WHERE id = ?", (point_id,)).fetchone()
+    assert point_row["status"] == "faulted"
+    retest = service_ops.schedule_inspection(
+        conn, actor=ACTOR, charge_point_id=point_id, kind="electrical",
+        scheduled_for=date(2026, 12, 20), inspector="Ben Ohm")
+    passed = service_ops.complete_inspection(
+        conn, rid(retest), actor=ACTOR, score=91,
+        completed_on=date(2026, 12, 20), findings="bond replaced")
+    expect(passed, status="passed", score=91, inspector="Ben Ohm")
+    point_row = conn.execute(
+        "SELECT status FROM charge_points WHERE id = ?", (point_id,)).fetchone()
+    assert point_row["status"] == "online"
+
+
+def test_inspection_refusals(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    point_id = rid(network["charge_point"])
+    thermal = service_ops.schedule_inspection(
+        conn, actor=ACTOR, charge_point_id=point_id, kind="thermal",
+        scheduled_for=date(2026, 12, 10))
+    with pytest.raises(ConflictError) as duplicate:
+        service_ops.schedule_inspection(
+            conn, actor=ACTOR, charge_point_id=point_id, kind="thermal",
+            scheduled_for=date(2026, 12, 18))
+    assert duplicate.value.code == "inspection_open"
+    with pytest.raises(ValidationError) as score:
+        service_ops.complete_inspection(
+            conn, rid(thermal), actor=ACTOR, score=101,
+            completed_on=date(2026, 12, 10))
+    assert score.value.code == "bad_score"
+    with pytest.raises(ConflictError) as early:
+        service_ops.complete_inspection(
+            conn, rid(thermal), actor=ACTOR, score=80,
+            completed_on=date(2026, 12, 9))
+    assert early.value.code == "inspection_early"
+    safety = service_ops.schedule_inspection(
+        conn, actor=ACTOR, charge_point_id=point_id, kind="safety",
+        scheduled_for=date(2026, 12, 12))
+    with pytest.raises(ValidationError) as reason:
+        service_ops.waive_inspection(conn, rid(safety), actor=ACTOR, findings="  ")
+    assert reason.value.code == "waive_reason_required"
+    waived = service_ops.waive_inspection(
+        conn, rid(safety), actor=ACTOR, findings="covered by December audit")
+    expect(waived, status="waived", kind="safety",
+           findings="covered by December audit")
+    overdue = service_ops.overdue_inspections(conn, date(2026, 12, 25))
+    expect(overdue, today="2026-12-25", total=1, worst_days_overdue=15)
+    assert overdue["overdue"][0]["kind"] == "thermal"
+    assert overdue["overdue"][0]["days_overdue"] == 15
+    with pytest.raises(ValidationError) as limit:
+        service_ops.overdue_inspections(conn, date(2026, 12, 25), limit=0)
+    assert limit.value.code == "bad_limit"
