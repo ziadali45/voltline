@@ -13,7 +13,7 @@ from voltline.specs import BY_NAME, ENTITIES, get_entity
 
 
 def test_registry_entities_have_unique_tables() -> None:
-    assert len(ENTITIES) == len(ENTITIES)
+    assert len({e.name for e in ENTITIES}) == len(ENTITIES)
     assert len({e.table for e in ENTITIES}) == len(ENTITIES)
     assert get_entity("charge-point").name == "charge_point"
     assert get_entity("session").table == "sessions"
