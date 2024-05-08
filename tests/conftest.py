@@ -21,7 +21,7 @@ import pytest
 from voltline.cli import main
 from voltline.domain import campaigns, charging, faults, invoicing, loadmgmt, reservations, roaming
 from voltline.specs import get_entity
-from voltline.store import Record, connect, create_record, initialise, rid
+from voltline.store import Record, connect, create_record, get_record, initialise, rid
 from voltline.timeutil import UTC
 
 ACTOR = "test-operator"
@@ -366,6 +366,12 @@ def at(day: int, hour: int = 10, minute: int = 0,
        month: int = 12) -> datetime:
     """A 2026 moment, December unless stated; the seeded month."""
     return datetime(2026, month, day, hour, minute, tzinfo=UTC)
+
+
+def status_of(conn: object, entity: str, record_id: object) -> object:
+    """Current status of one record, read back through the store."""
+    record = get_record(conn, get_entity(entity), int(record_id))  # type: ignore[arg-type]
+    return record["status"]
 
 
 def expect(report: Record, *, hidden: tuple[str, ...] = (),

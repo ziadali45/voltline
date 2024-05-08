@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json, expect, make
+from conftest import ACTOR, cli_json, expect, make, status_of
 from voltline.domain import service_ops
 from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, rid
@@ -123,9 +123,7 @@ def test_inspection_propagation(conn: sqlite3.Connection, network: dict[str, Rec
         completed_on=date(2026, 12, 15), findings="earth bond corroded")
     expect(failed, status="failed", score=42, findings="earth bond corroded",
            completed_on="2026-12-15")
-    point_row = conn.execute(
-        "SELECT status FROM charge_points WHERE id = ?", (point_id,)).fetchone()
-    assert point_row["status"] == "faulted"
+    assert status_of(conn, "charge_point", point_id) == "faulted"
     retest = service_ops.schedule_inspection(
         conn, actor=ACTOR, charge_point_id=point_id, kind="electrical",
         scheduled_for=date(2026, 12, 20), inspector="Ben Ohm")
@@ -133,19 +131,17 @@ def test_inspection_propagation(conn: sqlite3.Connection, network: dict[str, Rec
         conn, rid(retest), actor=ACTOR, score=91,
         completed_on=date(2026, 12, 20), findings="bond replaced")
     expect(passed, status="passed", score=91, inspector="Ben Ohm")
-    point_row = conn.execute(
-        "SELECT status FROM charge_points WHERE id = ?", (point_id,)).fetchone()
-    assert point_row["status"] == "online"
+    assert status_of(conn, "charge_point", point_id) == "online"
 
 
 def test_inspection_refusals(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    point_id = rid(network["charge_point"])
+    thermal_point_id = rid(network["charge_point"])
     thermal = service_ops.schedule_inspection(
-        conn, actor=ACTOR, charge_point_id=point_id, kind="thermal",
+        conn, actor=ACTOR, charge_point_id=thermal_point_id, kind="thermal",
         scheduled_for=date(2026, 12, 10))
     with pytest.raises(ConflictError) as duplicate:
         service_ops.schedule_inspection(
-            conn, actor=ACTOR, charge_point_id=point_id, kind="thermal",
+            conn, actor=ACTOR, charge_point_id=thermal_point_id, kind="thermal",
             scheduled_for=date(2026, 12, 18))
     assert duplicate.value.code == "inspection_open"
     with pytest.raises(ValidationError) as score:
@@ -159,7 +155,7 @@ def test_inspection_refusals(conn: sqlite3.Connection, network: dict[str, Record
             completed_on=date(2026, 12, 9))
     assert early.value.code == "inspection_early"
     safety = service_ops.schedule_inspection(
-        conn, actor=ACTOR, charge_point_id=point_id, kind="safety",
+        conn, actor=ACTOR, charge_point_id=thermal_point_id, kind="safety",
         scheduled_for=date(2026, 12, 12))
     with pytest.raises(ValidationError) as reason:
         service_ops.waive_inspection(conn, rid(safety), actor=ACTOR, findings="  ")

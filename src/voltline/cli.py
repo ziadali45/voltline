@@ -1,7 +1,7 @@
 """Command-line interface: parse, dispatch, format. Nothing else.
 
 Entity record commands are generated from the specs (one table-driven
-scaffolding for all 21 entities); operational commands live in
+scaffolding for every entity); operational commands live in
 ``cli_ops``, ``cli_finance``, ``cli_platform`` and ``cli_insights``
 and call the domain layer. Handlers
 return ``(payload, exit_code)``; rendering and error mapping happen
