@@ -16,6 +16,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     as_str,
+    band_report,
     insert,
     load,
     require_status,
@@ -231,3 +232,97 @@ def overdue_inspections(conn: sqlite3.Connection, today: date,
             "total": len(overdue),
             "worst_days_overdue": max(
                 (int(row["days_overdue"]) for row in overdue), default=0)}
+
+
+def file_warranty_claim(conn: sqlite3.Connection, *, actor: str,
+                        charge_point_id: int, vendor: str, claimed_on: date,
+                        amount_cents: int, fault_id: int | None = None,
+                        reference: str | None = None) -> Record:
+    """File a claim; a fault-linked claim must name that point's fault."""
+    if amount_cents <= 0:
+        raise ValidationError("claim amount must be positive",
+                              code="bad_claim_amount")
+    with transaction(conn):
+        claimed_point = load(conn, "charge_point", charge_point_id)
+        require_status(claimed_point, "charge_point",
+                       ("online", "offline", "faulted", "maintenance"),
+                       "claim warranty for")
+        if fault_id is not None:
+            claimed_fault = load(conn, "fault", fault_id)
+            if as_int(claimed_fault, "charge_point_id") != charge_point_id:
+                raise ConflictError(
+                    f"fault {fault_id} is not on charge point {charge_point_id}",
+                    code="claim_fault_mismatch")
+        return insert(conn, "warranty_claim", actor,
+            charge_point_id=charge_point_id, fault_id=fault_id, vendor=vendor,
+            claimed_on=claimed_on.isoformat(), amount_cents=amount_cents,
+            status="filed", reference=reference)
+
+
+def review_warranty_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str) -> Record:
+    return transition(conn, "warranty_claim", claim_id, actor=actor,
+                      allowed=("filed",), target="under_review",
+                      verb="review claim")
+
+
+def approve_warranty_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str) -> Record:
+    return transition(conn, "warranty_claim", claim_id, actor=actor,
+                      allowed=("filed", "under_review"), target="approved",
+                      verb="approve claim")
+
+
+def reject_warranty_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str) -> Record:
+    return transition(conn, "warranty_claim", claim_id, actor=actor,
+                      allowed=("filed", "under_review"), target="rejected",
+                      verb="reject claim")
+
+
+def pay_warranty_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str,
+                       paid_cents: int, settled_on: date) -> Record:
+    """Settle an approved claim; partial settlement is recorded as paid
+    only when the vendor paid the full claimed amount, otherwise the
+    shortfall refuses so it is chased, not silently written off."""
+    with transaction(conn):
+        claim = load(conn, "warranty_claim", claim_id)
+        require_status(claim, "warranty_claim", ("approved",), "pay claim")
+        claimed = as_int(claim, "amount_cents")
+        if paid_cents != claimed:
+            raise ConflictError(
+                f"claim {claim_id} is for {claimed} cents, vendor paid"
+                f" {paid_cents}; shortfall stays open",
+                code="claim_shortfall")
+        if settled_on.isoformat() < as_str(claim, "claimed_on"):
+            raise ConflictError(
+                f"claim {claim_id} settled {settled_on} before it was"
+                f" claimed {claim['claimed_on']}", code="claim_settled_early")
+        return apply(conn, "warranty_claim", claim_id, actor, status="paid",
+                     paid_cents=paid_cents, settled_on=settled_on.isoformat())
+
+
+def warranty_claim_aging(conn: sqlite3.Connection, today: date) -> Record:
+    """Open claims by age band, with the money still owed by vendors."""
+    return band_report(conn,
+        "SELECT CASE WHEN julianday(?) - julianday(wc.claimed_on) < 30"
+        " THEN 'under_30d' WHEN julianday(?) - julianday(wc.claimed_on) < 90"
+        " THEN '30_to_89d' WHEN julianday(?) - julianday(wc.claimed_on) < 180"
+        " THEN '90_to_179d' ELSE '180_plus_d' END AS age_band,"
+        " COUNT(*) AS claims,"
+        " COALESCE(SUM(wc.status = 'filed'), 0) AS filed,"
+        " COALESCE(SUM(wc.status = 'under_review'), 0) AS under_review,"
+        " COALESCE(SUM(wc.status = 'approved'), 0) AS approved,"
+        " COALESCE(SUM(wc.amount_cents), 0) AS amount_cents,"
+        " COUNT(DISTINCT wc.vendor) AS vendors,"
+        " COUNT(DISTINCT wc.charge_point_id) AS charge_points"
+        " FROM warranty_claims wc"
+        " WHERE wc.status IN ('filed', 'under_review', 'approved')"
+        " GROUP BY age_band",
+        (today.isoformat(), today.isoformat(), today.isoformat()),
+        rows_key="bands", key="age_band",
+        labels=("under_30d", "30_to_89d", "90_to_179d", "180_plus_d"),
+        ints=("claims", "filed", "under_review", "approved", "amount_cents",
+              "vendors", "charge_points"),
+        derived=(("amount_share_permille", "share", "amount_cents",
+                  "amount_cents"),
+                 ("average_claim_milli_cents", "avg_milli", "amount_cents",
+                  "claims")),
+        totals=("claims", "amount_cents"), today=today)
