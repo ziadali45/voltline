@@ -12,6 +12,7 @@ from voltline.domain import accounts, charging, faults, forecast_insights, invoi
 from voltline.domain import operations_insights as ops
 from voltline.domain import platform_insights as platform
 from voltline.errors import ValidationError
+from voltline.specs import ENTITIES
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -65,7 +66,7 @@ def test_schema_stats(conn: sqlite3.Connection, network: dict[str, Record]) -> N
     stats = platform.schema_stats(conn)
     schema_entities = {row["entity"]: row for row in stats["entities"]}
     assert stats["schema_matches"] is True
-    assert stats["entity_count"] == 21
+    assert stats["entity_count"] == len(ENTITIES)
     assert schema_entities["site"]["records"] == 1
     assert schema_entities["session"]["records"] == 1
     assert schema_entities["api_key"]["hidden_fields"] == ["key_hash"]
@@ -90,7 +91,7 @@ def test_transfer_manifest(conn: sqlite3.Connection, network: dict[str, Record])
     manifest_entities = {row["entity"]: row for row in manifest["entities"]}
     assert manifest["format"] == "voltline-transfer"
     assert manifest["format_version"] == 1
-    assert manifest["entity_count"] == 21
+    assert manifest["entity_count"] == len(ENTITIES)
     assert manifest_entities["api_key"]["records"] == 1
     assert "key_hash" in manifest_entities["api_key"]["excluded_fields"]
     assert "key_hash" not in manifest_entities["api_key"]["exported_fields"]

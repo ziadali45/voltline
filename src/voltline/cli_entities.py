@@ -3,7 +3,7 @@
 Every entity gets create/list/show/update/delete from its spec.
 Operational records (sessions, settlements, ...) refuse generic writes
 here and change only through domain verbs, so state machines cannot be
-bypassed from the CLI; reads stay generic for all 21 entities.
+bypassed from the CLI; reads stay generic for every registered entity.
 """
 
 from __future__ import annotations

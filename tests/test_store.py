@@ -14,7 +14,7 @@ from voltline.errors import (
     ReferenceError_,
 )
 from voltline.queries import counts_by_entity, escape_like, list_audit, list_records
-from voltline.specs import get_entity
+from voltline.specs import ENTITIES, get_entity
 from voltline.store import (
     create_record,
     delete_record,
@@ -122,7 +122,7 @@ def test_counts_by_entity(conn: sqlite3.Connection) -> None:
     assert counts["site"] == 1
     assert counts["customer"] == 1
     assert counts["session"] == 0
-    assert len(counts) == 21
+    assert len(counts) == len(ENTITIES)
 
 
 def test_audit_actor_filter(conn: sqlite3.Connection) -> None:
