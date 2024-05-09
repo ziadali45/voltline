@@ -7,8 +7,8 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from conftest import ACTOR, make
-from voltline.domain import accounts, charging
+from conftest import ACTOR, make, start_session
+from voltline.domain import accounts
 from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.queries import list_audit, list_records
 from voltline.specs import get_entity
@@ -114,11 +114,7 @@ def test_customer_status_flow(
 def test_close_refused_with_active_session(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    charging.start_session(
-        conn, actor=ACTOR, connector_id=rid(network["connector"]),
-        tariff_id=rid(network["tariff"]),
-        customer_id=rid(network["customer"]), start_meter_mwh=0, started_at=NOW,
-    )
+    start_session(conn, network, start_meter_mwh=0, started_at=NOW)
     with pytest.raises(ConflictError):
         accounts.set_customer_status(
             conn, rid(network["customer"]), "closed", actor=ACTOR)
