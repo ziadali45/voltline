@@ -171,3 +171,66 @@ def test_inspection_refusals(conn: sqlite3.Connection, network: dict[str, Record
     with pytest.raises(ValidationError) as limit:
         service_ops.overdue_inspections(conn, date(2026, 12, 25), limit=0)
     assert limit.value.code == "bad_limit"
+
+
+def test_warranty_claim_lifecycle(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    claim = service_ops.file_warranty_claim(
+        conn, actor=ACTOR, charge_point_id=rid(network["charge_point"]),
+        vendor="VoltWorks", claimed_on=date(2026, 12, 3), amount_cents=62_500,
+        reference="WC-100")
+    expect(claim, status="filed", vendor="VoltWorks", amount_cents=62_500,
+           paid_cents=0, settled_on=None, reference="WC-100")
+    reviewed = service_ops.review_warranty_claim(conn, rid(claim), actor=ACTOR)
+    expect(reviewed, status="under_review", claimed_on="2026-12-03")
+    approved = service_ops.approve_warranty_claim(conn, rid(claim), actor=ACTOR)
+    expect(approved, status="approved", charge_point_id=rid(network["charge_point"]))
+    with pytest.raises(ConflictError) as shortfall:
+        service_ops.pay_warranty_claim(
+            conn, rid(claim), actor=ACTOR, paid_cents=60_000,
+            settled_on=date(2026, 12, 20))
+    assert shortfall.value.code == "claim_shortfall"
+    assert status_of(conn, "warranty_claim", rid(claim)) == "approved"
+    paid = service_ops.pay_warranty_claim(
+        conn, rid(claim), actor=ACTOR, paid_cents=62_500,
+        settled_on=date(2026, 12, 21))
+    expect(paid, status="paid", paid_cents=62_500, settled_on="2026-12-21")
+
+
+def test_warranty_refusals_aging(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    point_id = rid(network["charge_point"])
+    with pytest.raises(ValidationError) as amount:
+        service_ops.file_warranty_claim(
+            conn, actor=ACTOR, charge_point_id=point_id, vendor="ZeroCo",
+            claimed_on=date(2026, 12, 1), amount_cents=0)
+    assert amount.value.code == "bad_amount"
+    other_point = make(conn, "charge_point", site_id=rid(network["site"]),
+                       serial="CP-OTHER-7")
+    foreign_fault = make(conn, "fault", charge_point_id=rid(other_point),
+                         code="F-FOREIGN", severity="high",
+                         reported_at="2026-12-02T09:00:00Z")
+    with pytest.raises(ConflictError) as mismatch:
+        service_ops.file_warranty_claim(
+            conn, actor=ACTOR, charge_point_id=point_id, vendor="VoltWorks",
+            claimed_on=date(2026, 12, 3), amount_cents=10_000,
+            fault_id=rid(foreign_fault))
+    assert mismatch.value.code == "claim_fault_mismatch"
+    fresh = service_ops.file_warranty_claim(
+        conn, actor=ACTOR, charge_point_id=point_id, vendor="VoltWorks",
+        claimed_on=date(2026, 12, 20), amount_cents=30_000)
+    stale = service_ops.file_warranty_claim(
+        conn, actor=ACTOR, charge_point_id=point_id, vendor="OldVendor",
+        claimed_on=date(2026, 6, 1), amount_cents=90_000)
+    service_ops.approve_warranty_claim(conn, rid(stale), actor=ACTOR)
+    rejected = service_ops.file_warranty_claim(
+        conn, actor=ACTOR, charge_point_id=point_id, vendor="NoPay Ltd",
+        claimed_on=date(2026, 12, 22), amount_cents=5_000)
+    service_ops.reject_warranty_claim(conn, rid(rejected), actor=ACTOR)
+    aging = service_ops.warranty_claim_aging(conn, date(2026, 12, 31))
+    bands = {row["age_band"]: row for row in aging["bands"]}
+    expect(aging, today="2026-12-31", claims=2, amount_cents=120_000)
+    assert bands["under_30d"]["claims"] == 1
+    assert bands["under_30d"]["filed"] == 1
+    assert bands["180_plus_d"]["approved"] == 1
+    assert bands["180_plus_d"]["amount_cents"] == 90_000
+    assert bands["30_to_89d"]["claims"] == 0
+    assert rid(fresh) < rid(stale) < rid(rejected)
