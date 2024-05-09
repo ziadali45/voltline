@@ -19,6 +19,7 @@ from voltline.domain.common import (
     band_report,
     insert,
     load,
+    require_positive_cents,
     require_status,
     transition,
 )
@@ -239,9 +240,7 @@ def file_warranty_claim(conn: sqlite3.Connection, *, actor: str,
                         amount_cents: int, fault_id: int | None = None,
                         reference: str | None = None) -> Record:
     """File a claim; a fault-linked claim must name that point's fault."""
-    if amount_cents <= 0:
-        raise ValidationError("claim amount must be positive",
-                              code="bad_claim_amount")
+    require_positive_cents(amount_cents, "claim amount")
     with transaction(conn):
         claimed_point = load(conn, "charge_point", charge_point_id)
         require_status(claimed_point, "charge_point",
@@ -251,8 +250,8 @@ def file_warranty_claim(conn: sqlite3.Connection, *, actor: str,
             claimed_fault = load(conn, "fault", fault_id)
             if as_int(claimed_fault, "charge_point_id") != charge_point_id:
                 raise ConflictError(
-                    f"fault {fault_id} is not on charge point {charge_point_id}",
-                    code="claim_fault_mismatch")
+                    f"claim fault {fault_id} belongs to another charge point"
+                    f" than {charge_point_id}", code="claim_fault_mismatch")
         return insert(conn, "warranty_claim", actor,
             charge_point_id=charge_point_id, fault_id=fault_id, vendor=vendor,
             claimed_on=claimed_on.isoformat(), amount_cents=amount_cents,
@@ -260,21 +259,18 @@ def file_warranty_claim(conn: sqlite3.Connection, *, actor: str,
 
 
 def review_warranty_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str) -> Record:
-    return transition(conn, "warranty_claim", claim_id, actor=actor,
-                      allowed=("filed",), target="under_review",
-                      verb="review claim")
+    return transition(conn, "warranty_claim", claim_id, target="under_review",
+                      actor=actor, allowed=("filed",), verb="review claim")
 
 
 def approve_warranty_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str) -> Record:
-    return transition(conn, "warranty_claim", claim_id, actor=actor,
-                      allowed=("filed", "under_review"), target="approved",
-                      verb="approve claim")
+    return transition(conn, "warranty_claim", claim_id, target="approved",
+                      actor=actor, allowed=("filed", "under_review"), verb="approve claim")
 
 
 def reject_warranty_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str) -> Record:
-    return transition(conn, "warranty_claim", claim_id, actor=actor,
-                      allowed=("filed", "under_review"), target="rejected",
-                      verb="reject claim")
+    return transition(conn, "warranty_claim", claim_id, target="rejected",
+                      actor=actor, allowed=("filed", "under_review"), verb="reject claim")
 
 
 def pay_warranty_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str,
