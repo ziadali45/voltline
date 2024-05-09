@@ -7,8 +7,8 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from conftest import ACTOR
-from voltline.domain import charging, faults
+from conftest import ACTOR, start_session
+from voltline.domain import faults
 from voltline.health import healthcheck
 from voltline.observability import (
     configure_logging,
@@ -56,11 +56,8 @@ def test_health_degraded_with_critical_fault(
 def test_health_flags_stale_sessions(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    charging.start_session(
-        conn, actor=ACTOR, connector_id=rid(network["connector"]),
-        tariff_id=rid(network["tariff"]), customer_id=rid(network["customer"]),
-        start_meter_mwh=0, started_at=NOW - timedelta(hours=30),
-    )
+    start_session(conn, network, start_meter_mwh=0,
+                  started_at=NOW - timedelta(hours=30))
     report = healthcheck(conn, moment=NOW)
     checks = report["checks"]
     assert isinstance(checks, dict)
