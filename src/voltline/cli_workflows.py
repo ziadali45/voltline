@@ -58,6 +58,26 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
          service_ops.overdue_inspections, actor=False, args=(
              arg("--today", date_arg, required=True, positional=True),
              arg("--limit", int, default=50))),
+    Verb("warranty-claim", "file", "file a warranty claim for a charge point",
+         service_ops.file_warranty_claim, args=(
+             arg("--charge-point-id", int, required=True),
+             arg("--vendor", required=True),
+             arg("--claimed-on", date_arg, required=True),
+             arg("--amount-cents", int, required=True),
+             arg("--fault-id", int), arg("--reference"))),
+    Verb("warranty-claim", "review", "mark a filed claim under review",
+         service_ops.review_warranty_claim, with_id=True),
+    Verb("warranty-claim", "approve", "approve a filed or reviewed claim",
+         service_ops.approve_warranty_claim, with_id=True),
+    Verb("warranty-claim", "reject", "reject a filed or reviewed claim",
+         service_ops.reject_warranty_claim, with_id=True),
+    Verb("warranty-claim", "pay", "settle an approved claim in full",
+         service_ops.pay_warranty_claim, with_id=True, args=(
+             arg("--paid-cents", int, required=True),
+             arg("--settled-on", date_arg, required=True))),
+    Verb("warranty-claim", "aging", "open claims by age band as of a date",
+         service_ops.warranty_claim_aging, actor=False, args=(
+             arg("--today", date_arg, required=True, positional=True),)),
 )
 
 
