@@ -128,6 +128,17 @@ def make(conn: object, entity: str, **overrides: object) -> Record:
         "inspection": {"kind": "electrical", "scheduled_for": "2026-12-15"},
         "warranty_claim": {"vendor": f"Vendor {n}", "claimed_on": "2026-12-10",
                            "amount_cents": 40_000},
+        "storage_unit": {"name": f"Battery {n}", "chemistry": "lfp",
+                         "capacity_kwh": 500, "max_discharge_kw": 250,
+                         "status": "online"},
+        "storage_dispatch": {"direction": "discharge", "reason": "peak_shaving",
+                             "starts_at": "2026-12-10T17:00:00Z",
+                             "ends_at": "2026-12-10T19:00:00Z",
+                             "planned_energy_mwh": 400_000_000},
+        "renewable_certificate": {"source": "solar", "serial": f"CERT-{n}",
+                                  "period_start": "2026-12-01",
+                                  "period_end": "2026-12-31",
+                                  "energy_mwh": 50_000_000_000},
     }
     values = {**defaults.get(entity, {}), **overrides}
     return create_record(conn, get_entity(entity), values, actor=ACTOR)  # type: ignore[arg-type]
