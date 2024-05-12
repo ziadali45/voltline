@@ -298,10 +298,10 @@ def settlement_for(conn: object, partner: Record,
 def issued_key(conn: object, network: dict[str, Record], label: str,
                **kw: object) -> Record:
     """An API key issued to the seeded customer; overrides win."""
-    values: dict[str, object] = {"actor": ACTOR, "label": label,
-                                 "customer_id": rid(network["customer"])}
-    values.update(kw)
-    return accounts.issue_api_key(conn, **values)  # type: ignore[arg-type]
+    key_args: dict[str, object] = {"actor": ACTOR, "label": label,
+                                   "customer_id": rid(network["customer"])}
+    key_args.update(kw)
+    return accounts.issue_api_key(conn, **key_args)  # type: ignore[arg-type]
 
 
 def scheduled_job(conn: object, network: dict[str, Record], title: str,
