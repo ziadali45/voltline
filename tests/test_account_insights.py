@@ -7,7 +7,7 @@ from datetime import date, datetime
 
 import pytest
 
-from conftest import ACTOR, DEC, completed_session, generated_invoice, make
+from conftest import ACTOR, DEC, completed_session, generated_invoice, issued_key, make
 from voltline.domain import (
     account_cohorts,
     account_insights,
@@ -50,19 +50,14 @@ def test_credit_risk_report(conn: sqlite3.Connection, network: dict[str, Record]
 
 
 def test_api_key_expiry_report(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    key_owner_id = rid(network["customer"])
-    accounts.issue_api_key(conn, actor=ACTOR, label="expired-key", customer_id=key_owner_id,
-                           expires_at=datetime(2026, 12, 20, tzinfo=UTC))
-    accounts.issue_api_key(conn, actor=ACTOR, label="soon-key",
-                           customer_id=key_owner_id,
-                           scopes=("read", "charge"),
-                           expires_at=datetime(2027, 1, 10, tzinfo=UTC))
-    accounts.issue_api_key(conn, actor=ACTOR, label="later-key",
-                           customer_id=key_owner_id, expires_at=datetime(2027, 3, 1, tzinfo=UTC))
-    accounts.issue_api_key(conn, actor=ACTOR, label="forever-key",
-                           customer_id=key_owner_id)
-    revoked_key = accounts.issue_api_key(
-        conn, actor=ACTOR, label="revoked-key", customer_id=key_owner_id)
+    issued_key(conn, network, "expired-key",
+               expires_at=datetime(2026, 12, 20, tzinfo=UTC))
+    issued_key(conn, network, "soon-key", scopes=("read", "charge"),
+               expires_at=datetime(2027, 1, 10, tzinfo=UTC))
+    issued_key(conn, network, "later-key",
+               expires_at=datetime(2027, 3, 1, tzinfo=UTC))
+    issued_key(conn, network, "forever-key")
+    revoked_key = issued_key(conn, network, "revoked-key")
     accounts.revoke_api_key(conn, rid(revoked_key), actor=ACTOR)
     report = account_insights.api_key_expiry_report(
         conn, datetime(2026, 12, 26, tzinfo=UTC), horizon_days=30)
@@ -83,18 +78,13 @@ def test_api_key_expiry_report(conn: sqlite3.Connection, network: dict[str, Reco
 
 
 def test_api_key_scope_audit(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    owner_id = rid(network["customer"])
-    accounts.issue_api_key(conn, actor=ACTOR, label="reader",
-                           customer_id=owner_id, scopes=("read",))
-    accounts.issue_api_key(conn, actor=ACTOR, label="charger",
-                           customer_id=owner_id, scopes=("read", "charge"),
-                           expires_at=datetime(2026, 12, 21, tzinfo=UTC))
-    accounts.issue_api_key(conn, actor=ACTOR, label="owner-admin",
-                           customer_id=owner_id, scopes=("admin", "read"))
-    accounts.issue_api_key(conn, actor=ACTOR, label="service-admin",
-                           scopes=("admin", "reserve"))
-    old_admin_key = accounts.issue_api_key(conn, actor=ACTOR, label="old-admin",
-                                     customer_id=owner_id, scopes=("admin",))
+    issued_key(conn, network, "reader", scopes=("read",))
+    issued_key(conn, network, "charger", scopes=("read", "charge"),
+               expires_at=datetime(2026, 12, 21, tzinfo=UTC))
+    issued_key(conn, network, "owner-admin", scopes=("admin", "read"))
+    issued_key(conn, network, "service-admin", customer_id=None,
+               scopes=("admin", "reserve"))
+    old_admin_key = issued_key(conn, network, "old-admin", scopes=("admin",))
     accounts.revoke_api_key(conn, rid(old_admin_key), actor=ACTOR)
     audit = account_cohorts.api_key_scope_audit(
         conn, datetime(2026, 12, 26, tzinfo=UTC))
