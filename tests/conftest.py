@@ -19,7 +19,16 @@ from pathlib import Path
 import pytest
 
 from voltline.cli import main
-from voltline.domain import campaigns, charging, faults, invoicing, loadmgmt, reservations, roaming
+from voltline.domain import (
+    accounts,
+    campaigns,
+    charging,
+    faults,
+    invoicing,
+    loadmgmt,
+    reservations,
+    roaming,
+)
 from voltline.specs import get_entity
 from voltline.store import Record, connect, create_record, get_record, initialise, rid
 from voltline.timeutil import UTC
@@ -284,6 +293,15 @@ def settlement_for(conn: object, partner: Record,
     return roaming.generate_settlement(
         conn, actor=ACTOR, partner_id=rid(partner),  # type: ignore[arg-type]
         period_start=DEC[0], period_end=DEC[1], **kw)  # type: ignore[arg-type]
+
+
+def issued_key(conn: object, network: dict[str, Record], label: str,
+               **kw: object) -> Record:
+    """An API key issued to the seeded customer; overrides win."""
+    values: dict[str, object] = {"actor": ACTOR, "label": label,
+                                 "customer_id": rid(network["customer"])}
+    values.update(kw)
+    return accounts.issue_api_key(conn, **values)  # type: ignore[arg-type]
 
 
 def scheduled_job(conn: object, network: dict[str, Record], title: str,
