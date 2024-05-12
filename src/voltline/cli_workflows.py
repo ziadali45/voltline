@@ -11,7 +11,8 @@ from __future__ import annotations
 import argparse
 
 from voltline.cli_common import Verb, arg, bool_arg, date_arg, register_verbs
-from voltline.domain import service_ops
+from voltline.domain import energy_ops, service_ops
+from voltline.specs_energy import STORAGE_CHEMISTRIES
 from voltline.specs_service import CONTRACT_TIERS, INSPECTION_KINDS
 
 WORKFLOW_VERBS: tuple[Verb, ...] = (
@@ -78,6 +79,22 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
     Verb("warranty-claim", "aging", "open claims by age band as of a date",
          service_ops.warranty_claim_aging, actor=False, args=(
              arg("--today", date_arg, required=True, positional=True),)),
+    Verb("storage-unit", "install", "register a battery at a site",
+         energy_ops.install_storage_unit, args=(
+             arg("--site-id", int, required=True), arg("--name", required=True),
+             arg("--chemistry", required=True, choices=STORAGE_CHEMISTRIES),
+             arg("--capacity-kwh", int, required=True),
+             arg("--max-discharge-kw", int, required=True),
+             arg("--installed-on", date_arg), arg("--serial"))),
+    Verb("storage-unit", "commission", "bring a storage unit online",
+         energy_ops.commission_storage_unit, with_id=True),
+    Verb("storage-unit", "offline", "take a storage unit offline",
+         energy_ops.take_storage_offline, with_id=True),
+    Verb("storage-unit", "decommission", "decommission a drained storage unit",
+         energy_ops.decommission_storage_unit, with_id=True),
+    Verb("storage-unit", "measure-soc", "record measured state of charge",
+         energy_ops.set_state_of_charge, with_id=True, args=(
+             arg("--state-of-charge-pct", int, required=True),)),
 )
 
 
