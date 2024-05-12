@@ -9,7 +9,7 @@ cannot be transferred or retired again.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, datetime
 
 from voltline.domain.common import (
     apply,
@@ -21,6 +21,7 @@ from voltline.domain.common import (
 )
 from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, transaction
+from voltline.timeutil import format_ts, validate_window
 
 
 def install_storage_unit(conn: sqlite3.Connection, *, actor: str, site_id: int,
@@ -100,3 +101,103 @@ def set_state_of_charge(conn: sqlite3.Connection, unit_id: int, *, actor: str,
                        "measure state of charge on")
         return apply(conn, "storage_unit", unit_id, actor,
                      state_of_charge_pct=state_of_charge_pct)
+
+
+def schedule_dispatch(conn: sqlite3.Connection, *, actor: str,
+                      storage_unit_id: int, direction: str, reason: str,
+                      starts_at: datetime, ends_at: datetime,
+                      planned_energy_mwh: int) -> Record:
+    """Plan a dispatch window; overlapping windows on one unit refuse.
+
+    Planned energy is bounded by what the unit can physically move in
+    the window at its discharge rating, so a plan cannot promise the
+    grid energy the battery cannot deliver.
+    """
+    validate_window(starts_at, ends_at)
+    if planned_energy_mwh <= 0:
+        raise ValidationError("planned dispatch energy must be positive",
+                              code="bad_dispatch_energy")
+    with transaction(conn):
+        unit = load(conn, "storage_unit", storage_unit_id)
+        require_status(unit, "storage_unit", ("online",), "dispatch")
+        window_hours_milli = int(
+            (ends_at - starts_at).total_seconds() * 1000 // 3600)
+        deliverable_mwh = as_int(unit, "max_discharge_kw") \
+            * window_hours_milli * 1000
+        if planned_energy_mwh > deliverable_mwh:
+            raise ConflictError(
+                f"planned {planned_energy_mwh} mWh exceeds deliverable"
+                f" {deliverable_mwh} mWh in the window",
+                code="dispatch_beyond_rating")
+        overlap = conn.execute(
+            "SELECT id FROM storage_dispatches WHERE storage_unit_id = ?"
+            " AND status IN ('scheduled', 'running')"
+            " AND starts_at < ? AND ends_at > ?",
+            (storage_unit_id, format_ts(ends_at),
+             format_ts(starts_at))).fetchone()
+        if overlap is not None:
+            raise ConflictError(
+                f"dispatch {int(overlap['id'])} already covers part of"
+                f" this window on unit {storage_unit_id}",
+                code="dispatch_overlap")
+        return insert(conn, "storage_dispatch", actor,
+            storage_unit_id=storage_unit_id, direction=direction,
+            reason=reason, starts_at=format_ts(starts_at),
+            ends_at=format_ts(ends_at), status="scheduled",
+            planned_energy_mwh=planned_energy_mwh)
+
+
+def start_dispatch(conn: sqlite3.Connection, dispatch_id: int, *, actor: str) -> Record:
+    return transition(conn, "storage_dispatch", dispatch_id, target="running",
+                      actor=actor, allowed=("scheduled",),
+                      verb="start dispatch")
+
+
+def cancel_dispatch(conn: sqlite3.Connection, dispatch_id: int, *, actor: str) -> Record:
+    return transition(conn, "storage_dispatch", dispatch_id, target="cancelled",
+                      actor=actor, allowed=("scheduled",),
+                      verb="cancel dispatch")
+
+
+def complete_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
+                      actor: str, delivered_energy_mwh: int,
+                      revenue_cents: int = 0) -> Record:
+    """Complete a dispatch and move the unit's state of charge by it.
+
+    Discharge drains, charge fills; the resulting percentage is
+    computed from capacity and refuses outside 0..100 rather than
+    clamping, because a dispatch that over-drains is a metering or
+    planning error the operator must see.
+    """
+    if delivered_energy_mwh < 0 or revenue_cents < 0:
+        raise ValidationError(
+            "delivered energy and revenue must not be negative",
+            code="bad_dispatch_outcome")
+    with transaction(conn):
+        dispatch = load(conn, "storage_dispatch", dispatch_id)
+        require_status(dispatch, "storage_dispatch",
+                       ("scheduled", "running"), "complete dispatch")
+        unit_id = as_int(dispatch, "storage_unit_id")
+        unit = load(conn, "storage_unit", unit_id)
+        capacity_mwh = as_int(unit, "capacity_kwh") * 1_000_000
+        delta_pct = delivered_energy_mwh * 100 // capacity_mwh
+        current_pct = as_int(unit, "state_of_charge_pct")
+        if dispatch["direction"] == "discharge":
+            resulting_pct = current_pct - delta_pct
+        else:
+            resulting_pct = current_pct + delta_pct
+        if not 0 <= resulting_pct <= 100:
+            raise ConflictError(
+                f"dispatch {dispatch_id} would move unit {unit_id} to"
+                f" {resulting_pct}% charge", code="dispatch_overruns_charge")
+        apply(conn, "storage_unit", unit_id, actor,
+              state_of_charge_pct=resulting_pct)
+        return apply(conn, "storage_dispatch", dispatch_id, actor,
+            status="completed", delivered_energy_mwh=delivered_energy_mwh,
+            revenue_cents=revenue_cents)
+
+
+def fail_dispatch(conn: sqlite3.Connection, dispatch_id: int, *, actor: str) -> Record:
+    return transition(conn, "storage_dispatch", dispatch_id, target="failed",
+                      actor=actor, allowed=("scheduled", "running"),
+                      verb="fail dispatch")
