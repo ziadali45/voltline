@@ -10,9 +10,13 @@ from __future__ import annotations
 
 import argparse
 
-from voltline.cli_common import Verb, arg, bool_arg, date_arg, register_verbs
+from voltline.cli_common import Verb, arg, bool_arg, date_arg, register_verbs, ts_arg
 from voltline.domain import energy_ops, service_ops
-from voltline.specs_energy import STORAGE_CHEMISTRIES
+from voltline.specs_energy import (
+    DISPATCH_DIRECTIONS,
+    DISPATCH_REASONS,
+    STORAGE_CHEMISTRIES,
+)
 from voltline.specs_service import CONTRACT_TIERS, INSPECTION_KINDS
 
 WORKFLOW_VERBS: tuple[Verb, ...] = (
@@ -95,6 +99,25 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
     Verb("storage-unit", "measure-soc", "record measured state of charge",
          energy_ops.set_state_of_charge, with_id=True, args=(
              arg("--state-of-charge-pct", int, required=True),)),
+    Verb("storage-dispatch", "schedule", "plan a charge/discharge window",
+         energy_ops.schedule_dispatch, args=(
+             arg("--storage-unit-id", int, required=True),
+             arg("--direction", required=True, choices=DISPATCH_DIRECTIONS),
+             arg("--reason", required=True, choices=DISPATCH_REASONS),
+             arg("--starts-at", ts_arg, required=True),
+             arg("--ends-at", ts_arg, required=True),
+             arg("--planned-energy-mwh", int, required=True))),
+    Verb("storage-dispatch", "start", "start a scheduled dispatch",
+         energy_ops.start_dispatch, with_id=True),
+    Verb("storage-dispatch", "cancel", "cancel a scheduled dispatch",
+         energy_ops.cancel_dispatch, with_id=True),
+    Verb("storage-dispatch", "complete",
+         "complete a dispatch and move state of charge",
+         energy_ops.complete_dispatch, with_id=True, args=(
+             arg("--delivered-energy-mwh", int, required=True),
+             arg("--revenue-cents", int, default=0))),
+    Verb("storage-dispatch", "fail", "mark a dispatch failed",
+         energy_ops.fail_dispatch, with_id=True),
 )
 
 

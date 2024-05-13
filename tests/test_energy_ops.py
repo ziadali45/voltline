@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
@@ -11,6 +11,7 @@ from conftest import ACTOR, expect, make, status_of
 from voltline.domain import energy_ops
 from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, rid
+from voltline.timeutil import UTC
 
 
 def _unit(conn: sqlite3.Connection, network: dict[str, Record],
@@ -62,3 +63,78 @@ def test_storage_unit_refusals(conn: sqlite3.Connection, network: dict[str, Reco
     assert running.value.code == "dispatch_running"
     assert status_of(conn, "storage_dispatch", rid(dispatch)) == "running"
     assert status_of(conn, "storage_unit", rid(unit)) == "online"
+
+
+def _online_unit(conn: sqlite3.Connection, network: dict[str, Record],
+                 name: str = "Dispatch Battery") -> Record:
+    dispatch_unit = _unit(conn, network, name=name)
+    energy_ops.commission_storage_unit(conn, rid(dispatch_unit), actor=ACTOR)
+    energy_ops.set_state_of_charge(conn, rid(dispatch_unit), actor=ACTOR,
+                                   state_of_charge_pct=80)
+    return dispatch_unit
+
+
+def test_dispatch_moves_charge(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    unit = _online_unit(conn, network)
+    planned = energy_ops.schedule_dispatch(
+        conn, actor=ACTOR, storage_unit_id=rid(unit), direction="discharge",
+        reason="peak_shaving", starts_at=datetime(2026, 12, 10, 17, tzinfo=UTC),
+        ends_at=datetime(2026, 12, 10, 19, tzinfo=UTC),
+        planned_energy_mwh=400_000_000)
+    expect(planned, status="scheduled", direction="discharge",
+           planned_energy_mwh=400_000_000, delivered_energy_mwh=0)
+    started = energy_ops.start_dispatch(conn, rid(planned), actor=ACTOR)
+    expect(started, status="running", reason="peak_shaving")
+    completed = energy_ops.complete_dispatch(
+        conn, rid(planned), actor=ACTOR, delivered_energy_mwh=250_000_000,
+        revenue_cents=12_500)
+    expect(completed, status="completed", delivered_energy_mwh=250_000_000,
+           revenue_cents=12_500)
+    # 250 kWh from a 500 kWh unit at 80% leaves exactly 30%.
+    assert status_of(conn, "storage_unit", rid(unit)) == "online"
+    soc_row = conn.execute(
+        "SELECT state_of_charge_pct FROM storage_units WHERE id = ?",
+        (rid(unit),)).fetchone()
+    assert soc_row["state_of_charge_pct"] == 30
+    charging = energy_ops.schedule_dispatch(
+        conn, actor=ACTOR, storage_unit_id=rid(unit), direction="charge",
+        reason="arbitrage", starts_at=datetime(2026, 12, 11, 2, tzinfo=UTC),
+        ends_at=datetime(2026, 12, 11, 4, tzinfo=UTC),
+        planned_energy_mwh=100_000_000)
+    energy_ops.complete_dispatch(conn, rid(charging), actor=ACTOR,
+                                 delivered_energy_mwh=100_000_000)
+    soc_row = conn.execute(
+        "SELECT state_of_charge_pct FROM storage_units WHERE id = ?",
+        (rid(unit),)).fetchone()
+    assert soc_row["state_of_charge_pct"] == 50
+
+
+def test_dispatch_refusals(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    unit = _online_unit(conn, network, name="Refusal Dispatch Battery")
+    evening = {"starts_at": datetime(2026, 12, 12, 17, tzinfo=UTC),
+               "ends_at": datetime(2026, 12, 12, 18, tzinfo=UTC)}
+    with pytest.raises(ConflictError) as rating:
+        energy_ops.schedule_dispatch(
+            conn, actor=ACTOR, storage_unit_id=rid(unit),
+            direction="discharge", reason="peak_shaving",
+            planned_energy_mwh=900_000_000, **evening)
+    assert rating.value.code == "dispatch_beyond_rating"
+    first = energy_ops.schedule_dispatch(
+        conn, actor=ACTOR, storage_unit_id=rid(unit), direction="discharge",
+        reason="grid_support", planned_energy_mwh=100_000_000, **evening)
+    with pytest.raises(ConflictError) as overlap:
+        energy_ops.schedule_dispatch(
+            conn, actor=ACTOR, storage_unit_id=rid(unit), direction="charge",
+            reason="arbitrage", planned_energy_mwh=50_000_000, **evening)
+    assert overlap.value.code == "dispatch_overlap"
+    with pytest.raises(ConflictError) as overrun:
+        energy_ops.complete_dispatch(
+            conn, rid(first), actor=ACTOR, delivered_energy_mwh=450_000_000)
+    assert overrun.value.code == "dispatch_overruns_charge"
+    cancelled = energy_ops.cancel_dispatch(conn, rid(first), actor=ACTOR)
+    expect(cancelled, status="cancelled", direction="discharge")
+    second = energy_ops.schedule_dispatch(
+        conn, actor=ACTOR, storage_unit_id=rid(unit), direction="discharge",
+        reason="backup", planned_energy_mwh=10_000_000, **evening)
+    failed = energy_ops.fail_dispatch(conn, rid(second), actor=ACTOR)
+    expect(failed, status="failed", reason="backup")
