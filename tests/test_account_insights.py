@@ -7,7 +7,15 @@ from datetime import date, datetime
 
 import pytest
 
-from conftest import ACTOR, DEC, completed_session, generated_invoice, issued_key, make
+from conftest import (
+    ACTOR,
+    DEC,
+    completed_session,
+    generated_invoice,
+    issued_key,
+    make,
+    queued_notification,
+)
 from voltline.domain import (
     account_cohorts,
     account_insights,
@@ -157,24 +165,19 @@ def test_vehicle_compatibility(conn: sqlite3.Connection, network: dict[str, Reco
 
 
 def test_notification_backlog(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    recipient_id = rid(network["customer"])
-    sent = campaigns.queue_notification(
-        conn, actor=ACTOR, customer_id=recipient_id, channel="email",
-        template="invoice_ready", payload_summary="Invoice 1")
+    sent = queued_notification(conn, network, "email", "invoice_ready",
+                               payload_summary="Invoice 1")
     campaigns.mark_notification(
         conn, rid(sent), "sent", actor=ACTOR,
         moment=datetime(2026, 12, 26, 9, 30, tzinfo=UTC))
-    failed = campaigns.queue_notification(
-        conn, actor=ACTOR, customer_id=recipient_id,
-        channel="email", template="invoice_ready", payload_summary="Invoice 2")
+    failed = queued_notification(conn, network, "email", "invoice_ready",
+                                 payload_summary="Invoice 2")
     campaigns.mark_notification(conn, rid(failed), "failed", actor=ACTOR)
-    queued_sms = campaigns.queue_notification(
-        conn, actor=ACTOR, customer_id=recipient_id, channel="sms",
-        template="reservation_reminder")
+    queued_sms = queued_notification(conn, network, "sms",
+                                     "reservation_reminder")
     second_recipient = make(conn, "customer")
-    campaigns.queue_notification(
-        conn, actor=ACTOR, customer_id=rid(second_recipient), channel="push",
-        template="charge_complete")
+    queued_notification(conn, network, "push", "charge_complete",
+                        customer_id=rid(second_recipient))
     backlog = customer_insights.notification_backlog(conn, limit=1)
     assert backlog["total_notifications"] == 4
     assert backlog["status_totals"] == {"sent": 1, "failed": 1, "queued": 2}
