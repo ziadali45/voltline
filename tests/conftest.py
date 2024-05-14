@@ -295,6 +295,16 @@ def settlement_for(conn: object, partner: Record,
         period_start=DEC[0], period_end=DEC[1], **kw)  # type: ignore[arg-type]
 
 
+def queued_notification(conn: object, network: dict[str, Record],
+                        channel: str, template: str, **kw: object) -> Record:
+    """A notification queued for the seeded customer; overrides win."""
+    note_args: dict[str, object] = {
+        "actor": ACTOR, "customer_id": rid(network["customer"]),
+        "channel": channel, "template": template}
+    note_args.update(kw)
+    return campaigns.queue_notification(conn, **note_args)  # type: ignore[arg-type]
+
+
 def issued_key(conn: object, network: dict[str, Record], label: str,
                **kw: object) -> Record:
     """An API key issued to the seeded customer; overrides win."""
@@ -397,10 +407,16 @@ def at(day: int, hour: int = 10, minute: int = 0,
     return datetime(2026, month, day, hour, minute, tzinfo=UTC)
 
 
+def field_of(conn: object, entity: str, record_id: object,
+             field: str) -> object:
+    """One field of a record, read back through the store."""
+    record = get_record(conn, get_entity(entity), int(record_id))  # type: ignore[arg-type]
+    return record[field]
+
+
 def status_of(conn: object, entity: str, record_id: object) -> object:
     """Current status of one record, read back through the store."""
-    record = get_record(conn, get_entity(entity), int(record_id))  # type: ignore[arg-type]
-    return record["status"]
+    return field_of(conn, entity, record_id, "status")
 
 
 def expect(report: Record, *, hidden: tuple[str, ...] = (),

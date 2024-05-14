@@ -7,7 +7,7 @@ from datetime import date, datetime
 
 import pytest
 
-from conftest import ACTOR, expect, make, status_of
+from conftest import ACTOR, expect, field_of, make, status_of
 from voltline.domain import energy_ops
 from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, rid
@@ -92,10 +92,8 @@ def test_dispatch_moves_charge(conn: sqlite3.Connection, network: dict[str, Reco
            revenue_cents=12_500)
     # 250 kWh from a 500 kWh unit at 80% leaves exactly 30%.
     assert status_of(conn, "storage_unit", rid(unit)) == "online"
-    soc_row = conn.execute(
-        "SELECT state_of_charge_pct FROM storage_units WHERE id = ?",
-        (rid(unit),)).fetchone()
-    assert soc_row["state_of_charge_pct"] == 30
+    assert field_of(conn, "storage_unit", rid(unit),
+                    "state_of_charge_pct") == 30
     charging = energy_ops.schedule_dispatch(
         conn, actor=ACTOR, storage_unit_id=rid(unit), direction="charge",
         reason="arbitrage", starts_at=datetime(2026, 12, 11, 2, tzinfo=UTC),
@@ -103,10 +101,8 @@ def test_dispatch_moves_charge(conn: sqlite3.Connection, network: dict[str, Reco
         planned_energy_mwh=100_000_000)
     energy_ops.complete_dispatch(conn, rid(charging), actor=ACTOR,
                                  delivered_energy_mwh=100_000_000)
-    soc_row = conn.execute(
-        "SELECT state_of_charge_pct FROM storage_units WHERE id = ?",
-        (rid(unit),)).fetchone()
-    assert soc_row["state_of_charge_pct"] == 50
+    assert field_of(conn, "storage_unit", rid(unit),
+                    "state_of_charge_pct") == 50
 
 
 def test_dispatch_refusals(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
