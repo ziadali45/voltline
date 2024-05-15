@@ -9,11 +9,12 @@ cannot be transferred or retired again.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from voltline.domain.common import (
     apply,
     as_int,
+    as_str,
     insert,
     load,
     require_status,
@@ -201,3 +202,112 @@ def fail_dispatch(conn: sqlite3.Connection, dispatch_id: int, *, actor: str) -> 
     return transition(conn, "storage_dispatch", dispatch_id, target="failed",
                       actor=actor, allowed=("scheduled", "running"),
                       verb="fail dispatch")
+
+
+def register_certificate(conn: sqlite3.Connection, *, actor: str,
+                         site_id: int, source: str, serial: str,
+                         period_start: date, period_end: date,
+                         energy_mwh: int,
+                         registry: str | None = None) -> Record:
+    """Register an issued certificate against a site and period."""
+    if period_end < period_start:
+        raise ValidationError(
+            f"certificate period {period_start}..{period_end} is inverted",
+            code="certificate_period")
+    if energy_mwh <= 0:
+        raise ValidationError("certificate energy must be positive",
+                              code="bad_certificate_energy")
+    with transaction(conn):
+        load(conn, "site", site_id)
+        return insert(conn, "renewable_certificate", actor, site_id=site_id,
+            source=source, serial=serial, registry=registry,
+            period_start=period_start.isoformat(),
+            period_end=period_end.isoformat(), energy_mwh=energy_mwh,
+            status="issued")
+
+
+def retire_certificate(conn: sqlite3.Connection, certificate_id: int, *,
+                       actor: str, retired_on: date) -> Record:
+    """Retire a certificate against sales in its own period."""
+    with transaction(conn):
+        certificate = load(conn, "renewable_certificate", certificate_id)
+        require_status(certificate, "renewable_certificate", ("issued",),
+                       "retire certificate")
+        if retired_on.isoformat() < as_str(certificate, "period_start"):
+            raise ConflictError(
+                f"certificate {certificate_id} retired {retired_on} before"
+                f" its period starts {certificate['period_start']}",
+                code="certificate_retired_early")
+        return apply(conn, "renewable_certificate", certificate_id, actor,
+                     status="retired", retired_on=retired_on.isoformat())
+
+
+def transfer_certificate(conn: sqlite3.Connection, certificate_id: int, *,
+                         actor: str, transferred_to: str) -> Record:
+    """Transfer an issued certificate to another holder, named on record."""
+    if not transferred_to.strip():
+        raise ValidationError("transfer needs a named recipient",
+                              code="certificate_recipient_required")
+    return transition(conn, "renewable_certificate", certificate_id,
+                      target="transferred", actor=actor, allowed=("issued",),
+                      verb="transfer certificate",
+                      transferred_to=transferred_to)
+
+
+def sweep_expired_certificates(conn: sqlite3.Connection, *, actor: str,
+                               today: date) -> Record:
+    """Expire issued certificates whose period ended before today.
+
+    Retirement after the period is normal (sales are reconciled in
+    arrears), so only certificates still issued a full period later
+    are swept: period_end more than 90 days before today.
+    """
+    cutoff = (today - timedelta(days=90)).isoformat()
+    expired = 0
+    with transaction(conn):
+        rows = conn.execute(
+            "SELECT id FROM renewable_certificates WHERE status = 'issued'"
+            " AND period_end < ? ORDER BY id", (cutoff,)).fetchall()
+        for row in rows:
+            apply(conn, "renewable_certificate", int(row["id"]), actor,
+                  status="expired")
+            expired += 1
+    return {"today": today.isoformat(), "expired": expired,
+            "cutoff_period_end": cutoff}
+
+
+def certificate_coverage(conn: sqlite3.Connection, site_id: int,
+                         period_start: date, period_end: date) -> Record:
+    """Retired certificate energy against energy sold at a site.
+
+    Sessions completed at the site in the period are the sales the
+    certificates must cover; coverage below 1000 permille means some
+    energy sold as renewable was not backed by a retired certificate.
+    """
+    with transaction(conn):
+        load(conn, "site", site_id)
+    sold = conn.execute(
+        "SELECT COALESCE(SUM(s.energy_mwh), 0) AS energy_mwh, COUNT(*) AS sessions"
+        " FROM sessions s JOIN connectors c ON c.id = s.connector_id"
+        " JOIN charge_points cp ON cp.id = c.charge_point_id"
+        " WHERE cp.site_id = ? AND s.status = 'completed'"
+        " AND s.ended_at >= ? AND s.ended_at < ?",
+        (site_id, period_start.isoformat(),
+         period_end.isoformat())).fetchone()
+    covered = conn.execute(
+        "SELECT COALESCE(SUM(energy_mwh), 0) AS energy_mwh, COUNT(*) AS certificates"
+        " FROM renewable_certificates WHERE site_id = ? AND status = 'retired'"
+        " AND period_start >= ? AND period_end <= ?",
+        (site_id, period_start.isoformat(),
+         period_end.isoformat())).fetchone()
+    sold_mwh = int(sold["energy_mwh"])
+    covered_mwh = int(covered["energy_mwh"])
+    return {
+        "site_id": site_id,
+        "period": [period_start.isoformat(), period_end.isoformat()],
+        "sold_energy_mwh": sold_mwh, "sessions": int(sold["sessions"]),
+        "retired_energy_mwh": covered_mwh,
+        "certificates": int(covered["certificates"]),
+        "coverage_permille": (covered_mwh * 1000 // sold_mwh) if sold_mwh else 0,
+        "shortfall_mwh": max(sold_mwh - covered_mwh, 0),
+    }
