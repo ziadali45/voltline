@@ -7,7 +7,7 @@ from datetime import date, datetime
 
 import pytest
 
-from conftest import ACTOR, expect, field_of, make, status_of
+from conftest import ACTOR, completed_session, expect, field_of, make, status_of
 from voltline.domain import energy_ops
 from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, rid
@@ -134,3 +134,62 @@ def test_dispatch_refusals(conn: sqlite3.Connection, network: dict[str, Record])
         reason="backup", planned_energy_mwh=10_000_000, **evening)
     failed = energy_ops.fail_dispatch(conn, rid(second), actor=ACTOR)
     expect(failed, status="failed", reason="backup")
+
+
+def test_certificate_coverage(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    completed_session(conn, network, day=10)  # 20 kWh sold at the site
+    cert = energy_ops.register_certificate(
+        conn, actor=ACTOR, site_id=rid(network["site"]), source="solar",
+        serial="SOL-2026-001", period_start=date(2026, 12, 1),
+        period_end=date(2026, 12, 31), energy_mwh=15_000_000,
+        registry="Example Registry")
+    expect(cert, status="issued", source="solar", serial="SOL-2026-001",
+           energy_mwh=15_000_000, retired_on=None)
+    with pytest.raises(ConflictError) as early:
+        energy_ops.retire_certificate(conn, rid(cert), actor=ACTOR,
+                                      retired_on=date(2026, 11, 30))
+    assert early.value.code == "certificate_retired_early"
+    retired = energy_ops.retire_certificate(
+        conn, rid(cert), actor=ACTOR, retired_on=date(2027, 1, 10))
+    expect(retired, status="retired", retired_on="2027-01-10",
+           registry="Example Registry")
+    coverage = energy_ops.certificate_coverage(
+        conn, rid(network["site"]), date(2026, 12, 1), date(2026, 12, 31))
+    expect(coverage, site_status="active", sold_energy_mwh=20_000_000,
+           sessions=1, retired_energy_mwh=15_000_000, certificates=1,
+           coverage_permille=750, shortfall_mwh=5_000_000)
+    transferable = energy_ops.register_certificate(
+        conn, actor=ACTOR, site_id=rid(network["site"]), source="wind",
+        serial="WND-2026-002", period_start=date(2026, 12, 1),
+        period_end=date(2026, 12, 31), energy_mwh=8_000_000)
+    moved = energy_ops.transfer_certificate(
+        conn, rid(transferable), actor=ACTOR, transferred_to="Partner Energy")
+    expect(moved, status="transferred", transferred_to="Partner Energy",
+           source="wind")
+
+
+def test_certificate_sweep(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    with pytest.raises(ValidationError) as period:
+        energy_ops.register_certificate(
+            conn, actor=ACTOR, site_id=rid(network["site"]), source="hydro",
+            serial="HYD-BAD", period_start=date(2026, 12, 31),
+            period_end=date(2026, 12, 1), energy_mwh=1_000_000)
+    assert period.value.code == "certificate_period"
+    stale = energy_ops.register_certificate(
+        conn, actor=ACTOR, site_id=rid(network["site"]), source="geothermal",
+        serial="GEO-2025-9", period_start=date(2025, 10, 1),
+        period_end=date(2025, 12, 31), energy_mwh=40_000_000)
+    recent = energy_ops.register_certificate(
+        conn, actor=ACTOR, site_id=rid(network["site"]), source="solar",
+        serial="SOL-2026-777", period_start=date(2026, 11, 1),
+        period_end=date(2026, 11, 30), energy_mwh=9_000_000)
+    with pytest.raises(ValidationError) as recipient:
+        energy_ops.transfer_certificate(conn, rid(recent), actor=ACTOR,
+                                        transferred_to="  ")
+    assert recipient.value.code == "certificate_recipient_required"
+    swept = energy_ops.sweep_expired_certificates(
+        conn, actor=ACTOR, today=date(2026, 12, 31))
+    expect(swept, today="2026-12-31", expired=1,
+           cutoff_period_end="2026-10-02")
+    assert status_of(conn, "renewable_certificate", rid(stale)) == "expired"
+    assert status_of(conn, "renewable_certificate", rid(recent)) == "issued"
