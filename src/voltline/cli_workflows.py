@@ -13,6 +13,7 @@ import argparse
 from voltline.cli_common import Verb, arg, bool_arg, date_arg, register_verbs, ts_arg
 from voltline.domain import energy_ops, service_ops
 from voltline.specs_energy import (
+    CERTIFICATE_SOURCES,
     DISPATCH_DIRECTIONS,
     DISPATCH_REASONS,
     STORAGE_CHEMISTRIES,
@@ -118,6 +119,30 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
              arg("--revenue-cents", int, default=0))),
     Verb("storage-dispatch", "fail", "mark a dispatch failed",
          energy_ops.fail_dispatch, with_id=True),
+    Verb("renewable-certificate", "register", "register an issued certificate",
+         energy_ops.register_certificate, args=(
+             arg("--site-id", int, required=True),
+             arg("--source", required=True, choices=CERTIFICATE_SOURCES),
+             arg("--serial", required=True),
+             arg("--period-start", date_arg, required=True),
+             arg("--period-end", date_arg, required=True),
+             arg("--energy-mwh", int, required=True), arg("--registry"))),
+    Verb("renewable-certificate", "retire", "retire a certificate against sales",
+         energy_ops.retire_certificate, with_id=True, args=(
+             arg("--retired-on", date_arg, required=True),)),
+    Verb("renewable-certificate", "transfer", "transfer a certificate holder",
+         energy_ops.transfer_certificate, with_id=True, args=(
+             arg("--transferred-to", required=True),)),
+    Verb("renewable-certificate", "sweep-expired",
+         "expire certificates a full period past their end",
+         energy_ops.sweep_expired_certificates, args=(
+             arg("--today", date_arg, required=True),)),
+    Verb("renewable-certificate", "coverage",
+         "retired certificate energy against site sales",
+         energy_ops.certificate_coverage, actor=False, args=(
+             arg("--site-id", int, required=True, positional=True),
+             arg("--period-start", date_arg, required=True, positional=True),
+             arg("--period-end", date_arg, required=True, positional=True))),
 )
 
 
