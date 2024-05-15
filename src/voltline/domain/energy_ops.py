@@ -218,7 +218,10 @@ def register_certificate(conn: sqlite3.Connection, *, actor: str,
         raise ValidationError("certificate energy must be positive",
                               code="bad_certificate_energy")
     with transaction(conn):
-        load(conn, "site", site_id)
+        certificate_site = load(conn, "site", site_id)
+        require_status(certificate_site, "site",
+                       ("planned", "active", "maintenance"),
+                       "register certificates for")
         return insert(conn, "renewable_certificate", actor, site_id=site_id,
             source=source, serial=serial, registry=registry,
             period_start=period_start.isoformat(),
@@ -254,56 +257,54 @@ def transfer_certificate(conn: sqlite3.Connection, certificate_id: int, *,
                       transferred_to=transferred_to)
 
 
-def sweep_expired_certificates(conn: sqlite3.Connection, *, actor: str,
-                               today: date) -> Record:
+def sweep_expired_certificates(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Expire issued certificates whose period ended before today.
 
     Retirement after the period is normal (sales are reconciled in
     arrears), so only certificates still issued a full period later
     are swept: period_end more than 90 days before today.
     """
-    cutoff = (today - timedelta(days=90)).isoformat()
-    expired = 0
+    cert_cutoff = (today - timedelta(days=90)).isoformat()
+    certs_expired = 0
     with transaction(conn):
-        rows = conn.execute(
+        stale_certs = conn.execute(
             "SELECT id FROM renewable_certificates WHERE status = 'issued'"
-            " AND period_end < ? ORDER BY id", (cutoff,)).fetchall()
-        for row in rows:
-            apply(conn, "renewable_certificate", int(row["id"]), actor,
+            " AND period_end < ? ORDER BY id", (cert_cutoff,)).fetchall()
+        for stale_cert in stale_certs:
+            apply(conn, "renewable_certificate", int(stale_cert["id"]), actor,
                   status="expired")
-            expired += 1
-    return {"today": today.isoformat(), "expired": expired,
-            "cutoff_period_end": cutoff}
+            certs_expired += 1
+    return {"today": today.isoformat(), "expired": certs_expired,
+            "cutoff_period_end": cert_cutoff}
 
 
-def certificate_coverage(conn: sqlite3.Connection, site_id: int,
-                         period_start: date, period_end: date) -> Record:
+def certificate_coverage(conn: sqlite3.Connection, site_id: int, period_start: date,
+                         period_end: date) -> Record:
     """Retired certificate energy against energy sold at a site.
 
     Sessions completed at the site in the period are the sales the
     certificates must cover; coverage below 1000 permille means some
     energy sold as renewable was not backed by a retired certificate.
     """
-    with transaction(conn):
-        load(conn, "site", site_id)
+    coverage_site = load(conn, "site", site_id)
     sold = conn.execute(
-        "SELECT COALESCE(SUM(s.energy_mwh), 0) AS energy_mwh, COUNT(*) AS sessions"
-        " FROM sessions s JOIN connectors c ON c.id = s.connector_id"
-        " JOIN charge_points cp ON cp.id = c.charge_point_id"
-        " WHERE cp.site_id = ? AND s.status = 'completed'"
-        " AND s.ended_at >= ? AND s.ended_at < ?",
-        (site_id, period_start.isoformat(),
-         period_end.isoformat())).fetchone()
+        "SELECT COALESCE(SUM(covs.energy_mwh), 0) AS energy_mwh,"
+        " COUNT(*) AS sessions FROM sessions covs"
+        " JOIN connectors covc ON covc.id = covs.connector_id"
+        " JOIN charge_points covp ON covp.id = covc.charge_point_id"
+        " WHERE covp.site_id = ? AND covs.status = 'completed'"
+        " AND covs.ended_at >= ? AND covs.ended_at < ?",
+        (site_id, period_start.isoformat(), period_end.isoformat())).fetchone()
     covered = conn.execute(
-        "SELECT COALESCE(SUM(energy_mwh), 0) AS energy_mwh, COUNT(*) AS certificates"
-        " FROM renewable_certificates WHERE site_id = ? AND status = 'retired'"
-        " AND period_start >= ? AND period_end <= ?",
-        (site_id, period_start.isoformat(),
-         period_end.isoformat())).fetchone()
+        "SELECT COALESCE(SUM(covr.energy_mwh), 0) AS energy_mwh,"
+        " COUNT(*) AS certificates FROM renewable_certificates covr"
+        " WHERE covr.site_id = ? AND covr.status = 'retired'"
+        " AND covr.period_start >= ? AND covr.period_end <= ?",
+        (site_id, period_start.isoformat(), period_end.isoformat())).fetchone()
     sold_mwh = int(sold["energy_mwh"])
     covered_mwh = int(covered["energy_mwh"])
     return {
-        "site_id": site_id,
+        "site_id": site_id, "site_status": coverage_site["status"],
         "period": [period_start.isoformat(), period_end.isoformat()],
         "sold_energy_mwh": sold_mwh, "sessions": int(sold["sessions"]),
         "retired_energy_mwh": covered_mwh,
