@@ -28,7 +28,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `settlement`, `invoice`, `payment`, `load-event`, `notification`,
 `firmware-campaign`, `campaign-target`, `service-contract`, `inspection`,
 `warranty-claim`, `storage-unit`, `storage-dispatch`,
-`renewable-certificate`.
+`renewable-certificate`, `credit-note`, `refund`, `dunning-case`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,

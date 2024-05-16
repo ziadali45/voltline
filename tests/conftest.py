@@ -148,6 +148,11 @@ def make(conn: object, entity: str, **overrides: object) -> Record:
                                   "period_start": "2026-12-01",
                                   "period_end": "2026-12-31",
                                   "energy_mwh": 50_000_000_000},
+        "credit_note": {"amount_cents": 5_000, "reason": "goodwill"},
+        "refund": {"amount_cents": 5_000, "method": "original",
+                   "requested_at": "2026-12-15T10:00:00Z"},
+        "dunning_case": {"stage": "reminder", "opened_on": "2026-12-15",
+                         "amount_cents": 9_500},
     }
     values = {**defaults.get(entity, {}), **overrides}
     return create_record(conn, get_entity(entity), values, actor=ACTOR)  # type: ignore[arg-type]
