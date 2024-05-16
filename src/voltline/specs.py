@@ -11,6 +11,7 @@ write time, so creation order is not load-bearing there.
 from __future__ import annotations
 
 from voltline.spec import Entity
+from voltline.specs_adjustments import ADJUSTMENT_ENTITIES
 from voltline.specs_charging import CHARGING_ENTITIES
 from voltline.specs_energy import ENERGY_ENTITIES
 from voltline.specs_finance import FINANCE_ENTITIES
@@ -31,6 +32,7 @@ ENTITIES: tuple[Entity, ...] = (
     *PLATFORM_ENTITIES,
     *SERVICE_ENTITIES,
     *ENERGY_ENTITIES,
+    *ADJUSTMENT_ENTITIES,
 )
 
 BY_NAME: dict[str, Entity] = {entity.name: entity for entity in ENTITIES}
