@@ -7,8 +7,8 @@ from datetime import date
 
 import pytest
 
-from conftest import ACTOR, make, make_campaign
-from voltline.domain import accounts, audit_insights, campaign_insights, campaigns
+from conftest import ACTOR, issued_key, make, make_campaign, queued_notification
+from voltline.domain import audit_insights, campaign_insights, campaigns
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
 
@@ -117,11 +117,8 @@ def test_campaign_readiness(conn: sqlite3.Connection, network: dict[str, Record]
 def test_actor_activity(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     campaigns.create_campaign(
         conn, actor="night-operator", name="Night rollout", target_version="2.0.0")
-    accounts.issue_api_key(conn, actor="security-operator", label="audit-key",
-                           customer_id=rid(network["customer"]))
-    campaigns.queue_notification(
-        conn, actor=ACTOR, customer_id=rid(network["customer"]),
-        channel="email", template="audit_notice")
+    issued_key(conn, network, "audit-key", actor="security-operator")
+    queued_notification(conn, network, "email", "audit_notice")
     activity = audit_insights.actor_activity(conn, *WIDE, limit=2)
     by_actor = {row["actor"]: row for row in
                 audit_insights.actor_activity(conn, *WIDE, limit=50)["actors"]}
@@ -141,12 +138,8 @@ def test_actor_activity(conn: sqlite3.Connection, network: dict[str, Record]) ->
 def test_entity_activity(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     campaigns.create_campaign(conn, actor="night-operator",
                               name="Entity rollout", target_version="2.0.0")
-    accounts.issue_api_key(
-        conn, actor="security-operator", label="entity-key",
-        customer_id=rid(network["customer"]))
-    campaigns.queue_notification(conn, actor=ACTOR,
-                                 customer_id=rid(network["customer"]),
-                                 channel="sms", template="entity_notice")
+    issued_key(conn, network, "entity-key", actor="security-operator")
+    queued_notification(conn, network, "sms", "entity_notice")
     activity = audit_insights.entity_activity(conn, *WIDE)
     by_entity = {row["entity"]: row for row in activity["entities"]}
     assert by_entity["firmware_campaign"]["mutations"] == 1
@@ -165,9 +158,7 @@ def test_entity_activity(conn: sqlite3.Connection, network: dict[str, Record]) -
 
 
 def test_trail_check(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    campaigns.queue_notification(conn, actor=ACTOR, channel="push",
-                                 customer_id=rid(network["customer"]),
-                                 template="trail_notice")
+    queued_notification(conn, network, "push", "trail_notice")
     sound = audit_insights.trail_check(conn, *WIDE)
     assert sound["sound"] is True
     assert sound["anomalies"] == []
