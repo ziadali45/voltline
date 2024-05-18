@@ -11,7 +11,8 @@ from __future__ import annotations
 import argparse
 
 from voltline.cli_common import Verb, arg, bool_arg, date_arg, register_verbs, ts_arg
-from voltline.domain import energy_ops, service_ops
+from voltline.domain import adjustments, energy_ops, service_ops
+from voltline.specs_adjustments import CREDIT_REASONS
 from voltline.specs_energy import (
     CERTIFICATE_SOURCES,
     DISPATCH_DIRECTIONS,
@@ -143,6 +144,20 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
              arg("--site-id", int, required=True, positional=True),
              arg("--period-start", date_arg, required=True, positional=True),
              arg("--period-end", date_arg, required=True, positional=True))),
+    Verb("credit-note", "draft", "draft a credit against an invoice",
+         adjustments.draft_credit_note, args=(
+             arg("--invoice-id", int, required=True),
+             arg("--amount-cents", int, required=True),
+             arg("--reason", required=True, choices=CREDIT_REASONS),
+             arg("--reference"), arg("--notes"))),
+    Verb("credit-note", "issue", "issue a drafted credit note",
+         adjustments.issue_credit_note, with_id=True, args=(
+             arg("--issued-on", date_arg, required=True),)),
+    Verb("credit-note", "apply", "apply an issued credit to its invoice",
+         adjustments.apply_credit_note, with_id=True, args=(
+             arg("--applied-on", date_arg, required=True),)),
+    Verb("credit-note", "void", "void an unapplied credit note",
+         adjustments.void_credit_note, with_id=True),
 )
 
 
