@@ -16,6 +16,7 @@ from conftest import (
     load_event_on,
     make,
     make_campaign,
+    opened_fault,
     payment_for,
     scheduled_job,
     settlement_for,
@@ -26,9 +27,8 @@ from voltline.store import Record, rid
 
 
 def test_fault_source_maintenance(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    srcjob_fault = faults.open_fault(conn, actor=ACTOR,
-            charge_point_id=rid(network["charge_point"]), code="E-SRC", severity="high",
-            source="telemetry", reported_at=at(10, 9))
+    srcjob_fault = opened_fault(conn, network, "E-SRC", "high",
+                                source="telemetry", reported_at=at(10, 9))
     srcjob_job = scheduled_job(conn, network, "Replace fan", estimated=8_000, technician="Ada",
         fault=srcjob_fault)
     faults.complete_maintenance(conn, rid(srcjob_job), actor=ACTOR, actual_cost_cents=9_000,
