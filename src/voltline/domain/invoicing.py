@@ -143,6 +143,14 @@ def refund_payment(conn: sqlite3.Connection, payment_id: int, *, actor: str) -> 
     with transaction(conn):
         payment = load(conn, "payment", payment_id)
         common.require_status(payment, "payment", ("completed",), "refund")
+        processed = conn.execute(
+            "SELECT COUNT(*) AS n FROM refunds WHERE payment_id = ?"
+            " AND status = 'processed'", (payment_id,)).fetchone()
+        if int(processed["n"]):
+            raise ConflictError(
+                f"payment {payment_id} already has processed refunds;"
+                " refund the remainder through a refund record",
+                code="payment_partly_refunded")
         amount = as_int(payment, "amount_cents")
         customer_id = as_int(payment, "customer_id")
         refunded_customer = load(conn, "customer", customer_id)
