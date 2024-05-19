@@ -12,7 +12,7 @@ import argparse
 
 from voltline.cli_common import Verb, arg, bool_arg, date_arg, register_verbs, ts_arg
 from voltline.domain import adjustments, energy_ops, service_ops
-from voltline.specs_adjustments import CREDIT_REASONS
+from voltline.specs_adjustments import CREDIT_REASONS, REFUND_METHODS
 from voltline.specs_energy import (
     CERTIFICATE_SOURCES,
     DISPATCH_DIRECTIONS,
@@ -158,6 +158,22 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
              arg("--applied-on", date_arg, required=True),)),
     Verb("credit-note", "void", "void an unapplied credit note",
          adjustments.void_credit_note, with_id=True),
+    Verb("refund", "request", "request a refund against a payment",
+         adjustments.request_refund, args=(
+             arg("--payment-id", int, required=True),
+             arg("--amount-cents", int, required=True),
+             arg("--method", default="original", choices=REFUND_METHODS),
+             arg("--reference"), arg("--reason"),
+             arg("--requested-at", ts_arg))),
+    Verb("refund", "approve", "approve a requested refund",
+         adjustments.approve_refund, with_id=True),
+    Verb("refund", "reject", "reject a requested or approved refund",
+         adjustments.reject_refund, with_id=True),
+    Verb("refund", "process", "process an approved refund",
+         adjustments.process_refund, with_id=True, args=(
+             arg("--processed-at", ts_arg),)),
+    Verb("refund", "fail", "mark an approved refund failed",
+         adjustments.fail_refund, with_id=True),
 )
 
 
