@@ -300,6 +300,16 @@ def settlement_for(conn: object, partner: Record,
         period_start=DEC[0], period_end=DEC[1], **kw)  # type: ignore[arg-type]
 
 
+def opened_fault(conn: object, network: dict[str, Record], code: str,
+                 severity: str, **kw: object) -> Record:
+    """A fault opened on the seeded charge point; overrides win."""
+    fault_args: dict[str, object] = {
+        "actor": ACTOR, "charge_point_id": rid(network["charge_point"]),
+        "code": code, "severity": severity}
+    fault_args.update(kw)
+    return faults.open_fault(conn, **fault_args)  # type: ignore[arg-type]
+
+
 def queued_notification(conn: object, network: dict[str, Record],
                         channel: str, template: str, **kw: object) -> Record:
     """A notification queued for the seeded customer; overrides win."""
