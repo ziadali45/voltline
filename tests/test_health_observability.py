@@ -7,8 +7,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from conftest import ACTOR, start_session
-from voltline.domain import faults
+from conftest import opened_fault, start_session
 from voltline.health import healthcheck
 from voltline.observability import (
     configure_logging,
@@ -18,7 +17,7 @@ from voltline.observability import (
     observability_status,
     render_metrics,
 )
-from voltline.store import Record, rid
+from voltline.store import Record
 from voltline.timeutil import UTC
 
 NOW = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
@@ -42,8 +41,7 @@ def test_health_ok_on_fresh_database(conn: sqlite3.Connection) -> None:
 def test_health_degraded_with_critical_fault(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    faults.open_fault(conn, actor=ACTOR, charge_point_id=rid(network["charge_point"]),
-                      code="FIRE", severity="critical")
+    opened_fault(conn, network, "FIRE", "critical")
     report = healthcheck(conn, moment=NOW)
     assert report["status"] == "degraded"
     assert report["ok"] is False
@@ -81,8 +79,7 @@ def test_metrics_exposition(conn: sqlite3.Connection, network: dict[str, Record]
 def test_metrics_reflect_faults_and_sessions(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    faults.open_fault(conn, actor=ACTOR, charge_point_id=rid(network["charge_point"]),
-                      code="LED", severity="low")
+    opened_fault(conn, network, "LED", "low")
     text = render_metrics(conn)
     assert "voltline_open_faults 1.0" in text
 
