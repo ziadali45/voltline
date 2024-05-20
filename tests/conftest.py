@@ -429,6 +429,11 @@ def field_of(conn: object, entity: str, record_id: object,
     return record[field]
 
 
+def customer_balance(conn: object, customer_id: object) -> object:
+    """A customer's running balance in cents, read back fresh."""
+    return field_of(conn, "customer", customer_id, "balance_cents")
+
+
 def status_of(conn: object, entity: str, record_id: object) -> object:
     """Current status of one record, read back through the store."""
     return field_of(conn, entity, record_id, "status")

@@ -10,7 +10,15 @@ from __future__ import annotations
 
 import argparse
 
-from voltline.cli_common import Verb, arg, bool_arg, date_arg, register_verbs, ts_arg
+from voltline.cli_common import (
+    AMOUNT_CENTS_ARG,
+    Verb,
+    arg,
+    bool_arg,
+    date_arg,
+    register_verbs,
+    ts_arg,
+)
 from voltline.domain import adjustments, energy_ops, service_ops
 from voltline.specs_adjustments import CREDIT_REASONS, REFUND_METHODS
 from voltline.specs_energy import (
@@ -70,7 +78,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
              arg("--charge-point-id", int, required=True),
              arg("--vendor", required=True),
              arg("--claimed-on", date_arg, required=True),
-             arg("--amount-cents", int, required=True),
+             AMOUNT_CENTS_ARG,
              arg("--fault-id", int), arg("--reference"))),
     Verb("warranty-claim", "review", "mark a filed claim under review",
          service_ops.review_warranty_claim, with_id=True),
@@ -147,7 +155,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
     Verb("credit-note", "draft", "draft a credit against an invoice",
          adjustments.draft_credit_note, args=(
              arg("--invoice-id", int, required=True),
-             arg("--amount-cents", int, required=True),
+             AMOUNT_CENTS_ARG,
              arg("--reason", required=True, choices=CREDIT_REASONS),
              arg("--reference"), arg("--notes"))),
     Verb("credit-note", "issue", "issue a drafted credit note",
@@ -161,7 +169,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
     Verb("refund", "request", "request a refund against a payment",
          adjustments.request_refund, args=(
              arg("--payment-id", int, required=True),
-             arg("--amount-cents", int, required=True),
+             AMOUNT_CENTS_ARG,
              arg("--method", default="original", choices=REFUND_METHODS),
              arg("--reference"), arg("--reason"),
              arg("--requested-at", ts_arg))),
