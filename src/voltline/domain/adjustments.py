@@ -203,3 +203,111 @@ def fail_refund(conn: sqlite3.Connection, refund_id: int, *, actor: str) -> Reco
     return transition(conn, "refund", refund_id, target="failed",
                       actor=actor, allowed=("approved",),
                       verb="fail refund")
+
+
+DUNNING_STAGE_ORDER = ("reminder", "first_notice", "final_notice",
+                       "collections", "legal")
+
+
+def open_dunning_case(conn: sqlite3.Connection, *, actor: str,
+                      invoice_id: int, opened_on: date,
+                      notes: str | None = None) -> Record:
+    """Open a collection case for an issued or overdue invoice.
+
+    The amount chased is the outstanding balance at opening, taken
+    from the invoice; one live case per invoice, so the chase has a
+    single owner and stage instead of parallel letters.
+    """
+    with transaction(conn):
+        chased_invoice = load(conn, "invoice", invoice_id)
+        require_status(chased_invoice, "invoice", ("issued", "overdue"),
+                       "dun")
+        outstanding = as_int(chased_invoice, "total_cents") \
+            - as_int(chased_invoice, "paid_cents")
+        if outstanding <= 0:
+            raise ConflictError(
+                f"invoice {invoice_id} has nothing outstanding to chase",
+                code="nothing_to_dun")
+        live_case = conn.execute(
+            "SELECT id FROM dunning_cases WHERE invoice_id = ?"
+            " AND status IN ('open', 'promised', 'escalated')",
+            (invoice_id,)).fetchone()
+        if live_case is not None:
+            raise ConflictError(
+                f"invoice {invoice_id} already has live dunning case"
+                f" {int(live_case['id'])}", code="dunning_case_open")
+        return insert(conn, "dunning_case", actor, invoice_id=invoice_id,
+            customer_id=as_int(chased_invoice, "customer_id"),
+            stage="reminder", status="open",
+            opened_on=opened_on.isoformat(), amount_cents=outstanding,
+            notes=notes)
+
+
+def escalate_dunning_case(conn: sqlite3.Connection, case_id: int, *,
+                          actor: str) -> Record:
+    """Move a case one stage up; legal is the last stage, not a loop."""
+    with transaction(conn):
+        case = load(conn, "dunning_case", case_id)
+        require_status(case, "dunning_case", ("open", "promised", "escalated"),
+                       "escalate dunning")
+        stage = str(case["stage"])
+        stage_index = DUNNING_STAGE_ORDER.index(stage)
+        if stage_index == len(DUNNING_STAGE_ORDER) - 1:
+            raise ConflictError(
+                f"dunning case {case_id} is already at legal stage",
+                code="dunning_at_legal")
+        return apply(conn, "dunning_case", case_id, actor,
+                     stage=DUNNING_STAGE_ORDER[stage_index + 1],
+                     status="escalated")
+
+
+def promise_dunning_payment(conn: sqlite3.Connection, case_id: int, *,
+                            actor: str, promised_on: date) -> Record:
+    """Record a customer's promise to pay by a date; stage is kept."""
+    with transaction(conn):
+        case = load(conn, "dunning_case", case_id)
+        require_status(case, "dunning_case", ("open", "escalated"),
+                       "record a payment promise on")
+        if promised_on.isoformat() < str(case["opened_on"]):
+            raise ConflictError(
+                f"promise {promised_on} predates case opening"
+                f" {case['opened_on']}", code="promise_before_opening")
+        return apply(conn, "dunning_case", case_id, actor, status="promised",
+                     promised_on=promised_on.isoformat())
+
+
+def close_dunning_case(conn: sqlite3.Connection, case_id: int, *,
+                       actor: str, closed_on: date) -> Record:
+    """Close a case once its invoice is settled, or write it off closed.
+
+    Paid is derived from the invoice, not asserted by the caller: if
+    the invoice is paid the case closes as paid, otherwise the
+    operator is explicitly closing an unpaid chase and it records
+    as closed, so write-offs stay distinguishable from recoveries.
+    """
+    with transaction(conn):
+        case = load(conn, "dunning_case", case_id)
+        require_status(case, "dunning_case",
+                       ("open", "promised", "escalated"), "close dunning")
+        chased = load(conn, "invoice", as_int(case, "invoice_id"))
+        outcome = "paid" if chased["status"] == "paid" else "closed"
+        return apply(conn, "dunning_case", case_id, actor, status=outcome,
+                     closed_on=closed_on.isoformat())
+
+
+def broken_promises(conn: sqlite3.Connection, today: date) -> Record:
+    """Promised cases whose promise date passed with money still owed."""
+    rows = conn.execute(
+        "SELECT dc.id AS case_id, dc.invoice_id, dc.customer_id, dc.stage,"
+        " dc.promised_on, dc.amount_cents,"
+        " CAST(julianday(?) - julianday(dc.promised_on) AS INTEGER)"
+        " AS days_late FROM dunning_cases dc"
+        " JOIN invoices inv ON inv.id = dc.invoice_id"
+        " WHERE dc.status = 'promised' AND dc.promised_on < ?"
+        " AND inv.status IN ('issued', 'overdue')"
+        " ORDER BY dc.promised_on, dc.id",
+        (today.isoformat(), today.isoformat())).fetchall()
+    broken = [dict(row) for row in rows]
+    return {"today": today.isoformat(), "broken_promises": broken,
+            "total": len(broken),
+            "amount_cents": sum(int(row["amount_cents"]) for row in broken)}
