@@ -132,3 +132,58 @@ def test_refund_refusals(conn: sqlite3.Connection, network: dict[str, Record]) -
     failed = adjustments.fail_refund(conn, rid(failing), actor=ACTOR)
     expect(failed, status="failed", reference="RF-FAIL")
     assert field_of(conn, "invoice", rid(refusal_invoice), "paid_cents") == 650
+
+
+def test_dunning_paid_closure(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    invoice = issued_invoice(conn, network)
+    case = adjustments.open_dunning_case(
+        conn, actor=ACTOR, invoice_id=rid(invoice),
+        opened_on=date(2027, 1, 15), notes="first chase")
+    expect(case, status="open", stage="reminder", amount_cents=950,
+           customer_id=rid(network["customer"]), opened_on="2027-01-15",
+           promised_on=None, closed_on=None)
+    with pytest.raises(ConflictError) as duplicate:
+        adjustments.open_dunning_case(conn, actor=ACTOR,
+                                      invoice_id=rid(invoice),
+                                      opened_on=date(2027, 1, 16))
+    assert duplicate.value.code == "dunning_case_open"
+    escalated = adjustments.escalate_dunning_case(conn, rid(case), actor=ACTOR)
+    expect(escalated, status="escalated", stage="first_notice",
+           amount_cents=950)
+    promised = adjustments.promise_dunning_payment(
+        conn, rid(case), actor=ACTOR, promised_on=date(2027, 1, 25))
+    expect(promised, status="promised", stage="first_notice",
+           promised_on="2027-01-25")
+    broken = adjustments.broken_promises(conn, date(2027, 1, 30))
+    expect(broken, today="2027-01-30", total=1, amount_cents=950)
+    assert broken["broken_promises"][0]["days_late"] == 5
+    assert broken["broken_promises"][0]["case_id"] == rid(case)
+    invoicing.record_payment(conn, actor=ACTOR,
+                             customer_id=rid(network["customer"]),
+                             amount_cents=950, method="bank_transfer",
+                             invoice_id=rid(invoice), reference="PAY-DUN-1")
+    closed = adjustments.close_dunning_case(
+        conn, rid(case), actor=ACTOR, closed_on=date(2027, 2, 1))
+    expect(closed, status="paid", closed_on="2027-02-01", stage="first_notice")
+    assert adjustments.broken_promises(conn, date(2027, 2, 2))["total"] == 0
+
+
+def test_dunning_writeoff_legal(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    invoice = issued_invoice(conn, network, day=12)
+    case = adjustments.open_dunning_case(
+        conn, actor=ACTOR, invoice_id=rid(invoice), opened_on=date(2027, 2, 1))
+    for expected_stage in ("first_notice", "final_notice", "collections",
+                           "legal"):
+        moved = adjustments.escalate_dunning_case(conn, rid(case), actor=ACTOR)
+        assert moved["stage"] == expected_stage
+    with pytest.raises(ConflictError) as ceiling:
+        adjustments.escalate_dunning_case(conn, rid(case), actor=ACTOR)
+    assert ceiling.value.code == "dunning_at_legal"
+    with pytest.raises(ConflictError) as early:
+        adjustments.promise_dunning_payment(
+            conn, rid(case), actor=ACTOR, promised_on=date(2027, 1, 1))
+    assert early.value.code == "promise_before_opening"
+    closed = adjustments.close_dunning_case(
+        conn, rid(case), actor=ACTOR, closed_on=date(2027, 3, 1))
+    expect(closed, status="closed", stage="legal", closed_on="2027-03-01")
+    assert status_of(conn, "invoice", rid(invoice)) == "issued"
