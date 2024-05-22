@@ -182,6 +182,21 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
              arg("--processed-at", ts_arg),)),
     Verb("refund", "fail", "mark an approved refund failed",
          adjustments.fail_refund, with_id=True),
+    Verb("dunning-case", "open", "open a collection case for an invoice",
+         adjustments.open_dunning_case, args=(
+             arg("--invoice-id", int, required=True),
+             arg("--opened-on", date_arg, required=True), arg("--notes"))),
+    Verb("dunning-case", "escalate", "move a dunning case one stage up",
+         adjustments.escalate_dunning_case, with_id=True),
+    Verb("dunning-case", "promise", "record a payment promise date",
+         adjustments.promise_dunning_payment, with_id=True, args=(
+             arg("--promised-on", date_arg, required=True),)),
+    Verb("dunning-case", "close", "close a dunning case, paid if settled",
+         adjustments.close_dunning_case, with_id=True, args=(
+             arg("--closed-on", date_arg, required=True),)),
+    Verb("dunning-case", "broken-promises", "promises past due still owed",
+         adjustments.broken_promises, actor=False, args=(
+             arg("--today", date_arg, required=True, positional=True),)),
 )
 
 
