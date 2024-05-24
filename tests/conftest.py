@@ -451,7 +451,8 @@ def expect(report: Record, *, hidden: tuple[str, ...] = (),
 def expect_rows(report: Record, rows_key: str, key: str,
                 expected: dict[str, dict[str, object]], *,
                 hidden: tuple[str, ...] = (),
-                count: int | None = None, **totals: object) -> None:
+                count: int | None = None, zero: object = None,
+                **totals: object) -> None:
     """Exact fields per labelled row, plus report totals.
 
     Replaces the by-label dict plus one assert per field that every
@@ -463,6 +464,11 @@ def expect_rows(report: Record, rows_key: str, key: str,
     if count is not None:
         assert len(rows) == count
     by_label = {row[key]: row for row in rows}
+    if zero is not None:
+        assert zero in by_label, zero
+        for field, value in by_label[zero].items():
+            if field != key:
+                assert value == 0, (zero, field, value)
     for label, fields in expected.items():
         assert label in by_label, label
         for field, value in fields.items():
