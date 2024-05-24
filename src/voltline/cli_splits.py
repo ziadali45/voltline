@@ -18,6 +18,15 @@ CLI_SPLITS_VERBS: tuple[Verb, ...] = (
     period_verb("service-contract", "vendor-split",
                 "service contract records by vendor in a period",
                 splits_service.service_contract_vendor_split),
+    period_verb("service-contract", "monthly-fee-cents-band-split",
+                "service contract records by monthly fee cents band in a period",
+                splits_service.service_contract_monthly_fee_cents_band_split),
+    period_verb("service-contract", "response-hours-band-split",
+                "service contract records by response hours band in a period",
+                splits_service.service_contract_response_hours_band_split),
+    period_verb("service-contract", "site-status-split",
+                "service contract records by site status in a period",
+                splits_service.service_contract_site_status_split),
 )
 
 
