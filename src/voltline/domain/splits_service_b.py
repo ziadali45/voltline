@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import band_report
+from voltline.domain.common import band_report, label_report
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -75,4 +75,54 @@ def service_contract_age_band_split(conn: sqlite3.Connection, today: date) -> Re
         labels=('under_7d', '7_to_29d', '30_to_89d', '90_plus_d'), today=today,
         ints=('records', 'total_monthly_fee_cents', 'distinct_sites', 'draft_records',
             'active_records'), key="age_band", totals=('records', 'total_monthly_fee_cents'))
+
+def inspection_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Inspection records by status in a period.
+
+    Record counts grouped by status;
+    Empty status slices stay at zero in this split
+    for inspection records grouped by status.
+    """
+    return band_report(conn, "SELECT zis16.status AS status, COUNT(*) AS records, "
+        "COUNT(DISTINCT zis16.charge_point_id) AS distinct_charge_points FROM inspections "
+        "zis16 WHERE zis16.scheduled_for >= ? AND zis16.scheduled_for < ? GROUP BY status "
+        "ORDER BY records DESC, status",
+        period_bounds(start, end), rows_key='inspection_status_rows',
+        labels=('scheduled', 'in_progress', 'passed', 'failed', 'waived'), period=(start, end),
+        ints=('records', 'distinct_charge_points'), key="status", totals=('records',))
+
+def inspection_kind_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Inspection records by kind in a period.
+
+    Record counts grouped by kind;
+    scheduled/in_progress counts and empty kind slices
+    for inspection records grouped by kind.
+    """
+    return band_report(conn, "SELECT zik14.kind AS kind, COUNT(*) AS records, COUNT(DISTINCT "
+        "zik14.charge_point_id) AS distinct_charge_points, COALESCE(SUM(zik14.status = "
+        "'scheduled'), 0) AS scheduled_records, COALESCE(SUM(zik14.status = 'in_progress'), "
+        "0) AS in_progress_records FROM inspections zik14 WHERE zik14.scheduled_for >= ? "
+        "AND zik14.scheduled_for < ? GROUP BY kind ORDER BY records DESC, kind",
+        period_bounds(start, end), rows_key='inspection_kind_rows',
+        labels=('electrical', 'safety', 'thermal', 'mechanical', 'compliance'), period=(start, end),
+        ints=('records', 'distinct_charge_points', 'scheduled_records', 'in_progress_records'),
+        key="kind", totals=('records',))
+
+def inspection_inspector_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Inspection records by inspector in a period.
+
+    Record counts grouped by inspector;
+    scheduled/in_progress counts and empty inspector slices
+    for inspection records grouped by inspector.
+    """
+    return label_report(conn, "SELECT zii19.inspector AS inspector, COUNT(*) AS records, "
+        "COUNT(DISTINCT zii19.charge_point_id) AS distinct_charge_points, "
+        "COALESCE(SUM(zii19.status = 'scheduled'), 0) AS scheduled_records, "
+        "COALESCE(SUM(zii19.status = 'in_progress'), 0) AS in_progress_records FROM "
+        "inspections zii19 WHERE zii19.scheduled_for >= ? AND zii19.scheduled_for < ? GROUP "
+        "BY inspector ORDER BY records DESC, inspector",
+        period_bounds(start, end), rows_key='inspection_inspector_rows',
+        strs=("inspector",), period=(start, end),
+        ints=('records', 'distinct_charge_points', 'scheduled_records', 'in_progress_records'),
+        totals=('records',))
 
