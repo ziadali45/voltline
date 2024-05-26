@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import argparse
 
-from voltline.cli_common import Verb, period_verb, register_verbs
+from voltline.cli_common import Verb, period_verb, register_verbs, today_verb
 from voltline.domain import (
     splits_service,
+    splits_service_b,
 )
 
 CLI_SPLITS_VERBS: tuple[Verb, ...] = (
@@ -27,6 +28,14 @@ CLI_SPLITS_VERBS: tuple[Verb, ...] = (
     period_verb("service-contract", "site-status-split",
                 "service contract records by site status in a period",
                 splits_service.service_contract_site_status_split),
+    period_verb("service-contract", "month-split", "service contract records by month in a period",
+                splits_service_b.service_contract_month_split),
+    period_verb("service-contract", "weekday-split",
+                "service contract records by weekday in a period",
+                splits_service_b.service_contract_weekday_split),
+    today_verb("service-contract", "age-band-split",
+                "service contract records by age band as of a date",
+                splits_service_b.service_contract_age_band_split),
 )
 
 
