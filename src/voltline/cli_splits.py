@@ -36,6 +36,12 @@ CLI_SPLITS_VERBS: tuple[Verb, ...] = (
     today_verb("service-contract", "age-band-split",
                 "service contract records by age band as of a date",
                 splits_service_b.service_contract_age_band_split),
+    period_verb("inspection", "status-split", "inspection records by status in a period",
+                splits_service_b.inspection_status_split),
+    period_verb("inspection", "kind-split", "inspection records by kind in a period",
+                splits_service_b.inspection_kind_split),
+    period_verb("inspection", "inspector-split", "inspection records by inspector in a period",
+                splits_service_b.inspection_inspector_split),
 )
 
 
