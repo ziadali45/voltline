@@ -61,3 +61,58 @@ def test_scab24_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -
             'active_records': 1, 'total_monthly_fee_cents': 270015}},
         records=3, total_monthly_fee_cents=360030, count=4, zero='7_to_29d')
 
+def test_is16_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "inspection", status='scheduled', scheduled_for='2026-12-11',
+        charge_point_id=rid(network['charge_point']), findings='is16 findings 1')
+    make(conn, "inspection", status='in_progress', scheduled_for='2026-12-12',
+        charge_point_id=rid(network['charge_point']), findings='is16 findings 2')
+    make(conn, "inspection", status='in_progress', scheduled_for='2026-12-13',
+        charge_point_id=rid(network['charge_point']), findings='is16 findings 3')
+    make(conn, "inspection", status='in_progress', scheduled_for='2026-11-16',
+        charge_point_id=rid(network['charge_point']), findings='is16 findings 3')
+    report = splits_service_b.inspection_status_split(conn, *DEC)
+    expect_rows(report, "inspection_status_rows", "status",
+        {
+        'scheduled': {'records': 1, 'distinct_charge_points': 1},
+        'in_progress': {'records': 2, 'distinct_charge_points': 1}},
+        records=3, count=5, zero='passed')
+
+def test_ik14_kind(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "inspection", kind='electrical', scheduled_for='2026-12-13', status='in_progress',
+        charge_point_id=rid(network['charge_point']), findings='ik14 findings 1')
+    make(conn, "inspection", kind='safety', scheduled_for='2026-12-14', status='scheduled',
+        charge_point_id=rid(network['charge_point']), findings='ik14 findings 2')
+    make(conn, "inspection", kind='safety', scheduled_for='2026-12-15', status='in_progress',
+        charge_point_id=rid(network['charge_point']), findings='ik14 findings 3')
+    make(conn, "inspection", kind='safety', scheduled_for='2026-11-18', status='in_progress',
+        charge_point_id=rid(network['charge_point']), findings='ik14 findings 3')
+    report = splits_service_b.inspection_kind_split(conn, *DEC)
+    expect_rows(report, "inspection_kind_rows", "kind",
+        {
+        'electrical': {'records': 1, 'distinct_charge_points': 1, 'scheduled_records': 0,
+            'in_progress_records': 1},
+        'safety': {'records': 2, 'distinct_charge_points': 1, 'scheduled_records': 1,
+            'in_progress_records': 1}},
+        records=3, count=5, zero='thermal')
+
+def test_ii19_inspector(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "inspection", inspector='Ada Volt', scheduled_for='2026-12-11',
+        status='in_progress', charge_point_id=rid(network['charge_point']),
+        findings='ii19 findings 1')
+    make(conn, "inspection", inspector='Ben Ohm', scheduled_for='2026-12-12', status='scheduled',
+        charge_point_id=rid(network['charge_point']), findings='ii19 findings 2')
+    make(conn, "inspection", inspector='Ben Ohm', scheduled_for='2026-12-13',
+        status='in_progress', charge_point_id=rid(network['charge_point']),
+        findings='ii19 findings 3')
+    make(conn, "inspection", inspector='Ben Ohm', scheduled_for='2026-11-16',
+        status='in_progress', charge_point_id=rid(network['charge_point']),
+        findings='ii19 findings 3')
+    report = splits_service_b.inspection_inspector_split(conn, *DEC)
+    expect_rows(report, "inspection_inspector_rows", "inspector",
+        {
+        'Ada Volt': {'records': 1, 'distinct_charge_points': 1, 'scheduled_records': 0,
+            'in_progress_records': 1},
+        'Ben Ohm': {'records': 2, 'distinct_charge_points': 1, 'scheduled_records': 1,
+            'in_progress_records': 1}},
+        records=3)
+
