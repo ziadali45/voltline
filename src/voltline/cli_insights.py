@@ -13,6 +13,7 @@ import argparse
 
 from voltline.cli_analysis import ANALYSIS_VERBS
 from voltline.cli_common import (
+    AMOUNT_CENTS_ARG,
     IDLE_MINUTES_ARG,
     LIMIT_ARGS,
     PERIOD_ARGS,
@@ -127,7 +128,7 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          invoice_insights.invoice_aging),
     Verb("customer", "payment-allocation", "preview payment spread",
          invoice_insights.payment_allocation_preview, with_id=True, actor=False,
-         args=(arg("--amount-cents", int, required=True),)),
+         args=(AMOUNT_CENTS_ARG,)),
     Verb("invoice", "credit-note-preview", "credit note effect preview",
          invoice_insights.credit_note_preview, with_id=True, actor=False,
          args=(arg("--credit-cents", int, required=True),)),
