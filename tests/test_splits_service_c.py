@@ -64,3 +64,54 @@ def test_iw17_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> N
             'in_progress_records': 1}},
         records=3, count=7, zero='tuesday')
 
+def test_iab18_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "inspection", scheduled_for='2026-12-28', status='scheduled',
+        charge_point_id=rid(network['charge_point']), findings='iab18 findings 1')
+    make(conn, "inspection", scheduled_for='2026-12-27', status='in_progress',
+        charge_point_id=rid(network['charge_point']), findings='iab18 findings 2')
+    make(conn, "inspection", scheduled_for='2026-11-20', status='scheduled',
+        charge_point_id=rid(network['charge_point']), findings='iab18 findings 3')
+    report = splits_service_c.inspection_age_band_split(conn, date(2026, 12, 31))
+    expect_rows(report, "inspection_age_band_rows", "age_band",
+        {
+        'under_7d': {'records': 2, 'distinct_charge_points': 1, 'scheduled_records': 1,
+            'in_progress_records': 1},
+        '30_to_89d': {'records': 1, 'distinct_charge_points': 1, 'scheduled_records': 1,
+            'in_progress_records': 0}},
+        records=3, count=4, zero='7_to_29d')
+
+def test_wcs20_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "warranty_claim", status='filed', claimed_on='2026-12-11', amount_cents=30000,
+        charge_point_id=rid(network['charge_point']))
+    make(conn, "warranty_claim", status='under_review', claimed_on='2026-12-12',
+        amount_cents=60000, charge_point_id=rid(network['charge_point']))
+    make(conn, "warranty_claim", status='under_review', claimed_on='2026-12-13',
+        amount_cents=270000, charge_point_id=rid(network['charge_point']))
+    make(conn, "warranty_claim", status='under_review', claimed_on='2026-11-16',
+        amount_cents=270000, charge_point_id=rid(network['charge_point']))
+    report = splits_service_c.warranty_claim_status_split(conn, *DEC)
+    expect_rows(report, "warranty_claim_status_rows", "status",
+        {
+        'filed': {'records': 1, 'distinct_charge_points': 1, 'total_amount_cents': 30000},
+        'under_review': {'records': 2, 'distinct_charge_points': 1,
+            'total_amount_cents': 330000}},
+        records=3, total_amount_cents=360000, count=5, zero='approved')
+
+def test_wcv20_vendor(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "warranty_claim", vendor='VoltWorks', claimed_on='2026-12-11',
+        status='under_review', amount_cents=30006, charge_point_id=rid(network['charge_point']))
+    make(conn, "warranty_claim", vendor='OldVendor', claimed_on='2026-12-12', status='filed',
+        amount_cents=60012, charge_point_id=rid(network['charge_point']))
+    make(conn, "warranty_claim", vendor='OldVendor', claimed_on='2026-12-13',
+        status='under_review', amount_cents=270018, charge_point_id=rid(network['charge_point']))
+    make(conn, "warranty_claim", vendor='OldVendor', claimed_on='2026-11-16',
+        status='under_review', amount_cents=270018, charge_point_id=rid(network['charge_point']))
+    report = splits_service_c.warranty_claim_vendor_split(conn, *DEC)
+    expect_rows(report, "warranty_claim_vendor_rows", "vendor",
+        {
+        'VoltWorks': {'records': 1, 'distinct_charge_points': 1, 'filed_records': 0,
+            'under_review_records': 1, 'total_amount_cents': 30006},
+        'OldVendor': {'records': 2, 'distinct_charge_points': 1, 'filed_records': 1,
+            'under_review_records': 1, 'total_amount_cents': 330030}},
+        records=3, total_amount_cents=360036)
+
