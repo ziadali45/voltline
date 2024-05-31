@@ -153,6 +153,12 @@ def make(conn: object, entity: str, **overrides: object) -> Record:
                    "requested_at": "2026-12-15T10:00:00Z"},
         "dunning_case": {"stage": "reminder", "opened_on": "2026-12-15",
                          "amount_cents": 9_500},
+        "fleet_account": {"code": f"FLEET-{n}", "name": f"Fleet {n}",
+                          "billing_mode": "monthly", "credit_limit_cents": 0},
+        "fleet_driver": {"driver_code": f"DRV-{n}", "name": f"Driver {n}",
+                         "licence_class": "car", "monthly_cap_cents": 20_000},
+        "fleet_assignment": {"starts_on": "2026-12-01",
+                             "odometer_start_km": 45_000},
     }
     values = {**defaults.get(entity, {}), **overrides}
     return create_record(conn, get_entity(entity), values, actor=ACTOR)  # type: ignore[arg-type]
