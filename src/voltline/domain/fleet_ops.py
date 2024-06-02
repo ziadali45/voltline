@@ -9,6 +9,7 @@ instead of rewriting custody history.
 from __future__ import annotations
 
 import sqlite3
+from datetime import date
 
 from voltline.domain.common import (
     apply,
@@ -182,3 +183,88 @@ def driver_spend_check(conn: sqlite3.Connection, driver_id: int, *,
         "approved": 1 if amount_cents <= remaining else 0,
         "shortfall_cents": max(amount_cents - remaining, 0),
     }
+
+
+def assign_fleet_vehicle(
+    conn: sqlite3.Connection, *, actor: str, fleet_driver_id: int,
+    vehicle_id: int, starts_on: date, ends_on: date | None = None,
+    odometer_start_km: int = 0, purpose: str | None = None,
+) -> Record:
+    """Assign a vehicle to a driver; one custodian per vehicle window.
+
+    The vehicle must belong to the account's customer, and neither
+    the driver nor the vehicle may hold an overlapping assignment.
+    """
+    if ends_on is not None and ends_on < starts_on:
+        raise ValidationError(
+            f"assignment ends {ends_on} before it starts {starts_on}",
+            code="assignment_window")
+    if odometer_start_km < 0:
+        raise ValidationError("odometer must not be negative",
+                              code="negative_odometer")
+    with transaction(conn):
+        driver = load(conn, "fleet_driver", fleet_driver_id)
+        require_status(driver, "fleet_driver", ("active",), "assign a vehicle to")
+        account = load(conn, "fleet_account",
+                       as_int(driver, "fleet_account_id"))
+        require_status(account, "fleet_account", ("active",), "assign under")
+        vehicle = load(conn, "vehicle", vehicle_id)
+        if as_int(vehicle, "customer_id") != as_int(account, "customer_id"):
+            raise ConflictError(
+                f"vehicle {vehicle_id} does not belong to the fleet"
+                " account customer", code="vehicle_not_in_fleet")
+        clash = conn.execute(
+            "SELECT id FROM fleet_assignments WHERE status = 'assigned'"
+            " AND (fleet_driver_id = ? OR vehicle_id = ?)"
+            " AND starts_on <= COALESCE(?, '9999-12-31')"
+            " AND COALESCE(ends_on, '9999-12-31') >= ?",
+            (fleet_driver_id, vehicle_id,
+             ends_on.isoformat() if ends_on else None,
+             starts_on.isoformat())).fetchone()
+        if clash is not None:
+            raise ConflictError(
+                f"assignment {int(clash['id'])} already covers this"
+                " driver or vehicle window", code="assignment_overlap")
+        return insert(conn, "fleet_assignment", actor,
+            fleet_driver_id=fleet_driver_id, vehicle_id=vehicle_id,
+            status="assigned", starts_on=starts_on.isoformat(),
+            ends_on=ends_on.isoformat() if ends_on else None,
+            odometer_start_km=odometer_start_km, purpose=purpose)
+
+
+def return_fleet_vehicle(
+    conn: sqlite3.Connection, assignment_id: int, *, actor: str,
+    returned_on: date, odometer_end_km: int,
+) -> Record:
+    """Hand a vehicle back; the odometer may not run backwards."""
+    with transaction(conn):
+        assignment = load(conn, "fleet_assignment", assignment_id)
+        require_status(assignment, "fleet_assignment", ("assigned",), "return")
+        if returned_on.isoformat() < as_str(assignment, "starts_on"):
+            raise ValidationError(
+                f"returned {returned_on} before assignment start"
+                f" {assignment['starts_on']}", code="return_before_start")
+        start_km = as_int(assignment, "odometer_start_km")
+        if odometer_end_km < start_km:
+            raise ValidationError(
+                f"odometer end {odometer_end_km} below start {start_km}",
+                code="odometer_backwards")
+        returned = apply(conn, "fleet_assignment", assignment_id, actor,
+            status="returned", ends_on=returned_on.isoformat(),
+            odometer_end_km=odometer_end_km)
+        return {**returned, "km_driven": odometer_end_km - start_km}
+
+
+def cancel_fleet_assignment(conn: sqlite3.Connection, assignment_id: int,
+                            *, actor: str, today: date) -> Record:
+    """Cancel an assignment that has not started yet."""
+    with transaction(conn):
+        assignment = load(conn, "fleet_assignment", assignment_id)
+        require_status(assignment, "fleet_assignment", ("assigned",), "cancel")
+        if as_str(assignment, "starts_on") <= today.isoformat():
+            raise ConflictError(
+                f"assignment {assignment_id} already started"
+                f" {assignment['starts_on']}; return the vehicle instead",
+                code="assignment_started")
+        return apply(conn, "fleet_assignment", assignment_id, actor,
+                     status="cancelled")
