@@ -268,3 +268,47 @@ def cancel_fleet_assignment(conn: sqlite3.Connection, assignment_id: int,
                 code="assignment_started")
         return apply(conn, "fleet_assignment", assignment_id, actor,
                      status="cancelled")
+
+
+def fleet_summary(conn: sqlite3.Connection, account_id: int) -> Record:
+    """Driver, custody and cap totals for one fleet account."""
+    account = load(conn, "fleet_account", account_id)
+    row = conn.execute(
+        "SELECT"
+        " (SELECT COUNT(*) FROM fleet_drivers WHERE fleet_account_id = ?"
+        "   AND status = 'active') AS active_drivers,"
+        " (SELECT COUNT(*) FROM fleet_drivers WHERE fleet_account_id = ?"
+        "   AND status = 'suspended') AS suspended_drivers,"
+        " (SELECT COUNT(*) FROM fleet_drivers WHERE fleet_account_id = ?"
+        "   AND status = 'left') AS left_drivers,"
+        " (SELECT COALESCE(SUM(monthly_cap_cents), 0) FROM fleet_drivers"
+        "   WHERE fleet_account_id = ? AND status = 'active')"
+        "   AS active_cap_cents,"
+        " (SELECT COUNT(*) FROM fleet_assignments fa"
+        "   JOIN fleet_drivers fd ON fd.id = fa.fleet_driver_id"
+        "   WHERE fd.fleet_account_id = ? AND fa.status = 'assigned')"
+        "   AS vehicles_out,"
+        " (SELECT COUNT(*) FROM fleet_assignments fa"
+        "   JOIN fleet_drivers fd ON fd.id = fa.fleet_driver_id"
+        "   WHERE fd.fleet_account_id = ? AND fa.status = 'returned')"
+        "   AS assignments_returned,"
+        " (SELECT COALESCE(SUM(fa.odometer_end_km - fa.odometer_start_km), 0)"
+        "   FROM fleet_assignments fa"
+        "   JOIN fleet_drivers fd ON fd.id = fa.fleet_driver_id"
+        "   WHERE fd.fleet_account_id = ? AND fa.status = 'returned')"
+        "   AS km_driven_total",
+        (account_id,) * 7).fetchone()
+    return {
+        "fleet_account_id": account_id,
+        "code": as_str(account, "code"),
+        "status": as_str(account, "status"),
+        "billing_mode": as_str(account, "billing_mode"),
+        "credit_limit_cents": as_int(account, "credit_limit_cents"),
+        "active_drivers": int(row["active_drivers"]),
+        "suspended_drivers": int(row["suspended_drivers"]),
+        "left_drivers": int(row["left_drivers"]),
+        "active_cap_cents": int(row["active_cap_cents"]),
+        "vehicles_out": int(row["vehicles_out"]),
+        "assignments_returned": int(row["assignments_returned"]),
+        "km_driven_total": int(row["km_driven_total"]),
+    }
