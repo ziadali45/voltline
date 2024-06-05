@@ -7,7 +7,7 @@ from datetime import date, datetime
 
 import pytest
 
-from conftest import ACTOR, DEC, completed_session, make, settlement_for
+from conftest import ACTOR, DEC, completed_session, make, opened_fault, settlement_for
 from voltline.domain import faults, invoicing, reports_ops, reservations
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
@@ -90,10 +90,7 @@ def test_charge_point_health(
 ) -> None:
     make(conn, "connector", charge_point_id=network["charge_point"]["id"],
          label="B", status="faulted")
-    faults.open_fault(
-        conn, actor=ACTOR, charge_point_id=rid(network["charge_point"]),
-        code="LED", severity="low",
-    )
+    opened_fault(conn, network, "LED", "low")
     rows = reports_ops.charge_point_health(conn)
     assert len(rows) == 1
     assert rows[0]["connectors"] == 2
