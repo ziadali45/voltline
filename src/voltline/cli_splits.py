@@ -9,6 +9,7 @@ from voltline.domain import (
     splits_service,
     splits_service_b,
     splits_service_c,
+    splits_service_d,
 )
 
 CLI_SPLITS_VERBS: tuple[Verb, ...] = (
@@ -56,6 +57,14 @@ CLI_SPLITS_VERBS: tuple[Verb, ...] = (
                 splits_service_c.warranty_claim_status_split),
     period_verb("warranty-claim", "vendor-split", "warranty claim records by vendor in a period",
                 splits_service_c.warranty_claim_vendor_split),
+    period_verb("warranty-claim", "amount-cents-band-split",
+                "warranty claim records by amount cents band in a period",
+                splits_service_d.warranty_claim_amount_cents_band_split),
+    period_verb("warranty-claim", "charge-point-status-split",
+                "warranty claim records by charge point status in a period",
+                splits_service_d.warranty_claim_charge_point_status_split),
+    period_verb("warranty-claim", "month-split", "warranty claim records by month in a period",
+                splits_service_d.warranty_claim_month_split),
 )
 
 
