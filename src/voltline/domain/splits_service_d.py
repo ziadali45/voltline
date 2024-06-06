@@ -86,3 +86,46 @@ def warranty_claim_month_split(conn: sqlite3.Connection, start: date, end: date)
         ints=('records', 'total_amount_cents', 'distinct_charge_points', 'filed_records',
             'under_review_records'), key="month", totals=('records', 'total_amount_cents'))
 
+def warranty_claim_weekday_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Warranty Claim records by weekday in a period.
+
+    amount cents totals grouped by weekday;
+    filed/under_review counts and empty weekday slices
+    for warranty claim records grouped by weekday.
+    """
+    return band_report(conn, "SELECT CASE strftime('%w', zwcw21.claimed_on) WHEN '1' THEN "
+        "'monday' WHEN '2' THEN 'tuesday' WHEN '3' THEN 'wednesday' WHEN '4' THEN "
+        "'thursday' WHEN '5' THEN 'friday' WHEN '6' THEN 'saturday' WHEN '0' THEN 'sunday' "
+        "END AS weekday, COUNT(*) AS records, COALESCE(SUM(zwcw21.amount_cents), 0) AS "
+        "total_amount_cents, COUNT(DISTINCT zwcw21.charge_point_id) AS "
+        "distinct_charge_points, COALESCE(SUM(zwcw21.status = 'filed'), 0) AS "
+        "filed_records, COALESCE(SUM(zwcw21.status = 'under_review'), 0) AS "
+        "under_review_records FROM warranty_claims zwcw21 WHERE zwcw21.claimed_on >= ? AND "
+        "zwcw21.claimed_on < ? GROUP BY weekday ORDER BY records DESC, weekday",
+        period_bounds(start, end), rows_key='warranty_claim_weekday_rows',
+        labels=('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'),
+        period=(start, end),
+        ints=('records', 'total_amount_cents', 'distinct_charge_points', 'filed_records',
+            'under_review_records'), key="weekday", totals=('records', 'total_amount_cents'))
+
+def warranty_claim_age_band_split(conn: sqlite3.Connection, today: date) -> Record:
+    """Warranty Claim records by age band as of a date.
+
+    amount cents totals grouped by age band;
+    filed/under_review counts and empty age band slices
+    for warranty claim records grouped by age band.
+    """
+    return band_report(conn, "SELECT CASE WHEN julianday(?) - julianday(zwcab22.claimed_on) < "
+        "7 THEN 'under_7d' WHEN julianday(?) - julianday(zwcab22.claimed_on) < 30 THEN "
+        "'7_to_29d' WHEN julianday(?) - julianday(zwcab22.claimed_on) < 90 THEN '30_to_89d' "
+        "ELSE '90_plus_d' END AS age_band, COUNT(*) AS records, "
+        "COALESCE(SUM(zwcab22.amount_cents), 0) AS total_amount_cents, COUNT(DISTINCT "
+        "zwcab22.charge_point_id) AS distinct_charge_points, COALESCE(SUM(zwcab22.status = "
+        "'filed'), 0) AS filed_records, COALESCE(SUM(zwcab22.status = 'under_review'), 0) "
+        "AS under_review_records FROM warranty_claims zwcab22 WHERE zwcab22.claimed_on <= ? "
+        "GROUP BY age_band ORDER BY records DESC, age_band",
+        (today.isoformat(),) * 4, rows_key='warranty_claim_age_band_rows',
+        labels=('under_7d', '7_to_29d', '30_to_89d', '90_plus_d'), today=today,
+        ints=('records', 'total_amount_cents', 'distinct_charge_points', 'filed_records',
+            'under_review_records'), key="age_band", totals=('records', 'total_amount_cents'))
+
