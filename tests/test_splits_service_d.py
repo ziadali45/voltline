@@ -65,3 +65,37 @@ def test_wcm19_month(conn: sqlite3.Connection, network: dict[str, Record]) -> No
             'under_review_records': 1, 'total_amount_cents': 270000}},
         records=3, total_amount_cents=360000, count=2)
 
+def test_wcw21_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "warranty_claim", claimed_on='2026-12-07', status='under_review',
+        amount_cents=30000, charge_point_id=rid(network['charge_point']))
+    make(conn, "warranty_claim", claimed_on='2026-12-14', status='filed', amount_cents=60000,
+        charge_point_id=rid(network['charge_point']))
+    make(conn, "warranty_claim", claimed_on='2026-12-11', status='under_review',
+        amount_cents=270000, charge_point_id=rid(network['charge_point']))
+    make(conn, "warranty_claim", claimed_on='2026-11-16', status='under_review',
+        amount_cents=270000, charge_point_id=rid(network['charge_point']))
+    report = splits_service_d.warranty_claim_weekday_split(conn, *DEC)
+    expect_rows(report, "warranty_claim_weekday_rows", "weekday",
+        {
+        'monday': {'records': 2, 'distinct_charge_points': 1, 'filed_records': 1,
+            'under_review_records': 1, 'total_amount_cents': 90000},
+        'friday': {'records': 1, 'distinct_charge_points': 1, 'filed_records': 0,
+            'under_review_records': 1, 'total_amount_cents': 270000}},
+        records=3, total_amount_cents=360000, count=7, zero='tuesday')
+
+def test_wcab22_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "warranty_claim", claimed_on='2026-12-28', status='filed', amount_cents=40006,
+        charge_point_id=rid(network['charge_point']))
+    make(conn, "warranty_claim", claimed_on='2026-12-27', status='under_review',
+        amount_cents=80012, charge_point_id=rid(network['charge_point']))
+    make(conn, "warranty_claim", claimed_on='2026-11-20', status='filed', amount_cents=360018,
+        charge_point_id=rid(network['charge_point']))
+    report = splits_service_d.warranty_claim_age_band_split(conn, date(2026, 12, 31))
+    expect_rows(report, "warranty_claim_age_band_rows", "age_band",
+        {
+        'under_7d': {'records': 2, 'distinct_charge_points': 1, 'filed_records': 1,
+            'under_review_records': 1, 'total_amount_cents': 120018},
+        '30_to_89d': {'records': 1, 'distinct_charge_points': 1, 'filed_records': 1,
+            'under_review_records': 0, 'total_amount_cents': 360018}},
+        records=3, total_amount_cents=480036, count=4, zero='7_to_29d')
+
