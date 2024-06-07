@@ -65,6 +65,11 @@ CLI_SPLITS_VERBS: tuple[Verb, ...] = (
                 splits_service_d.warranty_claim_charge_point_status_split),
     period_verb("warranty-claim", "month-split", "warranty claim records by month in a period",
                 splits_service_d.warranty_claim_month_split),
+    period_verb("warranty-claim", "weekday-split", "warranty claim records by weekday in a period",
+                splits_service_d.warranty_claim_weekday_split),
+    today_verb("warranty-claim", "age-band-split",
+                "warranty claim records by age band as of a date",
+                splits_service_d.warranty_claim_age_band_split),
 )
 
 
