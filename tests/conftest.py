@@ -326,6 +326,16 @@ def queued_notification(conn: object, network: dict[str, Record],
     return campaigns.queue_notification(conn, **note_args)  # type: ignore[arg-type]
 
 
+def recorded_payment(conn: object, network: dict[str, Record],
+                     amount_cents: int, **kw: object) -> Record:
+    """A payment recorded for the seeded customer; overrides win."""
+    pay_args: dict[str, object] = {
+        "actor": ACTOR, "customer_id": rid(network["customer"]),
+        "amount_cents": amount_cents, "method": "card"}
+    pay_args.update(kw)
+    return invoicing.record_payment(conn, **pay_args)  # type: ignore[arg-type]
+
+
 def issued_key(conn: object, network: dict[str, Record], label: str,
                **kw: object) -> Record:
     """An API key issued to the seeded customer; overrides win."""
