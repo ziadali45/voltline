@@ -77,6 +77,15 @@ CLI_SPLITS_VERBS: tuple[Verb, ...] = (
                 splits_energy.storage_unit_chemistry_split),
     period_verb("storage-unit", "name-split", "storage unit records by name in a period",
                 splits_energy.storage_unit_name_split),
+    period_verb("storage-unit", "capacity-kwh-band-split",
+                "storage unit records by capacity kwh band in a period",
+                splits_energy.storage_unit_capacity_kwh_band_split),
+    period_verb("storage-unit", "max-discharge-kw-band-split",
+                "storage unit records by max discharge kw band in a period",
+                splits_energy.storage_unit_max_discharge_kw_band_split),
+    period_verb("storage-unit", "site-status-split",
+                "storage unit records by site status in a period",
+                splits_energy.storage_unit_site_status_split),
 )
 
 
