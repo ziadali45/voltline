@@ -61,3 +61,61 @@ def test_sun16_name(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
             'online_records': 1, 'total_capacity_kwh': 6610}},
         records=3, total_capacity_kwh=6912)
 
+def test_suckb29_capacity_kwh_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "storage_unit", capacity_kwh=100, installed_on='2026-12-10',
+        status='commissioning', site_id=rid(network['site']))
+    make(conn, "storage_unit", capacity_kwh=200, installed_on='2026-12-11', status='online',
+        site_id=rid(network['site']))
+    make(conn, "storage_unit", capacity_kwh=2200, installed_on='2026-12-12',
+        status='commissioning', site_id=rid(network['site']))
+    make(conn, "storage_unit", capacity_kwh=2200, installed_on='2026-11-15',
+        status='commissioning', site_id=rid(network['site']))
+    report = splits_energy.storage_unit_capacity_kwh_band_split(conn, *DEC)
+    expect_rows(report, "storage_unit_capacity_kwh_band_rows", "capacity_kwh_band",
+        {
+        'under_500kwh': {'records': 2, 'distinct_sites': 1, 'commissioning_records': 1,
+            'online_records': 1, 'total_capacity_kwh': 300},
+        '1000_plus_kwh': {'records': 1, 'distinct_sites': 1, 'commissioning_records': 1,
+            'online_records': 0, 'total_capacity_kwh': 2200}},
+        records=3, total_capacity_kwh=2500, count=3, zero='500_to_999kwh')
+
+def test_sumdkb33_max_discharge_kw_band(
+        conn: sqlite3.Connection,
+        network: dict[str, Record],
+    ) -> None:
+    make(conn, "storage_unit", max_discharge_kw=182, installed_on='2026-12-12',
+        status='commissioning', capacity_kwh=401, site_id=rid(network['site']))
+    make(conn, "storage_unit", max_discharge_kw=198, installed_on='2026-12-13', status='online',
+        capacity_kwh=802, site_id=rid(network['site']))
+    make(conn, "storage_unit", max_discharge_kw=1100, installed_on='2026-12-14',
+        status='commissioning', capacity_kwh=8003, site_id=rid(network['site']))
+    make(conn, "storage_unit", max_discharge_kw=1100, installed_on='2026-11-17',
+        status='commissioning', capacity_kwh=8003, site_id=rid(network['site']))
+    report = splits_energy.storage_unit_max_discharge_kw_band_split(conn, *DEC)
+    expect_rows(report, "storage_unit_max_discharge_kw_band_rows", "max_discharge_kw_band",
+        {
+        'under_250kw': {'records': 2, 'distinct_sites': 1, 'commissioning_records': 1,
+            'online_records': 1, 'total_capacity_kwh': 1203},
+        '500_plus_kw': {'records': 1, 'distinct_sites': 1, 'commissioning_records': 1,
+            'online_records': 0, 'total_capacity_kwh': 8003}},
+        records=3, total_capacity_kwh=9206, count=3, zero='250_to_499kw')
+
+def test_suss23_site_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    suss23_site_b = make(conn, 'site', status='maintenance', code='SUSS23-SITE-B')
+    make(conn, "storage_unit", installed_on='2026-12-13', status='online', capacity_kwh=502,
+        site_id=rid(network['site']))
+    make(conn, "storage_unit", installed_on='2026-12-14', status='commissioning',
+        capacity_kwh=1004, site_id=rid(network['site']))
+    make(conn, "storage_unit", installed_on='2026-12-15', status='online', capacity_kwh=10006,
+        site_id=rid(suss23_site_b))
+    make(conn, "storage_unit", installed_on='2026-11-18', status='online', capacity_kwh=10006,
+        site_id=rid(suss23_site_b))
+    report = splits_energy.storage_unit_site_status_split(conn, *DEC)
+    expect_rows(report, "storage_unit_site_status_rows", "site_status",
+        {
+        'active': {'records': 2, 'distinct_sites': 1, 'commissioning_records': 1,
+            'online_records': 1, 'total_capacity_kwh': 1506},
+        'maintenance': {'records': 1, 'distinct_sites': 1, 'commissioning_records': 0,
+            'online_records': 1, 'total_capacity_kwh': 10006}},
+        records=3, total_capacity_kwh=11512, count=4, zero='planned')
+
