@@ -68,3 +68,72 @@ def storage_unit_name_split(conn: sqlite3.Connection, start: date, end: date) ->
         ints=('records', 'total_capacity_kwh', 'distinct_sites', 'commissioning_records',
             'online_records'), totals=('records', 'total_capacity_kwh'))
 
+def storage_unit_capacity_kwh_band_split(
+        conn: sqlite3.Connection,
+        start: date,
+        end: date,
+    ) -> Record:
+    """Storage Unit records by capacity kwh band in a period.
+
+    capacity kwh totals grouped by capacity kwh band;
+    commissioning/online counts and empty capacity kwh band slices
+    for storage unit records grouped by capacity kwh band.
+    """
+    return band_report(conn, "SELECT CASE WHEN zsuckb29.capacity_kwh < 500 THEN 'under_500kwh' "
+        "WHEN zsuckb29.capacity_kwh < 1000 THEN '500_to_999kwh' ELSE '1000_plus_kwh' END AS "
+        "capacity_kwh_band, COUNT(*) AS records, COALESCE(SUM(zsuckb29.capacity_kwh), 0) AS "
+        "total_capacity_kwh, COUNT(DISTINCT zsuckb29.site_id) AS distinct_sites, "
+        "COALESCE(SUM(zsuckb29.status = 'commissioning'), 0) AS commissioning_records, "
+        "COALESCE(SUM(zsuckb29.status = 'online'), 0) AS online_records FROM storage_units "
+        "zsuckb29 WHERE zsuckb29.installed_on >= ? AND zsuckb29.installed_on < ? GROUP BY "
+        "capacity_kwh_band ORDER BY records DESC, capacity_kwh_band",
+        period_bounds(start, end), rows_key='storage_unit_capacity_kwh_band_rows',
+        labels=('under_500kwh', '500_to_999kwh', '1000_plus_kwh'), period=(start, end),
+        ints=('records', 'total_capacity_kwh', 'distinct_sites', 'commissioning_records',
+            'online_records'), key="capacity_kwh_band", totals=('records', 'total_capacity_kwh'))
+
+def storage_unit_max_discharge_kw_band_split(
+        conn: sqlite3.Connection,
+        start: date,
+        end: date,
+    ) -> Record:
+    """Storage Unit records by max discharge kw band in a period.
+
+    capacity kwh totals grouped by max discharge kw band;
+    commissioning/online counts and empty max discharge kw band slices
+    for storage unit records grouped by max discharge kw band.
+    """
+    return band_report(conn, "SELECT CASE WHEN zsumdkb33.max_discharge_kw < 250 THEN "
+        "'under_250kw' WHEN zsumdkb33.max_discharge_kw < 500 THEN '250_to_499kw' ELSE "
+        "'500_plus_kw' END AS max_discharge_kw_band, COUNT(*) AS records, "
+        "COALESCE(SUM(zsumdkb33.capacity_kwh), 0) AS total_capacity_kwh, COUNT(DISTINCT "
+        "zsumdkb33.site_id) AS distinct_sites, COALESCE(SUM(zsumdkb33.status = "
+        "'commissioning'), 0) AS commissioning_records, COALESCE(SUM(zsumdkb33.status = "
+        "'online'), 0) AS online_records FROM storage_units zsumdkb33 WHERE "
+        "zsumdkb33.installed_on >= ? AND zsumdkb33.installed_on < ? GROUP BY "
+        "max_discharge_kw_band ORDER BY records DESC, max_discharge_kw_band",
+        period_bounds(start, end), rows_key='storage_unit_max_discharge_kw_band_rows',
+        labels=('under_250kw', '250_to_499kw', '500_plus_kw'), period=(start, end),
+        ints=('records', 'total_capacity_kwh', 'distinct_sites', 'commissioning_records',
+            'online_records'),
+        key="max_discharge_kw_band", totals=('records', 'total_capacity_kwh'))
+
+def storage_unit_site_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Storage Unit records by site status in a period.
+
+    capacity kwh totals grouped by site status;
+    commissioning/online counts and empty site status slices
+    for storage unit records grouped by site status.
+    """
+    return band_report(conn, "SELECT psuss23.status AS site_status, COUNT(*) AS records, "
+        "COALESCE(SUM(zsuss23.capacity_kwh), 0) AS total_capacity_kwh, COUNT(DISTINCT "
+        "zsuss23.site_id) AS distinct_sites, COALESCE(SUM(zsuss23.status = "
+        "'commissioning'), 0) AS commissioning_records, COALESCE(SUM(zsuss23.status = "
+        "'online'), 0) AS online_records FROM storage_units zsuss23 JOIN sites psuss23 ON "
+        "psuss23.id = zsuss23.site_id WHERE zsuss23.installed_on >= ? AND "
+        "zsuss23.installed_on < ? GROUP BY site_status ORDER BY records DESC, site_status",
+        period_bounds(start, end), rows_key='storage_unit_site_status_rows',
+        labels=('planned', 'active', 'maintenance', 'decommissioned'), period=(start, end),
+        ints=('records', 'total_capacity_kwh', 'distinct_sites', 'commissioning_records',
+            'online_records'), key="site_status", totals=('records', 'total_capacity_kwh'))
+
