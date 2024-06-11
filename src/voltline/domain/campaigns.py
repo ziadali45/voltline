@@ -13,7 +13,15 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from voltline.domain.common import apply, as_int, as_opt_str, insert, load, require_status
+from voltline.domain.common import (
+    apply,
+    as_int,
+    as_opt_str,
+    insert,
+    load,
+    require_status,
+    transition,
+)
 from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, resolve_moment
@@ -147,10 +155,9 @@ def mark_notification(
 ) -> Record:
     if outcome not in {"sent", "failed"}:
         raise ValidationError(f"unknown notification outcome {outcome!r}", code="bad_outcome")
-    with transaction(conn):
-        notification = load(conn, "notification", notification_id)
-        require_status(notification, "notification", ("queued",), "mark")
-        values: dict[str, object] = {"status": outcome}
-        if outcome == "sent":
-            values["sent_at"] = format_ts(resolve_moment(moment))
-        return apply(conn, "notification", notification_id, actor, **values)
+    sent_values: dict[str, object] = {}
+    if outcome == "sent":
+        sent_values["sent_at"] = format_ts(resolve_moment(moment))
+    return transition(conn, "notification", notification_id, target=outcome,
+                      actor=actor, allowed=("queued",), verb="mark",
+                      **sent_values)
