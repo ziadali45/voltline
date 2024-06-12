@@ -77,3 +77,60 @@ def storage_unit_age_band_split(conn: sqlite3.Connection, today: date) -> Record
         ints=('records', 'total_capacity_kwh', 'distinct_sites', 'commissioning_records',
             'online_records'), key="age_band", totals=('records', 'total_capacity_kwh'))
 
+def storage_dispatch_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Storage Dispatch records by status in a period.
+
+    planned energy mwh totals grouped by status;
+    Empty status slices stay at zero in this split
+    for storage dispatch records grouped by status.
+    """
+    return band_report(conn, "SELECT zsds22.status AS status, COUNT(*) AS records, "
+        "COALESCE(SUM(zsds22.planned_energy_mwh), 0) AS total_planned_energy_mwh, "
+        "COUNT(DISTINCT zsds22.storage_unit_id) AS distinct_storage_units FROM "
+        "storage_dispatches zsds22 WHERE zsds22.starts_at >= ? AND zsds22.starts_at < ? "
+        "GROUP BY status ORDER BY records DESC, status",
+        period_bounds(start, end), rows_key='storage_dispatch_status_rows',
+        labels=('scheduled', 'running', 'completed', 'cancelled', 'failed'), period=(start, end),
+        ints=('records', 'total_planned_energy_mwh', 'distinct_storage_units'),
+        key="status", totals=('records', 'total_planned_energy_mwh'))
+
+def storage_dispatch_direction_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Storage Dispatch records by direction in a period.
+
+    planned energy mwh totals grouped by direction;
+    scheduled/running counts and empty direction slices
+    for storage dispatch records grouped by direction.
+    """
+    return band_report(conn, "SELECT zsdd25.direction AS direction, COUNT(*) AS records, "
+        "COALESCE(SUM(zsdd25.planned_energy_mwh), 0) AS total_planned_energy_mwh, "
+        "COUNT(DISTINCT zsdd25.storage_unit_id) AS distinct_storage_units, "
+        "COALESCE(SUM(zsdd25.status = 'scheduled'), 0) AS scheduled_records, "
+        "COALESCE(SUM(zsdd25.status = 'running'), 0) AS running_records FROM "
+        "storage_dispatches zsdd25 WHERE zsdd25.starts_at >= ? AND zsdd25.starts_at < ? "
+        "GROUP BY direction ORDER BY records DESC, direction",
+        period_bounds(start, end), rows_key='storage_dispatch_direction_rows',
+        labels=('charge', 'discharge'), period=(start, end),
+        ints=('records', 'total_planned_energy_mwh', 'distinct_storage_units',
+            'scheduled_records', 'running_records'),
+        key="direction", totals=('records', 'total_planned_energy_mwh'))
+
+def storage_dispatch_reason_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Storage Dispatch records by reason in a period.
+
+    planned energy mwh totals grouped by reason;
+    scheduled/running counts and empty reason slices
+    for storage dispatch records grouped by reason.
+    """
+    return band_report(conn, "SELECT zsdr22.reason AS reason, COUNT(*) AS records, "
+        "COALESCE(SUM(zsdr22.planned_energy_mwh), 0) AS total_planned_energy_mwh, "
+        "COUNT(DISTINCT zsdr22.storage_unit_id) AS distinct_storage_units, "
+        "COALESCE(SUM(zsdr22.status = 'scheduled'), 0) AS scheduled_records, "
+        "COALESCE(SUM(zsdr22.status = 'running'), 0) AS running_records FROM "
+        "storage_dispatches zsdr22 WHERE zsdr22.starts_at >= ? AND zsdr22.starts_at < ? "
+        "GROUP BY reason ORDER BY records DESC, reason",
+        period_bounds(start, end), rows_key='storage_dispatch_reason_rows',
+        labels=('peak_shaving', 'arbitrage', 'backup', 'grid_support'), period=(start, end),
+        ints=('records', 'total_planned_energy_mwh', 'distinct_storage_units',
+            'scheduled_records', 'running_records'),
+        key="reason", totals=('records', 'total_planned_energy_mwh'))
+
