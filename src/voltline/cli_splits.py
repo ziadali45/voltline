@@ -93,6 +93,15 @@ CLI_SPLITS_VERBS: tuple[Verb, ...] = (
                 splits_energy_b.storage_unit_weekday_split),
     today_verb("storage-unit", "age-band-split", "storage unit records by age band as of a date",
                 splits_energy_b.storage_unit_age_band_split),
+    period_verb("storage-dispatch", "status-split",
+                "storage dispatch records by status in a period",
+                splits_energy_b.storage_dispatch_status_split),
+    period_verb("storage-dispatch", "direction-split",
+                "storage dispatch records by direction in a period",
+                splits_energy_b.storage_dispatch_direction_split),
+    period_verb("storage-dispatch", "reason-split",
+                "storage dispatch records by reason in a period",
+                splits_energy_b.storage_dispatch_reason_split),
 )
 
 
