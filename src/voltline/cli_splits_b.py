@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from voltline.cli_common import Verb, period_verb, register_verbs
+from voltline.cli_common import Verb, period_verb, register_verbs, today_verb
 from voltline.domain import (
     splits_energy_c,
 )
@@ -18,6 +18,15 @@ CLI_SPLITS_B_VERBS: tuple[Verb, ...] = (
                 splits_energy_c.storage_dispatch_storage_unit_chemistry_split),
     period_verb("storage-dispatch", "month-split", "storage dispatch records by month in a period",
                 splits_energy_c.storage_dispatch_month_split),
+    period_verb("storage-dispatch", "weekday-split",
+                "storage dispatch records by weekday in a period",
+                splits_energy_c.storage_dispatch_weekday_split),
+    period_verb("storage-dispatch", "day-part-split",
+                "storage dispatch records by day part in a period",
+                splits_energy_c.storage_dispatch_day_part_split),
+    today_verb("storage-dispatch", "age-band-split",
+                "storage dispatch records by age band as of a date",
+                splits_energy_c.storage_dispatch_age_band_split),
 )
 
 

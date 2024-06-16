@@ -88,3 +88,72 @@ def test_sdm21_month(conn: sqlite3.Connection, network: dict[str, Record]) -> No
             'running_records': 0, 'total_planned_energy_mwh': 1800000009}},
         records=3, total_planned_energy_mwh=2060000018, count=2)
 
+def test_sdw23_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    sdw23_unit = make(conn, 'storage_unit', site_id=rid(network['site']),
+        name='SDW23 dispatch unit')
+    make(conn, "storage_dispatch", starts_at='2026-12-07T10:00:00Z', status='scheduled',
+        planned_energy_mwh=100000003, storage_unit_id=rid(sdw23_unit),
+        ends_at='2026-12-09T19:00:00Z')
+    make(conn, "storage_dispatch", starts_at='2026-12-14T11:00:00Z', status='running',
+        planned_energy_mwh=160000006, storage_unit_id=rid(sdw23_unit),
+        ends_at='2026-12-16T19:00:00Z')
+    make(conn, "storage_dispatch", starts_at='2026-12-11T12:00:00Z', status='scheduled',
+        planned_energy_mwh=1800000009, storage_unit_id=rid(sdw23_unit),
+        ends_at='2026-12-13T19:00:00Z')
+    make(conn, "storage_dispatch", starts_at='2026-11-15T10:00:00Z', status='scheduled',
+        planned_energy_mwh=1800000009, storage_unit_id=rid(sdw23_unit),
+        ends_at='2026-12-13T19:00:00Z')
+    report = splits_energy_c.storage_dispatch_weekday_split(conn, *DEC)
+    expect_rows(report, "storage_dispatch_weekday_rows", "weekday",
+        {
+        'monday': {'records': 2, 'distinct_storage_units': 1, 'scheduled_records': 1,
+            'running_records': 1, 'total_planned_energy_mwh': 260000009},
+        'friday': {'records': 1, 'distinct_storage_units': 1, 'scheduled_records': 1,
+            'running_records': 0, 'total_planned_energy_mwh': 1800000009}},
+        records=3, total_planned_energy_mwh=2060000018, count=7, zero='tuesday')
+
+def test_sddp24_day_part(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    sddp24_unit = make(conn, 'storage_unit', site_id=rid(network['site']),
+        name='SDDP24 dispatch unit')
+    make(conn, "storage_dispatch", starts_at='2026-12-10T09:00:00Z', status='scheduled',
+        planned_energy_mwh=100000004, storage_unit_id=rid(sddp24_unit),
+        ends_at='2026-12-12T19:00:00Z')
+    make(conn, "storage_dispatch", starts_at='2026-12-10T10:00:00Z', status='running',
+        planned_energy_mwh=160000008, storage_unit_id=rid(sddp24_unit),
+        ends_at='2026-12-12T19:00:00Z')
+    make(conn, "storage_dispatch", starts_at='2026-12-10T17:00:00Z', status='scheduled',
+        planned_energy_mwh=1800000012, storage_unit_id=rid(sddp24_unit),
+        ends_at='2026-12-12T19:00:00Z')
+    make(conn, "storage_dispatch", starts_at='2026-11-15T10:00:00Z', status='scheduled',
+        planned_energy_mwh=1800000012, storage_unit_id=rid(sddp24_unit),
+        ends_at='2026-12-12T19:00:00Z')
+    report = splits_energy_c.storage_dispatch_day_part_split(conn, *DEC)
+    expect_rows(report, "storage_dispatch_day_part_rows", "day_part",
+        {
+        'morning': {'records': 2, 'distinct_storage_units': 1, 'scheduled_records': 1,
+            'running_records': 1, 'total_planned_energy_mwh': 260000012},
+        'afternoon': {'records': 1, 'distinct_storage_units': 1, 'scheduled_records': 1,
+            'running_records': 0, 'total_planned_energy_mwh': 1800000012}},
+        records=3, total_planned_energy_mwh=2060000024, count=4, zero='night')
+
+def test_sdab24_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    sdab24_unit = make(conn, 'storage_unit', site_id=rid(network['site']),
+        name='SDAB24 dispatch unit')
+    make(conn, "storage_dispatch", starts_at='2026-12-27T10:00:00Z', status='running',
+        planned_energy_mwh=250000002, storage_unit_id=rid(sdab24_unit),
+        ends_at='2026-12-29T19:00:00Z')
+    make(conn, "storage_dispatch", starts_at='2026-12-26T11:00:00Z', status='scheduled',
+        planned_energy_mwh=400000004, storage_unit_id=rid(sdab24_unit),
+        ends_at='2026-12-28T19:00:00Z')
+    make(conn, "storage_dispatch", starts_at='2026-11-19T12:00:00Z', status='running',
+        planned_energy_mwh=4500000006, storage_unit_id=rid(sdab24_unit),
+        ends_at='2026-11-21T19:00:00Z')
+    report = splits_energy_c.storage_dispatch_age_band_split(conn, date(2026, 12, 31))
+    expect_rows(report, "storage_dispatch_age_band_rows", "age_band",
+        {
+        'under_7d': {'records': 2, 'distinct_storage_units': 1, 'scheduled_records': 1,
+            'running_records': 1, 'total_planned_energy_mwh': 650000006},
+        '30_to_89d': {'records': 1, 'distinct_storage_units': 1, 'scheduled_records': 0,
+            'running_records': 1, 'total_planned_energy_mwh': 4500000006}},
+        records=3, total_planned_energy_mwh=5150000012, count=4, zero='7_to_29d')
+
