@@ -88,3 +88,72 @@ def storage_dispatch_month_split(conn: sqlite3.Connection, start: date, end: dat
             'scheduled_records', 'running_records'),
         key="month", totals=('records', 'total_planned_energy_mwh'))
 
+def storage_dispatch_weekday_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Storage Dispatch records by weekday in a period.
+
+    planned energy mwh totals grouped by weekday;
+    scheduled/running counts and empty weekday slices
+    for storage dispatch records grouped by weekday.
+    """
+    return band_report(conn, "SELECT CASE strftime('%w', zsdw23.starts_at) WHEN '1' THEN "
+        "'monday' WHEN '2' THEN 'tuesday' WHEN '3' THEN 'wednesday' WHEN '4' THEN "
+        "'thursday' WHEN '5' THEN 'friday' WHEN '6' THEN 'saturday' WHEN '0' THEN 'sunday' "
+        "END AS weekday, COUNT(*) AS records, COALESCE(SUM(zsdw23.planned_energy_mwh), 0) "
+        "AS total_planned_energy_mwh, COUNT(DISTINCT zsdw23.storage_unit_id) AS "
+        "distinct_storage_units, COALESCE(SUM(zsdw23.status = 'scheduled'), 0) AS "
+        "scheduled_records, COALESCE(SUM(zsdw23.status = 'running'), 0) AS running_records "
+        "FROM storage_dispatches zsdw23 WHERE zsdw23.starts_at >= ? AND zsdw23.starts_at < "
+        "? GROUP BY weekday ORDER BY records DESC, weekday",
+        period_bounds(start, end), rows_key='storage_dispatch_weekday_rows',
+        labels=('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'),
+        period=(start, end),
+        ints=('records', 'total_planned_energy_mwh', 'distinct_storage_units',
+            'scheduled_records', 'running_records'),
+        key="weekday", totals=('records', 'total_planned_energy_mwh'))
+
+def storage_dispatch_day_part_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Storage Dispatch records by day part in a period.
+
+    planned energy mwh totals grouped by day part;
+    scheduled/running counts and empty day part slices
+    for storage dispatch records grouped by day part.
+    """
+    return band_report(conn, "SELECT CASE WHEN CAST(strftime('%H', zsddp24.starts_at) AS "
+        "INTEGER) < 6 THEN 'night' WHEN CAST(strftime('%H', zsddp24.starts_at) AS INTEGER) "
+        "< 12 THEN 'morning' WHEN CAST(strftime('%H', zsddp24.starts_at) AS INTEGER) < 18 "
+        "THEN 'afternoon' ELSE 'evening' END AS day_part, COUNT(*) AS records, "
+        "COALESCE(SUM(zsddp24.planned_energy_mwh), 0) AS total_planned_energy_mwh, "
+        "COUNT(DISTINCT zsddp24.storage_unit_id) AS distinct_storage_units, "
+        "COALESCE(SUM(zsddp24.status = 'scheduled'), 0) AS scheduled_records, "
+        "COALESCE(SUM(zsddp24.status = 'running'), 0) AS running_records FROM "
+        "storage_dispatches zsddp24 WHERE zsddp24.starts_at >= ? AND zsddp24.starts_at < ? "
+        "GROUP BY day_part ORDER BY records DESC, day_part",
+        period_bounds(start, end), rows_key='storage_dispatch_day_part_rows',
+        labels=('night', 'morning', 'afternoon', 'evening'), period=(start, end),
+        ints=('records', 'total_planned_energy_mwh', 'distinct_storage_units',
+            'scheduled_records', 'running_records'),
+        key="day_part", totals=('records', 'total_planned_energy_mwh'))
+
+def storage_dispatch_age_band_split(conn: sqlite3.Connection, today: date) -> Record:
+    """Storage Dispatch records by age band as of a date.
+
+    planned energy mwh totals grouped by age band;
+    scheduled/running counts and empty age band slices
+    for storage dispatch records grouped by age band.
+    """
+    return band_report(conn, "SELECT CASE WHEN julianday(?) - julianday(zsdab24.starts_at) < 7 "
+        "THEN 'under_7d' WHEN julianday(?) - julianday(zsdab24.starts_at) < 30 THEN "
+        "'7_to_29d' WHEN julianday(?) - julianday(zsdab24.starts_at) < 90 THEN '30_to_89d' "
+        "ELSE '90_plus_d' END AS age_band, COUNT(*) AS records, "
+        "COALESCE(SUM(zsdab24.planned_energy_mwh), 0) AS total_planned_energy_mwh, "
+        "COUNT(DISTINCT zsdab24.storage_unit_id) AS distinct_storage_units, "
+        "COALESCE(SUM(zsdab24.status = 'scheduled'), 0) AS scheduled_records, "
+        "COALESCE(SUM(zsdab24.status = 'running'), 0) AS running_records FROM "
+        "storage_dispatches zsdab24 WHERE zsdab24.starts_at <= ? GROUP BY age_band ORDER BY "
+        "records DESC, age_band",
+        (today.isoformat(),) * 4, rows_key='storage_dispatch_age_band_rows',
+        labels=('under_7d', '7_to_29d', '30_to_89d', '90_plus_d'), today=today,
+        ints=('records', 'total_planned_energy_mwh', 'distinct_storage_units',
+            'scheduled_records', 'running_records'),
+        key="age_band", totals=('records', 'total_planned_energy_mwh'))
+
