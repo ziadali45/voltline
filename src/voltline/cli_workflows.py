@@ -12,6 +12,7 @@ import argparse
 
 from voltline.cli_common import (
     AMOUNT_CENTS_ARG,
+    TODAY_DATE_ARG,
     Verb,
     arg,
     bool_arg,
@@ -42,7 +43,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
              arg("--reference"))),
     Verb("service-contract", "activate", "activate a current draft contract",
          service_ops.activate_service_contract, with_id=True, args=(
-             arg("--today", date_arg, required=True),)),
+             TODAY_DATE_ARG,)),
     Verb("service-contract", "suspend", "suspend an active contract",
          service_ops.suspend_service_contract, with_id=True),
     Verb("service-contract", "resume", "resume a suspended contract",
@@ -52,7 +53,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
     Verb("service-contract", "sweep-expired",
          "expire or auto-renew contracts past their end date",
          service_ops.sweep_expired_contracts, args=(
-             arg("--today", date_arg, required=True),)),
+             TODAY_DATE_ARG,)),
     Verb("inspection", "schedule", "book an inspection for a charge point",
          service_ops.schedule_inspection, args=(
              arg("--charge-point-id", int, required=True),
@@ -145,7 +146,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
     Verb("renewable-certificate", "sweep-expired",
          "expire certificates a full period past their end",
          energy_ops.sweep_expired_certificates, args=(
-             arg("--today", date_arg, required=True),)),
+             TODAY_DATE_ARG,)),
     Verb("renewable-certificate", "coverage",
          "retired certificate energy against site sales",
          energy_ops.certificate_coverage, actor=False, args=(
