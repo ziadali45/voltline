@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from voltline.cli_common import Verb, arg, date_arg, register_verbs
+from voltline.cli_common import TODAY_DATE_ARG, Verb, arg, date_arg, register_verbs
 from voltline.domain import fleet_ops
 from voltline.specs_fleet import BILLING_MODES, LICENCE_CLASSES
 
@@ -53,7 +53,7 @@ FLEET_VERBS: tuple[Verb, ...] = (
              arg("--odometer-end-km", int, required=True))),
     Verb("fleet-assignment", "cancel", "cancel a fleet assignment before it starts",
          fleet_ops.cancel_fleet_assignment, with_id=True, args=(
-             arg("--today", date_arg, required=True),)),
+             TODAY_DATE_ARG,)),
 )
 
 
