@@ -7,6 +7,7 @@ import argparse
 from voltline.cli_common import Verb, period_verb, register_verbs, today_verb
 from voltline.domain import (
     splits_energy_c,
+    splits_energy_d,
 )
 
 CLI_SPLITS_B_VERBS: tuple[Verb, ...] = (
@@ -27,6 +28,15 @@ CLI_SPLITS_B_VERBS: tuple[Verb, ...] = (
     today_verb("storage-dispatch", "age-band-split",
                 "storage dispatch records by age band as of a date",
                 splits_energy_c.storage_dispatch_age_band_split),
+    period_verb("renewable-certificate", "status-split",
+                "renewable certificate records by status in a period",
+                splits_energy_d.renewable_certificate_status_split),
+    period_verb("renewable-certificate", "source-split",
+                "renewable certificate records by source in a period",
+                splits_energy_d.renewable_certificate_source_split),
+    period_verb("renewable-certificate", "registry-split",
+                "renewable certificate records by registry in a period",
+                splits_energy_d.renewable_certificate_registry_split),
 )
 
 
