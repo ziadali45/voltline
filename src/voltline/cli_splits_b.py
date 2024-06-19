@@ -37,6 +37,15 @@ CLI_SPLITS_B_VERBS: tuple[Verb, ...] = (
     period_verb("renewable-certificate", "registry-split",
                 "renewable certificate records by registry in a period",
                 splits_energy_d.renewable_certificate_registry_split),
+    period_verb("renewable-certificate", "energy-mwh-band-split",
+                "renewable certificate records by energy mwh band in a period",
+                splits_energy_d.renewable_certificate_energy_mwh_band_split),
+    period_verb("renewable-certificate", "site-status-split",
+                "renewable certificate records by site status in a period",
+                splits_energy_d.renewable_certificate_site_status_split),
+    period_verb("renewable-certificate", "month-split",
+                "renewable certificate records by month in a period",
+                splits_energy_d.renewable_certificate_month_split),
 )
 
 
