@@ -72,3 +72,69 @@ def renewable_certificate_registry_split(
         ints=('records', 'total_energy_mwh', 'distinct_sites', 'issued_records',
             'retired_records'), totals=('records', 'total_energy_mwh'))
 
+def renewable_certificate_energy_mwh_band_split(
+        conn: sqlite3.Connection,
+        start: date,
+        end: date,
+    ) -> Record:
+    """Renewable Certificate records by energy mwh band in a period.
+
+    energy mwh totals grouped by energy mwh band;
+    issued/retired counts and empty energy mwh band slices
+    for renewable certificate records grouped by energy mwh band.
+    """
+    return band_report(conn, "SELECT CASE WHEN zrcemb36.energy_mwh < 100000000 THEN "
+        "'under_100kwh' WHEN zrcemb36.energy_mwh < 500000000 THEN '100_to_499kwh' ELSE "
+        "'500_plus_kwh' END AS energy_mwh_band, COUNT(*) AS records, "
+        "COALESCE(SUM(zrcemb36.energy_mwh), 0) AS total_energy_mwh, COUNT(DISTINCT "
+        "zrcemb36.site_id) AS distinct_sites, COALESCE(SUM(zrcemb36.status = 'issued'), 0) "
+        "AS issued_records, COALESCE(SUM(zrcemb36.status = 'retired'), 0) AS "
+        "retired_records FROM renewable_certificates zrcemb36 WHERE zrcemb36.period_start "
+        ">= ? AND zrcemb36.period_start < ? GROUP BY energy_mwh_band ORDER BY records DESC, "
+        "energy_mwh_band",
+        period_bounds(start, end), rows_key='renewable_certificate_energy_mwh_band_rows',
+        labels=('under_100kwh', '100_to_499kwh', '500_plus_kwh'), period=(start, end),
+        ints=('records', 'total_energy_mwh', 'distinct_sites', 'issued_records',
+            'retired_records'), key="energy_mwh_band", totals=('records', 'total_energy_mwh'))
+
+def renewable_certificate_site_status_split(
+        conn: sqlite3.Connection,
+        start: date,
+        end: date,
+    ) -> Record:
+    """Renewable Certificate records by site status in a period.
+
+    energy mwh totals grouped by site status;
+    issued/retired counts and empty site status slices
+    for renewable certificate records grouped by site status.
+    """
+    return band_report(conn, "SELECT prcss32.status AS site_status, COUNT(*) AS records, "
+        "COALESCE(SUM(zrcss32.energy_mwh), 0) AS total_energy_mwh, COUNT(DISTINCT "
+        "zrcss32.site_id) AS distinct_sites, COALESCE(SUM(zrcss32.status = 'issued'), 0) AS "
+        "issued_records, COALESCE(SUM(zrcss32.status = 'retired'), 0) AS retired_records "
+        "FROM renewable_certificates zrcss32 JOIN sites prcss32 ON prcss32.id = "
+        "zrcss32.site_id WHERE zrcss32.period_start >= ? AND zrcss32.period_start < ? GROUP "
+        "BY site_status ORDER BY records DESC, site_status",
+        period_bounds(start, end), rows_key='renewable_certificate_site_status_rows',
+        labels=('planned', 'active', 'maintenance', 'decommissioned'), period=(start, end),
+        ints=('records', 'total_energy_mwh', 'distinct_sites', 'issued_records',
+            'retired_records'), key="site_status", totals=('records', 'total_energy_mwh'))
+
+def renewable_certificate_month_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Renewable Certificate records by month in a period.
+
+    energy mwh totals grouped by month;
+    issued/retired counts and empty month slices
+    for renewable certificate records grouped by month.
+    """
+    return band_report(conn, "SELECT strftime('%Y-%m', zrcm26.period_start) AS month, COUNT(*) "
+        "AS records, COALESCE(SUM(zrcm26.energy_mwh), 0) AS total_energy_mwh, "
+        "COUNT(DISTINCT zrcm26.site_id) AS distinct_sites, COALESCE(SUM(zrcm26.status = "
+        "'issued'), 0) AS issued_records, COALESCE(SUM(zrcm26.status = 'retired'), 0) AS "
+        "retired_records FROM renewable_certificates zrcm26 WHERE zrcm26.period_start >= ? "
+        "AND zrcm26.period_start < ? GROUP BY month ORDER BY records DESC, month",
+        period_bounds(start, end), rows_key='renewable_certificate_month_rows',
+        labels=('2026-11', '2026-12'), period=(start, end),
+        ints=('records', 'total_energy_mwh', 'distinct_sites', 'issued_records',
+            'retired_records'), key="month", totals=('records', 'total_energy_mwh'))
+
