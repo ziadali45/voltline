@@ -71,3 +71,62 @@ def credit_note_amount_cents_band_split(conn: sqlite3.Connection, start: date, e
         ints=('records', 'total_amount_cents', 'distinct_invoices', 'draft_records',
             'issued_records'), key="amount_cents_band", totals=('records', 'total_amount_cents'))
 
+def credit_note_customer_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Credit Note records by customer status in a period.
+
+    amount cents totals grouped by customer status;
+    draft/issued counts and empty customer status slices
+    for credit note records grouped by customer status.
+    """
+    return band_report(conn, "SELECT pcncs26.status AS customer_status, COUNT(*) AS records, "
+        "COALESCE(SUM(zcncs26.amount_cents), 0) AS total_amount_cents, COUNT(DISTINCT "
+        "zcncs26.invoice_id) AS distinct_invoices, COALESCE(SUM(zcncs26.status = 'draft'), "
+        "0) AS draft_records, COALESCE(SUM(zcncs26.status = 'issued'), 0) AS issued_records "
+        "FROM credit_notes zcncs26 JOIN customers pcncs26 ON pcncs26.id = "
+        "zcncs26.customer_id WHERE zcncs26.issued_on >= ? AND zcncs26.issued_on < ? GROUP "
+        "BY customer_status ORDER BY records DESC, customer_status",
+        period_bounds(start, end), rows_key='credit_note_customer_status_rows',
+        labels=('active', 'suspended', 'closed'), period=(start, end),
+        ints=('records', 'total_amount_cents', 'distinct_invoices', 'draft_records',
+            'issued_records'), key="customer_status", totals=('records', 'total_amount_cents'))
+
+def credit_note_month_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Credit Note records by month in a period.
+
+    amount cents totals grouped by month;
+    draft/issued counts and empty month slices
+    for credit note records grouped by month.
+    """
+    return band_report(conn, "SELECT strftime('%Y-%m', zcnm16.issued_on) AS month, COUNT(*) AS "
+        "records, COALESCE(SUM(zcnm16.amount_cents), 0) AS total_amount_cents, "
+        "COUNT(DISTINCT zcnm16.invoice_id) AS distinct_invoices, COALESCE(SUM(zcnm16.status "
+        "= 'draft'), 0) AS draft_records, COALESCE(SUM(zcnm16.status = 'issued'), 0) AS "
+        "issued_records FROM credit_notes zcnm16 WHERE zcnm16.issued_on >= ? AND "
+        "zcnm16.issued_on < ? GROUP BY month ORDER BY records DESC, month",
+        period_bounds(start, end), rows_key='credit_note_month_rows',
+        labels=('2026-11', '2026-12'), period=(start, end),
+        ints=('records', 'total_amount_cents', 'distinct_invoices', 'draft_records',
+            'issued_records'), key="month", totals=('records', 'total_amount_cents'))
+
+def credit_note_weekday_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Credit Note records by weekday in a period.
+
+    amount cents totals grouped by weekday;
+    draft/issued counts and empty weekday slices
+    for credit note records grouped by weekday.
+    """
+    return band_report(conn, "SELECT CASE strftime('%w', zcnw18.issued_on) WHEN '1' THEN "
+        "'monday' WHEN '2' THEN 'tuesday' WHEN '3' THEN 'wednesday' WHEN '4' THEN "
+        "'thursday' WHEN '5' THEN 'friday' WHEN '6' THEN 'saturday' WHEN '0' THEN 'sunday' "
+        "END AS weekday, COUNT(*) AS records, COALESCE(SUM(zcnw18.amount_cents), 0) AS "
+        "total_amount_cents, COUNT(DISTINCT zcnw18.invoice_id) AS distinct_invoices, "
+        "COALESCE(SUM(zcnw18.status = 'draft'), 0) AS draft_records, "
+        "COALESCE(SUM(zcnw18.status = 'issued'), 0) AS issued_records FROM credit_notes "
+        "zcnw18 WHERE zcnw18.issued_on >= ? AND zcnw18.issued_on < ? GROUP BY weekday ORDER "
+        "BY records DESC, weekday",
+        period_bounds(start, end), rows_key='credit_note_weekday_rows',
+        labels=('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'),
+        period=(start, end),
+        ints=('records', 'total_amount_cents', 'distinct_invoices', 'draft_records',
+            'issued_records'), key="weekday", totals=('records', 'total_amount_cents'))
+
