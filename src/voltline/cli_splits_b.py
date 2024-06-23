@@ -61,6 +61,13 @@ CLI_SPLITS_B_VERBS: tuple[Verb, ...] = (
     period_verb("credit-note", "amount-cents-band-split",
                 "credit note records by amount cents band in a period",
                 splits_billing.credit_note_amount_cents_band_split),
+    period_verb("credit-note", "customer-status-split",
+                "credit note records by customer status in a period",
+                splits_billing.credit_note_customer_status_split),
+    period_verb("credit-note", "month-split", "credit note records by month in a period",
+                splits_billing.credit_note_month_split),
+    period_verb("credit-note", "weekday-split", "credit note records by weekday in a period",
+                splits_billing.credit_note_weekday_split),
 )
 
 
