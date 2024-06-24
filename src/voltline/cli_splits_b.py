@@ -7,6 +7,7 @@ import argparse
 from voltline.cli_common import Verb, period_verb, register_verbs, today_verb
 from voltline.domain import (
     splits_billing,
+    splits_billing_b,
     splits_energy_c,
     splits_energy_d,
     splits_energy_e,
@@ -68,6 +69,12 @@ CLI_SPLITS_B_VERBS: tuple[Verb, ...] = (
                 splits_billing.credit_note_month_split),
     period_verb("credit-note", "weekday-split", "credit note records by weekday in a period",
                 splits_billing.credit_note_weekday_split),
+    today_verb("credit-note", "age-band-split", "credit note records by age band as of a date",
+                splits_billing_b.credit_note_age_band_split),
+    period_verb("refund", "status-split", "refund records by status in a period",
+                splits_billing_b.refund_status_split),
+    period_verb("refund", "method-split", "refund records by method in a period",
+                splits_billing_b.refund_method_split),
 )
 
 
