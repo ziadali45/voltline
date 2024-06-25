@@ -73,3 +73,81 @@ def test_rm12_method(conn: sqlite3.Connection, network: dict[str, Record]) -> No
             'approved_records': 0, 'total_amount_cents': 100012}},
         records=3, total_amount_cents=106024, count=4, zero='bank_transfer')
 
+def test_rr12_reason(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    rr12_payment = make(conn, 'payment', customer_id=rid(network['customer']),
+        amount_cents=100000, method='card', received_at='2026-12-01T10:00:00Z',
+        reference='RR12-PAY')
+    make(conn, "refund", reason='charger fault', requested_at='2026-12-12T10:00:00Z',
+        status='requested', amount_cents=4004, payment_id=rid(rr12_payment),
+        customer_id=rid(network['customer']), method='original')
+    make(conn, "refund", reason='charger fault', requested_at='2026-12-13T11:00:00Z',
+        status='approved', amount_cents=8008, payment_id=rid(rr12_payment),
+        customer_id=rid(network['customer']), method='original')
+    make(conn, "refund", reason='duplicate charge', requested_at='2026-12-14T12:00:00Z',
+        status='requested', amount_cents=200012, payment_id=rid(rr12_payment),
+        customer_id=rid(network['customer']), method='original')
+    make(conn, "refund", reason='duplicate charge', requested_at='2026-11-17T10:00:00Z',
+        status='requested', amount_cents=200012, payment_id=rid(rr12_payment),
+        customer_id=rid(network['customer']), method='original')
+    report = splits_billing_b.refund_reason_split(conn, *DEC)
+    expect_rows(report, "refund_reason_rows", "reason",
+        {
+        'charger fault': {'records': 2, 'distinct_payments': 1, 'requested_records': 1,
+            'approved_records': 1, 'total_amount_cents': 12012},
+        'duplicate charge': {'records': 1, 'distinct_payments': 1, 'requested_records': 1,
+            'approved_records': 0, 'total_amount_cents': 200012}},
+        records=3, total_amount_cents=212024)
+
+def test_racb23_amount_cents_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    racb23_payment = make(conn, 'payment', customer_id=rid(network['customer']),
+        amount_cents=100000, method='card', received_at='2026-12-01T10:00:00Z',
+        reference='RACB23-PAY')
+    make(conn, "refund", amount_cents=3666, requested_at='2026-12-12T10:00:00Z',
+        status='requested', payment_id=rid(racb23_payment), customer_id=rid(network['customer']),
+        method='original')
+    make(conn, "refund", amount_cents=3998, requested_at='2026-12-13T11:00:00Z',
+        status='approved', payment_id=rid(racb23_payment), customer_id=rid(network['customer']),
+        method='original')
+    make(conn, "refund", amount_cents=58000, requested_at='2026-12-14T12:00:00Z',
+        status='requested', payment_id=rid(racb23_payment), customer_id=rid(network['customer']),
+        method='original')
+    make(conn, "refund", amount_cents=58000, requested_at='2026-11-17T10:00:00Z',
+        status='requested', payment_id=rid(racb23_payment), customer_id=rid(network['customer']),
+        method='original')
+    report = splits_billing_b.refund_amount_cents_band_split(conn, *DEC)
+    expect_rows(report, "refund_amount_cents_band_rows", "amount_cents_band",
+        {
+        'under_5000c': {'records': 2, 'distinct_payments': 1, 'requested_records': 1,
+            'approved_records': 1, 'total_amount_cents': 7664},
+        '20000_plus_c': {'records': 1, 'distinct_payments': 1, 'requested_records': 1,
+            'approved_records': 0, 'total_amount_cents': 58000}},
+        records=3, total_amount_cents=65664, count=3, zero='5000_to_19999c')
+
+def test_rpm20_payment_method(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    rpm20_payment = make(conn, 'payment', customer_id=rid(network['customer']),
+        amount_cents=100000, method='card', received_at='2026-12-01T10:00:00Z',
+        reference='RPM20-PAY')
+    rpm20_payment_b = make(conn, 'payment', customer_id=rid(network['customer']),
+        amount_cents=100000, method='cash', received_at='2026-12-02T10:00:00Z',
+        reference='RPM20-PAY-B')
+    make(conn, "refund", requested_at='2026-12-10T10:00:00Z', status='requested',
+        amount_cents=2004, payment_id=rid(rpm20_payment), customer_id=rid(network['customer']),
+        method='original')
+    make(conn, "refund", requested_at='2026-12-11T11:00:00Z', status='approved',
+        amount_cents=4008, payment_id=rid(rpm20_payment), customer_id=rid(network['customer']),
+        method='original')
+    make(conn, "refund", requested_at='2026-12-12T12:00:00Z', status='requested',
+        amount_cents=100012, payment_id=rid(rpm20_payment_b),
+        customer_id=rid(network['customer']), method='original')
+    make(conn, "refund", requested_at='2026-11-15T10:00:00Z', status='requested',
+        amount_cents=100012, payment_id=rid(rpm20_payment_b),
+        customer_id=rid(network['customer']), method='original')
+    report = splits_billing_b.refund_payment_method_split(conn, *DEC)
+    expect_rows(report, "refund_payment_method_rows", "payment_method",
+        {
+        'card': {'records': 2, 'distinct_payments': 1, 'requested_records': 1,
+            'approved_records': 1, 'total_amount_cents': 6012},
+        'cash': {'records': 1, 'distinct_payments': 1, 'requested_records': 1,
+            'approved_records': 0, 'total_amount_cents': 100012}},
+        records=3, total_amount_cents=106024, count=4, zero='bank_transfer')
+

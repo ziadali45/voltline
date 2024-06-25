@@ -75,6 +75,13 @@ CLI_SPLITS_B_VERBS: tuple[Verb, ...] = (
                 splits_billing_b.refund_status_split),
     period_verb("refund", "method-split", "refund records by method in a period",
                 splits_billing_b.refund_method_split),
+    period_verb("refund", "reason-split", "refund records by reason in a period",
+                splits_billing_b.refund_reason_split),
+    period_verb("refund", "amount-cents-band-split",
+                "refund records by amount cents band in a period",
+                splits_billing_b.refund_amount_cents_band_split),
+    period_verb("refund", "payment-method-split", "refund records by payment method in a period",
+                splits_billing_b.refund_payment_method_split),
 )
 
 
