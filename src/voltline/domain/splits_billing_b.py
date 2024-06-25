@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import band_report
+from voltline.domain.common import band_report, label_report
 from voltline.store import Record
 from voltline.timeutil import period_bounds
 
@@ -69,4 +69,61 @@ def refund_method_split(conn: sqlite3.Connection, start: date, end: date) -> Rec
         labels=('original', 'card', 'bank_transfer', 'wallet'), period=(start, end),
         ints=('records', 'total_amount_cents', 'distinct_payments', 'requested_records',
             'approved_records'), key="method", totals=('records', 'total_amount_cents'))
+
+def refund_reason_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Refund records by reason in a period.
+
+    amount cents totals grouped by reason;
+    requested/approved counts and empty reason slices
+    for refund records grouped by reason.
+    """
+    return label_report(conn, "SELECT zrr12.reason AS reason, COUNT(*) AS records, "
+        "COALESCE(SUM(zrr12.amount_cents), 0) AS total_amount_cents, COUNT(DISTINCT "
+        "zrr12.payment_id) AS distinct_payments, COALESCE(SUM(zrr12.status = 'requested'), "
+        "0) AS requested_records, COALESCE(SUM(zrr12.status = 'approved'), 0) AS "
+        "approved_records FROM refunds zrr12 WHERE zrr12.requested_at >= ? AND "
+        "zrr12.requested_at < ? GROUP BY reason ORDER BY records DESC, reason",
+        period_bounds(start, end), rows_key='refund_reason_rows',
+        strs=("reason",), period=(start, end),
+        ints=('records', 'total_amount_cents', 'distinct_payments', 'requested_records',
+            'approved_records'), totals=('records', 'total_amount_cents'))
+
+def refund_amount_cents_band_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Refund records by amount cents band in a period.
+
+    amount cents totals grouped by amount cents band;
+    requested/approved counts and empty amount cents band slices
+    for refund records grouped by amount cents band.
+    """
+    return band_report(conn, "SELECT CASE WHEN zracb23.amount_cents < 5000 THEN 'under_5000c' "
+        "WHEN zracb23.amount_cents < 20000 THEN '5000_to_19999c' ELSE '20000_plus_c' END AS "
+        "amount_cents_band, COUNT(*) AS records, COALESCE(SUM(zracb23.amount_cents), 0) AS "
+        "total_amount_cents, COUNT(DISTINCT zracb23.payment_id) AS distinct_payments, "
+        "COALESCE(SUM(zracb23.status = 'requested'), 0) AS requested_records, "
+        "COALESCE(SUM(zracb23.status = 'approved'), 0) AS approved_records FROM refunds "
+        "zracb23 WHERE zracb23.requested_at >= ? AND zracb23.requested_at < ? GROUP BY "
+        "amount_cents_band ORDER BY records DESC, amount_cents_band",
+        period_bounds(start, end), rows_key='refund_amount_cents_band_rows',
+        labels=('under_5000c', '5000_to_19999c', '20000_plus_c'), period=(start, end),
+        ints=('records', 'total_amount_cents', 'distinct_payments', 'requested_records',
+            'approved_records'), key="amount_cents_band", totals=('records', 'total_amount_cents'))
+
+def refund_payment_method_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Refund records by payment method in a period.
+
+    amount cents totals grouped by payment method;
+    requested/approved counts and empty payment method slices
+    for refund records grouped by payment method.
+    """
+    return band_report(conn, "SELECT prpm20.method AS payment_method, COUNT(*) AS records, "
+        "COALESCE(SUM(zrpm20.amount_cents), 0) AS total_amount_cents, COUNT(DISTINCT "
+        "zrpm20.payment_id) AS distinct_payments, COALESCE(SUM(zrpm20.status = "
+        "'requested'), 0) AS requested_records, COALESCE(SUM(zrpm20.status = 'approved'), "
+        "0) AS approved_records FROM refunds zrpm20 JOIN payments prpm20 ON prpm20.id = "
+        "zrpm20.payment_id WHERE zrpm20.requested_at >= ? AND zrpm20.requested_at < ? GROUP "
+        "BY payment_method ORDER BY records DESC, payment_method",
+        period_bounds(start, end), rows_key='refund_payment_method_rows',
+        labels=('card', 'bank_transfer', 'wallet', 'cash'), period=(start, end),
+        ints=('records', 'total_amount_cents', 'distinct_payments', 'requested_records',
+            'approved_records'), key="payment_method", totals=('records', 'total_amount_cents'))
 
