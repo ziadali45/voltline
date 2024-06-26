@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from conftest import ACTOR, DEC, seeded_fault
+from conftest import ACTOR, DEC, opened_fault, seeded_fault
 from voltline.domain import fault_analysis, fault_patterns, faults
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -123,15 +123,12 @@ def test_fault_weekday_profile(network: dict[str, Record], conn: sqlite3.Connect
 def test_fault_source_severity(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     srcmx_point = rid(network["charge_point"])
     srcmx_when = datetime(2026, 12, 9, 8, tzinfo=UTC)
-    faults.open_fault(conn, actor=ACTOR, charge_point_id=srcmx_point,
-                      code="MX-T-C", severity="critical", source="telemetry",
-                      reported_at=srcmx_when)
-    faults.open_fault(conn, actor=ACTOR, severity="low", source="telemetry",
-                      charge_point_id=srcmx_point, code="MX-T-L",
-                      reported_at=datetime(2026, 12, 9, 9, tzinfo=UTC))
-    faults.open_fault(conn, actor=ACTOR, source="customer", severity="high",
-                      code="MX-C-H", charge_point_id=srcmx_point,
-                      reported_at=datetime(2026, 12, 10, 9, tzinfo=UTC))
+    opened_fault(conn, network, "MX-T-C", "critical", source="telemetry",
+                 reported_at=srcmx_when)
+    opened_fault(conn, network, "MX-T-L", "low", source="telemetry",
+                 reported_at=datetime(2026, 12, 9, 9, tzinfo=UTC))
+    opened_fault(conn, network, "MX-C-H", "high", source="customer",
+                 reported_at=datetime(2026, 12, 10, 9, tzinfo=UTC))
     seeded_fault(conn, srcmx_point, "MX-O-M", "medium",
                  datetime(2026, 12, 11, 9, tzinfo=UTC))
     srcmx_report = fault_analysis.source_severity_matrix(conn, *DEC)
