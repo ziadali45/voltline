@@ -8,6 +8,7 @@ from voltline.cli_common import Verb, period_verb, register_verbs, today_verb
 from voltline.domain import (
     splits_billing,
     splits_billing_b,
+    splits_billing_c,
     splits_energy_c,
     splits_energy_d,
     splits_energy_e,
@@ -82,6 +83,12 @@ CLI_SPLITS_B_VERBS: tuple[Verb, ...] = (
                 splits_billing_b.refund_amount_cents_band_split),
     period_verb("refund", "payment-method-split", "refund records by payment method in a period",
                 splits_billing_b.refund_payment_method_split),
+    period_verb("refund", "month-split", "refund records by month in a period",
+                splits_billing_c.refund_month_split),
+    period_verb("refund", "weekday-split", "refund records by weekday in a period",
+                splits_billing_c.refund_weekday_split),
+    period_verb("refund", "day-part-split", "refund records by day part in a period",
+                splits_billing_c.refund_day_part_split),
 )
 
 
