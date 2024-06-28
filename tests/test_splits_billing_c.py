@@ -82,3 +82,59 @@ def test_rdp14_day_part(conn: sqlite3.Connection, network: dict[str, Record]) ->
             'approved_records': 1, 'total_amount_cents': 150015}},
         records=3, total_amount_cents=159030, count=4, zero='night')
 
+def test_rab14_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    rab14_payment = make(conn, 'payment', customer_id=rid(network['customer']),
+        amount_cents=100000, method='card', received_at='2026-12-01T10:00:00Z',
+        reference='RAB14-PAY')
+    make(conn, "refund", requested_at='2026-12-28T10:00:00Z', status='requested',
+        amount_cents=4003, payment_id=rid(rab14_payment), customer_id=rid(network['customer']),
+        method='original')
+    make(conn, "refund", requested_at='2026-12-27T11:00:00Z', status='approved',
+        amount_cents=8006, payment_id=rid(rab14_payment), customer_id=rid(network['customer']),
+        method='original')
+    make(conn, "refund", requested_at='2026-11-20T12:00:00Z', status='requested',
+        amount_cents=200009, payment_id=rid(rab14_payment), customer_id=rid(network['customer']),
+        method='original')
+    report = splits_billing_c.refund_age_band_split(conn, date(2026, 12, 31))
+    expect_rows(report, "refund_age_band_rows", "age_band",
+        {
+        'under_7d': {'records': 2, 'distinct_payments': 1, 'requested_records': 1,
+            'approved_records': 1, 'total_amount_cents': 12009},
+        '30_to_89d': {'records': 1, 'distinct_payments': 1, 'requested_records': 1,
+            'approved_records': 0, 'total_amount_cents': 200009}},
+        records=3, total_amount_cents=212018, count=4, zero='7_to_29d')
+
+def test_is13_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "invoice", status='draft', period_start='2026-12-12', tax_bps=20,
+        customer_id=rid(network['customer']), period_end='2026-12-31')
+    make(conn, "invoice", status='draft', period_start='2026-12-13', tax_bps=540,
+        customer_id=rid(network['customer']), period_end='2026-12-31')
+    make(conn, "invoice", status='issued', period_start='2026-12-14', tax_bps=2560,
+        customer_id=rid(network['customer']), period_end='2026-12-31')
+    make(conn, "invoice", status='issued', period_start='2026-11-17', tax_bps=2560,
+        customer_id=rid(network['customer']), period_end='2026-12-31')
+    report = splits_billing_c.invoice_status_split(conn, *DEC)
+    expect_rows(report, "invoice_status_rows", "status",
+        {
+        'draft': {'records': 2, 'distinct_customers': 1, 'total_tax_bps': 560},
+        'issued': {'records': 1, 'distinct_customers': 1, 'total_tax_bps': 2560}},
+        records=3, total_tax_bps=3120, count=5, zero='paid')
+
+def test_itbb19_tax_bps_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "invoice", tax_bps=999, period_start='2026-12-13', status='issued',
+        customer_id=rid(network['customer']), period_end='2026-12-31')
+    make(conn, "invoice", tax_bps=3300, period_start='2026-12-14', status='draft',
+        customer_id=rid(network['customer']), period_end='2026-12-31')
+    make(conn, "invoice", tax_bps=3500, period_start='2026-12-15', status='issued',
+        customer_id=rid(network['customer']), period_end='2026-12-31')
+    make(conn, "invoice", tax_bps=3500, period_start='2026-11-18', status='issued',
+        customer_id=rid(network['customer']), period_end='2026-12-31')
+    report = splits_billing_c.invoice_tax_bps_band_split(conn, *DEC)
+    expect_rows(report, "invoice_tax_bps_band_rows", "tax_bps_band",
+        {
+        'under_1000bps': {'records': 1, 'distinct_customers': 1, 'draft_records': 0,
+            'issued_records': 1, 'total_tax_bps': 999},
+        '2000_plus_bps': {'records': 2, 'distinct_customers': 1, 'draft_records': 1,
+            'issued_records': 1, 'total_tax_bps': 6800}},
+        records=3, total_tax_bps=7799, count=3, zero='1000_to_1999bps')
+
