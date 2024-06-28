@@ -89,6 +89,12 @@ CLI_SPLITS_B_VERBS: tuple[Verb, ...] = (
                 splits_billing_c.refund_weekday_split),
     period_verb("refund", "day-part-split", "refund records by day part in a period",
                 splits_billing_c.refund_day_part_split),
+    today_verb("refund", "age-band-split", "refund records by age band as of a date",
+                splits_billing_c.refund_age_band_split),
+    period_verb("invoice", "status-split", "invoice records by status in a period",
+                splits_billing_c.invoice_status_split),
+    period_verb("invoice", "tax-bps-band-split", "invoice records by tax bps band in a period",
+                splits_billing_c.invoice_tax_bps_band_split),
 )
 
 
