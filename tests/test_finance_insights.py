@@ -195,9 +195,8 @@ def test_cash_collection_forecast(conn: sqlite3.Connection, network: dict[str, R
     for index, (customer, due_days) in enumerate(
             zip(customers, (10, 25, 60, 5), strict=True)):
         completed_session(conn, network, day=10 + index, customer=customer)
-        forecast_invoice = invoicing.generate_invoice(
-            conn, actor=ACTOR, customer_id=rid(customer), period_start=DEC[0],
-            period_end=DEC[1], due_days=due_days)
+        forecast_invoice = generated_invoice(
+            conn, network, customer, due_days=due_days)
         invoicing.issue_invoice(conn, rid(forecast_invoice), actor=ACTOR)
         invoices.append(forecast_invoice)
     invoicing.record_payment(

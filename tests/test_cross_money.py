@@ -113,9 +113,9 @@ def test_invoice_due_band_customers(
             started_at=at(10, 10, month=11))
     charging.stop_session(conn, rid(dueband_session), actor=ACTOR, end_meter_mwh=21_000_000,
             ended_at=at(10, 11, month=11))
-    dueband_invoice = invoicing.generate_invoice(conn, actor=ACTOR,
-            customer_id=rid(dueband_old), period_start=date(2026, 11, 1), period_end=date(2026,
-            11, 30))
+    dueband_invoice = generated_invoice(
+            conn, network, dueband_old, period_start=date(2026, 11, 1),
+            period_end=date(2026, 11, 30))
     invoicing.issue_invoice(conn, rid(dueband_invoice), actor=ACTOR)
     dueband_payer = make(conn, "customer", email="paid8@example.com")
     completed_session(conn, network, day=9, customer=dueband_payer)
