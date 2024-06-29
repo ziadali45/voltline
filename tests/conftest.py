@@ -310,11 +310,11 @@ def generated_invoice(conn: object, network: dict[str, Record],
                       customer: Record | None = None,
                       **kw: object) -> Record:
     """December invoice for a customer; overrides win."""
-    return invoicing.generate_invoice(
-        conn, actor=ACTOR,  # type: ignore[arg-type]
-        customer_id=rid(customer or network["customer"]),
-        period_start=DEC[0], period_end=DEC[1], **kw,  # type: ignore[arg-type]
-    )
+    invoice_args: dict[str, object] = {
+        "actor": ACTOR, "customer_id": rid(customer or network["customer"]),
+        "period_start": DEC[0], "period_end": DEC[1]}
+    invoice_args.update(kw)
+    return invoicing.generate_invoice(conn, **invoice_args)  # type: ignore[arg-type]
 
 
 def settlement_for(conn: object, partner: Record,
