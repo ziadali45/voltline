@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from voltline.cli_common import Verb, period_verb, register_verbs
+from voltline.cli_common import Verb, period_verb, register_verbs, today_verb
 from voltline.domain import (
     splits_billing_d,
 )
@@ -17,6 +17,12 @@ CLI_SPLITS_C_VERBS: tuple[Verb, ...] = (
                 splits_billing_d.invoice_month_split),
     period_verb("invoice", "weekday-split", "invoice records by weekday in a period",
                 splits_billing_d.invoice_weekday_split),
+    today_verb("invoice", "age-band-split", "invoice records by age band as of a date",
+                splits_billing_d.invoice_age_band_split),
+    period_verb("payment", "status-split", "payment records by status in a period",
+                splits_billing_d.payment_status_split),
+    period_verb("payment", "method-split", "payment records by method in a period",
+                splits_billing_d.payment_method_split),
 )
 
 
