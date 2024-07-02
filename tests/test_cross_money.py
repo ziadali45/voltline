@@ -15,6 +15,7 @@ from conftest import (
     issued_invoice,
     make,
     payment_for,
+    recorded_payment,
     settlement_for,
     start_session,
 )
@@ -121,9 +122,8 @@ def test_invoice_due_band_customers(
     completed_session(conn, network, day=9, customer=dueband_payer)
     dueband_paid = generated_invoice(conn, network, dueband_payer)
     invoicing.issue_invoice(conn, rid(dueband_paid), actor=ACTOR)
-    invoicing.record_payment(conn, actor=ACTOR, customer_id=rid(dueband_payer),
-            amount_cents=950, method="card", invoice_id=rid(dueband_paid),
-            received_at=at(12, 12))
+    recorded_payment(conn, network, 950, customer_id=rid(dueband_payer),
+                     invoice_id=rid(dueband_paid), received_at=at(12, 12))
     report = cross_money.invoice_due_band_customers(conn, date(2026, 12, 20))
     expect_rows(report, "bands", "due_band", { "later": {"invoices": 1, "total_cents": 950},
         "overdue_by_date": {"invoices": 1, "outstanding_cents": 950},
