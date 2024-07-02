@@ -7,7 +7,15 @@ from datetime import date, datetime
 
 import pytest
 
-from conftest import ACTOR, DEC, completed_session, generated_invoice, make, settlement_for
+from conftest import (
+    ACTOR,
+    DEC,
+    completed_session,
+    generated_invoice,
+    make,
+    recorded_payment,
+    settlement_for,
+)
 from voltline.domain import billing_insights, charging, finance_insights, invoicing, roaming
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
@@ -199,12 +207,12 @@ def test_cash_collection_forecast(conn: sqlite3.Connection, network: dict[str, R
             conn, network, customer, due_days=due_days)
         invoicing.issue_invoice(conn, rid(forecast_invoice), actor=ACTOR)
         invoices.append(forecast_invoice)
-    invoicing.record_payment(
-        conn, actor=ACTOR, customer_id=rid(customers[1]), amount_cents=475,
-        method="card", invoice_id=rid(invoices[1]), reference="FC-PART-1",
+    recorded_payment(
+        conn, network, 475, customer_id=rid(customers[1]),
+        invoice_id=rid(invoices[1]), reference="FC-PART-1",
         received_at=datetime(2027, 1, 5, 9, 0, tzinfo=UTC))
-    invoicing.record_payment(
-        conn, actor=ACTOR, customer_id=rid(customers[3]), amount_cents=950,
+    recorded_payment(
+        conn, network, 950, customer_id=rid(customers[3]),
         method="bank_transfer", invoice_id=rid(invoices[3]),
         reference="FC-FULL-1",
         received_at=datetime(2027, 1, 6, 9, 0, tzinfo=UTC))
