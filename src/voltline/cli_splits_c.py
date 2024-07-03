@@ -7,6 +7,7 @@ import argparse
 from voltline.cli_common import Verb, period_verb, register_verbs, today_verb
 from voltline.domain import (
     splits_billing_d,
+    splits_billing_e,
 )
 
 CLI_SPLITS_C_VERBS: tuple[Verb, ...] = (
@@ -23,6 +24,14 @@ CLI_SPLITS_C_VERBS: tuple[Verb, ...] = (
                 splits_billing_d.payment_status_split),
     period_verb("payment", "method-split", "payment records by method in a period",
                 splits_billing_d.payment_method_split),
+    period_verb("payment", "amount-cents-band-split",
+                "payment records by amount cents band in a period",
+                splits_billing_e.payment_amount_cents_band_split),
+    period_verb("payment", "customer-status-split",
+                "payment records by customer status in a period",
+                splits_billing_e.payment_customer_status_split),
+    period_verb("payment", "month-split", "payment records by month in a period",
+                splits_billing_e.payment_month_split),
 )
 
 
