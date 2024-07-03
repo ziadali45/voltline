@@ -72,3 +72,67 @@ def payment_month_split(conn: sqlite3.Connection, start: date, end: date) -> Rec
         ints=('records', 'total_amount_cents', 'distinct_customers', 'pending_records',
             'completed_records'), key="month", totals=('records', 'total_amount_cents'))
 
+def payment_weekday_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Payment records by weekday in a period.
+
+    amount cents totals grouped by weekday;
+    pending/completed counts and empty weekday slices
+    for payment records grouped by weekday.
+    """
+    return band_report(conn, "SELECT CASE strftime('%w', zpw14.received_at) WHEN '1' THEN "
+        "'monday' WHEN '2' THEN 'tuesday' WHEN '3' THEN 'wednesday' WHEN '4' THEN "
+        "'thursday' WHEN '5' THEN 'friday' WHEN '6' THEN 'saturday' WHEN '0' THEN 'sunday' "
+        "END AS weekday, COUNT(*) AS records, COALESCE(SUM(zpw14.amount_cents), 0) AS "
+        "total_amount_cents, COUNT(DISTINCT zpw14.customer_id) AS distinct_customers, "
+        "COALESCE(SUM(zpw14.status = 'pending'), 0) AS pending_records, "
+        "COALESCE(SUM(zpw14.status = 'completed'), 0) AS completed_records FROM payments "
+        "zpw14 WHERE zpw14.received_at >= ? AND zpw14.received_at < ? GROUP BY weekday "
+        "ORDER BY records DESC, weekday",
+        period_bounds(start, end), rows_key='payment_weekday_rows',
+        labels=('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'),
+        period=(start, end),
+        ints=('records', 'total_amount_cents', 'distinct_customers', 'pending_records',
+            'completed_records'), key="weekday", totals=('records', 'total_amount_cents'))
+
+def payment_day_part_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Payment records by day part in a period.
+
+    amount cents totals grouped by day part;
+    pending/completed counts and empty day part slices
+    for payment records grouped by day part.
+    """
+    return band_report(conn, "SELECT CASE WHEN CAST(strftime('%H', zpdp15.received_at) AS "
+        "INTEGER) < 6 THEN 'night' WHEN CAST(strftime('%H', zpdp15.received_at) AS INTEGER) "
+        "< 12 THEN 'morning' WHEN CAST(strftime('%H', zpdp15.received_at) AS INTEGER) < 18 "
+        "THEN 'afternoon' ELSE 'evening' END AS day_part, COUNT(*) AS records, "
+        "COALESCE(SUM(zpdp15.amount_cents), 0) AS total_amount_cents, COUNT(DISTINCT "
+        "zpdp15.customer_id) AS distinct_customers, COALESCE(SUM(zpdp15.status = "
+        "'pending'), 0) AS pending_records, COALESCE(SUM(zpdp15.status = 'completed'), 0) "
+        "AS completed_records FROM payments zpdp15 WHERE zpdp15.received_at >= ? AND "
+        "zpdp15.received_at < ? GROUP BY day_part ORDER BY records DESC, day_part",
+        period_bounds(start, end), rows_key='payment_day_part_rows',
+        labels=('night', 'morning', 'afternoon', 'evening'), period=(start, end),
+        ints=('records', 'total_amount_cents', 'distinct_customers', 'pending_records',
+            'completed_records'), key="day_part", totals=('records', 'total_amount_cents'))
+
+def payment_age_band_split(conn: sqlite3.Connection, today: date) -> Record:
+    """Payment records by age band as of a date.
+
+    amount cents totals grouped by age band;
+    pending/completed counts and empty age band slices
+    for payment records grouped by age band.
+    """
+    return band_report(conn, "SELECT CASE WHEN julianday(?) - julianday(zpab15.received_at) < "
+        "7 THEN 'under_7d' WHEN julianday(?) - julianday(zpab15.received_at) < 30 THEN "
+        "'7_to_29d' WHEN julianday(?) - julianday(zpab15.received_at) < 90 THEN '30_to_89d' "
+        "ELSE '90_plus_d' END AS age_band, COUNT(*) AS records, "
+        "COALESCE(SUM(zpab15.amount_cents), 0) AS total_amount_cents, COUNT(DISTINCT "
+        "zpab15.customer_id) AS distinct_customers, COALESCE(SUM(zpab15.status = "
+        "'pending'), 0) AS pending_records, COALESCE(SUM(zpab15.status = 'completed'), 0) "
+        "AS completed_records FROM payments zpab15 WHERE zpab15.received_at <= ? GROUP BY "
+        "age_band ORDER BY records DESC, age_band",
+        (today.isoformat(),) * 4, rows_key='payment_age_band_rows',
+        labels=('under_7d', '7_to_29d', '30_to_89d', '90_plus_d'), today=today,
+        ints=('records', 'total_amount_cents', 'distinct_customers', 'pending_records',
+            'completed_records'), key="age_band", totals=('records', 'total_amount_cents'))
+
