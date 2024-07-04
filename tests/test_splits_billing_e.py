@@ -63,3 +63,55 @@ def test_pm12_month(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
             'completed_records': 1, 'total_amount_cents': 150000}},
         records=3, total_amount_cents=153900, count=2)
 
+def test_pw14_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "payment", received_at='2026-12-07T10:00:00Z', status='completed',
+        amount_cents=1500, customer_id=rid(network['customer']), method='card')
+    make(conn, "payment", received_at='2026-12-14T11:00:00Z', status='pending', amount_cents=2400,
+        customer_id=rid(network['customer']), method='card')
+    make(conn, "payment", received_at='2026-12-11T12:00:00Z', status='completed',
+        amount_cents=150000, customer_id=rid(network['customer']), method='card')
+    make(conn, "payment", received_at='2026-11-16T10:00:00Z', status='completed',
+        amount_cents=150000, customer_id=rid(network['customer']), method='card')
+    report = splits_billing_e.payment_weekday_split(conn, *DEC)
+    expect_rows(report, "payment_weekday_rows", "weekday",
+        {
+        'monday': {'records': 2, 'distinct_customers': 1, 'pending_records': 1,
+            'completed_records': 1, 'total_amount_cents': 3900},
+        'friday': {'records': 1, 'distinct_customers': 1, 'pending_records': 0,
+            'completed_records': 1, 'total_amount_cents': 150000}},
+        records=3, total_amount_cents=153900, count=7, zero='tuesday')
+
+def test_pdp15_day_part(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "payment", received_at='2026-12-13T09:00:00Z', status='completed',
+        amount_cents=2501, customer_id=rid(network['customer']), method='card')
+    make(conn, "payment", received_at='2026-12-13T10:00:00Z', status='pending', amount_cents=4002,
+        customer_id=rid(network['customer']), method='card')
+    make(conn, "payment", received_at='2026-12-13T17:00:00Z', status='completed',
+        amount_cents=250003, customer_id=rid(network['customer']), method='card')
+    make(conn, "payment", received_at='2026-11-18T10:00:00Z', status='completed',
+        amount_cents=250003, customer_id=rid(network['customer']), method='card')
+    report = splits_billing_e.payment_day_part_split(conn, *DEC)
+    expect_rows(report, "payment_day_part_rows", "day_part",
+        {
+        'morning': {'records': 2, 'distinct_customers': 1, 'pending_records': 1,
+            'completed_records': 1, 'total_amount_cents': 6503},
+        'afternoon': {'records': 1, 'distinct_customers': 1, 'pending_records': 0,
+            'completed_records': 1, 'total_amount_cents': 250003}},
+        records=3, total_amount_cents=256506, count=4, zero='night')
+
+def test_pab15_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "payment", received_at='2026-12-27T10:00:00Z', status='completed',
+        amount_cents=1506, customer_id=rid(network['customer']), method='card')
+    make(conn, "payment", received_at='2026-12-26T11:00:00Z', status='pending', amount_cents=2412,
+        customer_id=rid(network['customer']), method='card')
+    make(conn, "payment", received_at='2026-11-19T12:00:00Z', status='completed',
+        amount_cents=150018, customer_id=rid(network['customer']), method='card')
+    report = splits_billing_e.payment_age_band_split(conn, date(2026, 12, 31))
+    expect_rows(report, "payment_age_band_rows", "age_band",
+        {
+        'under_7d': {'records': 2, 'distinct_customers': 1, 'pending_records': 1,
+            'completed_records': 1, 'total_amount_cents': 3918},
+        '30_to_89d': {'records': 1, 'distinct_customers': 1, 'pending_records': 0,
+            'completed_records': 1, 'total_amount_cents': 150018}},
+        records=3, total_amount_cents=153936, count=4, zero='7_to_29d')
+

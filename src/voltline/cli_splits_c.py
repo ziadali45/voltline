@@ -32,6 +32,12 @@ CLI_SPLITS_C_VERBS: tuple[Verb, ...] = (
                 splits_billing_e.payment_customer_status_split),
     period_verb("payment", "month-split", "payment records by month in a period",
                 splits_billing_e.payment_month_split),
+    period_verb("payment", "weekday-split", "payment records by weekday in a period",
+                splits_billing_e.payment_weekday_split),
+    period_verb("payment", "day-part-split", "payment records by day part in a period",
+                splits_billing_e.payment_day_part_split),
+    today_verb("payment", "age-band-split", "payment records by age band as of a date",
+                splits_billing_e.payment_age_band_split),
 )
 
 
