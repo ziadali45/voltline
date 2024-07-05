@@ -8,6 +8,7 @@ from voltline.cli_common import Verb, period_verb, register_verbs, today_verb
 from voltline.domain import (
     splits_billing_d,
     splits_billing_e,
+    splits_estate,
 )
 
 CLI_SPLITS_C_VERBS: tuple[Verb, ...] = (
@@ -38,6 +39,13 @@ CLI_SPLITS_C_VERBS: tuple[Verb, ...] = (
                 splits_billing_e.payment_day_part_split),
     today_verb("payment", "age-band-split", "payment records by age band as of a date",
                 splits_billing_e.payment_age_band_split),
+    Verb("site", "status-split", "site records by status across the estate",
+                splits_estate.site_status_split, actor=False),
+    Verb("site", "city-split", "site records by city across the estate",
+                splits_estate.site_city_split, actor=False),
+    Verb("site", "grid-capacity-kw-band-split",
+                "site records by grid capacity kw band across the estate",
+                splits_estate.site_grid_capacity_kw_band_split, actor=False),
 )
 
 
