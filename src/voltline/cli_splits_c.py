@@ -46,6 +46,13 @@ CLI_SPLITS_C_VERBS: tuple[Verb, ...] = (
     Verb("site", "grid-capacity-kw-band-split",
                 "site records by grid capacity kw band across the estate",
                 splits_estate.site_grid_capacity_kw_band_split, actor=False),
+    period_verb("charge-point", "status-split", "charge point records by status in a period",
+                splits_estate.charge_point_status_split),
+    period_verb("charge-point", "vendor-split", "charge point records by vendor in a period",
+                splits_estate.charge_point_vendor_split),
+    period_verb("charge-point", "max-power-kw-band-split",
+                "charge point records by max power kw band in a period",
+                splits_estate.charge_point_max_power_kw_band_split),
 )
 
 
