@@ -9,6 +9,7 @@ from voltline.domain import (
     splits_billing_d,
     splits_billing_e,
     splits_estate,
+    splits_estate_b,
 )
 
 CLI_SPLITS_C_VERBS: tuple[Verb, ...] = (
@@ -53,6 +54,13 @@ CLI_SPLITS_C_VERBS: tuple[Verb, ...] = (
     period_verb("charge-point", "max-power-kw-band-split",
                 "charge point records by max power kw band in a period",
                 splits_estate.charge_point_max_power_kw_band_split),
+    period_verb("charge-point", "site-status-split",
+                "charge point records by site status in a period",
+                splits_estate_b.charge_point_site_status_split),
+    period_verb("charge-point", "month-split", "charge point records by month in a period",
+                splits_estate_b.charge_point_month_split),
+    period_verb("charge-point", "weekday-split", "charge point records by weekday in a period",
+                splits_estate_b.charge_point_weekday_split),
 )
 
 
