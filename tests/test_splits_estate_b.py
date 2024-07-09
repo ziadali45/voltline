@@ -63,3 +63,49 @@ def test_cpw19_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> 
             'offline_records': 0, 'total_max_power_kw': 712}},
         records=3, total_max_power_kw=828, count=7, zero='tuesday')
 
+def test_cpab20_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "charge_point", installed_on='2026-12-27', status='offline', max_power_kw=113,
+        site_id=rid(network['site']))
+    make(conn, "charge_point", installed_on='2026-12-26', status='online', max_power_kw=156,
+        site_id=rid(network['site']))
+    make(conn, "charge_point", installed_on='2026-11-19', status='offline', max_power_kw=1759,
+        site_id=rid(network['site']))
+    report = splits_estate_b.charge_point_age_band_split(conn, date(2026, 12, 31))
+    expect_rows(report, "charge_point_age_band_rows", "age_band",
+        {
+        'under_7d': {'records': 2, 'distinct_sites': 1, 'online_records': 1,
+            'offline_records': 1, 'total_max_power_kw': 269},
+        '30_to_89d': {'records': 1, 'distinct_sites': 1, 'online_records': 0,
+            'offline_records': 1, 'total_max_power_kw': 1759}},
+        records=3, total_max_power_kw=2028, count=4, zero='7_to_29d')
+
+def test_cs15_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "connector", status='available', max_power_kw=68,
+        charge_point_id=rid(network['charge_point']))
+    make(conn, "connector", status='charging', max_power_kw=94,
+        charge_point_id=rid(network['charge_point']))
+    make(conn, "connector", status='charging', max_power_kw=1056,
+        charge_point_id=rid(network['charge_point']))
+    report = splits_estate_b.connector_status_split(conn)
+    expect_rows(report, "connector_status_rows", "status",
+        {
+        'available': {'records': 2, 'distinct_charge_points': 1, 'total_max_power_kw': 218},
+        'charging': {'records': 2, 'distinct_charge_points': 1, 'total_max_power_kw': 1150}},
+        records=4, total_max_power_kw=1368, count=5, zero='reserved')
+
+def test_cs17_standard(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "connector", standard='ccs', status='charging', max_power_kw=110,
+        charge_point_id=rid(network['charge_point']))
+    make(conn, "connector", standard='chademo', status='available', max_power_kw=150,
+        charge_point_id=rid(network['charge_point']))
+    make(conn, "connector", standard='chademo', status='charging', max_power_kw=1750,
+        charge_point_id=rid(network['charge_point']))
+    report = splits_estate_b.connector_standard_split(conn)
+    expect_rows(report, "connector_standard_rows", "standard",
+        {
+        'ccs': {'records': 2, 'distinct_charge_points': 1, 'available_records': 1,
+                'charging_records': 1, 'total_max_power_kw': 260},
+        'chademo': {'records': 2, 'distinct_charge_points': 1, 'available_records': 1,
+            'charging_records': 1, 'total_max_power_kw': 1900}},
+        records=4, total_max_power_kw=2160, count=6, zero='type2')
+
