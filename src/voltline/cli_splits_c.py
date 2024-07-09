@@ -61,6 +61,12 @@ CLI_SPLITS_C_VERBS: tuple[Verb, ...] = (
                 splits_estate_b.charge_point_month_split),
     period_verb("charge-point", "weekday-split", "charge point records by weekday in a period",
                 splits_estate_b.charge_point_weekday_split),
+    today_verb("charge-point", "age-band-split", "charge point records by age band as of a date",
+                splits_estate_b.charge_point_age_band_split),
+    Verb("connector", "status-split", "connector records by status across the estate",
+                splits_estate_b.connector_status_split, actor=False),
+    Verb("connector", "standard-split", "connector records by standard across the estate",
+                splits_estate_b.connector_standard_split, actor=False),
 )
 
 
