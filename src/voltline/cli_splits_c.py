@@ -10,6 +10,7 @@ from voltline.domain import (
     splits_billing_e,
     splits_estate,
     splits_estate_b,
+    splits_estate_c,
 )
 
 CLI_SPLITS_C_VERBS: tuple[Verb, ...] = (
@@ -67,6 +68,15 @@ CLI_SPLITS_C_VERBS: tuple[Verb, ...] = (
                 splits_estate_b.connector_status_split, actor=False),
     Verb("connector", "standard-split", "connector records by standard across the estate",
                 splits_estate_b.connector_standard_split, actor=False),
+    Verb("connector", "max-power-kw-band-split",
+                "connector records by max power kw band across the estate",
+                splits_estate_c.connector_max_power_kw_band_split, actor=False),
+    Verb("connector", "cable-length-m-band-split",
+                "connector records by cable length m band across the estate",
+                splits_estate_c.connector_cable_length_m_band_split, actor=False),
+    Verb("connector", "charge-point-status-split",
+                "connector records by charge point status across the estate",
+                splits_estate_c.connector_charge_point_status_split, actor=False),
 )
 
 
