@@ -11,6 +11,7 @@ from voltline.domain import (
     splits_estate,
     splits_estate_b,
     splits_estate_c,
+    splits_people,
 )
 
 CLI_SPLITS_C_VERBS: tuple[Verb, ...] = (
@@ -77,6 +78,13 @@ CLI_SPLITS_C_VERBS: tuple[Verb, ...] = (
     Verb("connector", "charge-point-status-split",
                 "connector records by charge point status across the estate",
                 splits_estate_c.connector_charge_point_status_split, actor=False),
+    period_verb("customer", "status-split", "customer records by status in a period",
+                splits_people.customer_status_split),
+    period_verb("customer", "name-split", "customer records by name in a period",
+                splits_people.customer_name_split),
+    period_verb("customer", "credit-limit-cents-band-split",
+                "customer records by credit limit cents band in a period",
+                splits_people.customer_credit_limit_cents_band_split),
 )
 
 
