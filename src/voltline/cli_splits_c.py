@@ -85,6 +85,12 @@ CLI_SPLITS_C_VERBS: tuple[Verb, ...] = (
     period_verb("customer", "credit-limit-cents-band-split",
                 "customer records by credit limit cents band in a period",
                 splits_people.customer_credit_limit_cents_band_split),
+    period_verb("customer", "month-split", "customer records by month in a period",
+                splits_people.customer_month_split),
+    period_verb("customer", "weekday-split", "customer records by weekday in a period",
+                splits_people.customer_weekday_split),
+    today_verb("customer", "age-band-split", "customer records by age band as of a date",
+                splits_people.customer_age_band_split),
 )
 
 
