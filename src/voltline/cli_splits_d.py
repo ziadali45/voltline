@@ -18,6 +18,13 @@ CLI_SPLITS_D_VERBS: tuple[Verb, ...] = (
     Verb("vehicle", "battery-capacity-kwh-band-split",
                 "vehicle records by battery capacity kwh band across the estate",
                 splits_people_b.vehicle_battery_capacity_kwh_band_split, actor=False),
+    Verb("vehicle", "max-charge-kw-band-split",
+                "vehicle records by max charge kw band across the estate",
+                splits_people_b.vehicle_max_charge_kw_band_split, actor=False),
+    Verb("vehicle", "customer-status-split", "vehicle records by customer status across the estate",
+                splits_people_b.vehicle_customer_status_split, actor=False),
+    Verb("notification", "status-split", "notification records by status across the estate",
+                splits_people_b.notification_status_split, actor=False),
 )
 
 
