@@ -53,3 +53,45 @@ def test_vbckb32_battery_capacity_kwh_band(
             'total_battery_capacity_kwh': 272}},
         records=3, total_battery_capacity_kwh=330, count=3, zero='60_to_84kwh')
 
+def test_vmckb25_max_charge_kw_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "vehicle", max_charge_kw=82, battery_capacity_kwh=166,
+        customer_id=rid(network['customer']))
+    make(conn, "vehicle", max_charge_kw=88, battery_capacity_kwh=212,
+        customer_id=rid(network['customer']))
+    make(conn, "vehicle", max_charge_kw=330, battery_capacity_kwh=418,
+        customer_id=rid(network['customer']))
+    report = splits_people_b.vehicle_max_charge_kw_band_split(conn)
+    expect_rows(report, "vehicle_max_charge_kw_band_rows", "max_charge_kw_band",
+        {
+        'under_100kw': {'records': 2, 'distinct_customers': 1,
+            'total_battery_capacity_kwh': 378},
+        '200_plus_kw': {'records': 1, 'distinct_customers': 1,
+            'total_battery_capacity_kwh': 418}},
+        records=3, total_battery_capacity_kwh=796, count=3, zero='100_to_199kw')
+
+def test_vcs22_customer_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    vcs22_cust_b = make(conn, 'customer', status='suspended')
+    make(conn, "vehicle", battery_capacity_kwh=202, customer_id=rid(network['customer']))
+    make(conn, "vehicle", battery_capacity_kwh=254, customer_id=rid(network['customer']))
+    make(conn, "vehicle", battery_capacity_kwh=506, customer_id=rid(vcs22_cust_b))
+    report = splits_people_b.vehicle_customer_status_split(conn)
+    expect_rows(report, "vehicle_customer_status_rows", "customer_status",
+        {
+        'active': {'records': 2, 'distinct_customers': 1, 'total_battery_capacity_kwh': 456},
+        'suspended': {'records': 1, 'distinct_customers': 1, 'total_battery_capacity_kwh': 506}},
+        records=3, total_battery_capacity_kwh=962, count=3, zero='closed')
+
+def test_ns18_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "notification", status='queued', customer_id=rid(network['customer']),
+        channel='email', template='receipt', payload_summary='ns18 payload 1')
+    make(conn, "notification", status='sent', customer_id=rid(network['customer']),
+        channel='email', template='receipt', payload_summary='ns18 payload 2')
+    make(conn, "notification", status='sent', customer_id=rid(network['customer']),
+        channel='email', template='receipt', payload_summary='ns18 payload 3')
+    report = splits_people_b.notification_status_split(conn)
+    expect_rows(report, "notification_status_rows", "status",
+        {
+        'queued': {'records': 1, 'distinct_customers': 1},
+        'sent': {'records': 2, 'distinct_customers': 1}},
+        records=3, count=3, zero='failed')
+
