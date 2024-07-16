@@ -7,6 +7,7 @@ import argparse
 from voltline.cli_common import Verb, register_verbs
 from voltline.domain import (
     splits_people_b,
+    splits_people_c,
 )
 
 CLI_SPLITS_D_VERBS: tuple[Verb, ...] = (
@@ -25,6 +26,13 @@ CLI_SPLITS_D_VERBS: tuple[Verb, ...] = (
                 splits_people_b.vehicle_customer_status_split, actor=False),
     Verb("notification", "status-split", "notification records by status across the estate",
                 splits_people_b.notification_status_split, actor=False),
+    Verb("notification", "channel-split", "notification records by channel across the estate",
+                splits_people_c.notification_channel_split, actor=False),
+    Verb("notification", "template-split", "notification records by template across the estate",
+                splits_people_c.notification_template_split, actor=False),
+    Verb("notification", "customer-status-split",
+                "notification records by customer status across the estate",
+                splits_people_c.notification_customer_status_split, actor=False),
 )
 
 
