@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from voltline.cli_common import Verb, register_verbs
+from voltline.cli_common import Verb, period_verb, register_verbs
 from voltline.domain import (
     splits_people_b,
     splits_people_c,
@@ -33,6 +33,13 @@ CLI_SPLITS_D_VERBS: tuple[Verb, ...] = (
     Verb("notification", "customer-status-split",
                 "notification records by customer status across the estate",
                 splits_people_c.notification_customer_status_split, actor=False),
+    period_verb("api-key", "status-split", "api key records by status in a period",
+                splits_people_c.api_key_status_split),
+    period_verb("api-key", "scopes-split", "api key records by scopes in a period",
+                splits_people_c.api_key_scopes_split),
+    period_verb("api-key", "customer-status-split",
+                "api key records by customer status in a period",
+                splits_people_c.api_key_customer_status_split),
 )
 
 
