@@ -8,6 +8,7 @@ from voltline.cli_common import Verb, period_verb, register_verbs
 from voltline.domain import (
     splits_people_b,
     splits_people_c,
+    splits_people_d,
 )
 
 CLI_SPLITS_D_VERBS: tuple[Verb, ...] = (
@@ -40,6 +41,12 @@ CLI_SPLITS_D_VERBS: tuple[Verb, ...] = (
     period_verb("api-key", "customer-status-split",
                 "api key records by customer status in a period",
                 splits_people_c.api_key_customer_status_split),
+    period_verb("api-key", "month-split", "api key records by month in a period",
+                splits_people_d.api_key_month_split),
+    period_verb("api-key", "weekday-split", "api key records by weekday in a period",
+                splits_people_d.api_key_weekday_split),
+    period_verb("api-key", "day-part-split", "api key records by day part in a period",
+                splits_people_d.api_key_day_part_split),
 )
 
 
