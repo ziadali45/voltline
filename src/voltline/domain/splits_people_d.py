@@ -75,3 +75,23 @@ def api_key_day_part_split(conn: sqlite3.Connection, start: date, end: date) -> 
         ints=('records', 'distinct_customers', 'active_records', 'revoked_records'),
         key="day_part", totals=('records',))
 
+def api_key_age_band_split(conn: sqlite3.Connection, today: date) -> Record:
+    """Api Key records by age band as of a date.
+
+    Record counts grouped by age band;
+    active/revoked counts and empty age band slices
+    for api key records grouped by age band.
+    """
+    return band_report(conn, "SELECT CASE WHEN julianday(?) - julianday(zakab15.expires_at) < "
+        "7 THEN 'under_7d' WHEN julianday(?) - julianday(zakab15.expires_at) < 30 THEN "
+        "'7_to_29d' WHEN julianday(?) - julianday(zakab15.expires_at) < 90 THEN '30_to_89d' "
+        "ELSE '90_plus_d' END AS age_band, COUNT(*) AS records, COUNT(DISTINCT "
+        "zakab15.customer_id) AS distinct_customers, COALESCE(SUM(zakab15.status = "
+        "'active'), 0) AS active_records, COALESCE(SUM(zakab15.status = 'revoked'), 0) AS "
+        "revoked_records FROM api_keys zakab15 WHERE zakab15.expires_at <= ? GROUP BY "
+        "age_band ORDER BY records DESC, age_band",
+        (today.isoformat(),) * 4, rows_key='api_key_age_band_rows',
+        labels=('under_7d', '7_to_29d', '30_to_89d', '90_plus_d'), today=today,
+        ints=('records', 'distinct_customers', 'active_records', 'revoked_records'),
+        key="age_band", totals=('records',))
+
