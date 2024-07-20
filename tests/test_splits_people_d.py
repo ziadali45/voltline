@@ -62,3 +62,19 @@ def test_akdp15_day_part(conn: sqlite3.Connection, network: dict[str, Record]) -
             'revoked_records': 1}},
         records=3, count=4, zero='night')
 
+def test_akab15_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "api_key", expires_at='2026-12-27T10:00:00Z', status='revoked',
+        customer_id=rid(network['customer']), label='akab15-key-1')
+    make(conn, "api_key", expires_at='2026-12-26T11:00:00Z', status='active',
+        customer_id=rid(network['customer']), label='akab15-key-2')
+    make(conn, "api_key", expires_at='2026-11-19T12:00:00Z', status='revoked',
+        customer_id=rid(network['customer']), label='akab15-key-3')
+    report = splits_people_d.api_key_age_band_split(conn, date(2026, 12, 31))
+    expect_rows(report, "api_key_age_band_rows", "age_band",
+        {
+        'under_7d': {'records': 2, 'distinct_customers': 1, 'active_records': 1,
+            'revoked_records': 1},
+        '30_to_89d': {'records': 1, 'distinct_customers': 1, 'active_records': 0,
+            'revoked_records': 1}},
+        records=3, count=4, zero='7_to_29d')
+

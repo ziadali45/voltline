@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from voltline.cli_common import Verb, period_verb, register_verbs
+from voltline.cli_common import Verb, period_verb, register_verbs, today_verb
 from voltline.domain import (
     splits_people_b,
     splits_people_c,
@@ -47,6 +47,8 @@ CLI_SPLITS_D_VERBS: tuple[Verb, ...] = (
                 splits_people_d.api_key_weekday_split),
     period_verb("api-key", "day-part-split", "api key records by day part in a period",
                 splits_people_d.api_key_day_part_split),
+    today_verb("api-key", "age-band-split", "api key records by age band as of a date",
+                splits_people_d.api_key_age_band_split),
 )
 
 
