@@ -66,3 +66,60 @@ def tariff_energy_rate_cents_per_kwh_band_split(conn: sqlite3.Connection) -> Rec
         ints=('records', 'total_energy_rate_cents_per_kwh', 'draft_records', 'active_records'),
         key="energy_rate_cents_per_kwh_band", totals=('records', 'total_energy_rate_cents_per_kwh'))
 
+def tariff_session_fee_cents_band_split(conn: sqlite3.Connection) -> Record:
+    """Tariff records by session fee cents band across the estate.
+
+    energy rate cents per kwh totals grouped by session fee cents band;
+    draft/active counts and empty session fee cents band slices
+    for tariff records grouped by session fee cents band.
+    """
+    return band_report(conn, "SELECT CASE WHEN ztsfcb28.session_fee_cents < 50 THEN "
+        "'under_50c' WHEN ztsfcb28.session_fee_cents < 100 THEN '50_to_99c' ELSE "
+        "'100_plus_c' END AS session_fee_cents_band, COUNT(*) AS records, "
+        "COALESCE(SUM(ztsfcb28.energy_rate_cents_per_kwh), 0) AS "
+        "total_energy_rate_cents_per_kwh, COALESCE(SUM(ztsfcb28.status = 'draft'), 0) AS "
+        "draft_records, COALESCE(SUM(ztsfcb28.status = 'active'), 0) AS active_records FROM "
+        "tariffs ztsfcb28 GROUP BY session_fee_cents_band ORDER BY records DESC, "
+        "session_fee_cents_band",
+        (), rows_key='tariff_session_fee_cents_band_rows',
+        labels=('under_50c', '50_to_99c', '100_plus_c'),
+        ints=('records', 'total_energy_rate_cents_per_kwh', 'draft_records', 'active_records'),
+        key="session_fee_cents_band", totals=('records', 'total_energy_rate_cents_per_kwh'))
+
+def tariff_band_rate_cents_per_kwh_band_split(conn: sqlite3.Connection) -> Record:
+    """Tariff Band records by rate cents per kwh band across the estate.
+
+    rate cents per kwh totals grouped by rate cents per kwh band;
+    Empty rate cents per kwh band slices stay at zero in this split
+    for tariff band records grouped by rate cents per kwh band.
+    """
+    return band_report(conn, "SELECT CASE WHEN ztbrcpkb34.rate_cents_per_kwh < 30 THEN "
+        "'under_30c' WHEN ztbrcpkb34.rate_cents_per_kwh < 60 THEN '30_to_59c' ELSE "
+        "'60_plus_c' END AS rate_cents_per_kwh_band, COUNT(*) AS records, "
+        "COALESCE(SUM(ztbrcpkb34.rate_cents_per_kwh), 0) AS total_rate_cents_per_kwh, "
+        "COUNT(DISTINCT ztbrcpkb34.tariff_id) AS distinct_tariffs FROM tariff_bands "
+        "ztbrcpkb34 GROUP BY rate_cents_per_kwh_band ORDER BY records DESC, "
+        "rate_cents_per_kwh_band",
+        (), rows_key='tariff_band_rate_cents_per_kwh_band_rows',
+        labels=('under_30c', '30_to_59c', '60_plus_c'),
+        ints=('records', 'total_rate_cents_per_kwh', 'distinct_tariffs'),
+        key="rate_cents_per_kwh_band", totals=('records', 'total_rate_cents_per_kwh'))
+
+def tariff_band_start_minute_band_split(conn: sqlite3.Connection) -> Record:
+    """Tariff Band records by start minute band across the estate.
+
+    rate cents per kwh totals grouped by start minute band;
+    Empty start minute band slices stay at zero in this split
+    for tariff band records grouped by start minute band.
+    """
+    return band_report(conn, "SELECT CASE WHEN ztbsmb28.start_minute < 360 THEN 'before_0600' "
+        "WHEN ztbsmb28.start_minute < 1080 THEN '0600_to_1759' ELSE '1800_plus' END AS "
+        "start_minute_band, COUNT(*) AS records, COALESCE(SUM(ztbsmb28.rate_cents_per_kwh), "
+        "0) AS total_rate_cents_per_kwh, COUNT(DISTINCT ztbsmb28.tariff_id) AS "
+        "distinct_tariffs FROM tariff_bands ztbsmb28 GROUP BY start_minute_band ORDER BY "
+        "records DESC, start_minute_band",
+        (), rows_key='tariff_band_start_minute_band_rows',
+        labels=('before_0600', '0600_to_1759', '1800_plus'),
+        ints=('records', 'total_rate_cents_per_kwh', 'distinct_tariffs'),
+        key="start_minute_band", totals=('records', 'total_rate_cents_per_kwh'))
+
