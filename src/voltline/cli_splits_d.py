@@ -57,6 +57,15 @@ CLI_SPLITS_D_VERBS: tuple[Verb, ...] = (
     Verb("tariff", "energy-rate-cents-per-kwh-band-split",
                 "tariff records by energy rate cents per kwh band across the estate",
                 splits_pricing.tariff_energy_rate_cents_per_kwh_band_split, actor=False),
+    Verb("tariff", "session-fee-cents-band-split",
+                "tariff records by session fee cents band across the estate",
+                splits_pricing.tariff_session_fee_cents_band_split, actor=False),
+    Verb("tariff-band", "rate-cents-per-kwh-band-split",
+                "tariff band records by rate cents per kwh band across the estate",
+                splits_pricing.tariff_band_rate_cents_per_kwh_band_split, actor=False),
+    Verb("tariff-band", "start-minute-band-split",
+                "tariff band records by start minute band across the estate",
+                splits_pricing.tariff_band_start_minute_band_split, actor=False),
 )
 
 
