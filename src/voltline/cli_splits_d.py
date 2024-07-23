@@ -10,6 +10,7 @@ from voltline.domain import (
     splits_people_c,
     splits_people_d,
     splits_pricing,
+    splits_pricing_b,
 )
 
 CLI_SPLITS_D_VERBS: tuple[Verb, ...] = (
@@ -66,6 +67,14 @@ CLI_SPLITS_D_VERBS: tuple[Verb, ...] = (
     Verb("tariff-band", "start-minute-band-split",
                 "tariff band records by start minute band across the estate",
                 splits_pricing.tariff_band_start_minute_band_split, actor=False),
+    Verb("tariff-band", "tariff-status-split",
+                "tariff band records by tariff status across the estate",
+                splits_pricing_b.tariff_band_tariff_status_split, actor=False),
+    Verb("roaming-partner", "status-split", "roaming partner records by status across the estate",
+                splits_pricing_b.roaming_partner_status_split, actor=False),
+    Verb("roaming-partner", "settlement-currency-split",
+                "roaming partner records by settlement currency across the estate",
+                splits_pricing_b.roaming_partner_settlement_currency_split, actor=False),
 )
 
 
