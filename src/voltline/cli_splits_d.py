@@ -75,6 +75,14 @@ CLI_SPLITS_D_VERBS: tuple[Verb, ...] = (
     Verb("roaming-partner", "settlement-currency-split",
                 "roaming partner records by settlement currency across the estate",
                 splits_pricing_b.roaming_partner_settlement_currency_split, actor=False),
+    Verb("roaming-partner", "commission-bps-band-split",
+                "roaming partner records by commission bps band across the estate",
+                splits_pricing_b.roaming_partner_commission_bps_band_split, actor=False),
+    period_verb("settlement", "status-split", "settlement records by status in a period",
+                splits_pricing_b.settlement_status_split),
+    period_verb("settlement", "roaming-partner-status-split",
+                "settlement records by roaming partner status in a period",
+                splits_pricing_b.settlement_roaming_partner_status_split),
 )
 
 
