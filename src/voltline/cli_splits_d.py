@@ -11,6 +11,7 @@ from voltline.domain import (
     splits_people_d,
     splits_pricing,
     splits_pricing_b,
+    splits_pricing_c,
 )
 
 CLI_SPLITS_D_VERBS: tuple[Verb, ...] = (
@@ -83,6 +84,12 @@ CLI_SPLITS_D_VERBS: tuple[Verb, ...] = (
     period_verb("settlement", "roaming-partner-status-split",
                 "settlement records by roaming partner status in a period",
                 splits_pricing_b.settlement_roaming_partner_status_split),
+    period_verb("settlement", "month-split", "settlement records by month in a period",
+                splits_pricing_c.settlement_month_split),
+    period_verb("settlement", "weekday-split", "settlement records by weekday in a period",
+                splits_pricing_c.settlement_weekday_split),
+    today_verb("settlement", "age-band-split", "settlement records by age band as of a date",
+                splits_pricing_c.settlement_age_band_split),
 )
 
 
