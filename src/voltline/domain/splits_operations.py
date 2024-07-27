@@ -66,3 +66,62 @@ def fault_source_split(conn: sqlite3.Connection, start: date, end: date) -> Reco
         ints=('records', 'distinct_charge_points', 'open_records', 'acknowledged_records'),
         key="source", totals=('records',))
 
+def fault_charge_point_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Fault records by charge point status in a period.
+
+    Record counts grouped by charge point status;
+    open/acknowledged counts and empty charge point status slices
+    for fault records grouped by charge point status.
+    """
+    return band_report(conn, "SELECT pfcps24.status AS charge_point_status, COUNT(*) AS "
+        "records, COUNT(DISTINCT zfcps24.charge_point_id) AS distinct_charge_points, "
+        "COALESCE(SUM(zfcps24.status = 'open'), 0) AS open_records, "
+        "COALESCE(SUM(zfcps24.status = 'acknowledged'), 0) AS acknowledged_records FROM "
+        "faults zfcps24 JOIN charge_points pfcps24 ON pfcps24.id = zfcps24.charge_point_id "
+        "WHERE zfcps24.reported_at >= ? AND zfcps24.reported_at < ? GROUP BY "
+        "charge_point_status ORDER BY records DESC, charge_point_status",
+        period_bounds(start, end), rows_key='fault_charge_point_status_rows',
+        labels=('online', 'offline', 'faulted', 'maintenance', 'decommissioned'),
+        period=(start, end),
+        ints=('records', 'distinct_charge_points', 'open_records', 'acknowledged_records'),
+        key="charge_point_status", totals=('records',))
+
+def fault_month_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Fault records by month in a period.
+
+    Record counts grouped by month;
+    open/acknowledged counts and empty month slices
+    for fault records grouped by month.
+    """
+    return band_report(conn, "SELECT strftime('%Y-%m', zfm10.reported_at) AS month, COUNT(*) "
+        "AS records, COUNT(DISTINCT zfm10.charge_point_id) AS distinct_charge_points, "
+        "COALESCE(SUM(zfm10.status = 'open'), 0) AS open_records, COALESCE(SUM(zfm10.status "
+        "= 'acknowledged'), 0) AS acknowledged_records FROM faults zfm10 WHERE "
+        "zfm10.reported_at >= ? AND zfm10.reported_at < ? GROUP BY month ORDER BY records "
+        "DESC, month",
+        period_bounds(start, end), rows_key='fault_month_rows',
+        labels=('2026-11', '2026-12'), period=(start, end),
+        ints=('records', 'distinct_charge_points', 'open_records', 'acknowledged_records'),
+        key="month", totals=('records',))
+
+def fault_weekday_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Fault records by weekday in a period.
+
+    Record counts grouped by weekday;
+    open/acknowledged counts and empty weekday slices
+    for fault records grouped by weekday.
+    """
+    return band_report(conn, "SELECT CASE strftime('%w', zfw12.reported_at) WHEN '1' THEN "
+        "'monday' WHEN '2' THEN 'tuesday' WHEN '3' THEN 'wednesday' WHEN '4' THEN "
+        "'thursday' WHEN '5' THEN 'friday' WHEN '6' THEN 'saturday' WHEN '0' THEN 'sunday' "
+        "END AS weekday, COUNT(*) AS records, COUNT(DISTINCT zfw12.charge_point_id) AS "
+        "distinct_charge_points, COALESCE(SUM(zfw12.status = 'open'), 0) AS open_records, "
+        "COALESCE(SUM(zfw12.status = 'acknowledged'), 0) AS acknowledged_records FROM "
+        "faults zfw12 WHERE zfw12.reported_at >= ? AND zfw12.reported_at < ? GROUP BY "
+        "weekday ORDER BY records DESC, weekday",
+        period_bounds(start, end), rows_key='fault_weekday_rows',
+        labels=('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'),
+        period=(start, end),
+        ints=('records', 'distinct_charge_points', 'open_records', 'acknowledged_records'),
+        key="weekday", totals=('records',))
+
