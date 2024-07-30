@@ -30,6 +30,15 @@ CLI_SPLITS_E_VERBS: tuple[Verb, ...] = (
                 splits_operations_b.fault_age_band_split),
     period_verb("maintenance-job", "status-split", "maintenance job records by status in a period",
                 splits_operations_b.maintenance_job_status_split),
+    period_verb("maintenance-job", "technician-split",
+                "maintenance job records by technician in a period",
+                splits_operations_b.maintenance_job_technician_split),
+    period_verb("maintenance-job", "estimated-cost-cents-band-split",
+                "maintenance job records by estimated cost cents band in a period",
+                splits_operations_b.maintenance_job_estimated_cost_cents_band_split),
+    period_verb("maintenance-job", "charge-point-status-split",
+                "maintenance job records by charge point status in a period",
+                splits_operations_b.maintenance_job_charge_point_status_split),
 )
 
 
