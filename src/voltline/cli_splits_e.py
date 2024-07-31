@@ -8,6 +8,7 @@ from voltline.cli_common import Verb, period_verb, register_verbs, today_verb
 from voltline.domain import (
     splits_operations,
     splits_operations_b,
+    splits_operations_c,
 )
 
 CLI_SPLITS_E_VERBS: tuple[Verb, ...] = (
@@ -39,6 +40,14 @@ CLI_SPLITS_E_VERBS: tuple[Verb, ...] = (
     period_verb("maintenance-job", "charge-point-status-split",
                 "maintenance job records by charge point status in a period",
                 splits_operations_b.maintenance_job_charge_point_status_split),
+    period_verb("maintenance-job", "month-split", "maintenance job records by month in a period",
+                splits_operations_c.maintenance_job_month_split),
+    period_verb("maintenance-job", "weekday-split",
+                "maintenance job records by weekday in a period",
+                splits_operations_c.maintenance_job_weekday_split),
+    today_verb("maintenance-job", "age-band-split",
+                "maintenance job records by age band as of a date",
+                splits_operations_c.maintenance_job_age_band_split),
 )
 
 
