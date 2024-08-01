@@ -81,3 +81,56 @@ def maintenance_job_age_band_split(conn: sqlite3.Connection, today: date) -> Rec
             'scheduled_records', 'in_progress_records'),
         key="age_band", totals=('records', 'total_estimated_cost_cents'))
 
+def load_event_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Load Event records by status in a period.
+
+    cap kw totals grouped by status;
+    Empty status slices stay at zero in this split
+    for load event records grouped by status.
+    """
+    return band_report(conn, "SELECT zles16.status AS status, COUNT(*) AS records, "
+        "COALESCE(SUM(zles16.cap_kw), 0) AS total_cap_kw, COUNT(DISTINCT zles16.site_id) AS "
+        "distinct_sites FROM load_events zles16 WHERE zles16.starts_at >= ? AND "
+        "zles16.starts_at < ? GROUP BY status ORDER BY records DESC, status",
+        period_bounds(start, end), rows_key='load_event_status_rows',
+        labels=('scheduled', 'active', 'completed', 'cancelled'), period=(start, end),
+        ints=('records', 'total_cap_kw', 'distinct_sites'),
+        key="status", totals=('records', 'total_cap_kw'))
+
+def load_event_reason_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Load Event records by reason in a period.
+
+    cap kw totals grouped by reason;
+    scheduled/active counts and empty reason slices
+    for load event records grouped by reason.
+    """
+    return band_report(conn, "SELECT zler16.reason AS reason, COUNT(*) AS records, "
+        "COALESCE(SUM(zler16.cap_kw), 0) AS total_cap_kw, COUNT(DISTINCT zler16.site_id) AS "
+        "distinct_sites, COALESCE(SUM(zler16.status = 'scheduled'), 0) AS "
+        "scheduled_records, COALESCE(SUM(zler16.status = 'active'), 0) AS active_records "
+        "FROM load_events zler16 WHERE zler16.starts_at >= ? AND zler16.starts_at < ? GROUP "
+        "BY reason ORDER BY records DESC, reason",
+        period_bounds(start, end), rows_key='load_event_reason_rows',
+        labels=('grid_signal', 'peak_shaving', 'maintenance', 'emergency'), period=(start, end),
+        ints=('records', 'total_cap_kw', 'distinct_sites', 'scheduled_records',
+            'active_records'), key="reason", totals=('records', 'total_cap_kw'))
+
+def load_event_cap_kw_band_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Load Event records by cap kw band in a period.
+
+    cap kw totals grouped by cap kw band;
+    scheduled/active counts and empty cap kw band slices
+    for load event records grouped by cap kw band.
+    """
+    return band_report(conn, "SELECT CASE WHEN zleckb21.cap_kw < 100 THEN 'under_100kw' WHEN "
+        "zleckb21.cap_kw < 400 THEN '100_to_399kw' ELSE '400_plus_kw' END AS cap_kw_band, "
+        "COUNT(*) AS records, COALESCE(SUM(zleckb21.cap_kw), 0) AS total_cap_kw, "
+        "COUNT(DISTINCT zleckb21.site_id) AS distinct_sites, COALESCE(SUM(zleckb21.status = "
+        "'scheduled'), 0) AS scheduled_records, COALESCE(SUM(zleckb21.status = 'active'), "
+        "0) AS active_records FROM load_events zleckb21 WHERE zleckb21.starts_at >= ? AND "
+        "zleckb21.starts_at < ? GROUP BY cap_kw_band ORDER BY records DESC, cap_kw_band",
+        period_bounds(start, end), rows_key='load_event_cap_kw_band_rows',
+        labels=('under_100kw', '100_to_399kw', '400_plus_kw'), period=(start, end),
+        ints=('records', 'total_cap_kw', 'distinct_sites', 'scheduled_records',
+            'active_records'), key="cap_kw_band", totals=('records', 'total_cap_kw'))
+
