@@ -71,3 +71,58 @@ def test_mjab23_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -
             'in_progress_records': 0, 'total_estimated_cost_cents': 360000}},
         records=3, total_estimated_cost_cents=384000, count=4, zero='7_to_29d')
 
+def test_les16_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "load_event", status='scheduled', starts_at='2026-12-13T10:00:00Z', cap_kw=254,
+        site_id=rid(network['site']), ends_at='2026-12-15T19:00:00Z', reason='peak_shaving')
+    make(conn, "load_event", status='active', starts_at='2026-12-14T11:00:00Z', cap_kw=408,
+        site_id=rid(network['site']), ends_at='2026-12-16T19:00:00Z', reason='peak_shaving')
+    make(conn, "load_event", status='active', starts_at='2026-12-15T12:00:00Z', cap_kw=3012,
+        site_id=rid(network['site']), ends_at='2026-12-17T19:00:00Z', reason='peak_shaving')
+    make(conn, "load_event", status='active', starts_at='2026-11-18T10:00:00Z', cap_kw=3012,
+        site_id=rid(network['site']), ends_at='2026-12-17T19:00:00Z', reason='peak_shaving')
+    report = splits_operations_c.load_event_status_split(conn, *DEC)
+    expect_rows(report, "load_event_status_rows", "status",
+        {
+        'scheduled': {'records': 1, 'distinct_sites': 1, 'total_cap_kw': 254},
+        'active': {'records': 2, 'distinct_sites': 1, 'total_cap_kw': 3420}},
+        records=3, total_cap_kw=3674, count=4, zero='completed')
+
+def test_ler16_reason(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "load_event", reason='grid_signal', starts_at='2026-12-10T10:00:00Z',
+        status='scheduled', cap_kw=104, site_id=rid(network['site']),
+        ends_at='2026-12-12T19:00:00Z')
+    make(conn, "load_event", reason='grid_signal', starts_at='2026-12-11T11:00:00Z',
+        status='active', cap_kw=168, site_id=rid(network['site']), ends_at='2026-12-13T19:00:00Z')
+    make(conn, "load_event", reason='peak_shaving', starts_at='2026-12-12T12:00:00Z',
+        status='scheduled', cap_kw=1212, site_id=rid(network['site']),
+        ends_at='2026-12-14T19:00:00Z')
+    make(conn, "load_event", reason='peak_shaving', starts_at='2026-11-15T10:00:00Z',
+        status='scheduled', cap_kw=1212, site_id=rid(network['site']),
+        ends_at='2026-12-14T19:00:00Z')
+    report = splits_operations_c.load_event_reason_split(conn, *DEC)
+    expect_rows(report, "load_event_reason_rows", "reason",
+        {
+        'grid_signal': {'records': 2, 'distinct_sites': 1, 'scheduled_records': 1,
+            'active_records': 1, 'total_cap_kw': 272},
+        'peak_shaving': {'records': 1, 'distinct_sites': 1, 'scheduled_records': 1,
+            'active_records': 0, 'total_cap_kw': 1212}},
+        records=3, total_cap_kw=1484, count=4, zero='maintenance')
+
+def test_leckb21_cap_kw_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "load_event", cap_kw=50, starts_at='2026-12-10T10:00:00Z', status='scheduled',
+        site_id=rid(network['site']), ends_at='2026-12-12T19:00:00Z', reason='peak_shaving')
+    make(conn, "load_event", cap_kw=80, starts_at='2026-12-11T11:00:00Z', status='active',
+        site_id=rid(network['site']), ends_at='2026-12-13T19:00:00Z', reason='peak_shaving')
+    make(conn, "load_event", cap_kw=680, starts_at='2026-12-12T12:00:00Z', status='scheduled',
+        site_id=rid(network['site']), ends_at='2026-12-14T19:00:00Z', reason='peak_shaving')
+    make(conn, "load_event", cap_kw=680, starts_at='2026-11-15T10:00:00Z', status='scheduled',
+        site_id=rid(network['site']), ends_at='2026-12-14T19:00:00Z', reason='peak_shaving')
+    report = splits_operations_c.load_event_cap_kw_band_split(conn, *DEC)
+    expect_rows(report, "load_event_cap_kw_band_rows", "cap_kw_band",
+        {
+        'under_100kw': {'records': 2, 'distinct_sites': 1, 'scheduled_records': 1,
+            'active_records': 1, 'total_cap_kw': 130},
+        '400_plus_kw': {'records': 1, 'distinct_sites': 1, 'scheduled_records': 1,
+            'active_records': 0, 'total_cap_kw': 680}},
+        records=3, total_cap_kw=810, count=3, zero='100_to_399kw')
+
