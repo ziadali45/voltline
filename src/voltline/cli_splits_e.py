@@ -48,6 +48,12 @@ CLI_SPLITS_E_VERBS: tuple[Verb, ...] = (
     today_verb("maintenance-job", "age-band-split",
                 "maintenance job records by age band as of a date",
                 splits_operations_c.maintenance_job_age_band_split),
+    period_verb("load-event", "status-split", "load event records by status in a period",
+                splits_operations_c.load_event_status_split),
+    period_verb("load-event", "reason-split", "load event records by reason in a period",
+                splits_operations_c.load_event_reason_split),
+    period_verb("load-event", "cap-kw-band-split", "load event records by cap kw band in a period",
+                splits_operations_c.load_event_cap_kw_band_split),
 )
 
 
