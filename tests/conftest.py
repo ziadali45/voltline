@@ -178,6 +178,11 @@ def make(conn: object, entity: str, **overrides: object) -> Record:
                           "meter_mwh": 11_000_000},
         "tariff_band": {"label": f"band-{n}", "start_minute": 60,
                         "end_minute": 1439, "rate_cents_per_kwh": 30},
+        "access_credential": {"identifier": f"CRED-{n}", "kind": "rfid",
+                              "expires_on": "2027-12-31"},
+        "access_grant": {"starts_on": "2026-12-01"},
+        "access_attempt": {"attempted_at": "2026-12-02T09:00:00Z",
+                           "outcome": "granted", "reason": "ok"},
     }
     values = {**defaults.get(entity, {}), **overrides}
     return create_record(conn, get_entity(entity), values, actor=ACTOR)  # type: ignore[arg-type]
