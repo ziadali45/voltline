@@ -96,3 +96,63 @@ def sweep_expired_credentials(conn: sqlite3.Connection, *, actor: str,
                   status="expired")
             expired += 1
     return {"expired": expired, "today": today.isoformat()}
+
+
+def grant_site_access(
+    conn: sqlite3.Connection, *, actor: str, access_credential_id: int,
+    site_id: int, starts_on: date, ends_on: date | None = None,
+    granted_by: str | None = None,
+) -> Record:
+    """Grant a credential access to a site for a window, once."""
+    if ends_on is not None and ends_on < starts_on:
+        raise ValidationError(
+            f"grant ends {ends_on} before it starts {starts_on}",
+            code="grant_window")
+    with transaction(conn):
+        credential = load(conn, "access_credential", access_credential_id)
+        require_status(credential, "access_credential", ("active",),
+                       "grant access for")
+        if as_str(credential, "expires_on") < starts_on.isoformat():
+            raise ConflictError(
+                f"credential expires {credential['expires_on']} before"
+                f" the grant starts {starts_on}", code="credential_expired")
+        site = load(conn, "site", site_id)
+        require_status(site, "site", ("planned", "active", "maintenance"),
+                       "grant access to")
+        clash = conn.execute(
+            "SELECT id FROM access_grants WHERE access_credential_id = ?"
+            " AND site_id = ? AND status IN ('granted', 'suspended')"
+            " AND starts_on <= COALESCE(?, '9999-12-31')"
+            " AND COALESCE(ends_on, '9999-12-31') >= ?",
+            (access_credential_id, site_id,
+             ends_on.isoformat() if ends_on else None,
+             starts_on.isoformat())).fetchone()
+        if clash is not None:
+            raise ConflictError(
+                f"grant {int(clash['id'])} already covers this credential"
+                " at this site", code="grant_overlap")
+        return insert(conn, "access_grant", actor,
+            access_credential_id=access_credential_id, site_id=site_id,
+            status="granted", starts_on=starts_on.isoformat(),
+            ends_on=ends_on.isoformat() if ends_on else None,
+            granted_by=granted_by)
+
+
+def suspend_access_grant(conn: sqlite3.Connection, grant_id: int,
+                         *, actor: str) -> Record:
+    return transition(conn, "access_grant", grant_id, actor=actor,
+                      allowed=("granted",), target="suspended", verb="suspend")
+
+
+def reinstate_access_grant(conn: sqlite3.Connection, grant_id: int,
+                           *, actor: str) -> Record:
+    return transition(conn, "access_grant", grant_id, actor=actor,
+                      allowed=("suspended",), target="granted",
+                      verb="reinstate")
+
+
+def revoke_access_grant(conn: sqlite3.Connection, grant_id: int,
+                        *, actor: str) -> Record:
+    return transition(conn, "access_grant", grant_id, actor=actor,
+                      allowed=("granted", "suspended"), target="revoked",
+                      verb="revoke")
