@@ -9,10 +9,11 @@ past its expiry date is marked expired as the attempt is recorded.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, datetime
 
 from voltline.domain.common import (
     apply,
+    as_int,
     as_str,
     insert,
     load,
@@ -21,6 +22,7 @@ from voltline.domain.common import (
 )
 from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, transaction
+from voltline.timeutil import format_ts
 
 
 def issue_credential(
@@ -156,3 +158,82 @@ def revoke_access_grant(conn: sqlite3.Connection, grant_id: int,
     return transition(conn, "access_grant", grant_id, actor=actor,
                       allowed=("granted", "suspended"), target="revoked",
                       verb="revoke")
+
+
+def authorize_access(
+    conn: sqlite3.Connection, *, actor: str, access_credential_id: int,
+    charge_point_id: int, attempted_at: datetime,
+) -> Record:
+    """Decide one authorization attempt and record the reason.
+
+    Credential state is judged first, then site state, then grant
+    coverage, so the recorded reason names the first failing gate a
+    driver would have to fix.
+    """
+    attempt_day = attempted_at.date().isoformat()
+    with transaction(conn):
+        credential = load(conn, "access_credential", access_credential_id)
+        point = load(conn, "charge_point", charge_point_id)
+        site = load(conn, "site", as_int(point, "site_id"))
+        cred_status = as_str(credential, "status")
+        if cred_status == "active" and \
+                as_str(credential, "expires_on") < attempt_day:
+            apply(conn, "access_credential", access_credential_id, actor,
+                  status="expired")
+            cred_status = "expired"
+        if cred_status != "active":
+            outcome, reason = "denied", cred_status
+        elif as_str(site, "status") != "active":
+            outcome, reason = "denied", "site_closed"
+        else:
+            grant = conn.execute(
+                "SELECT id FROM access_grants"
+                " WHERE access_credential_id = ? AND site_id = ?"
+                " AND status = 'granted' AND starts_on <= ?"
+                " AND COALESCE(ends_on, '9999-12-31') >= ?",
+                (access_credential_id, as_int(site, "id"),
+                 attempt_day, attempt_day)).fetchone()
+            if grant is None:
+                outcome, reason = "denied", "no_grant"
+            else:
+                outcome, reason = "granted", "ok"
+        return insert(conn, "access_attempt", actor,
+            access_credential_id=access_credential_id,
+            charge_point_id=charge_point_id,
+            attempted_at=format_ts(attempted_at), outcome=outcome,
+            reason=reason)
+
+
+def credential_summary(conn: sqlite3.Connection,
+                       credential_id: int) -> Record:
+    """Grant coverage and attempt history for one credential."""
+    credential = load(conn, "access_credential", credential_id)
+    row = conn.execute(
+        "SELECT"
+        " (SELECT COUNT(*) FROM access_grants"
+        "   WHERE access_credential_id = ? AND status = 'granted')"
+        "   AS live_grants,"
+        " (SELECT COUNT(DISTINCT site_id) FROM access_grants"
+        "   WHERE access_credential_id = ? AND status = 'granted')"
+        "   AS granted_sites,"
+        " (SELECT COUNT(*) FROM access_attempts"
+        "   WHERE access_credential_id = ? AND outcome = 'granted')"
+        "   AS granted_attempts,"
+        " (SELECT COUNT(*) FROM access_attempts"
+        "   WHERE access_credential_id = ? AND outcome = 'denied')"
+        "   AS denied_attempts,"
+        " (SELECT MAX(attempted_at) FROM access_attempts"
+        "   WHERE access_credential_id = ?) AS last_attempt_at",
+        (credential_id,) * 5).fetchone()
+    return {
+        "access_credential_id": credential_id,
+        "identifier": as_str(credential, "identifier"),
+        "kind": as_str(credential, "kind"),
+        "status": as_str(credential, "status"),
+        "expires_on": as_str(credential, "expires_on"),
+        "live_grants": int(row["live_grants"]),
+        "granted_sites": int(row["granted_sites"]),
+        "granted_attempts": int(row["granted_attempts"]),
+        "denied_attempts": int(row["denied_attempts"]),
+        "last_attempt_at": row["last_attempt_at"],
+    }
