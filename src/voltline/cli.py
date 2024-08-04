@@ -15,6 +15,7 @@ import os
 import sys
 
 from voltline import __version__
+from voltline.cli_access import register_access_commands
 from voltline.cli_common import Context, Handler
 from voltline.cli_entities import register_entity_commands
 from voltline.cli_finance import register_finance_commands
@@ -74,6 +75,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_insight_commands(subparsers)
     register_cli_splits_commands(subparsers)
     register_fleet_commands(subparsers)
+    register_access_commands(subparsers)
     register_cli_splits_b_commands(subparsers)
     register_cli_splits_c_commands(subparsers)
     register_cli_splits_d_commands(subparsers)
