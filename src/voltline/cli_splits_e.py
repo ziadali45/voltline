@@ -9,6 +9,7 @@ from voltline.domain import (
     splits_operations,
     splits_operations_b,
     splits_operations_c,
+    splits_operations_d,
 )
 
 CLI_SPLITS_E_VERBS: tuple[Verb, ...] = (
@@ -54,6 +55,12 @@ CLI_SPLITS_E_VERBS: tuple[Verb, ...] = (
                 splits_operations_c.load_event_reason_split),
     period_verb("load-event", "cap-kw-band-split", "load event records by cap kw band in a period",
                 splits_operations_c.load_event_cap_kw_band_split),
+    period_verb("load-event", "site-status-split", "load event records by site status in a period",
+                splits_operations_d.load_event_site_status_split),
+    period_verb("load-event", "month-split", "load event records by month in a period",
+                splits_operations_d.load_event_month_split),
+    period_verb("load-event", "weekday-split", "load event records by weekday in a period",
+                splits_operations_d.load_event_weekday_split),
 )
 
 
