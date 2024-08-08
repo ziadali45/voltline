@@ -61,6 +61,13 @@ CLI_SPLITS_E_VERBS: tuple[Verb, ...] = (
                 splits_operations_d.load_event_month_split),
     period_verb("load-event", "weekday-split", "load event records by weekday in a period",
                 splits_operations_d.load_event_weekday_split),
+    period_verb("load-event", "day-part-split", "load event records by day part in a period",
+                splits_operations_d.load_event_day_part_split),
+    today_verb("load-event", "age-band-split", "load event records by age band as of a date",
+                splits_operations_d.load_event_age_band_split),
+    period_verb("firmware-campaign", "status-split",
+                "firmware campaign records by status in a period",
+                splits_operations_d.firmware_campaign_status_split),
 )
 
 
