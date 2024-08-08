@@ -74,3 +74,59 @@ def load_event_weekday_split(conn: sqlite3.Connection, start: date, end: date) -
         ints=('records', 'total_cap_kw', 'distinct_sites', 'scheduled_records',
             'active_records'), key="weekday", totals=('records', 'total_cap_kw'))
 
+def load_event_day_part_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Load Event records by day part in a period.
+
+    cap kw totals grouped by day part;
+    scheduled/active counts and empty day part slices
+    for load event records grouped by day part.
+    """
+    return band_report(conn, "SELECT CASE WHEN CAST(strftime('%H', zledp18.starts_at) AS "
+        "INTEGER) < 6 THEN 'night' WHEN CAST(strftime('%H', zledp18.starts_at) AS INTEGER) "
+        "< 12 THEN 'morning' WHEN CAST(strftime('%H', zledp18.starts_at) AS INTEGER) < 18 "
+        "THEN 'afternoon' ELSE 'evening' END AS day_part, COUNT(*) AS records, "
+        "COALESCE(SUM(zledp18.cap_kw), 0) AS total_cap_kw, COUNT(DISTINCT zledp18.site_id) "
+        "AS distinct_sites, COALESCE(SUM(zledp18.status = 'scheduled'), 0) AS "
+        "scheduled_records, COALESCE(SUM(zledp18.status = 'active'), 0) AS active_records "
+        "FROM load_events zledp18 WHERE zledp18.starts_at >= ? AND zledp18.starts_at < ? "
+        "GROUP BY day_part ORDER BY records DESC, day_part",
+        period_bounds(start, end), rows_key='load_event_day_part_rows',
+        labels=('night', 'morning', 'afternoon', 'evening'), period=(start, end),
+        ints=('records', 'total_cap_kw', 'distinct_sites', 'scheduled_records',
+            'active_records'), key="day_part", totals=('records', 'total_cap_kw'))
+
+def load_event_age_band_split(conn: sqlite3.Connection, today: date) -> Record:
+    """Load Event records by age band as of a date.
+
+    cap kw totals grouped by age band;
+    scheduled/active counts and empty age band slices
+    for load event records grouped by age band.
+    """
+    return band_report(conn, "SELECT CASE WHEN julianday(?) - julianday(zleab18.starts_at) < 7 "
+        "THEN 'under_7d' WHEN julianday(?) - julianday(zleab18.starts_at) < 30 THEN "
+        "'7_to_29d' WHEN julianday(?) - julianday(zleab18.starts_at) < 90 THEN '30_to_89d' "
+        "ELSE '90_plus_d' END AS age_band, COUNT(*) AS records, "
+        "COALESCE(SUM(zleab18.cap_kw), 0) AS total_cap_kw, COUNT(DISTINCT zleab18.site_id) "
+        "AS distinct_sites, COALESCE(SUM(zleab18.status = 'scheduled'), 0) AS "
+        "scheduled_records, COALESCE(SUM(zleab18.status = 'active'), 0) AS active_records "
+        "FROM load_events zleab18 WHERE zleab18.starts_at <= ? GROUP BY age_band ORDER BY "
+        "records DESC, age_band",
+        (today.isoformat(),) * 4, rows_key='load_event_age_band_rows',
+        labels=('under_7d', '7_to_29d', '30_to_89d', '90_plus_d'), today=today,
+        ints=('records', 'total_cap_kw', 'distinct_sites', 'scheduled_records',
+            'active_records'), key="age_band", totals=('records', 'total_cap_kw'))
+
+def firmware_campaign_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Firmware Campaign records by status in a period.
+
+    Record counts grouped by status;
+    Empty status slices stay at zero in this split
+    for firmware campaign records grouped by status.
+    """
+    return band_report(conn, "SELECT zfcs23.status AS status, COUNT(*) AS records FROM "
+        "firmware_campaigns zfcs23 WHERE zfcs23.scheduled_for >= ? AND zfcs23.scheduled_for "
+        "< ? GROUP BY status ORDER BY records DESC, status",
+        period_bounds(start, end), rows_key='firmware_campaign_status_rows',
+        labels=('draft', 'rolling', 'completed', 'rolled_back'), period=(start, end),
+        ints=('records',), key="status", totals=('records',))
+
