@@ -10,6 +10,7 @@ from voltline.domain import (
     splits_operations_b,
     splits_operations_c,
     splits_operations_d,
+    splits_operations_e,
 )
 
 CLI_SPLITS_E_VERBS: tuple[Verb, ...] = (
@@ -68,6 +69,15 @@ CLI_SPLITS_E_VERBS: tuple[Verb, ...] = (
     period_verb("firmware-campaign", "status-split",
                 "firmware campaign records by status in a period",
                 splits_operations_d.firmware_campaign_status_split),
+    period_verb("firmware-campaign", "target-version-split",
+                "firmware campaign records by target version in a period",
+                splits_operations_e.firmware_campaign_target_version_split),
+    period_verb("firmware-campaign", "month-split",
+                "firmware campaign records by month in a period",
+                splits_operations_e.firmware_campaign_month_split),
+    period_verb("firmware-campaign", "weekday-split",
+                "firmware campaign records by weekday in a period",
+                splits_operations_e.firmware_campaign_weekday_split),
 )
 
 
