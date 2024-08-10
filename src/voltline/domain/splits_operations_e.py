@@ -71,3 +71,22 @@ def firmware_campaign_weekday_split(conn: sqlite3.Connection, start: date, end: 
         period=(start, end),
         ints=('records', 'draft_records', 'rolling_records'), key="weekday", totals=('records',))
 
+def firmware_campaign_age_band_split(conn: sqlite3.Connection, today: date) -> Record:
+    """Firmware Campaign records by age band as of a date.
+
+    Record counts grouped by age band;
+    draft/rolling counts and empty age band slices
+    for firmware campaign records grouped by age band.
+    """
+    return band_report(conn, "SELECT CASE WHEN julianday(?) - julianday(zfcab25.scheduled_for) "
+        "< 7 THEN 'under_7d' WHEN julianday(?) - julianday(zfcab25.scheduled_for) < 30 THEN "
+        "'7_to_29d' WHEN julianday(?) - julianday(zfcab25.scheduled_for) < 90 THEN "
+        "'30_to_89d' ELSE '90_plus_d' END AS age_band, COUNT(*) AS records, "
+        "COALESCE(SUM(zfcab25.status = 'draft'), 0) AS draft_records, "
+        "COALESCE(SUM(zfcab25.status = 'rolling'), 0) AS rolling_records FROM "
+        "firmware_campaigns zfcab25 WHERE zfcab25.scheduled_for <= ? GROUP BY age_band "
+        "ORDER BY records DESC, age_band",
+        (today.isoformat(),) * 4, rows_key='firmware_campaign_age_band_rows',
+        labels=('under_7d', '7_to_29d', '30_to_89d', '90_plus_d'), today=today,
+        ints=('records', 'draft_records', 'rolling_records'), key="age_band", totals=('records',))
+
