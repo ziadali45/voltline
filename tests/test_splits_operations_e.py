@@ -57,3 +57,17 @@ def test_fcw24_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> 
         'friday': {'records': 1, 'draft_records': 0, 'rolling_records': 1}},
         records=3, count=7, zero='tuesday')
 
+def test_fcab25_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(conn, "firmware_campaign", scheduled_for='2026-12-27', status='rolling',
+        name='fcab25 rollout 1', target_version='2.0.0')
+    make(conn, "firmware_campaign", scheduled_for='2026-12-26', status='draft',
+        name='fcab25 rollout 2', target_version='2.0.0')
+    make(conn, "firmware_campaign", scheduled_for='2026-11-19', status='rolling',
+        name='fcab25 rollout 3', target_version='2.0.0')
+    report = splits_operations_e.firmware_campaign_age_band_split(conn, date(2026, 12, 31))
+    expect_rows(report, "firmware_campaign_age_band_rows", "age_band",
+        {
+        'under_7d': {'records': 2, 'draft_records': 1, 'rolling_records': 1},
+        '30_to_89d': {'records': 1, 'draft_records': 0, 'rolling_records': 1}},
+        records=3, count=4, zero='7_to_29d')
+
