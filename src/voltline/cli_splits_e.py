@@ -78,6 +78,9 @@ CLI_SPLITS_E_VERBS: tuple[Verb, ...] = (
     period_verb("firmware-campaign", "weekday-split",
                 "firmware campaign records by weekday in a period",
                 splits_operations_e.firmware_campaign_weekday_split),
+    today_verb("firmware-campaign", "age-band-split",
+                "firmware campaign records by age band as of a date",
+                splits_operations_e.firmware_campaign_age_band_split),
 )
 
 
