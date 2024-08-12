@@ -6,6 +6,7 @@ import argparse
 
 from voltline.cli_common import Verb, period_verb, register_verbs, today_verb
 from voltline.domain import (
+    splits_booking,
     splits_operations,
     splits_operations_b,
     splits_operations_c,
@@ -81,6 +82,14 @@ CLI_SPLITS_E_VERBS: tuple[Verb, ...] = (
     today_verb("firmware-campaign", "age-band-split",
                 "firmware campaign records by age band as of a date",
                 splits_operations_e.firmware_campaign_age_band_split),
+    period_verb("reservation", "status-split", "reservation records by status in a period",
+                splits_booking.reservation_status_split),
+    period_verb("reservation", "hold-fee-cents-band-split",
+                "reservation records by hold fee cents band in a period",
+                splits_booking.reservation_hold_fee_cents_band_split),
+    period_verb("reservation", "customer-status-split",
+                "reservation records by customer status in a period",
+                splits_booking.reservation_customer_status_split),
 )
 
 
