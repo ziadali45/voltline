@@ -79,3 +79,65 @@ def reservation_customer_status_split(conn: sqlite3.Connection, start: date, end
             'checked_in_records'),
         key="customer_status", totals=('records', 'total_hold_fee_cents'))
 
+def reservation_month_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Reservation records by month in a period.
+
+    hold fee cents totals grouped by month;
+    booked/checked_in counts and empty month slices
+    for reservation records grouped by month.
+    """
+    return band_report(conn, "SELECT strftime('%Y-%m', zrm16.starts_at) AS month, COUNT(*) AS "
+        "records, COALESCE(SUM(zrm16.hold_fee_cents), 0) AS total_hold_fee_cents, "
+        "COUNT(DISTINCT zrm16.connector_id) AS distinct_connectors, "
+        "COALESCE(SUM(zrm16.status = 'booked'), 0) AS booked_records, "
+        "COALESCE(SUM(zrm16.status = 'checked_in'), 0) AS checked_in_records FROM "
+        "reservations zrm16 WHERE zrm16.starts_at >= ? AND zrm16.starts_at < ? GROUP BY "
+        "month ORDER BY records DESC, month",
+        period_bounds(start, end), rows_key='reservation_month_rows',
+        labels=('2026-11', '2026-12'), period=(start, end),
+        ints=('records', 'total_hold_fee_cents', 'distinct_connectors', 'booked_records',
+            'checked_in_records'), key="month", totals=('records', 'total_hold_fee_cents'))
+
+def reservation_weekday_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Reservation records by weekday in a period.
+
+    hold fee cents totals grouped by weekday;
+    booked/checked_in counts and empty weekday slices
+    for reservation records grouped by weekday.
+    """
+    return band_report(conn, "SELECT CASE strftime('%w', zrw18.starts_at) WHEN '1' THEN "
+        "'monday' WHEN '2' THEN 'tuesday' WHEN '3' THEN 'wednesday' WHEN '4' THEN "
+        "'thursday' WHEN '5' THEN 'friday' WHEN '6' THEN 'saturday' WHEN '0' THEN 'sunday' "
+        "END AS weekday, COUNT(*) AS records, COALESCE(SUM(zrw18.hold_fee_cents), 0) AS "
+        "total_hold_fee_cents, COUNT(DISTINCT zrw18.connector_id) AS distinct_connectors, "
+        "COALESCE(SUM(zrw18.status = 'booked'), 0) AS booked_records, "
+        "COALESCE(SUM(zrw18.status = 'checked_in'), 0) AS checked_in_records FROM "
+        "reservations zrw18 WHERE zrw18.starts_at >= ? AND zrw18.starts_at < ? GROUP BY "
+        "weekday ORDER BY records DESC, weekday",
+        period_bounds(start, end), rows_key='reservation_weekday_rows',
+        labels=('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'),
+        period=(start, end),
+        ints=('records', 'total_hold_fee_cents', 'distinct_connectors', 'booked_records',
+            'checked_in_records'), key="weekday", totals=('records', 'total_hold_fee_cents'))
+
+def reservation_day_part_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Reservation records by day part in a period.
+
+    hold fee cents totals grouped by day part;
+    booked/checked_in counts and empty day part slices
+    for reservation records grouped by day part.
+    """
+    return band_report(conn, "SELECT CASE WHEN CAST(strftime('%H', zrdp19.starts_at) AS "
+        "INTEGER) < 6 THEN 'night' WHEN CAST(strftime('%H', zrdp19.starts_at) AS INTEGER) < "
+        "12 THEN 'morning' WHEN CAST(strftime('%H', zrdp19.starts_at) AS INTEGER) < 18 THEN "
+        "'afternoon' ELSE 'evening' END AS day_part, COUNT(*) AS records, "
+        "COALESCE(SUM(zrdp19.hold_fee_cents), 0) AS total_hold_fee_cents, COUNT(DISTINCT "
+        "zrdp19.connector_id) AS distinct_connectors, COALESCE(SUM(zrdp19.status = "
+        "'booked'), 0) AS booked_records, COALESCE(SUM(zrdp19.status = 'checked_in'), 0) AS "
+        "checked_in_records FROM reservations zrdp19 WHERE zrdp19.starts_at >= ? AND "
+        "zrdp19.starts_at < ? GROUP BY day_part ORDER BY records DESC, day_part",
+        period_bounds(start, end), rows_key='reservation_day_part_rows',
+        labels=('night', 'morning', 'afternoon', 'evening'), period=(start, end),
+        ints=('records', 'total_hold_fee_cents', 'distinct_connectors', 'booked_records',
+            'checked_in_records'), key="day_part", totals=('records', 'total_hold_fee_cents'))
+
