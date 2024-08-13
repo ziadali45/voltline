@@ -90,6 +90,12 @@ CLI_SPLITS_E_VERBS: tuple[Verb, ...] = (
     period_verb("reservation", "customer-status-split",
                 "reservation records by customer status in a period",
                 splits_booking.reservation_customer_status_split),
+    period_verb("reservation", "month-split", "reservation records by month in a period",
+                splits_booking.reservation_month_split),
+    period_verb("reservation", "weekday-split", "reservation records by weekday in a period",
+                splits_booking.reservation_weekday_split),
+    period_verb("reservation", "day-part-split", "reservation records by day part in a period",
+                splits_booking.reservation_day_part_split),
 )
 
 
