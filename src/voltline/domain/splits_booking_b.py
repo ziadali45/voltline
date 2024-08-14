@@ -78,3 +78,60 @@ def meter_reading_power_kw_milli_band_split(
         ints=('records', 'total_meter_mwh', 'distinct_sessions'),
         key="power_kw_milli_band", totals=('records', 'total_meter_mwh'))
 
+def meter_reading_month_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Meter Reading records by month in a period.
+
+    meter mwh totals grouped by month;
+    Empty month slices stay at zero in this split
+    for meter reading records grouped by month.
+    """
+    return band_report(conn, "SELECT strftime('%Y-%m', zmrm18.recorded_at) AS month, COUNT(*) "
+        "AS records, COALESCE(SUM(zmrm18.meter_mwh), 0) AS total_meter_mwh, COUNT(DISTINCT "
+        "zmrm18.session_id) AS distinct_sessions FROM meter_readings zmrm18 WHERE "
+        "zmrm18.recorded_at >= ? AND zmrm18.recorded_at < ? GROUP BY month ORDER BY records "
+        "DESC, month",
+        period_bounds(start, end), rows_key='meter_reading_month_rows',
+        labels=('2026-11', '2026-12'), period=(start, end),
+        ints=('records', 'total_meter_mwh', 'distinct_sessions'),
+        key="month", totals=('records', 'total_meter_mwh'))
+
+def meter_reading_weekday_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Meter Reading records by weekday in a period.
+
+    meter mwh totals grouped by weekday;
+    Empty weekday slices stay at zero in this split
+    for meter reading records grouped by weekday.
+    """
+    return band_report(conn, "SELECT CASE strftime('%w', zmrw20.recorded_at) WHEN '1' THEN "
+        "'monday' WHEN '2' THEN 'tuesday' WHEN '3' THEN 'wednesday' WHEN '4' THEN "
+        "'thursday' WHEN '5' THEN 'friday' WHEN '6' THEN 'saturday' WHEN '0' THEN 'sunday' "
+        "END AS weekday, COUNT(*) AS records, COALESCE(SUM(zmrw20.meter_mwh), 0) AS "
+        "total_meter_mwh, COUNT(DISTINCT zmrw20.session_id) AS distinct_sessions FROM "
+        "meter_readings zmrw20 WHERE zmrw20.recorded_at >= ? AND zmrw20.recorded_at < ? "
+        "GROUP BY weekday ORDER BY records DESC, weekday",
+        period_bounds(start, end), rows_key='meter_reading_weekday_rows',
+        labels=('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'),
+        period=(start, end),
+        ints=('records', 'total_meter_mwh', 'distinct_sessions'),
+        key="weekday", totals=('records', 'total_meter_mwh'))
+
+def meter_reading_day_part_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Meter Reading records by day part in a period.
+
+    meter mwh totals grouped by day part;
+    Empty day part slices stay at zero in this split
+    for meter reading records grouped by day part.
+    """
+    return band_report(conn, "SELECT CASE WHEN CAST(strftime('%H', zmrdp21.recorded_at) AS "
+        "INTEGER) < 6 THEN 'night' WHEN CAST(strftime('%H', zmrdp21.recorded_at) AS "
+        "INTEGER) < 12 THEN 'morning' WHEN CAST(strftime('%H', zmrdp21.recorded_at) AS "
+        "INTEGER) < 18 THEN 'afternoon' ELSE 'evening' END AS day_part, COUNT(*) AS "
+        "records, COALESCE(SUM(zmrdp21.meter_mwh), 0) AS total_meter_mwh, COUNT(DISTINCT "
+        "zmrdp21.session_id) AS distinct_sessions FROM meter_readings zmrdp21 WHERE "
+        "zmrdp21.recorded_at >= ? AND zmrdp21.recorded_at < ? GROUP BY day_part ORDER BY "
+        "records DESC, day_part",
+        period_bounds(start, end), rows_key='meter_reading_day_part_rows',
+        labels=('night', 'morning', 'afternoon', 'evening'), period=(start, end),
+        ints=('records', 'total_meter_mwh', 'distinct_sessions'),
+        key="day_part", totals=('records', 'total_meter_mwh'))
+
