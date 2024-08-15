@@ -63,3 +63,52 @@ def test_mrpkmb32_power_kw_milli_band(conn: sqlite3.Connection, network: dict[st
         '50_plus_kw': {'records': 1, 'distinct_sessions': 1, 'total_meter_mwh': 100000000}},
         records=3, total_meter_mwh=106000000, count=3, zero='22_to_49kw')
 
+def test_mrm18_month(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    mrm18_session = completed_session(conn, network, day=9)
+    make(conn, "meter_reading", recorded_at='2026-12-13T10:00:00Z', meter_mwh=5000005,
+        session_id=rid(mrm18_session))
+    make(conn, "meter_reading", recorded_at='2026-12-14T11:00:00Z', meter_mwh=10000010,
+        session_id=rid(mrm18_session))
+    make(conn, "meter_reading", recorded_at='2026-11-13T12:00:00Z', meter_mwh=250000015,
+        session_id=rid(mrm18_session))
+    report = splits_booking_b.meter_reading_month_split(conn, date(2026, 11, 1), date(2026, 12, 31))
+    expect_rows(report, "meter_reading_month_rows", "month",
+        {
+        '2026-12': {'records': 2, 'distinct_sessions': 1, 'total_meter_mwh': 15000015},
+        '2026-11': {'records': 1, 'distinct_sessions': 1, 'total_meter_mwh': 250000015}},
+        records=3, total_meter_mwh=265000030, count=2)
+
+def test_mrw20_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    mrw20_session = completed_session(conn, network, day=9)
+    make(conn, "meter_reading", recorded_at='2026-12-07T10:00:00Z', meter_mwh=5000005,
+        session_id=rid(mrw20_session))
+    make(conn, "meter_reading", recorded_at='2026-12-14T11:00:00Z', meter_mwh=10000010,
+        session_id=rid(mrw20_session))
+    make(conn, "meter_reading", recorded_at='2026-12-11T12:00:00Z', meter_mwh=250000015,
+        session_id=rid(mrw20_session))
+    make(conn, "meter_reading", recorded_at='2026-11-18T10:00:00Z', meter_mwh=250000015,
+        session_id=rid(mrw20_session))
+    report = splits_booking_b.meter_reading_weekday_split(conn, *DEC)
+    expect_rows(report, "meter_reading_weekday_rows", "weekday",
+        {
+        'monday': {'records': 2, 'distinct_sessions': 1, 'total_meter_mwh': 15000015},
+        'friday': {'records': 1, 'distinct_sessions': 1, 'total_meter_mwh': 250000015}},
+        records=3, total_meter_mwh=265000030, count=7, zero='tuesday')
+
+def test_mrdp21_day_part(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    mrdp21_session = completed_session(conn, network, day=9)
+    make(conn, "meter_reading", recorded_at='2026-12-11T09:00:00Z', meter_mwh=3000006,
+        session_id=rid(mrdp21_session))
+    make(conn, "meter_reading", recorded_at='2026-12-11T10:00:00Z', meter_mwh=6000012,
+        session_id=rid(mrdp21_session))
+    make(conn, "meter_reading", recorded_at='2026-12-11T17:00:00Z', meter_mwh=150000018,
+        session_id=rid(mrdp21_session))
+    make(conn, "meter_reading", recorded_at='2026-11-16T10:00:00Z', meter_mwh=150000018,
+        session_id=rid(mrdp21_session))
+    report = splits_booking_b.meter_reading_day_part_split(conn, *DEC)
+    expect_rows(report, "meter_reading_day_part_rows", "day_part",
+        {
+        'morning': {'records': 2, 'distinct_sessions': 1, 'total_meter_mwh': 9000018},
+        'afternoon': {'records': 1, 'distinct_sessions': 1, 'total_meter_mwh': 150000018}},
+        records=3, total_meter_mwh=159000036, count=4, zero='night')
+

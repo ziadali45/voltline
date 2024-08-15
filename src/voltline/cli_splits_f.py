@@ -18,6 +18,12 @@ CLI_SPLITS_F_VERBS: tuple[Verb, ...] = (
     period_verb("meter-reading", "power-kw-milli-band-split",
                 "meter reading records by power kw milli band in a period",
                 splits_booking_b.meter_reading_power_kw_milli_band_split),
+    period_verb("meter-reading", "month-split", "meter reading records by month in a period",
+                splits_booking_b.meter_reading_month_split),
+    period_verb("meter-reading", "weekday-split", "meter reading records by weekday in a period",
+                splits_booking_b.meter_reading_weekday_split),
+    period_verb("meter-reading", "day-part-split", "meter reading records by day part in a period",
+                splits_booking_b.meter_reading_day_part_split),
 )
 
 
