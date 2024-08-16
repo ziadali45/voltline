@@ -7,6 +7,7 @@ import argparse
 from voltline.cli_common import Verb, period_verb, register_verbs, today_verb
 from voltline.domain import (
     splits_booking_b,
+    splits_booking_c,
 )
 
 CLI_SPLITS_F_VERBS: tuple[Verb, ...] = (
@@ -24,6 +25,8 @@ CLI_SPLITS_F_VERBS: tuple[Verb, ...] = (
                 splits_booking_b.meter_reading_weekday_split),
     period_verb("meter-reading", "day-part-split", "meter reading records by day part in a period",
                 splits_booking_b.meter_reading_day_part_split),
+    today_verb("meter-reading", "age-band-split", "meter reading records by age band as of a date",
+                splits_booking_c.meter_reading_age_band_split),
 )
 
 
