@@ -30,7 +30,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `warranty-claim`, `storage-unit`, `storage-dispatch`,
 `renewable-certificate`, `credit-note`, `refund`, `dunning-case`,
 `fleet-account`, `fleet-driver`, `fleet-assignment`, `access-credential`,
-`access-grant`, `access-attempt`.
+`access-grant`, `access-attempt`, `grid-constraint`, `flexibility-offer`,
+`curtailment-event`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
