@@ -183,6 +183,17 @@ def make(conn: object, entity: str, **overrides: object) -> Record:
         "access_grant": {"starts_on": "2026-12-01"},
         "access_attempt": {"attempted_at": "2026-12-02T09:00:00Z",
                            "outcome": "granted", "reason": "ok"},
+        "grid_constraint": {"kind": "import_cap", "limit_kw": 200,
+                            "starts_at": "2026-12-10T17:00:00Z",
+                            "ends_at": "2026-12-10T20:00:00Z",
+                            "source": "dso", "reference": f"GRID-{n}"},
+        "flexibility_offer": {"direction": "reduce", "offered_kw": 100,
+                              "price_cents_per_kw": 30,
+                              "starts_at": "2026-12-10T17:00:00Z",
+                              "ends_at": "2026-12-10T20:00:00Z"},
+        "curtailment_event": {"starts_at": "2026-12-10T17:00:00Z",
+                              "ends_at": "2026-12-10T20:00:00Z",
+                              "target_kw": 100},
     }
     values = {**defaults.get(entity, {}), **overrides}
     return create_record(conn, get_entity(entity), values, actor=ACTOR)  # type: ignore[arg-type]
