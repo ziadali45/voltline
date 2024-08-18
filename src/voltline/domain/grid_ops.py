@@ -103,3 +103,101 @@ def sweep_expired_constraints(conn: sqlite3.Connection, *, actor: str,
             "limit_kw_total": sum(
                 as_int(load(conn, "grid_constraint", int(r["id"])),
                        "limit_kw") for r in rows)}
+
+
+def offer_flexibility(
+    conn: sqlite3.Connection, *, actor: str, site_id: int, direction: str,
+    offered_kw: int, price_cents_per_kw: int, starts_at: datetime,
+    ends_at: datetime, grid_constraint_id: int | None = None,
+) -> Record:
+    """Offer site flexibility, inside any linked constraint window."""
+    _window(starts_at, ends_at, "offer")
+    if offered_kw <= 0:
+        raise ValidationError("offered kilowatts must be positive",
+                              code="bad_offered_kw")
+    if price_cents_per_kw < 0:
+        raise ValidationError("price must not be negative",
+                              code="negative_price")
+    with transaction(conn):
+        site = load(conn, "site", site_id)
+        require_status(site, "site", ("active", "maintenance"),
+                       "offer flexibility from")
+        if grid_constraint_id is not None:
+            constraint = load(conn, "grid_constraint", grid_constraint_id)
+            require_status(constraint, "grid_constraint",
+                           ("announced", "active"), "offer against")
+            if as_int(constraint, "site_id") != site_id:
+                raise ConflictError(
+                    "constraint belongs to a different site",
+                    code="constraint_site_mismatch")
+            if format_ts(starts_at) < as_str(constraint, "starts_at") or \
+                    format_ts(ends_at) > as_str(constraint, "ends_at"):
+                raise ConflictError(
+                    "offer window sits outside the constraint window"
+                    f" {constraint['starts_at']}..{constraint['ends_at']}",
+                    code="offer_outside_constraint")
+        return insert(conn, "flexibility_offer", actor, site_id=site_id,
+            grid_constraint_id=grid_constraint_id, direction=direction,
+            offered_kw=offered_kw, price_cents_per_kw=price_cents_per_kw,
+            starts_at=format_ts(starts_at), ends_at=format_ts(ends_at),
+            status="offered")
+
+
+def accept_offer(conn: sqlite3.Connection, offer_id: int, *, actor: str,
+                 accepted_kw: int) -> Record:
+    """Accept part or all of an offer; never more than was offered."""
+    with transaction(conn):
+        offer = load(conn, "flexibility_offer", offer_id)
+        require_status(offer, "flexibility_offer", ("offered",), "accept")
+        if accepted_kw <= 0 or accepted_kw > as_int(offer, "offered_kw"):
+            raise ValidationError(
+                f"accepted {accepted_kw} kW outside offered"
+                f" {offer['offered_kw']} kW", code="accepted_out_of_range")
+        return apply(conn, "flexibility_offer", offer_id, actor,
+                     status="accepted", accepted_kw=accepted_kw)
+
+
+def reject_offer(conn: sqlite3.Connection, offer_id: int,
+                 *, actor: str) -> Record:
+    return transition(conn, "flexibility_offer", offer_id, actor=actor,
+                      allowed=("offered",), target="rejected", verb="reject")
+
+
+def cancel_offer(conn: sqlite3.Connection, offer_id: int,
+                 *, actor: str) -> Record:
+    return transition(conn, "flexibility_offer", offer_id, actor=actor,
+                      allowed=("offered", "accepted"), target="cancelled",
+                      verb="cancel")
+
+
+def dispatch_offer(conn: sqlite3.Connection, offer_id: int, *, actor: str,
+                   moment: datetime) -> Record:
+    """Dispatch an accepted offer inside its window."""
+    with transaction(conn):
+        offer = load(conn, "flexibility_offer", offer_id)
+        require_status(offer, "flexibility_offer", ("accepted",), "dispatch")
+        stamp = format_ts(moment)
+        if not as_str(offer, "starts_at") <= stamp < as_str(offer, "ends_at"):
+            raise ConflictError(
+                f"offer {offer_id} window {offer['starts_at']}"
+                f"..{offer['ends_at']} does not include {stamp}",
+                code="offer_not_current")
+        return apply(conn, "flexibility_offer", offer_id, actor,
+                     status="dispatched")
+
+
+def settle_offer(conn: sqlite3.Connection, offer_id: int, *, actor: str,
+                 delivered_kw: int) -> Record:
+    """Settle a dispatched offer for delivered kilowatts only."""
+    with transaction(conn):
+        offer = load(conn, "flexibility_offer", offer_id)
+        require_status(offer, "flexibility_offer", ("dispatched",), "settle")
+        accepted = as_int(offer, "accepted_kw")
+        if delivered_kw < 0 or delivered_kw > accepted:
+            raise ValidationError(
+                f"delivered {delivered_kw} kW outside accepted"
+                f" {accepted} kW", code="delivered_out_of_range")
+        settled = delivered_kw * as_int(offer, "price_cents_per_kw")
+        return apply(conn, "flexibility_offer", offer_id, actor,
+                     status="settled", delivered_kw=delivered_kw,
+                     settled_cents=settled)
