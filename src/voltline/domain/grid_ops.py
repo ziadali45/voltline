@@ -201,3 +201,107 @@ def settle_offer(conn: sqlite3.Connection, offer_id: int, *, actor: str,
         return apply(conn, "flexibility_offer", offer_id, actor,
                      status="settled", delivered_kw=delivered_kw,
                      settled_cents=settled)
+
+
+def schedule_curtailment(
+    conn: sqlite3.Connection, *, actor: str, grid_constraint_id: int,
+    starts_at: datetime, ends_at: datetime, target_kw: int,
+    notes: str | None = None,
+) -> Record:
+    """Schedule curtailment inside a constraint, target within its cap."""
+    _window(starts_at, ends_at, "curtailment")
+    with transaction(conn):
+        constraint = load(conn, "grid_constraint", grid_constraint_id)
+        require_status(constraint, "grid_constraint",
+                       ("announced", "active"), "curtail under")
+        if target_kw <= 0 or target_kw > as_int(constraint, "limit_kw"):
+            raise ValidationError(
+                f"target {target_kw} kW outside constraint limit"
+                f" {constraint['limit_kw']} kW", code="target_out_of_range")
+        if format_ts(starts_at) < as_str(constraint, "starts_at") or \
+                format_ts(ends_at) > as_str(constraint, "ends_at"):
+            raise ConflictError(
+                "curtailment window sits outside the constraint window"
+                f" {constraint['starts_at']}..{constraint['ends_at']}",
+                code="curtailment_outside_constraint")
+        return insert(conn, "curtailment_event", actor,
+            grid_constraint_id=grid_constraint_id,
+            starts_at=format_ts(starts_at), ends_at=format_ts(ends_at),
+            target_kw=target_kw, status="scheduled", notes=notes)
+
+
+def start_curtailment(conn: sqlite3.Connection, event_id: int, *,
+                      actor: str, moment: datetime) -> Record:
+    """Start a scheduled curtailment inside its window."""
+    with transaction(conn):
+        event = load(conn, "curtailment_event", event_id)
+        require_status(event, "curtailment_event", ("scheduled",), "start")
+        stamp = format_ts(moment)
+        if not as_str(event, "starts_at") <= stamp < as_str(event, "ends_at"):
+            raise ConflictError(
+                f"curtailment {event_id} window {event['starts_at']}"
+                f"..{event['ends_at']} does not include {stamp}",
+                code="curtailment_not_current")
+        return apply(conn, "curtailment_event", event_id, actor,
+                     status="running")
+
+
+def complete_curtailment(
+    conn: sqlite3.Connection, event_id: int, *, actor: str,
+    achieved_kw: int, rate_cents_per_kw: int,
+) -> Record:
+    """Complete curtailment; compensation pays achieved kilowatts.
+
+    Meeting the target completes the event; falling short fails it,
+    with compensation still paid for what was delivered.
+    """
+    if achieved_kw < 0 or rate_cents_per_kw < 0:
+        raise ValidationError("achieved kilowatts and rate must not be"
+                              " negative", code="negative_curtailment")
+    with transaction(conn):
+        event = load(conn, "curtailment_event", event_id)
+        require_status(event, "curtailment_event", ("running",), "complete")
+        target = as_int(event, "target_kw")
+        outcome = "completed" if achieved_kw >= target else "failed"
+        return apply(conn, "curtailment_event", event_id, actor,
+            status=outcome, achieved_kw=achieved_kw,
+            compensation_cents=achieved_kw * rate_cents_per_kw)
+
+
+def cancel_curtailment(conn: sqlite3.Connection, event_id: int,
+                       *, actor: str) -> Record:
+    return transition(conn, "curtailment_event", event_id, actor=actor,
+                      allowed=("scheduled",), target="cancelled",
+                      verb="cancel")
+
+
+def grid_summary(conn: sqlite3.Connection, site_id: int) -> Record:
+    """Constraint, offer and curtailment totals for one site."""
+    site = load(conn, "site", site_id)
+    row = conn.execute(
+        "SELECT"
+        " (SELECT COUNT(*) FROM grid_constraints WHERE site_id = ?"
+        "   AND status = 'active') AS active_constraints,"
+        " (SELECT COALESCE(SUM(accepted_kw), 0) FROM flexibility_offers"
+        "   WHERE site_id = ? AND status IN ('accepted', 'dispatched',"
+        "   'settled')) AS accepted_kw,"
+        " (SELECT COALESCE(SUM(settled_cents), 0) FROM flexibility_offers"
+        "   WHERE site_id = ? AND status = 'settled') AS settled_cents,"
+        " (SELECT COALESCE(SUM(ce.achieved_kw), 0) FROM curtailment_events ce"
+        "   JOIN grid_constraints gc ON gc.id = ce.grid_constraint_id"
+        "   WHERE gc.site_id = ? AND ce.status IN ('completed', 'failed'))"
+        "   AS achieved_kw,"
+        " (SELECT COALESCE(SUM(ce.compensation_cents), 0)"
+        "   FROM curtailment_events ce"
+        "   JOIN grid_constraints gc ON gc.id = ce.grid_constraint_id"
+        "   WHERE gc.site_id = ?) AS compensation_cents",
+        (site_id,) * 5).fetchone()
+    return {
+        "site_id": site_id,
+        "site_status": as_str(site, "status"),
+        "active_constraints": int(row["active_constraints"]),
+        "accepted_kw": int(row["accepted_kw"]),
+        "settled_cents": int(row["settled_cents"]),
+        "achieved_kw": int(row["achieved_kw"]),
+        "compensation_cents": int(row["compensation_cents"]),
+    }
