@@ -31,7 +31,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `renewable-certificate`, `credit-note`, `refund`, `dunning-case`,
 `fleet-account`, `fleet-driver`, `fleet-assignment`, `access-credential`,
 `access-grant`, `access-attempt`, `grid-constraint`, `flexibility-offer`,
-`curtailment-event`.
+`curtailment-event`, `spare-part`, `part-stock`, `part-movement`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
