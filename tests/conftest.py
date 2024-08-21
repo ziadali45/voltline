@@ -194,6 +194,12 @@ def make(conn: object, entity: str, **overrides: object) -> Record:
         "curtailment_event": {"starts_at": "2026-12-10T17:00:00Z",
                               "ends_at": "2026-12-10T20:00:00Z",
                               "target_kw": 100},
+        "spare_part": {"sku": f"PART-{n}", "name": f"Part {n}",
+                       "category": "connector", "unit_cost_cents": 10_000,
+                       "reorder_level": 2},
+        "part_stock": {"on_hand": 0, "reserved": 0},
+        "part_movement": {"kind": "receipt", "quantity": 1,
+                          "recorded_at": "2026-12-10T09:00:00Z"},
     }
     values = {**defaults.get(entity, {}), **overrides}
     return create_record(conn, get_entity(entity), values, actor=ACTOR)  # type: ignore[arg-type]

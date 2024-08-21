@@ -20,6 +20,7 @@ from voltline.specs_fleet import FLEET_ENTITIES
 from voltline.specs_grid import GRID_ENTITIES
 from voltline.specs_network import NETWORK_ENTITIES
 from voltline.specs_operations import OPERATIONS_ENTITIES
+from voltline.specs_parts import PART_ENTITIES
 from voltline.specs_people import PEOPLE_ENTITIES
 from voltline.specs_platform import PLATFORM_ENTITIES
 from voltline.specs_pricing import PRICING_ENTITIES
@@ -39,6 +40,7 @@ ENTITIES: tuple[Entity, ...] = (
     *FLEET_ENTITIES,
     *ACCESS_ENTITIES,
     *GRID_ENTITIES,
+    *PART_ENTITIES,
 )
 
 BY_NAME: dict[str, Entity] = {entity.name: entity for entity in ENTITIES}
