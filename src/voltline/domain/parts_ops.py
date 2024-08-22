@@ -103,3 +103,106 @@ def receive_parts(
             bin_label=bin_label or stock["bin_label"])
         _movement(conn, actor, updated, "receipt", quantity, recorded_at)
         return updated
+
+
+def _available(stock: Record) -> int:
+    return as_int(stock, "on_hand") - as_int(stock, "reserved")
+
+
+def reserve_parts(
+    conn: sqlite3.Connection, *, actor: str, part_stock_id: int,
+    quantity: int, recorded_at: datetime,
+    maintenance_job_id: int | None = None,
+) -> Record:
+    """Reserve available stock, optionally for a maintenance job."""
+    if quantity <= 0:
+        raise ValidationError("reserve quantity must be positive",
+                              code="bad_quantity")
+    with transaction(conn):
+        stock = load(conn, "part_stock", part_stock_id)
+        if maintenance_job_id is not None:
+            job = load(conn, "maintenance_job", maintenance_job_id)
+            require_status(job, "maintenance_job",
+                           ("scheduled", "in_progress"), "reserve parts for")
+        if quantity > _available(stock):
+            raise ConflictError(
+                f"only {_available(stock)} available to reserve"
+                f" from stock {part_stock_id}", code="insufficient_stock")
+        updated = apply(conn, "part_stock", part_stock_id, actor,
+            reserved=as_int(stock, "reserved") + quantity)
+        _movement(conn, actor, updated, "reserve", quantity, recorded_at,
+                  maintenance_job_id=maintenance_job_id)
+        return updated
+
+
+def issue_parts(
+    conn: sqlite3.Connection, *, actor: str, part_stock_id: int,
+    quantity: int, recorded_at: datetime,
+    maintenance_job_id: int | None = None,
+) -> Record:
+    """Issue reserved stock to a job; shelf and reserved both fall."""
+    if quantity <= 0:
+        raise ValidationError("issue quantity must be positive",
+                              code="bad_quantity")
+    with transaction(conn):
+        stock = load(conn, "part_stock", part_stock_id)
+        if quantity > as_int(stock, "reserved"):
+            raise ConflictError(
+                f"only {stock['reserved']} reserved on stock"
+                f" {part_stock_id}; reserve before issuing",
+                code="not_reserved")
+        updated = apply(conn, "part_stock", part_stock_id, actor,
+            on_hand=as_int(stock, "on_hand") - quantity,
+            reserved=as_int(stock, "reserved") - quantity)
+        _movement(conn, actor, updated, "issue", quantity, recorded_at,
+                  maintenance_job_id=maintenance_job_id)
+        return updated
+
+
+def return_parts(
+    conn: sqlite3.Connection, *, actor: str, part_stock_id: int,
+    quantity: int, recorded_at: datetime, reason: str,
+) -> Record:
+    """Return unused parts to the shelf with a stated reason."""
+    if quantity <= 0:
+        raise ValidationError("return quantity must be positive",
+                              code="bad_quantity")
+    if not reason.strip():
+        raise ValidationError("return reason must not be blank",
+                              code="blank_reason")
+    with transaction(conn):
+        stock = load(conn, "part_stock", part_stock_id)
+        updated = apply(conn, "part_stock", part_stock_id, actor,
+            on_hand=as_int(stock, "on_hand") + quantity)
+        _movement(conn, actor, updated, "return", quantity, recorded_at,
+                  reason=reason)
+        return updated
+
+
+def adjust_stock(
+    conn: sqlite3.Connection, *, actor: str, part_stock_id: int,
+    delta: int, recorded_at: datetime, reason: str,
+) -> Record:
+    """Adjust on-hand by a signed delta after a stock count.
+
+    The adjustment may not drive on-hand below the reserved count:
+    promised parts cannot be counted away.
+    """
+    if delta == 0:
+        raise ValidationError("adjustment delta must not be zero",
+                              code="zero_adjustment")
+    if not reason.strip():
+        raise ValidationError("adjustment reason must not be blank",
+                              code="blank_reason")
+    with transaction(conn):
+        stock = load(conn, "part_stock", part_stock_id)
+        new_on_hand = as_int(stock, "on_hand") + delta
+        if new_on_hand < as_int(stock, "reserved"):
+            raise ConflictError(
+                f"adjustment would leave {new_on_hand} on hand below"
+                f" {stock['reserved']} reserved", code="below_reserved")
+        updated = apply(conn, "part_stock", part_stock_id, actor,
+                        on_hand=new_on_hand)
+        _movement(conn, actor, updated, "adjustment", delta, recorded_at,
+                  reason=reason)
+        return updated
