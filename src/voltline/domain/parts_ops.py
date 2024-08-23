@@ -14,6 +14,7 @@ from datetime import datetime
 from voltline.domain.common import (
     apply,
     as_int,
+    as_str,
     insert,
     load,
     require_status,
@@ -206,3 +207,53 @@ def adjust_stock(
         _movement(conn, actor, updated, "adjustment", delta, recorded_at,
                   reason=reason)
         return updated
+
+
+def low_stock_report(conn: sqlite3.Connection,
+                     site_id: int | None = None) -> Record:
+    """Stock rows at or below reorder level, scarcest first."""
+    sql = (
+        "SELECT ps.id AS part_stock_id, sp.sku AS sku, sp.name AS name,"
+        " ps.site_id AS site_id, ps.on_hand AS on_hand,"
+        " ps.reserved AS reserved, sp.reorder_level AS reorder_level,"
+        " (ps.on_hand - ps.reserved) AS available"
+        " FROM part_stocks ps JOIN spare_parts sp ON sp.id = ps.spare_part_id"
+        " WHERE sp.status = 'active'"
+        " AND (ps.on_hand - ps.reserved) <= sp.reorder_level")
+    params: tuple[object, ...] = ()
+    if site_id is not None:
+        load(conn, "site", site_id)
+        sql += " AND ps.site_id = ?"
+        params = (site_id,)
+    sql += " ORDER BY available, sp.sku"
+    rows = [dict(row) for row in conn.execute(sql, params).fetchall()]
+    return {"low_stock_rows": rows, "low_stock_lines": len(rows),
+            "site_id": site_id}
+
+
+def stock_value_summary(conn: sqlite3.Connection,
+                        site_id: int | None = None) -> Record:
+    """Units, reserved units and stock value, optionally per site."""
+    sql = (
+        "SELECT COUNT(*) AS stock_lines,"
+        " COALESCE(SUM(ps.on_hand), 0) AS units_on_hand,"
+        " COALESCE(SUM(ps.reserved), 0) AS units_reserved,"
+        " COALESCE(SUM(ps.on_hand * sp.unit_cost_cents), 0) AS value_cents"
+        " FROM part_stocks ps JOIN spare_parts sp ON sp.id = ps.spare_part_id")
+    params: tuple[object, ...] = ()
+    if site_id is not None:
+        load(conn, "site", site_id)
+        sql += " WHERE ps.site_id = ?"
+        params = (site_id,)
+    row = conn.execute(sql, params).fetchone()
+    return {
+        "site_id": site_id,
+        "stock_lines": int(row["stock_lines"]),
+        "units_on_hand": int(row["units_on_hand"]),
+        "units_reserved": int(row["units_reserved"]),
+        "units_available": int(row["units_on_hand"])
+        - int(row["units_reserved"]),
+        "value_cents": int(row["value_cents"]),
+        "part_statuses": as_str(
+            {"status": "active"}, "status"),
+    }
