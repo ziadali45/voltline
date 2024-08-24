@@ -23,6 +23,7 @@ from voltline.cli_fleet import register_fleet_commands
 from voltline.cli_grid import register_grid_commands
 from voltline.cli_insights import register_insight_commands
 from voltline.cli_ops import register_ops_commands
+from voltline.cli_parts import register_parts_commands
 from voltline.cli_platform import register_platform_commands
 from voltline.cli_splits import register_cli_splits_commands
 from voltline.cli_splits_b import register_cli_splits_b_commands
@@ -79,6 +80,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_fleet_commands(subparsers)
     register_access_commands(subparsers)
     register_grid_commands(subparsers)
+    register_parts_commands(subparsers)
     register_cli_splits_b_commands(subparsers)
     register_cli_splits_c_commands(subparsers)
     register_cli_splits_d_commands(subparsers)
