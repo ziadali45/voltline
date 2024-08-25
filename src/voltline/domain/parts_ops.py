@@ -14,7 +14,6 @@ from datetime import datetime
 from voltline.domain.common import (
     apply,
     as_int,
-    as_str,
     insert,
     load,
     require_status,
@@ -254,6 +253,4 @@ def stock_value_summary(conn: sqlite3.Connection,
         "units_available": int(row["units_on_hand"])
         - int(row["units_reserved"]),
         "value_cents": int(row["value_cents"]),
-        "part_statuses": as_str(
-            {"status": "active"}, "status"),
     }
