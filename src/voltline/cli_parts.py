@@ -53,6 +53,9 @@ PART_VERBS: tuple[Verb, ...] = (
     Verb("part-stock", "value", "units and stock value summary",
          parts_ops.stock_value_summary, actor=False, args=(
              arg("--site-id", int),)),
+    Verb("part-stock", "history", "movement ledger for one stock row",
+         parts_ops.movement_history, actor=False, with_id=True, args=(
+             arg("--kind"),)),
 )
 
 
