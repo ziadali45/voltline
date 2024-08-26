@@ -19,6 +19,7 @@ from voltline.domain.common import (
     require_status,
 )
 from voltline.errors import ConflictError, ValidationError
+from voltline.specs_parts import MOVEMENT_KINDS
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts
 
@@ -254,3 +255,34 @@ def stock_value_summary(conn: sqlite3.Connection,
         - int(row["units_reserved"]),
         "value_cents": int(row["value_cents"]),
     }
+
+
+def movement_history(conn: sqlite3.Connection, part_stock_id: int,
+                     kind: str | None = None) -> Record:
+    """Ledger entries for one stock row, oldest first, with kind totals.
+
+    The optional kind filter must name a real movement kind; an
+    unknown kind is refused rather than returning an empty history
+    that looks like nothing ever moved.
+    """
+    if kind is not None and kind not in MOVEMENT_KINDS:
+        raise ValidationError(
+            f"unknown movement kind {kind!r}; expected one of "
+            + ", ".join(MOVEMENT_KINDS), code="unknown_movement_kind")
+    stock = load(conn, "part_stock", part_stock_id)
+    sql = ("SELECT id, kind, quantity, recorded_at, maintenance_job_id,"
+           " reason FROM part_movements WHERE part_stock_id = ?")
+    params: tuple[object, ...] = (part_stock_id,)
+    if kind is not None:
+        sql += " AND kind = ?"
+        params = (part_stock_id, kind)
+    sql += " ORDER BY recorded_at, id"
+    rows = [dict(row) for row in conn.execute(sql, params).fetchall()]
+    totals: dict[str, int] = {}
+    for row in rows:
+        totals[row["kind"]] = totals.get(row["kind"], 0) + int(row["quantity"])
+    return {"part_stock_id": part_stock_id, "kind": kind,
+            "on_hand": as_int(stock, "on_hand"),
+            "reserved": as_int(stock, "reserved"),
+            "movements": rows, "movement_count": len(rows),
+            "quantity_by_kind": totals}

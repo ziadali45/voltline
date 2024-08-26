@@ -10,7 +10,7 @@ import pytest
 
 from conftest import ACTOR, cli_json, expect, make, status_of
 from voltline.domain import parts_ops
-from voltline.errors import ConflictError, StateError
+from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.store import Record, rid
 
 WHEN = datetime(2026, 12, 10, 9, tzinfo=UTC)
@@ -134,3 +134,26 @@ def test_parts_cli_roundtrip(db_path: Path,
     expect(reserved, on_hand=5, reserved=2)
     value = cli_json(db_path, "part-stock", "value", "--site-id", "1")
     expect(value, units_on_hand=5, units_reserved=2, value_cents=305_000)
+
+
+def test_movement_history_totals_and_kind_filter(
+        conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    part = _part(conn)
+    stock = _stock(conn, network, part, quantity=6)
+    parts_ops.reserve_parts(conn, actor=ACTOR, part_stock_id=rid(stock),
+                            quantity=4, recorded_at=WHEN)
+    parts_ops.issue_parts(conn, actor=ACTOR, part_stock_id=rid(stock),
+                          quantity=3, recorded_at=WHEN)
+    parts_ops.return_parts(conn, actor=ACTOR, part_stock_id=rid(stock),
+                           quantity=1, recorded_at=WHEN,
+                           reason="unused on site")
+    history = parts_ops.movement_history(conn, rid(stock))
+    expect(history, on_hand=4, reserved=1, movement_count=4,
+           quantity_by_kind={"receipt": 6, "reserve": 4, "issue": 3,
+                             "return": 1})
+    kinds = [row["kind"] for row in history["movements"]]
+    assert kinds == ["receipt", "reserve", "issue", "return"]
+    receipts = parts_ops.movement_history(conn, rid(stock), kind="receipt")
+    expect(receipts, movement_count=1, quantity_by_kind={"receipt": 6})
+    with pytest.raises(ValidationError, match="unknown movement kind"):
+        parts_ops.movement_history(conn, rid(stock), kind="shrinkage")
