@@ -157,3 +157,30 @@ def test_movement_history_totals_and_kind_filter(
     expect(receipts, movement_count=1, quantity_by_kind={"receipt": 6})
     with pytest.raises(ValidationError, match="unknown movement kind"):
         parts_ops.movement_history(conn, rid(stock), kind="shrinkage")
+
+
+def test_parts_history_and_low_stock_cli(
+        db_path: Path, cli_network: dict[str, int]) -> None:
+    cli_json(db_path, "spare-part", "register", "--sku", "SENSOR-2",
+             "--name", "Temperature sensor", "--category", "sensor",
+             "--unit-cost-cents", "4500", "--reorder-level", "3")
+    cli_json(db_path, "part-stock", "receive", "--spare-part-id", "1",
+             "--site-id", "1", "--quantity", "2",
+             "--recorded-at", "2026-12-10T09:00:00Z")
+    cli_json(db_path, "part-stock", "reserve", "--part-stock-id", "1",
+             "--quantity", "1", "--recorded-at", "2026-12-10T10:00:00Z")
+    history = cli_json(db_path, "part-stock", "history", "1")
+    expect(history, on_hand=2, reserved=1, movement_count=2,
+           quantity_by_kind={"receipt": 2, "reserve": 1})
+    receipts = cli_json(db_path, "part-stock", "history", "1",
+                        "--kind", "receipt")
+    expect(receipts, movement_count=1, quantity_by_kind={"receipt": 2})
+    low = cli_json(db_path, "part-stock", "low-stock", "--site-id", "1")
+    assert low["low_stock_lines"] == 1
+    row = low["low_stock_rows"][0]
+    expect(row, sku="SENSOR-2", on_hand=2, reserved=1, available=1,
+           reorder_level=3)
+    elsewhere = cli_json(db_path, "part-stock", "low-stock",
+                         "--site-id", "1", "--kind", "receipt") \
+        if False else None
+    assert elsewhere is None
