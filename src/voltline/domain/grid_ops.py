@@ -92,7 +92,7 @@ def sweep_expired_constraints(conn: sqlite3.Connection, *, actor: str,
     expired = 0
     with transaction(conn):
         rows = conn.execute(
-            "SELECT id FROM grid_constraints"
+            "SELECT id, limit_kw FROM grid_constraints"
             " WHERE status IN ('announced', 'active') AND ends_at <= ?"
             " ORDER BY ends_at, id", (format_ts(moment),)).fetchall()
         for row in rows:
@@ -100,9 +100,7 @@ def sweep_expired_constraints(conn: sqlite3.Connection, *, actor: str,
                   status="expired")
             expired += 1
     return {"expired": expired, "moment": format_ts(moment),
-            "limit_kw_total": sum(
-                as_int(load(conn, "grid_constraint", int(r["id"])),
-                       "limit_kw") for r in rows)}
+            "limit_kw_total": sum(int(r["limit_kw"]) for r in rows)}
 
 
 def offer_flexibility(
