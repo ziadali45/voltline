@@ -180,7 +180,3 @@ def test_parts_history_and_low_stock_cli(
     row = low["low_stock_rows"][0]
     expect(row, sku="SENSOR-2", on_hand=2, reserved=1, available=1,
            reorder_level=3)
-    elsewhere = cli_json(db_path, "part-stock", "low-stock",
-                         "--site-id", "1", "--kind", "receipt") \
-        if False else None
-    assert elsewhere is None
