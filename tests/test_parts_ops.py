@@ -180,3 +180,28 @@ def test_parts_history_and_low_stock_cli(
     row = low["low_stock_rows"][0]
     expect(row, sku="SENSOR-2", on_hand=2, reserved=1, available=1,
            reorder_level=3)
+
+
+def test_parts_adjust_return_discontinue_cli(
+        db_path: Path, cli_network: dict[str, int]) -> None:
+    cli_json(db_path, "spare-part", "register", "--sku", "ENC-1",
+             "--name", "Enclosure door", "--category", "enclosure",
+             "--unit-cost-cents", "9000", "--reorder-level", "0")
+    cli_json(db_path, "part-stock", "receive", "--spare-part-id", "1",
+             "--site-id", "1", "--quantity", "3",
+             "--recorded-at", "2026-12-10T09:00:00Z")
+    adjusted = cli_json(
+        db_path, "part-stock", "adjust", "--part-stock-id", "1",
+        "--delta", "-1", "--recorded-at", "2026-12-10T11:00:00Z",
+        "--reason", "annual count")
+    expect(adjusted, on_hand=2, reserved=0)
+    returned = cli_json(
+        db_path, "part-stock", "return", "--part-stock-id", "1",
+        "--quantity", "1", "--recorded-at", "2026-12-10T12:00:00Z",
+        "--reason", "spare not needed")
+    expect(returned, on_hand=3, reserved=0)
+    history = cli_json(db_path, "part-stock", "history", "1")
+    expect(history, movement_count=3,
+           quantity_by_kind={"receipt": 3, "adjustment": -1, "return": 1})
+    gone = cli_json(db_path, "spare-part", "discontinue", "1")
+    expect(gone, sku="ENC-1", status="discontinued")
