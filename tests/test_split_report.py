@@ -8,6 +8,7 @@ from datetime import date
 import pytest
 
 from conftest import issued_invoice, make, rid
+from voltline.domain import splits_billing
 from voltline.domain.split import month_labels, split_report
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record
@@ -48,6 +49,21 @@ def test_month_split_seeds_the_requested_months_not_fixed_ones(
         ("2027-01", 0, 0), ("2027-02", 1, 1000), ("2027-03", 0, 0)]
     assert report["records"] == 1
     assert report["period"] == ["2027-01-01", "2027-03-31"]
+
+
+def test_public_month_split_outside_november_december_2026(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    invoice = issued_invoice(conn, network)
+    make(conn, "credit_note", invoice_id=rid(invoice),
+         customer_id=rid(network["customer"]), issued_on="2027-02-10",
+         status="issued", amount_cents=1000, reason="goodwill")
+    report = splits_billing.credit_note_month_split(
+        conn, date(2027, 1, 1), date(2027, 3, 31))
+    rows = report["credit_note_month_rows"]
+    assert isinstance(rows, list)
+    assert [(row["month"], row["records"]) for row in rows] == [
+        ("2027-01", 0), ("2027-02", 1), ("2027-03", 0)]
 
 
 def test_band_and_count_if_measures_bind_their_values(
