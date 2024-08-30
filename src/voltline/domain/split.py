@@ -24,7 +24,13 @@ import sqlite3
 from datetime import date
 from typing import Literal
 
-from voltline.domain.common import WEEKDAY_NAMES, WEEKDAY_ORDER, band_report, label_report
+from voltline.domain.common import (
+    DAY_PARTS,
+    WEEKDAY_NAMES,
+    WEEKDAY_ORDER,
+    band_report,
+    label_report,
+)
 from voltline.errors import StateError, ValidationError
 from voltline.schema import ident
 from voltline.spec import Entity
@@ -39,6 +45,12 @@ AGE_BANDS: tuple[tuple[int, str], ...] = (
     (7, "under_7d"), (30, "7_to_29d"), (90, "30_to_89d"))
 AGE_BAND_OVERFLOW = "90_plus_d"
 
+# Day parts by local hour of a timestamp column, matching the
+# DAY_PARTS labels the cross reports seed.
+DAY_PART_BANDS: tuple[tuple[int, str], ...] = (
+    (6, "night"), (12, "morning"), (18, "afternoon"))
+DAY_PART_OVERFLOW = "evening"
+
 # A grouping: by a column of the entity, by a column of a joined
 # entity (through the entity's <joined>_id reference), by numeric
 # bands over a column, or by the month/weekday/age of a date
@@ -51,7 +63,9 @@ BandGroup = tuple[Literal["band"], str, tuple[tuple[int, str], ...], str]
 MonthGroup = tuple[Literal["month"], str]
 WeekdayGroup = tuple[Literal["weekday"], str]
 AgeGroup = tuple[Literal["age"], str]
-Group = ColumnGroup | JoinedGroup | BandGroup | MonthGroup | WeekdayGroup | AgeGroup
+DayPartGroup = tuple[Literal["day_part"], str]
+Group = (ColumnGroup | JoinedGroup | BandGroup | MonthGroup | WeekdayGroup
+         | AgeGroup | DayPartGroup)
 
 # A measure beside the record count: a column sum, a distinct
 # count of a column, or a count of rows where a column holds one
@@ -170,6 +184,10 @@ def _group_sql(entity: Entity, group: Group, *, period: tuple[date, date] | None
                 weekday_params.extend((str(number), label))
             expr = f"CASE strftime('%w', r.{_column(entity, column)}) {cases} END"
             return expr, "", weekday_params, WEEKDAY_NAMES
+        case ("day_part", column):
+            hour = f"CAST(strftime('%H', r.{_column(entity, column)}) AS INTEGER)"
+            expr, day_params = _band_case(hour, DAY_PART_BANDS, DAY_PART_OVERFLOW)
+            return expr, "", day_params, DAY_PARTS
         case ("age", column):
             if today is None:
                 raise StateError("age split report needs a report date",
