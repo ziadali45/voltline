@@ -131,6 +131,9 @@ def test_age_grouping_excludes_records_after_the_report_date(
      "totals": ("nope",)},
     {"entity_name": "site", "group": ("column", "status"),
      "labels": ("active", "active")},
+    {"entity_name": "site", "group": ("nope", "status")},
+    {"entity_name": "site", "group": ("column", "status"),
+     "measures": (("nope", "grid_capacity_kw", "total_kw"),)},
 ])
 def test_bad_declarations_fail_loudly(
     conn: sqlite3.Connection, declaration: dict[str, object]
