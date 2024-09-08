@@ -197,6 +197,9 @@ def _group_sql(entity: Entity, group: Group, *, period: tuple[date, date] | None
                 age_on=today.isoformat())
             labels = (*(label for _bound, label in AGE_BANDS), AGE_BAND_OVERFLOW)
             return expr, "", age_params, labels
+        case _:
+            raise StateError(f"unknown split grouping {group!r}",
+                             code="bad_report_spec")
 
 
 def _measure_sql(entity: Entity, measure: Measure) -> tuple[str, list[object], str]:
@@ -213,6 +216,9 @@ def _measure_sql(entity: Entity, measure: Measure) -> tuple[str, list[object], s
             sql = (f"COUNT(DISTINCT r.{_column(entity, column)}) "
                    f"AS {_output_name(name)}")
             return sql, [], name
+        case _:
+            raise StateError(f"unknown split measure {measure!r}",
+                             code="bad_report_spec")
 
 
 def split_report(conn: sqlite3.Connection, entity_name: str, *, rows_key: str,
