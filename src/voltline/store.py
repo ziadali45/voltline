@@ -29,7 +29,14 @@ from voltline.errors import (
     NotFoundError,
     ReferenceError_,
 )
-from voltline.schema import SCHEMA_VERSION, SYSTEM_DDL, create_table_sql, ident, index_sql
+from voltline.schema import (
+    SCHEMA_VERSION,
+    SYSTEM_DDL,
+    add_column_sql,
+    create_table_sql,
+    ident,
+    index_sql,
+)
 from voltline.spec import Entity
 from voltline.specs import BY_NAME, ENTITIES
 from voltline.timeutil import format_ts, now_utc
@@ -84,16 +91,25 @@ def initialise(conn: sqlite3.Connection) -> None:
             code="bad_schema_version",
         )
     # Fresh database (version None) or migration from an older stamp:
-    # every DDL statement is IF NOT EXISTS, so creating the full
-    # current schema adds exactly the tables/indexes the older
-    # version lacked and leaves existing rows untouched. Schema
-    # changes that alter an existing table would need a dedicated
-    # step here before the stamp moves; adding entities does not.
+    # CREATE TABLE IF NOT EXISTS adds the tables the older version
+    # lacked, then each existing table gains any spec column it does
+    # not have yet (additive only — a column removal or type change
+    # is a new schema version with its own step, never a silent
+    # rewrite), then indexes. Existing rows are untouched; an added
+    # column reads as its spec default, or NULL where the spec has
+    # none and validation requires the field on the next write.
     with transaction(conn):
         for statement in SYSTEM_DDL:
             conn.execute(statement)
         for entity in ENTITIES:
             conn.execute(create_table_sql(entity))
+        for entity in ENTITIES:
+            existing = {row[1] for row in conn.execute(
+                f"PRAGMA table_info({ident(entity.table)})")}
+            for field in entity.fields:
+                if field.name not in existing:
+                    conn.execute(add_column_sql(entity, field))
+        for entity in ENTITIES:
             for statement in index_sql(entity):
                 conn.execute(statement)
         conn.execute(
