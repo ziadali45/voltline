@@ -222,3 +222,37 @@ def test_initialise_migrates_v1_database_forward(tmp_path: Path) -> None:
         assert kept[0] == "Legacy Yard"
         initialise(conn)  # current stamp: read-only fast path, no error
         assert schema_version(conn) == 2
+
+
+def test_initialise_adds_columns_an_older_table_lacks(tmp_path: Path) -> None:
+    """Additive migration: missing spec columns return, rows keep data.
+
+    A table created before a field existed must gain the column
+    before the version stamp moves; stamping over the gap would
+    leave every later query naming the column to fail.
+    """
+    with open_db(tmp_path / "older.db") as conn:
+        site = make(conn, "site", name="Old Yard", code="OLD-1",
+                    address="1 Legacy Road")
+        customer = make(conn, "customer", credit_limit_cents=5000)
+        conn.execute("ALTER TABLE sites DROP COLUMN address")
+        conn.execute("ALTER TABLE customers DROP COLUMN credit_limit_cents")
+        conn.execute(
+            "UPDATE schema_meta SET value = '1' WHERE key = 'schema_version'")
+        initialise(conn)
+        assert schema_version(conn) == 2
+        site_columns = {row[1] for row in conn.execute(
+            "PRAGMA table_info(sites)")}
+        assert "address" in site_columns
+        kept = conn.execute(
+            "SELECT name, address FROM sites WHERE id = ?",
+            (site["id"],)).fetchone()
+        assert kept[0] == "Old Yard"
+        assert kept[1] is None  # added column: no spec default to backfill
+        limit = conn.execute(
+            "SELECT credit_limit_cents FROM customers WHERE id = ?",
+            (customer["id"],)).fetchone()
+        assert limit[0] == 0  # spec default backfills existing rows
+        fresh = make(conn, "site", name="New Yard", code="NEW-1",
+                     address="2 Current Road")
+        assert fresh["address"] == "2 Current Road"
