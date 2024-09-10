@@ -5,6 +5,30 @@ Keep a Changelog; versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- Month split reports seed the months of the requested period.
+  They previously seeded a fixed November–December 2026 label
+  set, so a period outside those months reported the wrong
+  months or failed on data outside the set. Month spans over
+  ten years are refused with `bad_period`.
+- Schema migration adds spec columns an older table lacks
+  (backfilling the spec default) before restamping the schema
+  version, instead of stamping over the missing column.
+
+### Changed
+
+- All 172 split reports are declarations over one runner in
+  `domain/split.py`: entity, grouping and measures as data, SQL
+  built only from spec-validated identifiers with every value
+  bound. The repeated hand-written SQL, generated table aliases
+  and templated docstrings are deleted; no command or report
+  output changed. The duplication gate remains red at 10.90%
+  filtered / extra 2374 against ceilings of 5.34% / 668
+  (repeated blocks 0) — improved in absolute extra from 2463,
+  with the filtered share rising as converted lines shrink the
+  denominator. Ceilings were not raised.
+
 ## [0.5.0] - 2024-12-25
 
 ### Changed
