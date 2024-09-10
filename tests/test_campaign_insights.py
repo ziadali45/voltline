@@ -116,7 +116,8 @@ def test_campaign_readiness(conn: sqlite3.Connection, network: dict[str, Record]
 
 def test_actor_activity(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     campaigns.create_campaign(
-        conn, actor="night-operator", name="Night rollout")
+        conn, actor="night-operator", name="Night rollout",
+        target_version="2.0.0")
     issued_key(conn, network, "audit-key", actor="security-operator")
     queued_notification(conn, network, "email", "audit_notice")
     activity = audit_insights.actor_activity(conn, *WIDE, limit=2)
@@ -137,7 +138,7 @@ def test_actor_activity(conn: sqlite3.Connection, network: dict[str, Record]) ->
 
 def test_entity_activity(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     campaigns.create_campaign(conn, actor="night-operator",
-                              name="Entity rollout")
+                              name="Entity rollout", target_version="2.0.0")
     issued_key(conn, network, "entity-key", actor="security-operator")
     queued_notification(conn, network, "sms", "entity_notice")
     activity = audit_insights.entity_activity(conn, *WIDE)
