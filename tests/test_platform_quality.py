@@ -98,7 +98,7 @@ def test_export_size_estimate(conn: sqlite3.Connection, network: dict[str, Recor
     assert by_entity["session"]["compact_bytes"] > by_entity["site"]["compact_bytes"]
     assert by_entity["session"]["bytes_per_record"] > 0
     shares = sum(entry["share_permille"] for entry in estimate["entities"])
-    assert 990 <= shares <= 1010
+    assert shares == 1000
     assert estimate["largest_entity"] == estimate["entities"][0]["entity"]
     assert estimate["total_records"] == sum(
         entry["records"] for entry in estimate["entities"])
