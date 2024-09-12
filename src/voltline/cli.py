@@ -26,11 +26,6 @@ from voltline.cli_ops import register_ops_commands
 from voltline.cli_parts import register_parts_commands
 from voltline.cli_platform import register_platform_commands
 from voltline.cli_splits import register_cli_splits_commands
-from voltline.cli_splits_b import register_cli_splits_b_commands
-from voltline.cli_splits_c import register_cli_splits_c_commands
-from voltline.cli_splits_d import register_cli_splits_d_commands
-from voltline.cli_splits_e import register_cli_splits_e_commands
-from voltline.cli_splits_f import register_cli_splits_f_commands
 from voltline.cli_workflows import register_workflow_commands
 from voltline.errors import PartialError, VoltlineError
 from voltline.observability import (
@@ -81,11 +76,6 @@ def build_parser() -> argparse.ArgumentParser:
     register_access_commands(subparsers)
     register_grid_commands(subparsers)
     register_parts_commands(subparsers)
-    register_cli_splits_b_commands(subparsers)
-    register_cli_splits_c_commands(subparsers)
-    register_cli_splits_d_commands(subparsers)
-    register_cli_splits_e_commands(subparsers)
-    register_cli_splits_f_commands(subparsers)
     register_workflow_commands(subparsers)
     return parser
 
