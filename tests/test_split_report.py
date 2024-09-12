@@ -141,3 +141,37 @@ def test_bad_declarations_fail_loudly(
     with pytest.raises(StateError) as failure:
         split_report(conn, rows_key="rows", key="status", **declaration)  # type: ignore[arg-type]
     assert failure.value.code == "bad_report_spec"
+
+
+def test_every_split_function_is_registered_exactly_once() -> None:
+    import importlib
+    import inspect
+
+    from voltline.cli import build_parser, leaf_commands
+    from voltline.cli_splits import CLI_SPLITS_VERBS
+
+    module_names = [
+        "splits_billing", "splits_billing_b", "splits_billing_c",
+        "splits_billing_d", "splits_billing_e", "splits_booking",
+        "splits_booking_b", "splits_booking_c", "splits_energy",
+        "splits_energy_b", "splits_energy_c", "splits_energy_d",
+        "splits_energy_e", "splits_estate", "splits_estate_b",
+        "splits_estate_c", "splits_operations", "splits_operations_b",
+        "splits_operations_c", "splits_operations_d",
+        "splits_operations_e", "splits_people", "splits_people_b",
+        "splits_people_c", "splits_people_d", "splits_pricing",
+        "splits_pricing_b", "splits_pricing_c", "splits_service",
+        "splits_service_b", "splits_service_c", "splits_service_d",
+    ]
+    declared = set()
+    for name in module_names:
+        module = importlib.import_module(f"voltline.domain.{name}")
+        declared.update(
+            function
+            for _attr, function in inspect.getmembers(module, inspect.isfunction)
+            if function.__module__ == module.__name__)
+    registered = [verb.func for verb in CLI_SPLITS_VERBS]
+    assert len(registered) == len(declared) == 172
+    assert set(registered) == declared
+    leaves = leaf_commands(build_parser())
+    assert len([leaf for leaf in leaves if leaf.endswith("-split")]) == 172
