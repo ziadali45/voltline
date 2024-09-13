@@ -31,7 +31,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `renewable-certificate`, `credit-note`, `refund`, `dunning-case`,
 `fleet-account`, `fleet-driver`, `fleet-assignment`, `access-credential`,
 `access-grant`, `access-attempt`, `grid-constraint`, `flexibility-offer`,
-`curtailment-event`, `spare-part`, `part-stock`, `part-movement`.
+`curtailment-event`, `spare-part`, `part-stock`, `part-movement`,
+`queue-policy`, `queue-entry`, `queue-offer`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
@@ -51,6 +52,29 @@ page is never silently truncated.
   minimum charge, tax), frees the connector, moves the balance.
 - `session cancel ID`, `session fault ID`
 - `tariff quote ID --energy-mwh [--idle-minutes] [--at TS]`
+
+## Site queues
+
+- `queue-policy set --site-id [--offer-ttl-minutes] [--max-waiting]
+  [--max-offers-per-entry] [--priority-enabled] [--status]` — waiting-list
+  bounds for one site (defaults apply where no policy is set).
+- `queue-entry join --customer-id --site-id --connector-standard
+  --joined-at [--vehicle-id] [--min-power-kw] [--priority]` — join the
+  waiting list; one open entry per customer per site.
+- `queue-entry offer-next --site-id [--at]` — reserve a free connector
+  for the earliest waiting entry it can serve (priority order where the
+  policy enables it); reports why when no offer can be made.
+- `queue-offer respond ID --accept true|false [--at]` — answer a pending
+  offer before it expires; declining frees the connector.
+- `queue-entry expire-offers --site-id [--at]` — sweep lapsed offers,
+  requeueing entries or closing them once their offer allowance ends.
+- `queue-entry cancel ID [--at] [--reason]`,
+  `queue-entry fulfil ID [--at]` — leave the queue, or close the wait
+  as the driver plugs in.
+- `queue-entry position ID [--at]`, `queue-entry report --site-id [--at]`,
+  `queue-entry wait-times --from --to --site-id` — place in line with a
+  history-based wait estimate, site queue snapshot, and fulfilled wait
+  distribution.
 
 ## Reservations
 

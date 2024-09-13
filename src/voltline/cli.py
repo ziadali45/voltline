@@ -25,6 +25,7 @@ from voltline.cli_insights import register_insight_commands
 from voltline.cli_ops import register_ops_commands
 from voltline.cli_parts import register_parts_commands
 from voltline.cli_platform import register_platform_commands
+from voltline.cli_queue import register_queue_commands
 from voltline.cli_splits import register_cli_splits_commands
 from voltline.cli_workflows import register_workflow_commands
 from voltline.errors import PartialError, VoltlineError
@@ -76,6 +77,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_access_commands(subparsers)
     register_grid_commands(subparsers)
     register_parts_commands(subparsers)
+    register_queue_commands(subparsers)
     register_workflow_commands(subparsers)
     return parser
 
