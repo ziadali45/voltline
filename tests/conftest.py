@@ -200,6 +200,11 @@ def make(conn: object, entity: str, **overrides: object) -> Record:
         "part_stock": {"on_hand": 0, "reserved": 0},
         "part_movement": {"kind": "receipt", "quantity": 1,
                           "recorded_at": "2026-12-10T09:00:00Z"},
+        "queue_policy": {},
+        "queue_entry": {"connector_standard": "ccs",
+                        "joined_at": "2026-12-10T09:00:00Z"},
+        "queue_offer": {"offered_at": "2026-12-10T09:05:00Z",
+                        "expires_at": "2026-12-10T09:15:00Z"},
     }
     values = {**defaults.get(entity, {}), **overrides}
     return create_record(conn, get_entity(entity), values, actor=ACTOR)  # type: ignore[arg-type]
