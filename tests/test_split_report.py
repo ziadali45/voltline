@@ -175,3 +175,22 @@ def test_every_split_function_is_registered_exactly_once() -> None:
     assert set(registered) == declared
     leaves = leaf_commands(build_parser())
     assert len([leaf for leaf in leaves if leaf.endswith("-split")]) == 172
+
+
+def test_every_cross_function_is_registered_exactly_once() -> None:
+    import importlib
+    import inspect
+
+    from voltline.cli_cross import CROSS_VERBS
+
+    registered = [verb.func for verb in CROSS_VERBS]
+    module_names = sorted({func.__module__ for func in registered})
+    declared = set()
+    for name in module_names:
+        module = importlib.import_module(name)
+        declared.update(
+            function
+            for _attr, function in inspect.getmembers(module, inspect.isfunction)
+            if function.__module__ == module.__name__)
+    assert len(registered) == len(declared) == 138
+    assert set(registered) == declared
