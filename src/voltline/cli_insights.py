@@ -28,7 +28,6 @@ from voltline.cli_common import (
     ts_arg,
 )
 from voltline.cli_cross import CROSS_VERBS
-from voltline.cli_cross_ops import CROSS_OPS_VERBS
 from voltline.cli_insights_ops import OPS_VERBS
 from voltline.domain import (
     booking_slots,
@@ -173,7 +172,6 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          load_audit.cap_compliance, with_id=True),
     *ANALYSIS_VERBS,
     *CROSS_VERBS,
-    *CROSS_OPS_VERBS,
     *OPS_VERBS,
 )
 

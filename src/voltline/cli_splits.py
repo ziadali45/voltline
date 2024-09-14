@@ -11,10 +11,8 @@ function is registered exactly once.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
-from inspect import signature
 
-from voltline.cli_common import Verb, period_verb, register_verbs, today_verb
+from voltline.cli_common import Verb, register_verbs, report_verbs
 from voltline.domain import (
     splits_billing,
     splits_billing_b,
@@ -50,9 +48,7 @@ from voltline.domain import (
     splits_service_d,
 )
 
-SplitFunction = Callable[..., object]
-
-_SPLIT_VERBS: tuple[tuple[str, str, SplitFunction], ...] = (
+_SPLIT_VERBS = (
     ('service-contract', 'status-split', splits_service.service_contract_status_split),
     ('service-contract', 'tier-split', splits_service.service_contract_tier_split),
     ('service-contract', 'vendor-split', splits_service.service_contract_vendor_split),
@@ -252,19 +248,7 @@ _SPLIT_VERBS: tuple[tuple[str, str, SplitFunction], ...] = (
 )
 
 
-def _split_verb(group: str, name: str, func: SplitFunction) -> Verb:
-    """The verb shape a split function signature declares."""
-    help_text = (func.__doc__ or name).splitlines()[0].rstrip(".")
-    parameters = signature(func).parameters
-    if "today" in parameters:
-        return today_verb(group, name, help_text, func)
-    if "start" in parameters:
-        return period_verb(group, name, help_text, func)
-    return Verb(group, name, help_text, func, actor=False)
-
-
-CLI_SPLITS_VERBS: tuple[Verb, ...] = tuple(
-    _split_verb(group, name, func) for group, name, func in _SPLIT_VERBS)
+CLI_SPLITS_VERBS: tuple[Verb, ...] = report_verbs(_SPLIT_VERBS)
 
 
 def register_cli_splits_commands(

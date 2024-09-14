@@ -14,6 +14,7 @@ import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
+from inspect import signature
 from typing import cast
 
 from voltline.errors import ValidationError
@@ -233,6 +234,34 @@ def today_limit_verb(group: str, name: str, help_text: str,
     return today_verb(
         group, name, help_text, func,
         extra=(arg("--limit", int, default=limit, help=limit_help),))
+
+
+ReportFunction = Callable[..., object]
+
+
+def report_verb(group: str, name: str, func: ReportFunction) -> Verb:
+    """The verb shape a report function signature declares.
+
+    Split and cross reports come in three shapes — period
+    (``start``/``end``), report date (``today``) and snapshot
+    (connection only) — and carry their help text as the first
+    docstring line. Deriving both here keeps the verb tables to
+    one entry per report and stops help or argument shape
+    drifting from the function they expose.
+    """
+    help_text = (func.__doc__ or name).splitlines()[0].rstrip(".")
+    parameters = signature(func).parameters
+    if "today" in parameters:
+        return today_verb(group, name, help_text, func)
+    if "start" in parameters:
+        return period_verb(group, name, help_text, func)
+    return Verb(group, name, help_text, func, actor=False)
+
+
+def report_verbs(
+        entries: tuple[tuple[str, str, ReportFunction], ...]) -> tuple[Verb, ...]:
+    """A verb table from (group, name, report function) entries."""
+    return tuple(report_verb(group, name, func) for group, name, func in entries)
 
 
 def _verb_handler(verb: Verb) -> Handler:
