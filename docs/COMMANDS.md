@@ -32,7 +32,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `fleet-account`, `fleet-driver`, `fleet-assignment`, `access-credential`,
 `access-grant`, `access-attempt`, `grid-constraint`, `flexibility-offer`,
 `curtailment-event`, `spare-part`, `part-stock`, `part-movement`,
-`queue-policy`, `queue-entry`, `queue-offer`.
+`queue-policy`, `queue-entry`, `queue-offer`,
+`payment-dispute`, `dispute-evidence`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
@@ -75,6 +76,26 @@ page is never silently truncated.
   `queue-entry wait-times --from --to --site-id` — place in line with a
   history-based wait estimate, site queue snapshot, and fulfilled wait
   distribution.
+
+## Payment disputes
+
+- `payment-dispute open --payment-id --reason --opened-at
+  [--amount-cents] [--fee-cents] [--evidence-due-at]
+  [--processor-reference]` — open a chargeback against a completed
+  payment; amount defaults to what remains after processed refunds.
+- `payment-dispute submit-evidence ID --kind --reference
+  [--submitted-at] [--note]`, `payment-dispute under-review ID` —
+  bundle evidence before the deadline, then send the case to review
+  (review requires at least one evidence item).
+- `payment-dispute accept ID [--at]`,
+  `payment-dispute resolve ID --outcome won|lost [--at]` — accepting
+  or losing claws amount plus fee back onto the customer balance and
+  reduces a linked invoice's paid total; winning moves no money.
+- `payment-dispute deadlines [--at] [--within-days]`,
+  `payment-dispute report --from --to`,
+  `customer dispute-history ID` — evidence deadlines at risk, period
+  outcomes with win rate over decided contests, and one customer's
+  dispute record with a repeat-risk flag.
 
 ## Reservations
 
