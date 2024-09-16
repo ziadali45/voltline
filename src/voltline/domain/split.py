@@ -75,6 +75,128 @@ DistinctMeasure = tuple[Literal["distinct"], str, str]
 CountIfMeasure = tuple[Literal["count_if"], str, str, str]
 Measure = SumMeasure | DistinctMeasure | CountIfMeasure
 
+# Per-entity report defaults: the date column period splits
+# filter on, and the measures every split of the entity carries
+# beside the record count. Declaring them once here is what lets
+# each split function state only its grouping; a count_if measure
+# on the grouping column itself is dropped at run time, since
+# per-row it can only repeat the record count or zero.
+_ENTITY_REPORTS: dict[str, tuple[str | None, tuple[Measure, ...]]] = {
+    'api_key': ('expires_at', (
+        ('distinct', 'customer_id', 'distinct_customers'),
+        ('count_if', 'status', 'active', 'active_records'),
+        ('count_if', 'status', 'revoked', 'revoked_records'),)),
+    'charge_point': ('installed_on', (
+        ('sum', 'max_power_kw', 'total_max_power_kw'), ('distinct', 'site_id', 'distinct_sites'),
+        ('count_if', 'status', 'online', 'online_records'),
+        ('count_if', 'status', 'offline', 'offline_records'),)),
+    'connector': (None, (
+        ('sum', 'max_power_kw', 'total_max_power_kw'),
+        ('distinct', 'charge_point_id', 'distinct_charge_points'),
+        ('count_if', 'status', 'available', 'available_records'),
+        ('count_if', 'status', 'charging', 'charging_records'),)),
+    'credit_note': ('issued_on', (
+        ('sum', 'amount_cents', 'total_amount_cents'),
+        ('distinct', 'invoice_id', 'distinct_invoices'),
+        ('count_if', 'status', 'draft', 'draft_records'),
+        ('count_if', 'status', 'issued', 'issued_records'),)),
+    'customer': ('joined_on', (
+        ('sum', 'credit_limit_cents', 'total_credit_limit_cents'),
+        ('count_if', 'status', 'active', 'active_records'),
+        ('count_if', 'status', 'suspended', 'suspended_records'),)),
+    'fault': ('reported_at', (
+        ('distinct', 'charge_point_id', 'distinct_charge_points'),
+        ('count_if', 'status', 'open', 'open_records'),
+        ('count_if', 'status', 'acknowledged', 'acknowledged_records'),)),
+    'firmware_campaign': ('scheduled_for', (
+        ('count_if', 'status', 'draft', 'draft_records'),
+        ('count_if', 'status', 'rolling', 'rolling_records'),)),
+    'inspection': ('scheduled_for', (
+        ('distinct', 'charge_point_id', 'distinct_charge_points'),
+        ('count_if', 'status', 'scheduled', 'scheduled_records'),
+        ('count_if', 'status', 'in_progress', 'in_progress_records'),)),
+    'invoice': ('period_start', (
+        ('sum', 'tax_bps', 'total_tax_bps'), ('distinct', 'customer_id', 'distinct_customers'),
+        ('count_if', 'status', 'draft', 'draft_records'),
+        ('count_if', 'status', 'issued', 'issued_records'),)),
+    'load_event': ('starts_at', (
+        ('sum', 'cap_kw', 'total_cap_kw'), ('distinct', 'site_id', 'distinct_sites'),
+        ('count_if', 'status', 'scheduled', 'scheduled_records'),
+        ('count_if', 'status', 'active', 'active_records'),)),
+    'maintenance_job': ('scheduled_for', (
+        ('sum', 'estimated_cost_cents', 'total_estimated_cost_cents'),
+        ('distinct', 'charge_point_id', 'distinct_charge_points'),
+        ('count_if', 'status', 'scheduled', 'scheduled_records'),
+        ('count_if', 'status', 'in_progress', 'in_progress_records'),)),
+    'meter_reading': ('recorded_at', (
+        ('sum', 'meter_mwh', 'total_meter_mwh'), ('distinct', 'session_id', 'distinct_sessions'),)),
+    'notification': (None, (
+        ('distinct', 'customer_id', 'distinct_customers'),
+        ('count_if', 'status', 'queued', 'queued_records'),
+        ('count_if', 'status', 'sent', 'sent_records'),)),
+    'payment': ('received_at', (
+        ('sum', 'amount_cents', 'total_amount_cents'),
+        ('distinct', 'customer_id', 'distinct_customers'),
+        ('count_if', 'status', 'pending', 'pending_records'),
+        ('count_if', 'status', 'completed', 'completed_records'),)),
+    'refund': ('requested_at', (
+        ('sum', 'amount_cents', 'total_amount_cents'),
+        ('distinct', 'payment_id', 'distinct_payments'),
+        ('count_if', 'status', 'requested', 'requested_records'),
+        ('count_if', 'status', 'approved', 'approved_records'),)),
+    'renewable_certificate': ('period_start', (
+        ('sum', 'energy_mwh', 'total_energy_mwh'), ('distinct', 'site_id', 'distinct_sites'),
+        ('count_if', 'status', 'issued', 'issued_records'),
+        ('count_if', 'status', 'retired', 'retired_records'),)),
+    'reservation': ('starts_at', (
+        ('sum', 'hold_fee_cents', 'total_hold_fee_cents'),
+        ('distinct', 'connector_id', 'distinct_connectors'),
+        ('count_if', 'status', 'booked', 'booked_records'),
+        ('count_if', 'status', 'checked_in', 'checked_in_records'),)),
+    'roaming_partner': (None, (
+        ('sum', 'commission_bps', 'total_commission_bps'),
+        ('count_if', 'status', 'active', 'active_records'),
+        ('count_if', 'status', 'suspended', 'suspended_records'),)),
+    'service_contract': ('starts_on', (
+        ('sum', 'monthly_fee_cents', 'total_monthly_fee_cents'),
+        ('distinct', 'site_id', 'distinct_sites'),
+        ('count_if', 'status', 'draft', 'draft_records'),
+        ('count_if', 'status', 'active', 'active_records'),)),
+    'settlement': ('period_start', (
+        ('distinct', 'roaming_partner_id', 'distinct_roaming_partners'),
+        ('count_if', 'status', 'draft', 'draft_records'),
+        ('count_if', 'status', 'issued', 'issued_records'),)),
+    'site': (None, (
+        ('sum', 'grid_capacity_kw', 'total_grid_capacity_kw'),
+        ('count_if', 'status', 'planned', 'planned_records'),
+        ('count_if', 'status', 'active', 'active_records'),)),
+    'storage_dispatch': ('starts_at', (
+        ('sum', 'planned_energy_mwh', 'total_planned_energy_mwh'),
+        ('distinct', 'storage_unit_id', 'distinct_storage_units'),
+        ('count_if', 'status', 'scheduled', 'scheduled_records'),
+        ('count_if', 'status', 'running', 'running_records'),)),
+    'storage_unit': ('installed_on', (
+        ('sum', 'capacity_kwh', 'total_capacity_kwh'), ('distinct', 'site_id', 'distinct_sites'),
+        ('count_if', 'status', 'commissioning', 'commissioning_records'),
+        ('count_if', 'status', 'online', 'online_records'),)),
+    'tariff': (None, (
+        ('sum', 'energy_rate_cents_per_kwh', 'total_energy_rate_cents_per_kwh'),
+        ('count_if', 'status', 'draft', 'draft_records'),
+        ('count_if', 'status', 'active', 'active_records'),)),
+    'tariff_band': (None, (
+        ('sum', 'rate_cents_per_kwh', 'total_rate_cents_per_kwh'),
+        ('distinct', 'tariff_id', 'distinct_tariffs'),)),
+    'vehicle': (None, (
+        ('sum', 'battery_capacity_kwh', 'total_battery_capacity_kwh'),
+        ('distinct', 'customer_id', 'distinct_customers'),)),
+    'warranty_claim': ('claimed_on', (
+        ('sum', 'amount_cents', 'total_amount_cents'),
+        ('distinct', 'charge_point_id', 'distinct_charge_points'),
+        ('count_if', 'status', 'filed', 'filed_records'),
+        ('count_if', 'status', 'under_review', 'under_review_records'),)),
+}
+
+
 _OUTPUT_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 _SYSTEM_COLUMNS = frozenset({"id", "created_at", "updated_at"})
 _MAX_MONTHS = 120
@@ -222,14 +344,17 @@ def _measure_sql(entity: Entity, measure: Measure) -> tuple[str, list[object], s
 
 
 def split_report(conn: sqlite3.Connection, entity_name: str, *, rows_key: str,
-                 key: str, group: Group, measures: tuple[Measure, ...] = (),
+                 key: str, group: Group,
+                 measures: tuple[Measure, ...] | None = None,
                  labels: tuple[str, ...] | None = None,
-                 totals: tuple[str, ...] = (),
+                 totals: tuple[str, ...] | None = None,
                  date_column: str | None = None,
                  period: tuple[date, date] | None = None,
                  today: date | None = None) -> Record:
     """One split report from its declaration.
 
+    Measures, totals and the period date column default from
+    the entity registry above; explicit values override them.
     Exactly one time scope applies: ``period`` filters
     ``date_column`` to the half-open period bounds, ``today``
     dates an age report and excludes records after it, and
@@ -239,6 +364,18 @@ def split_report(conn: sqlite3.Connection, entity_name: str, *, rows_key: str,
     label before seeding, matching the reports this replaces.
     """
     entity = _entity(entity_name)
+    default_date, default_measures = _ENTITY_REPORTS.get(
+        entity_name, (None, ()))
+    if measures is None:
+        measures = tuple(
+            measure for measure in default_measures
+            if not (measure[0] == "count_if" and group[0] == "column"
+                    and measure[1] == group[1]))
+    if totals is None:
+        totals = ("records", *(measure[-1] for measure in measures
+                                if measure[0] == "sum"))
+    if date_column is None:
+        date_column = default_date
     if period is not None and date_column is None:
         raise StateError("period split report needs a date column",
                          code="bad_report_spec")

@@ -194,3 +194,38 @@ def test_every_cross_function_is_registered_exactly_once() -> None:
             if function.__module__ == module.__name__)
     assert len(registered) == len(declared) == 138
     assert set(registered) == declared
+
+
+def test_entity_defaults_supply_measures_totals_and_date_column(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    invoice = issued_invoice(conn, network)
+    make(conn, "credit_note", invoice_id=rid(invoice),
+         customer_id=rid(network["customer"]), issued_on="2026-12-10",
+         status="issued", amount_cents=1000, reason="goodwill")
+    by_status = split_report(
+        conn, "credit_note", rows_key="rows", key="status",
+        group=("column", "status"),
+        labels=("draft", "issued", "applied", "void"),
+        period=(date(2026, 12, 1), date(2026, 12, 31)))
+    rows = by_status["rows"]
+    assert isinstance(rows, list)
+    issued = next(row for row in rows if row["status"] == "issued")
+    # Default measures minus the status count_ifs the grouping
+    # makes redundant; totals default to records plus sum aliases.
+    assert issued["total_amount_cents"] == 1000
+    assert issued["distinct_invoices"] == 1
+    assert "issued_records" not in issued
+    assert by_status["records"] == 1
+    assert by_status["total_amount_cents"] == 1000
+    by_reason = split_report(
+        conn, "credit_note", rows_key="rows", key="reason",
+        group=("column", "reason"),
+        labels=("goodwill", "billing_error", "outage",
+                "duplicate_charge", "tax_correction"),
+        period=(date(2026, 12, 1), date(2026, 12, 31)))
+    reason_rows = by_reason["rows"]
+    assert isinstance(reason_rows, list)
+    goodwill = next(row for row in reason_rows if row["reason"] == "goodwill")
+    assert goodwill["issued_records"] == 1
+    assert goodwill["draft_records"] == 0
