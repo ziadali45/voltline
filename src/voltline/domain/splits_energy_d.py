@@ -13,22 +13,14 @@ def renewable_certificate_status_split(conn: sqlite3.Connection, start: date, en
     """Renewable Certificate records by status in a period."""
     return split_report(conn, 'renewable_certificate', rows_key='renewable_certificate_status_rows',
         key='status', group=('column', 'status'),
-        labels=('issued', 'retired', 'transferred', 'expired'),
-        measures=(('sum', 'energy_mwh', 'total_energy_mwh'),
-            ('distinct', 'site_id', 'distinct_sites')),
-        totals=('records', 'total_energy_mwh'), date_column='period_start', period=(start, end))
+        labels=('issued', 'retired', 'transferred', 'expired'), period=(start, end))
 
 
 def renewable_certificate_source_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Renewable Certificate records by source in a period."""
     return split_report(conn, 'renewable_certificate', rows_key='renewable_certificate_source_rows',
         key='source', group=('column', 'source'),
-        labels=('solar', 'wind', 'hydro', 'geothermal'),
-        measures=(('sum', 'energy_mwh', 'total_energy_mwh'),
-            ('distinct', 'site_id', 'distinct_sites'),
-            ('count_if', 'status', 'issued', 'issued_records'),
-            ('count_if', 'status', 'retired', 'retired_records')),
-        totals=('records', 'total_energy_mwh'), date_column='period_start', period=(start, end))
+        labels=('solar', 'wind', 'hydro', 'geothermal'), period=(start, end))
 
 
 def renewable_certificate_registry_split(
@@ -37,11 +29,7 @@ def renewable_certificate_registry_split(
     return split_report(conn, 'renewable_certificate',
         rows_key='renewable_certificate_registry_rows',
         key='registry', group=('column', 'registry'),
-        measures=(('sum', 'energy_mwh', 'total_energy_mwh'),
-            ('distinct', 'site_id', 'distinct_sites'),
-            ('count_if', 'status', 'issued', 'issued_records'),
-            ('count_if', 'status', 'retired', 'retired_records')),
-        totals=('records', 'total_energy_mwh'), date_column='period_start', period=(start, end))
+        period=(start, end))
 
 
 def renewable_certificate_energy_mwh_band_split(
@@ -52,11 +40,7 @@ def renewable_certificate_energy_mwh_band_split(
         key='energy_mwh_band',
         group=('band', 'energy_mwh',
                ((100000000, 'under_100kwh'), (500000000, '100_to_499kwh')), '500_plus_kwh'),
-        measures=(('sum', 'energy_mwh', 'total_energy_mwh'),
-            ('distinct', 'site_id', 'distinct_sites'),
-            ('count_if', 'status', 'issued', 'issued_records'),
-            ('count_if', 'status', 'retired', 'retired_records')),
-        totals=('records', 'total_energy_mwh'), date_column='period_start', period=(start, end))
+        period=(start, end))
 
 
 def renewable_certificate_site_status_split(
@@ -65,20 +49,11 @@ def renewable_certificate_site_status_split(
     return split_report(conn, 'renewable_certificate',
         rows_key='renewable_certificate_site_status_rows',
         key='site_status', group=('joined', 'site', 'status'),
-        labels=('planned', 'active', 'maintenance', 'decommissioned'),
-        measures=(('sum', 'energy_mwh', 'total_energy_mwh'),
-            ('distinct', 'site_id', 'distinct_sites'),
-            ('count_if', 'status', 'issued', 'issued_records'),
-            ('count_if', 'status', 'retired', 'retired_records')),
-        totals=('records', 'total_energy_mwh'), date_column='period_start', period=(start, end))
+        labels=('planned', 'active', 'maintenance', 'decommissioned'), period=(start, end))
 
 
 def renewable_certificate_month_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Renewable Certificate records by month in a period."""
     return split_report(conn, 'renewable_certificate', rows_key='renewable_certificate_month_rows',
         key='month', group=('month', 'period_start'),
-        measures=(('sum', 'energy_mwh', 'total_energy_mwh'),
-            ('distinct', 'site_id', 'distinct_sites'),
-            ('count_if', 'status', 'issued', 'issued_records'),
-            ('count_if', 'status', 'retired', 'retired_records')),
-        totals=('records', 'total_energy_mwh'), date_column='period_start', period=(start, end))
+        period=(start, end))
