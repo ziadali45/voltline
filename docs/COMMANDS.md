@@ -33,7 +33,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `access-grant`, `access-attempt`, `grid-constraint`, `flexibility-offer`,
 `curtailment-event`, `spare-part`, `part-stock`, `part-movement`,
 `queue-policy`, `queue-entry`, `queue-offer`,
-`payment-dispute`, `dispute-evidence`.
+`payment-dispute`, `dispute-evidence`,
+`support-ticket`, `ticket-message`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
@@ -96,6 +97,27 @@ page is never silently truncated.
   `customer dispute-history ID` — evidence deadlines at risk, period
   outcomes with win rate over decided contests, and one customer's
   dispute record with a repeat-risk flag.
+
+## Support tickets
+
+- `support-ticket open --category --subject --opened-at [--priority]
+  [--customer-id] [--site-id] [--charge-point-id] [--description]` —
+  open a case; the SLA deadline is set from priority at opening and
+  never moves.
+- `support-ticket message ID --author-kind --body [--sent-at]
+  [--internal]` — append to the thread; an agent's first public reply
+  stamps first response, a customer reply reopens waiting tickets.
+- `support-ticket assign ID --assignee`,
+  `support-ticket transition ID --target triaged|in_progress|waiting_customer`
+  — ownership and workflow moves.
+- `support-ticket resolve ID --resolution [--at]`,
+  `support-ticket close ID`, `support-ticket reopen ID [--at]` —
+  resolve with the outcome recorded, close the thread, or reopen
+  within seven days under the original SLA clock.
+- `support-ticket sla-report [--at] [--due-within-hours]`,
+  `support-ticket report --from --to`,
+  `customer ticket-history ID` — breached and due-soon cases, period
+  responsiveness, and one customer's ticket record.
 
 ## Reservations
 

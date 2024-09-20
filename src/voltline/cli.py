@@ -28,6 +28,7 @@ from voltline.cli_parts import register_parts_commands
 from voltline.cli_platform import register_platform_commands
 from voltline.cli_queue import register_queue_commands
 from voltline.cli_splits import register_cli_splits_commands
+from voltline.cli_support import register_support_commands
 from voltline.cli_workflows import register_workflow_commands
 from voltline.errors import PartialError, VoltlineError
 from voltline.observability import (
@@ -80,6 +81,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_parts_commands(subparsers)
     register_queue_commands(subparsers)
     register_dispute_commands(subparsers)
+    register_support_commands(subparsers)
     register_workflow_commands(subparsers)
     return parser
 
