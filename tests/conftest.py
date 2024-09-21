@@ -210,6 +210,13 @@ def make(conn: object, entity: str, **overrides: object) -> Record:
                             "evidence_due_at": "2026-12-19T10:00:00Z"},
         "dispute_evidence": {"kind": "receipt", "reference": "receipt-1",
                              "submitted_at": "2026-12-13T10:00:00Z"},
+        "support_ticket": {"category": "cannot_charge",
+                           "subject": "Connector will not start",
+                           "opened_at": "2026-12-10T09:00:00Z",
+                           "sla_due_at": "2026-12-11T09:00:00Z"},
+        "ticket_message": {"author_kind": "customer",
+                           "body": "The plug will not lock.",
+                           "sent_at": "2026-12-10T09:05:00Z"},
     }
     values = {**defaults.get(entity, {}), **overrides}
     return create_record(conn, get_entity(entity), values, actor=ACTOR)  # type: ignore[arg-type]
