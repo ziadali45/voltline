@@ -5,20 +5,18 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from conftest import DEC, expect_rows, issued_invoice, make, rid
+from conftest import DEC, expect_rows, issued_invoice, make, make_many, rid
 from voltline.domain import splits_billing
 from voltline.store import Record
 
 
 def test_cns17_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     cns17_invoice = issued_invoice(conn, network)
-    make(conn, "credit_note", status='draft', issued_on='2026-12-13', amount_cents=5003,
-        invoice_id=rid(cns17_invoice), customer_id=rid(network['customer']), reason='goodwill')
-    make(conn, "credit_note", status='issued', issued_on='2026-12-14', amount_cents=10006,
-        invoice_id=rid(cns17_invoice), customer_id=rid(network['customer']), reason='goodwill')
-    make(conn, "credit_note", status='issued', issued_on='2026-12-15', amount_cents=250009,
-        invoice_id=rid(cns17_invoice), customer_id=rid(network['customer']), reason='goodwill')
-    make(conn, "credit_note", status='issued', issued_on='2026-11-18', amount_cents=250009,
+    make_many(conn, 'credit_note',
+        {'status': 'draft', 'issued_on': '2026-12-13', 'amount_cents': 5003},
+        {'status': 'issued', 'issued_on': '2026-12-14', 'amount_cents': 10006},
+        {'status': 'issued', 'issued_on': '2026-12-15', 'amount_cents': 250009},
+        {'status': 'issued', 'issued_on': '2026-11-18', 'amount_cents': 250009},
         invoice_id=rid(cns17_invoice), customer_id=rid(network['customer']), reason='goodwill')
     report = splits_billing.credit_note_status_split(conn, *DEC)
     expect_rows(report, "credit_note_status_rows", "status",
@@ -48,13 +46,11 @@ def test_cnr17_reason(conn: sqlite3.Connection, network: dict[str, Record]) -> N
 
 def test_cnacb28_amount_cents_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     cnacb28_invoice = issued_invoice(conn, network)
-    make(conn, "credit_note", amount_cents=1000, issued_on='2026-12-10', status='draft',
-        invoice_id=rid(cnacb28_invoice), customer_id=rid(network['customer']), reason='goodwill')
-    make(conn, "credit_note", amount_cents=2000, issued_on='2026-12-11', status='issued',
-        invoice_id=rid(cnacb28_invoice), customer_id=rid(network['customer']), reason='goodwill')
-    make(conn, "credit_note", amount_cents=54000, issued_on='2026-12-12', status='draft',
-        invoice_id=rid(cnacb28_invoice), customer_id=rid(network['customer']), reason='goodwill')
-    make(conn, "credit_note", amount_cents=54000, issued_on='2026-11-15', status='draft',
+    make_many(conn, 'credit_note',
+        {'amount_cents': 1000, 'issued_on': '2026-12-10', 'status': 'draft'},
+        {'amount_cents': 2000, 'issued_on': '2026-12-11', 'status': 'issued'},
+        {'amount_cents': 54000, 'issued_on': '2026-12-12', 'status': 'draft'},
+        {'amount_cents': 54000, 'issued_on': '2026-11-15', 'status': 'draft'},
         invoice_id=rid(cnacb28_invoice), customer_id=rid(network['customer']), reason='goodwill')
     report = splits_billing.credit_note_amount_cents_band_split(conn, *DEC)
     expect_rows(report, "credit_note_amount_cents_band_rows", "amount_cents_band",
@@ -90,11 +86,10 @@ def test_cncs26_customer_status(conn: sqlite3.Connection, network: dict[str, Rec
 
 def test_cnm16_month(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     cnm16_invoice = issued_invoice(conn, network)
-    make(conn, "credit_note", issued_on='2026-12-11', status='issued', amount_cents=3003,
-        invoice_id=rid(cnm16_invoice), customer_id=rid(network['customer']), reason='goodwill')
-    make(conn, "credit_note", issued_on='2026-12-12', status='draft', amount_cents=6006,
-        invoice_id=rid(cnm16_invoice), customer_id=rid(network['customer']), reason='goodwill')
-    make(conn, "credit_note", issued_on='2026-11-11', status='issued', amount_cents=150009,
+    make_many(conn, 'credit_note',
+        {'issued_on': '2026-12-11', 'status': 'issued', 'amount_cents': 3003},
+        {'issued_on': '2026-12-12', 'status': 'draft', 'amount_cents': 6006},
+        {'issued_on': '2026-11-11', 'status': 'issued', 'amount_cents': 150009},
         invoice_id=rid(cnm16_invoice), customer_id=rid(network['customer']), reason='goodwill')
     report = splits_billing.credit_note_month_split(conn, date(2026, 11, 1), date(2026, 12, 31))
     expect_rows(report, "credit_note_month_rows", "month",
@@ -107,13 +102,11 @@ def test_cnm16_month(conn: sqlite3.Connection, network: dict[str, Record]) -> No
 
 def test_cnw18_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     cnw18_invoice = issued_invoice(conn, network)
-    make(conn, "credit_note", issued_on='2026-12-07', status='issued', amount_cents=3003,
-        invoice_id=rid(cnw18_invoice), customer_id=rid(network['customer']), reason='goodwill')
-    make(conn, "credit_note", issued_on='2026-12-14', status='draft', amount_cents=6006,
-        invoice_id=rid(cnw18_invoice), customer_id=rid(network['customer']), reason='goodwill')
-    make(conn, "credit_note", issued_on='2026-12-11', status='issued', amount_cents=150009,
-        invoice_id=rid(cnw18_invoice), customer_id=rid(network['customer']), reason='goodwill')
-    make(conn, "credit_note", issued_on='2026-11-16', status='issued', amount_cents=150009,
+    make_many(conn, 'credit_note',
+        {'issued_on': '2026-12-07', 'status': 'issued', 'amount_cents': 3003},
+        {'issued_on': '2026-12-14', 'status': 'draft', 'amount_cents': 6006},
+        {'issued_on': '2026-12-11', 'status': 'issued', 'amount_cents': 150009},
+        {'issued_on': '2026-11-16', 'status': 'issued', 'amount_cents': 150009},
         invoice_id=rid(cnw18_invoice), customer_id=rid(network['customer']), reason='goodwill')
     report = splits_billing.credit_note_weekday_split(conn, *DEC)
     expect_rows(report, "credit_note_weekday_rows", "weekday",

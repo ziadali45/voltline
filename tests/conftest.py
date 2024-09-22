@@ -326,6 +326,18 @@ def start_session(conn: object, network: dict[str, Record], **kw: object) -> Rec
     return charging.start_session(conn, **values)  # type: ignore[arg-type]
 
 
+def make_many(conn: object, entity: str, *rows: dict[str, object],
+              **common: object) -> list[Record]:
+    """Seed several records of one entity sharing common fields.
+
+    Split-report tests seed a handful of rows differing in two or
+    three fields; spelling the shared references and defaults on
+    every make() call buried the fields each row exists to vary.
+    Row values win over common ones.
+    """
+    return [make(conn, entity, **{**common, **row}) for row in rows]
+
+
 def make_band(conn: object, tariff_id: int, **overrides: object) -> Record:
     """A tariff band with whole-day defaults; overrides win."""
     values: dict[str, object] = {
