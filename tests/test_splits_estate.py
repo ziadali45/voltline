@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import sqlite3
 
-from conftest import DEC, expect_rows, make, rid
+from conftest import DEC, expect_rows, make, make_many, rid
 from voltline.domain import splits_estate
 from voltline.store import Record
 
 
 def test_ss10_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "site", status='planned', grid_capacity_kw=400)
-    make(conn, "site", status='planned', grid_capacity_kw=600)
-    make(conn, "site", status='active', grid_capacity_kw=3600)
+    make_many(conn, 'site',
+        {'status': 'planned', 'grid_capacity_kw': 400},
+        {'status': 'planned', 'grid_capacity_kw': 600},
+        {'status': 'active', 'grid_capacity_kw': 3600})
     report = splits_estate.site_status_split(conn)
     expect_rows(report, "site_status_rows", "status",
         {
@@ -21,9 +22,10 @@ def test_ss10_status(conn: sqlite3.Connection, network: dict[str, Record]) -> No
         records=4, total_grid_capacity_kw=5000, count=4, zero='maintenance')
 
 def test_sc8_city(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "site", city='Berlin', status='planned', grid_capacity_kw=403)
-    make(conn, "site", city='Berlin', status='active', grid_capacity_kw=606)
-    make(conn, "site", city='Porto', status='planned', grid_capacity_kw=3609)
+    make_many(conn, 'site',
+        {'city': 'Berlin', 'status': 'planned', 'grid_capacity_kw': 403},
+        {'city': 'Berlin', 'status': 'active', 'grid_capacity_kw': 606},
+        {'city': 'Porto', 'status': 'planned', 'grid_capacity_kw': 3609})
     report = splits_estate.site_city_split(conn)
     expect_rows(report, "site_city_rows", "city",
         {
@@ -39,9 +41,10 @@ def test_sgckb25_grid_capacity_kw_band(
         conn: sqlite3.Connection,
         network: dict[str, Record],
     ) -> None:
-    make(conn, "site", grid_capacity_kw=199, status='active')
-    make(conn, "site", grid_capacity_kw=1100, status='planned')
-    make(conn, "site", grid_capacity_kw=1150, status='active')
+    make_many(conn, 'site',
+        {'grid_capacity_kw': 199, 'status': 'active'},
+        {'grid_capacity_kw': 1100, 'status': 'planned'},
+        {'grid_capacity_kw': 1150, 'status': 'active'})
     report = splits_estate.site_grid_capacity_kw_band_split(conn)
     expect_rows(report, "site_grid_capacity_kw_band_rows", "grid_capacity_kw_band",
         {
@@ -54,13 +57,11 @@ def test_sgckb25_grid_capacity_kw_band(
         records=4, total_grid_capacity_kw=2849, count=3)
 
 def test_cps18_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "charge_point", status='online', installed_on='2026-12-10', max_power_kw=48,
-        site_id=rid(network['site']))
-    make(conn, "charge_point", status='online', installed_on='2026-12-11', max_power_kw=68,
-        site_id=rid(network['site']))
-    make(conn, "charge_point", status='offline', installed_on='2026-12-12', max_power_kw=712,
-        site_id=rid(network['site']))
-    make(conn, "charge_point", status='offline', installed_on='2026-11-15', max_power_kw=712,
+    make_many(conn, 'charge_point',
+        {'status': 'online', 'installed_on': '2026-12-10', 'max_power_kw': 48},
+        {'status': 'online', 'installed_on': '2026-12-11', 'max_power_kw': 68},
+        {'status': 'offline', 'installed_on': '2026-12-12', 'max_power_kw': 712},
+        {'status': 'offline', 'installed_on': '2026-11-15', 'max_power_kw': 712},
         site_id=rid(network['site']))
     report = splits_estate.charge_point_status_split(conn, *DEC)
     expect_rows(report, "charge_point_status_rows", "status",
@@ -88,13 +89,11 @@ def test_cpv18_vendor(conn: sqlite3.Connection, network: dict[str, Record]) -> N
         records=3, total_max_power_kw=822)
 
 def test_cpmpkb29_max_power_kw_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "charge_point", max_power_kw=22, installed_on='2026-12-10', status='online',
-        site_id=rid(network['site']))
-    make(conn, "charge_point", max_power_kw=30, installed_on='2026-12-11', status='offline',
-        site_id=rid(network['site']))
-    make(conn, "charge_point", max_power_kw=380, installed_on='2026-12-12', status='online',
-        site_id=rid(network['site']))
-    make(conn, "charge_point", max_power_kw=380, installed_on='2026-11-15', status='online',
+    make_many(conn, 'charge_point',
+        {'max_power_kw': 22, 'installed_on': '2026-12-10', 'status': 'online'},
+        {'max_power_kw': 30, 'installed_on': '2026-12-11', 'status': 'offline'},
+        {'max_power_kw': 380, 'installed_on': '2026-12-12', 'status': 'online'},
+        {'max_power_kw': 380, 'installed_on': '2026-11-15', 'status': 'online'},
         site_id=rid(network['site']))
     report = splits_estate.charge_point_max_power_kw_band_split(conn, *DEC)
     expect_rows(report, "charge_point_max_power_kw_band_rows", "max_power_kw_band",
