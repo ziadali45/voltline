@@ -5,20 +5,18 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from conftest import DEC, expect_rows, make, rid
+from conftest import DEC, expect_rows, make, make_many, rid
 from voltline.domain import splits_operations_b
 from voltline.store import Record
 
 
 def test_fdp13_day_part(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "fault", reported_at='2026-12-10T09:00:00Z', status='open',
-        charge_point_id=rid(network['charge_point']), code='fdp13-F1', severity='low')
-    make(conn, "fault", reported_at='2026-12-10T10:00:00Z', status='acknowledged',
-        charge_point_id=rid(network['charge_point']), code='fdp13-F2', severity='low')
-    make(conn, "fault", reported_at='2026-12-10T17:00:00Z', status='open',
-        charge_point_id=rid(network['charge_point']), code='fdp13-F3', severity='low')
-    make(conn, "fault", reported_at='2026-11-15T10:00:00Z', status='open',
-        charge_point_id=rid(network['charge_point']), code='fdp13-F3-OUT', severity='low')
+    make_many(conn, 'fault',
+        {'reported_at': '2026-12-10T09:00:00Z', 'status': 'open', 'code': 'fdp13-F1'},
+        {'reported_at': '2026-12-10T10:00:00Z', 'status': 'acknowledged', 'code': 'fdp13-F2'},
+        {'reported_at': '2026-12-10T17:00:00Z', 'status': 'open', 'code': 'fdp13-F3'},
+        {'reported_at': '2026-11-15T10:00:00Z', 'status': 'open', 'code': 'fdp13-F3-OUT'},
+        charge_point_id=rid(network['charge_point']), severity='low')
     report = splits_operations_b.fault_day_part_split(conn, *DEC)
     expect_rows(report, "fault_day_part_rows", "day_part",
         {
@@ -29,12 +27,11 @@ def test_fdp13_day_part(conn: sqlite3.Connection, network: dict[str, Record]) ->
         records=3, count=4, zero='night')
 
 def test_fab13_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "fault", reported_at='2026-12-28T10:00:00Z', status='open',
-        charge_point_id=rid(network['charge_point']), code='fab13-F1', severity='low')
-    make(conn, "fault", reported_at='2026-12-27T11:00:00Z', status='acknowledged',
-        charge_point_id=rid(network['charge_point']), code='fab13-F2', severity='low')
-    make(conn, "fault", reported_at='2026-11-20T12:00:00Z', status='open',
-        charge_point_id=rid(network['charge_point']), code='fab13-F3', severity='low')
+    make_many(conn, 'fault',
+        {'reported_at': '2026-12-28T10:00:00Z', 'status': 'open', 'code': 'fab13-F1'},
+        {'reported_at': '2026-12-27T11:00:00Z', 'status': 'acknowledged', 'code': 'fab13-F2'},
+        {'reported_at': '2026-11-20T12:00:00Z', 'status': 'open', 'code': 'fab13-F3'},
+        charge_point_id=rid(network['charge_point']), severity='low')
     report = splits_operations_b.fault_age_band_split(conn, date(2026, 12, 31))
     expect_rows(report, "fault_age_band_rows", "age_band",
         {

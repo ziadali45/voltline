@@ -4,17 +4,16 @@ from __future__ import annotations
 
 import sqlite3
 
-from conftest import expect_rows, make, rid
+from conftest import expect_rows, make, make_many, rid
 from voltline.domain import splits_estate_c
 from voltline.store import Record
 
 
 def test_cmpkb26_max_power_kw_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "connector", max_power_kw=22, status='available',
-        charge_point_id=rid(network['charge_point']))
-    make(conn, "connector", max_power_kw=30, status='charging',
-        charge_point_id=rid(network['charge_point']))
-    make(conn, "connector", max_power_kw=380, status='available',
+    make_many(conn, 'connector',
+        {'max_power_kw': 22, 'status': 'available'},
+        {'max_power_kw': 30, 'status': 'charging'},
+        {'max_power_kw': 380, 'status': 'available'},
         charge_point_id=rid(network['charge_point']))
     report = splits_estate_c.connector_max_power_kw_band_split(conn)
     expect_rows(report, "connector_max_power_kw_band_rows", "max_power_kw_band",
@@ -26,11 +25,10 @@ def test_cmpkb26_max_power_kw_band(conn: sqlite3.Connection, network: dict[str, 
         records=4, total_max_power_kw=582, count=3, zero='50_to_149kw')
 
 def test_cclmb28_cable_length_m_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "connector", cable_length_m=3, status='charging', max_power_kw=69,
-        charge_point_id=rid(network['charge_point']))
-    make(conn, "connector", cable_length_m=14, status='available', max_power_kw=96,
-        charge_point_id=rid(network['charge_point']))
-    make(conn, "connector", cable_length_m=15, status='charging', max_power_kw=1059,
+    make_many(conn, 'connector',
+        {'cable_length_m': 3, 'status': 'charging', 'max_power_kw': 69},
+        {'cable_length_m': 14, 'status': 'available', 'max_power_kw': 96},
+        {'cable_length_m': 15, 'status': 'charging', 'max_power_kw': 1059},
         charge_point_id=rid(network['charge_point']))
     report = splits_estate_c.connector_cable_length_m_band_split(conn)
     expect_rows(report, "connector_cable_length_m_band_rows", "cable_length_m_band",

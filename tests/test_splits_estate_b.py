@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from conftest import DEC, expect_rows, make, rid
+from conftest import DEC, expect_rows, make, make_many, rid
 from voltline.domain import splits_estate_b
 from voltline.store import Record
 
@@ -30,11 +30,10 @@ def test_cpss23_site_status(conn: sqlite3.Connection, network: dict[str, Record]
         records=3, total_max_power_kw=828, count=4, zero='planned')
 
 def test_cpm17_month(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "charge_point", installed_on='2026-12-10', status='online', max_power_kw=48,
-        site_id=rid(network['site']))
-    make(conn, "charge_point", installed_on='2026-12-11', status='offline', max_power_kw=68,
-        site_id=rid(network['site']))
-    make(conn, "charge_point", installed_on='2026-11-10', status='online', max_power_kw=712,
+    make_many(conn, 'charge_point',
+        {'installed_on': '2026-12-10', 'status': 'online', 'max_power_kw': 48},
+        {'installed_on': '2026-12-11', 'status': 'offline', 'max_power_kw': 68},
+        {'installed_on': '2026-11-10', 'status': 'online', 'max_power_kw': 712},
         site_id=rid(network['site']))
     report = splits_estate_b.charge_point_month_split(conn, date(2026, 11, 1), date(2026, 12, 31))
     expect_rows(report, "charge_point_month_rows", "month",
@@ -46,13 +45,11 @@ def test_cpm17_month(conn: sqlite3.Connection, network: dict[str, Record]) -> No
         records=3, total_max_power_kw=828, count=2)
 
 def test_cpw19_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "charge_point", installed_on='2026-12-07', status='online', max_power_kw=48,
-        site_id=rid(network['site']))
-    make(conn, "charge_point", installed_on='2026-12-14', status='offline', max_power_kw=68,
-        site_id=rid(network['site']))
-    make(conn, "charge_point", installed_on='2026-12-11', status='online', max_power_kw=712,
-        site_id=rid(network['site']))
-    make(conn, "charge_point", installed_on='2026-11-15', status='online', max_power_kw=712,
+    make_many(conn, 'charge_point',
+        {'installed_on': '2026-12-07', 'status': 'online', 'max_power_kw': 48},
+        {'installed_on': '2026-12-14', 'status': 'offline', 'max_power_kw': 68},
+        {'installed_on': '2026-12-11', 'status': 'online', 'max_power_kw': 712},
+        {'installed_on': '2026-11-15', 'status': 'online', 'max_power_kw': 712},
         site_id=rid(network['site']))
     report = splits_estate_b.charge_point_weekday_split(conn, *DEC)
     expect_rows(report, "charge_point_weekday_rows", "weekday",
@@ -64,11 +61,10 @@ def test_cpw19_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> 
         records=3, total_max_power_kw=828, count=7, zero='tuesday')
 
 def test_cpab20_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "charge_point", installed_on='2026-12-27', status='offline', max_power_kw=113,
-        site_id=rid(network['site']))
-    make(conn, "charge_point", installed_on='2026-12-26', status='online', max_power_kw=156,
-        site_id=rid(network['site']))
-    make(conn, "charge_point", installed_on='2026-11-19', status='offline', max_power_kw=1759,
+    make_many(conn, 'charge_point',
+        {'installed_on': '2026-12-27', 'status': 'offline', 'max_power_kw': 113},
+        {'installed_on': '2026-12-26', 'status': 'online', 'max_power_kw': 156},
+        {'installed_on': '2026-11-19', 'status': 'offline', 'max_power_kw': 1759},
         site_id=rid(network['site']))
     report = splits_estate_b.charge_point_age_band_split(conn, date(2026, 12, 31))
     expect_rows(report, "charge_point_age_band_rows", "age_band",
@@ -80,11 +76,10 @@ def test_cpab20_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -
         records=3, total_max_power_kw=2028, count=4, zero='7_to_29d')
 
 def test_cs15_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "connector", status='available', max_power_kw=68,
-        charge_point_id=rid(network['charge_point']))
-    make(conn, "connector", status='charging', max_power_kw=94,
-        charge_point_id=rid(network['charge_point']))
-    make(conn, "connector", status='charging', max_power_kw=1056,
+    make_many(conn, 'connector',
+        {'status': 'available', 'max_power_kw': 68},
+        {'status': 'charging', 'max_power_kw': 94},
+        {'status': 'charging', 'max_power_kw': 1056},
         charge_point_id=rid(network['charge_point']))
     report = splits_estate_b.connector_status_split(conn)
     expect_rows(report, "connector_status_rows", "status",
@@ -94,11 +89,10 @@ def test_cs15_status(conn: sqlite3.Connection, network: dict[str, Record]) -> No
         records=4, total_max_power_kw=1368, count=5, zero='reserved')
 
 def test_cs17_standard(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "connector", standard='ccs', status='charging', max_power_kw=110,
-        charge_point_id=rid(network['charge_point']))
-    make(conn, "connector", standard='chademo', status='available', max_power_kw=150,
-        charge_point_id=rid(network['charge_point']))
-    make(conn, "connector", standard='chademo', status='charging', max_power_kw=1750,
+    make_many(conn, 'connector',
+        {'standard': 'ccs', 'status': 'charging', 'max_power_kw': 110},
+        {'standard': 'chademo', 'status': 'available', 'max_power_kw': 150},
+        {'standard': 'chademo', 'status': 'charging', 'max_power_kw': 1750},
         charge_point_id=rid(network['charge_point']))
     report = splits_estate_b.connector_standard_split(conn)
     expect_rows(report, "connector_standard_rows", "standard",
