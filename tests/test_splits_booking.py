@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from conftest import DEC, expect_rows, make, rid
+from conftest import DEC, expect_rows, make, make_many, rid
 from voltline.domain import splits_booking
 from voltline.store import Record
 
@@ -117,18 +117,14 @@ def test_rw18_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> N
         records=3, total_hold_fee_cents=8532, count=7, zero='tuesday')
 
 def test_rdp19_day_part(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "reservation", starts_at='2026-12-10T09:00:00Z', status='booked',
-        hold_fee_cents=103, connector_id=rid(network['connector']),
-        customer_id=rid(network['customer']), ends_at='2026-12-12T12:00:00Z')
-    make(conn, "reservation", starts_at='2026-12-10T10:00:00Z', status='checked_in',
-        hold_fee_cents=166, connector_id=rid(network['connector']),
-        customer_id=rid(network['customer']), ends_at='2026-12-12T12:00:00Z')
-    make(conn, "reservation", starts_at='2026-12-10T17:00:00Z', status='booked',
-        hold_fee_cents=4009, connector_id=rid(network['connector']),
-        customer_id=rid(network['customer']), ends_at='2026-12-12T12:00:00Z')
-    make(conn, "reservation", starts_at='2026-11-15T10:00:00Z', status='booked',
-        hold_fee_cents=4009, connector_id=rid(network['connector']),
-        customer_id=rid(network['customer']), ends_at='2026-12-12T12:00:00Z')
+    make_many(conn, 'reservation',
+        {'starts_at': '2026-12-10T09:00:00Z', 'status': 'booked', 'hold_fee_cents': 103},
+        {'starts_at': '2026-12-10T10:00:00Z', 'status': 'checked_in', 'hold_fee_cents': 166},
+        {'starts_at': '2026-12-10T17:00:00Z', 'status': 'booked', 'hold_fee_cents': 4009},
+        {'starts_at': '2026-11-15T10:00:00Z', 'status': 'booked', 'hold_fee_cents': 4009},
+        connector_id=rid(network['connector']),
+        customer_id=rid(network['customer']),
+        ends_at='2026-12-12T12:00:00Z')
     report = splits_booking.reservation_day_part_split(conn, *DEC)
     expect_rows(report, "reservation_day_part_rows", "day_part",
         {
