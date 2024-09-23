@@ -5,18 +5,17 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from conftest import completed_session, expect_rows, make, rid
+from conftest import completed_session, expect_rows, make_many, rid
 from voltline.domain import splits_booking_c
 from voltline.store import Record
 
 
 def test_mrab21_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     mrab21_session = completed_session(conn, network, day=9)
-    make(conn, "meter_reading", recorded_at='2026-12-27T10:00:00Z', meter_mwh=3000004,
-        session_id=rid(mrab21_session))
-    make(conn, "meter_reading", recorded_at='2026-12-26T11:00:00Z', meter_mwh=6000008,
-        session_id=rid(mrab21_session))
-    make(conn, "meter_reading", recorded_at='2026-11-19T12:00:00Z', meter_mwh=150000012,
+    make_many(conn, 'meter_reading',
+        {'recorded_at': '2026-12-27T10:00:00Z', 'meter_mwh': 3000004},
+        {'recorded_at': '2026-12-26T11:00:00Z', 'meter_mwh': 6000008},
+        {'recorded_at': '2026-11-19T12:00:00Z', 'meter_mwh': 150000012},
         session_id=rid(mrab21_session))
     report = splits_booking_c.meter_reading_age_band_split(conn, date(2026, 12, 31))
     expect_rows(report, "meter_reading_age_band_rows", "age_band",

@@ -5,18 +5,17 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from conftest import DEC, expect_rows, issued_invoice, make, rid
+from conftest import DEC, expect_rows, issued_invoice, make, make_many, rid
 from voltline.domain import splits_billing_b
 from voltline.store import Record
 
 
 def test_cnab19_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     cnab19_invoice = issued_invoice(conn, network)
-    make(conn, "credit_note", issued_on='2026-12-27', status='issued', amount_cents=3002,
-        invoice_id=rid(cnab19_invoice), customer_id=rid(network['customer']), reason='goodwill')
-    make(conn, "credit_note", issued_on='2026-12-26', status='draft', amount_cents=6004,
-        invoice_id=rid(cnab19_invoice), customer_id=rid(network['customer']), reason='goodwill')
-    make(conn, "credit_note", issued_on='2026-11-19', status='issued', amount_cents=150006,
+    make_many(conn, 'credit_note',
+        {'issued_on': '2026-12-27', 'status': 'issued', 'amount_cents': 3002},
+        {'issued_on': '2026-12-26', 'status': 'draft', 'amount_cents': 6004},
+        {'issued_on': '2026-11-19', 'status': 'issued', 'amount_cents': 150006},
         invoice_id=rid(cnab19_invoice), customer_id=rid(network['customer']), reason='goodwill')
     report = splits_billing_b.credit_note_age_band_split(conn, date(2026, 12, 31))
     expect_rows(report, "credit_note_age_band_rows", "age_band",
@@ -31,18 +30,12 @@ def test_rs12_status(conn: sqlite3.Connection, network: dict[str, Record]) -> No
     rs12_payment = make(conn, 'payment', customer_id=rid(network['customer']),
         amount_cents=100000, method='card', received_at='2026-12-01T10:00:00Z',
         reference='RS12-PAY')
-    make(conn, "refund", status='requested', requested_at='2026-12-11T10:00:00Z',
-        amount_cents=3004, payment_id=rid(rs12_payment), customer_id=rid(network['customer']),
-        method='original')
-    make(conn, "refund", status='approved', requested_at='2026-12-12T11:00:00Z',
-        amount_cents=6008, payment_id=rid(rs12_payment), customer_id=rid(network['customer']),
-        method='original')
-    make(conn, "refund", status='approved', requested_at='2026-12-13T12:00:00Z',
-        amount_cents=150012, payment_id=rid(rs12_payment), customer_id=rid(network['customer']),
-        method='original')
-    make(conn, "refund", status='approved', requested_at='2026-11-16T10:00:00Z',
-        amount_cents=150012, payment_id=rid(rs12_payment), customer_id=rid(network['customer']),
-        method='original')
+    make_many(conn, 'refund',
+        {'status': 'requested', 'requested_at': '2026-12-11T10:00:00Z', 'amount_cents': 3004},
+        {'status': 'approved', 'requested_at': '2026-12-12T11:00:00Z', 'amount_cents': 6008},
+        {'status': 'approved', 'requested_at': '2026-12-13T12:00:00Z', 'amount_cents': 150012},
+        {'status': 'approved', 'requested_at': '2026-11-16T10:00:00Z', 'amount_cents': 150012},
+        payment_id=rid(rs12_payment), customer_id=rid(network['customer']), method='original')
     report = splits_billing_b.refund_status_split(conn, *DEC)
     expect_rows(report, "refund_status_rows", "status",
         {
@@ -102,18 +95,12 @@ def test_racb23_amount_cents_band(conn: sqlite3.Connection, network: dict[str, R
     racb23_payment = make(conn, 'payment', customer_id=rid(network['customer']),
         amount_cents=100000, method='card', received_at='2026-12-01T10:00:00Z',
         reference='RACB23-PAY')
-    make(conn, "refund", amount_cents=3666, requested_at='2026-12-12T10:00:00Z',
-        status='requested', payment_id=rid(racb23_payment), customer_id=rid(network['customer']),
-        method='original')
-    make(conn, "refund", amount_cents=3998, requested_at='2026-12-13T11:00:00Z',
-        status='approved', payment_id=rid(racb23_payment), customer_id=rid(network['customer']),
-        method='original')
-    make(conn, "refund", amount_cents=58000, requested_at='2026-12-14T12:00:00Z',
-        status='requested', payment_id=rid(racb23_payment), customer_id=rid(network['customer']),
-        method='original')
-    make(conn, "refund", amount_cents=58000, requested_at='2026-11-17T10:00:00Z',
-        status='requested', payment_id=rid(racb23_payment), customer_id=rid(network['customer']),
-        method='original')
+    make_many(conn, 'refund',
+        {'amount_cents': 3666, 'requested_at': '2026-12-12T10:00:00Z', 'status': 'requested'},
+        {'amount_cents': 3998, 'requested_at': '2026-12-13T11:00:00Z', 'status': 'approved'},
+        {'amount_cents': 58000, 'requested_at': '2026-12-14T12:00:00Z', 'status': 'requested'},
+        {'amount_cents': 58000, 'requested_at': '2026-11-17T10:00:00Z', 'status': 'requested'},
+        payment_id=rid(racb23_payment), customer_id=rid(network['customer']), method='original')
     report = splits_billing_b.refund_amount_cents_band_split(conn, *DEC)
     expect_rows(report, "refund_amount_cents_band_rows", "amount_cents_band",
         {

@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from conftest import DEC, completed_session, expect_rows, make, rid
+from conftest import DEC, completed_session, expect_rows, make, make_many, rid
 from voltline.domain import splits_booking_b
 from voltline.store import Record
 
@@ -31,13 +31,11 @@ def test_rab19_age_band(conn: sqlite3.Connection, network: dict[str, Record]) ->
 
 def test_mrmmb27_meter_mwh_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     mrmmb27_session = completed_session(conn, network, day=9)
-    make(conn, "meter_reading", meter_mwh=1000000, recorded_at='2026-12-10T10:00:00Z',
-        session_id=rid(mrmmb27_session))
-    make(conn, "meter_reading", meter_mwh=2000000, recorded_at='2026-12-11T11:00:00Z',
-        session_id=rid(mrmmb27_session))
-    make(conn, "meter_reading", meter_mwh=56000000, recorded_at='2026-12-12T12:00:00Z',
-        session_id=rid(mrmmb27_session))
-    make(conn, "meter_reading", meter_mwh=56000000, recorded_at='2026-11-15T10:00:00Z',
+    make_many(conn, 'meter_reading',
+        {'meter_mwh': 1000000, 'recorded_at': '2026-12-10T10:00:00Z'},
+        {'meter_mwh': 2000000, 'recorded_at': '2026-12-11T11:00:00Z'},
+        {'meter_mwh': 56000000, 'recorded_at': '2026-12-12T12:00:00Z'},
+        {'meter_mwh': 56000000, 'recorded_at': '2026-11-15T10:00:00Z'},
         session_id=rid(mrmmb27_session))
     report = splits_booking_b.meter_reading_meter_mwh_band_split(conn, *DEC)
     expect_rows(report, "meter_reading_meter_mwh_band_rows", "meter_mwh_band",
@@ -48,14 +46,12 @@ def test_mrmmb27_meter_mwh_band(conn: sqlite3.Connection, network: dict[str, Rec
 
 def test_mrpkmb32_power_kw_milli_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     mrpkmb32_session = completed_session(conn, network, day=9)
-    make(conn, "meter_reading", power_kw_milli=7000, recorded_at='2026-12-10T10:00:00Z',
-        meter_mwh=2000000, session_id=rid(mrpkmb32_session))
-    make(conn, "meter_reading", power_kw_milli=11000, recorded_at='2026-12-11T11:00:00Z',
-        meter_mwh=4000000, session_id=rid(mrpkmb32_session))
-    make(conn, "meter_reading", power_kw_milli=160000, recorded_at='2026-12-12T12:00:00Z',
-        meter_mwh=100000000, session_id=rid(mrpkmb32_session))
-    make(conn, "meter_reading", power_kw_milli=160000, recorded_at='2026-11-15T10:00:00Z',
-        meter_mwh=100000000, session_id=rid(mrpkmb32_session))
+    make_many(conn, 'meter_reading',
+        {'power_kw_milli': 7000, 'recorded_at': '2026-12-10T10:00:00Z', 'meter_mwh': 2000000},
+        {'power_kw_milli': 11000, 'recorded_at': '2026-12-11T11:00:00Z', 'meter_mwh': 4000000},
+        {'power_kw_milli': 160000, 'recorded_at': '2026-12-12T12:00:00Z', 'meter_mwh': 100000000},
+        {'power_kw_milli': 160000, 'recorded_at': '2026-11-15T10:00:00Z', 'meter_mwh': 100000000},
+        session_id=rid(mrpkmb32_session))
     report = splits_booking_b.meter_reading_power_kw_milli_band_split(conn, *DEC)
     expect_rows(report, "meter_reading_power_kw_milli_band_rows", "power_kw_milli_band",
         {
@@ -65,11 +61,10 @@ def test_mrpkmb32_power_kw_milli_band(conn: sqlite3.Connection, network: dict[st
 
 def test_mrm18_month(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     mrm18_session = completed_session(conn, network, day=9)
-    make(conn, "meter_reading", recorded_at='2026-12-13T10:00:00Z', meter_mwh=5000005,
-        session_id=rid(mrm18_session))
-    make(conn, "meter_reading", recorded_at='2026-12-14T11:00:00Z', meter_mwh=10000010,
-        session_id=rid(mrm18_session))
-    make(conn, "meter_reading", recorded_at='2026-11-13T12:00:00Z', meter_mwh=250000015,
+    make_many(conn, 'meter_reading',
+        {'recorded_at': '2026-12-13T10:00:00Z', 'meter_mwh': 5000005},
+        {'recorded_at': '2026-12-14T11:00:00Z', 'meter_mwh': 10000010},
+        {'recorded_at': '2026-11-13T12:00:00Z', 'meter_mwh': 250000015},
         session_id=rid(mrm18_session))
     report = splits_booking_b.meter_reading_month_split(conn, date(2026, 11, 1), date(2026, 12, 31))
     expect_rows(report, "meter_reading_month_rows", "month",
@@ -80,13 +75,11 @@ def test_mrm18_month(conn: sqlite3.Connection, network: dict[str, Record]) -> No
 
 def test_mrw20_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     mrw20_session = completed_session(conn, network, day=9)
-    make(conn, "meter_reading", recorded_at='2026-12-07T10:00:00Z', meter_mwh=5000005,
-        session_id=rid(mrw20_session))
-    make(conn, "meter_reading", recorded_at='2026-12-14T11:00:00Z', meter_mwh=10000010,
-        session_id=rid(mrw20_session))
-    make(conn, "meter_reading", recorded_at='2026-12-11T12:00:00Z', meter_mwh=250000015,
-        session_id=rid(mrw20_session))
-    make(conn, "meter_reading", recorded_at='2026-11-18T10:00:00Z', meter_mwh=250000015,
+    make_many(conn, 'meter_reading',
+        {'recorded_at': '2026-12-07T10:00:00Z', 'meter_mwh': 5000005},
+        {'recorded_at': '2026-12-14T11:00:00Z', 'meter_mwh': 10000010},
+        {'recorded_at': '2026-12-11T12:00:00Z', 'meter_mwh': 250000015},
+        {'recorded_at': '2026-11-18T10:00:00Z', 'meter_mwh': 250000015},
         session_id=rid(mrw20_session))
     report = splits_booking_b.meter_reading_weekday_split(conn, *DEC)
     expect_rows(report, "meter_reading_weekday_rows", "weekday",
@@ -97,13 +90,11 @@ def test_mrw20_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> 
 
 def test_mrdp21_day_part(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     mrdp21_session = completed_session(conn, network, day=9)
-    make(conn, "meter_reading", recorded_at='2026-12-11T09:00:00Z', meter_mwh=3000006,
-        session_id=rid(mrdp21_session))
-    make(conn, "meter_reading", recorded_at='2026-12-11T10:00:00Z', meter_mwh=6000012,
-        session_id=rid(mrdp21_session))
-    make(conn, "meter_reading", recorded_at='2026-12-11T17:00:00Z', meter_mwh=150000018,
-        session_id=rid(mrdp21_session))
-    make(conn, "meter_reading", recorded_at='2026-11-16T10:00:00Z', meter_mwh=150000018,
+    make_many(conn, 'meter_reading',
+        {'recorded_at': '2026-12-11T09:00:00Z', 'meter_mwh': 3000006},
+        {'recorded_at': '2026-12-11T10:00:00Z', 'meter_mwh': 6000012},
+        {'recorded_at': '2026-12-11T17:00:00Z', 'meter_mwh': 150000018},
+        {'recorded_at': '2026-11-16T10:00:00Z', 'meter_mwh': 150000018},
         session_id=rid(mrdp21_session))
     report = splits_booking_b.meter_reading_day_part_split(conn, *DEC)
     expect_rows(report, "meter_reading_day_part_rows", "day_part",

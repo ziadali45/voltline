@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from conftest import DEC, expect_rows, make, rid
+from conftest import DEC, expect_rows, make, make_many, rid
 from voltline.domain import splits_billing_d
 from voltline.store import Record
 
@@ -30,11 +30,10 @@ def test_ics22_customer_status(conn: sqlite3.Connection, network: dict[str, Reco
         records=3, total_tax_bps=3120, count=3, zero='closed')
 
 def test_im12_month(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "invoice", period_start='2026-12-10', status='draft', tax_bps=0,
-        customer_id=rid(network['customer']), period_end='2026-12-31')
-    make(conn, "invoice", period_start='2026-12-11', status='issued', tax_bps=500,
-        customer_id=rid(network['customer']), period_end='2026-12-31')
-    make(conn, "invoice", period_start='2026-11-10', status='draft', tax_bps=2500,
+    make_many(conn, 'invoice',
+        {'period_start': '2026-12-10', 'status': 'draft', 'tax_bps': 0},
+        {'period_start': '2026-12-11', 'status': 'issued', 'tax_bps': 500},
+        {'period_start': '2026-11-10', 'status': 'draft', 'tax_bps': 2500},
         customer_id=rid(network['customer']), period_end='2026-12-31')
     report = splits_billing_d.invoice_month_split(conn, date(2026, 11, 1), date(2026, 12, 31))
     expect_rows(report, "invoice_month_rows", "month",
@@ -46,13 +45,11 @@ def test_im12_month(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
         records=3, total_tax_bps=3000, count=2)
 
 def test_iw14_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "invoice", period_start='2026-12-07', status='draft', tax_bps=0,
-        customer_id=rid(network['customer']), period_end='2026-12-31')
-    make(conn, "invoice", period_start='2026-12-14', status='issued', tax_bps=500,
-        customer_id=rid(network['customer']), period_end='2026-12-31')
-    make(conn, "invoice", period_start='2026-12-11', status='draft', tax_bps=2500,
-        customer_id=rid(network['customer']), period_end='2026-12-31')
-    make(conn, "invoice", period_start='2026-11-15', status='draft', tax_bps=2500,
+    make_many(conn, 'invoice',
+        {'period_start': '2026-12-07', 'status': 'draft', 'tax_bps': 0},
+        {'period_start': '2026-12-14', 'status': 'issued', 'tax_bps': 500},
+        {'period_start': '2026-12-11', 'status': 'draft', 'tax_bps': 2500},
+        {'period_start': '2026-11-15', 'status': 'draft', 'tax_bps': 2500},
         customer_id=rid(network['customer']), period_end='2026-12-31')
     report = splits_billing_d.invoice_weekday_split(conn, *DEC)
     expect_rows(report, "invoice_weekday_rows", "weekday",
@@ -64,11 +61,10 @@ def test_iw14_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> N
         records=3, total_tax_bps=3000, count=7, zero='tuesday')
 
 def test_iab15_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "invoice", period_start='2026-12-28', status='draft', tax_bps=0,
-        customer_id=rid(network['customer']), period_end='2026-12-31')
-    make(conn, "invoice", period_start='2026-12-27', status='issued', tax_bps=500,
-        customer_id=rid(network['customer']), period_end='2026-12-31')
-    make(conn, "invoice", period_start='2026-11-20', status='draft', tax_bps=2500,
+    make_many(conn, 'invoice',
+        {'period_start': '2026-12-28', 'status': 'draft', 'tax_bps': 0},
+        {'period_start': '2026-12-27', 'status': 'issued', 'tax_bps': 500},
+        {'period_start': '2026-11-20', 'status': 'draft', 'tax_bps': 2500},
         customer_id=rid(network['customer']), period_end='2026-12-31')
     report = splits_billing_d.invoice_age_band_split(conn, date(2026, 12, 31))
     expect_rows(report, "invoice_age_band_rows", "age_band",
@@ -80,14 +76,12 @@ def test_iab15_age_band(conn: sqlite3.Connection, network: dict[str, Record]) ->
         records=3, total_tax_bps=3000, count=4, zero='7_to_29d')
 
 def test_ps13_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "payment", status='pending', received_at='2026-12-13T10:00:00Z', amount_cents=2500,
+    make_many(conn, 'payment',
+        {'status': 'pending', 'received_at': '2026-12-13T10:00:00Z', 'amount_cents': 2500},
+        {'status': 'completed', 'received_at': '2026-12-14T11:00:00Z', 'amount_cents': 4000},
+        {'status': 'completed', 'received_at': '2026-12-15T12:00:00Z', 'amount_cents': 250000},
+        {'status': 'completed', 'received_at': '2026-11-18T10:00:00Z', 'amount_cents': 250000},
         customer_id=rid(network['customer']), method='card')
-    make(conn, "payment", status='completed', received_at='2026-12-14T11:00:00Z',
-        amount_cents=4000, customer_id=rid(network['customer']), method='card')
-    make(conn, "payment", status='completed', received_at='2026-12-15T12:00:00Z',
-        amount_cents=250000, customer_id=rid(network['customer']), method='card')
-    make(conn, "payment", status='completed', received_at='2026-11-18T10:00:00Z',
-        amount_cents=250000, customer_id=rid(network['customer']), method='card')
     report = splits_billing_d.payment_status_split(conn, *DEC)
     expect_rows(report, "payment_status_rows", "status",
         {
