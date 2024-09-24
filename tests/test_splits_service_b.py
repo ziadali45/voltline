@@ -5,18 +5,17 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from conftest import DEC, expect_rows, make, rid
+from conftest import DEC, expect_rows, make, make_many, rid
 from voltline.domain import splits_service_b
 from voltline.store import Record
 
 
 def test_scm21_month(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "service_contract", starts_on='2026-12-12', status='draft',
-        monthly_fee_cents=40006, site_id=rid(network['site']), ends_on='2027-12-31')
-    make(conn, "service_contract", starts_on='2026-12-13', status='active',
-        monthly_fee_cents=80012, site_id=rid(network['site']), ends_on='2027-12-31')
-    make(conn, "service_contract", starts_on='2026-11-12', status='draft',
-        monthly_fee_cents=360018, site_id=rid(network['site']), ends_on='2027-12-31')
+    make_many(conn, 'service_contract',
+        {'starts_on': '2026-12-12', 'status': 'draft', 'monthly_fee_cents': 40006},
+        {'starts_on': '2026-12-13', 'status': 'active', 'monthly_fee_cents': 80012},
+        {'starts_on': '2026-11-12', 'status': 'draft', 'monthly_fee_cents': 360018},
+        site_id=rid(network['site']), ends_on='2027-12-31')
     report = splits_service_b.service_contract_month_split(
         conn, date(2026, 11, 1), date(2026, 12, 31))
     expect_rows(report, "service_contract_month_rows", "month",
@@ -28,14 +27,12 @@ def test_scm21_month(conn: sqlite3.Connection, network: dict[str, Record]) -> No
         records=3, total_monthly_fee_cents=480036, count=2)
 
 def test_scw23_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "service_contract", starts_on='2026-12-07', status='draft',
-        monthly_fee_cents=40006, site_id=rid(network['site']), ends_on='2027-12-31')
-    make(conn, "service_contract", starts_on='2026-12-14', status='active',
-        monthly_fee_cents=80012, site_id=rid(network['site']), ends_on='2027-12-31')
-    make(conn, "service_contract", starts_on='2026-12-11', status='draft',
-        monthly_fee_cents=360018, site_id=rid(network['site']), ends_on='2027-12-31')
-    make(conn, "service_contract", starts_on='2026-11-17', status='draft',
-        monthly_fee_cents=360018, site_id=rid(network['site']), ends_on='2027-12-31')
+    make_many(conn, 'service_contract',
+        {'starts_on': '2026-12-07', 'status': 'draft', 'monthly_fee_cents': 40006},
+        {'starts_on': '2026-12-14', 'status': 'active', 'monthly_fee_cents': 80012},
+        {'starts_on': '2026-12-11', 'status': 'draft', 'monthly_fee_cents': 360018},
+        {'starts_on': '2026-11-17', 'status': 'draft', 'monthly_fee_cents': 360018},
+        site_id=rid(network['site']), ends_on='2027-12-31')
     report = splits_service_b.service_contract_weekday_split(conn, *DEC)
     expect_rows(report, "service_contract_weekday_rows", "weekday",
         {
@@ -46,12 +43,11 @@ def test_scw23_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> 
         records=3, total_monthly_fee_cents=480036, count=7, zero='tuesday')
 
 def test_scab24_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "service_contract", starts_on='2026-12-27', status='active',
-        monthly_fee_cents=30005, site_id=rid(network['site']), ends_on='2027-12-31')
-    make(conn, "service_contract", starts_on='2026-12-26', status='draft',
-        monthly_fee_cents=60010, site_id=rid(network['site']), ends_on='2027-12-31')
-    make(conn, "service_contract", starts_on='2026-11-19', status='active',
-        monthly_fee_cents=270015, site_id=rid(network['site']), ends_on='2027-12-31')
+    make_many(conn, 'service_contract',
+        {'starts_on': '2026-12-27', 'status': 'active', 'monthly_fee_cents': 30005},
+        {'starts_on': '2026-12-26', 'status': 'draft', 'monthly_fee_cents': 60010},
+        {'starts_on': '2026-11-19', 'status': 'active', 'monthly_fee_cents': 270015},
+        site_id=rid(network['site']), ends_on='2027-12-31')
     report = splits_service_b.service_contract_age_band_split(conn, date(2026, 12, 31))
     expect_rows(report, "service_contract_age_band_rows", "age_band",
         {
@@ -62,14 +58,12 @@ def test_scab24_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -
         records=3, total_monthly_fee_cents=360030, count=4, zero='7_to_29d')
 
 def test_is16_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "inspection", status='scheduled', scheduled_for='2026-12-11',
-        charge_point_id=rid(network['charge_point']), findings='is16 findings 1')
-    make(conn, "inspection", status='in_progress', scheduled_for='2026-12-12',
-        charge_point_id=rid(network['charge_point']), findings='is16 findings 2')
-    make(conn, "inspection", status='in_progress', scheduled_for='2026-12-13',
-        charge_point_id=rid(network['charge_point']), findings='is16 findings 3')
-    make(conn, "inspection", status='in_progress', scheduled_for='2026-11-16',
-        charge_point_id=rid(network['charge_point']), findings='is16 findings 3')
+    make_many(conn, 'inspection',
+        {'status': 'scheduled', 'scheduled_for': '2026-12-11', 'findings': 'is16 findings 1'},
+        {'status': 'in_progress', 'scheduled_for': '2026-12-12', 'findings': 'is16 findings 2'},
+        {'status': 'in_progress', 'scheduled_for': '2026-12-13', 'findings': 'is16 findings 3'},
+        {'status': 'in_progress', 'scheduled_for': '2026-11-16', 'findings': 'is16 findings 3'},
+        charge_point_id=rid(network['charge_point']))
     report = splits_service_b.inspection_status_split(conn, *DEC)
     expect_rows(report, "inspection_status_rows", "status",
         {
