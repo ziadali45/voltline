@@ -5,18 +5,17 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from conftest import DEC, expect_rows, make, rid
+from conftest import DEC, expect_rows, make, make_many, rid
 from voltline.domain import splits_pricing_c
 from voltline.store import Record
 
 
 def test_sm15_month(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     sm15_partner = make(conn, 'roaming_partner', code='SM15-PARTNER')
-    make(conn, "settlement", period_start='2026-12-11', status='issued',
-        roaming_partner_id=rid(sm15_partner), period_end='2026-12-31')
-    make(conn, "settlement", period_start='2026-12-12', status='draft',
-        roaming_partner_id=rid(sm15_partner), period_end='2026-12-31')
-    make(conn, "settlement", period_start='2026-11-11', status='issued',
+    make_many(conn, 'settlement',
+        {'period_start': '2026-12-11', 'status': 'issued'},
+        {'period_start': '2026-12-12', 'status': 'draft'},
+        {'period_start': '2026-11-11', 'status': 'issued'},
         roaming_partner_id=rid(sm15_partner), period_end='2026-12-31')
     report = splits_pricing_c.settlement_month_split(conn, date(2026, 11, 1), date(2026, 12, 31))
     expect_rows(report, "settlement_month_rows", "month",
@@ -29,13 +28,11 @@ def test_sm15_month(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
 
 def test_sw17_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     sw17_partner = make(conn, 'roaming_partner', code='SW17-PARTNER')
-    make(conn, "settlement", period_start='2026-12-07', status='issued',
-        roaming_partner_id=rid(sw17_partner), period_end='2026-12-31')
-    make(conn, "settlement", period_start='2026-12-14', status='draft',
-        roaming_partner_id=rid(sw17_partner), period_end='2026-12-31')
-    make(conn, "settlement", period_start='2026-12-11', status='issued',
-        roaming_partner_id=rid(sw17_partner), period_end='2026-12-31')
-    make(conn, "settlement", period_start='2026-11-16', status='issued',
+    make_many(conn, 'settlement',
+        {'period_start': '2026-12-07', 'status': 'issued'},
+        {'period_start': '2026-12-14', 'status': 'draft'},
+        {'period_start': '2026-12-11', 'status': 'issued'},
+        {'period_start': '2026-11-16', 'status': 'issued'},
         roaming_partner_id=rid(sw17_partner), period_end='2026-12-31')
     report = splits_pricing_c.settlement_weekday_split(conn, *DEC)
     expect_rows(report, "settlement_weekday_rows", "weekday",
@@ -48,11 +45,10 @@ def test_sw17_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> N
 
 def test_sab18_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     sab18_partner = make(conn, 'roaming_partner', code='SAB18-PARTNER')
-    make(conn, "settlement", period_start='2026-12-28', status='draft',
-        roaming_partner_id=rid(sab18_partner), period_end='2026-12-31')
-    make(conn, "settlement", period_start='2026-12-27', status='issued',
-        roaming_partner_id=rid(sab18_partner), period_end='2026-12-31')
-    make(conn, "settlement", period_start='2026-11-20', status='draft',
+    make_many(conn, 'settlement',
+        {'period_start': '2026-12-28', 'status': 'draft'},
+        {'period_start': '2026-12-27', 'status': 'issued'},
+        {'period_start': '2026-11-20', 'status': 'draft'},
         roaming_partner_id=rid(sab18_partner), period_end='2026-12-31')
     report = splits_pricing_c.settlement_age_band_split(conn, date(2026, 12, 31))
     expect_rows(report, "settlement_age_band_rows", "age_band",

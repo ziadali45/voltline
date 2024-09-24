@@ -5,18 +5,17 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from conftest import DEC, expect_rows, make, rid
+from conftest import DEC, expect_rows, make_many, rid
 from voltline.domain import splits_people_d
 from voltline.store import Record
 
 
 def test_akm12_month(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "api_key", expires_at='2026-12-13T10:00:00Z', status='revoked',
-        customer_id=rid(network['customer']), label='akm12-key-1')
-    make(conn, "api_key", expires_at='2026-12-14T11:00:00Z', status='active',
-        customer_id=rid(network['customer']), label='akm12-key-2')
-    make(conn, "api_key", expires_at='2026-11-13T12:00:00Z', status='revoked',
-        customer_id=rid(network['customer']), label='akm12-key-3')
+    make_many(conn, 'api_key',
+        {'expires_at': '2026-12-13T10:00:00Z', 'status': 'revoked', 'label': 'akm12-key-1'},
+        {'expires_at': '2026-12-14T11:00:00Z', 'status': 'active', 'label': 'akm12-key-2'},
+        {'expires_at': '2026-11-13T12:00:00Z', 'status': 'revoked', 'label': 'akm12-key-3'},
+        customer_id=rid(network['customer']))
     report = splits_people_d.api_key_month_split(conn, date(2026, 11, 1), date(2026, 12, 31))
     expect_rows(report, "api_key_month_rows", "month",
         {
@@ -27,14 +26,12 @@ def test_akm12_month(conn: sqlite3.Connection, network: dict[str, Record]) -> No
         records=3, count=2)
 
 def test_akw14_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "api_key", expires_at='2026-12-07T10:00:00Z', status='revoked',
-        customer_id=rid(network['customer']), label='akw14-key-1')
-    make(conn, "api_key", expires_at='2026-12-14T11:00:00Z', status='active',
-        customer_id=rid(network['customer']), label='akw14-key-2')
-    make(conn, "api_key", expires_at='2026-12-11T12:00:00Z', status='revoked',
-        customer_id=rid(network['customer']), label='akw14-key-3')
-    make(conn, "api_key", expires_at='2026-11-18T10:00:00Z', status='revoked',
-        customer_id=rid(network['customer']), label='akw14-key-3-OUT')
+    make_many(conn, 'api_key',
+        {'expires_at': '2026-12-07T10:00:00Z', 'status': 'revoked', 'label': 'akw14-key-1'},
+        {'expires_at': '2026-12-14T11:00:00Z', 'status': 'active', 'label': 'akw14-key-2'},
+        {'expires_at': '2026-12-11T12:00:00Z', 'status': 'revoked', 'label': 'akw14-key-3'},
+        {'expires_at': '2026-11-18T10:00:00Z', 'status': 'revoked', 'label': 'akw14-key-3-OUT'},
+        customer_id=rid(network['customer']))
     report = splits_people_d.api_key_weekday_split(conn, *DEC)
     expect_rows(report, "api_key_weekday_rows", "weekday",
         {
@@ -45,14 +42,12 @@ def test_akw14_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> 
         records=3, count=7, zero='tuesday')
 
 def test_akdp15_day_part(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "api_key", expires_at='2026-12-11T09:00:00Z', status='revoked',
-        customer_id=rid(network['customer']), label='akdp15-key-1')
-    make(conn, "api_key", expires_at='2026-12-11T10:00:00Z', status='active',
-        customer_id=rid(network['customer']), label='akdp15-key-2')
-    make(conn, "api_key", expires_at='2026-12-11T17:00:00Z', status='revoked',
-        customer_id=rid(network['customer']), label='akdp15-key-3')
-    make(conn, "api_key", expires_at='2026-11-16T10:00:00Z', status='revoked',
-        customer_id=rid(network['customer']), label='akdp15-key-3-OUT')
+    make_many(conn, 'api_key',
+        {'expires_at': '2026-12-11T09:00:00Z', 'status': 'revoked', 'label': 'akdp15-key-1'},
+        {'expires_at': '2026-12-11T10:00:00Z', 'status': 'active', 'label': 'akdp15-key-2'},
+        {'expires_at': '2026-12-11T17:00:00Z', 'status': 'revoked', 'label': 'akdp15-key-3'},
+        {'expires_at': '2026-11-16T10:00:00Z', 'status': 'revoked', 'label': 'akdp15-key-3-OUT'},
+        customer_id=rid(network['customer']))
     report = splits_people_d.api_key_day_part_split(conn, *DEC)
     expect_rows(report, "api_key_day_part_rows", "day_part",
         {
@@ -63,12 +58,11 @@ def test_akdp15_day_part(conn: sqlite3.Connection, network: dict[str, Record]) -
         records=3, count=4, zero='night')
 
 def test_akab15_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "api_key", expires_at='2026-12-27T10:00:00Z', status='revoked',
-        customer_id=rid(network['customer']), label='akab15-key-1')
-    make(conn, "api_key", expires_at='2026-12-26T11:00:00Z', status='active',
-        customer_id=rid(network['customer']), label='akab15-key-2')
-    make(conn, "api_key", expires_at='2026-11-19T12:00:00Z', status='revoked',
-        customer_id=rid(network['customer']), label='akab15-key-3')
+    make_many(conn, 'api_key',
+        {'expires_at': '2026-12-27T10:00:00Z', 'status': 'revoked', 'label': 'akab15-key-1'},
+        {'expires_at': '2026-12-26T11:00:00Z', 'status': 'active', 'label': 'akab15-key-2'},
+        {'expires_at': '2026-11-19T12:00:00Z', 'status': 'revoked', 'label': 'akab15-key-3'},
+        customer_id=rid(network['customer']))
     report = splits_people_d.api_key_age_band_split(conn, date(2026, 12, 31))
     expect_rows(report, "api_key_age_band_rows", "age_band",
         {

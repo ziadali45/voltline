@@ -4,21 +4,17 @@ from __future__ import annotations
 
 import sqlite3
 
-from conftest import DEC, expect_rows, make, rid
+from conftest import DEC, expect_rows, make, make_many, rid
 from voltline.domain import splits_people_c
 from voltline.store import Record
 
 
 def test_nc19_channel(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "notification", channel='email', status='queued',
-        customer_id=rid(network['customer']), template='receipt',
-        payload_summary='nc19 payload 1')
-    make(conn, "notification", channel='email', status='sent',
-        customer_id=rid(network['customer']), template='receipt',
-        payload_summary='nc19 payload 2')
-    make(conn, "notification", channel='sms', status='queued',
-        customer_id=rid(network['customer']), template='receipt',
-        payload_summary='nc19 payload 3')
+    make_many(conn, 'notification',
+        {'channel': 'email', 'status': 'queued', 'payload_summary': 'nc19 payload 1'},
+        {'channel': 'email', 'status': 'sent', 'payload_summary': 'nc19 payload 2'},
+        {'channel': 'sms', 'status': 'queued', 'payload_summary': 'nc19 payload 3'},
+        customer_id=rid(network['customer']), template='receipt')
     report = splits_people_c.notification_channel_split(conn)
     expect_rows(report, "notification_channel_rows", "channel",
         {
@@ -28,12 +24,11 @@ def test_nc19_channel(conn: sqlite3.Connection, network: dict[str, Record]) -> N
         records=3, count=3, zero='push')
 
 def test_nt20_template(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "notification", template='receipt', status='sent',
-        customer_id=rid(network['customer']), channel='email', payload_summary='nt20 payload 1')
-    make(conn, "notification", template='reminder', status='queued',
-        customer_id=rid(network['customer']), channel='email', payload_summary='nt20 payload 2')
-    make(conn, "notification", template='reminder', status='sent',
-        customer_id=rid(network['customer']), channel='email', payload_summary='nt20 payload 3')
+    make_many(conn, 'notification',
+        {'template': 'receipt', 'status': 'sent', 'payload_summary': 'nt20 payload 1'},
+        {'template': 'reminder', 'status': 'queued', 'payload_summary': 'nt20 payload 2'},
+        {'template': 'reminder', 'status': 'sent', 'payload_summary': 'nt20 payload 3'},
+        customer_id=rid(network['customer']), channel='email')
     report = splits_people_c.notification_template_split(conn)
     expect_rows(report, "notification_template_rows", "template",
         {
@@ -61,14 +56,12 @@ def test_ncs27_customer_status(conn: sqlite3.Connection, network: dict[str, Reco
         records=3, count=3, zero='closed')
 
 def test_aks13_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "api_key", status='active', expires_at='2026-12-11T10:00:00Z',
-        customer_id=rid(network['customer']), label='aks13-key-1')
-    make(conn, "api_key", status='revoked', expires_at='2026-12-12T11:00:00Z',
-        customer_id=rid(network['customer']), label='aks13-key-2')
-    make(conn, "api_key", status='revoked', expires_at='2026-12-13T12:00:00Z',
-        customer_id=rid(network['customer']), label='aks13-key-3')
-    make(conn, "api_key", status='revoked', expires_at='2026-11-16T10:00:00Z',
-        customer_id=rid(network['customer']), label='aks13-key-3-OUT')
+    make_many(conn, 'api_key',
+        {'status': 'active', 'expires_at': '2026-12-11T10:00:00Z', 'label': 'aks13-key-1'},
+        {'status': 'revoked', 'expires_at': '2026-12-12T11:00:00Z', 'label': 'aks13-key-2'},
+        {'status': 'revoked', 'expires_at': '2026-12-13T12:00:00Z', 'label': 'aks13-key-3'},
+        {'status': 'revoked', 'expires_at': '2026-11-16T10:00:00Z', 'label': 'aks13-key-3-OUT'},
+        customer_id=rid(network['customer']))
     report = splits_people_c.api_key_status_split(conn, *DEC)
     expect_rows(report, "api_key_status_rows", "status",
         {
