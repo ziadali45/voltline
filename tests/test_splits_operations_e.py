@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from conftest import DEC, expect_rows, make
+from conftest import DEC, expect_rows, make, make_many
 from voltline.domain import splits_operations_e
 from voltline.store import Record
 
@@ -27,12 +27,11 @@ def test_fctv31_target_version(conn: sqlite3.Connection, network: dict[str, Reco
         records=3)
 
 def test_fcm22_month(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "firmware_campaign", scheduled_for='2026-12-13', status='rolling',
-        name='fcm22 rollout 1', target_version='2.0.0')
-    make(conn, "firmware_campaign", scheduled_for='2026-12-14', status='draft',
-        name='fcm22 rollout 2', target_version='2.0.0')
-    make(conn, "firmware_campaign", scheduled_for='2026-11-13', status='rolling',
-        name='fcm22 rollout 3', target_version='2.0.0')
+    make_many(conn, 'firmware_campaign',
+        {'scheduled_for': '2026-12-13', 'status': 'rolling', 'name': 'fcm22 rollout 1'},
+        {'scheduled_for': '2026-12-14', 'status': 'draft', 'name': 'fcm22 rollout 2'},
+        {'scheduled_for': '2026-11-13', 'status': 'rolling', 'name': 'fcm22 rollout 3'},
+        target_version='2.0.0')
     report = splits_operations_e.firmware_campaign_month_split(
         conn, date(2026, 11, 1), date(2026, 12, 31))
     expect_rows(report, "firmware_campaign_month_rows", "month",
@@ -42,14 +41,12 @@ def test_fcm22_month(conn: sqlite3.Connection, network: dict[str, Record]) -> No
         records=3, count=2)
 
 def test_fcw24_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "firmware_campaign", scheduled_for='2026-12-07', status='rolling',
-        name='fcw24 rollout 1', target_version='2.0.0')
-    make(conn, "firmware_campaign", scheduled_for='2026-12-14', status='draft',
-        name='fcw24 rollout 2', target_version='2.0.0')
-    make(conn, "firmware_campaign", scheduled_for='2026-12-11', status='rolling',
-        name='fcw24 rollout 3', target_version='2.0.0')
-    make(conn, "firmware_campaign", scheduled_for='2026-11-18', status='rolling',
-        name='fcw24 rollout 3-OUT', target_version='2.0.0')
+    make_many(conn, 'firmware_campaign',
+        {'scheduled_for': '2026-12-07', 'status': 'rolling', 'name': 'fcw24 rollout 1'},
+        {'scheduled_for': '2026-12-14', 'status': 'draft', 'name': 'fcw24 rollout 2'},
+        {'scheduled_for': '2026-12-11', 'status': 'rolling', 'name': 'fcw24 rollout 3'},
+        {'scheduled_for': '2026-11-18', 'status': 'rolling', 'name': 'fcw24 rollout 3-OUT'},
+        target_version='2.0.0')
     report = splits_operations_e.firmware_campaign_weekday_split(conn, *DEC)
     expect_rows(report, "firmware_campaign_weekday_rows", "weekday",
         {
@@ -58,12 +55,11 @@ def test_fcw24_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> 
         records=3, count=7, zero='tuesday')
 
 def test_fcab25_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "firmware_campaign", scheduled_for='2026-12-27', status='rolling',
-        name='fcab25 rollout 1', target_version='2.0.0')
-    make(conn, "firmware_campaign", scheduled_for='2026-12-26', status='draft',
-        name='fcab25 rollout 2', target_version='2.0.0')
-    make(conn, "firmware_campaign", scheduled_for='2026-11-19', status='rolling',
-        name='fcab25 rollout 3', target_version='2.0.0')
+    make_many(conn, 'firmware_campaign',
+        {'scheduled_for': '2026-12-27', 'status': 'rolling', 'name': 'fcab25 rollout 1'},
+        {'scheduled_for': '2026-12-26', 'status': 'draft', 'name': 'fcab25 rollout 2'},
+        {'scheduled_for': '2026-11-19', 'status': 'rolling', 'name': 'fcab25 rollout 3'},
+        target_version='2.0.0')
     report = splits_operations_e.firmware_campaign_age_band_split(conn, date(2026, 12, 31))
     expect_rows(report, "firmware_campaign_age_band_rows", "age_band",
         {
