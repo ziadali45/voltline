@@ -34,7 +34,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `curtailment-event`, `spare-part`, `part-stock`, `part-movement`,
 `queue-policy`, `queue-entry`, `queue-offer`,
 `payment-dispute`, `dispute-evidence`,
-`support-ticket`, `ticket-message`.
+`support-ticket`, `ticket-message`, `subscription-plan`,
+`customer-subscription`, `points-entry`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
@@ -945,3 +946,4 @@ write in their help text and require `--actor` like every mutation.
   api keys by owner balance band.
 - `vehicle customer-credit-band` —
   vehicles by owner credit limit band.
+
