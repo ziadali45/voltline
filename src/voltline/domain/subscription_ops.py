@@ -24,6 +24,7 @@ from datetime import date, timedelta
 
 from voltline.domain.common import apply, as_int, as_str, insert, load
 from voltline.errors import StateError, ValidationError
+from voltline.money import energy_charge_cents, round_ratio
 from voltline.store import Record, transaction
 
 _LIVE = ("trialing", "active", "paused")
@@ -231,5 +232,124 @@ def cancel_subscription(
                          cancel_at_period_end=True)
         return apply(conn, "customer_subscription", subscription_id, actor,
                      status="cancelled", cancel_at_period_end=False, paused_on=None)
+
+
+def _roll_period(conn: sqlite3.Connection, sub: Record, plan: Record,
+                 actor: str) -> Record:
+    """Advance one period: fee, rollover of unused allowance, reset."""
+    included = as_int(plan, "included_energy_mwh")
+    unused = max(0, included + as_int(sub, "rolled_over_mwh")
+                 - as_int(sub, "period_usage_mwh"))
+    rolled = min(unused, included) if as_int(plan, "rollover_months") else 0
+    start = date.fromisoformat(as_str(sub, "period_end_on"))
+    _charge_fee(conn, as_int(sub, "customer_id"), actor,
+                as_int(plan, "monthly_fee_cents"))
+    return apply(
+        conn, "customer_subscription", as_int(sub, "id"), actor, status="active",
+        period_start_on=start.isoformat(),
+        period_end_on=add_months(start, 1).isoformat(),
+        period_usage_mwh=0, rolled_over_mwh=rolled, period_overage_cents=0,
+        periods_renewed=as_int(sub, "periods_renewed") + 1)
+
+
+def renew_due(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
+    """Sweep trials ending and periods rolling over as of ``today``.
+
+    A trial that ends converts and charges its first fee; an
+    active period that ends renews (charging each elapsed period
+    when the sweep runs late, so a missed month is billed, not
+    forgiven); a flagged cancellation ends instead of renewing.
+    Paused subscriptions are untouched — their clock is stopped.
+    """
+    converted: list[int] = []
+    renewed: list[int] = []
+    ended: list[int] = []
+    fees = 0
+    with transaction(conn):
+        rows = conn.execute(
+            "SELECT id FROM customer_subscriptions"
+            " WHERE status IN ('trialing', 'active') ORDER BY id").fetchall()
+        for row in rows:
+            sub = load(conn, "customer_subscription", int(row["id"]))
+            plan = load(conn, "subscription_plan",
+                        as_int(sub, "subscription_plan_id"))
+            fee = as_int(plan, "monthly_fee_cents")
+            if as_str(sub, "status") == "trialing":
+                trial_end = sub["trial_ends_on"]
+                if trial_end is None or today.isoformat() < str(trial_end):
+                    continue
+                if sub["cancel_at_period_end"]:
+                    apply(conn, "customer_subscription", as_int(sub, "id"), actor,
+                          status="cancelled", cancel_at_period_end=False)
+                    ended.append(as_int(sub, "id"))
+                    continue
+                sub = apply(conn, "customer_subscription", as_int(sub, "id"), actor,
+                            status="active",
+                            period_start_on=str(trial_end),
+                            period_end_on=add_months(
+                                date.fromisoformat(str(trial_end)), 1).isoformat(),
+                            period_usage_mwh=0, period_overage_cents=0)
+                _charge_fee(conn, as_int(sub, "customer_id"), actor, fee)
+                fees += fee
+                converted.append(as_int(sub, "id"))
+            while as_str(sub, "status") == "active" \
+                    and today.isoformat() >= as_str(sub, "period_end_on"):
+                if sub["cancel_at_period_end"]:
+                    apply(conn, "customer_subscription", as_int(sub, "id"), actor,
+                          status="cancelled", cancel_at_period_end=False)
+                    ended.append(as_int(sub, "id"))
+                    break
+                sub = _roll_period(conn, sub, plan, actor)
+                fees += fee
+                if as_int(sub, "id") not in renewed:
+                    renewed.append(as_int(sub, "id"))
+    return {"today": today.isoformat(), "converted_trials": converted,
+            "renewed": renewed, "ended": ended, "fees_charged_cents": fees}
+
+
+def record_usage(
+    conn: sqlite3.Connection, subscription_id: int, *, actor: str,
+    energy_mwh: int, on: date,
+) -> Record:
+    """Book charging energy against the period allowance.
+
+    Only the slice beyond the allowance (included plus rolled
+    over) is priced, at the plan overage rate less its discount,
+    and added to the customer's balance in the same transaction;
+    energy inside the allowance costs nothing beyond the fee.
+    """
+    if energy_mwh <= 0:
+        raise ValidationError("usage energy must be positive", code="bad_usage")
+    with transaction(conn):
+        sub = load(conn, "customer_subscription", subscription_id)
+        if as_str(sub, "status") not in ("trialing", "active"):
+            raise StateError(
+                f"subscription {subscription_id} is {sub['status']}; "
+                "usage books only against a running period", code="usage_not_running")
+        if not as_str(sub, "period_start_on") <= on.isoformat() \
+                < as_str(sub, "period_end_on"):
+            raise ValidationError(
+                f"usage date {on} is outside period "
+                f"{sub['period_start_on']}..{sub['period_end_on']}",
+                code="usage_outside_period")
+        plan = load(conn, "subscription_plan", as_int(sub, "subscription_plan_id"))
+        allowance = as_int(plan, "included_energy_mwh") \
+            + as_int(sub, "rolled_over_mwh")
+        before = as_int(sub, "period_usage_mwh")
+        after = before + energy_mwh
+        billable = max(0, after - allowance) - max(0, before - allowance)
+        gross = energy_charge_cents(
+            billable, as_int(plan, "overage_rate_cents_per_kwh"))
+        charge = round_ratio(
+            gross * (10_000 - as_int(plan, "discount_bps")), 10_000)
+        updated = apply(
+            conn, "customer_subscription", subscription_id, actor,
+            period_usage_mwh=after,
+            period_overage_cents=as_int(sub, "period_overage_cents") + charge)
+        if charge:
+            _charge_fee(conn, as_int(sub, "customer_id"), actor, charge)
+        return {"subscription": updated, "allowance_mwh": allowance,
+                "remaining_mwh": max(0, allowance - after),
+                "billable_mwh": billable, "overage_charge_cents": charge}
 
 
