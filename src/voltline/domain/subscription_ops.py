@@ -22,9 +22,10 @@ import re
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import apply, as_int, as_str, insert, load
+from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of
 from voltline.errors import StateError, ValidationError
 from voltline.money import energy_charge_cents, round_ratio
+from voltline.specs_subscription import SUBSCRIPTION_STATUSES
 from voltline.store import Record, transaction
 
 _LIVE = ("trialing", "active", "paused")
@@ -352,4 +353,49 @@ def record_usage(
                 "remaining_mwh": max(0, allowance - after),
                 "billable_mwh": billable, "overage_charge_cents": charge}
 
+
+def subscription_report(conn: sqlite3.Connection, today: date) -> Record:
+    """Enrolment health: statuses, recurring fees, allowance use.
+
+    Monthly recurring revenue counts active enrolments only —
+    trials are pipeline, not revenue, and paused fees are shown
+    separately as revenue at risk rather than folded in.
+    """
+    rows = conn.execute(
+        "SELECT cs.status AS status, cs.period_usage_mwh AS usage,"
+        " cs.rolled_over_mwh AS rolled, cs.period_overage_cents AS overage,"
+        " sp.monthly_fee_cents AS fee, sp.included_energy_mwh AS included,"
+        " sp.code AS plan_code"
+        " FROM customer_subscriptions cs"
+        " JOIN subscription_plans sp ON sp.id = cs.subscription_plan_id"
+    ).fetchall()
+    by_status = dict.fromkeys(SUBSCRIPTION_STATUSES, 0)
+    by_plan: dict[str, int] = {}
+    mrr = paused_fees = trial_fees = 0
+    usage = allowance = overage = 0
+    for row in rows:
+        status = str(row["status"])
+        by_status[status] += 1
+        if status in _LIVE:
+            by_plan[str(row["plan_code"])] = by_plan.get(str(row["plan_code"]), 0) + 1
+            usage += int(row["usage"])
+            allowance += int(row["included"]) + int(row["rolled"])
+            overage += int(row["overage"])
+        if status == "active":
+            mrr += int(row["fee"])
+        elif status == "paused":
+            paused_fees += int(row["fee"])
+        elif status == "trialing":
+            trial_fees += int(row["fee"])
+    points = conn.execute(
+        "SELECT COALESCE(SUM(remaining_points), 0) AS n FROM points_entries"
+    ).fetchone()
+    return {
+        "today": today.isoformat(), "by_status": by_status, "live_by_plan": by_plan,
+        "monthly_recurring_cents": mrr, "paused_fees_cents": paused_fees,
+        "trial_pipeline_cents": trial_fees,
+        "allowance_used_permille": permille_of(usage, allowance),
+        "period_usage_mwh": usage, "period_allowance_mwh": allowance,
+        "period_overage_cents": overage,
+        "points_outstanding": int(points["n"])}
 
