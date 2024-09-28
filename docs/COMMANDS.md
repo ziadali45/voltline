@@ -947,3 +947,26 @@ write in their help text and require `--actor` like every mutation.
 - `vehicle customer-credit-band` —
   vehicles by owner credit limit band.
 
+## Subscriptions and loyalty
+
+- `subscription-plan define --code --name --monthly-fee-cents
+  --included-energy-mwh --overage-rate-cents-per-kwh
+  [--discount-bps] [--rollover-months]` — a draft plan; `activate ID`
+  opens it, `retire ID` refuses while enrolments are live.
+- `customer-subscription subscribe --customer-id --plan-id --starts-on
+  [--trial-days]` — one live enrolment per customer; the first fee
+  charges immediately unless trialling.
+- `customer-subscription pause|resume ID --on DATE` — pausing stops
+  the period clock; resuming extends the period by the paused span.
+- `customer-subscription cancel ID [--at-period-end true|false]`,
+  `renew-due --today DATE` — convert ended trials, roll due periods
+  (charging each elapsed month), end flagged cancellations.
+- `customer-subscription record-usage ID --energy-mwh --on DATE` —
+  book energy against the included allowance; only the slice beyond
+  it is priced at the discounted overage rate.
+- `customer-subscription report --today DATE` — statuses, monthly
+  recurring fees (active only), paused fees at risk, allowance use.
+- `points-entry award|redeem|adjust --customer-id ... --reason --on
+  DATE`, `expire-due --today DATE`, `customer loyalty ID --today
+  DATE` — dated point buckets spent oldest-expiry first; tiers come
+  from lifetime earnings, so spending never demotes a driver.

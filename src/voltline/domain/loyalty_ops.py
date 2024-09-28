@@ -11,7 +11,7 @@ earned on lifetime points, so spending never demotes a driver.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 from voltline.domain.common import apply, as_int, insert, load
 from voltline.domain.subscription_ops import add_months
@@ -132,5 +132,64 @@ def adjust_points(
             balance_after=_points_balance(conn, customer_id)
             + (delta if delta > 0 else 0),
             reason=reason.strip(), earned_on=on.isoformat())
+
+
+def expire_points(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
+    """Zero buckets whose last valid day has passed, one entry each."""
+    expired: list[Record] = []
+    total = 0
+    with transaction(conn):
+        rows = conn.execute(
+            "SELECT id, customer_id, remaining_points, expires_on"
+            " FROM points_entries WHERE remaining_points > 0"
+            " AND expires_on IS NOT NULL AND expires_on < ? ORDER BY id",
+            (today.isoformat(),)).fetchall()
+        for row in rows:
+            points = int(row["remaining_points"])
+            apply(conn, "points_entry", int(row["id"]), actor, remaining_points=0)
+            entry = insert(
+                conn, "points_entry", actor, customer_id=int(row["customer_id"]),
+                kind="expire", points=-points, remaining_points=0,
+                balance_after=_points_balance(conn, int(row["customer_id"])),
+                reason=f"bucket {row['id']} expired {row['expires_on']}",
+                earned_on=today.isoformat())
+            expired.append(entry)
+            total += points
+    return {"today": today.isoformat(), "expired_entries": len(expired),
+            "expired_points": total, "entries": expired}
+
+
+def customer_loyalty(
+    conn: sqlite3.Connection, customer_id: int, today: date,
+) -> Record:
+    """One customer's points balance, tier and near-term expiry."""
+    load(conn, "customer", customer_id)
+    balance = _points_balance(conn, customer_id)
+    earned_row = conn.execute(
+        "SELECT COALESCE(SUM(points), 0) AS n FROM points_entries"
+        " WHERE customer_id = ? AND kind = 'earn'", (customer_id,)).fetchone()
+    lifetime = int(earned_row["n"])
+    tier = next(name for threshold, name in _TIERS if lifetime >= threshold)
+    above = [threshold for threshold, _name in _TIERS if threshold > lifetime]
+    soon = conn.execute(
+        "SELECT COALESCE(SUM(remaining_points), 0) AS n FROM points_entries"
+        " WHERE customer_id = ? AND remaining_points > 0"
+        " AND expires_on IS NOT NULL AND expires_on >= ? AND expires_on <= ?",
+        (customer_id, today.isoformat(),
+         (today + timedelta(days=30)).isoformat())).fetchone()
+    recent = conn.execute(
+        "SELECT id, kind, points, reason, earned_on, expires_on"
+        " FROM points_entries WHERE customer_id = ? ORDER BY id DESC LIMIT 10",
+        (customer_id,)).fetchall()
+    return {
+        "customer_id": customer_id, "balance_points": balance,
+        "lifetime_earned": lifetime, "tier": tier,
+        "points_to_next_tier": (min(above) - lifetime) if above else None,
+        "expiring_within_30_days": int(soon["n"]),
+        "recent_entries": [{
+            "entry_id": int(row["id"]), "kind": str(row["kind"]),
+            "points": int(row["points"]), "reason": str(row["reason"]),
+            "earned_on": str(row["earned_on"]),
+            "expires_on": row["expires_on"]} for row in recent]}
 
 
