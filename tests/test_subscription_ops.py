@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, make
-from voltline.domain import subscription_ops
+from conftest import ACTOR, cli_json, make
+from voltline.domain import loyalty_ops, subscription_ops
 from voltline.errors import StateError, ValidationError
 from voltline.specs import get_entity
 from voltline.store import Record, get_record, rid
@@ -228,3 +229,130 @@ def test_retire_refused_while_enrolments_live(
         _subscribe(conn, network, plan, starts_on=date(2027, 3, 1))
 
 
+def test_points_spend_soonest_expiry_first(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    customer_id = rid(network["customer"])
+    late = loyalty_ops.award_points(
+        conn, actor=ACTOR, customer_id=customer_id, points=500,
+        reason="spring campaign", on=date(2027, 1, 5),
+        expires_on=date(2027, 12, 31))
+    soon = loyalty_ops.award_points(
+        conn, actor=ACTOR, customer_id=customer_id, points=300,
+        reason="referral bonus", on=date(2027, 1, 6),
+        expires_on=date(2027, 3, 31))
+    assert soon["balance_after"] == 800
+    spent = loyalty_ops.redeem_points(
+        conn, actor=ACTOR, customer_id=customer_id, points=400,
+        reason="free session", on=date(2027, 2, 1))
+    assert spent["balance_after"] == 400
+    soon_now = get_record(conn, get_entity("points_entry"), rid(soon))
+    late_now = get_record(conn, get_entity("points_entry"), rid(late))
+    assert soon_now["remaining_points"] == 0
+    assert late_now["remaining_points"] == 400
+    with pytest.raises(StateError) as overdraft:
+        loyalty_ops.redeem_points(
+            conn, actor=ACTOR, customer_id=customer_id, points=401,
+            reason="too much", on=date(2027, 2, 2))
+    assert overdraft.value.code == "insufficient_points"
+
+
+def test_points_expiry_and_adjustment_ledger(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    customer_id = rid(network["customer"])
+    loyalty_ops.award_points(
+        conn, actor=ACTOR, customer_id=customer_id, points=250,
+        reason="welcome", on=date(2027, 1, 1), expires_on=date(2027, 1, 31))
+    alive = loyalty_ops.expire_points(conn, actor=ACTOR, today=date(2027, 1, 31))
+    assert alive["expired_points"] == 0
+    swept = loyalty_ops.expire_points(conn, actor=ACTOR, today=date(2027, 2, 1))
+    assert swept["expired_points"] == 250
+    assert swept["expired_entries"] == 1
+    fixed = loyalty_ops.adjust_points(
+        conn, actor=ACTOR, customer_id=customer_id, delta=120,
+        reason="missing session credit", on=date(2027, 2, 2))
+    assert fixed["balance_after"] == 120
+    assert fixed["expires_on"] is None
+    docked = loyalty_ops.adjust_points(
+        conn, actor=ACTOR, customer_id=customer_id, delta=-20,
+        reason="duplicate credit reversed", on=date(2027, 2, 3))
+    assert docked["balance_after"] == 100
+    summary = loyalty_ops.customer_loyalty(conn, customer_id, date(2027, 2, 4))
+    assert summary["balance_points"] == 100
+    assert summary["lifetime_earned"] == 250
+    assert summary["tier"] == "bronze"
+    assert summary["points_to_next_tier"] == 2_750
+
+
+def test_loyalty_tier_uses_lifetime_not_balance(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    customer_id = rid(network["customer"])
+    loyalty_ops.award_points(
+        conn, actor=ACTOR, customer_id=customer_id, points=10_500,
+        reason="fleet launch bonus", on=date(2027, 1, 10))
+    loyalty_ops.redeem_points(
+        conn, actor=ACTOR, customer_id=customer_id, points=10_000,
+        reason="month of charging", on=date(2027, 1, 20))
+    summary = loyalty_ops.customer_loyalty(conn, customer_id, date(2027, 1, 21))
+    assert summary["balance_points"] == 500
+    assert summary["tier"] == "gold"
+    assert summary["points_to_next_tier"] is None
+    assert summary["expiring_within_30_days"] == 0
+
+
+def test_subscription_report_separates_trial_and_paused_fees(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    plan = _plan(conn)
+    active = _subscribe(conn, network, plan, starts_on=date(2027, 9, 1))
+    subscription_ops.record_usage(
+        conn, rid(active), actor=ACTOR, energy_mwh=50_000_000,
+        on=date(2027, 9, 5))
+    trialler = make(conn, "customer")
+    subscription_ops.subscribe(
+        conn, actor=ACTOR, customer_id=rid(trialler), plan_id=rid(plan),
+        starts_on=date(2027, 9, 1), trial_days=30)
+    pauser = make(conn, "customer")
+    paused = subscription_ops.subscribe(
+        conn, actor=ACTOR, customer_id=rid(pauser), plan_id=rid(plan),
+        starts_on=date(2027, 9, 1))
+    subscription_ops.pause_subscription(
+        conn, rid(paused), actor=ACTOR, on=date(2027, 9, 10))
+    report = subscription_ops.subscription_report(conn, date(2027, 9, 15))
+    assert report["by_status"] == {
+        "trialing": 1, "active": 1, "paused": 1, "cancelled": 0, "expired": 0}
+    assert report["monthly_recurring_cents"] == 1_999
+    assert report["trial_pipeline_cents"] == 1_999
+    assert report["paused_fees_cents"] == 1_999
+    assert report["live_by_plan"] == {"PLUS-100": 3}
+    assert report["allowance_used_permille"] == 167
+
+
+def test_subscription_cli_round_trip(db_path: Path) -> None:
+    customer = cli_json(db_path, "customer", "create", "--name", "Rania",
+                        "--email", "rania@example.com")
+    plan = cli_json(
+        db_path, "subscription-plan", "define", "--code", "CLI-50",
+        "--name", "CLI Fifty", "--monthly-fee-cents", "1200",
+        "--included-energy-mwh", "50000000",
+        "--overage-rate-cents-per-kwh", "45")
+    cli_json(db_path, "subscription-plan", "activate", str(plan["id"]))
+    sub = cli_json(
+        db_path, "customer-subscription", "subscribe",
+        "--customer-id", str(customer["id"]), "--plan-id", str(plan["id"]),
+        "--starts-on", "2027-10-01")
+    assert sub["period_end_on"] == "2027-11-01"
+    usage = cli_json(
+        db_path, "customer-subscription", "record-usage", str(sub["id"]),
+        "--energy-mwh", "60000000", "--on", "2027-10-12")
+    assert usage["billable_mwh"] == 10_000_000
+    assert usage["overage_charge_cents"] == 450
+    awarded = cli_json(
+        db_path, "points-entry", "award", "--customer-id", str(customer["id"]),
+        "--points", "750", "--reason", "first month", "--on", "2027-10-31")
+    assert awarded["expires_on"] == "2028-10-31"
+    loyalty = cli_json(db_path, "customer", "loyalty", str(customer["id"]),
+                       "--today", "2027-11-01")
+    assert loyalty["balance_points"] == 750
