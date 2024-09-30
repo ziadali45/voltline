@@ -229,3 +229,27 @@ def test_entity_defaults_supply_measures_totals_and_date_column(
     goodwill = next(row for row in reason_rows if row["reason"] == "goodwill")
     assert goodwill["issued_records"] == 1
     assert goodwill["draft_records"] == 0
+
+
+def test_rows_key_and_enum_labels_derive_from_the_spec(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    invoice = issued_invoice(conn, network)
+    make(conn, "credit_note", invoice_id=rid(invoice),
+         customer_id=rid(network["customer"]), issued_on="2026-12-10",
+         status="issued", amount_cents=700, reason="goodwill")
+    report = split_report(
+        conn, "credit_note", "status", ("column", "status"),
+        period=(date(2026, 12, 1), date(2026, 12, 31)))
+    rows = report["credit_note_status_rows"]
+    assert isinstance(rows, list)
+    assert [(row["status"], row["records"]) for row in rows] == [
+        ("draft", 0), ("issued", 1), ("applied", 0), ("void", 0)]
+    # A free-text grouping has no spec choices to seed from, so
+    # it reports only the labels present in the data.
+    make(conn, "site", city="Harbourtown")
+    free_text = split_report(conn, "site", "city", ("column", "city"))
+    city_rows = free_text["site_city_rows"]
+    assert isinstance(city_rows, list)
+    assert [(row["city"], row["records"]) for row in city_rows] == [
+        ("Harbourtown", 1)]
