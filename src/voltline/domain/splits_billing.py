@@ -11,44 +11,34 @@ from voltline.store import Record
 
 def credit_note_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Credit Note records by status in a period."""
-    return split_report(conn, 'credit_note', rows_key='credit_note_status_rows',
-        key='status', group=('column', 'status'),
-        labels=('draft', 'issued', 'applied', 'void'), period=(start, end))
+    return split_report(conn, 'credit_note', 'status', ('column', 'status'), period=(start, end))
 
 
 def credit_note_reason_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Credit Note records by reason in a period."""
-    return split_report(conn, 'credit_note', rows_key='credit_note_reason_rows',
-        key='reason', group=('column', 'reason'),
-        labels=('goodwill', 'billing_error', 'outage', 'duplicate_charge', 'tax_correction'),
-        period=(start, end))
+    return split_report(conn, 'credit_note', 'reason', ('column', 'reason'), period=(start, end))
 
 
 def credit_note_amount_cents_band_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Credit Note records by amount cents band in a period."""
-    return split_report(conn, 'credit_note', rows_key='credit_note_amount_cents_band_rows',
-        key='amount_cents_band',
-        group=('band', 'amount_cents',
-               ((5000, 'under_5000c'), (20000, '5000_to_19999c')), '20000_plus_c'),
-        period=(start, end))
+    return split_report(conn, 'credit_note', 'amount_cents_band',
+                        ('band', 'amount_cents',
+                        ((5000, 'under_5000c'), (20000, '5000_to_19999c')), '20000_plus_c'),
+                        period=(start, end))
 
 
 def credit_note_customer_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Credit Note records by customer status in a period."""
-    return split_report(conn, 'credit_note', rows_key='credit_note_customer_status_rows',
-        key='customer_status', group=('joined', 'customer', 'status'),
-        labels=('active', 'suspended', 'closed'), period=(start, end))
+    return split_report(conn, 'credit_note', 'customer_status',
+                        ('joined', 'customer', 'status'), period=(start, end))
 
 
 def credit_note_month_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Credit Note records by month in a period."""
-    return split_report(conn, 'credit_note', rows_key='credit_note_month_rows',
-        key='month', group=('month', 'issued_on'),
-        period=(start, end))
+    return split_report(conn, 'credit_note', 'month', ('month', 'issued_on'), period=(start, end))
 
 
 def credit_note_weekday_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Credit Note records by weekday in a period."""
-    return split_report(conn, 'credit_note', rows_key='credit_note_weekday_rows',
-        key='weekday', group=('weekday', 'issued_on'),
-        period=(start, end))
+    return split_report(conn, 'credit_note', 'weekday',
+                        ('weekday', 'issued_on'), period=(start, end))

@@ -11,41 +11,31 @@ from voltline.store import Record
 
 def invoice_customer_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Invoice records by customer status in a period."""
-    return split_report(conn, 'invoice', rows_key='invoice_customer_status_rows',
-        key='customer_status', group=('joined', 'customer', 'status'),
-        labels=('active', 'suspended', 'closed'), period=(start, end))
+    return split_report(conn, 'invoice', 'customer_status',
+                        ('joined', 'customer', 'status'), period=(start, end))
 
 
 def invoice_month_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Invoice records by month in a period."""
-    return split_report(conn, 'invoice', rows_key='invoice_month_rows',
-        key='month', group=('month', 'period_start'),
-        period=(start, end))
+    return split_report(conn, 'invoice', 'month', ('month', 'period_start'), period=(start, end))
 
 
 def invoice_weekday_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Invoice records by weekday in a period."""
-    return split_report(conn, 'invoice', rows_key='invoice_weekday_rows',
-        key='weekday', group=('weekday', 'period_start'),
-        period=(start, end))
+    return split_report(conn, 'invoice', 'weekday',
+                        ('weekday', 'period_start'), period=(start, end))
 
 
 def invoice_age_band_split(conn: sqlite3.Connection, today: date) -> Record:
     """Invoice records by age band as of a date."""
-    return split_report(conn, 'invoice', rows_key='invoice_age_band_rows',
-        key='age_band', group=('age', 'period_start'),
-        today=today)
+    return split_report(conn, 'invoice', 'age_band', ('age', 'period_start'), today=today)
 
 
 def payment_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Payment records by status in a period."""
-    return split_report(conn, 'payment', rows_key='payment_status_rows',
-        key='status', group=('column', 'status'),
-        labels=('pending', 'completed', 'failed', 'refunded'), period=(start, end))
+    return split_report(conn, 'payment', 'status', ('column', 'status'), period=(start, end))
 
 
 def payment_method_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Payment records by method in a period."""
-    return split_report(conn, 'payment', rows_key='payment_method_rows',
-        key='method', group=('column', 'method'),
-        labels=('card', 'bank_transfer', 'wallet', 'cash'), period=(start, end))
+    return split_report(conn, 'payment', 'method', ('column', 'method'), period=(start, end))
