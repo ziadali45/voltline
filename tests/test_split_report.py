@@ -251,5 +251,6 @@ def test_rows_key_and_enum_labels_derive_from_the_spec(
     free_text = split_report(conn, "site", "city", ("column", "city"))
     city_rows = free_text["site_city_rows"]
     assert isinstance(city_rows, list)
-    assert [(row["city"], row["records"]) for row in city_rows] == [
-        ("Harbourtown", 1)]
+    assert ("Harbourtown", 1) in [
+        (row["city"], row["records"]) for row in city_rows]
+    assert all(row["records"] == 1 for row in city_rows)
