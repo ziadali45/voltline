@@ -276,19 +276,24 @@ def _group_sql(entity: Entity, group: Group, *, period: tuple[date, date] | None
                ) -> tuple[str, str, list[object], tuple[str, ...] | None]:
     """Group expression, join clause, parameters and seeded labels.
 
-    Labels are None only for a free-label column/joined grouping,
-    where the caller declares the seeded set or leaves the report
-    unseeded; band, month, weekday and age labels derive from the
-    grouping itself so declaration and seeding cannot disagree.
+    Seeded labels derive from the grouping: an enum column seeds
+    its spec choices, band/month/weekday/age seed their bands.
+    Labels are None only for a free-text column/joined grouping,
+    which stays unseeded unless the caller declares a set — so a
+    declaration never restates what the spec already knows.
     """
     match group:
         case ("column", column):
-            return f"r.{_column(entity, column)}", "", [], None
+            field = entity.field(column)
+            choices = field.choices if field is not None else ()
+            return f"r.{_column(entity, column)}", "", [], choices or None
         case ("joined", joined_name, column):
             joined = _entity(joined_name)
             join = (f" JOIN {ident(joined.table)} j "
                     f"ON j.{ident('id')} = r.{_column(entity, f'{joined.name}_id')}")
-            return f"j.{_column(joined, column)}", join, [], None
+            joined_field = joined.field(column)
+            joined_choices = joined_field.choices if joined_field else ()
+            return f"j.{_column(joined, column)}", join, [], joined_choices or None
         case ("band", column, bands, overflow):
             expr, params = _band_case(f"r.{_column(entity, column)}", bands, overflow)
             labels = (*(label for _bound, label in bands), overflow)
@@ -343,8 +348,8 @@ def _measure_sql(entity: Entity, measure: Measure) -> tuple[str, list[object], s
                              code="bad_report_spec")
 
 
-def split_report(conn: sqlite3.Connection, entity_name: str, *, rows_key: str,
-                 key: str, group: Group,
+def split_report(conn: sqlite3.Connection, entity_name: str, key: str,
+                 group: Group, *, rows_key: str | None = None,
                  measures: tuple[Measure, ...] | None = None,
                  labels: tuple[str, ...] | None = None,
                  totals: tuple[str, ...] | None = None,
@@ -353,8 +358,10 @@ def split_report(conn: sqlite3.Connection, entity_name: str, *, rows_key: str,
                  today: date | None = None) -> Record:
     """One split report from its declaration.
 
-    Measures, totals and the period date column default from
-    the entity registry above; explicit values override them.
+    The rows key defaults to ``<entity>_<key>_rows`` and enum
+    groupings seed their spec choices; measures, totals and the
+    period date column default from the entity registry above.
+    Explicit values override every default.
     Exactly one time scope applies: ``period`` filters
     ``date_column`` to the half-open period bounds, ``today``
     dates an age report and excludes records after it, and
@@ -382,12 +389,15 @@ def split_report(conn: sqlite3.Connection, entity_name: str, *, rows_key: str,
     if period is not None and today is not None:
         raise StateError("split report takes a period or a report date, not both",
                          code="bad_report_spec")
+    if rows_key is None:
+        rows_key = f"{entity_name}_{key}_rows"
     group_expr, join, params, derived_labels = _group_sql(
         entity, group, period=period, today=today)
-    if derived_labels is not None and labels is not None:
+    if labels is not None and derived_labels is not None \
+            and group[0] not in ("column", "joined"):
         raise StateError("split report labels derive from its grouping; "
                          "do not declare them again", code="bad_report_spec")
-    seeded = derived_labels if derived_labels is not None else labels
+    seeded = labels if labels is not None else derived_labels
     if seeded is not None and (not seeded or len(set(seeded)) != len(seeded)):
         raise StateError("split report labels must be non-empty and unique",
                          code="bad_report_spec")
