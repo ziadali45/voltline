@@ -11,45 +11,36 @@ from voltline.store import Record
 
 def reservation_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Reservation records by status in a period."""
-    return split_report(conn, 'reservation', rows_key='reservation_status_rows',
-        key='status', group=('column', 'status'),
-        labels=('booked', 'checked_in', 'completed', 'cancelled', 'no_show', 'expired'),
-        period=(start, end))
+    return split_report(conn, 'reservation', 'status', ('column', 'status'), period=(start, end))
 
 
 def reservation_hold_fee_cents_band_split(
         conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Reservation records by hold fee cents band in a period."""
-    return split_report(conn, 'reservation', rows_key='reservation_hold_fee_cents_band_rows',
-        key='hold_fee_cents_band',
-        group=('band', 'hold_fee_cents',
-               ((100, 'under_100c'), (1000, '100_to_999c')), '1000_plus_c'),
-        period=(start, end))
+    return split_report(conn, 'reservation', 'hold_fee_cents_band',
+                        ('band', 'hold_fee_cents',
+                        ((100, 'under_100c'), (1000, '100_to_999c')), '1000_plus_c'),
+                        period=(start, end))
 
 
 def reservation_customer_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Reservation records by customer status in a period."""
-    return split_report(conn, 'reservation', rows_key='reservation_customer_status_rows',
-        key='customer_status', group=('joined', 'customer', 'status'),
-        labels=('active', 'suspended', 'closed'), period=(start, end))
+    return split_report(conn, 'reservation', 'customer_status',
+                        ('joined', 'customer', 'status'), period=(start, end))
 
 
 def reservation_month_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Reservation records by month in a period."""
-    return split_report(conn, 'reservation', rows_key='reservation_month_rows',
-        key='month', group=('month', 'starts_at'),
-        period=(start, end))
+    return split_report(conn, 'reservation', 'month', ('month', 'starts_at'), period=(start, end))
 
 
 def reservation_weekday_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Reservation records by weekday in a period."""
-    return split_report(conn, 'reservation', rows_key='reservation_weekday_rows',
-        key='weekday', group=('weekday', 'starts_at'),
-        period=(start, end))
+    return split_report(conn, 'reservation', 'weekday',
+                        ('weekday', 'starts_at'), period=(start, end))
 
 
 def reservation_day_part_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Reservation records by day part in a period."""
-    return split_report(conn, 'reservation', rows_key='reservation_day_part_rows',
-        key='day_part', group=('day_part', 'starts_at'),
-        period=(start, end))
+    return split_report(conn, 'reservation', 'day_part',
+                        ('day_part', 'starts_at'), period=(start, end))
