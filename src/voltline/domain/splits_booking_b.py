@@ -11,46 +11,39 @@ from voltline.store import Record
 
 def reservation_age_band_split(conn: sqlite3.Connection, today: date) -> Record:
     """Reservation records by age band as of a date."""
-    return split_report(conn, 'reservation', rows_key='reservation_age_band_rows',
-        key='age_band', group=('age', 'starts_at'),
-        today=today)
+    return split_report(conn, 'reservation', 'age_band', ('age', 'starts_at'), today=today)
 
 
 def meter_reading_meter_mwh_band_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Meter Reading records by meter mwh band in a period."""
-    return split_report(conn, 'meter_reading', rows_key='meter_reading_meter_mwh_band_rows',
-        key='meter_mwh_band',
-        group=('band', 'meter_mwh',
-               ((10000000, 'under_10kwh'), (30000000, '10_to_29kwh')), '30_plus_kwh'),
-        period=(start, end))
+    return split_report(conn, 'meter_reading', 'meter_mwh_band',
+                        ('band', 'meter_mwh',
+                        ((10000000, 'under_10kwh'), (30000000, '10_to_29kwh')), '30_plus_kwh'),
+                        period=(start, end))
 
 
 def meter_reading_power_kw_milli_band_split(
         conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Meter Reading records by power kw milli band in a period."""
-    return split_report(conn, 'meter_reading', rows_key='meter_reading_power_kw_milli_band_rows',
-        key='power_kw_milli_band',
-        group=('band', 'power_kw_milli',
-               ((22000, 'under_22kw'), (50000, '22_to_49kw')), '50_plus_kw'),
-        period=(start, end))
+    return split_report(conn, 'meter_reading', 'power_kw_milli_band',
+                        ('band', 'power_kw_milli',
+                        ((22000, 'under_22kw'), (50000, '22_to_49kw')), '50_plus_kw'),
+                        period=(start, end))
 
 
 def meter_reading_month_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Meter Reading records by month in a period."""
-    return split_report(conn, 'meter_reading', rows_key='meter_reading_month_rows',
-        key='month', group=('month', 'recorded_at'),
-        period=(start, end))
+    return split_report(conn, 'meter_reading', 'month',
+                        ('month', 'recorded_at'), period=(start, end))
 
 
 def meter_reading_weekday_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Meter Reading records by weekday in a period."""
-    return split_report(conn, 'meter_reading', rows_key='meter_reading_weekday_rows',
-        key='weekday', group=('weekday', 'recorded_at'),
-        period=(start, end))
+    return split_report(conn, 'meter_reading', 'weekday',
+                        ('weekday', 'recorded_at'), period=(start, end))
 
 
 def meter_reading_day_part_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Meter Reading records by day part in a period."""
-    return split_report(conn, 'meter_reading', rows_key='meter_reading_day_part_rows',
-        key='day_part', group=('day_part', 'recorded_at'),
-        period=(start, end))
+    return split_report(conn, 'meter_reading', 'day_part',
+                        ('day_part', 'recorded_at'), period=(start, end))
