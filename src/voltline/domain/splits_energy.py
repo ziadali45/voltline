@@ -11,47 +11,39 @@ from voltline.store import Record
 
 def storage_unit_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Storage Unit records by status in a period."""
-    return split_report(conn, 'storage_unit', rows_key='storage_unit_status_rows',
-        key='status', group=('column', 'status'),
-        labels=('commissioning', 'online', 'offline', 'decommissioned'), period=(start, end))
+    return split_report(conn, 'storage_unit', 'status', ('column', 'status'), period=(start, end))
 
 
 def storage_unit_chemistry_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Storage Unit records by chemistry in a period."""
-    return split_report(conn, 'storage_unit', rows_key='storage_unit_chemistry_rows',
-        key='chemistry', group=('column', 'chemistry'),
-        labels=('lfp', 'nmc', 'lead_acid', 'flow'), period=(start, end))
+    return split_report(conn, 'storage_unit', 'chemistry',
+                        ('column', 'chemistry'), period=(start, end))
 
 
 def storage_unit_name_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Storage Unit records by name in a period."""
-    return split_report(conn, 'storage_unit', rows_key='storage_unit_name_rows',
-        key='name', group=('column', 'name'),
-        period=(start, end))
+    return split_report(conn, 'storage_unit', 'name', ('column', 'name'), period=(start, end))
 
 
 def storage_unit_capacity_kwh_band_split(
         conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Storage Unit records by capacity kwh band in a period."""
-    return split_report(conn, 'storage_unit', rows_key='storage_unit_capacity_kwh_band_rows',
-        key='capacity_kwh_band',
-        group=('band', 'capacity_kwh',
-               ((500, 'under_500kwh'), (1000, '500_to_999kwh')), '1000_plus_kwh'),
+    return split_report(conn, 'storage_unit', 'capacity_kwh_band',
+        ('band', 'capacity_kwh',
+        ((500, 'under_500kwh'), (1000, '500_to_999kwh')), '1000_plus_kwh'),
         period=(start, end))
 
 
 def storage_unit_max_discharge_kw_band_split(
         conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Storage Unit records by max discharge kw band in a period."""
-    return split_report(conn, 'storage_unit', rows_key='storage_unit_max_discharge_kw_band_rows',
-        key='max_discharge_kw_band',
-        group=('band', 'max_discharge_kw',
-               ((250, 'under_250kw'), (500, '250_to_499kw')), '500_plus_kw'),
+    return split_report(conn, 'storage_unit', 'max_discharge_kw_band',
+        ('band', 'max_discharge_kw',
+        ((250, 'under_250kw'), (500, '250_to_499kw')), '500_plus_kw'),
         period=(start, end))
 
 
 def storage_unit_site_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Storage Unit records by site status in a period."""
-    return split_report(conn, 'storage_unit', rows_key='storage_unit_site_status_rows',
-        key='site_status', group=('joined', 'site', 'status'),
-        labels=('planned', 'active', 'maintenance', 'decommissioned'), period=(start, end))
+    return split_report(conn, 'storage_unit', 'site_status',
+                        ('joined', 'site', 'status'), period=(start, end))
