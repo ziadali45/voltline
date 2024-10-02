@@ -11,49 +11,40 @@ from voltline.store import Record
 
 def renewable_certificate_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Renewable Certificate records by status in a period."""
-    return split_report(conn, 'renewable_certificate', rows_key='renewable_certificate_status_rows',
-        key='status', group=('column', 'status'),
-        labels=('issued', 'retired', 'transferred', 'expired'), period=(start, end))
+    return split_report(conn, 'renewable_certificate', 'status',
+                        ('column', 'status'), period=(start, end))
 
 
 def renewable_certificate_source_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Renewable Certificate records by source in a period."""
-    return split_report(conn, 'renewable_certificate', rows_key='renewable_certificate_source_rows',
-        key='source', group=('column', 'source'),
-        labels=('solar', 'wind', 'hydro', 'geothermal'), period=(start, end))
+    return split_report(conn, 'renewable_certificate', 'source',
+                        ('column', 'source'), period=(start, end))
 
 
 def renewable_certificate_registry_split(
         conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Renewable Certificate records by registry in a period."""
-    return split_report(conn, 'renewable_certificate',
-        rows_key='renewable_certificate_registry_rows',
-        key='registry', group=('column', 'registry'),
-        period=(start, end))
+    return split_report(conn, 'renewable_certificate', 'registry',
+                        ('column', 'registry'), period=(start, end))
 
 
 def renewable_certificate_energy_mwh_band_split(
         conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Renewable Certificate records by energy mwh band in a period."""
-    return split_report(conn, 'renewable_certificate',
-        rows_key='renewable_certificate_energy_mwh_band_rows',
-        key='energy_mwh_band',
-        group=('band', 'energy_mwh',
-               ((100000000, 'under_100kwh'), (500000000, '100_to_499kwh')), '500_plus_kwh'),
+    return split_report(conn, 'renewable_certificate', 'energy_mwh_band',
+        ('band', 'energy_mwh',
+        ((100000000, 'under_100kwh'), (500000000, '100_to_499kwh')), '500_plus_kwh'),
         period=(start, end))
 
 
 def renewable_certificate_site_status_split(
         conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Renewable Certificate records by site status in a period."""
-    return split_report(conn, 'renewable_certificate',
-        rows_key='renewable_certificate_site_status_rows',
-        key='site_status', group=('joined', 'site', 'status'),
-        labels=('planned', 'active', 'maintenance', 'decommissioned'), period=(start, end))
+    return split_report(conn, 'renewable_certificate', 'site_status',
+                        ('joined', 'site', 'status'), period=(start, end))
 
 
 def renewable_certificate_month_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Renewable Certificate records by month in a period."""
-    return split_report(conn, 'renewable_certificate', rows_key='renewable_certificate_month_rows',
-        key='month', group=('month', 'period_start'),
-        period=(start, end))
+    return split_report(conn, 'renewable_certificate', 'month',
+                        ('month', 'period_start'), period=(start, end))
