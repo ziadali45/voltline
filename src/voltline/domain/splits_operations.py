@@ -11,42 +11,30 @@ from voltline.store import Record
 
 def fault_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Fault records by status in a period."""
-    return split_report(conn, 'fault', rows_key='fault_status_rows',
-        key='status', group=('column', 'status'),
-        labels=('open', 'acknowledged', 'in_progress', 'resolved', 'closed'), period=(start, end))
+    return split_report(conn, 'fault', 'status', ('column', 'status'), period=(start, end))
 
 
 def fault_severity_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Fault records by severity in a period."""
-    return split_report(conn, 'fault', rows_key='fault_severity_rows',
-        key='severity', group=('column', 'severity'),
-        labels=('low', 'medium', 'high', 'critical'), period=(start, end))
+    return split_report(conn, 'fault', 'severity', ('column', 'severity'), period=(start, end))
 
 
 def fault_source_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Fault records by source in a period."""
-    return split_report(conn, 'fault', rows_key='fault_source_rows',
-        key='source', group=('column', 'source'),
-        labels=('telemetry', 'customer', 'operator', 'inspection'), period=(start, end))
+    return split_report(conn, 'fault', 'source', ('column', 'source'), period=(start, end))
 
 
 def fault_charge_point_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Fault records by charge point status in a period."""
-    return split_report(conn, 'fault', rows_key='fault_charge_point_status_rows',
-        key='charge_point_status', group=('joined', 'charge_point', 'status'),
-        labels=('online', 'offline', 'faulted', 'maintenance', 'decommissioned'),
-        period=(start, end))
+    return split_report(conn, 'fault', 'charge_point_status',
+                        ('joined', 'charge_point', 'status'), period=(start, end))
 
 
 def fault_month_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Fault records by month in a period."""
-    return split_report(conn, 'fault', rows_key='fault_month_rows',
-        key='month', group=('month', 'reported_at'),
-        period=(start, end))
+    return split_report(conn, 'fault', 'month', ('month', 'reported_at'), period=(start, end))
 
 
 def fault_weekday_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Fault records by weekday in a period."""
-    return split_report(conn, 'fault', rows_key='fault_weekday_rows',
-        key='weekday', group=('weekday', 'reported_at'),
-        period=(start, end))
+    return split_report(conn, 'fault', 'weekday', ('weekday', 'reported_at'), period=(start, end))
