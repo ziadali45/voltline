@@ -35,7 +35,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `queue-policy`, `queue-entry`, `queue-offer`,
 `payment-dispute`, `dispute-evidence`,
 `support-ticket`, `ticket-message`, `subscription-plan`,
-`customer-subscription`, `points-entry`.
+`customer-subscription`, `points-entry`,
+`consent-record`, `privacy-request`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
