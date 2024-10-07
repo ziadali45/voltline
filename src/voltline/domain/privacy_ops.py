@@ -22,7 +22,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from voltline.domain.common import apply, as_str, insert, load
+from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of
 from voltline.errors import StateError, ValidationError
 from voltline.specs_privacy import CONSENT_PURPOSES, REQUEST_KINDS
 from voltline.store import Record, transaction
@@ -248,5 +248,150 @@ def extend_request_deadline(
             conn, "privacy_request", request_id, actor, deadline_extended=True,
             extension_reason=reason.strip(),
             due_on=(due + timedelta(days=_EXTENSION_DAYS)).isoformat())
+
+
+def _anonymise_customer(conn: sqlite3.Connection, customer_id: int,
+                        actor: str) -> None:
+    apply(conn, "customer", customer_id, actor,
+          name=f"Erased customer {customer_id}",
+          email=f"erased-{customer_id}@invalid.example",
+          phone=None, tax_id=None, status="closed")
+    conn.execute(
+        "UPDATE consent_records SET status = 'withdrawn', evidence = NULL"
+        " WHERE customer_id = ? AND status = 'granted'", (customer_id,))
+
+
+def complete_privacy_request(
+    conn: sqlite3.Connection, request_id: int, *, actor: str, summary: str,
+    at: datetime | None = None, export_reference: str | None = None,
+) -> Record:
+    """Complete a verified request, anonymising on erasure.
+
+    Erasure refuses while the customer balance is non-zero or a
+    subscription is live: the financial ledger and the running
+    contract must settle first, and the refusal says which.
+    Access and portability completions must name the export they
+    produced, so "sent" is traceable to an artefact.
+    """
+    moment = resolve_moment(at)
+    if not summary.strip():
+        raise ValidationError("completion needs an outcome summary",
+                              code="blank_summary")
+    with transaction(conn):
+        request = load(conn, "privacy_request", request_id)
+        if as_str(request, "status") != "in_progress":
+            raise StateError(
+                f"request {request_id} is {request['status']}; only verified "
+                "in-progress work completes", code="not_in_progress")
+        kind = as_str(request, "kind")
+        customer_id = as_int(request, "customer_id")
+        if kind in ("access", "portability") and not export_reference:
+            raise ValidationError(
+                f"a {kind} completion must name its export reference",
+                code="missing_export_reference")
+        if kind == "erasure":
+            customer = load(conn, "customer", customer_id)
+            if as_int(customer, "balance_cents") != 0:
+                raise StateError(
+                    f"customer {customer_id} balance is "
+                    f"{customer['balance_cents']} cents; settle it before erasure",
+                    code="erasure_balance_open")
+            live_sub = conn.execute(
+                "SELECT id FROM customer_subscriptions WHERE customer_id = ?"
+                " AND status IN ('trialing', 'active', 'paused')",
+                (customer_id,)).fetchone()
+            if live_sub is not None:
+                raise StateError(
+                    f"customer {customer_id} has live subscription "
+                    f"{live_sub['id']}; cancel it before erasure",
+                    code="erasure_subscription_live")
+            _anonymise_customer(conn, customer_id, actor)
+        completed = apply(
+            conn, "privacy_request", request_id, actor, status="completed",
+            completed_at=format_ts(moment), outcome_summary=summary.strip(),
+            export_reference=export_reference)
+        due = date.fromisoformat(as_str(request, "due_on"))
+        return {"request": completed, "met_deadline": moment.date() <= due,
+                "days_taken": (moment.date()
+                               - parse_ts(as_str(request, "received_at")).date()).days}
+
+
+def reject_privacy_request(
+    conn: sqlite3.Connection, request_id: int, *, actor: str, reason: str,
+    at: datetime | None = None,
+) -> Record:
+    """Reject an open request with the exemption recorded."""
+    moment = resolve_moment(at)
+    if not reason.strip():
+        raise ValidationError(
+            "a rejection without its reason is not an answer",
+            code="blank_rejection")
+    with transaction(conn):
+        request = load(conn, "privacy_request", request_id)
+        if as_str(request, "status") not in _OPEN_REQUEST:
+            raise StateError(
+                f"request {request_id} is {request['status']} already",
+                code="request_closed")
+        return apply(
+            conn, "privacy_request", request_id, actor, status="rejected",
+            completed_at=format_ts(moment), rejection_reason=reason.strip())
+
+
+def overdue_privacy_requests(conn: sqlite3.Connection, today: date) -> Record:
+    """Open requests past due or due within a week, oldest first."""
+    rows = conn.execute(
+        "SELECT pr.id, pr.customer_id, pr.kind, pr.status, pr.received_at,"
+        " pr.due_on, pr.deadline_extended FROM privacy_requests pr"
+        " WHERE pr.status IN ('received', 'identity_pending', 'in_progress')"
+        " AND pr.due_on <= ? ORDER BY pr.due_on, pr.id",
+        ((today + timedelta(days=7)).isoformat(),)).fetchall()
+    overdue: list[Record] = []
+    due_soon: list[Record] = []
+    for row in rows:
+        due = date.fromisoformat(str(row["due_on"]))
+        entry: Record = {
+            "request_id": int(row["id"]), "customer_id": int(row["customer_id"]),
+            "kind": str(row["kind"]), "status": str(row["status"]),
+            "due_on": str(row["due_on"]),
+            "deadline_extended": bool(row["deadline_extended"]),
+            "days_overdue": max(0, (today - due).days),
+            "awaiting_identity": row["status"] != "in_progress"}
+        (overdue if due < today else due_soon).append(entry)
+    return {"today": today.isoformat(), "overdue": overdue,
+            "due_within_7_days": due_soon,
+            "overdue_count": len(overdue), "due_soon_count": len(due_soon)}
+
+
+def privacy_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Requests received in a period: kinds, outcomes, timeliness."""
+    if end < start:
+        raise ValidationError("report period ends before it starts",
+                              code="bad_period")
+    rows = conn.execute(
+        "SELECT kind, status, received_at, due_on, completed_at,"
+        " deadline_extended FROM privacy_requests"
+        " WHERE received_at >= ? AND received_at < ?",
+        (f"{start.isoformat()}T00:00:00Z",
+         f"{(end + timedelta(days=1)).isoformat()}T00:00:00Z")).fetchall()
+    by_kind = dict.fromkeys(REQUEST_KINDS, 0)
+    by_status: dict[str, int] = {}
+    completed = on_time = extended = 0
+    durations: list[int] = []
+    for row in rows:
+        by_kind[str(row["kind"])] += 1
+        by_status[str(row["status"])] = by_status.get(str(row["status"]), 0) + 1
+        extended += bool(row["deadline_extended"])
+        if row["status"] == "completed" and row["completed_at"]:
+            completed += 1
+            done = parse_ts(str(row["completed_at"])).date()
+            on_time += done <= date.fromisoformat(str(row["due_on"]))
+            durations.append(
+                (done - parse_ts(str(row["received_at"])).date()).days)
+    return {"period": [start.isoformat(), end.isoformat()],
+            "received": len(rows), "by_kind": by_kind, "by_status": by_status,
+            "completed": completed, "extended": extended,
+            "on_time_permille": permille_of(on_time, completed) if completed else None,
+            "median_days_to_complete": (
+                sorted(durations)[len(durations) // 2] if durations else None)}
 
 
