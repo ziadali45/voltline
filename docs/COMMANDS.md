@@ -971,3 +971,26 @@ write in their help text and require `--actor` like every mutation.
   DATE`, `expire-due --today DATE`, `customer loyalty ID --today
   DATE` — dated point buckets spent oldest-expiry first; tiers come
   from lifetime earnings, so spending never demotes a driver.
+
+## Consent and privacy requests
+
+- `consent-record grant|withdraw --customer-id --purpose --source
+  [--at] [--expires-at]` — one live answer per purpose; a fresh
+  grant supersedes the old, withdrawal is stamped.
+- `consent-record status --customer-id --purpose [--at]`,
+  `overview [--at]` — expiry is judged at read time, so a lapsed
+  grant never reads as granted while awaiting a sweep.
+- `privacy-request open --customer-id --kind [--at]` — a
+  data-subject request on a thirty-day clock; a duplicate open
+  request of the same kind refuses.
+- `privacy-request request-identity|verify-identity ID [--method]`
+  — identity proof gates the work.
+- `privacy-request extend ID --reason --today` — once, sixty
+  days, only before the deadline lapses.
+- `privacy-request complete ID --summary [--export-reference]`,
+  `reject ID --reason` — erasure anonymises the customer in the
+  same transaction and refuses an open balance or live
+  subscription; access/portability must name their export.
+- `privacy-request overdue --today`, `report --from --to`,
+  `customer privacy-summary ID` — clock pressure, period
+  timeliness, and everything held about one customer.
