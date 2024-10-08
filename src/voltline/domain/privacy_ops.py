@@ -395,3 +395,31 @@ def privacy_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                 sorted(durations)[len(durations) // 2] if durations else None)}
 
 
+def customer_privacy_summary(
+    conn: sqlite3.Connection, customer_id: int,
+    at: datetime | None = None,
+) -> Record:
+    """Everything privacy-held about one customer, in one answer."""
+    moment = resolve_moment(at)
+    customer = load(conn, "customer", customer_id)
+    consents = {
+        purpose: consent_status(conn, customer_id, purpose, moment)[
+            "effective_status"]
+        for purpose in CONSENT_PURPOSES}
+    requests = conn.execute(
+        "SELECT id, kind, status, received_at, due_on FROM privacy_requests"
+        " WHERE customer_id = ? ORDER BY id DESC", (customer_id,)).fetchall()
+    sessions = conn.execute(
+        "SELECT COUNT(*) AS n FROM sessions WHERE customer_id = ?",
+        (customer_id,)).fetchone()
+    return {"customer_id": customer_id,
+            "customer_status": as_str(customer, "status"),
+            "consents": consents,
+            "requests": [{
+                "request_id": int(row["id"]), "kind": str(row["kind"]),
+                "status": str(row["status"]),
+                "received_at": str(row["received_at"]),
+                "due_on": str(row["due_on"])} for row in requests],
+            "open_requests": sum(
+                1 for row in requests if row["status"] in _OPEN_REQUEST),
+            "charging_sessions_held": int(sessions["n"])}
