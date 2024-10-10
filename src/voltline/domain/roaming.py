@@ -14,7 +14,7 @@ import sqlite3
 from datetime import date, datetime, timedelta
 
 from voltline.domain.charging import start_session
-from voltline.domain.common import as_int, insert, load, require_status, transition
+from voltline.domain.common import as_int, insert, load, require_status, require_text, transition
 from voltline.errors import ConflictError, ValidationError
 from voltline.money import bps_of
 from voltline.store import Record, transaction
@@ -40,8 +40,8 @@ def authorize_roaming_session(
     started_at: datetime | None = None,
 ) -> Record:
     """Start a session for a partner's driver, keyed by their external id."""
-    if not external_id.strip():
-        raise ValidationError("roaming sessions need an external id", code="missing_external_id")
+    external_id = require_text(
+        external_id, 'roaming sessions need an external id', code='missing_external_id')
     with transaction(conn):
         partner = load(conn, "roaming_partner", partner_id)
         require_status(partner, "roaming_partner", ("active",), "authorise roaming for")

@@ -17,6 +17,7 @@ from voltline.domain.common import (
     insert,
     load,
     require_status,
+    require_text,
 )
 from voltline.errors import ConflictError, ValidationError
 from voltline.specs_parts import MOVEMENT_KINDS
@@ -33,8 +34,7 @@ def register_spare_part(
     if unit_cost_cents < 0 or reorder_level < 0:
         raise ValidationError("unit cost and reorder level must not be"
                               " negative", code="negative_part_value")
-    if not sku.strip():
-        raise ValidationError("part sku must not be blank", code="blank_sku")
+    sku = require_text(sku, 'part sku must not be blank', code='blank_sku')
     with transaction(conn):
         return insert(conn, "spare_part", actor, sku=sku.strip(), name=name,
             category=category, status="active",
@@ -168,9 +168,7 @@ def return_parts(
     if quantity <= 0:
         raise ValidationError("return quantity must be positive",
                               code="bad_quantity")
-    if not reason.strip():
-        raise ValidationError("return reason must not be blank",
-                              code="blank_reason")
+    reason = require_text(reason, 'return reason must not be blank', code='blank_reason')
     with transaction(conn):
         stock = load(conn, "part_stock", part_stock_id)
         updated = apply(conn, "part_stock", part_stock_id, actor,
@@ -192,9 +190,7 @@ def adjust_stock(
     if delta == 0:
         raise ValidationError("adjustment delta must not be zero",
                               code="zero_adjustment")
-    if not reason.strip():
-        raise ValidationError("adjustment reason must not be blank",
-                              code="blank_reason")
+    reason = require_text(reason, 'adjustment reason must not be blank', code='blank_reason')
     with transaction(conn):
         stock = load(conn, "part_stock", part_stock_id)
         new_on_hand = as_int(stock, "on_hand") + delta
