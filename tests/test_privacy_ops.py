@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR
-from voltline.domain import privacy_ops
+from conftest import ACTOR, cli_json, make
+from voltline.domain import privacy_ops, subscription_ops
 from voltline.errors import StateError, ValidationError
 from voltline.specs import get_entity
 from voltline.store import Record, get_record, rid
@@ -159,3 +160,136 @@ def test_extension_once_and_never_after_the_due_date(
     assert overdue.value.code == "extend_overdue"
 
 
+def test_erasure_anonymises_and_withdraws_consents(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    customer_id = rid(network["customer"])
+    _grant(conn, network)
+    request = _open(conn, network, kind="erasure")
+    privacy_ops.verify_request_identity(
+        conn, rid(request), actor=ACTOR, method="in_person",
+        at=T0 + timedelta(days=1))
+    done = privacy_ops.complete_privacy_request(
+        conn, rid(request), actor=ACTOR,
+        summary="account anonymised, sessions retained de-identified",
+        at=T0 + timedelta(days=2))
+    assert done["request"]["status"] == "completed"
+    customer = get_record(conn, get_entity("customer"), customer_id)
+    assert customer["name"] == f"Erased customer {customer_id}"
+    assert customer["email"] == f"erased-{customer_id}@invalid.example"
+    assert customer["phone"] is None
+    assert customer["status"] == "closed"
+    consent = privacy_ops.consent_status(conn, customer_id, "marketing", T0)
+    assert consent["effective_status"] == "withdrawn"
+
+
+def test_erasure_refuses_open_balance_and_live_subscription(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    plan = subscription_ops.create_plan(
+        conn, actor=ACTOR, code="PRIV-1", name="Privacy Plan",
+        monthly_fee_cents=900, included_energy_mwh=10_000_000,
+        overage_rate_cents_per_kwh=40)
+    subscription_ops.activate_plan(conn, rid(plan), actor=ACTOR)
+    subscription_ops.subscribe(
+        conn, actor=ACTOR, customer_id=rid(network["customer"]),
+        plan_id=rid(plan), starts_on=date(2027, 2, 1))
+    request = _open(conn, network, kind="erasure")
+    privacy_ops.verify_request_identity(
+        conn, rid(request), actor=ACTOR, method="account_login",
+        at=T0 + timedelta(hours=2))
+    with pytest.raises(StateError) as balance:
+        privacy_ops.complete_privacy_request(
+            conn, rid(request), actor=ACTOR, summary="erase",
+            at=T0 + timedelta(days=1))
+    assert balance.value.code == "erasure_balance_open"
+
+
+def test_rejection_records_the_exemption(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    request = _open(conn, network, kind="erasure")
+    with pytest.raises(ValidationError):
+        privacy_ops.reject_privacy_request(
+            conn, rid(request), actor=ACTOR, reason="  ", at=T0)
+    rejected = privacy_ops.reject_privacy_request(
+        conn, rid(request), actor=ACTOR,
+        reason="tax records must be retained for seven years",
+        at=T0 + timedelta(days=3))
+    assert rejected["status"] == "rejected"
+    assert "tax records" in str(rejected["rejection_reason"])
+    reopened = _open(conn, network, kind="erasure", at=T0 + timedelta(days=30))
+    assert reopened["status"] == "received"
+
+
+def test_overdue_and_due_soon_split(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    old = _open(conn, network, at=datetime(2027, 1, 5, tzinfo=UTC))
+    soon_customer = make(conn, "customer")
+    privacy_ops.open_privacy_request(
+        conn, actor=ACTOR, customer_id=rid(soon_customer), kind="access",
+        at=datetime(2027, 2, 10, tzinfo=UTC))
+    report = privacy_ops.overdue_privacy_requests(conn, date(2027, 3, 8))
+    assert report["overdue_count"] == 1
+    assert report["overdue"][0]["request_id"] == rid(old)
+    assert report["overdue"][0]["days_overdue"] == 32
+    assert report["overdue"][0]["awaiting_identity"] is True
+    assert report["due_soon_count"] == 1
+    assert report["due_within_7_days"][0]["days_overdue"] == 0
+
+
+def test_privacy_report_and_customer_summary(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    _grant(conn, network, purpose="analytics")
+    request = _open(conn, network)
+    privacy_ops.verify_request_identity(
+        conn, rid(request), actor=ACTOR, method="signed_form",
+        at=T0 + timedelta(days=1))
+    privacy_ops.complete_privacy_request(
+        conn, rid(request), actor=ACTOR, summary="export delivered",
+        export_reference="EXP-9", at=T0 + timedelta(days=11))
+    _open(conn, network, kind="restriction", at=T0 + timedelta(days=2))
+    report = privacy_ops.privacy_report(conn, date(2027, 2, 1), date(2027, 2, 28))
+    assert report["received"] == 2
+    assert report["by_kind"]["access"] == 1
+    assert report["by_kind"]["restriction"] == 1
+    assert report["completed"] == 1
+    assert report["on_time_permille"] == 1000
+    assert report["median_days_to_complete"] == 11
+    summary = privacy_ops.customer_privacy_summary(
+        conn, rid(network["customer"]), T0 + timedelta(days=12))
+    assert summary["consents"]["analytics"] == "granted"
+    assert summary["consents"]["marketing"] == "never_asked"
+    assert summary["open_requests"] == 1
+    assert len(summary["requests"]) == 2
+
+
+def test_privacy_cli_round_trip(db_path: Path) -> None:
+    customer = cli_json(db_path, "customer", "create", "--name", "Omar",
+                        "--email", "omar@example.com")
+    granted = cli_json(
+        db_path, "consent-record", "grant", "--customer-id", str(customer["id"]),
+        "--purpose", "roaming_share", "--source", "app",
+        "--at", "2027-02-01T10:00:00Z",
+        "--expires-at", "2027-08-01T10:00:00Z")
+    assert granted["status"] == "granted"
+    status = cli_json(
+        db_path, "consent-record", "status", "--customer-id", str(customer["id"]),
+        "--purpose", "roaming_share", "--at", "2027-09-01T10:00:00Z")
+    assert status["effective_status"] == "expired"
+    request = cli_json(
+        db_path, "privacy-request", "open", "--customer-id", str(customer["id"]),
+        "--kind", "access", "--at", "2027-02-01T10:00:00Z")
+    assert request["due_on"] == "2027-03-03"
+    cli_json(db_path, "privacy-request", "verify-identity", str(request["id"]),
+             "--method", "account_login", "--at", "2027-02-02T10:00:00Z")
+    done = cli_json(
+        db_path, "privacy-request", "complete", str(request["id"]),
+        "--summary", "export delivered", "--export-reference", "EXP-CLI-1",
+        "--at", "2027-02-12T10:00:00Z")
+    assert done["days_taken"] == 11
+    overdue = cli_json(db_path, "privacy-request", "overdue",
+                       "--today", "2027-04-01")
+    assert overdue["overdue_count"] == 0
