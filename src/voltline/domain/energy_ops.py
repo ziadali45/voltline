@@ -18,6 +18,7 @@ from voltline.domain.common import (
     insert,
     load,
     require_status,
+    require_text,
     transition,
 )
 from voltline.errors import ConflictError, ValidationError
@@ -248,9 +249,8 @@ def retire_certificate(conn: sqlite3.Connection, certificate_id: int, *,
 def transfer_certificate(conn: sqlite3.Connection, certificate_id: int, *,
                          actor: str, transferred_to: str) -> Record:
     """Transfer an issued certificate to another holder, named on record."""
-    if not transferred_to.strip():
-        raise ValidationError("transfer needs a named recipient",
-                              code="certificate_recipient_required")
+    transferred_to = require_text(
+        transferred_to, 'transfer needs a named recipient', code='certificate_recipient_required')
     return transition(conn, "renewable_certificate", certificate_id,
                       target="transferred", actor=actor, allowed=("issued",),
                       verb="transfer certificate",

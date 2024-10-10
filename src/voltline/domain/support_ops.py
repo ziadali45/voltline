@@ -23,6 +23,7 @@ from voltline.domain.common import (
     load,
     permille_of,
     require_status,
+    require_text,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
@@ -46,9 +47,7 @@ def open_ticket(
     charge point named with a site must belong to that site, so
     the case cannot point responders at two places at once.
     """
-    if not subject.strip():
-        raise ValidationError("ticket subject must not be blank",
-                              code="blank_subject")
+    subject = require_text(subject, 'ticket subject must not be blank', code='blank_subject')
     if priority not in _SLA_HOURS:
         raise ValidationError(f"unknown ticket priority {priority!r}",
                               code="bad_priority")
@@ -86,9 +85,7 @@ def add_message(
     no messages — reopening is the explicit path back.
     """
     moment = resolve_moment(sent_at)
-    if not body.strip():
-        raise ValidationError("message body must not be blank",
-                              code="blank_message")
+    body = require_text(body, 'message body must not be blank', code='blank_message')
     if internal and author_kind != "agent":
         raise ValidationError("only agent messages can be internal",
                               code="internal_author")
@@ -115,9 +112,7 @@ def add_message(
 def assign_ticket(conn: sqlite3.Connection, ticket_id: int, *, actor: str,
                   assignee: str) -> Record:
     """Assign an open ticket to a named responder."""
-    if not assignee.strip():
-        raise ValidationError("assignee must not be blank",
-                              code="blank_assignee")
+    assignee = require_text(assignee, 'assignee must not be blank', code='blank_assignee')
     with transaction(conn):
         ticket = load(conn, "support_ticket", ticket_id)
         require_status(ticket, "support_ticket", _OPEN_STATUSES, "assign")
@@ -154,9 +149,7 @@ def resolve_ticket(conn: sqlite3.Connection, ticket_id: int, *, actor: str,
                    resolution: str, at: datetime | None = None) -> Record:
     """Resolve a ticket being worked, with the resolution recorded."""
     moment = resolve_moment(at)
-    if not resolution.strip():
-        raise ValidationError("resolution must not be blank",
-                              code="blank_resolution")
+    resolution = require_text(resolution, 'resolution must not be blank', code='blank_resolution')
     with transaction(conn):
         ticket = load(conn, "support_ticket", ticket_id)
         require_status(ticket, "support_ticket",

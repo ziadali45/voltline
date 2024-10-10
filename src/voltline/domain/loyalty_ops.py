@@ -13,7 +13,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import apply, as_int, insert, load
+from voltline.domain.common import apply, as_int, insert, load, require_text
 from voltline.domain.subscription_ops import add_months
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
@@ -36,9 +36,7 @@ def award_points(
     """Award points as a dated bucket, expiring in a year by default."""
     if points <= 0:
         raise ValidationError("awarded points must be positive", code="bad_points")
-    if not reason.strip():
-        raise ValidationError("points need a reason for the ledger",
-                              code="blank_reason")
+    reason = require_text(reason, 'points need a reason for the ledger', code='blank_reason')
     expiry = expires_on or add_months(on, 12)
     if expiry < on:
         raise ValidationError(
@@ -96,8 +94,7 @@ def redeem_points(
     """Redeem points oldest-expiry first, refusing an overdraft."""
     if points <= 0:
         raise ValidationError("redeemed points must be positive", code="bad_points")
-    if not reason.strip():
-        raise ValidationError("a redemption needs its reason", code="blank_reason")
+    reason = require_text(reason, 'a redemption needs its reason', code='blank_reason')
     with transaction(conn):
         load(conn, "customer", customer_id)
         _consume_buckets(conn, customer_id, points, actor)
@@ -120,8 +117,7 @@ def adjust_points(
     """
     if delta == 0:
         raise ValidationError("a zero adjustment records nothing", code="bad_points")
-    if not reason.strip():
-        raise ValidationError("an adjustment needs its reason", code="blank_reason")
+    reason = require_text(reason, 'an adjustment needs its reason', code='blank_reason')
     with transaction(conn):
         load(conn, "customer", customer_id)
         if delta < 0:

@@ -25,6 +25,7 @@ from voltline.domain.common import (
     permille_of,
     require_positive_cents,
     require_status,
+    require_text,
 )
 from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.store import Record, transaction
@@ -107,9 +108,8 @@ def submit_evidence(
 ) -> Record:
     """Add one evidence item before the processor deadline."""
     moment = resolve_moment(submitted_at)
-    if not reference.strip():
-        raise ValidationError("evidence reference must not be blank",
-                              code="blank_evidence_reference")
+    reference = require_text(
+        reference, 'evidence reference must not be blank', code='blank_evidence_reference')
     with transaction(conn):
         dispute = load(conn, "payment_dispute", dispute_id)
         require_status(dispute, "payment_dispute", _OPEN_STATUSES,

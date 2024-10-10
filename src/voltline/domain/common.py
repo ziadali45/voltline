@@ -281,6 +281,20 @@ def validate_limit(limit: int, maximum: int = 1000) -> None:
             f"limit must be between 1 and {maximum}", code="bad_limit")
 
 
+def require_text(value: str, message: str, *, code: str) -> str:
+    """The stripped text, refusing blank input with a typed error.
+
+    Domain verbs that record a reason, summary or identifier all
+    guard it the same way; returning the stripped value means the
+    stored text is the validated text, not a second strip at the
+    insert site that could drift from the guard.
+    """
+    stripped = value.strip()
+    if not stripped:
+        raise ValidationError(message, code=code)
+    return stripped
+
+
 def require_positive_cents(amount_cents: int, label: str = "amount") -> None:
     """Refuse a non-positive money amount instead of clamping it."""
     if amount_cents <= 0:
