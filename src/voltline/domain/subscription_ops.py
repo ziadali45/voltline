@@ -22,7 +22,7 @@ import re
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of
+from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of, require_text
 from voltline.errors import StateError, ValidationError
 from voltline.money import energy_charge_cents, round_ratio
 from voltline.specs_subscription import SUBSCRIPTION_STATUSES
@@ -52,8 +52,7 @@ def create_plan(
         raise ValidationError(
             f"plan code {code!r} must be upper-case letters, digits, - or _",
             code="bad_plan_code")
-    if not name.strip():
-        raise ValidationError("plan name must not be blank", code="blank_plan_name")
+    name = require_text(name, 'plan name must not be blank', code='blank_plan_name')
     if monthly_fee_cents < 0 or overage_rate_cents_per_kwh < 0:
         raise ValidationError("plan prices must not be negative", code="bad_plan_price")
     if included_energy_mwh <= 0:

@@ -21,6 +21,7 @@ from voltline.domain.common import (
     load,
     require_positive_cents,
     require_status,
+    require_text,
     transition,
 )
 from voltline.domain.faults import open_blocking_faults
@@ -206,9 +207,8 @@ def complete_inspection(conn: sqlite3.Connection, inspection_id: int, *,
 def waive_inspection(conn: sqlite3.Connection, inspection_id: int, *, actor: str,
                      findings: str) -> Record:
     """Waive a scheduled inspection, recording why on the record."""
-    if not findings.strip():
-        raise ValidationError("waiving an inspection needs a reason",
-                              code="waive_reason_required")
+    findings = require_text(
+        findings, 'waiving an inspection needs a reason', code='waive_reason_required')
     return transition(conn, "inspection", inspection_id, actor=actor, allowed=("scheduled",),
                       target="waived", verb="waive inspection", findings=findings)
 

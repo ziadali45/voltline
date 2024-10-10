@@ -18,6 +18,7 @@ from voltline.domain.common import (
     insert,
     load,
     require_status,
+    require_text,
     transition,
 )
 from voltline.errors import ConflictError, ValidationError
@@ -35,9 +36,8 @@ def issue_credential(
         raise ValidationError(
             f"credential expires {expires_on} before issue date {today}",
             code="credential_already_expired")
-    if not identifier.strip():
-        raise ValidationError("credential identifier must not be blank",
-                              code="blank_identifier")
+    identifier = require_text(
+        identifier, 'credential identifier must not be blank', code='blank_identifier')
     with transaction(conn):
         owner = load(conn, "customer", customer_id)
         require_status(owner, "customer", ("active",), "issue a credential to")

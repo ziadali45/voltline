@@ -22,7 +22,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of
+from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of, require_text
 from voltline.errors import StateError, ValidationError
 from voltline.specs_privacy import CONSENT_PURPOSES, REQUEST_KINDS
 from voltline.store import Record, transaction
@@ -226,9 +226,8 @@ def extend_request_deadline(
     a breach into compliance, so it refuses and the overdue
     report keeps showing the truth.
     """
-    if not reason.strip():
-        raise ValidationError("an extension needs its recorded reason",
-                              code="blank_extension_reason")
+    reason = require_text(
+        reason, 'an extension needs its recorded reason', code='blank_extension_reason')
     with transaction(conn):
         request = load(conn, "privacy_request", request_id)
         if as_str(request, "status") not in _OPEN_REQUEST:
@@ -274,9 +273,7 @@ def complete_privacy_request(
     produced, so "sent" is traceable to an artefact.
     """
     moment = resolve_moment(at)
-    if not summary.strip():
-        raise ValidationError("completion needs an outcome summary",
-                              code="blank_summary")
+    summary = require_text(summary, 'completion needs an outcome summary', code='blank_summary')
     with transaction(conn):
         request = load(conn, "privacy_request", request_id)
         if as_str(request, "status") != "in_progress":
@@ -322,10 +319,8 @@ def reject_privacy_request(
 ) -> Record:
     """Reject an open request with the exemption recorded."""
     moment = resolve_moment(at)
-    if not reason.strip():
-        raise ValidationError(
-            "a rejection without its reason is not an answer",
-            code="blank_rejection")
+    reason = require_text(
+        reason, 'a rejection without its reason is not an answer', code='blank_rejection')
     with transaction(conn):
         request = load(conn, "privacy_request", request_id)
         if as_str(request, "status") not in _OPEN_REQUEST:
