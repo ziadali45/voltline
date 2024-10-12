@@ -15,7 +15,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from voltline.domain.common import apply, as_int, as_str, insert, load, require_text
+from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of, require_text
 from voltline.errors import StateError, ValidationError
 from voltline.specs_commissioning import CHECK_KINDS, REQUIRED_CHECK_KINDS
 from voltline.store import Record, transaction
@@ -268,3 +268,64 @@ def overdue_projects(conn: sqlite3.Connection, today: date, *,
             "blocked_count": sum(1 for p in projects if p["status"] == "blocked")}
 
 
+def commissioning_report(conn: sqlite3.Connection, start: date,
+                         end: date) -> Record:
+    """Acceptance throughput and first-time pass rate in a period."""
+    if end < start:
+        raise ValidationError("report period ends before it starts",
+                              code="bad_period")
+    projects = conn.execute(
+        "SELECT status, planned_on, accepted_on FROM commissioning_projects"
+        " WHERE planned_on >= ? AND planned_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    by_status: dict[str, int] = {}
+    late_days: list[int] = []
+    for row in projects:
+        by_status[str(row["status"])] = by_status.get(str(row["status"]), 0) + 1
+        if row["accepted_on"]:
+            late_days.append(max(0, (date.fromisoformat(str(row["accepted_on"]))
+                                     - date.fromisoformat(
+                                         str(row["planned_on"]))).days))
+    checks = conn.execute(
+        "SELECT kind, status, attempt FROM commissioning_checks"
+        " WHERE checked_at >= ? AND checked_at < ?",
+        (f"{start.isoformat()}T00:00:00Z",
+         f"{(end + timedelta(days=1)).isoformat()}T00:00:00Z")).fetchall()
+    first_attempts = [row for row in checks if int(row["attempt"]) == 1]
+    first_passed = sum(1 for row in first_attempts if row["status"] == "passed")
+    by_kind: dict[str, dict[str, int]] = {}
+    for row in checks:
+        tally = by_kind.setdefault(str(row["kind"]), {})
+        tally[str(row["status"])] = tally.get(str(row["status"]), 0) + 1
+    return {"period": [start.isoformat(), end.isoformat()],
+            "projects_planned": len(projects), "by_status": by_status,
+            "checks_recorded": len(checks), "by_kind": by_kind,
+            "first_time_pass_permille": permille_of(first_passed, len(first_attempts))
+            if first_attempts else None,
+            "median_days_late": (sorted(late_days)[len(late_days) // 2]
+                                 if late_days else None)}
+
+
+def site_commissioning_history(conn: sqlite3.Connection,
+                               site_id: int) -> Record:
+    """Every acceptance project a site has been through, newest first."""
+    site = load(conn, "site", site_id)
+    rows = conn.execute(
+        "SELECT id, charge_point_id, status, contractor, planned_on, accepted_on"
+        " FROM commissioning_projects WHERE site_id = ? ORDER BY id DESC",
+        (site_id,)).fetchall()
+    history: list[Record] = []
+    for row in rows:
+        readiness = project_readiness(conn, int(row["id"]))
+        history.append({
+            "project_id": int(row["id"]),
+            "charge_point_id": row["charge_point_id"],
+            "status": str(row["status"]), "contractor": str(row["contractor"]),
+            "planned_on": str(row["planned_on"]),
+            "accepted_on": row["accepted_on"],
+            "required_satisfied": readiness["required_satisfied"],
+            "failed_kinds": readiness["failed_kinds"]})
+    return {"site_id": site_id, "site_status": as_str(site, "status"),
+            "projects": history, "total_projects": len(history),
+            "accepted_projects": sum(1 for p in history
+                                     if p["status"] == "accepted")}
