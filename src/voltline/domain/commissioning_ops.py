@@ -13,11 +13,11 @@ building site.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from voltline.domain.common import apply, as_int, as_str, insert, load, require_text
 from voltline.errors import StateError, ValidationError
-from voltline.specs_commissioning import CHECK_KINDS
+from voltline.specs_commissioning import CHECK_KINDS, REQUIRED_CHECK_KINDS
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, resolve_moment
 
@@ -130,5 +130,141 @@ def record_check_result(conn: sqlite3.Connection, check_id: int, *, actor: str,
         return apply(conn, "commissioning_check", check_id, actor, status=result,
                      checker=checker, checked_at=format_ts(moment),
                      measured_value=measured_value, notes=notes)
+
+
+def _latest_by_kind(conn: sqlite3.Connection,
+                    project_id: int) -> dict[str, Record]:
+    rows = conn.execute(
+        "SELECT id, kind, status, attempt, checker, checked_at, measured_value"
+        " FROM commissioning_checks WHERE commissioning_project_id = ?"
+        " ORDER BY kind, attempt", (project_id,)).fetchall()
+    latest: dict[str, Record] = {}
+    for row in rows:
+        latest[str(row["kind"])] = {
+            "check_id": int(row["id"]), "kind": str(row["kind"]),
+            "status": str(row["status"]), "attempt": int(row["attempt"]),
+            "checker": row["checker"], "checked_at": row["checked_at"],
+            "measured_value": row["measured_value"]}
+    return latest
+
+
+def project_readiness(conn: sqlite3.Connection, project_id: int) -> Record:
+    """Acceptance readiness from the latest attempt of each kind."""
+    project = _project(conn, project_id)
+    latest = _latest_by_kind(conn, project_id)
+    missing = [kind for kind in REQUIRED_CHECK_KINDS if kind not in latest]
+    failed = [kind for kind, check in latest.items()
+              if check["status"] == "failed"]
+    pending = [kind for kind, check in latest.items()
+               if check["status"] == "pending"]
+    satisfied = [kind for kind in REQUIRED_CHECK_KINDS
+                 if kind in latest and latest[kind]["status"] in ("passed", "waived")]
+    return {"project_id": project_id, "status": as_str(project, "status"),
+            "checks": [latest[kind] for kind in CHECK_KINDS if kind in latest],
+            "missing_required": missing, "failed_kinds": sorted(failed),
+            "pending_kinds": sorted(pending),
+            "required_satisfied": len(satisfied),
+            "required_total": len(REQUIRED_CHECK_KINDS),
+            "ready": not missing and not failed and not pending
+            and len(satisfied) == len(REQUIRED_CHECK_KINDS)}
+
+
+def accept_project(conn: sqlite3.Connection, project_id: int, *, actor: str,
+                   on: date) -> Record:
+    """Accept a ready project and bring its site live atomically."""
+    with transaction(conn):
+        project = _project(conn, project_id)
+        _require_open(project, "accept")
+        if as_str(project, "status") == "blocked":
+            raise StateError(f"project {project_id} is blocked "
+                             f"({project['blocked_reason']}); unblock it first",
+                             code="project_blocked")
+        readiness = project_readiness(conn, project_id)
+        if not readiness["ready"]:
+            raise StateError(
+                f"project {project_id} is not ready: missing "
+                f"{readiness['missing_required']}, failed "
+                f"{readiness['failed_kinds']}, pending "
+                f"{readiness['pending_kinds']}", code="project_not_ready")
+        accepted = apply(conn, "commissioning_project", project_id, actor,
+                         status="accepted", accepted_on=on.isoformat())
+        site = load(conn, "site", as_int(project, "site_id"))
+        site_live = as_str(site, "status") == "active"
+        if not site_live:
+            apply(conn, "site", as_int(project, "site_id"), actor, status="active")
+        point_id = project["charge_point_id"]
+        if point_id is not None:
+            point = load(conn, "charge_point", int(point_id))
+            if as_str(point, "status") in ("offline", "maintenance"):
+                apply(conn, "charge_point", int(point_id), actor, status="online")
+        return {"project": accepted, "site_was_already_live": site_live,
+                "accepted_on": on.isoformat(),
+                "days_late": max(0, (on - date.fromisoformat(
+                    as_str(project, "planned_on"))).days)}
+
+
+def block_project(conn: sqlite3.Connection, project_id: int, *, actor: str,
+                  reason: str) -> Record:
+    """Block an open project on a named external dependency."""
+    reason = require_text(reason, "blocking needs the dependency named",
+                          code="blank_block_reason")
+    with transaction(conn):
+        project = _project(conn, project_id)
+        _require_open(project, "block")
+        return apply(conn, "commissioning_project", project_id, actor,
+                     status="blocked", blocked_reason=reason)
+
+
+def unblock_project(conn: sqlite3.Connection, project_id: int, *,
+                    actor: str) -> Record:
+    """Return a blocked project to in-progress work."""
+    with transaction(conn):
+        project = _project(conn, project_id)
+        if as_str(project, "status") != "blocked":
+            raise StateError(f"project {project_id} is {project['status']}, "
+                             "not blocked", code="not_blocked")
+        return apply(conn, "commissioning_project", project_id, actor,
+                     status="in_progress", blocked_reason=None)
+
+
+def reject_project(conn: sqlite3.Connection, project_id: int, *, actor: str,
+                   reason: str) -> Record:
+    """Reject acceptance outright; a new project starts the evidence again."""
+    reason = require_text(reason, "rejection needs its grounds recorded",
+                          code="blank_rejection")
+    with transaction(conn):
+        project = _project(conn, project_id)
+        _require_open(project, "reject")
+        return apply(conn, "commissioning_project", project_id, actor,
+                     status="rejected", rejection_reason=reason)
+
+
+def overdue_projects(conn: sqlite3.Connection, today: date, *,
+                     grace_days: int = 14) -> Record:
+    """Open projects past their planned date plus grace, with blockers."""
+    if grace_days < 0:
+        raise ValidationError("grace_days must not be negative", code="bad_grace")
+    rows = conn.execute(
+        "SELECT cp.id, cp.site_id, cp.status, cp.contractor, cp.planned_on,"
+        " cp.blocked_reason, s.code AS site_code FROM commissioning_projects cp"
+        " JOIN sites s ON s.id = cp.site_id"
+        " WHERE cp.status IN ('planned', 'in_progress', 'blocked')"
+        " AND cp.planned_on < ? ORDER BY cp.planned_on, cp.id",
+        ((today - timedelta(days=grace_days)).isoformat(),)).fetchall()
+    projects: list[Record] = []
+    for row in rows:
+        planned = date.fromisoformat(str(row["planned_on"]))
+        readiness = project_readiness(conn, int(row["id"]))
+        projects.append({
+            "project_id": int(row["id"]), "site_code": str(row["site_code"]),
+            "status": str(row["status"]), "contractor": str(row["contractor"]),
+            "planned_on": str(row["planned_on"]),
+            "days_overdue": (today - planned).days - grace_days,
+            "blocked_reason": row["blocked_reason"],
+            "missing_required": readiness["missing_required"],
+            "failed_kinds": readiness["failed_kinds"]})
+    return {"today": today.isoformat(), "grace_days": grace_days,
+            "overdue": projects, "overdue_count": len(projects),
+            "blocked_count": sum(1 for p in projects if p["status"] == "blocked")}
 
 
