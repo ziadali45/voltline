@@ -995,3 +995,21 @@ write in their help text and require `--actor` like every mutation.
 - `privacy-request overdue --today`, `report --from --to`,
   `customer privacy-summary ID` — clock pressure, period
   timeliness, and everything held about one customer.
+
+## Commissioning and acceptance
+
+- `commissioning-project open --site-id --contractor --planned-on
+  [--charge-point-id]` — acceptance scope; one open project per
+  site/charge-point scope.
+- `commissioning-project schedule-check ID --kind`,
+  `commissioning-check record ID --result --checker [--measured-value
+  --notes]` — attempts stay on record; a recheck follows a failure,
+  and only network/signage evidence may be waived, with justification.
+- `commissioning-project readiness ID` — latest attempt per kind,
+  missing/failed/pending required evidence named.
+- `commissioning-project accept ID --on DATE` — refuses until every
+  required kind passes; brings the site live in the same transaction.
+- `commissioning-project block|unblock|reject ID [--reason]`,
+  `overdue --today [--grace-days]`, `report --from --to`,
+  `site commissioning-history ID` — blockers, lateness against plan,
+  and first-time pass rate.
