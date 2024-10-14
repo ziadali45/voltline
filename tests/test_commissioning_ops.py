@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, make, status_of
+from conftest import ACTOR, cli_json, make, status_of
 from voltline.domain import commissioning_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -149,3 +150,110 @@ def test_acceptance_requires_readiness_and_brings_site_live(
             conn, rid(project), actor=ACTOR, kind="network")
 
 
+def test_blocked_project_cannot_accept_until_unblocked(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    project = _project(conn, network)
+    _pass_required(conn, rid(project))
+    blocked = commissioning_ops.block_project(
+        conn, rid(project), actor=ACTOR,
+        reason="grid operator has not energised the feeder")
+    assert blocked["status"] == "blocked"
+    with pytest.raises(StateError) as refused:
+        commissioning_ops.accept_project(
+            conn, rid(project), actor=ACTOR, on=date(2027, 3, 16))
+    assert refused.value.code == "project_blocked"
+    commissioning_ops.unblock_project(conn, rid(project), actor=ACTOR)
+    accepted = commissioning_ops.accept_project(
+        conn, rid(project), actor=ACTOR, on=date(2027, 3, 17))
+    assert accepted["site_was_already_live"] is True
+    assert accepted["days_late"] == 2
+
+
+def test_rejection_closes_project_and_frees_the_scope(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    project = _project(conn, network)
+    rejected = commissioning_ops.reject_project(
+        conn, rid(project), actor=ACTOR,
+        reason="cable routes do not match the approved drawing")
+    assert rejected["status"] == "rejected"
+    replacement = _project(conn, network, contractor="SecondCrew")
+    assert replacement["contractor"] == "SecondCrew"
+    history = commissioning_ops.site_commissioning_history(
+        conn, rid(network["site"]))
+    assert history["total_projects"] == 2
+    assert history["accepted_projects"] == 0
+    assert history["projects"][0]["project_id"] == rid(replacement)
+
+
+def test_overdue_projects_name_the_missing_evidence(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    project = _project(conn, network, planned_on=date(2027, 2, 1))
+    _pass(conn, rid(project), "electrical")
+    commissioning_ops.block_project(
+        conn, rid(project), actor=ACTOR, reason="meter operator backlog")
+    fresh = _project(conn, network, site_id=rid(make(conn, "site")),
+                     planned_on=date(2027, 3, 10))
+    report = commissioning_ops.overdue_projects(conn, date(2027, 3, 1))
+    assert report["overdue_count"] == 1
+    assert report["blocked_count"] == 1
+    entry = report["overdue"][0]
+    assert entry["project_id"] == rid(project)
+    assert entry["days_overdue"] == 14
+    assert entry["missing_required"] == ["earthing", "metering", "safety"]
+    assert entry["blocked_reason"] == "meter operator backlog"
+    assert rid(fresh) not in [p["project_id"] for p in report["overdue"]]
+
+
+def test_commissioning_report_first_time_pass_rate(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    project = _project(conn, network)
+    earth = commissioning_ops.schedule_check(
+        conn, rid(project), actor=ACTOR, kind="earthing")
+    commissioning_ops.record_check_result(
+        conn, rid(earth), actor=ACTOR, result="failed", checker="Inspector Rao",
+        at=T0, notes="rod corroded")
+    recheck = commissioning_ops.schedule_check(
+        conn, rid(project), actor=ACTOR, kind="earthing")
+    commissioning_ops.record_check_result(
+        conn, rid(recheck), actor=ACTOR, result="passed",
+        checker="Inspector Rao", at=T0 + timedelta(days=1))
+    for kind in ("electrical", "metering", "safety"):
+        _pass(conn, rid(project), kind, at=T0 + timedelta(days=1))
+    commissioning_ops.accept_project(
+        conn, rid(project), actor=ACTOR, on=date(2027, 3, 18))
+    report = commissioning_ops.commissioning_report(
+        conn, date(2027, 3, 1), date(2027, 3, 31))
+    assert report["projects_planned"] == 1
+    assert report["by_status"] == {"accepted": 1}
+    assert report["checks_recorded"] == 5
+    assert report["first_time_pass_permille"] == 750
+    assert report["median_days_late"] == 3
+    assert report["by_kind"]["earthing"] == {"failed": 1, "passed": 1}
+
+
+def test_commissioning_cli_round_trip(db_path: Path) -> None:
+    site = cli_json(db_path, "site", "create", "--name", "Depot Yard",
+                    "--code", "DEPOT", "--grid-capacity-kw", "600",
+                    "--status", "planned")
+    project = cli_json(
+        db_path, "commissioning-project", "open", "--site-id", str(site["id"]),
+        "--contractor", "VoltBuild Ltd", "--planned-on", "2027-03-15")
+    for kind in REQUIRED:
+        check = cli_json(db_path, "commissioning-project", "schedule-check",
+                         str(project["id"]), "--kind", kind)
+        cli_json(db_path, "commissioning-check", "record", str(check["id"]),
+                 "--result", "passed", "--checker", "Inspector Rao",
+                 "--at", "2027-03-10T09:00:00Z", "--measured-value", "ok")
+    readiness = cli_json(db_path, "commissioning-project", "readiness",
+                         str(project["id"]))
+    assert readiness["ready"] is True
+    accepted = cli_json(db_path, "commissioning-project", "accept",
+                        str(project["id"]), "--on", "2027-03-15")
+    assert accepted["days_late"] == 0
+    history = cli_json(db_path, "site", "commissioning-history", str(site["id"]))
+    assert history["site_status"] == "active"
+    assert history["accepted_projects"] == 1
