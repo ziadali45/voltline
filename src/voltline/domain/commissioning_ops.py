@@ -15,8 +15,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from voltline.domain.common import (
-    apply, as_int, as_str, insert, load, permille_of, require_text)
+from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of, require_text
 from voltline.errors import StateError, ValidationError
 from voltline.specs_commissioning import CHECK_KINDS, REQUIRED_CHECK_KINDS
 from voltline.store import Record, transaction
