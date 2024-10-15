@@ -15,7 +15,16 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of, require_text
+from voltline.domain.common import (
+    apply,
+    as_int,
+    as_opt_int,
+    as_str,
+    insert,
+    load,
+    permille_of,
+    require_text,
+)
 from voltline.errors import StateError, ValidationError
 from voltline.specs_commissioning import CHECK_KINDS, REQUIRED_CHECK_KINDS
 from voltline.store import Record, transaction
@@ -192,11 +201,11 @@ def accept_project(conn: sqlite3.Connection, project_id: int, *, actor: str,
         site_live = as_str(site, "status") == "active"
         if not site_live:
             apply(conn, "site", as_int(project, "site_id"), actor, status="active")
-        point_id = project["charge_point_id"]
+        point_id = as_opt_int(project, "charge_point_id")
         if point_id is not None:
-            point = load(conn, "charge_point", int(point_id))
+            point = load(conn, "charge_point", point_id)
             if as_str(point, "status") in ("offline", "maintenance"):
-                apply(conn, "charge_point", int(point_id), actor, status="online")
+                apply(conn, "charge_point", point_id, actor, status="online")
         return {"project": accepted, "site_was_already_live": site_live,
                 "accepted_on": on.isoformat(),
                 "days_late": max(0, (on - date.fromisoformat(
