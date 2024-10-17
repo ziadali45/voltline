@@ -16,7 +16,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import apply, as_int, as_str, insert, load, require_text
+from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of, require_text
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
 
@@ -120,5 +120,153 @@ def approve_order(conn: sqlite3.Connection, order_id: int, *, actor: str,
                              "from the actor raising it", code="self_approval")
         return apply(conn, "purchase_order", order_id, actor, status="approved",
                      approved_by=approver)
+
+
+def send_order(conn: sqlite3.Connection, order_id: int, *, actor: str) -> Record:
+    """Send an approved order to the supplier; receiving opens."""
+    with transaction(conn):
+        approved = load(conn, "purchase_order", order_id)
+        if as_str(approved, "status") != "approved":
+            raise StateError(f"order {order_id} is {approved['status']}; only an "
+                             "approved order goes to the supplier",
+                             code="order_not_approved")
+        return apply(conn, "purchase_order", order_id, actor, status="sent")
+
+
+def cancel_order(conn: sqlite3.Connection, order_id: int, *, actor: str,
+                 reason: str) -> Record:
+    """Cancel an order nothing has been received against."""
+    reason = require_text(reason, "cancelling needs its reason recorded",
+                          code="blank_cancel_reason")
+    with transaction(conn):
+        cancellable = load(conn, "purchase_order", order_id)
+        if as_str(cancellable, "status") not in ("draft", "approved", "sent"):
+            raise StateError(f"order {order_id} is {cancellable['status']}; goods "
+                             "already received cannot be un-ordered",
+                             code="order_not_cancellable")
+        return apply(conn, "purchase_order", order_id, actor, status="cancelled",
+                     cancel_reason=reason)
+
+
+def receive_goods(conn: sqlite3.Connection, line_id: int, *, actor: str,
+                  accepted_quantity: int, received_on: date, receiver: str,
+                  delivery_note: str, rejected_quantity: int = 0,
+                  rejection_reason: str | None = None) -> Record:
+    """Receive a delivery against one line, splitting damaged units out.
+
+    Accepted plus already-received may not exceed the ordered
+    quantity; rejected units do not count toward fulfilment, so
+    a replacement shipment can still complete the line. The
+    order status follows the lines: fully accepted everywhere
+    is received, anything accepted is partially received.
+    """
+    receiver = require_text(receiver, "a receipt needs who took delivery",
+                            code="blank_receiver")
+    delivery_note = require_text(delivery_note, "a receipt needs the delivery "
+                                 "note reference", code="blank_delivery_note")
+    if accepted_quantity < 0 or rejected_quantity < 0:
+        raise ValidationError("received quantities must not be negative",
+                              code="bad_quantity")
+    if accepted_quantity == 0 and rejected_quantity == 0:
+        raise ValidationError("a receipt of nothing records no delivery",
+                              code="empty_receipt")
+    if rejected_quantity and not (rejection_reason or "").strip():
+        raise ValidationError("rejected units need what was wrong with them",
+                              code="blank_rejection")
+    with transaction(conn):
+        line = load(conn, "purchase_order_line", line_id)
+        order_id = as_int(line, "purchase_order_id")
+        receiving = load(conn, "purchase_order", order_id)
+        if as_str(receiving, "status") not in _RECEIVABLE:
+            raise StateError(f"order {order_id} is {receiving['status']}; goods "
+                             "arrive only against a sent order",
+                             code="order_not_receivable")
+        ordered_qty = as_int(line, "quantity")
+        already = as_int(line, "received_quantity")
+        if already + accepted_quantity > ordered_qty:
+            raise StateError(f"line {line_id} ordered {ordered_qty}, already "
+                             f"received {already}; accepting "
+                             f"{accepted_quantity} over-delivers the order",
+                             code="over_receipt")
+        receipt = insert(conn, "goods_receipt", actor,
+                         purchase_order_line_id=line_id,
+                         accepted_quantity=accepted_quantity,
+                         rejected_quantity=rejected_quantity,
+                         received_on=received_on.isoformat(), receiver=receiver,
+                         delivery_note=delivery_note,
+                         rejection_reason=rejection_reason)
+        apply(conn, "purchase_order_line", line_id, actor,
+              received_quantity=already + accepted_quantity,
+              rejected_quantity=as_int(line, "rejected_quantity") + rejected_quantity)
+        lines = _order_lines(conn, order_id)
+        complete = all(int(row["received_quantity"]) >= int(row["quantity"])
+                       for row in lines)
+        any_received = any(int(row["received_quantity"]) > 0 for row in lines)
+        new_status = "received" if complete else (
+            "partially_received" if any_received else "sent")
+        apply(conn, "purchase_order", order_id, actor, status=new_status)
+        return {"receipt": receipt, "order_id": order_id,
+                "order_status": new_status,
+                "line_outstanding": ordered_qty - already - accepted_quantity}
+
+
+def order_summary(conn: sqlite3.Connection, order_id: int) -> Record:
+    """One order with line fulfilment and received value."""
+    summary_order = load(conn, "purchase_order", order_id)
+    lines: list[Record] = []
+    received_value = outstanding_value = units_ordered = units_received = 0
+    for row in _order_lines(conn, order_id):
+        ordered_qty, got = int(row["quantity"]), int(row["received_quantity"])
+        price = int(row["unit_price_cents"])
+        units_ordered += ordered_qty
+        units_received += got
+        received_value += got * price
+        outstanding_value += (ordered_qty - got) * price
+        lines.append({"line_id": int(row["id"]), "sku": str(row["sku"]),
+                      "description": str(row["description"]),
+                      "ordered": ordered_qty, "received": got,
+                      "rejected": int(row["rejected_quantity"]),
+                      "outstanding": ordered_qty - got,
+                      "unit_price_cents": price,
+                      "line_total_cents": ordered_qty * price})
+    return {"order": summary_order, "lines": lines,
+            "received_value_cents": received_value,
+            "outstanding_value_cents": outstanding_value,
+            "fill_permille": permille_of(units_received, units_ordered)
+            if lines else None}
+
+
+def three_way_match(conn: sqlite3.Connection, order_id: int, *,
+                    invoice_amount_cents: int, invoice_reference: str) -> Record:
+    """Compare a supplier invoice with the value of goods accepted.
+
+    Matched means the invoice equals accepted value to the cent;
+    anything else is a variance with its size and direction, so
+    accounts payable sees whether the supplier billed early,
+    billed for rejected units, or simply billed wrong.
+    """
+    invoice_reference = require_text(
+        invoice_reference, "a match needs the invoice it checked",
+        code="blank_invoice_reference")
+    if invoice_amount_cents < 0:
+        raise ValidationError("invoice amount must not be negative",
+                              code="bad_invoice_amount")
+    summary = order_summary(conn, order_id)
+    accepted_value = int(summary["received_value_cents"])  # type: ignore[arg-type]
+    variance = invoice_amount_cents - accepted_value
+    if variance == 0:
+        verdict = "matched"
+    elif variance > 0:
+        verdict = "invoiced_above_received"
+    else:
+        verdict = "invoiced_below_received"
+    return {"order_id": order_id, "invoice_reference": invoice_reference,
+            "invoice_amount_cents": invoice_amount_cents,
+            "accepted_value_cents": accepted_value,
+            "ordered_total_cents": summary["order"]["total_cents"],  # type: ignore[index]
+            "variance_cents": variance, "verdict": verdict,
+            "variance_permille_of_accepted": permille_of(
+                abs(variance), accepted_value) if accepted_value else None,
+            "order_status": summary["order"]["status"]}  # type: ignore[index]
 
 
