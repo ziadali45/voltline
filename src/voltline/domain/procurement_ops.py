@@ -14,7 +14,7 @@ needs a variance explanation, not a shrug.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of, require_text
 from voltline.errors import StateError, ValidationError
@@ -270,3 +270,71 @@ def three_way_match(conn: sqlite3.Connection, order_id: int, *,
             "order_status": summary["order"]["status"]}  # type: ignore[index]
 
 
+def overdue_orders(conn: sqlite3.Connection, today: date) -> Record:
+    """Sent orders past their expected delivery, by lateness."""
+    rows = conn.execute(
+        "SELECT id, supplier, order_number, status, expected_on, total_cents"
+        " FROM purchase_orders WHERE status IN ('sent', 'partially_received')"
+        " AND expected_on IS NOT NULL AND expected_on < ?"
+        " ORDER BY expected_on, id", (today.isoformat(),)).fetchall()
+    late: list[Record] = []
+    for row in rows:
+        summary = order_summary(conn, int(row["id"]))
+        late.append({"order_id": int(row["id"]),
+                     "order_number": str(row["order_number"]),
+                     "supplier": str(row["supplier"]),
+                     "status": str(row["status"]),
+                     "expected_on": str(row["expected_on"]),
+                     "days_late": (today - date.fromisoformat(
+                         str(row["expected_on"]))).days,
+                     "outstanding_value_cents": summary["outstanding_value_cents"],
+                     "fill_permille": summary["fill_permille"]})
+    return {"today": today.isoformat(), "overdue": late,
+            "overdue_count": len(late),
+            "outstanding_value_cents": sum(
+                int(entry["outstanding_value_cents"]) for entry in late)}
+
+
+def procurement_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Ordering and receiving performance for orders placed in a period."""
+    if end < start:
+        raise ValidationError("report period ends before it starts",
+                              code="bad_period")
+    orders = conn.execute(
+        "SELECT id, supplier, status, total_cents, ordered_on, expected_on"
+        " FROM purchase_orders WHERE ordered_on >= ? AND ordered_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    by_status: dict[str, int] = {}
+    by_supplier: dict[str, dict[str, int]] = {}
+    ordered_value = received_value = 0
+    for row in orders:
+        by_status[str(row["status"])] = by_status.get(str(row["status"]), 0) + 1
+        supplier = by_supplier.setdefault(
+            str(row["supplier"]), {"orders": 0, "ordered_cents": 0,
+                                   "received_cents": 0})
+        supplier["orders"] += 1
+        supplier["ordered_cents"] += int(row["total_cents"])
+        summary = order_summary(conn, int(row["id"]))
+        supplier["received_cents"] += int(summary["received_value_cents"])  # type: ignore[arg-type]
+        ordered_value += int(row["total_cents"])
+        received_value += int(summary["received_value_cents"])  # type: ignore[arg-type]
+    receipts = conn.execute(
+        "SELECT COALESCE(SUM(accepted_quantity), 0) AS accepted,"
+        " COALESCE(SUM(rejected_quantity), 0) AS rejected FROM goods_receipts"
+        " WHERE received_on >= ? AND received_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchone()
+    accepted_units = int(receipts["accepted"])
+    rejected_units = int(receipts["rejected"])
+    return {"period": [start.isoformat(), end.isoformat()],
+            "orders_placed": len(orders), "by_status": by_status,
+            "by_supplier": by_supplier,
+            "ordered_value_cents": ordered_value,
+            "received_value_cents": received_value,
+            "value_fill_permille": permille_of(received_value, ordered_value)
+            if ordered_value else None,
+            "units_accepted": accepted_units, "units_rejected": rejected_units,
+            "rejection_permille": permille_of(
+                rejected_units, accepted_units + rejected_units)
+            if accepted_units + rejected_units else None,
+            "window_days": (end - start).days + 1,
+            "next_period_start": (end + timedelta(days=1)).isoformat()}
