@@ -1014,3 +1014,24 @@ write in their help text and require `--actor` like every mutation.
   `overdue --today [--grace-days]`, `report --from --to`,
   `site commissioning-history ID` — blockers, lateness against plan,
   and first-time pass rate.
+
+## Procurement
+
+- `purchase-order draft --supplier --order-number --ordered-on
+  [--expected-on --site-id --currency]`, `add-line ID --sku
+  --description --quantity --unit-price-cents` — draft orders;
+  lines reprice the total, duplicate skus refuse.
+- `purchase-order approve ID --approver` — empty orders refuse;
+  above 500,000 cents the approver must differ from the actor.
+  `send ID` opens receiving; `cancel ID --reason` only before
+  anything arrives.
+- `purchase-order-line receive ID --accepted-quantity --received-on
+  --receiver --delivery-note [--rejected-quantity
+  --rejection-reason]` — over-receipt refuses, damaged units are
+  split out, and the order status follows the lines.
+- `purchase-order summary ID`, `match ID --invoice-amount-cents
+  --invoice-reference` — received value, fill rate, and the
+  three-way verdict against accepted goods.
+- `purchase-order overdue --today`, `report --from --to` —
+  late deliveries with outstanding value, supplier spend and
+  rejection rate.
