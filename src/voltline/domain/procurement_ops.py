@@ -230,6 +230,8 @@ def order_summary(conn: sqlite3.Connection, order_id: int) -> Record:
                       "unit_price_cents": price,
                       "line_total_cents": ordered_qty * price})
     return {"order": summary_order, "lines": lines,
+            "order_status": as_str(summary_order, "status"),
+            "ordered_total_cents": as_int(summary_order, "total_cents"),
             "received_value_cents": received_value,
             "outstanding_value_cents": outstanding_value,
             "fill_permille": permille_of(units_received, units_ordered)
@@ -252,7 +254,7 @@ def three_way_match(conn: sqlite3.Connection, order_id: int, *,
         raise ValidationError("invoice amount must not be negative",
                               code="bad_invoice_amount")
     summary = order_summary(conn, order_id)
-    accepted_value = int(summary["received_value_cents"])  # type: ignore[arg-type]
+    accepted_value = as_int(summary, "received_value_cents")
     variance = invoice_amount_cents - accepted_value
     if variance == 0:
         verdict = "matched"
@@ -263,11 +265,11 @@ def three_way_match(conn: sqlite3.Connection, order_id: int, *,
     return {"order_id": order_id, "invoice_reference": invoice_reference,
             "invoice_amount_cents": invoice_amount_cents,
             "accepted_value_cents": accepted_value,
-            "ordered_total_cents": summary["order"]["total_cents"],  # type: ignore[index]
+            "ordered_total_cents": summary["ordered_total_cents"],
             "variance_cents": variance, "verdict": verdict,
             "variance_permille_of_accepted": permille_of(
                 abs(variance), accepted_value) if accepted_value else None,
-            "order_status": summary["order"]["status"]}  # type: ignore[index]
+            "order_status": summary["order_status"]}
 
 
 def overdue_orders(conn: sqlite3.Connection, today: date) -> Record:
@@ -292,7 +294,7 @@ def overdue_orders(conn: sqlite3.Connection, today: date) -> Record:
     return {"today": today.isoformat(), "overdue": late,
             "overdue_count": len(late),
             "outstanding_value_cents": sum(
-                int(entry["outstanding_value_cents"]) for entry in late)}
+                as_int(entry, "outstanding_value_cents") for entry in late)}
 
 
 def procurement_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -315,9 +317,9 @@ def procurement_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
         supplier["orders"] += 1
         supplier["ordered_cents"] += int(row["total_cents"])
         summary = order_summary(conn, int(row["id"]))
-        supplier["received_cents"] += int(summary["received_value_cents"])  # type: ignore[arg-type]
+        supplier["received_cents"] += as_int(summary, "received_value_cents")
         ordered_value += int(row["total_cents"])
-        received_value += int(summary["received_value_cents"])  # type: ignore[arg-type]
+        received_value += as_int(summary, "received_value_cents")
     receipts = conn.execute(
         "SELECT COALESCE(SUM(accepted_quantity), 0) AS accepted,"
         " COALESCE(SUM(rejected_quantity), 0) AS rejected FROM goods_receipts"
