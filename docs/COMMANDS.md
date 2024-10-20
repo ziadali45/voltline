@@ -38,7 +38,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `customer-subscription`, `points-entry`,
 `consent-record`, `privacy-request`,
 `commissioning-project`, `commissioning-check`,
-`purchase-order`, `purchase-order-line`, `goods-receipt`.
+`purchase-order`, `purchase-order-line`, `goods-receipt`,
+`supply-contract`, `supply-bill`, `rate-change`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
