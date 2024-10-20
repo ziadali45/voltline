@@ -31,6 +31,7 @@ from voltline.specs_procurement import PROCUREMENT_ENTITIES
 from voltline.specs_queue import QUEUE_ENTITIES
 from voltline.specs_service import SERVICE_ENTITIES
 from voltline.specs_subscription import SUBSCRIPTION_ENTITIES
+from voltline.specs_supply import SUPPLY_ENTITIES
 from voltline.specs_support import SUPPORT_ENTITIES
 
 ENTITIES: tuple[Entity, ...] = (
@@ -55,6 +56,7 @@ ENTITIES: tuple[Entity, ...] = (
     *PRIVACY_ENTITIES,
     *COMMISSIONING_ENTITIES,
     *PROCUREMENT_ENTITIES,
+    *SUPPLY_ENTITIES,
 )
 
 BY_NAME: dict[str, Entity] = {entity.name: entity for entity in ENTITIES}
