@@ -15,11 +15,11 @@ different sentences in a dispute.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 from voltline.domain.common import apply, as_int, as_str, insert, load, require_text
 from voltline.errors import StateError, ValidationError
-from voltline.money import energy_charge_cents
+from voltline.money import energy_charge_cents, round_ratio
 from voltline.store import Record, transaction
 
 _TOLERANCE_FLOOR_CENTS = 100
@@ -156,5 +156,144 @@ def record_bill(conn: sqlite3.Connection, contract_id: int, *, actor: str,
                       variance_cents=billed_amount_cents - expected,
                       status="received",
                       due_on=due_on.isoformat() if due_on else None)
+
+
+def verify_bill(conn: sqlite3.Connection, bill_id: int, *, actor: str) -> Record:
+    """Check a received bill: inside tolerance verifies, outside disputes.
+
+    Tolerance is the greater of a hundred cents and half a
+    percent of expected — rounding and meter-read timing live
+    inside it; an estimated read billed as actual does not.
+    """
+    with transaction(conn):
+        bill = load(conn, "supply_bill", bill_id)
+        if as_str(bill, "status") != "received":
+            raise StateError(f"bill {bill_id} is {bill['status']}; only a "
+                             "freshly received bill is checked",
+                             code="bill_not_received")
+        expected = as_int(bill, "expected_amount_cents")
+        variance = as_int(bill, "variance_cents")
+        tolerance = max(_TOLERANCE_FLOOR_CENTS,
+                        round_ratio(expected * _TOLERANCE_BPS, 10_000))
+        energy_gap = as_int(bill, "billed_energy_mwh") \
+            - as_int(bill, "metered_energy_mwh")
+        if abs(variance) <= tolerance:
+            checked = apply(conn, "supply_bill", bill_id, actor, status="verified")
+            verdict = "verified"
+        else:
+            reason = (f"billed {bill['billed_amount_cents']} cents against "
+                      f"expected {expected} (variance {variance}); billed "
+                      f"energy differs from metered by {energy_gap} mWh")
+            checked = apply(conn, "supply_bill", bill_id, actor,
+                            status="disputed", dispute_reason=reason)
+            verdict = "disputed"
+        return {"bill": checked, "verdict": verdict, "tolerance_cents": tolerance,
+                "variance_cents": variance, "energy_gap_mwh": energy_gap}
+
+
+def pay_bill(conn: sqlite3.Connection, bill_id: int, *, actor: str,
+             paid_on: date) -> Record:
+    """Pay a verified bill; a disputed bill is not payable by accident."""
+    with transaction(conn):
+        payable = load(conn, "supply_bill", bill_id)
+        if as_str(payable, "status") != "verified":
+            raise StateError(f"bill {bill_id} is {payable['status']}; only a "
+                             "verified bill is paid", code="bill_not_verified")
+        return apply(conn, "supply_bill", bill_id, actor, status="paid",
+                     paid_on=paid_on.isoformat())
+
+
+def resolve_dispute(conn: sqlite3.Connection, bill_id: int, *, actor: str,
+                    outcome: str, corrected_amount_cents: int | None = None) -> Record:
+    """Resolve a disputed bill as corrected by supplier or accepted as billed."""
+    if outcome not in ("corrected", "accepted"):
+        raise ValidationError("dispute outcome must be corrected or accepted, "
+                              f"not {outcome!r}", code="bad_dispute_outcome")
+    with transaction(conn):
+        disputed = load(conn, "supply_bill", bill_id)
+        if as_str(disputed, "status") != "disputed":
+            raise StateError(f"bill {bill_id} is {disputed['status']}, not disputed",
+                             code="bill_not_disputed")
+        if outcome == "corrected":
+            if corrected_amount_cents is None or corrected_amount_cents < 0:
+                raise ValidationError("a corrected bill needs its corrected amount",
+                                      code="missing_corrected_amount")
+            return apply(
+                conn, "supply_bill", bill_id, actor, status="verified",
+                billed_amount_cents=corrected_amount_cents,
+                variance_cents=corrected_amount_cents
+                - as_int(disputed, "expected_amount_cents"),
+                dispute_reason=None)
+        return apply(conn, "supply_bill", bill_id, actor, status="verified",
+                     dispute_reason=None)
+
+
+def apply_indexation(conn: sqlite3.Connection, contract_id: int, *, actor: str,
+                     index_change_bps: int, effective_on: date,
+                     index_reference: str | None = None) -> Record:
+    """Move the unit rate by an index change, capped by the contract.
+
+    The cap binds rises; falls pass through in full, because a
+    cap that also floors the rate is a ratchet the customer
+    never agreed to. Backdating before the last change refuses:
+    bills already checked against the old rate stay checked.
+    """
+    with transaction(conn):
+        contract = load(conn, "supply_contract", contract_id)
+        if as_str(contract, "status") != "active":
+            raise StateError(f"contract {contract_id} is {contract['status']}; "
+                             "indexation applies to live terms",
+                             code="contract_not_active")
+        if not as_str(contract, "starts_on") <= effective_on.isoformat() \
+                <= as_str(contract, "ends_on"):
+            raise ValidationError(f"indexation effective {effective_on} sits "
+                                  "outside the contract term",
+                                  code="indexation_outside_term")
+        last = conn.execute(
+            "SELECT MAX(effective_on) AS latest FROM rate_changes"
+            " WHERE supply_contract_id = ?", (contract_id,)).fetchone()
+        if last["latest"] is not None and effective_on.isoformat() <= str(last["latest"]):
+            raise StateError(f"rate already changed effective {last['latest']}; "
+                             "indexation does not rewrite checked bills",
+                             code="indexation_backdated")
+        cap = as_int(contract, "indexation_cap_bps")
+        applied = min(index_change_bps, cap) if index_change_bps > 0 \
+            else index_change_bps
+        old_rate = as_int(contract, "unit_rate_cents_per_kwh")
+        new_rate = round_ratio(old_rate * (10_000 + applied), 10_000)
+        change = insert(conn, "rate_change", actor,
+                        supply_contract_id=contract_id,
+                        effective_on=effective_on.isoformat(),
+                        index_change_bps=index_change_bps,
+                        applied_change_bps=applied,
+                        old_rate_cents_per_kwh=old_rate,
+                        new_rate_cents_per_kwh=new_rate,
+                        index_reference=index_reference)
+        apply(conn, "supply_contract", contract_id, actor,
+              unit_rate_cents_per_kwh=new_rate)
+        return {"rate_change": change, "capped": applied != index_change_bps,
+                "old_rate_cents_per_kwh": old_rate,
+                "new_rate_cents_per_kwh": new_rate}
+
+
+def terminate_contract(conn: sqlite3.Connection, contract_id: int, *,
+                       actor: str, effective_on: date, today: date,
+                       for_breach: bool = False) -> Record:
+    """Terminate live terms respecting the notice period, breach aside."""
+    with transaction(conn):
+        contract = load(conn, "supply_contract", contract_id)
+        if as_str(contract, "status") != "active":
+            raise StateError(f"contract {contract_id} is {contract['status']}; "
+                             "only live terms terminate", code="contract_not_active")
+        notice = as_int(contract, "notice_days")
+        earliest = today + timedelta(days=notice)
+        if not for_breach and effective_on < earliest:
+            raise StateError(f"contract needs {notice} days notice; earliest "
+                             f"termination is {earliest}, not {effective_on}",
+                             code="notice_period")
+        return apply(conn, "supply_contract", contract_id, actor,
+                     status="terminated", terminated_on=effective_on.isoformat(),
+                     ends_on=min(as_str(contract, "ends_on"),
+                                 effective_on.isoformat()))
 
 
