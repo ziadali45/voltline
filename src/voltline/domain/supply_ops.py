@@ -17,7 +17,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import apply, as_int, as_str, insert, load, require_text
+from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of, require_text
 from voltline.errors import StateError, ValidationError
 from voltline.money import energy_charge_cents, round_ratio
 from voltline.store import Record, transaction
@@ -297,3 +297,83 @@ def terminate_contract(conn: sqlite3.Connection, contract_id: int, *,
                                  effective_on.isoformat()))
 
 
+def expire_contracts(conn: sqlite3.Connection, *, actor: str,
+                     today: date) -> Record:
+    """Sweep active contracts whose term has ended to expired."""
+    expired: list[int] = []
+    with transaction(conn):
+        rows = conn.execute(
+            "SELECT id FROM supply_contracts WHERE status = 'active'"
+            " AND ends_on < ? ORDER BY id", (today.isoformat(),)).fetchall()
+        for row in rows:
+            apply(conn, "supply_contract", int(row["id"]), actor, status="expired")
+            expired.append(int(row["id"]))
+    return {"today": today.isoformat(), "expired_contracts": expired,
+            "expired_count": len(expired)}
+
+
+def expiring_contracts(conn: sqlite3.Connection, today: date, *,
+                       within_days: int = 90) -> Record:
+    """Active contracts ending soon, with disputed bills still open."""
+    if within_days < 0:
+        raise ValidationError("within_days must not be negative",
+                              code="bad_within_days")
+    horizon = today + timedelta(days=within_days)
+    rows = conn.execute(
+        "SELECT sc.id, sc.supplier, sc.contract_number, sc.ends_on,"
+        " sc.unit_rate_cents_per_kwh, s.code AS site_code,"
+        " (SELECT COUNT(*) FROM supply_bills sb"
+        "  WHERE sb.supply_contract_id = sc.id AND sb.status = 'disputed')"
+        "  AS disputed_bills"
+        " FROM supply_contracts sc JOIN sites s ON s.id = sc.site_id"
+        " WHERE sc.status = 'active' AND sc.ends_on >= ? AND sc.ends_on <= ?"
+        " ORDER BY sc.ends_on, sc.id",
+        (today.isoformat(), horizon.isoformat())).fetchall()
+    contracts: list[Record] = [{
+        "contract_id": int(row["id"]), "site_code": str(row["site_code"]),
+        "supplier": str(row["supplier"]),
+        "contract_number": str(row["contract_number"]),
+        "ends_on": str(row["ends_on"]),
+        "days_left": (date.fromisoformat(str(row["ends_on"])) - today).days,
+        "unit_rate_cents_per_kwh": int(row["unit_rate_cents_per_kwh"]),
+        "disputed_bills": int(row["disputed_bills"])} for row in rows]
+    return {"today": today.isoformat(), "within_days": within_days,
+            "contracts": contracts, "expiring_count": len(contracts)}
+
+
+def supply_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Billed versus expected across bills whose period starts in window."""
+    if end < start:
+        raise ValidationError("report period ends before it starts",
+                              code="bad_period")
+    rows = conn.execute(
+        "SELECT sb.status, sb.billed_amount_cents, sb.expected_amount_cents,"
+        " sb.variance_cents, sb.metered_energy_mwh, sb.billed_energy_mwh,"
+        " sc.supplier FROM supply_bills sb"
+        " JOIN supply_contracts sc ON sc.id = sb.supply_contract_id"
+        " WHERE sb.period_start >= ? AND sb.period_start <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    by_status: dict[str, int] = {}
+    by_supplier: dict[str, dict[str, int]] = {}
+    billed = expected = metered = billed_energy = 0
+    for row in rows:
+        by_status[str(row["status"])] = by_status.get(str(row["status"]), 0) + 1
+        supplier = by_supplier.setdefault(
+            str(row["supplier"]), {"bills": 0, "billed_cents": 0,
+                                   "variance_cents": 0, "disputed": 0})
+        supplier["bills"] += 1
+        supplier["billed_cents"] += int(row["billed_amount_cents"])
+        supplier["variance_cents"] += int(row["variance_cents"])
+        supplier["disputed"] += row["status"] == "disputed"
+        billed += int(row["billed_amount_cents"])
+        expected += int(row["expected_amount_cents"])
+        metered += int(row["metered_energy_mwh"])
+        billed_energy += int(row["billed_energy_mwh"])
+    return {"period": [start.isoformat(), end.isoformat()],
+            "bills": len(rows), "by_status": by_status,
+            "by_supplier": by_supplier, "billed_cents": billed,
+            "expected_cents": expected, "variance_cents": billed - expected,
+            "variance_permille_of_expected": permille_of(
+                abs(billed - expected), expected) if expected else None,
+            "metered_energy_mwh": metered, "billed_energy_mwh": billed_energy,
+            "energy_gap_mwh": billed_energy - metered}
