@@ -1036,3 +1036,25 @@ write in their help text and require `--actor` like every mutation.
 - `purchase-order overdue --today`, `report --from --to` —
   late deliveries with outstanding value, supplier spend and
   rejection rate.
+
+## Energy supply contracts
+
+- `supply-contract draft --site-id --supplier --contract-number
+  --starts-on --ends-on --unit-rate-cents-per-kwh
+  --standing-charge-cents-per-day --contracted-capacity-kw
+  [--indexation-cap-bps --notice-days]`, `activate ID` — activation
+  refuses a second live contract supplying the same site then.
+- `supply-contract record-bill ID --bill-reference --period-start
+  --period-end --metered-energy-mwh --billed-energy-mwh
+  --billed-amount-cents` — expected amount recomputed from terms;
+  overlapping bill periods refuse.
+- `supply-bill verify ID` — variance inside the greater of 100
+  cents or 0.5% verifies; outside, the bill disputes itself with
+  the reason. `pay ID --paid-on` only pays verified bills;
+  `resolve-dispute ID --outcome corrected|accepted` records the fix.
+- `supply-contract index ID --index-change-bps --effective-on` —
+  rises capped by contract, falls in full, backdating refused.
+- `supply-contract terminate ID --effective-on --today
+  [--for-breach]`, `expire-due --today`, `expiring --today`,
+  `supply-bill report --from --to` — notice discipline, expiry
+  sweep, and billed-versus-expected variance by supplier.
