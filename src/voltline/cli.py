@@ -32,6 +32,7 @@ from voltline.cli_procurement import register_procurement_commands
 from voltline.cli_queue import register_queue_commands
 from voltline.cli_splits import register_cli_splits_commands
 from voltline.cli_subscription import register_subscription_commands
+from voltline.cli_supply import register_supply_commands
 from voltline.cli_support import register_support_commands
 from voltline.cli_workflows import register_workflow_commands
 from voltline.errors import PartialError, VoltlineError
@@ -91,6 +92,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_privacy_commands(subparsers)
     register_commissioning_commands(subparsers)
     register_procurement_commands(subparsers)
+    register_supply_commands(subparsers)
     return parser
 
 
