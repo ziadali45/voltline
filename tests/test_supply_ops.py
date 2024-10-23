@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR
+from conftest import ACTOR, cli_json, make
 from voltline.domain import supply_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -159,3 +160,98 @@ def test_indexation_capped_on_rises_full_on_falls(
     assert backdated.value.code == "indexation_backdated"
 
 
+def test_termination_notice_and_breach_exception(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    contract = _active(conn, network)
+    with pytest.raises(StateError) as notice:
+        supply_ops.terminate_contract(
+            conn, rid(contract), actor=ACTOR, effective_on=date(2027, 6, 15),
+            today=date(2027, 6, 1))
+    assert notice.value.code == "notice_period"
+    terminated = supply_ops.terminate_contract(
+        conn, rid(contract), actor=ACTOR, effective_on=date(2027, 7, 5),
+        today=date(2027, 6, 1))
+    assert terminated["status"] == "terminated"
+    assert terminated["ends_on"] == "2027-07-05"
+    other_site = make(conn, "site")
+    breach = _active(conn, network, "SUP-BREACH", site_id=rid(other_site))
+    ended = supply_ops.terminate_contract(
+        conn, rid(breach), actor=ACTOR, effective_on=date(2027, 6, 2),
+        today=date(2027, 6, 1), for_breach=True)
+    assert ended["terminated_on"] == "2027-06-02"
+
+
+def test_expiry_sweep_and_expiring_window(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    ending = _active(conn, network, "SUP-ENDS",
+                     starts_on=date(2026, 7, 1), ends_on=date(2027, 6, 30))
+    bill = supply_ops.record_bill(
+        conn, rid(ending), actor=ACTOR, bill_reference="GP-2027-05",
+        period_start=date(2027, 5, 1), period_end=date(2027, 5, 31),
+        metered_energy_mwh=APRIL_METERED, billed_energy_mwh=APRIL_METERED,
+        billed_amount_cents=999_999)
+    supply_ops.verify_bill(conn, rid(bill), actor=ACTOR)
+    window = supply_ops.expiring_contracts(conn, date(2027, 5, 15),
+                                           within_days=60)
+    assert window["expiring_count"] == 1
+    assert window["contracts"][0]["days_left"] == 46
+    assert window["contracts"][0]["disputed_bills"] == 1
+    swept = supply_ops.expire_contracts(conn, actor=ACTOR, today=date(2027, 7, 1))
+    assert swept["expired_contracts"] == [rid(ending)]
+    again = supply_ops.expire_contracts(conn, actor=ACTOR, today=date(2027, 7, 2))
+    assert again["expired_count"] == 0
+
+
+def test_supply_report_variance_by_supplier(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    contract = _active(conn, network)
+    good = _april_bill(conn, rid(contract))
+    supply_ops.verify_bill(conn, rid(good), actor=ACTOR)
+    may = supply_ops.record_bill(
+        conn, rid(contract), actor=ACTOR, bill_reference="GP-2027-05",
+        period_start=date(2027, 5, 1), period_end=date(2027, 5, 31),
+        metered_energy_mwh=APRIL_METERED, billed_energy_mwh=10_500_000_000,
+        billed_amount_cents=220_000)
+    supply_ops.verify_bill(conn, rid(may), actor=ACTOR)
+    report = supply_ops.supply_report(conn, date(2027, 4, 1), date(2027, 5, 31))
+    assert report["bills"] == 2
+    assert report["by_status"] == {"verified": 1, "disputed": 1}
+    # May expected: 200,000 energy + 31 days standing = 204,650.
+    assert report["expected_cents"] == APRIL_EXPECTED + 204_650
+    assert report["variance_cents"] == 220_000 - 204_650
+    assert report["energy_gap_mwh"] == 500_000_000
+    supplier = report["by_supplier"]["GridPower Energy"]
+    assert (supplier["bills"], supplier["disputed"]) == (2, 1)
+
+
+def test_supply_cli_round_trip(db_path: Path) -> None:
+    site = cli_json(db_path, "site", "create", "--name", "North Depot",
+                    "--code", "NORTH", "--grid-capacity-kw", "800",
+                    "--status", "active")
+    contract = cli_json(
+        db_path, "supply-contract", "draft", "--site-id", str(site["id"]),
+        "--supplier", "GridPower Energy", "--contract-number", "SUP-CLI-1",
+        "--starts-on", "2027-01-01", "--ends-on", "2027-12-31",
+        "--unit-rate-cents-per-kwh", "20",
+        "--standing-charge-cents-per-day", "150",
+        "--contracted-capacity-kw", "400", "--indexation-cap-bps", "500")
+    cli_json(db_path, "supply-contract", "activate", str(contract["id"]))
+    bill = cli_json(
+        db_path, "supply-contract", "record-bill", str(contract["id"]),
+        "--bill-reference", "GP-CLI-04", "--period-start", "2027-04-01",
+        "--period-end", "2027-04-30", "--metered-energy-mwh", "10000000000",
+        "--billed-energy-mwh", "10000000000",
+        "--billed-amount-cents", "204500")
+    assert bill["variance_cents"] == 0
+    checked = cli_json(db_path, "supply-bill", "verify", str(bill["id"]))
+    assert checked["verdict"] == "verified"
+    indexed = cli_json(
+        db_path, "supply-contract", "index", str(contract["id"]),
+        "--index-change-bps", "800", "--effective-on", "2027-07-01")
+    assert indexed["new_rate_cents_per_kwh"] == 21
+    expiring = cli_json(db_path, "supply-contract", "expiring",
+                        "--today", "2027-11-01", "--within-days", "90")
+    assert expiring["expiring_count"] == 1
