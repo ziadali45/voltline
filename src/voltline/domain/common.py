@@ -275,7 +275,7 @@ def label_report(conn: sqlite3.Connection, sql: str,
                    totals=totals, period=period, today=today, drop=drop)
 
 
-def period_band_report(conn: sqlite3.Connection, sql: str, start: date,
+def period_bands(conn: sqlite3.Connection, sql: str, start: date,
                        end: date, *, rows_key: str, key: str,
                        labels: tuple[str, ...], ints: tuple[str, ...],
                        texts: tuple[str, ...] = (),
@@ -295,13 +295,13 @@ def period_band_report(conn: sqlite3.Connection, sql: str, start: date,
                        drop=drop)
 
 
-def period_label_report(conn: sqlite3.Connection, sql: str, start: date,
+def period_labels(conn: sqlite3.Connection, sql: str, start: date,
                         end: date, *, rows_key: str, ints: tuple[str, ...],
                         strs: tuple[str, ...],
                         derived: tuple[Derived, ...] = (),
                         totals: tuple[str, ...] = (),
                         drop: tuple[str, ...] = ()) -> Record:
-    """A free-label report over a period; see period_band_report."""
+    """A free-label report over a period; see period_bands."""
     return label_report(conn, sql, period_bounds(start, end), rows_key=rows_key,
                         ints=ints, strs=strs, derived=derived, totals=totals,
                         period=(start, end), drop=drop)
