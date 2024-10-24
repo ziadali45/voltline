@@ -11,6 +11,7 @@ from voltline.errors import StateError, ValidationError
 from voltline.money import average_milli_or_zero, average_or_zero, round_ratio
 from voltline.specs import get_entity
 from voltline.store import Record, create_record, get_record, transaction, update_record
+from voltline.timeutil import period_bounds
 
 # SQLite strftime('%w') numbers Sunday as 0; reports present Monday first.
 WEEKDAY_ORDER = ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
@@ -272,6 +273,38 @@ def label_report(conn: sqlite3.Connection, sql: str,
     rows = label_rows(source, ints=ints, strs=strs)
     return _finish(rows, rows_key=rows_key, derived=derived,
                    totals=totals, period=period, today=today, drop=drop)
+
+
+def period_band_report(conn: sqlite3.Connection, sql: str, start: date,
+                       end: date, *, rows_key: str, key: str,
+                       labels: tuple[str, ...], ints: tuple[str, ...],
+                       texts: tuple[str, ...] = (),
+                       derived: tuple[Derived, ...] = (),
+                       totals: tuple[str, ...] = (),
+                       drop: tuple[str, ...] = ()) -> Record:
+    """A band report over a period: bounds bound, period echoed.
+
+    Period reports spelled ``period_bounds(start, end)`` for the
+    query and ``period=(start, end)`` for the echo at every call
+    site; the two must agree, so they are derived from the same
+    start/end pair here instead of restated per report.
+    """
+    return band_report(conn, sql, period_bounds(start, end), rows_key=rows_key,
+                       key=key, labels=labels, ints=ints, texts=texts,
+                       derived=derived, totals=totals, period=(start, end),
+                       drop=drop)
+
+
+def period_label_report(conn: sqlite3.Connection, sql: str, start: date,
+                        end: date, *, rows_key: str, ints: tuple[str, ...],
+                        strs: tuple[str, ...],
+                        derived: tuple[Derived, ...] = (),
+                        totals: tuple[str, ...] = (),
+                        drop: tuple[str, ...] = ()) -> Record:
+    """A free-label report over a period; see period_band_report."""
+    return label_report(conn, sql, period_bounds(start, end), rows_key=rows_key,
+                        ints=ints, strs=strs, derived=derived, totals=totals,
+                        period=(start, end), drop=drop)
 
 
 def validate_limit(limit: int, maximum: int = 1000) -> None:
