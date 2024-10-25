@@ -8,12 +8,12 @@ from datetime import date
 from voltline.domain.common import (
     CREDIT_BANDS,
     band_report,
+    period_bands,
 )
 from voltline.specs_network import CONNECTOR_STANDARDS
 from voltline.specs_people import CUSTOMER_STATUSES
 from voltline.specs_platform import NOTIFICATION_CHANNELS
 from voltline.store import Record
-from voltline.timeutil import period_bounds
 
 
 def customer_status_payments(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -24,7 +24,7 @@ def customer_status_payments(conn: sqlite3.Connection, start: date, end: date) -
     outcomes by account status keeps it visible. Net is completed
     minus refunded, stated per band rather than netted globally.
     """
-    return band_report(conn, "SELECT cp.status AS customer_status, COUNT(DISTINCT cp.id) AS "
+    return period_bands(conn, "SELECT cp.status AS customer_status, COUNT(DISTINCT cp.id) AS "
         "customers, COUNT(pm.id) AS payments, COALESCE(SUM(pm.status = 'completed'), 0) AS "
         "completed, COALESCE(SUM(pm.status = 'refunded'), 0) AS refunded, "
         "COALESCE(SUM(pm.status = 'failed'), 0) AS failed, COALESCE(SUM(CASE WHEN pm.status "
@@ -32,8 +32,8 @@ def customer_status_payments(conn: sqlite3.Connection, start: date, end: date) -
         "WHEN pm.status = 'refunded' THEN pm.amount_cents END), 0) AS refunded_cents FROM "
         "customers cp LEFT JOIN payments pm ON pm.customer_id = cp.id AND pm.received_at >= "
         "? AND pm.received_at < ? GROUP BY customer_status",
-        period_bounds(start, end), rows_key="statuses", key="customer_status",
-        labels=CUSTOMER_STATUSES, totals=("net_cents", "payments"), period=(start, end),
+        start, end, rows_key="statuses", key="customer_status",
+        labels=CUSTOMER_STATUSES, totals=("net_cents", "payments"),
         ints=("customers", "payments", "completed", "refunded", "failed", "completed_cents",
         "refunded_cents"), derived=(("net_cents", "diff", "completed_cents", "refunded_cents"),
         ("failure_permille", "permille", "failed", "payments")))
@@ -47,7 +47,7 @@ def customer_joined_cohort_sessions(conn: sqlite3.Connection, start: date, end: 
     base from a growing graveyard. Customers with no joined date
     recorded are named unknown, never assigned a year.
     """
-    return band_report(conn, "SELECT CASE WHEN ch.joined_on IS NULL THEN 'unknown' WHEN "
+    return period_bands(conn, "SELECT CASE WHEN ch.joined_on IS NULL THEN 'unknown' WHEN "
         "substr(ch.joined_on, 1, 4) < '2024' THEN 'pre_2024' WHEN substr(ch.joined_on, 1, "
         "4) = '2024' THEN '2024' WHEN substr(ch.joined_on, 1, 4) = '2025' THEN '2025' ELSE "
         "'2026_plus' END AS cohort, COUNT(DISTINCT ch.id) AS customers, COUNT(ss.id) AS "
@@ -56,9 +56,9 @@ def customer_joined_cohort_sessions(conn: sqlite3.Connection, start: date, end: 
         "AS amount_cents FROM customers ch LEFT JOIN sessions ss ON ss.customer_id = ch.id "
         "AND ss.status = 'completed' AND ss.ended_at >= ? AND ss.ended_at < ? GROUP BY "
         "cohort",
-        period_bounds(start, end), rows_key="cohorts", key="cohort", labels=("unknown",
+        start, end, rows_key="cohorts", key="cohort", labels=("unknown",
         "pre_2024", "2024", "2025", "2026_plus"), totals=("customers", "sessions"),
-        period=(start, end), ints=("customers", "sessions", "active_customers", "energy_mwh",
+        ints=("customers", "sessions", "active_customers", "energy_mwh",
         "amount_cents"),
         derived=(("active_permille", "permille", "active_customers", "customers"),
         ("sessions_per_customer_milli", "avg_milli", "sessions", "customers")))
@@ -140,7 +140,7 @@ def customer_credit_band_reservations(conn: sqlite3.Connection, start: date, end
     Bands are in major units from the cent limit, with a zero
     limit named apart from a small one.
     """
-    return band_report(conn, "SELECT CASE WHEN cr.credit_limit_cents = 0 THEN 'zero' WHEN "
+    return period_bands(conn, "SELECT CASE WHEN cr.credit_limit_cents = 0 THEN 'zero' WHEN "
         "cr.credit_limit_cents < 5000 THEN 'under_50' WHEN cr.credit_limit_cents < 20000 "
         "THEN '50_to_199' ELSE '200_plus' END AS credit_band, COUNT(DISTINCT cr.id) AS "
         "customers, COUNT(rb.id) AS reservations, COALESCE(SUM(rb.status = 'completed'), 0) "
@@ -149,8 +149,8 @@ def customer_credit_band_reservations(conn: sqlite3.Connection, start: date, end
         "COALESCE(SUM(rb.hold_fee_cents), 0) AS hold_fees_cents FROM customers cr LEFT JOIN "
         "reservations rb ON rb.customer_id = cr.id AND rb.starts_at >= ? AND rb.starts_at < "
         "? GROUP BY credit_band",
-        period_bounds(start, end), rows_key="bands", key="credit_band", labels=CREDIT_BANDS,
-        totals=("no_show", "reservations"), period=(start, end), ints=("customers",
+        start, end, rows_key="bands", key="credit_band", labels=CREDIT_BANDS,
+        totals=("no_show", "reservations"), ints=("customers",
         "reservations", "completed", "no_show", "cancelled", "hold_fees_cents"),
         derived=(("no_show_permille", "permille", "no_show", "reservations"),
         ("bookings_per_customer_milli", "avg_milli", "reservations", "customers")))
