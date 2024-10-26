@@ -9,10 +9,11 @@ from voltline.domain.common import (
     BALANCE_BANDS,
     band_report,
     label_report,
+    period_bands,
+    period_labels,
 )
 from voltline.specs_people import CUSTOMER_STATUSES
 from voltline.store import Record
-from voltline.timeutil import period_bounds
 
 
 def customer_vehicle_count_band_sessions(
@@ -25,7 +26,7 @@ def customer_vehicle_count_band_sessions(
     separates fleet behaviour from single-car households without a
     fleet flag.
     """
-    return band_report(conn, "SELECT CASE WHEN (SELECT COUNT(*) FROM vehicles vcv2 WHERE "
+    return period_bands(conn, "SELECT CASE WHEN (SELECT COUNT(*) FROM vehicles vcv2 WHERE "
         "vcv2.customer_id = vcc.id) = 0 THEN 'no_vehicle' WHEN (SELECT COUNT(*) FROM "
         "vehicles vcv2 WHERE vcv2.customer_id = vcc.id) = 1 THEN 'one_vehicle' ELSE "
         "'multi_vehicle' END AS vehicle_count_band, COUNT(DISTINCT vcc.id) AS customers, "
@@ -36,13 +37,13 @@ def customer_vehicle_count_band_sessions(
         "customers vcc LEFT JOIN sessions vcs2 ON vcs2.customer_id = vcc.id AND vcs2.status "
         "= 'completed' AND vcs2.ended_at >= ? AND vcs2.ended_at < ? GROUP BY "
         "vehicle_count_band ORDER BY customers DESC, vehicle_count_band",
-        period_bounds(start, end), rows_key="bands", key="vehicle_count_band",
+        start, end, rows_key="bands", key="vehicle_count_band",
         labels=("no_vehicle", "one_vehicle", "multi_vehicle"), ints=("customers", "sessions",
         "energy_mwh", "amount_cents", "idle_minutes", "connectors", "tariffs"),
         derived=(("sessions_per_customer_milli", "avg_milli", "sessions", "customers"),
         ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions"),
         ("energy_per_customer_milli_mwh", "avg_milli", "energy_mwh", "customers")),
-        totals=("customers", "sessions", "energy_mwh", "amount_cents"), period=(start, end))
+        totals=("customers", "sessions", "energy_mwh", "amount_cents"))
 
 
 def vehicle_standard_sessions(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -52,7 +53,7 @@ def vehicle_standard_sessions(conn: sqlite3.Connection, start: date, end: date) 
     show which standards drivers actually bring. Vehicle standard per
     session, no-vehicle apart, is the demand side of that planning.
     """
-    return label_report(conn, "SELECT CASE WHEN vss2.vehicle_id IS NULL THEN 'no_vehicle' "
+    return period_labels(conn, "SELECT CASE WHEN vss2.vehicle_id IS NULL THEN 'no_vehicle' "
         "ELSE COALESCE(vsv.connector_standard, 'unknown') END AS vehicle_standard, COUNT(*) "
         "AS sessions, COALESCE(SUM(vss2.energy_mwh), 0) AS energy_mwh, "
         "COALESCE(SUM(vss2.amount_cents), 0) AS amount_cents, COALESCE(SUM(vss2.tax_cents), "
@@ -62,13 +63,13 @@ def vehicle_standard_sessions(conn: sqlite3.Connection, start: date, end: date) 
         "JOIN vehicles vsv ON vsv.id = vss2.vehicle_id WHERE vss2.status = 'completed' AND "
         "vss2.ended_at >= ? AND vss2.ended_at < ? GROUP BY vehicle_standard ORDER BY "
         "sessions DESC, vehicle_standard",
-        period_bounds(start, end), rows_key="standards", strs=("vehicle_standard", ),
+        start, end, rows_key="standards", strs=("vehicle_standard", ),
         ints=("sessions", "energy_mwh", "amount_cents", "tax_cents", "idle_minutes", "vehicles",
         "customers", "connectors"),
         derived=(("session_share_permille", "share", "sessions", "sessions"),
         ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions"),
         ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions")),
-        totals=("sessions", "energy_mwh", "amount_cents"), period=(start, end))
+        totals=("sessions", "energy_mwh", "amount_cents"))
 
 
 def customer_status_reservations(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -78,7 +79,7 @@ def customer_status_reservations(conn: sqlite3.Connection, start: date, end: dat
     drivers who can pay. Reservations by customer status counts that
     blockage and the hold fees attached to it.
     """
-    return band_report(conn, "SELECT crc.status AS customer_status, COUNT(DISTINCT crc.id) "
+    return period_bands(conn, "SELECT crc.status AS customer_status, COUNT(DISTINCT crc.id) "
         "AS customers, COUNT(crr.id) AS reservations, COALESCE(SUM(crr.status = "
         "'completed'), 0) AS completed, COALESCE(SUM(crr.status = 'booked'), 0) AS booked, "
         "COALESCE(SUM(crr.status = 'no_show'), 0) AS no_show, COALESCE(SUM(crr.status = "
@@ -87,13 +88,13 @@ def customer_status_reservations(conn: sqlite3.Connection, start: date, end: dat
         "LEFT JOIN reservations crr ON crr.customer_id = crc.id AND crr.starts_at >= ? AND "
         "crr.starts_at < ? GROUP BY customer_status ORDER BY customers DESC, "
         "customer_status",
-        period_bounds(start, end), rows_key="statuses", key="customer_status",
+        start, end, rows_key="statuses", key="customer_status",
         labels=CUSTOMER_STATUSES, ints=("customers", "reservations", "completed", "booked",
         "no_show", "cancelled", "hold_fees_cents", "connectors"),
         derived=(("no_show_permille", "permille", "no_show", "reservations"),
         ("completion_permille", "permille", "completed", "reservations"),
         ("reservations_per_customer_milli", "avg_milli", "reservations", "customers")),
-        totals=("customers", "reservations", "hold_fees_cents"), period=(start, end))
+        totals=("customers", "reservations", "hold_fees_cents"))
 
 
 def customer_balance_band_notifications(conn: sqlite3.Connection) -> Record:
