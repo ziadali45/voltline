@@ -9,6 +9,7 @@ from voltline.domain.common import (
     SCOPE_BANDS,
     band_report,
     label_report,
+    period_bands,
 )
 from voltline.specs_operations import FAULT_SEVERITIES
 from voltline.specs_platform import (
@@ -16,7 +17,6 @@ from voltline.specs_platform import (
     LOAD_REASONS,
 )
 from voltline.store import Record
-from voltline.timeutil import period_bounds
 
 
 def fault_severity_source_matrix(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -26,7 +26,7 @@ def fault_severity_source_matrix(conn: sqlite3.Connection, start: date, end: dat
     driver complaint about the same fault. Severity rows carry the
     source split so triage can trust the right channel first.
     """
-    return band_report(conn, "SELECT svf.severity AS severity, COUNT(*) AS faults, "
+    return period_bands(conn, "SELECT svf.severity AS severity, COUNT(*) AS faults, "
         "COALESCE(SUM(svf.source = 'telemetry'), 0) AS telemetry, COALESCE(SUM(svf.source = "
         "'customer'), 0) AS customer, COALESCE(SUM(svf.source = 'operator'), 0) AS "
         "operator, COALESCE(SUM(svf.source = 'inspection'), 0) AS inspection, "
@@ -36,9 +36,9 @@ def fault_severity_source_matrix(conn: sqlite3.Connection, start: date, end: dat
         "COUNT(DISTINCT svf.connector_id) AS connectors FROM faults svf WHERE "
         "svf.reported_at >= ? AND svf.reported_at < ? GROUP BY severity ORDER BY faults "
         "DESC, severity",
-        period_bounds(start, end), rows_key="severities", key="severity",
+        start, end, rows_key="severities", key="severity",
         labels=FAULT_SEVERITIES, totals=("faults", "telemetry", "customer", "open_faults"),
-        period=(start, end), ints=("faults", "telemetry", "customer", "operator", "inspection",
+        ints=("faults", "telemetry", "customer", "operator", "inspection",
         "open_faults", "resolved_faults", "charge_points", "connectors"),
         derived=(("telemetry_permille", "permille", "telemetry", "faults"),
         ("open_permille", "permille", "open_faults", "faults"),
@@ -52,7 +52,7 @@ def maintenance_estimate_band_outcomes(conn: sqlite3.Connection, start: date, en
     unestimated jobs overrun by definition. Outcomes by estimate band,
     no-estimate apart, shows where estimating discipline pays.
     """
-    return band_report(conn, "SELECT CASE WHEN ebj.estimated_cost_cents = 0 THEN "
+    return period_bands(conn, "SELECT CASE WHEN ebj.estimated_cost_cents = 0 THEN "
         "'no_estimate' WHEN ebj.estimated_cost_cents < 5000 THEN 'under_50' WHEN "
         "ebj.estimated_cost_cents < 20000 THEN '50_to_199' ELSE '200_plus' END AS "
         "estimate_band, COUNT(*) AS jobs, COALESCE(SUM(ebj.status = 'completed'), 0) AS "
@@ -65,9 +65,9 @@ def maintenance_estimate_band_outcomes(conn: sqlite3.Connection, start: date, en
         "FROM maintenance_jobs ebj LEFT JOIN faults ebf ON ebf.id = ebj.fault_id WHERE "
         "ebj.scheduled_for >= substr(?, 1, 10) AND ebj.scheduled_for < substr(?, 1, 10) "
         "GROUP BY estimate_band ORDER BY jobs DESC, estimate_band",
-        period_bounds(start, end), rows_key="bands", key="estimate_band", labels=("no_estimate",
+        start, end, rows_key="bands", key="estimate_band", labels=("no_estimate",
         "under_50", "50_to_199", "200_plus"), totals=("jobs", "completed", "estimated_cents",
-        "actual_cents"), period=(start, end), ints=("jobs", "completed", "scheduled",
+        "actual_cents"), ints=("jobs", "completed", "scheduled",
         "cancelled", "estimated_cents", "actual_cents", "fault_linked", "severe_linked",
         "technicians"), derived=(("completion_permille", "permille", "completed", "jobs"),
         ("actual_vs_estimate_permille", "permille", "actual_cents", "estimated_cents"),
@@ -82,7 +82,7 @@ def campaign_status_version_targets(conn: sqlite3.Connection, start: date, end: 
     dominates the risk. Status rows carry that spread beside target
     outcomes.
     """
-    return band_report(conn, "SELECT cvc2.status AS campaign_status, COUNT(DISTINCT cvc2.id) "
+    return period_bands(conn, "SELECT cvc2.status AS campaign_status, COUNT(DISTINCT cvc2.id) "
         "AS campaigns, COUNT(cvt.id) AS targets, COALESCE(SUM(cvt.status = 'pending'), 0) "
         "AS pending, COALESCE(SUM(cvt.status = 'updating'), 0) AS updating, "
         "COALESCE(SUM(cvt.status = 'updated'), 0) AS updated, COALESCE(SUM(cvt.status = "
@@ -92,9 +92,9 @@ def campaign_status_version_targets(conn: sqlite3.Connection, start: date, end: 
         "LEFT JOIN campaign_targets cvt ON cvt.campaign_id = cvc2.id WHERE "
         "cvc2.scheduled_for >= substr(?, 1, 10) AND cvc2.scheduled_for < substr(?, 1, 10) "
         "GROUP BY campaign_status ORDER BY campaigns DESC, campaign_status",
-        period_bounds(start, end), rows_key="statuses", key="campaign_status",
+        start, end, rows_key="statuses", key="campaign_status",
         labels=CAMPAIGN_STATUSES, totals=("campaigns", "targets", "updated", "failed"),
-        period=(start, end), ints=("campaigns", "targets", "pending", "updating", "updated",
+        ints=("campaigns", "targets", "pending", "updating", "updated",
         "failed", "rolled_back_targets", "versions", "charge_points"),
         derived=(("updated_permille", "permille", "updated", "targets"),
         ("failure_permille", "permille", "failed", "targets"),
@@ -158,7 +158,7 @@ def load_event_reason_duration(conn: sqlite3.Connection, start: date, end: date)
     minutes beside cap size so curtailment is weighed, not just
     counted.
     """
-    return band_report(conn, "SELECT ldr.reason AS reason, COUNT(*) AS events, "
+    return period_bands(conn, "SELECT ldr.reason AS reason, COUNT(*) AS events, "
         "COALESCE(SUM(ldr.status = 'completed'), 0) AS completed, COALESCE(SUM(ldr.status = "
         "'active'), 0) AS active_events, COALESCE(SUM(ldr.status = 'scheduled'), 0) AS "
         "scheduled, COALESCE(SUM(ldr.cap_kw), 0) AS cap_kw_total, COALESCE(MIN(ldr.cap_kw), "
@@ -168,8 +168,8 @@ def load_event_reason_duration(conn: sqlite3.Connection, start: date, end: date)
         "COALESCE(SUM(lds2.status = 'active'), 0) AS active_site_events FROM load_events "
         "ldr JOIN sites lds2 ON lds2.id = ldr.site_id WHERE ldr.starts_at >= ? AND "
         "ldr.starts_at < ? GROUP BY reason ORDER BY events DESC, reason",
-        period_bounds(start, end), rows_key="reasons", key="reason", labels=LOAD_REASONS,
-        totals=("events", "cap_kw_total", "duration_minutes"), period=(start, end),
+        start, end, rows_key="reasons", key="reason", labels=LOAD_REASONS,
+        totals=("events", "cap_kw_total", "duration_minutes"),
         ints=("events", "completed", "active_events", "scheduled", "cap_kw_total", "min_cap_kw",
         "max_cap_kw", "duration_minutes", "sites", "active_site_events"),
         derived=(("average_duration_milli_minutes", "avg_milli", "duration_minutes", "events"),
