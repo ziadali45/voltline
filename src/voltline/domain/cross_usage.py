@@ -8,12 +8,12 @@ from datetime import date
 from voltline.domain.common import (
     POWER_BANDS,
     WEEKDAY_NAMES,
-    band_report,
     label_report,
+    period_bands,
+    period_labels,
 )
 from voltline.specs_people import CUSTOMER_STATUSES
 from voltline.store import Record
-from voltline.timeutil import period_bounds
 
 
 def session_weekday_band_customers(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -23,7 +23,7 @@ def session_weekday_band_customers(conn: sqlite3.Connection, start: date, end: d
     they price and staff differently. Sessions by weekday carry
     customer spread so a fleet rota is not mistaken for public demand.
     """
-    return band_report(conn, "SELECT CASE strftime('%w', sws.started_at) WHEN '1' THEN "
+    return period_bands(conn, "SELECT CASE strftime('%w', sws.started_at) WHEN '1' THEN "
         "'monday' WHEN '2' THEN 'tuesday' WHEN '3' THEN 'wednesday' WHEN '4' THEN "
         "'thursday' WHEN '5' THEN 'friday' WHEN '6' THEN 'saturday' ELSE 'sunday' END AS "
         "weekday, COUNT(*) AS sessions, COALESCE(SUM(sws.energy_mwh), 0) AS energy_mwh, "
@@ -33,8 +33,8 @@ def session_weekday_band_customers(conn: sqlite3.Connection, start: date, end: d
         "COUNT(DISTINCT sws.vehicle_id) AS vehicles FROM sessions sws WHERE sws.status = "
         "'completed' AND sws.ended_at >= ? AND sws.ended_at < ? GROUP BY weekday ORDER BY "
         "sessions DESC, weekday",
-        period_bounds(start, end), rows_key="weekdays", key="weekday", labels=WEEKDAY_NAMES,
-        totals=("sessions", "energy_mwh", "amount_cents"), period=(start, end),
+        start, end, rows_key="weekdays", key="weekday", labels=WEEKDAY_NAMES,
+        totals=("sessions", "energy_mwh", "amount_cents"),
         ints=("sessions", "energy_mwh", "amount_cents", "idle_minutes", "customers",
         "connectors", "vehicles"),
         derived=(("session_share_permille", "share", "sessions", "sessions"),
@@ -49,7 +49,7 @@ def reservation_weekday_outcomes(conn: sqlite3.Connection, start: date, end: dat
     Outcomes by weekday shows where hold fees and reminders should
     concentrate.
     """
-    return band_report(conn, "SELECT CASE strftime('%w', rwr.starts_at) WHEN '1' THEN "
+    return period_bands(conn, "SELECT CASE strftime('%w', rwr.starts_at) WHEN '1' THEN "
         "'monday' WHEN '2' THEN 'tuesday' WHEN '3' THEN 'wednesday' WHEN '4' THEN "
         "'thursday' WHEN '5' THEN 'friday' WHEN '6' THEN 'saturday' ELSE 'sunday' END AS "
         "weekday, COUNT(*) AS reservations, COALESCE(SUM(rwr.status = 'completed'), 0) AS "
@@ -60,8 +60,8 @@ def reservation_weekday_outcomes(conn: sqlite3.Connection, start: date, end: dat
         "rwr.customer_id) AS customers, COUNT(DISTINCT rwr.connector_id) AS connectors FROM "
         "reservations rwr WHERE rwr.starts_at >= ? AND rwr.starts_at < ? GROUP BY weekday "
         "ORDER BY reservations DESC, weekday",
-        period_bounds(start, end), rows_key="weekdays", key="weekday", labels=WEEKDAY_NAMES,
-        totals=("reservations", "completed", "no_show", "hold_fees_cents"), period=(start, end),
+        start, end, rows_key="weekdays", key="weekday", labels=WEEKDAY_NAMES,
+        totals=("reservations", "completed", "no_show", "hold_fees_cents"),
         ints=("reservations", "completed", "booked", "no_show", "cancelled", "expired",
         "hold_fees_cents", "customers", "connectors"),
         derived=(("no_show_permille", "permille", "no_show", "reservations"),
@@ -76,7 +76,7 @@ def site_city_faults(conn: sqlite3.Connection, start: date, end: date) -> Record
     be readable by city. Faults per site by city, unknown city apart,
     is that dispatch view.
     """
-    return label_report(conn, "SELECT COALESCE(cfs.city, 'unknown_city') AS city, "
+    return period_labels(conn, "SELECT COALESCE(cfs.city, 'unknown_city') AS city, "
         "COUNT(DISTINCT cfs.id) AS sites, COUNT(DISTINCT cfp.id) AS charge_points, "
         "COUNT(cff2.id) AS faults, COALESCE(SUM(cff2.severity IN ('high', 'critical')), 0) "
         "AS severe, COALESCE(SUM(cff2.status IN ('open', 'acknowledged', 'in_progress')), "
@@ -84,8 +84,8 @@ def site_city_faults(conn: sqlite3.Connection, start: date, end: date) -> Record
         "resolved_faults FROM sites cfs JOIN charge_points cfp ON cfp.site_id = cfs.id LEFT "
         "JOIN faults cff2 ON cff2.charge_point_id = cfp.id AND cff2.reported_at >= ? AND "
         "cff2.reported_at < ? GROUP BY city ORDER BY sites DESC, city",
-        period_bounds(start, end), rows_key="cities", strs=("city", ), totals=("sites",
-        "charge_points", "faults", "open_faults"), period=(start, end), ints=("sites",
+        start, end, rows_key="cities", strs=("city", ), totals=("sites",
+        "charge_points", "faults", "open_faults"), ints=("sites",
         "charge_points", "faults", "severe", "open_faults", "resolved_faults"),
         derived=(("faults_per_site_milli", "avg_milli", "faults", "sites"),
         ("severe_permille", "permille", "severe", "faults"),
@@ -99,7 +99,7 @@ def connector_power_band_customers(conn: sqlite3.Connection, start: date, end: d
     power band carry customer spread so capacity decisions rest on
     breadth of demand, not one account's rota.
     """
-    return band_report(conn, "SELECT CASE WHEN pwc.max_power_kw < 22 THEN 'under_22kw' WHEN "
+    return period_bands(conn, "SELECT CASE WHEN pwc.max_power_kw < 22 THEN 'under_22kw' WHEN "
         "pwc.max_power_kw < 50 THEN '22_to_49kw' WHEN pwc.max_power_kw < 150 THEN "
         "'50_to_149kw' ELSE '150_plus_kw' END AS power_band, COUNT(DISTINCT pwc.id) AS "
         "connectors, COUNT(DISTINCT pwc.charge_point_id) AS charge_points, COUNT(pws.id) AS "
@@ -109,8 +109,8 @@ def connector_power_band_customers(conn: sqlite3.Connection, start: date, end: d
         "pws.customer_id) AS customers FROM connectors pwc LEFT JOIN sessions pws ON "
         "pws.connector_id = pwc.id AND pws.status = 'completed' AND pws.ended_at >= ? AND "
         "pws.ended_at < ? GROUP BY power_band ORDER BY connectors DESC, power_band",
-        period_bounds(start, end), rows_key="bands", key="power_band", labels=POWER_BANDS,
-        totals=("connectors", "sessions", "energy_mwh", "amount_cents"), period=(start, end),
+        start, end, rows_key="bands", key="power_band", labels=POWER_BANDS,
+        totals=("connectors", "sessions", "energy_mwh", "amount_cents"),
         ints=("connectors", "charge_points", "sessions", "energy_mwh", "amount_cents",
         "idle_minutes", "customers"),
         derived=(("sessions_per_connector_milli", "avg_milli", "sessions", "connectors"),
@@ -125,7 +125,7 @@ def customer_status_sessions(conn: sqlite3.Connection, start: date, end: date) -
     collection risk. Sessions by current customer status sizes that
     risk in energy and money.
     """
-    return band_report(conn, "SELECT csc3.status AS customer_status, COUNT(DISTINCT csc3.id) "
+    return period_bands(conn, "SELECT csc3.status AS customer_status, COUNT(DISTINCT csc3.id) "
         "AS customers, COUNT(css.id) AS sessions, COALESCE(SUM(css.energy_mwh), 0) AS "
         "energy_mwh, COALESCE(SUM(css.amount_cents), 0) AS amount_cents, "
         "COALESCE(SUM(css.idle_minutes), 0) AS idle_minutes, COUNT(DISTINCT "
@@ -133,9 +133,9 @@ def customer_status_sessions(conn: sqlite3.Connection, start: date, end: date) -
         "customers csc3 LEFT JOIN sessions css ON css.customer_id = csc3.id AND css.status "
         "= 'completed' AND css.ended_at >= ? AND css.ended_at < ? GROUP BY customer_status "
         "ORDER BY customers DESC, customer_status",
-        period_bounds(start, end), rows_key="statuses", key="customer_status",
+        start, end, rows_key="statuses", key="customer_status",
         labels=CUSTOMER_STATUSES, totals=("customers", "sessions", "energy_mwh",
-        "amount_cents"), period=(start, end), ints=("customers", "sessions", "energy_mwh",
+        "amount_cents"), ints=("customers", "sessions", "energy_mwh",
         "amount_cents", "idle_minutes", "connectors", "tariffs"),
         derived=(("sessions_per_customer_milli", "avg_milli", "sessions", "customers"),
         ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions"),
