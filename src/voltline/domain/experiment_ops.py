@@ -260,3 +260,32 @@ def conclude_experiment(conn: sqlite3.Connection, experiment_id: int, *,
         return {"experiment": concluded, "results": results}
 
 
+def experiment_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Experiments starting in a period: status, decisions, enrolment."""
+    if end < start:
+        raise ValidationError("report period ends before it starts",
+                              code="bad_period")
+    rows = conn.execute(
+        "SELECT pe.id, pe.name, pe.status, pe.decision,"
+        " (SELECT COUNT(*) FROM experiment_assignments ea"
+        "  WHERE ea.pricing_experiment_id = pe.id) AS assigned"
+        " FROM pricing_experiments pe"
+        " WHERE pe.starts_on >= ? AND pe.starts_on <= ? ORDER BY pe.id",
+        (start.isoformat(), end.isoformat())).fetchall()
+    by_status: dict[str, int] = {}
+    by_decision: dict[str, int] = {}
+    experiments: list[Record] = []
+    for row in rows:
+        by_status[str(row["status"])] = by_status.get(str(row["status"]), 0) + 1
+        if row["decision"]:
+            by_decision[str(row["decision"])] = \
+                by_decision.get(str(row["decision"]), 0) + 1
+        experiments.append({"experiment_id": int(row["id"]),
+                            "name": str(row["name"]),
+                            "status": str(row["status"]),
+                            "decision": row["decision"],
+                            "assigned_customers": int(row["assigned"])})
+    return {"period": [start.isoformat(), end.isoformat()],
+            "experiments": experiments, "by_status": by_status,
+            "by_decision": by_decision,
+            "total_assigned": sum(int(e["assigned_customers"]) for e in experiments)}  # type: ignore[arg-type]
