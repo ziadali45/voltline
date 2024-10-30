@@ -20,6 +20,7 @@ from voltline.cli_commissioning import register_commissioning_commands
 from voltline.cli_common import Context, Handler
 from voltline.cli_disputes import register_dispute_commands
 from voltline.cli_entities import register_entity_commands
+from voltline.cli_experiment import register_experiment_commands
 from voltline.cli_finance import register_finance_commands
 from voltline.cli_fleet import register_fleet_commands
 from voltline.cli_grid import register_grid_commands
@@ -93,6 +94,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_commissioning_commands(subparsers)
     register_procurement_commands(subparsers)
     register_supply_commands(subparsers)
+    register_experiment_commands(subparsers)
     return parser
 
 
