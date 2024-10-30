@@ -1059,3 +1059,22 @@ write in their help text and require `--actor` like every mutation.
   [--for-breach]`, `expire-due --today`, `expiring --today`,
   `supply-bill report --from --to` — notice discipline, expiry
   sweep, and billed-versus-expected variance by supplier.
+
+## Pricing experiments
+
+- `pricing-experiment draft --name --hypothesis
+  --treatment-discount-bps --allocation-permille --starts-on
+  --ends-on [--tariff-id]` — hypothesis stated before results exist;
+  allocation must leave both variants populated.
+- `pricing-experiment start|pause|resume ID [--today]` — assignment
+  only while running and inside the window.
+- `pricing-experiment assign ID --customer-id --on` — deterministic
+  hash bucket per customer; re-assigning returns the existing
+  variant instead of re-rolling. `variant ID --customer-id` answers
+  the discount that driver should see right now.
+- `pricing-experiment results ID` — revenue per assigned driver by
+  variant, lift in permille, declared versus actual allocation, and
+  sample-size warnings named rather than hidden.
+- `pricing-experiment conclude ID --decision adopt|reject|
+  inconclusive --summary --on`, `report --from --to` — the decision
+  is stored with the results it rests on.
