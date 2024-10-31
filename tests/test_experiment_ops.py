@@ -1,0 +1,154 @@
+"""Pricing experiments: deterministic assignment, lift, decisions."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
+
+from conftest import ACTOR, make
+from voltline.domain import charging, experiment_ops
+from voltline.errors import StateError, ValidationError
+from voltline.store import Record, rid
+
+START = date(2026, 12, 1)
+END = date(2026, 12, 31)
+
+
+def _experiment(conn: sqlite3.Connection, name: str = "offpeak-10",
+                **kw: object) -> Record:
+    values: dict[str, object] = {
+        "actor": ACTOR, "name": name,
+        "hypothesis": "10% off-peak discount lifts revenue per driver",
+        "treatment_discount_bps": 1_000, "allocation_permille": 500,
+        "starts_on": START, "ends_on": END}
+    values.update(kw)
+    return experiment_ops.draft_experiment(conn, **values)  # type: ignore[arg-type]
+
+
+def _running(conn: sqlite3.Connection, name: str = "offpeak-10",
+             **kw: object) -> Record:
+    experiment = _experiment(conn, name, **kw)
+    return experiment_ops.start_experiment(
+        conn, rid(experiment), actor=ACTOR, today=START)
+
+
+def _charge(conn: sqlite3.Connection, network: dict[str, Record],
+            customer_id: int, when: datetime) -> None:
+    session = charging.start_session(
+        conn, actor=ACTOR, connector_id=rid(network["connector"]),
+        tariff_id=rid(network["tariff"]), customer_id=customer_id,
+        start_meter_mwh=1_000_000, started_at=when)
+    charging.stop_session(
+        conn, rid(session), actor=ACTOR, end_meter_mwh=21_000_000,
+        ended_at=when + timedelta(hours=1))
+
+
+def test_draft_validation_and_window(conn: sqlite3.Connection) -> None:
+    with pytest.raises(ValidationError) as hypothesis:
+        _experiment(conn, hypothesis="  ")
+    assert hypothesis.value.code == "blank_hypothesis"
+    with pytest.raises(ValidationError) as allocation:
+        _experiment(conn, allocation_permille=1000)
+    assert allocation.value.code == "bad_allocation"
+    experiment = _experiment(conn)
+    with pytest.raises(StateError) as duplicate:
+        _experiment(conn)
+    assert duplicate.value.code == "experiment_taken"
+    with pytest.raises(StateError) as late:
+        experiment_ops.start_experiment(
+            conn, rid(experiment), actor=ACTOR, today=date(2027, 1, 15))
+    assert late.value.code == "experiment_window_passed"
+
+
+def test_assignment_is_deterministic_and_idempotent(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    experiment = _running(conn)
+    customer_id = rid(network["customer"])
+    first = experiment_ops.assign_customer(
+        conn, rid(experiment), actor=ACTOR, customer_id=customer_id, on=START)
+    second = experiment_ops.assign_customer(
+        conn, rid(experiment), actor=ACTOR, customer_id=customer_id,
+        on=date(2026, 12, 20))
+    assert rid(second) == rid(first)
+    assert second["variant"] == first["variant"]
+    assert first["bucket"] == experiment_ops.bucket_for(
+        rid(experiment), customer_id)
+    expected_variant = "treatment" if int(first["bucket"]) < 500 else "control"  # type: ignore[arg-type]
+    assert first["variant"] == expected_variant
+    view = experiment_ops.customer_variant(conn, rid(experiment), customer_id)
+    assert view["variant"] == expected_variant
+    assert view["discount_bps"] == (1_000 if expected_variant == "treatment" else 0)
+    stranger = make(conn, "customer")
+    unassigned = experiment_ops.customer_variant(
+        conn, rid(experiment), rid(stranger))
+    assert unassigned["variant"] is None
+    assert unassigned["discount_bps"] == 0
+
+
+def test_assignment_requires_running_experiment(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    draft = _experiment(conn, "not-started")
+    with pytest.raises(StateError) as refused:
+        experiment_ops.assign_customer(
+            conn, rid(draft), actor=ACTOR,
+            customer_id=rid(network["customer"]), on=START)
+    assert refused.value.code == "experiment_not_running"
+    running = _running(conn, "paused-one")
+    experiment_ops.pause_experiment(conn, rid(running), actor=ACTOR)
+    with pytest.raises(StateError):
+        experiment_ops.assign_customer(
+            conn, rid(running), actor=ACTOR,
+            customer_id=rid(network["customer"]), on=START)
+    experiment_ops.resume_experiment(
+        conn, rid(running), actor=ACTOR, today=date(2026, 12, 10))
+    assigned = experiment_ops.assign_customer(
+        conn, rid(running), actor=ACTOR,
+        customer_id=rid(network["customer"]), on=date(2026, 12, 10))
+    assert assigned["assigned_on"] == "2026-12-10"
+    with pytest.raises(ValidationError) as outside:
+        experiment_ops.assign_customer(
+            conn, rid(running), actor=ACTOR,
+            customer_id=rid(make(conn, "customer")), on=date(2027, 1, 5))
+    assert outside.value.code == "assign_outside_window"
+
+
+def test_results_lift_from_revenue_per_assigned_driver(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    experiment = _running(conn, "lift-test")
+    assignments = []
+    for _seat in range(40):
+        customer = make(conn, "customer")
+        assignments.append(experiment_ops.assign_customer(
+            conn, rid(experiment), actor=ACTOR, customer_id=rid(customer),
+            on=START))
+    treatment = [a for a in assignments if a["variant"] == "treatment"]
+    control = [a for a in assignments if a["variant"] == "control"]
+    assert treatment and control
+    hour = 0
+    for assignment in control:
+        _charge(conn, network, int(assignment["customer_id"]),  # type: ignore[arg-type]
+                datetime(2026, 12, 2, tzinfo=UTC) + timedelta(hours=hour))
+        hour += 2
+    for assignment in treatment:
+        for _repeat in range(2):
+            _charge(conn, network, int(assignment["customer_id"]),  # type: ignore[arg-type]
+                    datetime(2026, 12, 2, tzinfo=UTC) + timedelta(hours=hour))
+            hour += 2
+    results = experiment_ops.experiment_results(conn, rid(experiment))
+    assert results["control"]["assigned_customers"] == len(control)
+    assert results["treatment"]["assigned_customers"] == len(treatment)
+    assert results["control"]["revenue_per_assigned_cents"] == 950
+    assert results["treatment"]["revenue_per_assigned_cents"] == 1_900
+    assert results["lift_permille"] == 1000
+    assert results["control"]["activation_permille"] == 1000
+    assert results["declared_allocation_permille"] == 500
+    assert results["actual_allocation_permille"] == len(treatment) * 25
+    assert results["warnings"] == [] or all(
+        "under the 30 minimum" in warning for warning in results["warnings"])
+
+
