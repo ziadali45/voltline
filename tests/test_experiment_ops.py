@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, make
+from conftest import ACTOR, cli_json, make
 from voltline.domain import charging, experiment_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -152,3 +153,84 @@ def test_results_lift_from_revenue_per_assigned_driver(
         "under the 30 minimum" in warning for warning in results["warnings"])
 
 
+def test_small_sample_warning_is_named(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    experiment = _running(conn, "tiny-test")
+    experiment_ops.assign_customer(
+        conn, rid(experiment), actor=ACTOR,
+        customer_id=rid(network["customer"]), on=START)
+    results = experiment_ops.experiment_results(conn, rid(experiment))
+    assert len(results["warnings"]) == 2
+    assert results["lift_permille"] is None
+    empty_side = "control" if results["treatment"]["assigned_customers"] else "treatment"
+    assert results[empty_side]["revenue_per_assigned_cents"] is None
+
+
+def test_conclude_records_decision_with_results(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    experiment = _running(conn, "decide-me")
+    experiment_ops.assign_customer(
+        conn, rid(experiment), actor=ACTOR,
+        customer_id=rid(network["customer"]), on=START)
+    with pytest.raises(ValidationError) as decision:
+        experiment_ops.conclude_experiment(
+            conn, rid(experiment), actor=ACTOR, decision="ship-it",
+            summary="looks good", on=date(2026, 12, 31))
+    assert decision.value.code == "bad_decision"
+    concluded = experiment_ops.conclude_experiment(
+        conn, rid(experiment), actor=ACTOR, decision="inconclusive",
+        summary="one driver is not evidence either way", on=date(2026, 12, 31))
+    assert concluded["experiment"]["status"] == "concluded"
+    assert concluded["experiment"]["decision"] == "inconclusive"
+    assert concluded["results"]["warnings"]
+    view = experiment_ops.customer_variant(
+        conn, rid(experiment), rid(network["customer"]))
+    assert view["discount_bps"] == 0
+    with pytest.raises(StateError):
+        experiment_ops.conclude_experiment(
+            conn, rid(experiment), actor=ACTOR, decision="adopt",
+            summary="again", on=date(2027, 1, 2))
+
+
+def test_experiment_report_by_status_and_decision(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    running = _running(conn, "report-running")
+    experiment_ops.assign_customer(
+        conn, rid(running), actor=ACTOR,
+        customer_id=rid(network["customer"]), on=START)
+    _experiment(conn, "report-draft")
+    report = experiment_ops.experiment_report(conn, START, END)
+    assert report["by_status"] == {"running": 1, "draft": 1}
+    assert report["total_assigned"] == 1
+    assert [e["name"] for e in report["experiments"]] == [
+        "report-running", "report-draft"]
+
+
+def test_experiment_cli_round_trip(db_path: Path) -> None:
+    customer = cli_json(db_path, "customer", "create", "--name", "Lena",
+                        "--email", "lena@example.com")
+    experiment = cli_json(
+        db_path, "pricing-experiment", "draft", "--name", "cli-offpeak",
+        "--hypothesis", "discount lifts off-peak use",
+        "--treatment-discount-bps", "1000", "--allocation-permille", "500",
+        "--starts-on", "2026-12-01", "--ends-on", "2026-12-31")
+    cli_json(db_path, "pricing-experiment", "start", str(experiment["id"]),
+             "--today", "2026-12-01")
+    assigned = cli_json(
+        db_path, "pricing-experiment", "assign", str(experiment["id"]),
+        "--customer-id", str(customer["id"]), "--on", "2026-12-01")
+    assert assigned["variant"] in ("control", "treatment")
+    view = cli_json(db_path, "pricing-experiment", "variant",
+                    str(experiment["id"]), "--customer-id", str(customer["id"]))
+    assert view["variant"] == assigned["variant"]
+    results = cli_json(db_path, "pricing-experiment", "results",
+                       str(experiment["id"]))
+    assert results["declared_allocation_permille"] == 500
+    concluded = cli_json(
+        db_path, "pricing-experiment", "conclude", str(experiment["id"]),
+        "--decision", "inconclusive", "--summary", "sample too small",
+        "--on", "2026-12-31")
+    assert concluded["experiment"]["decision"] == "inconclusive"
