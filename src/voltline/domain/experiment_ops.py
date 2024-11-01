@@ -217,16 +217,17 @@ def experiment_results(conn: sqlite3.Connection, experiment_id: int) -> Record:
     if isinstance(control_rate, int) and isinstance(treatment_rate, int) \
             and control_rate > 0:
         lift = round_ratio((treatment_rate - control_rate) * 1000, control_rate)
-    assigned_total = int(control["assigned_customers"]) + int(  # type: ignore[arg-type]
-        treatment["assigned_customers"])  # type: ignore[arg-type]
+    assigned_total = as_int(control, "assigned_customers") \
+        + as_int(treatment, "assigned_customers")
     warnings: list[str] = []
     for side in (control, treatment):
-        if int(side["assigned_customers"]) < _MIN_SAMPLE:  # type: ignore[arg-type]
+        if as_int(side, "assigned_customers") < _MIN_SAMPLE:
             warnings.append(
                 f"{side['variant']} has {side['assigned_customers']} assigned "
                 f"customers, under the {_MIN_SAMPLE} minimum for a readable lift")
     actual_allocation = permille_of(
-        int(treatment["assigned_customers"]), assigned_total) if assigned_total else None  # type: ignore[arg-type]
+        as_int(treatment, "assigned_customers"), assigned_total) \
+        if assigned_total else None
     return {"experiment_id": experiment_id,
             "status": as_str(experiment, "status"),
             "control": control, "treatment": treatment,
@@ -288,4 +289,5 @@ def experiment_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
     return {"period": [start.isoformat(), end.isoformat()],
             "experiments": experiments, "by_status": by_status,
             "by_decision": by_decision,
-            "total_assigned": sum(int(e["assigned_customers"]) for e in experiments)}  # type: ignore[arg-type]
+            "total_assigned": sum(
+                as_int(e, "assigned_customers") for e in experiments)}
