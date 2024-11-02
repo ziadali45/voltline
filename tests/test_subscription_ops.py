@@ -356,3 +356,45 @@ def test_subscription_cli_round_trip(db_path: Path) -> None:
     loyalty = cli_json(db_path, "customer", "loyalty", str(customer["id"]),
                        "--today", "2027-11-01")
     assert loyalty["balance_points"] == 750
+
+
+def test_points_input_guards_and_ownership(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    customer_id = rid(network["customer"])
+    with pytest.raises(ValidationError) as award:
+        loyalty_ops.award_points(
+            conn, actor=ACTOR, customer_id=customer_id, points=0,
+            reason="welcome", on=date(2027, 1, 1))
+    assert award.value.code == "bad_points"
+    with pytest.raises(ValidationError) as expiry:
+        loyalty_ops.award_points(
+            conn, actor=ACTOR, customer_id=customer_id, points=10,
+            reason="welcome", on=date(2027, 1, 1),
+            expires_on=date(2026, 12, 31))
+    assert expiry.value.code == "expiry_before_earn"
+    with pytest.raises(ValidationError) as redeem:
+        loyalty_ops.redeem_points(
+            conn, actor=ACTOR, customer_id=customer_id, points=-5,
+            reason="coffee", on=date(2027, 1, 2))
+    assert redeem.value.code == "bad_points"
+    with pytest.raises(ValidationError) as adjust:
+        loyalty_ops.adjust_points(
+            conn, actor=ACTOR, customer_id=customer_id, delta=0,
+            reason="audit", on=date(2027, 1, 2))
+    assert adjust.value.code == "bad_points"
+    other = make(conn, "customer", name="Other Driver",
+                 email="other@example.com", status="active")
+    plan = _plan(conn)
+    subscription = _subscribe(conn, network, plan)
+    with pytest.raises(StateError) as foreign:
+        loyalty_ops.award_points(
+            conn, actor=ACTOR, customer_id=rid(other), points=10,
+            reason="welcome", on=date(2027, 1, 1),
+            subscription_id=rid(subscription))
+    assert foreign.value.code == "subscription_customer"
+    own = loyalty_ops.award_points(
+        conn, actor=ACTOR, customer_id=customer_id, points=10,
+        reason="welcome", on=date(2027, 1, 1),
+        subscription_id=rid(subscription))
+    assert own["balance_after"] == 10
