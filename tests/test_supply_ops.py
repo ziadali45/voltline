@@ -255,3 +255,79 @@ def test_supply_cli_round_trip(db_path: Path) -> None:
     expiring = cli_json(db_path, "supply-contract", "expiring",
                         "--today", "2027-11-01", "--within-days", "90")
     assert expiring["expiring_count"] == 1
+
+
+def test_supply_input_guards(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    with pytest.raises(ValidationError) as rate:
+        _contract(conn, network, "SUP-NEG", unit_rate_cents_per_kwh=-1)
+    assert rate.value.code == "bad_supply_price"
+    with pytest.raises(ValidationError) as capacity:
+        _contract(conn, network, "SUP-CAP", contracted_capacity_kw=0)
+    assert capacity.value.code == "bad_capacity"
+    contract = _active(conn, network, "SUP-GUARDS")
+    with pytest.raises(StateError) as duplicate:
+        _contract(conn, network, "SUP-GUARDS")
+    assert duplicate.value.code == "contract_taken"
+    with pytest.raises(StateError) as reactivate:
+        supply_ops.activate_contract(conn, rid(contract), actor=ACTOR)
+    assert reactivate.value.code == "contract_not_draft"
+    with pytest.raises(ValidationError) as period:
+        supply_ops.record_bill(
+            conn, rid(contract), actor=ACTOR, bill_reference="GP-BAD",
+            period_start=date(2027, 4, 30), period_end=date(2027, 4, 1),
+            metered_energy_mwh=1, billed_energy_mwh=1,
+            billed_amount_cents=1, due_on=date(2027, 5, 21))
+    assert period.value.code == "bad_bill_period"
+    with pytest.raises(ValidationError) as negative:
+        supply_ops.record_bill(
+            conn, rid(contract), actor=ACTOR, bill_reference="GP-NEG",
+            period_start=date(2027, 4, 1), period_end=date(2027, 4, 30),
+            metered_energy_mwh=-1, billed_energy_mwh=1,
+            billed_amount_cents=1, due_on=date(2027, 5, 21))
+    assert negative.value.code == "bad_bill_amount"
+    bill = _april_bill(conn, rid(contract))
+    with pytest.raises(StateError) as undisputed:
+        supply_ops.resolve_dispute(
+            conn, rid(bill), actor=ACTOR, outcome="accepted")
+    assert undisputed.value.code == "bill_not_disputed"
+    with pytest.raises(ValidationError) as outcome:
+        supply_ops.resolve_dispute(
+            conn, rid(bill), actor=ACTOR, outcome="ignored")
+    assert outcome.value.code == "bad_dispute_outcome"
+    with pytest.raises(ValidationError) as window:
+        supply_ops.expiring_contracts(conn, date(2027, 1, 1), within_days=-1)
+    assert window.value.code == "bad_within_days"
+    with pytest.raises(ValidationError) as report_period:
+        supply_ops.supply_report(conn, date(2027, 5, 1), date(2027, 4, 1))
+    assert report_period.value.code == "bad_period"
+
+
+def test_dispute_accepted_and_corrected_paths(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    contract = _active(conn, network, "SUP-DISPUTE")
+    disputed = _april_bill(conn, rid(contract),
+                           billed_cents=APRIL_EXPECTED + 50_000,
+                           reference="GP-DISPUTED")
+    checked = supply_ops.verify_bill(conn, rid(disputed), actor=ACTOR)
+    assert checked["verdict"] == "disputed"
+    with pytest.raises(ValidationError) as missing:
+        supply_ops.resolve_dispute(
+            conn, rid(disputed), actor=ACTOR, outcome="corrected")
+    assert missing.value.code == "missing_corrected_amount"
+    corrected = supply_ops.resolve_dispute(
+        conn, rid(disputed), actor=ACTOR, outcome="corrected",
+        corrected_amount_cents=APRIL_EXPECTED)
+    assert corrected["status"] == "verified"
+    may = supply_ops.record_bill(
+        conn, rid(contract), actor=ACTOR, bill_reference="GP-2027-05",
+        period_start=date(2027, 5, 1), period_end=date(2027, 5, 31),
+        metered_energy_mwh=APRIL_METERED, billed_energy_mwh=APRIL_METERED,
+        billed_amount_cents=APRIL_EXPECTED + 60_000, due_on=date(2027, 6, 21))
+    may_checked = supply_ops.verify_bill(conn, rid(may), actor=ACTOR)
+    assert may_checked["verdict"] == "disputed"
+    accepted = supply_ops.resolve_dispute(
+        conn, rid(may), actor=ACTOR, outcome="accepted")
+    assert accepted["status"] == "verified"
