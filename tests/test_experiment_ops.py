@@ -234,3 +234,45 @@ def test_experiment_cli_round_trip(db_path: Path) -> None:
         "--decision", "inconclusive", "--summary", "sample too small",
         "--on", "2026-12-31")
     assert concluded["experiment"]["decision"] == "inconclusive"
+
+
+def test_experiment_lifecycle_guards(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    with pytest.raises(ValidationError) as window:
+        _experiment(conn, "backwards", ends_on=START)
+    assert window.value.code == "bad_experiment_window"
+    with pytest.raises(ValidationError) as discount:
+        _experiment(conn, "too-deep", treatment_discount_bps=9_500)
+    assert discount.value.code == "bad_discount"
+    scoped = _experiment(conn, "tariff-scoped",
+                         tariff_id=rid(network["tariff"]))
+    assert scoped["tariff_id"] == rid(network["tariff"])
+    with pytest.raises(StateError) as pause_draft:
+        experiment_ops.pause_experiment(conn, rid(scoped), actor=ACTOR)
+    assert pause_draft.value.code == "experiment_not_running"
+    with pytest.raises(StateError) as resume_draft:
+        experiment_ops.resume_experiment(
+            conn, rid(scoped), actor=ACTOR, today=START)
+    assert resume_draft.value.code == "experiment_not_paused"
+    experiment_ops.start_experiment(conn, rid(scoped), actor=ACTOR, today=START)
+    with pytest.raises(StateError) as restart:
+        experiment_ops.start_experiment(
+            conn, rid(scoped), actor=ACTOR, today=START)
+    assert restart.value.code == "experiment_not_draft"
+    suspended = make(conn, "customer", name="Suspended Driver",
+                     email="suspended@example.com", status="suspended")
+    with pytest.raises(StateError) as inactive:
+        experiment_ops.assign_customer(
+            conn, rid(scoped), actor=ACTOR, customer_id=rid(suspended),
+            on=START)
+    assert inactive.value.code == "customer_not_active"
+    experiment_ops.pause_experiment(conn, rid(scoped), actor=ACTOR)
+    with pytest.raises(StateError) as late_resume:
+        experiment_ops.resume_experiment(
+            conn, rid(scoped), actor=ACTOR, today=date(2027, 1, 15))
+    assert late_resume.value.code == "experiment_window_passed"
+    with pytest.raises(ValidationError) as report_period:
+        experiment_ops.experiment_report(
+            conn, date(2027, 2, 1), date(2027, 1, 1))
+    assert report_period.value.code == "bad_period"
