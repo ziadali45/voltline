@@ -40,7 +40,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `commissioning-project`, `commissioning-check`,
 `purchase-order`, `purchase-order-line`, `goods-receipt`,
 `supply-contract`, `supply-bill`, `rate-change`,
-`pricing-experiment`, `experiment-assignment`.
+`pricing-experiment`, `experiment-assignment`,
+`payment-method-record`, `billing-run`, `billing-run-item`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
