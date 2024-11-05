@@ -15,11 +15,13 @@ so the record would be fiction.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, datetime, time, timedelta
 
+from voltline.domain import invoicing
 from voltline.domain.common import (
     apply,
     as_int,
+    as_opt_int,
     as_str,
     insert,
     load,
@@ -27,6 +29,7 @@ from voltline.domain.common import (
 )
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
+from voltline.timeutil import UTC
 
 _RETRY_BACKOFF_DAYS = (1, 3, 7)
 _GATEWAY_METHOD = {"card": "card", "bank_account": "bank_transfer",
@@ -127,5 +130,196 @@ def revoke_method(conn: sqlite3.Connection, method_id: int, *,
                 apply(conn, "payment_method_record", promoted, actor,
                       is_default=True)
         return {"method": revoked, "promoted_default_id": promoted}
+
+
+def expiring_methods(conn: sqlite3.Connection, today: date, *,
+                     within_days: int = 60) -> Record:
+    """Active cards expiring soon, default methods first."""
+    if within_days < 0:
+        raise ValidationError("within_days must not be negative",
+                              code="bad_within_days")
+    horizon = today + timedelta(days=within_days)
+    rows = conn.execute(
+        "SELECT id, customer_id, kind, brand, last4, expiry_month, expiry_year,"
+        " is_default FROM payment_method_records WHERE status = 'active'"
+        " AND expiry_year IS NOT NULL ORDER BY is_default DESC, expiry_year,"
+        " expiry_month, id").fetchall()
+    expiring: list[Record] = []
+    for row in rows:
+        year, month = int(row["expiry_year"]), int(row["expiry_month"])
+        month_end = date(year + (month == 12), month % 12 + 1, 1) \
+            - timedelta(days=1)
+        if today <= month_end <= horizon:
+            expiring.append({
+                "method_id": int(row["id"]),
+                "customer_id": int(row["customer_id"]),
+                "kind": str(row["kind"]), "brand": row["brand"],
+                "last4": str(row["last4"]),
+                "expires_end_of": month_end.isoformat(),
+                "is_default": bool(row["is_default"])})
+    return {"today": today.isoformat(), "within_days": within_days,
+            "methods": expiring, "expiring_count": len(expiring),
+            "defaults_expiring": sum(1 for m in expiring if m["is_default"])}
+
+
+def create_billing_run(conn: sqlite3.Connection, *, actor: str,
+                       period_start: date, period_end: date) -> Record:
+    """Snapshot invoices due in the period plus older arrears as run items.
+
+    Each item binds the customer's current default method; an
+    invoice whose customer has none is skipped with that reason
+    on the item, visible in the run instead of silently absent.
+    """
+    if period_end < period_start:
+        raise ValidationError("billing period ends before it starts",
+                              code="bad_period")
+    with transaction(conn):
+        overlapping = conn.execute(
+            "SELECT id FROM billing_runs WHERE status IN ('draft', 'collecting')"
+            " AND period_start <= ? AND period_end >= ?",
+            (period_end.isoformat(), period_start.isoformat())).fetchone()
+        if overlapping is not None:
+            raise StateError(f"billing run {overlapping['id']} already covers "
+                             "that period and has not completed",
+                             code="run_overlap")
+        run = insert(conn, "billing_run", actor,
+                     period_start=period_start.isoformat(),
+                     period_end=period_end.isoformat(), status="draft")
+        invoices = conn.execute(
+            "SELECT i.id, i.customer_id, i.total_cents, i.paid_cents,"
+            " (SELECT pm.id FROM payment_method_records pm"
+            "  WHERE pm.customer_id = i.customer_id AND pm.status = 'active'"
+            "  AND pm.is_default = 1) AS method_id"
+            " FROM invoices i WHERE i.status IN ('issued', 'overdue')"
+            " AND i.total_cents > i.paid_cents"
+            " AND (i.due_on IS NULL OR i.due_on <= ?) ORDER BY i.due_on, i.id",
+            (period_end.isoformat(),)).fetchall()
+        for invoice in invoices:
+            outstanding = int(invoice["total_cents"]) - int(invoice["paid_cents"])
+            insert(conn, "billing_run_item", actor, billing_run_id=as_int(run, "id"),
+                   invoice_id=int(invoice["id"]),
+                   payment_method_record_id=invoice["method_id"],
+                   amount_cents=outstanding,
+                   status="pending" if invoice["method_id"] else "skipped_no_method")
+        apply(conn, "billing_run", as_int(run, "id"), actor,
+              items_total=len(invoices))
+        return load(conn, "billing_run", as_int(run, "id"))
+
+
+
+def start_billing_run(conn: sqlite3.Connection, run_id: int, *,
+                      actor: str) -> Record:
+    """Open a drafted run for collection attempts."""
+    with transaction(conn):
+        run = load(conn, "billing_run", run_id)
+        if as_str(run, "status") != "draft":
+            raise StateError(f"billing run {run_id} is {run['status']}, not a draft",
+                             code="run_not_draft")
+        return apply(conn, "billing_run", run_id, actor, status="collecting")
+
+
+def _refresh_run(conn: sqlite3.Connection, run_id: int, actor: str,
+                 on: date) -> Record:
+    items = conn.execute(
+        "SELECT status, amount_cents FROM billing_run_items"
+        " WHERE billing_run_id = ?", (run_id,)).fetchall()
+    collected = [row for row in items if row["status"] == "collected"]
+    failed = [row for row in items if row["status"] == "exhausted"]
+    finished = all(row["status"] in _TERMINAL_ITEM for row in items)
+    values: dict[str, object] = {
+        "collected_count": len(collected),
+        "collected_cents": sum(int(row["amount_cents"]) for row in collected),
+        "failed_count": len(failed)}
+    if finished:
+        values["status"] = "completed"
+        values["completed_on"] = on.isoformat()
+    return apply(conn, "billing_run", run_id, actor, **values)
+
+
+def attempt_collection(conn: sqlite3.Connection, item_id: int, *, actor: str,
+                       outcome: str, on: date,
+                       failure_reason: str | None = None) -> Record:
+    """Record one gateway attempt against a run item.
+
+    Success pays the invoice through the ordinary payment path;
+    failure schedules the next retry or exhausts the ladder.
+    An invoice already settled elsewhere is skipped, and a
+    success against an expired or revoked method refuses.
+    """
+    if outcome not in ("success", "failure"):
+        raise ValidationError(f"outcome must be success or failure, not "
+                              f"{outcome!r}", code="bad_outcome")
+    if outcome == "failure":
+        failure_reason = require_text(
+            failure_reason or "", "a failed attempt needs the gateway's reason",
+            code="blank_failure_reason")
+    with transaction(conn):
+        item = load(conn, "billing_run_item", item_id)
+        run_id = as_int(item, "billing_run_id")
+        run = load(conn, "billing_run", run_id)
+        if as_str(run, "status") != "collecting":
+            raise StateError(f"billing run {run_id} is {run['status']}; attempts "
+                             "happen while it collects", code="run_not_collecting")
+        if as_str(item, "status") not in ("pending", "retry_scheduled"):
+            raise StateError(f"item {item_id} is {item['status']} and takes no "
+                             "further attempts", code="item_closed")
+        retry_on = item["next_retry_on"]
+        if retry_on is not None and on.isoformat() < str(retry_on):
+            raise StateError(f"item {item_id} retries from {retry_on}; attempting "
+                             f"on {on} breaks the ladder spacing",
+                             code="retry_too_early")
+        invoice = load(conn, "invoice", as_int(item, "invoice_id"))
+        outstanding = as_int(invoice, "total_cents") \
+            - as_int(invoice, "paid_cents")
+        attempts = as_int(item, "attempts") + 1
+        if outstanding <= 0 or as_str(invoice, "status") == "paid":
+            apply(conn, "billing_run_item", item_id, actor,
+                  status="skipped_paid", attempts=attempts, next_retry_on=None)
+            refreshed = _refresh_run(conn, run_id, actor, on)
+            return {"item_id": item_id, "outcome": "skipped_paid",
+                    "run_status": as_str(refreshed, "status")}
+        method_id = as_opt_int(item, "payment_method_record_id")
+        method = load(conn, "payment_method_record", method_id) \
+            if method_id is not None else None
+        if outcome == "success":
+            if method is None or as_str(method, "status") != "active" \
+                    or _method_expired(method, on):
+                raise StateError(
+                    "a successful collection cannot come from a missing, "
+                    "revoked or expired payment method",
+                    code="success_without_live_method")
+            amount = min(as_int(item, "amount_cents"), outstanding)
+            payment = invoicing.record_payment(
+                conn, actor=actor, customer_id=as_int(invoice, "customer_id"),
+                amount_cents=amount,
+                method=_GATEWAY_METHOD[as_str(method, "kind")],
+                invoice_id=as_int(invoice, "id"),
+                reference=f"billing-run-{run_id}-item-{item_id}",
+                received_at=datetime.combine(on, time(12, 0), tzinfo=UTC))
+            apply(conn, "billing_run_item", item_id, actor, status="collected",
+                  attempts=attempts, amount_cents=amount,
+                  payment_id=as_int(payment, "id"), next_retry_on=None,
+                  failure_reason=None)
+            refreshed = _refresh_run(conn, run_id, actor, on)
+            return {"item_id": item_id, "outcome": "collected",
+                    "amount_cents": amount, "payment_id": as_int(payment, "id"),
+                    "run_status": as_str(refreshed, "status")}
+        if attempts > len(_RETRY_BACKOFF_DAYS):
+            apply(conn, "billing_run_item", item_id, actor, status="exhausted",
+                  attempts=attempts, next_retry_on=None,
+                  failure_reason=failure_reason)
+            refreshed = _refresh_run(conn, run_id, actor, on)
+            return {"item_id": item_id, "outcome": "exhausted",
+                    "attempts": attempts,
+                    "run_status": as_str(refreshed, "status")}
+        next_retry = on + timedelta(days=_RETRY_BACKOFF_DAYS[attempts - 1])
+        apply(conn, "billing_run_item", item_id, actor,
+              status="retry_scheduled", attempts=attempts,
+              next_retry_on=next_retry.isoformat(),
+              failure_reason=failure_reason)
+        refreshed = _refresh_run(conn, run_id, actor, on)
+        return {"item_id": item_id, "outcome": "retry_scheduled",
+                "attempts": attempts, "next_retry_on": next_retry.isoformat(),
+                "run_status": as_str(refreshed, "status")}
 
 
