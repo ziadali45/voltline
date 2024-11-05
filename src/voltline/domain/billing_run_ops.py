@@ -25,6 +25,7 @@ from voltline.domain.common import (
     as_str,
     insert,
     load,
+    permille_of,
     require_text,
 )
 from voltline.errors import StateError, ValidationError
@@ -323,3 +324,91 @@ def attempt_collection(conn: sqlite3.Connection, item_id: int, *, actor: str,
                 "run_status": as_str(refreshed, "status")}
 
 
+def due_retries(conn: sqlite3.Connection, today: date) -> Record:
+    """Retry-scheduled items whose ladder spacing has elapsed."""
+    rows = conn.execute(
+        "SELECT bri.id, bri.billing_run_id, bri.invoice_id, bri.amount_cents,"
+        " bri.attempts, bri.next_retry_on, bri.failure_reason"
+        " FROM billing_run_items bri JOIN billing_runs br"
+        " ON br.id = bri.billing_run_id"
+        " WHERE bri.status = 'retry_scheduled' AND bri.next_retry_on <= ?"
+        " AND br.status = 'collecting' ORDER BY bri.next_retry_on, bri.id",
+        (today.isoformat(),)).fetchall()
+    items: list[Record] = [{
+        "item_id": int(row["id"]), "run_id": int(row["billing_run_id"]),
+        "invoice_id": int(row["invoice_id"]),
+        "amount_cents": int(row["amount_cents"]),
+        "attempts": int(row["attempts"]),
+        "next_retry_on": str(row["next_retry_on"]),
+        "failure_reason": row["failure_reason"]} for row in rows]
+    return {"today": today.isoformat(), "due_retries": items,
+            "due_count": len(items),
+            "amount_at_risk_cents": sum(
+                as_int(item, "amount_cents") for item in items)}
+
+
+def billing_run_summary(conn: sqlite3.Connection, run_id: int) -> Record:
+    """One run with item outcomes and collection rate by value."""
+    run = load(conn, "billing_run", run_id)
+    rows = conn.execute(
+        "SELECT id, invoice_id, amount_cents, status, attempts, failure_reason"
+        " FROM billing_run_items WHERE billing_run_id = ? ORDER BY id",
+        (run_id,)).fetchall()
+    by_status: dict[str, int] = {}
+    due_value = collected_value = 0
+    items: list[Record] = []
+    for row in rows:
+        by_status[str(row["status"])] = by_status.get(str(row["status"]), 0) + 1
+        due_value += int(row["amount_cents"])
+        if row["status"] == "collected":
+            collected_value += int(row["amount_cents"])
+        items.append({"item_id": int(row["id"]),
+                      "invoice_id": int(row["invoice_id"]),
+                      "amount_cents": int(row["amount_cents"]),
+                      "status": str(row["status"]),
+                      "attempts": int(row["attempts"]),
+                      "failure_reason": row["failure_reason"]})
+    return {"run": run, "items": items, "by_status": by_status,
+            "due_value_cents": due_value,
+            "collected_value_cents": collected_value,
+            "collection_permille": permille_of(collected_value, due_value)
+            if due_value else None}
+
+
+def collection_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Runs starting in a period: collection rate and failure reasons."""
+    if end < start:
+        raise ValidationError("report period ends before it starts",
+                              code="bad_period")
+    runs = conn.execute(
+        "SELECT id, status, collected_cents, collected_count, failed_count,"
+        " items_total FROM billing_runs"
+        " WHERE period_start >= ? AND period_start <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    failures = conn.execute(
+        "SELECT bri.failure_reason, COUNT(*) AS n FROM billing_run_items bri"
+        " JOIN billing_runs br ON br.id = bri.billing_run_id"
+        " WHERE br.period_start >= ? AND br.period_start <= ?"
+        " AND bri.failure_reason IS NOT NULL"
+        " GROUP BY bri.failure_reason ORDER BY n DESC",
+        (start.isoformat(), end.isoformat())).fetchall()
+    items = conn.execute(
+        "SELECT bri.status, COALESCE(SUM(bri.amount_cents), 0) AS value"
+        " FROM billing_run_items bri JOIN billing_runs br"
+        " ON br.id = bri.billing_run_id"
+        " WHERE br.period_start >= ? AND br.period_start <= ?"
+        " GROUP BY bri.status", (start.isoformat(), end.isoformat())).fetchall()
+    due_value = sum(int(row["value"]) for row in items)
+    collected_value = sum(int(row["value"]) for row in items
+                          if row["status"] == "collected")
+    return {"period": [start.isoformat(), end.isoformat()],
+            "runs": len(runs),
+            "completed_runs": sum(1 for row in runs if row["status"] == "completed"),
+            "items": sum(int(row["items_total"]) for row in runs),
+            "collected_cents": sum(int(row["collected_cents"]) for row in runs),
+            "collected_count": sum(int(row["collected_count"]) for row in runs),
+            "exhausted_count": sum(int(row["failed_count"]) for row in runs),
+            "collection_permille": permille_of(collected_value, due_value)
+            if due_value else None,
+            "failure_reasons": {str(row["failure_reason"]): int(row["n"])
+                                for row in failures}}
