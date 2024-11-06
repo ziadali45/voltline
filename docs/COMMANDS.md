@@ -1079,3 +1079,23 @@ write in their help text and require `--actor` like every mutation.
 - `pricing-experiment conclude ID --decision adopt|reject|
   inconclusive --summary --on`, `report --from --to` — the decision
   is stored with the results it rests on.
+
+## Stored payment methods and billing runs
+
+- `payment-method-record register --customer-id --kind --last4
+  --token-reference --on [--brand --expiry-month --expiry-year
+  --make-default]` — token plus last four digits only, never a card
+  number; expired methods refuse storage. `set-default ID`,
+  `revoke ID` (promotes the next active default), `expiring --today`.
+- `billing-run draft --period-start --period-end` — snapshots
+  invoices due in the period plus arrears, binding each customer's
+  default method; no-method invoices are skipped visibly.
+  `start ID` opens collection.
+- `billing-run-item attempt ID --outcome success|failure --on
+  [--failure-reason]` — success pays through the ordinary payment
+  path in the same transaction; failure climbs a 1/3/7-day retry
+  ladder then exhausts; settled-elsewhere invoices skip, and a
+  success against a revoked or expired method refuses.
+- `billing-run-item due-retries --today`, `billing-run summary ID`,
+  `report --from --to` — ladder pressure, collection rate by value,
+  and failure reasons across runs.

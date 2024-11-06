@@ -16,6 +16,7 @@ import sys
 
 from voltline import __version__
 from voltline.cli_access import register_access_commands
+from voltline.cli_billing_run import register_billing_run_commands
 from voltline.cli_commissioning import register_commissioning_commands
 from voltline.cli_common import Context, Handler
 from voltline.cli_disputes import register_dispute_commands
@@ -95,6 +96,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_procurement_commands(subparsers)
     register_supply_commands(subparsers)
     register_experiment_commands(subparsers)
+    register_billing_run_commands(subparsers)
     return parser
 
 
