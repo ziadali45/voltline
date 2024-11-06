@@ -39,10 +39,10 @@ _TERMINAL_ITEM = ("collected", "exhausted", "skipped_no_method", "skipped_paid")
 
 
 def _method_expired(method: Record, on: date) -> bool:
-    month, year = method["expiry_month"], method["expiry_year"]
-    if month is None or year is None:
+    if method["expiry_month"] is None or method["expiry_year"] is None:
         return False
-    return (int(year), int(month)) < (on.year, on.month)  # type: ignore[arg-type]
+    return (as_int(method, "expiry_year"), as_int(method, "expiry_month")) \
+        < (on.year, on.month)
 
 
 def register_method(conn: sqlite3.Connection, *, actor: str, customer_id: int,
