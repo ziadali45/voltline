@@ -23,7 +23,7 @@ FLEET_ACCOUNT = entity("fleet_account", "fleet_accounts",
     enum("billing_mode", BILLING_MODES, required=True, indexed=True),
     status(FLEET_ACCOUNT_STATUSES, "active"),
     cents("credit_limit_cents", required=True, minimum=0),
-    text("cost_centre", max_length=80), domain_writes_only=True)
+    text("cost_centre", max_length=80))
 
 FLEET_DRIVER = entity("fleet_driver", "fleet_drivers",
     "A named driver charging under a fleet account cap.",
@@ -33,7 +33,7 @@ FLEET_DRIVER = entity("fleet_driver", "fleet_drivers",
     enum("licence_class", LICENCE_CLASSES, required=True),
     status(FLEET_DRIVER_STATUSES, "active"),
     cents("monthly_cap_cents", required=True, minimum=0),
-    text("phone", max_length=40), domain_writes_only=True)
+    text("phone", max_length=40))
 
 FLEET_ASSIGNMENT = entity("fleet_assignment", "fleet_assignments",
     "Custody of one vehicle by one fleet driver for a window.",
@@ -44,6 +44,6 @@ FLEET_ASSIGNMENT = entity("fleet_assignment", "fleet_assignments",
     day("ends_on"),
     integer("odometer_start_km", required=True, minimum=0),
     integer("odometer_end_km", minimum=0, protected=True),
-    text("purpose", max_length=200), domain_writes_only=True)
+    text("purpose", max_length=200))
 
 FLEET_ENTITIES = (FLEET_ACCOUNT, FLEET_DRIVER, FLEET_ASSIGNMENT)

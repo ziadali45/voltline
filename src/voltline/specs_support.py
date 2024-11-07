@@ -36,8 +36,7 @@ SUPPORT_TICKET = entity("support_ticket", "support_tickets",
     stamp("sla_due_at", required=True, indexed=True, protected=True),
     stamp("first_response_at", protected=True),
     stamp("resolved_at", protected=True),
-    text("resolution", max_length=1000, protected=True),
-    domain_writes_only=True)
+    text("resolution", max_length=1000, protected=True))
 
 TICKET_MESSAGE = entity("ticket_message", "ticket_messages",
     "One message on a support ticket thread.",
@@ -45,7 +44,6 @@ TICKET_MESSAGE = entity("ticket_message", "ticket_messages",
     enum("author_kind", MESSAGE_AUTHOR_KINDS, required=True, indexed=True),
     text("body", required=True, max_length=4000),
     boolean("internal", default=False),
-    stamp("sent_at", required=True, indexed=True),
-    domain_writes_only=True)
+    stamp("sent_at", required=True, indexed=True))
 
 SUPPORT_ENTITIES = (SUPPORT_TICKET, TICKET_MESSAGE)

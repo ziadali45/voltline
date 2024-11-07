@@ -32,8 +32,7 @@ PAYMENT_DISPUTE = entity("payment_dispute", "payment_disputes",
     stamp("evidence_due_at", required=True, indexed=True),
     stamp("resolved_at", protected=True),
     text("processor_reference", unique=True, max_length=128),
-    text("outcome_reason", max_length=500),
-    domain_writes_only=True)
+    text("outcome_reason", max_length=500))
 
 DISPUTE_EVIDENCE = entity("dispute_evidence", "dispute_evidence",
     "One evidence item submitted for a payment dispute.",
@@ -41,7 +40,6 @@ DISPUTE_EVIDENCE = entity("dispute_evidence", "dispute_evidence",
     enum("kind", EVIDENCE_KINDS, required=True, indexed=True),
     text("reference", required=True, max_length=300),
     stamp("submitted_at", required=True, indexed=True),
-    text("note", max_length=500),
-    domain_writes_only=True)
+    text("note", max_length=500))
 
 DISPUTE_ENTITIES = (PAYMENT_DISPUTE, DISPUTE_EVIDENCE)

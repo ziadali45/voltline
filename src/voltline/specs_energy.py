@@ -26,8 +26,7 @@ STORAGE_UNIT = entity("storage_unit", "storage_units",
     status(STORAGE_STATUSES, "commissioning"),
     integer("state_of_charge_pct", default=50, minimum=0, maximum=100,
             protected=True),
-    day("installed_on"), text("serial", unique=True, max_length=64),
-    domain_writes_only=True)
+    day("installed_on"), text("serial", unique=True, max_length=64))
 
 STORAGE_DISPATCH = entity("storage_dispatch", "storage_dispatches",
     "One planned charge or discharge window for a storage unit.",
@@ -38,8 +37,7 @@ STORAGE_DISPATCH = entity("storage_dispatch", "storage_dispatches",
     stamp("ends_at", required=True), status(DISPATCH_STATUSES, "scheduled"),
     mwh("planned_energy_mwh", required=True, minimum=1),
     mwh("delivered_energy_mwh", default=0, minimum=0, protected=True),
-    cents("revenue_cents", default=0, minimum=0, protected=True),
-    domain_writes_only=True)
+    cents("revenue_cents", default=0, minimum=0, protected=True))
 
 RENEWABLE_CERTIFICATE = entity("renewable_certificate",
     "renewable_certificates",
@@ -51,7 +49,6 @@ RENEWABLE_CERTIFICATE = entity("renewable_certificate",
     day("period_start", required=True), day("period_end", required=True),
     mwh("energy_mwh", required=True, minimum=1),
     status(CERTIFICATE_STATUSES, "issued"),
-    day("retired_on", protected=True), text("transferred_to", max_length=160),
-    domain_writes_only=True)
+    day("retired_on", protected=True), text("transferred_to", max_length=160))
 
 ENERGY_ENTITIES = (STORAGE_UNIT, STORAGE_DISPATCH, RENEWABLE_CERTIFICATE)

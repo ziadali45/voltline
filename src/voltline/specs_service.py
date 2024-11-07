@@ -26,7 +26,7 @@ SERVICE_CONTRACT = entity("service_contract", "service_contracts",
     day("starts_on", required=True, indexed=True),
     day("ends_on", required=True),
     boolean("auto_renew", default=False),
-    text("reference", unique=True, max_length=64), domain_writes_only=True)
+    text("reference", unique=True, max_length=64))
 
 INSPECTION = entity("inspection", "inspections",
     "A scheduled examination of one charge point, scored on completion.",
@@ -37,7 +37,7 @@ INSPECTION = entity("inspection", "inspections",
     text("inspector", max_length=120),
     integer("score", minimum=0, maximum=100, protected=True),
     day("completed_on", protected=True),
-    text("findings", max_length=2000), domain_writes_only=True)
+    text("findings", max_length=2000))
 
 WARRANTY_CLAIM = entity("warranty_claim", "warranty_claims",
     "A claim against a vendor warranty for a charge point repair.",
@@ -49,6 +49,6 @@ WARRANTY_CLAIM = entity("warranty_claim", "warranty_claims",
     status(CLAIM_STATUSES, "filed"),
     cents("paid_cents", default=0, minimum=0, protected=True),
     day("settled_on", protected=True),
-    text("reference", unique=True, max_length=64), domain_writes_only=True)
+    text("reference", unique=True, max_length=64))
 
 SERVICE_ENTITIES = (SERVICE_CONTRACT, INSPECTION, WARRANTY_CLAIM)

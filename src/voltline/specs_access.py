@@ -23,7 +23,7 @@ ACCESS_CREDENTIAL = entity("access_credential", "access_credentials",
     enum("kind", CREDENTIAL_KINDS, required=True, indexed=True),
     status(CREDENTIAL_STATUSES, "active"),
     day("expires_on", required=True, indexed=True),
-    text("label", max_length=120), domain_writes_only=True)
+    text("label", max_length=120))
 
 ACCESS_GRANT = entity("access_grant", "access_grants",
     "Permission for one credential to charge at one site in a window.",
@@ -32,7 +32,7 @@ ACCESS_GRANT = entity("access_grant", "access_grants",
     status(GRANT_STATUSES, "granted"),
     day("starts_on", required=True, indexed=True),
     day("ends_on"),
-    text("granted_by", max_length=120), domain_writes_only=True)
+    text("granted_by", max_length=120))
 
 ACCESS_ATTEMPT = entity("access_attempt", "access_attempts",
     "One authorization attempt at a charge point, with its reason.",
@@ -40,7 +40,6 @@ ACCESS_ATTEMPT = entity("access_attempt", "access_attempts",
     ref_to("charge_point"),
     stamp("attempted_at", required=True, indexed=True),
     enum("outcome", ATTEMPT_OUTCOMES, required=True, indexed=True),
-    enum("reason", ATTEMPT_REASONS, required=True),
-    domain_writes_only=True)
+    enum("reason", ATTEMPT_REASONS, required=True))
 
 ACCESS_ENTITIES = (ACCESS_CREDENTIAL, ACCESS_GRANT, ACCESS_ATTEMPT)

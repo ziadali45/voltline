@@ -37,7 +37,7 @@ GRID_CONSTRAINT = entity("grid_constraint", "grid_constraints",
     stamp("ends_at", required=True),
     status(CONSTRAINT_STATUSES, "announced"),
     enum("source", CONSTRAINT_SOURCES, required=True),
-    text("reference", unique=True, max_length=64), domain_writes_only=True)
+    text("reference", unique=True, max_length=64))
 
 FLEXIBILITY_OFFER = entity("flexibility_offer", "flexibility_offers",
     "A site offer to reduce or increase load for a price.",
@@ -51,8 +51,7 @@ FLEXIBILITY_OFFER = entity("flexibility_offer", "flexibility_offers",
     status(OFFER_STATUSES, "offered"),
     integer("accepted_kw", minimum=0, protected=True),
     integer("delivered_kw", minimum=0, protected=True),
-    cents("settled_cents", default=0, minimum=0, protected=True),
-    domain_writes_only=True)
+    cents("settled_cents", default=0, minimum=0, protected=True))
 
 CURTAILMENT_EVENT = entity("curtailment_event", "curtailment_events",
     "One instructed load reduction under a grid constraint.",
@@ -63,6 +62,6 @@ CURTAILMENT_EVENT = entity("curtailment_event", "curtailment_events",
     integer("achieved_kw", minimum=0, protected=True),
     status(CURTAILMENT_STATUSES, "scheduled"),
     cents("compensation_cents", default=0, minimum=0, protected=True),
-    text("notes", max_length=500), domain_writes_only=True)
+    text("notes", max_length=500))
 
 GRID_ENTITIES = (GRID_CONSTRAINT, FLEXIBILITY_OFFER, CURTAILMENT_EVENT)
