@@ -39,8 +39,7 @@ SUBSCRIPTION_PLAN = entity(
     cents("overage_rate_cents_per_kwh", required=True, minimum=0),
     integer("discount_bps", default=0, minimum=0, maximum=5_000),
     integer("rollover_months", default=0, minimum=0, maximum=3),
-    text("description", max_length=1000),
-    domain_writes_only=True)
+    text("description", max_length=1000))
 
 CUSTOMER_SUBSCRIPTION = entity(
     "customer_subscription", "customer_subscriptions",
@@ -57,8 +56,7 @@ CUSTOMER_SUBSCRIPTION = entity(
     mwh("period_usage_mwh", default=0, minimum=0, protected=True),
     mwh("rolled_over_mwh", default=0, minimum=0, protected=True),
     cents("period_overage_cents", default=0, minimum=0, protected=True),
-    integer("periods_renewed", default=0, minimum=0, protected=True),
-    domain_writes_only=True)
+    integer("periods_renewed", default=0, minimum=0, protected=True))
 
 POINTS_ENTRY = entity(
     "points_entry", "points_entries",
@@ -72,8 +70,7 @@ POINTS_ENTRY = entity(
     integer("balance_after", required=True, minimum=0, protected=True),
     text("reason", required=True, max_length=200),
     day("earned_on", required=True, indexed=True),
-    day("expires_on", indexed=True),
-    domain_writes_only=True)
+    day("expires_on", indexed=True))
 
 SUBSCRIPTION_ENTITIES = (
     SUBSCRIPTION_PLAN, CUSTOMER_SUBSCRIPTION, POINTS_ENTRY)

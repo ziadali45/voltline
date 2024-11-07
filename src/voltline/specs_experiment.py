@@ -29,8 +29,7 @@ PRICING_EXPERIMENT = entity(
     day("ends_on", required=True),
     day("concluded_on", protected=True),
     enum("decision", EXPERIMENT_DECISIONS, protected=True),
-    text("decision_summary", max_length=1000, protected=True),
-    domain_writes_only=True)
+    text("decision_summary", max_length=1000, protected=True))
 
 EXPERIMENT_ASSIGNMENT = entity(
     "experiment_assignment", "experiment_assignments",
@@ -40,7 +39,6 @@ EXPERIMENT_ASSIGNMENT = entity(
     enum("variant", VARIANTS, required=True, indexed=True),
     integer("bucket", required=True, minimum=0, maximum=999, protected=True),
     day("assigned_on", required=True, indexed=True),
-    domain_writes_only=True,
     unique_together=(("pricing_experiment_id", "customer_id"),))
 
 EXPERIMENT_ENTITIES = (PRICING_EXPERIMENT, EXPERIMENT_ASSIGNMENT)

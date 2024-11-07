@@ -31,8 +31,7 @@ SUPPLY_CONTRACT = entity(
     text("index_name", max_length=80),
     integer("indexation_cap_bps", default=0, minimum=0, maximum=10_000),
     integer("notice_days", default=30, minimum=0, maximum=365),
-    day("terminated_on", protected=True),
-    domain_writes_only=True)
+    day("terminated_on", protected=True))
 
 SUPPLY_BILL = entity(
     "supply_bill", "supply_bills",
@@ -49,8 +48,7 @@ SUPPLY_BILL = entity(
     status(BILL_STATUSES, "received"),
     day("due_on", indexed=True),
     text("dispute_reason", max_length=500, protected=True),
-    day("paid_on", protected=True),
-    domain_writes_only=True)
+    day("paid_on", protected=True))
 
 RATE_CHANGE = entity(
     "rate_change", "rate_changes",
@@ -61,7 +59,6 @@ RATE_CHANGE = entity(
     integer("applied_change_bps", required=True, protected=True),
     cents("old_rate_cents_per_kwh", required=True, minimum=0, protected=True),
     cents("new_rate_cents_per_kwh", required=True, minimum=0, protected=True),
-    text("index_reference", max_length=120),
-    domain_writes_only=True)
+    text("index_reference", max_length=120))
 
 SUPPLY_ENTITIES = (SUPPLY_CONTRACT, SUPPLY_BILL, RATE_CHANGE)

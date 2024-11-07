@@ -27,8 +27,7 @@ COMMISSIONING_PROJECT = entity(
     day("planned_on", required=True, indexed=True),
     day("accepted_on", protected=True),
     text("blocked_reason", max_length=500, protected=True),
-    text("rejection_reason", max_length=500, protected=True),
-    domain_writes_only=True)
+    text("rejection_reason", max_length=500, protected=True))
 
 COMMISSIONING_CHECK = entity(
     "commissioning_check", "commissioning_checks",
@@ -40,7 +39,6 @@ COMMISSIONING_CHECK = entity(
     text("checker", max_length=120),
     stamp("checked_at", indexed=True, protected=True),
     text("measured_value", max_length=200),
-    text("notes", max_length=1000),
-    domain_writes_only=True)
+    text("notes", max_length=1000))
 
 COMMISSIONING_ENTITIES = (COMMISSIONING_PROJECT, COMMISSIONING_CHECK)

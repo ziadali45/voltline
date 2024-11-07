@@ -31,7 +31,7 @@ SPARE_PART = entity("spare_part", "spare_parts",
     status(PART_STATUSES, "active"),
     cents("unit_cost_cents", required=True, minimum=0),
     integer("reorder_level", required=True, minimum=0),
-    text("supplier", max_length=120), domain_writes_only=True)
+    text("supplier", max_length=120))
 
 PART_STOCK = entity("part_stock", "part_stocks",
     "Stock of one spare part held at one site.",
@@ -40,7 +40,6 @@ PART_STOCK = entity("part_stock", "part_stocks",
     integer("on_hand", default=0, minimum=0, protected=True),
     integer("reserved", default=0, minimum=0, protected=True),
     text("bin_label", max_length=40),
-    domain_writes_only=True,
     unique_together=(("spare_part_id", "site_id"),))
 
 PART_MOVEMENT = entity("part_movement", "part_movements",
@@ -50,6 +49,6 @@ PART_MOVEMENT = entity("part_movement", "part_movements",
     enum("kind", MOVEMENT_KINDS, required=True, indexed=True),
     integer("quantity", required=True),
     stamp("recorded_at", required=True, indexed=True),
-    text("reason", max_length=300), domain_writes_only=True)
+    text("reason", max_length=300))
 
 PART_ENTITIES = (SPARE_PART, PART_STOCK, PART_MOVEMENT)

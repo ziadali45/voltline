@@ -20,7 +20,7 @@ CUSTOMER = entity("customer", "customers",
     cents("balance_cents", default=0, protected=True),
     text("tax_id", max_length=64),
     day("joined_on"),
-)
+    domain_writes_only=False)
 
 VEHICLE = entity("vehicle", "vehicles", "A vehicle registered to a customer account.",
     ref_to("customer"),
@@ -30,7 +30,7 @@ VEHICLE = entity("vehicle", "vehicles", "A vehicle registered to a customer acco
     integer("battery_capacity_kwh", minimum=1, maximum=1000),
     integer("max_charge_kw", minimum=1, maximum=2000),
     enum("connector_standard", CONNECTOR_STANDARDS),
-)
+    domain_writes_only=False)
 
 API_KEY = entity("api_key", "api_keys", "A hashed API key; the secret is shown once at issue time.",
     ref_to("customer", required=False),
@@ -42,6 +42,6 @@ API_KEY = entity("api_key", "api_keys", "A hashed API key; the secret is shown o
     status(API_KEY_STATUSES, "active"),
     text("scopes", default="read", max_length=200),
     stamp("expires_at"),
-    stamp("last_used_at", protected=True), domain_writes_only=True)
+    stamp("last_used_at", protected=True))
 
 PEOPLE_ENTITIES = (CUSTOMER, VEHICLE, API_KEY)
