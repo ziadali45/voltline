@@ -27,7 +27,7 @@ CREDIT_NOTE = entity("credit_note", "credit_notes",
     status(CREDIT_STATUSES, "draft"), day("issued_on"),
     day("applied_on", protected=True),
     text("reference", unique=True, max_length=64),
-    text("notes", max_length=1000), domain_writes_only=True)
+    text("notes", max_length=1000))
 
 REFUND = entity("refund", "refunds",
     "Money returned against one completed payment.",
@@ -38,7 +38,7 @@ REFUND = entity("refund", "refunds",
     stamp("requested_at", required=True, indexed=True),
     stamp("processed_at", protected=True),
     text("reference", unique=True, max_length=64),
-    text("reason", max_length=500), domain_writes_only=True)
+    text("reason", max_length=500))
 
 DUNNING_CASE = entity("dunning_case", "dunning_cases",
     "Collection chase for one overdue invoice, staged by severity.",
@@ -47,6 +47,6 @@ DUNNING_CASE = entity("dunning_case", "dunning_cases",
     status(DUNNING_STATUSES, "open"), day("opened_on", required=True),
     day("promised_on"), day("closed_on", protected=True),
     cents("amount_cents", required=True, minimum=1, protected=True),
-    text("notes", max_length=1000), domain_writes_only=True)
+    text("notes", max_length=1000))
 
 ADJUSTMENT_ENTITIES = (CREDIT_NOTE, REFUND, DUNNING_CASE)

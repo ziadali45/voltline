@@ -31,8 +31,7 @@ PAYMENT_METHOD_RECORD = entity(
     integer("expiry_year", minimum=2020, maximum=2100),
     text("token_reference", required=True, unique=True, max_length=120),
     status(METHOD_STATUSES, "active"),
-    boolean("is_default", default=False, protected=True),
-    domain_writes_only=True)
+    boolean("is_default", default=False, protected=True))
 
 BILLING_RUN = entity(
     "billing_run", "billing_runs",
@@ -44,8 +43,7 @@ BILLING_RUN = entity(
     integer("items_total", default=0, minimum=0, protected=True),
     cents("collected_cents", default=0, minimum=0, protected=True),
     integer("collected_count", default=0, minimum=0, protected=True),
-    integer("failed_count", default=0, minimum=0, protected=True),
-    domain_writes_only=True)
+    integer("failed_count", default=0, minimum=0, protected=True))
 
 BILLING_RUN_ITEM = entity(
     "billing_run_item", "billing_run_items",
@@ -59,7 +57,6 @@ BILLING_RUN_ITEM = entity(
     day("next_retry_on", indexed=True, protected=True),
     text("failure_reason", max_length=200, protected=True),
     ref_to("payment", required=False),
-    domain_writes_only=True,
     unique_together=(("billing_run_id", "invoice_id"),))
 
 BILLING_RUN_ENTITIES = (PAYMENT_METHOD_RECORD, BILLING_RUN, BILLING_RUN_ITEM)

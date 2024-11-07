@@ -18,7 +18,7 @@ LOAD_EVENT = entity("load_event", "load_events",
     stamp("ends_at", required=True),
     kw("cap_kw", required=True, minimum=0, maximum=100_000),
     enum("reason", LOAD_REASONS, required=True),
-    status(LOAD_STATUSES, "scheduled"), domain_writes_only=True)
+    status(LOAD_STATUSES, "scheduled"))
 
 NOTIFICATION = entity("notification", "notifications",
     "A queued customer message; delivery is recorded, not performed.",
@@ -27,7 +27,7 @@ NOTIFICATION = entity("notification", "notifications",
     text("template", required=True, max_length=80),
     status(NOTIFICATION_STATUSES, "queued"),
     stamp("sent_at", protected=True),
-    text("payload_summary", max_length=500), domain_writes_only=True)
+    text("payload_summary", max_length=500))
 
 FIRMWARE_CAMPAIGN = entity("firmware_campaign", "firmware_campaigns",
     "A staged firmware rollout to charge points.",
@@ -36,7 +36,7 @@ FIRMWARE_CAMPAIGN = entity("firmware_campaign", "firmware_campaigns",
     status(CAMPAIGN_STATUSES, "draft"),
     day("scheduled_for"),
     text("notes", max_length=1000),
-)
+    domain_writes_only=False)
 
 CAMPAIGN_TARGET = entity("campaign_target", "campaign_targets",
     "One charge point enrolled in a firmware campaign.",
@@ -45,6 +45,6 @@ CAMPAIGN_TARGET = entity("campaign_target", "campaign_targets",
     status(TARGET_STATUSES, "pending"),
     text("previous_version", max_length=64, protected=True),
     stamp("reported_at", protected=True),
-    domain_writes_only=True, unique_together=(("campaign_id", "charge_point_id"),))
+    unique_together=(("campaign_id", "charge_point_id"),))
 
 PLATFORM_ENTITIES = (LOAD_EVENT, NOTIFICATION, FIRMWARE_CAMPAIGN, CAMPAIGN_TARGET)

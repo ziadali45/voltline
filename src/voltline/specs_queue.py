@@ -38,8 +38,7 @@ QUEUE_POLICY = entity("queue_policy", "queue_policies",
     integer("offer_ttl_minutes", default=10, minimum=1, maximum=120),
     integer("max_waiting", default=50, minimum=1, maximum=1000),
     integer("max_offers_per_entry", default=3, minimum=1, maximum=20),
-    boolean("priority_enabled", default=True),
-    domain_writes_only=True)
+    boolean("priority_enabled", default=True))
 
 QUEUE_ENTRY = entity("queue_entry", "queue_entries",
     "One driver waiting for a connector at one site.",
@@ -54,8 +53,7 @@ QUEUE_ENTRY = entity("queue_entry", "queue_entries",
     integer("offered_count", default=0, minimum=0, protected=True),
     stamp("last_offered_at", protected=True),
     stamp("closed_at", protected=True),
-    text("close_reason", max_length=300),
-    domain_writes_only=True)
+    text("close_reason", max_length=300))
 
 QUEUE_OFFER = entity("queue_offer", "queue_offers",
     "One connector held for one queue entry until it is answered.",
@@ -64,7 +62,6 @@ QUEUE_OFFER = entity("queue_offer", "queue_offers",
     status(QUEUE_OFFER_STATUSES, "pending"),
     stamp("offered_at", required=True, indexed=True),
     stamp("expires_at", required=True, indexed=True),
-    stamp("responded_at", protected=True),
-    domain_writes_only=True)
+    stamp("responded_at", protected=True))
 
 QUEUE_ENTITIES = (QUEUE_POLICY, QUEUE_ENTRY, QUEUE_OFFER)

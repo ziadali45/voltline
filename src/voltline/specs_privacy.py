@@ -43,8 +43,7 @@ CONSENT_RECORD = entity(
     stamp("granted_at", required=True, indexed=True),
     stamp("expires_at", indexed=True),
     stamp("withdrawn_at", protected=True),
-    text("evidence", max_length=500),
-    domain_writes_only=True)
+    text("evidence", max_length=500))
 
 PRIVACY_REQUEST = entity(
     "privacy_request", "privacy_requests",
@@ -61,7 +60,6 @@ PRIVACY_REQUEST = entity(
     stamp("completed_at", protected=True),
     text("outcome_summary", max_length=1000, protected=True),
     text("rejection_reason", max_length=1000, protected=True),
-    text("export_reference", max_length=200, protected=True),
-    domain_writes_only=True)
+    text("export_reference", max_length=200, protected=True))
 
 PRIVACY_ENTITIES = (CONSENT_RECORD, PRIVACY_REQUEST)
