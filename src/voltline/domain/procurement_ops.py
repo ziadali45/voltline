@@ -19,6 +19,7 @@ from datetime import date, timedelta
 from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of, require_text
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
+from voltline.timeutil import require_period
 
 _SECOND_APPROVAL_CENTS = 500_000
 _RECEIVABLE = ("sent", "partially_received")
@@ -299,9 +300,7 @@ def overdue_orders(conn: sqlite3.Connection, today: date) -> Record:
 
 def procurement_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Ordering and receiving performance for orders placed in a period."""
-    if end < start:
-        raise ValidationError("report period ends before it starts",
-                              code="bad_period")
+    require_period(start, end)
     orders = conn.execute(
         "SELECT id, supplier, status, total_cents, ordered_on, expected_on"
         " FROM purchase_orders WHERE ordered_on >= ? AND ordered_on <= ?",

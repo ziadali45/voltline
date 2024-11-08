@@ -30,7 +30,7 @@ from voltline.domain.common import (
 )
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
-from voltline.timeutil import UTC
+from voltline.timeutil import UTC, require_period
 
 _RETRY_BACKOFF_DAYS = (1, 3, 7)
 _GATEWAY_METHOD = {"card": "card", "bank_account": "bank_transfer",
@@ -377,9 +377,7 @@ def billing_run_summary(conn: sqlite3.Connection, run_id: int) -> Record:
 
 def collection_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Runs starting in a period: collection rate and failure reasons."""
-    if end < start:
-        raise ValidationError("report period ends before it starts",
-                              code="bad_period")
+    require_period(start, end)
     runs = conn.execute(
         "SELECT id, status, collected_cents, collected_count, failed_count,"
         " items_total FROM billing_runs"
