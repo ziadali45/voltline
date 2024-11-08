@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import argparse
-
-from voltline.cli_common import TODAY_DATE_ARG, Verb, arg, date_arg, register_verbs, ts_arg
+from voltline.cli_common import TODAY_DATE_ARG, Verb, arg, date_arg, ts_arg
 from voltline.domain import access_ops
 from voltline.specs_access import CREDENTIAL_KINDS
 
@@ -44,8 +42,3 @@ ACCESS_VERBS: tuple[Verb, ...] = (
              arg("--charge-point-id", int, required=True),
              arg("--attempted-at", ts_arg, required=True))),
 )
-
-
-def register_access_commands(
-        subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, ACCESS_VERBS)

@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import argparse
-
-from voltline.cli_common import Verb, arg, date_arg, period_verb, register_verbs
+from voltline.cli_common import Verb, arg, date_arg, period_verb
 from voltline.domain import experiment_ops
 
 EXPERIMENT_VERBS: tuple[Verb, ...] = (
@@ -47,8 +45,3 @@ EXPERIMENT_VERBS: tuple[Verb, ...] = (
                 "experiments starting in a period, by status and decision",
                 experiment_ops.experiment_report),
 )
-
-
-def register_experiment_commands(
-        subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, EXPERIMENT_VERBS)

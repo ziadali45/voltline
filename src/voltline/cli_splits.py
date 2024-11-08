@@ -10,9 +10,7 @@ function is registered exactly once.
 
 from __future__ import annotations
 
-import argparse
-
-from voltline.cli_common import Verb, register_verbs, report_verbs
+from voltline.cli_common import Verb, report_verbs
 from voltline.domain import (
     splits_billing,
     splits_billing_b,
@@ -249,8 +247,3 @@ _SPLIT_VERBS = (
 
 
 CLI_SPLITS_VERBS: tuple[Verb, ...] = report_verbs(_SPLIT_VERBS)
-
-
-def register_cli_splits_commands(
-        subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, CLI_SPLITS_VERBS)

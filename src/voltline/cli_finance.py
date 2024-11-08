@@ -19,7 +19,6 @@ from voltline.cli_common import (
     Verb,
     arg,
     date_arg,
-    register_verbs,
     ts_arg,
 )
 from voltline.domain import accounts, campaigns, invoicing, roaming
@@ -153,7 +152,3 @@ _ACCESS_VERBS = (
 )
 
 FINANCE_VERBS = _SETTLEMENT_VERBS + _INVOICE_VERBS + _ACCESS_VERBS
-
-
-def register_finance_commands(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, FINANCE_VERBS)
