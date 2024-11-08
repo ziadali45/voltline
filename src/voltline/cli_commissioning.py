@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import argparse
-
-from voltline.cli_common import Verb, arg, date_arg, period_verb, register_verbs, ts_arg
+from voltline.cli_common import Verb, arg, date_arg, period_verb, ts_arg
 from voltline.domain import commissioning_ops
 from voltline.specs_commissioning import CHECK_KINDS
 
@@ -48,8 +46,3 @@ COMMISSIONING_VERBS: tuple[Verb, ...] = (
     Verb("site", "commissioning-history", "every acceptance project for a site",
          commissioning_ops.site_commissioning_history, actor=False, with_id=True),
 )
-
-
-def register_commissioning_commands(
-        subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, COMMISSIONING_VERBS)

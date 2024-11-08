@@ -15,28 +15,28 @@ import os
 import sys
 
 from voltline import __version__
-from voltline.cli_access import register_access_commands
-from voltline.cli_billing_run import register_billing_run_commands
-from voltline.cli_commissioning import register_commissioning_commands
-from voltline.cli_common import Context, Handler
-from voltline.cli_disputes import register_dispute_commands
+from voltline.cli_access import ACCESS_VERBS
+from voltline.cli_billing_run import BILLING_RUN_VERBS
+from voltline.cli_commissioning import COMMISSIONING_VERBS
+from voltline.cli_common import Context, Handler, Verb, register_verbs
+from voltline.cli_disputes import DISPUTE_VERBS
 from voltline.cli_entities import register_entity_commands
-from voltline.cli_experiment import register_experiment_commands
-from voltline.cli_finance import register_finance_commands
-from voltline.cli_fleet import register_fleet_commands
-from voltline.cli_grid import register_grid_commands
-from voltline.cli_insights import register_insight_commands
-from voltline.cli_ops import register_ops_commands
-from voltline.cli_parts import register_parts_commands
+from voltline.cli_experiment import EXPERIMENT_VERBS
+from voltline.cli_finance import FINANCE_VERBS
+from voltline.cli_fleet import FLEET_VERBS
+from voltline.cli_grid import GRID_VERBS
+from voltline.cli_insights import INSIGHT_VERBS
+from voltline.cli_ops import OPS_VERBS
+from voltline.cli_parts import PART_VERBS
 from voltline.cli_platform import register_platform_commands
-from voltline.cli_privacy import register_privacy_commands
-from voltline.cli_procurement import register_procurement_commands
-from voltline.cli_queue import register_queue_commands
-from voltline.cli_splits import register_cli_splits_commands
-from voltline.cli_subscription import register_subscription_commands
-from voltline.cli_supply import register_supply_commands
-from voltline.cli_support import register_support_commands
-from voltline.cli_workflows import register_workflow_commands
+from voltline.cli_privacy import PRIVACY_VERBS
+from voltline.cli_procurement import PROCUREMENT_VERBS
+from voltline.cli_queue import QUEUE_VERBS
+from voltline.cli_splits import CLI_SPLITS_VERBS
+from voltline.cli_subscription import SUBSCRIPTION_VERBS
+from voltline.cli_supply import SUPPLY_VERBS
+from voltline.cli_support import SUPPORT_VERBS
+from voltline.cli_workflows import WORKFLOW_VERBS
 from voltline.errors import PartialError, VoltlineError
 from voltline.observability import (
     capture_exception,
@@ -46,6 +46,31 @@ from voltline.observability import (
 )
 from voltline.render import render_json, render_payload
 from voltline.store import connect, initialise
+
+# Every operational verb table, in registration order. Entity
+# groups and platform commands register first: verb tables
+# attach to the groups the entity scaffolding creates.
+_VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
+    OPS_VERBS,
+    FINANCE_VERBS,
+    INSIGHT_VERBS,
+    CLI_SPLITS_VERBS,
+    FLEET_VERBS,
+    ACCESS_VERBS,
+    GRID_VERBS,
+    PART_VERBS,
+    QUEUE_VERBS,
+    DISPUTE_VERBS,
+    SUPPORT_VERBS,
+    SUBSCRIPTION_VERBS,
+    WORKFLOW_VERBS,
+    PRIVACY_VERBS,
+    COMMISSIONING_VERBS,
+    PROCUREMENT_VERBS,
+    SUPPLY_VERBS,
+    EXPERIMENT_VERBS,
+    BILLING_RUN_VERBS,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -77,26 +102,9 @@ def build_parser() -> argparse.ArgumentParser:
     version.set_defaults(handler=_cmd_version, command="version")
 
     register_entity_commands(subparsers)
-    register_ops_commands(subparsers)
-    register_finance_commands(subparsers)
     register_platform_commands(subparsers)
-    register_insight_commands(subparsers)
-    register_cli_splits_commands(subparsers)
-    register_fleet_commands(subparsers)
-    register_access_commands(subparsers)
-    register_grid_commands(subparsers)
-    register_parts_commands(subparsers)
-    register_queue_commands(subparsers)
-    register_dispute_commands(subparsers)
-    register_support_commands(subparsers)
-    register_subscription_commands(subparsers)
-    register_workflow_commands(subparsers)
-    register_privacy_commands(subparsers)
-    register_commissioning_commands(subparsers)
-    register_procurement_commands(subparsers)
-    register_supply_commands(subparsers)
-    register_experiment_commands(subparsers)
-    register_billing_run_commands(subparsers)
+    for verbs in _VERB_TABLES:
+        register_verbs(subparsers, verbs)
     return parser
 
 

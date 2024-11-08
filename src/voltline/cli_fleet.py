@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import argparse
-
-from voltline.cli_common import TODAY_DATE_ARG, Verb, arg, date_arg, register_verbs
+from voltline.cli_common import TODAY_DATE_ARG, Verb, arg, date_arg
 from voltline.domain import fleet_ops
 from voltline.specs_fleet import BILLING_MODES, LICENCE_CLASSES
 
@@ -55,8 +53,3 @@ FLEET_VERBS: tuple[Verb, ...] = (
          fleet_ops.cancel_fleet_assignment, with_id=True, args=(
              TODAY_DATE_ARG,)),
 )
-
-
-def register_fleet_commands(
-        subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, FLEET_VERBS)

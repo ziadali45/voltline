@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import argparse
-
-from voltline.cli_common import Verb, arg, bool_arg, date_arg, register_verbs
+from voltline.cli_common import Verb, arg, bool_arg, date_arg
 from voltline.domain import loyalty_ops, subscription_ops
 
 SUBSCRIPTION_VERBS: tuple[Verb, ...] = (
@@ -82,8 +80,3 @@ SUBSCRIPTION_VERBS: tuple[Verb, ...] = (
          loyalty_ops.customer_loyalty, actor=False, with_id=True,
          args=(arg("--today", date_arg, required=True, positional=True),)),
 )
-
-
-def register_subscription_commands(
-        subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, SUBSCRIPTION_VERBS)

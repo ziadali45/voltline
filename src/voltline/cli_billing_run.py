@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import argparse
-
-from voltline.cli_common import Verb, arg, bool_arg, date_arg, period_verb, register_verbs
+from voltline.cli_common import Verb, arg, bool_arg, date_arg, period_verb
 from voltline.domain import billing_run_ops
 from voltline.specs_billing_run import METHOD_KINDS
 
@@ -51,8 +49,3 @@ BILLING_RUN_VERBS: tuple[Verb, ...] = (
                 "collection rate and failure reasons across runs",
                 billing_run_ops.collection_report),
 )
-
-
-def register_billing_run_commands(
-        subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, BILLING_RUN_VERBS)

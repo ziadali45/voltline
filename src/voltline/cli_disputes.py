@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import argparse
-
-from voltline.cli_common import Verb, arg, period_verb, register_verbs, ts_arg
+from voltline.cli_common import Verb, arg, period_verb, ts_arg
 from voltline.domain import dispute_ops
 from voltline.specs_disputes import DISPUTE_REASONS, EVIDENCE_KINDS
 
@@ -45,8 +43,3 @@ DISPUTE_VERBS: tuple[Verb, ...] = (
          "one customer's dispute record and repeat-risk flag",
          dispute_ops.customer_dispute_history, actor=False, with_id=True),
 )
-
-
-def register_dispute_commands(
-        subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, DISPUTE_VERBS)

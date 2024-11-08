@@ -24,7 +24,6 @@ from voltline.cli_common import (
     Verb,
     arg,
     date_arg,
-    register_verbs,
 )
 from voltline.domain import charging, faults, loadmgmt, network, pricing, reservations
 from voltline.timeutil import now_utc
@@ -152,7 +151,3 @@ _LOAD_VERBS = (
 )
 
 OPS_VERBS = _SESSION_VERBS + _RESERVATION_VERBS + _FAULT_VERBS + _LOAD_VERBS
-
-
-def register_ops_commands(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, OPS_VERBS)

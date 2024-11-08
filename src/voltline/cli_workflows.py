@@ -8,8 +8,6 @@ and all rules live in the domain package.
 
 from __future__ import annotations
 
-import argparse
-
 from voltline.cli_common import (
     AMOUNT_CENTS_ARG,
     TODAY_DATE_ARG,
@@ -17,7 +15,6 @@ from voltline.cli_common import (
     arg,
     bool_arg,
     date_arg,
-    register_verbs,
     ts_arg,
 )
 from voltline.domain import adjustments, energy_ops, service_ops
@@ -199,8 +196,3 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
          adjustments.broken_promises, actor=False, args=(
              arg("--today", date_arg, required=True, positional=True),)),
 )
-
-
-def register_workflow_commands(
-        subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, WORKFLOW_VERBS)
