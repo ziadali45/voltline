@@ -26,7 +26,7 @@ from voltline.domain.common import apply, as_int, as_str, insert, load, permille
 from voltline.errors import StateError, ValidationError
 from voltline.specs_privacy import CONSENT_PURPOSES, REQUEST_KINDS
 from voltline.store import Record, transaction
-from voltline.timeutil import format_ts, parse_ts, resolve_moment
+from voltline.timeutil import format_ts, parse_ts, require_period, resolve_moment
 
 _RESPONSE_DAYS = 30
 _EXTENSION_DAYS = 60
@@ -359,9 +359,7 @@ def overdue_privacy_requests(conn: sqlite3.Connection, today: date) -> Record:
 
 def privacy_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Requests received in a period: kinds, outcomes, timeliness."""
-    if end < start:
-        raise ValidationError("report period ends before it starts",
-                              code="bad_period")
+    require_period(start, end)
     rows = conn.execute(
         "SELECT kind, status, received_at, due_on, completed_at,"
         " deadline_extended FROM privacy_requests"
