@@ -28,7 +28,7 @@ from voltline.domain.common import (
 from voltline.errors import StateError, ValidationError
 from voltline.specs_commissioning import CHECK_KINDS, REQUIRED_CHECK_KINDS
 from voltline.store import Record, transaction
-from voltline.timeutil import format_ts, resolve_moment
+from voltline.timeutil import format_ts, require_period, resolve_moment
 
 _WAIVABLE = ("network", "signage")
 _OPEN_PROJECT = ("planned", "in_progress", "blocked")
@@ -280,9 +280,7 @@ def overdue_projects(conn: sqlite3.Connection, today: date, *,
 def commissioning_report(conn: sqlite3.Connection, start: date,
                          end: date) -> Record:
     """Acceptance throughput and first-time pass rate in a period."""
-    if end < start:
-        raise ValidationError("report period ends before it starts",
-                              code="bad_period")
+    require_period(start, end)
     projects = conn.execute(
         "SELECT status, planned_on, accepted_on FROM commissioning_projects"
         " WHERE planned_on >= ? AND planned_on <= ?",

@@ -102,10 +102,16 @@ def minutes_between(start: datetime, end: datetime) -> int:
     return int((end - start).total_seconds()) // 60
 
 
+def require_period(start: date, end: date) -> None:
+    """Refuse a backwards reporting period, once, with one code."""
+    if end < start:
+        raise ValidationError("report period ends before it starts",
+                              code="bad_period")
+
+
 def period_bounds(start: date, end: date) -> tuple[str, str]:
     """Half-open timestamp bounds covering whole dates [start, end]."""
-    if end < start:
-        raise ValidationError("period end is before period start", code="bad_period")
+    require_period(start, end)
     first = datetime(start.year, start.month, start.day, tzinfo=UTC)
     last = datetime(end.year, end.month, end.day, tzinfo=UTC) + timedelta(days=1)
     return format_ts(first), format_ts(last)

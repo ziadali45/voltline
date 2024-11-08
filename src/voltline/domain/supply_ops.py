@@ -21,6 +21,7 @@ from voltline.domain.common import apply, as_int, as_str, insert, load, permille
 from voltline.errors import StateError, ValidationError
 from voltline.money import energy_charge_cents, round_ratio
 from voltline.store import Record, transaction
+from voltline.timeutil import require_period
 
 _TOLERANCE_FLOOR_CENTS = 100
 _TOLERANCE_BPS = 50
@@ -343,9 +344,7 @@ def expiring_contracts(conn: sqlite3.Connection, today: date, *,
 
 def supply_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Billed versus expected across bills whose period starts in window."""
-    if end < start:
-        raise ValidationError("report period ends before it starts",
-                              code="bad_period")
+    require_period(start, end)
     rows = conn.execute(
         "SELECT sb.status, sb.billed_amount_cents, sb.expected_amount_cents,"
         " sb.variance_cents, sb.metered_energy_mwh, sb.billed_energy_mwh,"

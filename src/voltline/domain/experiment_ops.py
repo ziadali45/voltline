@@ -26,6 +26,7 @@ from voltline.domain.common import apply, as_int, as_str, insert, load, permille
 from voltline.errors import StateError, ValidationError
 from voltline.money import round_ratio
 from voltline.store import Record, transaction
+from voltline.timeutil import require_period
 
 _MIN_SAMPLE = 30
 
@@ -263,9 +264,7 @@ def conclude_experiment(conn: sqlite3.Connection, experiment_id: int, *,
 
 def experiment_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Experiments starting in a period: status, decisions, enrolment."""
-    if end < start:
-        raise ValidationError("report period ends before it starts",
-                              code="bad_period")
+    require_period(start, end)
     rows = conn.execute(
         "SELECT pe.id, pe.name, pe.status, pe.decision,"
         " (SELECT COUNT(*) FROM experiment_assignments ea"
