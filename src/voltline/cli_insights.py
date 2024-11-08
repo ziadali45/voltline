@@ -9,8 +9,6 @@ quality verbs live in cli_insights_ops; INSIGHT_VERBS joins both.
 
 from __future__ import annotations
 
-import argparse
-
 from voltline.cli_analysis import ANALYSIS_VERBS
 from voltline.cli_common import (
     AMOUNT_CENTS_ARG,
@@ -23,7 +21,6 @@ from voltline.cli_common import (
     arg,
     period_verb,
     record_verb,
-    register_verbs,
     today_verb,
     ts_arg,
 )
@@ -174,7 +171,3 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
     *CROSS_VERBS,
     *OPS_VERBS,
 )
-
-
-def register_insight_commands(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, INSIGHT_VERBS)

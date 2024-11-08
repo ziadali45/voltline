@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import argparse
-
-from voltline.cli_common import Verb, arg, bool_arg, period_verb, register_verbs, ts_arg
+from voltline.cli_common import Verb, arg, bool_arg, period_verb, ts_arg
 from voltline.domain import support_ops
 from voltline.specs_support import (
     MESSAGE_AUTHOR_KINDS,
@@ -52,8 +50,3 @@ SUPPORT_VERBS: tuple[Verb, ...] = (
     Verb("customer", "ticket-history", "one customer's support tickets",
          support_ops.customer_ticket_history, actor=False, with_id=True),
 )
-
-
-def register_support_commands(
-        subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, SUPPORT_VERBS)

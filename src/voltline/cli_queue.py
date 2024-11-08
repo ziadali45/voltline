@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import argparse
-
-from voltline.cli_common import Verb, arg, bool_arg, period_verb, register_verbs, ts_arg
+from voltline.cli_common import Verb, arg, bool_arg, period_verb, ts_arg
 from voltline.domain import queue_ops, queue_reports
 from voltline.specs_network import CONNECTOR_STANDARDS
 from voltline.specs_queue import QUEUE_PRIORITIES
@@ -52,8 +50,3 @@ QUEUE_VERBS: tuple[Verb, ...] = (
                 queue_reports.wait_time_report,
                 extra=(arg("--site-id", int, required=True),)),
 )
-
-
-def register_queue_commands(
-        subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, QUEUE_VERBS)

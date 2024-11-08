@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import argparse
-
-from voltline.cli_common import Verb, arg, bool_arg, date_arg, period_verb, register_verbs
+from voltline.cli_common import Verb, arg, bool_arg, date_arg, period_verb
 from voltline.domain import supply_ops
 
 SUPPLY_VERBS: tuple[Verb, ...] = (
@@ -66,8 +64,3 @@ SUPPLY_VERBS: tuple[Verb, ...] = (
                 "billed versus expected, variance by supplier",
                 supply_ops.supply_report),
 )
-
-
-def register_supply_commands(
-        subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, SUPPLY_VERBS)

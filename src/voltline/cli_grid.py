@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import argparse
-
-from voltline.cli_common import Verb, arg, register_verbs, ts_arg
+from voltline.cli_common import Verb, arg, ts_arg
 from voltline.domain import grid_ops
 from voltline.specs_grid import (
     CONSTRAINT_KINDS,
@@ -71,8 +69,3 @@ GRID_VERBS: tuple[Verb, ...] = (
     Verb("curtailment-event", "cancel", "cancel a scheduled curtailment",
          grid_ops.cancel_curtailment, with_id=True),
 )
-
-
-def register_grid_commands(
-        subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, GRID_VERBS)

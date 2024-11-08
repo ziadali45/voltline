@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import argparse
-
-from voltline.cli_common import Verb, arg, date_arg, period_verb, register_verbs, ts_arg
+from voltline.cli_common import Verb, arg, date_arg, period_verb, ts_arg
 from voltline.domain import privacy_ops
 from voltline.specs_privacy import (
     CONSENT_PURPOSES,
@@ -74,8 +72,3 @@ PRIVACY_VERBS: tuple[Verb, ...] = (
          privacy_ops.customer_privacy_summary, actor=False, with_id=True,
          args=(arg("--at", ts_arg, positional=True),)),
 )
-
-
-def register_privacy_commands(
-        subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, PRIVACY_VERBS)

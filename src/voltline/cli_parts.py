@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import argparse
-
-from voltline.cli_common import Verb, arg, register_verbs, ts_arg
+from voltline.cli_common import Verb, arg, ts_arg
 from voltline.domain import parts_ops
 from voltline.specs_parts import PART_CATEGORIES
 
@@ -57,8 +55,3 @@ PART_VERBS: tuple[Verb, ...] = (
          parts_ops.movement_history, actor=False, with_id=True, args=(
              arg("--kind"),)),
 )
-
-
-def register_parts_commands(
-        subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, PART_VERBS)
