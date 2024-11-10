@@ -12,12 +12,13 @@ in the window had no lead technician at all.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from voltline.domain.common import apply, as_str, insert, load, require_text
 from voltline.errors import StateError, ValidationError
 from voltline.specs_technician import CERTIFICATION_KINDS
 from voltline.store import Record, transaction
+from voltline.timeutil import format_ts, parse_ts, resolve_moment
 
 
 def register_technician(conn: sqlite3.Connection, *, actor: str, name: str,
@@ -125,5 +126,136 @@ def revoke_certification(conn: sqlite3.Connection, certification_id: int, *,
                              code="certification_not_valid")
         return apply(conn, "technician_certification", certification_id, actor,
                      status="revoked", revoked_reason=reason)
+
+
+def _certified_for(conn: sqlite3.Connection, technician_id: int, kind: str,
+                   starts: datetime, ends: datetime) -> bool:
+    row = conn.execute(
+        "SELECT id FROM technician_certifications WHERE technician_id = ?"
+        " AND kind = ? AND status = 'valid' AND issued_on <= ?"
+        " AND expires_on >= ?",
+        (technician_id, kind, starts.date().isoformat(),
+         ends.date().isoformat())).fetchone()
+    return row is not None
+
+
+def schedule_shift(conn: sqlite3.Connection, *, actor: str, technician_id: int,
+                   site_id: int, role: str, starts_at: datetime,
+                   ends_at: datetime,
+                   required_certification: str | None = None,
+                   notes: str | None = None) -> Record:
+    """Roster a technician, checking overlap, status and certification."""
+    if role not in ("lead", "technician", "apprentice"):
+        raise ValidationError(f"shift role must be lead, technician or "
+                              f"apprentice, not {role!r}", code="bad_shift_role")
+    if ends_at <= starts_at:
+        raise ValidationError("a shift ends no later than it starts",
+                              code="bad_shift_window")
+    if (ends_at - starts_at) > timedelta(hours=16):
+        raise ValidationError("a shift longer than sixteen hours is a roster "
+                              "error, not dedication", code="shift_too_long")
+    if required_certification is not None \
+            and required_certification not in CERTIFICATION_KINDS:
+        raise ValidationError(f"unknown required certification "
+                              f"{required_certification!r}",
+                              code="bad_certification_kind")
+    with transaction(conn):
+        technician = load(conn, "technician", technician_id)
+        load(conn, "site", site_id)
+        if as_str(technician, "status") != "active":
+            raise StateError(f"technician {technician_id} is "
+                             f"{technician['status']} and cannot be rostered",
+                             code="technician_not_active")
+        overlap = conn.execute(
+            "SELECT id, starts_at, ends_at FROM shift_assignments"
+            " WHERE technician_id = ? AND status = 'scheduled'"
+            " AND starts_at < ? AND ends_at > ?",
+            (technician_id, format_ts(ends_at), format_ts(starts_at))).fetchone()
+        if overlap is not None:
+            raise StateError(
+                f"technician {technician_id} already works shift "
+                f"{overlap['id']} {overlap['starts_at']}..{overlap['ends_at']}",
+                code="shift_overlap")
+        if required_certification is not None and not _certified_for(
+                conn, technician_id, required_certification, starts_at, ends_at):
+            raise StateError(
+                f"technician {technician_id} holds no valid "
+                f"{required_certification} certification covering "
+                f"{starts_at.date()}..{ends_at.date()}",
+                code="certification_missing")
+        return insert(conn, "shift_assignment", actor,
+                      technician_id=technician_id, site_id=site_id, role=role,
+                      status="scheduled", starts_at=format_ts(starts_at),
+                      ends_at=format_ts(ends_at),
+                      required_certification=required_certification,
+                      notes=notes)
+
+
+def _close_shift(conn: sqlite3.Connection, shift_id: int, actor: str,
+                 target: str, at: datetime | None) -> Record:
+    moment = resolve_moment(at)
+    with transaction(conn):
+        shift = load(conn, "shift_assignment", shift_id)
+        if as_str(shift, "status") != "scheduled":
+            raise StateError(f"shift {shift_id} is {shift['status']}; only a "
+                             "scheduled shift closes", code="shift_not_scheduled")
+        if target == "completed" and moment < parse_ts(as_str(shift, "starts_at")):
+            raise ValidationError("a shift cannot complete before it starts",
+                                  code="complete_before_start")
+        values: dict[str, object] = {"status": target}
+        if target == "completed":
+            values["completed_at"] = format_ts(moment)
+        return apply(conn, "shift_assignment", shift_id, actor, **values)
+
+
+def complete_shift(conn: sqlite3.Connection, shift_id: int, *, actor: str,
+                   at: datetime | None = None) -> Record:
+    """Mark a scheduled shift worked."""
+    return _close_shift(conn, shift_id, actor, "completed", at)
+
+
+def cancel_shift(conn: sqlite3.Connection, shift_id: int, *,
+                 actor: str) -> Record:
+    """Cancel a scheduled shift, freeing the technician's window."""
+    return _close_shift(conn, shift_id, actor, "cancelled", None)
+
+
+def mark_no_show(conn: sqlite3.Connection, shift_id: int, *,
+                 actor: str) -> Record:
+    """Record a rostered technician not turning up."""
+    return _close_shift(conn, shift_id, actor, "no_show", None)
+
+
+def expiring_certifications(conn: sqlite3.Connection, today: date, *,
+                            within_days: int = 60) -> Record:
+    """Valid certifications expiring soon, with shifts they endanger."""
+    if within_days < 0:
+        raise ValidationError("within_days must not be negative",
+                              code="bad_within_days")
+    horizon = today + timedelta(days=within_days)
+    rows = conn.execute(
+        "SELECT tc.id, tc.technician_id, tc.kind, tc.expires_on, t.name"
+        " FROM technician_certifications tc"
+        " JOIN technicians t ON t.id = tc.technician_id"
+        " WHERE tc.status = 'valid' AND tc.expires_on >= ? AND tc.expires_on <= ?"
+        " ORDER BY tc.expires_on, tc.id",
+        (today.isoformat(), horizon.isoformat())).fetchall()
+    expiring: list[Record] = []
+    for row in rows:
+        endangered = conn.execute(
+            "SELECT COUNT(*) AS n FROM shift_assignments"
+            " WHERE technician_id = ? AND required_certification = ?"
+            " AND status = 'scheduled' AND substr(ends_at, 1, 10) > ?",
+            (int(row["technician_id"]), str(row["kind"]),
+             str(row["expires_on"]))).fetchone()
+        expiring.append({
+            "certification_id": int(row["id"]),
+            "technician_id": int(row["technician_id"]),
+            "technician_name": str(row["name"]), "kind": str(row["kind"]),
+            "expires_on": str(row["expires_on"]),
+            "days_left": (date.fromisoformat(str(row["expires_on"])) - today).days,
+            "shifts_beyond_expiry": int(endangered["n"])})
+    return {"today": today.isoformat(), "within_days": within_days,
+            "certifications": expiring, "expiring_count": len(expiring)}
 
 
