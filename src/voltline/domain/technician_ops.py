@@ -14,11 +14,11 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from voltline.domain.common import apply, as_str, insert, load, require_text
+from voltline.domain.common import apply, as_str, insert, load, permille_of, require_text
 from voltline.errors import StateError, ValidationError
 from voltline.specs_technician import CERTIFICATION_KINDS
 from voltline.store import Record, transaction
-from voltline.timeutil import format_ts, parse_ts, resolve_moment
+from voltline.timeutil import format_ts, parse_ts, require_period, resolve_moment
 
 
 def register_technician(conn: sqlite3.Connection, *, actor: str, name: str,
@@ -259,3 +259,102 @@ def expiring_certifications(conn: sqlite3.Connection, today: date, *,
             "certifications": expiring, "expiring_count": len(expiring)}
 
 
+def site_roster(conn: sqlite3.Connection, site_id: int, start: date,
+                end: date) -> Record:
+    """Who is rostered at a site across a window, with lead coverage."""
+    require_period(start, end)
+    site = load(conn, "site", site_id)
+    rows = conn.execute(
+        "SELECT sa.id, sa.technician_id, t.name, sa.role, sa.status,"
+        " sa.starts_at, sa.ends_at, sa.required_certification"
+        " FROM shift_assignments sa JOIN technicians t ON t.id = sa.technician_id"
+        " WHERE sa.site_id = ? AND substr(sa.starts_at, 1, 10) >= ?"
+        " AND substr(sa.starts_at, 1, 10) <= ?"
+        " AND sa.status != 'cancelled' ORDER BY sa.starts_at, sa.id",
+        (site_id, start.isoformat(), end.isoformat())).fetchall()
+    shifts: list[Record] = [{
+        "shift_id": int(row["id"]), "technician_id": int(row["technician_id"]),
+        "technician_name": str(row["name"]), "role": str(row["role"]),
+        "status": str(row["status"]), "starts_at": str(row["starts_at"]),
+        "ends_at": str(row["ends_at"]),
+        "required_certification": row["required_certification"]}
+        for row in rows]
+    lead_days = {str(row["starts_at"])[:10] for row in rows
+                 if row["role"] == "lead" and row["status"] != "no_show"}
+    window_days = (end - start).days + 1
+    return {"site_id": site_id, "site_code": as_str(site, "code"),
+            "window": [start.isoformat(), end.isoformat()], "shifts": shifts,
+            "shift_count": len(shifts), "days_with_lead": len(lead_days),
+            "window_days": window_days,
+            "lead_coverage_permille": permille_of(len(lead_days), window_days)}
+
+
+def technician_summary(conn: sqlite3.Connection, technician_id: int,
+                       today: date) -> Record:
+    """One technician: certifications held, shift record, next shift."""
+    technician = load(conn, "technician", technician_id)
+    certifications = conn.execute(
+        "SELECT id, kind, status, issued_on, expires_on FROM"
+        " technician_certifications WHERE technician_id = ?"
+        " ORDER BY kind, expires_on", (technician_id,)).fetchall()
+    shifts = conn.execute(
+        "SELECT status, COUNT(*) AS n FROM shift_assignments"
+        " WHERE technician_id = ? GROUP BY status", (technician_id,)).fetchall()
+    next_shift = conn.execute(
+        "SELECT id, site_id, role, starts_at FROM shift_assignments"
+        " WHERE technician_id = ? AND status = 'scheduled'"
+        " AND substr(starts_at, 1, 10) >= ? ORDER BY starts_at LIMIT 1",
+        (technician_id, today.isoformat())).fetchone()
+    by_status = {str(row["status"]): int(row["n"]) for row in shifts}
+    decided = by_status.get("completed", 0) + by_status.get("no_show", 0)
+    return {"technician": technician,
+            "certifications": [{
+                "certification_id": int(row["id"]), "kind": str(row["kind"]),
+                "status": str(row["status"]),
+                "issued_on": str(row["issued_on"]),
+                "expires_on": str(row["expires_on"]),
+                "covers_today": row["status"] == "valid"
+                and str(row["issued_on"]) <= today.isoformat()
+                <= str(row["expires_on"])} for row in certifications],
+            "shifts_by_status": by_status,
+            "attendance_permille": permille_of(
+                by_status.get("completed", 0), decided) if decided else None,
+            "next_shift": ({
+                "shift_id": int(next_shift["id"]),
+                "site_id": int(next_shift["site_id"]),
+                "role": str(next_shift["role"]),
+                "starts_at": str(next_shift["starts_at"])}
+                if next_shift is not None else None)}
+
+
+def coverage_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Roster health across sites: lead gaps, no-shows, role mix."""
+    require_period(start, end)
+    rows = conn.execute(
+        "SELECT sa.site_id, s.code AS site_code, sa.role, sa.status,"
+        " substr(sa.starts_at, 1, 10) AS shift_day FROM shift_assignments sa"
+        " JOIN sites s ON s.id = sa.site_id"
+        " WHERE substr(sa.starts_at, 1, 10) >= ?"
+        " AND substr(sa.starts_at, 1, 10) <= ? AND sa.status != 'cancelled'",
+        (start.isoformat(), end.isoformat())).fetchall()
+    by_role: dict[str, int] = {}
+    by_status: dict[str, int] = {}
+    site_days: dict[str, set[str]] = {}
+    lead_days: dict[str, set[str]] = {}
+    for row in rows:
+        by_role[str(row["role"])] = by_role.get(str(row["role"]), 0) + 1
+        by_status[str(row["status"])] = by_status.get(str(row["status"]), 0) + 1
+        code = str(row["site_code"])
+        site_days.setdefault(code, set()).add(str(row["shift_day"]))
+        if row["role"] == "lead" and row["status"] != "no_show":
+            lead_days.setdefault(code, set()).add(str(row["shift_day"]))
+    gaps = {code: sorted(days - lead_days.get(code, set()))
+            for code, days in sorted(site_days.items())}
+    decided = by_status.get("completed", 0) + by_status.get("no_show", 0)
+    return {"period": [start.isoformat(), end.isoformat()],
+            "shifts": len(rows), "by_role": by_role, "by_status": by_status,
+            "site_days_rostered": sum(len(days) for days in site_days.values()),
+            "site_days_without_lead": sum(len(days) for days in gaps.values()),
+            "lead_gaps_by_site": {code: days for code, days in gaps.items() if days},
+            "attendance_permille": permille_of(
+                by_status.get("completed", 0), decided) if decided else None}
