@@ -1100,3 +1100,20 @@ write in their help text and require `--actor` like every mutation.
 - `billing-run-item due-retries --today`, `billing-run summary ID`,
   `report --from --to` — ladder pressure, collection rate by value,
   and failure reasons across runs.
+
+## Technicians
+
+Field technicians carry dated certifications; a shift that
+requires one refuses scheduling when no valid certificate
+covers the window. Rosters report lead coverage per site-day.
+
+- `voltline technician register --name NAME --employee-code CODE [--base-site-id ID]`
+- `voltline technician set-status ID --status active|on_leave|left`
+- `voltline technician add-certification ID --kind KIND --issued-on DATE --expires-on DATE --issuer NAME --certificate-reference REF`
+- `voltline technician-certification revoke ID --reason TEXT`
+- `voltline technician-certification expiring DATE [--within-days N]`
+- `voltline shift-assignment schedule --technician-id ID --site-id ID --role lead|technician|apprentice --starts-at TS --ends-at TS [--required-certification KIND]`
+- `voltline shift-assignment complete|cancel|no-show ID`
+- `voltline site roster ID --from DATE --to DATE`
+- `voltline technician summary ID --today DATE`
+- `voltline shift-assignment coverage-report --from DATE --to DATE`

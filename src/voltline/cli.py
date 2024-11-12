@@ -36,6 +36,7 @@ from voltline.cli_splits import CLI_SPLITS_VERBS
 from voltline.cli_subscription import SUBSCRIPTION_VERBS
 from voltline.cli_supply import SUPPLY_VERBS
 from voltline.cli_support import SUPPORT_VERBS
+from voltline.cli_technician import TECHNICIAN_VERBS
 from voltline.cli_workflows import WORKFLOW_VERBS
 from voltline.errors import PartialError, VoltlineError
 from voltline.observability import (
@@ -70,6 +71,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     SUPPLY_VERBS,
     EXPERIMENT_VERBS,
     BILLING_RUN_VERBS,
+    TECHNICIAN_VERBS,
 )
 
 
