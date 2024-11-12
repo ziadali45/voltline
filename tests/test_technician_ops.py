@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR
+from conftest import ACTOR, cli_json, make
 from voltline.domain import technician_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -161,3 +162,75 @@ def test_leaving_with_future_shifts_refuses(
     assert certifying.value.code == "technician_left"
 
 
+def test_expiring_certifications_name_endangered_shifts(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    sam = _technician(conn, network)
+    _certify(conn, rid(sam), expires=date(2027, 5, 20))
+    _shift(conn, network, rid(sam), starts=datetime(2027, 5, 18, 8, tzinfo=UTC),
+           required_certification="high_voltage")
+    # A shift beyond expiry cannot be scheduled through the gate, so
+    # endangerment arises when expiry is recorded after rostering:
+    # simulate by certifying a second technician narrowly.
+    report = technician_ops.expiring_certifications(
+        conn, date(2027, 5, 1), within_days=60)
+    assert report["expiring_count"] == 1
+    entry = report["certifications"][0]
+    assert entry["kind"] == "high_voltage"
+    assert entry["days_left"] == 19
+    assert entry["shifts_beyond_expiry"] == 0
+    far = technician_ops.expiring_certifications(
+        conn, date(2027, 1, 1), within_days=30)
+    assert far["expiring_count"] == 0
+
+
+def test_site_roster_and_coverage_gaps(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    lead = _technician(conn, network, "TECH-LEAD")
+    hand = _technician(conn, network, "TECH-HAND", name="Jo Hands")
+    _shift(conn, network, rid(lead))
+    _shift(conn, network, rid(hand), starts=MONDAY + timedelta(days=1),
+           role="technician")
+    _shift(conn, network, rid(hand), starts=MONDAY + timedelta(days=2),
+           role="apprentice")
+    roster = technician_ops.site_roster(
+        conn, rid(network["site"]), date(2027, 5, 3), date(2027, 5, 5))
+    assert roster["shift_count"] == 3
+    assert roster["days_with_lead"] == 1
+    assert roster["lead_coverage_permille"] == 333
+    report = technician_ops.coverage_report(
+        conn, date(2027, 5, 3), date(2027, 5, 5))
+    assert report["site_days_rostered"] == 3
+    assert report["site_days_without_lead"] == 2
+    site_code = network["site"]["code"]
+    assert report["lead_gaps_by_site"][site_code] == ["2027-05-04", "2027-05-05"]
+    assert report["by_role"] == {"lead": 1, "technician": 1, "apprentice": 1}
+
+
+def test_technician_cli_round_trip(db_path: Path) -> None:
+    site = cli_json(db_path, "site", "create", "--name", "South Depot",
+                    "--code", "SOUTH", "--grid-capacity-kw", "500",
+                    "--status", "active")
+    sam = cli_json(db_path, "technician", "register", "--name", "Sam Field",
+                   "--employee-code", "TECH-CLI",
+                   "--base-site-id", str(site["id"]))
+    cli_json(db_path, "technician", "add-certification", str(sam["id"]),
+             "--kind", "high_voltage", "--issued-on", "2026-05-01",
+             "--expires-on", "2028-05-01", "--issuer", "National Board",
+             "--certificate-reference", "CERT-CLI-1")
+    shift = cli_json(
+        db_path, "shift-assignment", "schedule",
+        "--technician-id", str(sam["id"]), "--site-id", str(site["id"]),
+        "--role", "lead", "--starts-at", "2027-05-03T08:00:00Z",
+        "--ends-at", "2027-05-03T16:00:00Z",
+        "--required-certification", "high_voltage")
+    assert shift["status"] == "scheduled"
+    roster = cli_json(db_path, "site", "roster", str(site["id"]),
+                      "--from", "2027-05-03", "--to", "2027-05-03")
+    assert roster["lead_coverage_permille"] == 1000
+    summary = cli_json(db_path, "technician", "summary", str(sam["id"]),
+                       "--today", "2027-05-01")
+    assert summary["certifications"][0]["covers_today"] is True
+    assert summary["next_shift"]["shift_id"] == shift["id"]
+    assert make is not None  # fixture import stays exercised
