@@ -14,10 +14,9 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from voltline.specs_technician import CERTIFICATION_KINDS
-
 from voltline.domain.common import apply, as_str, insert, load, permille_of, require_text
 from voltline.errors import StateError, ValidationError
+from voltline.specs_technician import CERTIFICATION_KINDS
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, parse_ts, require_period, resolve_moment
 
