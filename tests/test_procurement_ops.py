@@ -16,11 +16,9 @@ ORDERED = date(2027, 4, 1)
 
 
 def _draft(conn: sqlite3.Connection, number: str = "PO-1001", **kw: object) -> Record:
-    values: dict[str, object] = {
+    return procurement_ops.create_order(conn, **{
         "actor": ACTOR, "supplier": "ChargeParts GmbH", "order_number": number,
-        "ordered_on": ORDERED, "expected_on": date(2027, 4, 20)}
-    values.update(kw)
-    return procurement_ops.create_order(conn, **values)  # type: ignore[arg-type]
+        "ordered_on": ORDERED, "expected_on": date(2027, 4, 20), **kw})  # type: ignore[arg-type]
 
 
 def _sent_order(conn: sqlite3.Connection, number: str = "PO-1001") -> tuple[Record, Record, Record]:

@@ -19,12 +19,10 @@ DEC31 = date(2026, 12, 31)
 
 def _draft(conn: sqlite3.Connection, network: dict[str, Record],
            vendor: str = "ChargeCare", **kw: object) -> Record:
-    contract_values: dict[str, object] = {
+    return service_ops.open_service_contract(conn, **{
         "actor": ACTOR, "site_id": rid(network["site"]), "vendor": vendor,
         "tier": "premium", "monthly_fee_cents": 48_000, "response_hours": 8,
-        "starts_on": JAN, "ends_on": DEC31}
-    contract_values.update(kw)
-    return service_ops.open_service_contract(conn, **contract_values)  # type: ignore[arg-type]
+        "starts_on": JAN, "ends_on": DEC31, **kw})  # type: ignore[arg-type]
 
 
 def test_contract_lifecycle(conn: sqlite3.Connection, network: dict[str, Record]) -> None:

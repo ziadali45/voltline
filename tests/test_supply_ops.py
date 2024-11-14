@@ -19,15 +19,13 @@ APRIL_EXPECTED = 204_500  # 10,000 kWh at 20c + 30 days at 150c
 
 def _contract(conn: sqlite3.Connection, network: dict[str, Record],
               number: str = "SUP-2027-01", **kw: object) -> Record:
-    values: dict[str, object] = {
+    return supply_ops.draft_contract(conn, **{
         "actor": ACTOR, "site_id": rid(network["site"]),
         "supplier": "GridPower Energy", "contract_number": number,
         "starts_on": date(2027, 1, 1), "ends_on": date(2027, 12, 31),
         "unit_rate_cents_per_kwh": 20, "standing_charge_cents_per_day": 150,
         "contracted_capacity_kw": 400, "index_name": "CPI energy",
-        "indexation_cap_bps": 500, "notice_days": 30}
-    values.update(kw)
-    return supply_ops.draft_contract(conn, **values)  # type: ignore[arg-type]
+        "indexation_cap_bps": 500, "notice_days": 30, **kw})  # type: ignore[arg-type]
 
 
 def _active(conn: sqlite3.Connection, network: dict[str, Record],
