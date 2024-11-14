@@ -18,21 +18,17 @@ TODAY = date(2026, 12, 1)
 
 def _credential(conn: sqlite3.Connection, network: dict[str, Record],
                 **kw: object) -> Record:
-    values: dict[str, object] = {
+    return access_ops.issue_credential(conn, **{
         "actor": ACTOR, "customer_id": rid(network["customer"]),
         "identifier": "RFID-4410", "kind": "rfid",
-        "expires_on": date(2027, 6, 30), "today": TODAY}
-    values.update(kw)
-    return access_ops.issue_credential(conn, **values)  # type: ignore[arg-type]
+        "expires_on": date(2027, 6, 30), "today": TODAY, **kw})  # type: ignore[arg-type]
 
 
 def _grant(conn: sqlite3.Connection, network: dict[str, Record],
            credential: Record, **kw: object) -> Record:
-    values: dict[str, object] = {
+    return access_ops.grant_site_access(conn, **{
         "actor": ACTOR, "access_credential_id": rid(credential),
-        "site_id": rid(network["site"]), "starts_on": TODAY}
-    values.update(kw)
-    return access_ops.grant_site_access(conn, **values)  # type: ignore[arg-type]
+        "site_id": rid(network["site"]), "starts_on": TODAY, **kw})  # type: ignore[arg-type]
 
 
 def _attempt(conn: sqlite3.Connection, network: dict[str, Record],

@@ -19,14 +19,12 @@ T0 = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
 
 def _open(conn: sqlite3.Connection, network: dict[str, Record],
           **kw: object) -> Record:
-    values: dict[str, object] = {
+    return support_ops.open_ticket(conn, **{
         "actor": ACTOR, "category": "cannot_charge",
         "subject": "Connector will not start", "opened_at": T0,
         "customer_id": rid(network["customer"]),
         "site_id": rid(network["site"]),
-        "charge_point_id": rid(network["charge_point"])}
-    values.update(kw)
-    return support_ops.open_ticket(conn, **values)  # type: ignore[arg-type]
+        "charge_point_id": rid(network["charge_point"]), **kw})  # type: ignore[arg-type]
 
 
 def test_sla_deadline_comes_from_priority(
