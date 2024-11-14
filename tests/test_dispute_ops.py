@@ -28,12 +28,10 @@ def _paid_invoice(conn: sqlite3.Connection,
 
 
 def _open(conn: sqlite3.Connection, payment: Record, **kw: object) -> Record:
-    values: dict[str, object] = {
+    return dispute_ops.open_dispute(conn, **{
         "actor": ACTOR, "payment_id": rid(payment), "reason": "fraudulent",
         "opened_at": T0, "fee_cents": 1500,
-        "processor_reference": f"dp_{rid(payment)}_{len(kw)}"}
-    values.update(kw)
-    return dispute_ops.open_dispute(conn, **values)  # type: ignore[arg-type]
+        "processor_reference": f"dp_{rid(payment)}_{len(kw)}", **kw})  # type: ignore[arg-type]
 
 
 def _balance(conn: sqlite3.Connection, customer_id: int) -> int:

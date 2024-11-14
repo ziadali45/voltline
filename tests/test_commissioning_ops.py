@@ -19,23 +19,18 @@ REQUIRED = ("electrical", "earthing", "metering", "safety")
 
 def _project(conn: sqlite3.Connection, network: dict[str, Record],
              **kw: object) -> Record:
-    values: dict[str, object] = {
+    return commissioning_ops.open_project(conn, **{
         "actor": ACTOR, "site_id": rid(network["site"]),
-        "contractor": "VoltBuild Ltd", "planned_on": date(2027, 3, 15)}
-    values.update(kw)
-    return commissioning_ops.open_project(conn, **values)  # type: ignore[arg-type]
+        "contractor": "VoltBuild Ltd", "planned_on": date(2027, 3, 15), **kw})  # type: ignore[arg-type]
 
 
 def _pass(conn: sqlite3.Connection, project_id: int, kind: str,
           **kw: object) -> Record:
     check = commissioning_ops.schedule_check(
         conn, project_id, actor=ACTOR, kind=kind)
-    values: dict[str, object] = {
+    return commissioning_ops.record_check_result( conn, rid(check), **{
         "actor": ACTOR, "result": "passed", "checker": "Inspector Rao",
-        "at": T0, "measured_value": "within tolerance"}
-    values.update(kw)
-    return commissioning_ops.record_check_result(
-        conn, rid(check), **values)  # type: ignore[arg-type]
+        "at": T0, "measured_value": "within tolerance", **kw})  # type: ignore[arg-type]
 
 
 def _pass_required(conn: sqlite3.Connection, project_id: int) -> None:

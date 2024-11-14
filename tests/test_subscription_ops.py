@@ -16,23 +16,19 @@ from voltline.store import Record, get_record, rid
 
 
 def _plan(conn: sqlite3.Connection, **kw: object) -> Record:
-    values: dict[str, object] = {
+    plan = subscription_ops.create_plan(conn, **{
         "actor": ACTOR, "code": "PLUS-100", "name": "Plus 100",
         "monthly_fee_cents": 1_999, "included_energy_mwh": 100_000_000,
         "overage_rate_cents_per_kwh": 40, "discount_bps": 1_000,
-        "rollover_months": 1}
-    values.update(kw)
-    plan = subscription_ops.create_plan(conn, **values)  # type: ignore[arg-type]
+        "rollover_months": 1, **kw})  # type: ignore[arg-type]
     return subscription_ops.activate_plan(conn, rid(plan), actor=ACTOR)
 
 
 def _subscribe(conn: sqlite3.Connection, network: dict[str, Record],
                plan: Record, **kw: object) -> Record:
-    values: dict[str, object] = {
+    return subscription_ops.subscribe(conn, **{
         "actor": ACTOR, "customer_id": rid(network["customer"]),
-        "plan_id": rid(plan), "starts_on": date(2027, 1, 31)}
-    values.update(kw)
-    return subscription_ops.subscribe(conn, **values)  # type: ignore[arg-type]
+        "plan_id": rid(plan), "starts_on": date(2027, 1, 31), **kw})  # type: ignore[arg-type]
 
 
 def _balance(conn: sqlite3.Connection, customer_id: int) -> object:

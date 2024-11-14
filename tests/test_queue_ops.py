@@ -19,13 +19,11 @@ T0 = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
 def _join(conn: sqlite3.Connection, network: dict[str, Record],
           customer: Record | None = None, *, minutes: int = 0,
           **kw: object) -> Record:
-    values: dict[str, object] = {
+    return queue_ops.join_queue(conn, **{
         "actor": ACTOR,
         "customer_id": rid(customer or network["customer"]),
         "site_id": rid(network["site"]), "connector_standard": "ccs",
-        "joined_at": T0 + timedelta(minutes=minutes)}
-    values.update(kw)
-    return queue_ops.join_queue(conn, **values)  # type: ignore[arg-type]
+        "joined_at": T0 + timedelta(minutes=minutes), **kw})  # type: ignore[arg-type]
 
 
 def _offer(conn: sqlite3.Connection, network: dict[str, Record],

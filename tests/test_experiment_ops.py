@@ -19,13 +19,11 @@ END = date(2026, 12, 31)
 
 def _experiment(conn: sqlite3.Connection, name: str = "offpeak-10",
                 **kw: object) -> Record:
-    values: dict[str, object] = {
+    return experiment_ops.draft_experiment(conn, **{
         "actor": ACTOR, "name": name,
         "hypothesis": "10% off-peak discount lifts revenue per driver",
         "treatment_discount_bps": 1_000, "allocation_permille": 500,
-        "starts_on": START, "ends_on": END}
-    values.update(kw)
-    return experiment_ops.draft_experiment(conn, **values)  # type: ignore[arg-type]
+        "starts_on": START, "ends_on": END, **kw})  # type: ignore[arg-type]
 
 
 def _running(conn: sqlite3.Connection, name: str = "offpeak-10",

@@ -18,11 +18,9 @@ MONDAY = datetime(2027, 5, 3, 8, 0, tzinfo=UTC)
 
 def _technician(conn: sqlite3.Connection, network: dict[str, Record],
                 code: str = "TECH-01", **kw: object) -> Record:
-    values: dict[str, object] = {
+    return technician_ops.register_technician(conn, **{
         "actor": ACTOR, "name": "Sam Field", "employee_code": code,
-        "base_site_id": rid(network["site"]), "joined_on": date(2026, 1, 5)}
-    values.update(kw)
-    return technician_ops.register_technician(conn, **values)  # type: ignore[arg-type]
+        "base_site_id": rid(network["site"]), "joined_on": date(2026, 1, 5), **kw})  # type: ignore[arg-type]
 
 
 def _certify(conn: sqlite3.Connection, technician_id: int,
@@ -36,12 +34,10 @@ def _certify(conn: sqlite3.Connection, technician_id: int,
 
 def _shift(conn: sqlite3.Connection, network: dict[str, Record],
            technician_id: int, starts: datetime = MONDAY, **kw: object) -> Record:
-    values: dict[str, object] = {
+    return technician_ops.schedule_shift(conn, **{
         "actor": ACTOR, "technician_id": technician_id,
         "site_id": rid(network["site"]), "role": "lead",
-        "starts_at": starts, "ends_at": starts + timedelta(hours=8)}
-    values.update(kw)
-    return technician_ops.schedule_shift(conn, **values)  # type: ignore[arg-type]
+        "starts_at": starts, "ends_at": starts + timedelta(hours=8), **kw})  # type: ignore[arg-type]
 
 
 def test_register_and_employee_code_uniqueness(

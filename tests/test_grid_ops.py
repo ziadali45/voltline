@@ -19,12 +19,10 @@ END = datetime(2026, 12, 10, 20, tzinfo=UTC)
 
 def _constraint(conn: sqlite3.Connection, network: dict[str, Record],
                 **kw: object) -> Record:
-    values: dict[str, object] = {
+    return grid_ops.announce_constraint(conn, **{
         "actor": ACTOR, "site_id": rid(network["site"]),
         "kind": "import_cap", "limit_kw": 200, "starts_at": START,
-        "ends_at": END, "source": "dso", "reference": "DSO-CAP-4410"}
-    values.update(kw)
-    return grid_ops.announce_constraint(conn, **values)  # type: ignore[arg-type]
+        "ends_at": END, "source": "dso", "reference": "DSO-CAP-4410", **kw})  # type: ignore[arg-type]
 
 
 def test_constraint_window_and_overlap(conn: sqlite3.Connection,

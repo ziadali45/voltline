@@ -16,22 +16,18 @@ from voltline.store import Record, rid
 
 def _account(conn: sqlite3.Connection, network: dict[str, Record],
              **kw: object) -> Record:
-    values: dict[str, object] = {
+    return fleet_ops.open_fleet_account(conn, **{
         "actor": ACTOR, "customer_id": rid(network["customer"]),
         "code": "FLEET-NORTH", "name": "North Depot Fleet",
-        "billing_mode": "monthly", "credit_limit_cents": 0}
-    values.update(kw)
-    return fleet_ops.open_fleet_account(conn, **values)  # type: ignore[arg-type]
+        "billing_mode": "monthly", "credit_limit_cents": 0, **kw})  # type: ignore[arg-type]
 
 
 def _driver(conn: sqlite3.Connection, account: Record,
             code: str = "DRV-ADA", **kw: object) -> Record:
-    values: dict[str, object] = {
+    return fleet_ops.enrol_fleet_driver(conn, **{
         "actor": ACTOR, "fleet_account_id": rid(account), "driver_code": code,
         "name": "Ada Volt", "licence_class": "van",
-        "monthly_cap_cents": 20_000}
-    values.update(kw)
-    return fleet_ops.enrol_fleet_driver(conn, **values)  # type: ignore[arg-type]
+        "monthly_cap_cents": 20_000, **kw})  # type: ignore[arg-type]
 
 
 def test_fleet_account_billing_rules(conn: sqlite3.Connection,

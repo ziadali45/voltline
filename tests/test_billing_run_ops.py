@@ -18,12 +18,10 @@ JAN = (date(2027, 1, 1), date(2027, 1, 31))
 
 def _card(conn: sqlite3.Connection, customer_id: int, vault_ref: str = "tok_visa_1",
           **kw: object) -> Record:
-    values: dict[str, object] = {
+    return billing_run_ops.register_method(conn, **{
         "actor": ACTOR, "customer_id": customer_id, "kind": "card",
         "brand": "visa", "last4": "4242", "token_reference": vault_ref,
-        "on": date(2027, 1, 2), "expiry_month": 8, "expiry_year": 2028}
-    values.update(kw)
-    return billing_run_ops.register_method(conn, **values)  # type: ignore[arg-type]
+        "on": date(2027, 1, 2), "expiry_month": 8, "expiry_year": 2028, **kw})  # type: ignore[arg-type]
 
 
 def _run_with_item(conn: sqlite3.Connection,

@@ -17,12 +17,10 @@ WHEN = datetime(2026, 12, 10, 9, tzinfo=UTC)
 
 
 def _part(conn: sqlite3.Connection, **kw: object) -> Record:
-    values: dict[str, object] = {
+    return parts_ops.register_spare_part(conn, **{
         "actor": ACTOR, "sku": "CCS-PLUG-150", "name": "CCS plug 150 kW",
         "category": "connector", "unit_cost_cents": 18_500,
-        "reorder_level": 2, "supplier": "VoltWorks"}
-    values.update(kw)
-    return parts_ops.register_spare_part(conn, **values)  # type: ignore[arg-type]
+        "reorder_level": 2, "supplier": "VoltWorks", **kw})  # type: ignore[arg-type]
 
 
 def _stock(conn: sqlite3.Connection, network: dict[str, Record],

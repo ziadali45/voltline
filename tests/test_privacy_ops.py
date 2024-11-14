@@ -19,20 +19,16 @@ T0 = datetime(2027, 2, 1, 10, 0, tzinfo=UTC)
 
 def _grant(conn: sqlite3.Connection, network: dict[str, Record],
            **kw: object) -> Record:
-    values: dict[str, object] = {
+    return privacy_ops.record_consent(conn, **{
         "actor": ACTOR, "customer_id": rid(network["customer"]),
-        "purpose": "marketing", "source": "app", "at": T0}
-    values.update(kw)
-    return privacy_ops.record_consent(conn, **values)  # type: ignore[arg-type]
+        "purpose": "marketing", "source": "app", "at": T0, **kw})  # type: ignore[arg-type]
 
 
 def _open(conn: sqlite3.Connection, network: dict[str, Record],
           **kw: object) -> Record:
-    values: dict[str, object] = {
+    return privacy_ops.open_privacy_request(conn, **{
         "actor": ACTOR, "customer_id": rid(network["customer"]),
-        "kind": "access", "at": T0}
-    values.update(kw)
-    return privacy_ops.open_privacy_request(conn, **values)  # type: ignore[arg-type]
+        "kind": "access", "at": T0, **kw})  # type: ignore[arg-type]
 
 
 def test_grant_supersedes_previous_answer(
