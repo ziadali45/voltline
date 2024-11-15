@@ -17,7 +17,6 @@ this module owns plans, enrolments and the renewal sweep.
 
 from __future__ import annotations
 
-import calendar
 import re
 import sqlite3
 from datetime import date, timedelta
@@ -27,18 +26,10 @@ from voltline.errors import StateError, ValidationError
 from voltline.money import energy_charge_cents, round_ratio
 from voltline.specs_subscription import SUBSCRIPTION_STATUSES
 from voltline.store import Record, transaction
+from voltline.timeutil import add_months
 
 _LIVE = ("trialing", "active", "paused")
 _CODE = re.compile(r"^[A-Z][A-Z0-9_-]{1,31}$")
-
-
-def add_months(day: date, months: int) -> date:
-    """``day`` shifted by calendar months, clamped to month end."""
-    total = day.year * 12 + (day.month - 1) + months
-    year, month = divmod(total, 12)
-    month += 1
-    last = calendar.monthrange(year, month)[1]
-    return date(year, month, min(day.day, last))
 
 
 def create_plan(
