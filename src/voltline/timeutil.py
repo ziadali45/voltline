@@ -9,6 +9,7 @@ billing defect, not a convenience.
 
 from __future__ import annotations
 
+import calendar
 from datetime import date, datetime, timedelta, timezone
 
 from voltline.errors import ValidationError
@@ -100,6 +101,20 @@ def validate_window(
 def minutes_between(start: datetime, end: datetime) -> int:
     """Whole minutes from start to end, truncating partial minutes."""
     return int((end - start).total_seconds()) // 60
+
+
+def add_months(day: date, months: int) -> date:
+    """``day`` shifted by calendar months, clamped to month end.
+
+    Subscription periods, lease instalments and point expiry
+    all anchor on a day of month; clamping keeps a 31st anchor
+    inside February instead of spilling into March.
+    """
+    total = day.year * 12 + (day.month - 1) + months
+    year, month = divmod(total, 12)
+    month += 1
+    last = calendar.monthrange(year, month)[1]
+    return date(year, month, min(day.day, last))
 
 
 def require_period(start: date, end: date) -> None:
