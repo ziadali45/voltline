@@ -14,9 +14,9 @@ import sqlite3
 from datetime import date, timedelta
 
 from voltline.domain.common import apply, as_int, insert, load, require_text
-from voltline.domain.subscription_ops import add_months
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
+from voltline.timeutil import add_months
 
 _TIERS = ((10_000, "gold"), (3_000, "silver"), (0, "bronze"))
 
