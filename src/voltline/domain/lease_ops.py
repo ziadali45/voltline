@@ -123,3 +123,144 @@ def activate_lease(conn: sqlite3.Connection, lease_id: int, *,
                     (lease_id,)).fetchone()["n"]}
 
 
+def record_rent_review(conn: sqlite3.Connection, lease_id: int, *,
+                       actor: str, kind: str, effective_on: date,
+                       new_rent_cents: int, basis: str) -> Record:
+    """Apply a rent review, repricing instalments not yet due."""
+    basis = require_text(basis, "a rent review states its basis",
+                         code="blank_review_basis")
+    if kind not in ("index", "market", "fixed_uplift"):
+        raise ValidationError(f"unknown review kind {kind!r}",
+                              code="bad_review_kind")
+    if new_rent_cents < 0:
+        raise ValidationError("reviewed rent must not be negative",
+                              code="bad_rent")
+    with transaction(conn):
+        lease = load(conn, "site_lease", lease_id)
+        if as_str(lease, "status") not in ("active", "notice_served"):
+            raise StateError(f"lease {lease_id} is {lease['status']}; reviews "
+                             "apply to live leases", code="lease_not_live")
+        if not as_str(lease, "starts_on") <= effective_on.isoformat() \
+                < as_str(lease, "ends_on"):
+            raise ValidationError(f"review effective {effective_on} sits outside "
+                                  "the term", code="review_outside_term")
+        previous = as_int(lease, "rent_cents")
+        if new_rent_cents == previous:
+            raise ValidationError("a review that changes nothing records no "
+                                  "review", code="review_unchanged")
+        review = insert(
+            conn, "rent_review", actor, site_lease_id=lease_id, kind=kind,
+            effective_on=effective_on.isoformat(),
+            previous_rent_cents=previous, new_rent_cents=new_rent_cents,
+            change_bps=(round_ratio((new_rent_cents - previous) * 10_000,
+                                    previous) if previous else None),
+            basis=basis)
+        apply(conn, "site_lease", lease_id, actor, rent_cents=new_rent_cents)
+        repriced = conn.execute(
+            "UPDATE lease_payments SET amount_cents = ?"
+            " WHERE site_lease_id = ? AND status = 'due' AND due_on >= ?",
+            (new_rent_cents, lease_id, effective_on.isoformat())).rowcount
+        return {"review": review, "instalments_repriced": repriced,
+                "change_cents": new_rent_cents - previous}
+
+
+def pay_rent(conn: sqlite3.Connection, payment_id: int, *, actor: str,
+             paid_on: date, payment_reference: str) -> Record:
+    """Mark a rent instalment paid, late if after its due date."""
+    payment_reference = require_text(payment_reference,
+                                     "rent payment needs its reference",
+                                     code="blank_payment_reference")
+    with transaction(conn):
+        payment = load(conn, "lease_payment", payment_id)
+        if as_str(payment, "status") not in ("due", "late"):
+            raise StateError(f"instalment {payment_id} is {payment['status']}; "
+                             "only due rent is paid", code="rent_not_due")
+        if paid_on.isoformat() < as_str(payment, "period_start"):
+            raise ValidationError("rent paid before its period starts is a "
+                                  "deposit, not an instalment",
+                                  code="paid_before_period")
+        return apply(conn, "lease_payment", payment_id, actor, status="paid",
+                     paid_on=paid_on.isoformat(),
+                     payment_reference=payment_reference)
+
+
+def waive_rent(conn: sqlite3.Connection, payment_id: int, *, actor: str,
+               reason: str) -> Record:
+    """Waive a due instalment with the landlord's grounds recorded."""
+    reason = require_text(reason, "waiving rent needs its grounds",
+                          code="blank_waiver")
+    with transaction(conn):
+        payment = load(conn, "lease_payment", payment_id)
+        if as_str(payment, "status") not in ("due", "late"):
+            raise StateError(f"instalment {payment_id} is {payment['status']}; "
+                             "only due rent is waived", code="rent_not_due")
+        return apply(conn, "lease_payment", payment_id, actor, status="waived",
+                     waived_reason=reason)
+
+
+def sweep_late_rent(conn: sqlite3.Connection, *, actor: str,
+                    today: date) -> Record:
+    """Flag due instalments past their due date as late."""
+    with transaction(conn):
+        rows = conn.execute(
+            "SELECT id FROM lease_payments WHERE status = 'due' AND due_on < ?",
+            (today.isoformat(),)).fetchall()
+        for row in rows:
+            apply(conn, "lease_payment", int(row["id"]), actor, status="late")
+        return {"today": today.isoformat(), "marked_late": len(rows)}
+
+
+def serve_notice(conn: sqlite3.Connection, lease_id: int, *, actor: str,
+                 served_on: date, use_break: bool = False) -> Record:
+    """Serve notice to end at the break or at term, checking the window."""
+    with transaction(conn):
+        lease = load(conn, "site_lease", lease_id)
+        if as_str(lease, "status") != "active":
+            raise StateError(f"lease {lease_id} is {lease['status']}; notice "
+                             "serves on an active lease", code="lease_not_active")
+        notice_days = as_int(lease, "notice_days")
+        if use_break:
+            if lease["break_on"] is None:
+                raise StateError(f"lease {lease_id} has no break clause",
+                                 code="no_break_clause")
+            end_date = date.fromisoformat(as_str(lease, "break_on"))
+        else:
+            end_date = date.fromisoformat(as_str(lease, "ends_on"))
+        latest = end_date - timedelta(days=notice_days)
+        if served_on > latest:
+            raise StateError(
+                f"notice for {end_date} needed serving by {latest} "
+                f"({notice_days} days); serving on {served_on} misses it and "
+                "the lease runs on", code="notice_too_late")
+        updated = apply(conn, "site_lease", lease_id, actor,
+                        status="notice_served",
+                        notice_served_on=served_on.isoformat())
+        return {"lease": updated, "ends_on": end_date.isoformat(),
+                "notice_deadline": latest.isoformat(),
+                "days_to_spare": (latest - served_on).days}
+
+
+def end_lease(conn: sqlite3.Connection, lease_id: int, *, actor: str,
+              ended_on: date, reason: str) -> Record:
+    """Close a lease at its end, refusing while rent is still owed."""
+    reason = require_text(reason, "ending a lease states why",
+                          code="blank_end_reason")
+    with transaction(conn):
+        lease = load(conn, "site_lease", lease_id)
+        if as_str(lease, "status") not in ("active", "notice_served"):
+            raise StateError(f"lease {lease_id} is {lease['status']}; only a "
+                             "live lease ends", code="lease_not_live")
+        owed = conn.execute(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(amount_cents), 0) AS total"
+            " FROM lease_payments WHERE site_lease_id = ?"
+            " AND status IN ('due', 'late') AND due_on <= ?",
+            (lease_id, ended_on.isoformat())).fetchone()
+        if int(owed["n"]):
+            raise StateError(
+                f"lease {lease_id} still owes {owed['total']} cents across "
+                f"{owed['n']} instalment(s) due by {ended_on}; settle or "
+                "waive them first", code="rent_outstanding")
+        return apply(conn, "site_lease", lease_id, actor, status="ended",
+                     ended_on=ended_on.isoformat(), end_reason=reason)
+
+
