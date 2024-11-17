@@ -14,11 +14,11 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import apply, as_int, as_str, insert, load, require_text
+from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of, require_text
 from voltline.errors import StateError, ValidationError
 from voltline.money import round_ratio
 from voltline.store import Record, transaction
-from voltline.timeutil import add_months
+from voltline.timeutil import add_months, require_period
 
 _FREQUENCY_MONTHS = {"monthly": 1, "quarterly": 3, "annual": 12}
 
@@ -264,3 +264,70 @@ def end_lease(conn: sqlite3.Connection, lease_id: int, *, actor: str,
                      ended_on=ended_on.isoformat(), end_reason=reason)
 
 
+def lease_summary(conn: sqlite3.Connection, lease_id: int,
+                  today: date) -> Record:
+    """One lease: rent position, next instalment, break countdown."""
+    lease = load(conn, "site_lease", lease_id)
+    totals = conn.execute(
+        "SELECT status, COUNT(*) AS n, COALESCE(SUM(amount_cents), 0) AS total"
+        " FROM lease_payments WHERE site_lease_id = ? GROUP BY status",
+        (lease_id,)).fetchall()
+    by_status = {str(row["status"]): {"count": int(row["n"]),
+                                      "cents": int(row["total"])}
+                 for row in totals}
+    next_due = conn.execute(
+        "SELECT id, due_on, amount_cents FROM lease_payments"
+        " WHERE site_lease_id = ? AND status IN ('due', 'late')"
+        " ORDER BY due_on, id LIMIT 1", (lease_id,)).fetchone()
+    break_on = lease["break_on"]
+    notice_deadline = None
+    if break_on is not None:
+        notice_deadline = (date.fromisoformat(str(break_on))
+                           - timedelta(days=as_int(lease, "notice_days"))
+                           ).isoformat()
+    paid = by_status.get("paid", {"cents": 0})["cents"]
+    scheduled = sum(entry["cents"] for entry in by_status.values())
+    return {"lease": lease, "payments_by_status": by_status,
+            "paid_permille_of_schedule": permille_of(paid, scheduled)
+            if scheduled else None,
+            "next_due": ({"payment_id": int(next_due["id"]),
+                          "due_on": str(next_due["due_on"]),
+                          "amount_cents": int(next_due["amount_cents"])}
+                         if next_due is not None else None),
+            "break_on": break_on, "break_notice_deadline": notice_deadline,
+            "term_days_remaining": (date.fromisoformat(as_str(lease, "ends_on"))
+                                    - today).days}
+
+
+def lease_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Rent committed, paid and late across leases in a period."""
+    require_period(start, end)
+    payments = conn.execute(
+        "SELECT lp.status, lp.amount_cents, sl.landlord FROM lease_payments lp"
+        " JOIN site_leases sl ON sl.id = lp.site_lease_id"
+        " WHERE lp.due_on >= ? AND lp.due_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    by_status: dict[str, dict[str, int]] = {}
+    by_landlord: dict[str, int] = {}
+    for row in payments:
+        entry = by_status.setdefault(str(row["status"]),
+                                     {"count": 0, "cents": 0})
+        entry["count"] += 1
+        entry["cents"] += int(row["amount_cents"])
+        by_landlord[str(row["landlord"])] = \
+            by_landlord.get(str(row["landlord"]), 0) + int(row["amount_cents"])
+    breaks = conn.execute(
+        "SELECT id, lease_reference, break_on, notice_days FROM site_leases"
+        " WHERE status = 'active' AND break_on IS NOT NULL"
+        " AND break_on >= ? AND break_on <= ? ORDER BY break_on",
+        (start.isoformat(), end.isoformat())).fetchall()
+    return {"period": [start.isoformat(), end.isoformat()],
+            "instalments_due": len(payments), "by_status": by_status,
+            "rent_by_landlord_cents": by_landlord,
+            "breaks_in_period": [{
+                "lease_id": int(row["id"]),
+                "lease_reference": str(row["lease_reference"]),
+                "break_on": str(row["break_on"]),
+                "notice_deadline": (date.fromisoformat(str(row["break_on"]))
+                                    - timedelta(days=int(row["notice_days"]))
+                                    ).isoformat()} for row in breaks]}
