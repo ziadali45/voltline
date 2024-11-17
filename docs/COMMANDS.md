@@ -1118,3 +1118,20 @@ covers the window. Rosters report lead coverage per site-day.
 - `voltline site roster ID --from DATE --to DATE`
 - `voltline technician summary ID --today DATE`
 - `voltline shift-assignment coverage-report --from DATE --to DATE`
+
+## Site leases
+
+The ground under a site: rent schedules generated at
+activation, reviews repricing future instalments only, and
+break notice checked against its deadline arithmetically.
+
+- `voltline site-lease draft --site-id ID --landlord NAME --lease-reference REF --starts-on DATE --ends-on DATE --rent-cents N --rent-frequency monthly|quarterly|annual [--break-on DATE] [--notice-days N]`
+- `voltline site-lease activate ID`
+- `voltline site-lease review-rent ID --kind index|market|fixed_uplift --effective-on DATE --new-rent-cents N --basis TEXT`
+- `voltline lease-payment pay ID --paid-on DATE --payment-reference REF`
+- `voltline lease-payment waive ID --reason TEXT`
+- `voltline lease-payment sweep-late DATE`
+- `voltline site-lease serve-notice ID --served-on DATE [--use-break true]`
+- `voltline site-lease end ID --ended-on DATE --reason TEXT`
+- `voltline site-lease summary ID --today DATE`
+- `voltline site-lease report --from DATE --to DATE`
