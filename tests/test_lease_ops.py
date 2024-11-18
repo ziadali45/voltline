@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR
+from conftest import ACTOR, cli_json
 from voltline.domain import lease_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -151,3 +152,76 @@ def test_late_sweep_and_waiver(
     assert repay.value.code == "rent_not_due"
 
 
+def test_break_notice_window_arithmetic(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    lease = _active(conn, network)
+    with pytest.raises(StateError) as too_late:
+        lease_ops.serve_notice(conn, rid(lease), actor=ACTOR,
+                               served_on=date(2028, 11, 1), use_break=True)
+    assert too_late.value.code == "notice_too_late"
+    served = lease_ops.serve_notice(conn, rid(lease), actor=ACTOR,
+                                    served_on=date(2028, 9, 15),
+                                    use_break=True)
+    assert served["ends_on"] == "2029-01-01"
+    assert served["notice_deadline"] == "2028-10-03"
+    assert served["days_to_spare"] == 18
+    assert served["lease"]["status"] == "notice_served"
+
+
+def test_end_lease_refuses_with_rent_outstanding(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    lease = _active(conn, network, rent_frequency="monthly",
+                    ends_on=date(2027, 4, 1), break_on=None)
+    with pytest.raises(StateError) as owed:
+        lease_ops.end_lease(conn, rid(lease), actor=ACTOR,
+                            ended_on=date(2027, 4, 1), reason="term expired")
+    assert owed.value.code == "rent_outstanding"
+    for payment in _payments(conn, rid(lease)):
+        lease_ops.pay_rent(conn, int(payment["id"]), actor=ACTOR,
+                           paid_on=date.fromisoformat(payment["period_start"]),
+                           payment_reference=f"BANK-{payment['id']}")
+    ended = lease_ops.end_lease(conn, rid(lease), actor=ACTOR,
+                                ended_on=date(2027, 4, 1),
+                                reason="term expired, site handed back")
+    assert ended["status"] == "ended"
+
+
+def test_lease_summary_and_report(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    lease = _active(conn, network)
+    first = _payments(conn, rid(lease))[0]
+    lease_ops.pay_rent(conn, int(first["id"]), actor=ACTOR,
+                       paid_on=date(2027, 1, 2), payment_reference="BANK-1")
+    summary = lease_ops.lease_summary(conn, rid(lease), date(2027, 6, 1))
+    assert summary["payments_by_status"]["paid"] == {"count": 1, "cents": 120_000}
+    assert summary["next_due"]["due_on"] == "2027-04-01"
+    assert summary["break_notice_deadline"] == "2028-10-03"
+    report = lease_ops.lease_report(conn, date(2027, 1, 1), date(2027, 12, 31))
+    assert report["instalments_due"] == 4
+    assert report["rent_by_landlord_cents"] == {"Northgate Estates": 480_000}
+    breaks = lease_ops.lease_report(conn, date(2028, 1, 1), date(2029, 12, 31))
+    assert breaks["breaks_in_period"][0]["lease_reference"] == "LEASE-001"
+    assert breaks["breaks_in_period"][0]["notice_deadline"] == "2028-10-03"
+
+
+def test_lease_cli_round_trip(db_path: Path) -> None:
+    site = cli_json(db_path, "site", "create", "--name", "Lease Yard",
+                    "--code", "LEASEYARD", "--grid-capacity-kw", "400",
+                    "--status", "active")
+    lease = cli_json(
+        db_path, "site-lease", "draft", "--site-id", str(site["id"]),
+        "--landlord", "Northgate Estates", "--lease-reference", "LEASE-CLI",
+        "--starts-on", "2027-01-01", "--ends-on", "2030-01-01",
+        "--rent-cents", "90000", "--rent-frequency", "monthly",
+        "--break-on", "2028-07-01", "--notice-days", "60")
+    activated = cli_json(db_path, "site-lease", "activate", str(lease["id"]))
+    assert activated["instalments_created"] == 36
+    summary = cli_json(db_path, "site-lease", "summary", str(lease["id"]),
+                       "--today", "2027-02-01")
+    assert summary["next_due"]["amount_cents"] == 90_000
+    notice = cli_json(db_path, "site-lease", "serve-notice", str(lease["id"]),
+                      "--served-on", "2028-04-01", "--use-break", "true")
+    assert notice["ends_on"] == "2028-07-01"
