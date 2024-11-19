@@ -14,7 +14,16 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of, require_text
+from voltline.domain.common import (
+    apply,
+    as_int,
+    as_str,
+    insert,
+    load,
+    permille_of,
+    refuse_if_exists,
+    require_text,
+)
 from voltline.errors import StateError, ValidationError
 from voltline.money import round_ratio
 from voltline.store import Record, transaction
@@ -50,12 +59,11 @@ def draft_lease(conn: sqlite3.Connection, *, actor: str, site_id: int,
                               f"{starts_on}..{ends_on}", code="bad_break_date")
     with transaction(conn):
         load(conn, "site", site_id)
-        clash = conn.execute(
-            "SELECT id FROM site_leases WHERE lease_reference = ?",
-            (lease_reference,)).fetchone()
-        if clash is not None:
-            raise StateError(f"lease reference {lease_reference} already exists "
-                             f"as lease {clash['id']}", code="lease_taken")
+        refuse_if_exists(
+            conn, "SELECT id FROM site_leases WHERE lease_reference = ?",
+            (lease_reference,),
+            f"lease reference {lease_reference} already exists as lease {{id}}",
+            code="lease_taken")
         return insert(conn, "site_lease", actor, site_id=site_id,
                       landlord=landlord, lease_reference=lease_reference,
                       status="draft", starts_on=starts_on.isoformat(),

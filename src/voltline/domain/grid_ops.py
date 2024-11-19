@@ -17,6 +17,7 @@ from voltline.domain.common import (
     as_str,
     insert,
     load,
+    refuse_if_exists,
     require_status,
     transition,
 )
@@ -45,16 +46,14 @@ def announce_constraint(
         site = load(conn, "site", site_id)
         require_status(site, "site", ("planned", "active", "maintenance"),
                        "constrain")
-        clash = conn.execute(
+        refuse_if_exists(
+            conn,
             "SELECT id FROM grid_constraints WHERE site_id = ? AND kind = ?"
             " AND status IN ('announced', 'active')"
             " AND starts_at < ? AND ends_at > ?",
-            (site_id, kind, format_ts(ends_at),
-             format_ts(starts_at))).fetchone()
-        if clash is not None:
-            raise ConflictError(
-                f"constraint {int(clash['id'])} already caps this site"
-                f" for {kind} in that window", code="constraint_overlap")
+            (site_id, kind, format_ts(ends_at), format_ts(starts_at)),
+            f"constraint {{id}} already caps this site for {kind} in that "
+            "window", code="constraint_overlap", error=ConflictError)
         return insert(conn, "grid_constraint", actor, site_id=site_id,
             kind=kind, limit_kw=limit_kw, starts_at=format_ts(starts_at),
             ends_at=format_ts(ends_at), status="announced", source=source,

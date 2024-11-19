@@ -23,6 +23,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    refuse_if_exists,
     require_text,
 )
 from voltline.errors import StateError, ValidationError
@@ -48,13 +49,13 @@ def open_project(conn: sqlite3.Connection, *, actor: str, site_id: int,
             if as_int(point, "site_id") != site_id:
                 raise StateError(f"charge point {charge_point_id} is not at site "
                                  f"{site_id}", code="charge_point_site")
-        clash = conn.execute(
+        refuse_if_exists(
+            conn,
             "SELECT id FROM commissioning_projects WHERE site_id = ?"
             " AND charge_point_id IS ? AND status IN ('planned', 'in_progress',"
-            " 'blocked')", (site_id, charge_point_id)).fetchone()
-        if clash is not None:
-            raise StateError(f"open commissioning project {clash['id']} already "
-                             "covers this scope", code="project_already_open")
+            " 'blocked')", (site_id, charge_point_id),
+            "open commissioning project {id} already covers this scope",
+            code="project_already_open")
         return insert(conn, "commissioning_project", actor, site_id=site_id,
                       charge_point_id=charge_point_id, status="planned",
                       contractor=contractor,

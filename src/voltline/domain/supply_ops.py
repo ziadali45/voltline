@@ -17,7 +17,16 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of, require_text
+from voltline.domain.common import (
+    apply,
+    as_int,
+    as_str,
+    insert,
+    load,
+    permille_of,
+    refuse_if_exists,
+    require_text,
+)
 from voltline.errors import StateError, ValidationError
 from voltline.money import energy_charge_cents, round_ratio
 from voltline.store import Record, transaction
@@ -49,12 +58,12 @@ def draft_contract(conn: sqlite3.Connection, *, actor: str, site_id: int,
                               code="bad_capacity")
     with transaction(conn):
         load(conn, "site", site_id)
-        clash = conn.execute(
+        refuse_if_exists(
+            conn,
             "SELECT id FROM supply_contracts WHERE contract_number = ?",
-            (contract_number,)).fetchone()
-        if clash is not None:
-            raise StateError(f"contract number {contract_number} already exists "
-                             f"as contract {clash['id']}", code="contract_taken")
+            (contract_number,),
+            f"contract number {contract_number} already exists as contract "
+            "{id}", code="contract_taken")
         return insert(conn, "supply_contract", actor, site_id=site_id,
                       supplier=supplier, contract_number=contract_number,
                       status="draft", starts_on=starts_on.isoformat(),
