@@ -19,6 +19,7 @@ from voltline.domain.common import (
     band_report,
     insert,
     load,
+    refuse_if_exists,
     require_positive_cents,
     require_status,
     require_text,
@@ -48,14 +49,13 @@ def open_service_contract(
         require_status(covered_site, "site",
                        ("planned", "active", "maintenance"),
                        "contract service for")
-        clash = conn.execute(
+        refuse_if_exists(
+            conn,
             "SELECT id FROM service_contracts WHERE site_id = ? AND vendor = ?"
             " AND status IN ('draft', 'active', 'suspended')",
-            (site_id, vendor)).fetchone()
-        if clash is not None:
-            raise ConflictError(
-                f"site {site_id} already has a live {vendor} contract"
-                f" {int(clash['id'])}", code="contract_exists")
+            (site_id, vendor),
+            f"site {site_id} already has a live {vendor} contract {{id}}",
+            code="contract_exists", error=ConflictError)
         return insert(conn, "service_contract", actor, site_id=site_id,
             vendor=vendor, tier=tier, status="draft",
             monthly_fee_cents=monthly_fee_cents,

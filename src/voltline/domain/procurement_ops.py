@@ -16,7 +16,16 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of, require_text
+from voltline.domain.common import (
+    apply,
+    as_int,
+    as_str,
+    insert,
+    load,
+    permille_of,
+    refuse_if_exists,
+    require_text,
+)
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
 from voltline.timeutil import require_period
@@ -43,11 +52,11 @@ def create_order(conn: sqlite3.Connection, *, actor: str, supplier: str,
     with transaction(conn):
         if site_id is not None:
             load(conn, "site", site_id)
-        clash = conn.execute("SELECT id FROM purchase_orders WHERE order_number = ?",
-                             (order_number,)).fetchone()
-        if clash is not None:
-            raise StateError(f"order number {order_number} already exists as "
-                             f"order {clash['id']}", code="order_number_taken")
+        refuse_if_exists(
+            conn, "SELECT id FROM purchase_orders WHERE order_number = ?",
+            (order_number,),
+            f"order number {order_number} already exists as order {{id}}",
+            code="order_number_taken")
         return insert(conn, "purchase_order", actor, site_id=site_id,
                       supplier=supplier, order_number=order_number, status="draft",
                       ordered_on=ordered_on.isoformat(),

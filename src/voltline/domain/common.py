@@ -7,7 +7,7 @@ from collections.abc import Iterable
 from datetime import date
 from typing import cast
 
-from voltline.errors import StateError, ValidationError
+from voltline.errors import NegativeAnswerError, StateError, ValidationError
 from voltline.money import average_milli_or_zero, average_or_zero, round_ratio
 from voltline.specs import get_entity
 from voltline.store import Record, create_record, get_record, transaction, update_record
@@ -326,6 +326,22 @@ def require_text(value: str, message: str, *, code: str) -> str:
     if not stripped:
         raise ValidationError(message, code=code)
     return stripped
+
+
+def refuse_if_exists(conn: sqlite3.Connection, sql: str,
+                     params: tuple[object, ...], message: str, *,
+                     code: str,
+                     error: type[NegativeAnswerError] = StateError) -> None:
+    """Refuse when a uniqueness/overlap probe finds a row.
+
+    ``message`` may carry ``{id}`` for the offending row, so
+    the refusal names what it collided with. The probe SQL is
+    a literal at each call site with bound parameters; only
+    the fetch-and-refuse shape is shared.
+    """
+    row = conn.execute(sql, params).fetchone()
+    if row is not None:
+        raise error(message.format(id=int(row["id"])), code=code)
 
 
 def require_positive_cents(amount_cents: int, label: str = "amount") -> None:

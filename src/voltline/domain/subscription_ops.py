@@ -21,7 +21,16 @@ import re
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of, require_text
+from voltline.domain.common import (
+    apply,
+    as_int,
+    as_str,
+    insert,
+    load,
+    permille_of,
+    refuse_if_exists,
+    require_text,
+)
 from voltline.errors import StateError, ValidationError
 from voltline.money import energy_charge_cents, round_ratio
 from voltline.specs_subscription import SUBSCRIPTION_STATUSES
@@ -58,10 +67,9 @@ def create_plan(
         raise ValidationError(
             "rollover_months must be between 0 and 3", code="bad_rollover")
     with transaction(conn):
-        clash = conn.execute(
-            "SELECT id FROM subscription_plans WHERE code = ?", (code,)).fetchone()
-        if clash is not None:
-            raise StateError(f"plan code {code} already exists", code="plan_code_taken")
+        refuse_if_exists(
+            conn, "SELECT id FROM subscription_plans WHERE code = ?", (code,),
+            f"plan code {code} already exists", code="plan_code_taken")
         return insert(
             conn, "subscription_plan", actor, code=code, name=name.strip(),
             status="draft", monthly_fee_cents=monthly_fee_cents,

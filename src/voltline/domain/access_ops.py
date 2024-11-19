@@ -17,6 +17,7 @@ from voltline.domain.common import (
     as_str,
     insert,
     load,
+    refuse_if_exists,
     require_status,
     require_text,
     transition,
@@ -121,18 +122,17 @@ def grant_site_access(
         site = load(conn, "site", site_id)
         require_status(site, "site", ("planned", "active", "maintenance"),
                        "grant access to")
-        clash = conn.execute(
+        refuse_if_exists(
+            conn,
             "SELECT id FROM access_grants WHERE access_credential_id = ?"
             " AND site_id = ? AND status IN ('granted', 'suspended')"
             " AND starts_on <= COALESCE(?, '9999-12-31')"
             " AND COALESCE(ends_on, '9999-12-31') >= ?",
             (access_credential_id, site_id,
              ends_on.isoformat() if ends_on else None,
-             starts_on.isoformat())).fetchone()
-        if clash is not None:
-            raise ConflictError(
-                f"grant {int(clash['id'])} already covers this credential"
-                " at this site", code="grant_overlap")
+             starts_on.isoformat()),
+            "grant {id} already covers this credential at this site",
+            code="grant_overlap", error=ConflictError)
         return insert(conn, "access_grant", actor,
             access_credential_id=access_credential_id, site_id=site_id,
             status="granted", starts_on=starts_on.isoformat(),
