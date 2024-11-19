@@ -17,6 +17,7 @@ from voltline.domain.common import (
     as_str,
     insert,
     load,
+    refuse_if_exists,
     require_status,
     transition,
 )
@@ -213,18 +214,17 @@ def assign_fleet_vehicle(
             raise ConflictError(
                 f"vehicle {vehicle_id} does not belong to the fleet"
                 " account customer", code="vehicle_not_in_fleet")
-        clash = conn.execute(
+        refuse_if_exists(
+            conn,
             "SELECT id FROM fleet_assignments WHERE status = 'assigned'"
             " AND (fleet_driver_id = ? OR vehicle_id = ?)"
             " AND starts_on <= COALESCE(?, '9999-12-31')"
             " AND COALESCE(ends_on, '9999-12-31') >= ?",
             (fleet_driver_id, vehicle_id,
              ends_on.isoformat() if ends_on else None,
-             starts_on.isoformat())).fetchone()
-        if clash is not None:
-            raise ConflictError(
-                f"assignment {int(clash['id'])} already covers this"
-                " driver or vehicle window", code="assignment_overlap")
+             starts_on.isoformat()),
+            "assignment {id} already covers this driver or vehicle window",
+            code="assignment_overlap", error=ConflictError)
         return insert(conn, "fleet_assignment", actor,
             fleet_driver_id=fleet_driver_id, vehicle_id=vehicle_id,
             status="assigned", starts_on=starts_on.isoformat(),

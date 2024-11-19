@@ -22,7 +22,16 @@ import hashlib
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of, require_text
+from voltline.domain.common import (
+    apply,
+    as_int,
+    as_str,
+    insert,
+    load,
+    permille_of,
+    refuse_if_exists,
+    require_text,
+)
 from voltline.errors import StateError, ValidationError
 from voltline.money import round_ratio
 from voltline.store import Record, transaction
@@ -58,11 +67,10 @@ def draft_experiment(conn: sqlite3.Connection, *, actor: str, name: str,
     with transaction(conn):
         if tariff_id is not None:
             load(conn, "tariff", tariff_id)
-        clash = conn.execute(
-            "SELECT id FROM pricing_experiments WHERE name = ?", (name,)).fetchone()
-        if clash is not None:
-            raise StateError(f"experiment name {name!r} already exists as "
-                             f"experiment {clash['id']}", code="experiment_taken")
+        refuse_if_exists(
+            conn, "SELECT id FROM pricing_experiments WHERE name = ?", (name,),
+            f"experiment name {name!r} already exists as experiment {{id}}",
+            code="experiment_taken")
         return insert(conn, "pricing_experiment", actor, tariff_id=tariff_id,
                       name=name, hypothesis=hypothesis, status="draft",
                       treatment_discount_bps=treatment_discount_bps,

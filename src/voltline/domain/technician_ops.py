@@ -14,7 +14,15 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from voltline.domain.common import apply, as_str, insert, load, permille_of, require_text
+from voltline.domain.common import (
+    apply,
+    as_str,
+    insert,
+    load,
+    permille_of,
+    refuse_if_exists,
+    require_text,
+)
 from voltline.errors import StateError, ValidationError
 from voltline.specs_technician import CERTIFICATION_KINDS
 from voltline.store import Record, transaction
@@ -32,12 +40,11 @@ def register_technician(conn: sqlite3.Connection, *, actor: str, name: str,
     with transaction(conn):
         if base_site_id is not None:
             load(conn, "site", base_site_id)
-        clash = conn.execute(
-            "SELECT id FROM technicians WHERE employee_code = ?",
-            (employee_code,)).fetchone()
-        if clash is not None:
-            raise StateError(f"employee code {employee_code} already belongs to "
-                             f"technician {clash['id']}", code="employee_code_taken")
+        refuse_if_exists(
+            conn, "SELECT id FROM technicians WHERE employee_code = ?",
+            (employee_code,),
+            f"employee code {employee_code} already belongs to technician "
+            "{id}", code="employee_code_taken")
         return insert(conn, "technician", actor, site_id=base_site_id, name=name,
                       employee_code=employee_code, status="active", phone=phone,
                       joined_on=joined_on.isoformat() if joined_on else None)

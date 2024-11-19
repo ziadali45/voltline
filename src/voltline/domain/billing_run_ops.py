@@ -26,6 +26,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    refuse_if_exists,
     require_text,
 )
 from voltline.errors import StateError, ValidationError
@@ -67,12 +68,11 @@ def register_method(conn: sqlite3.Connection, *, actor: str, customer_id: int,
         if as_str(customer, "status") == "closed":
             raise StateError(f"customer {customer_id} is closed; no new payment "
                              "methods", code="customer_closed")
-        clash = conn.execute(
+        refuse_if_exists(
+            conn,
             "SELECT id FROM payment_method_records WHERE token_reference = ?",
-            (token_reference,)).fetchone()
-        if clash is not None:
-            raise StateError(f"token already stored as method {clash['id']}",
-                             code="token_taken")
+            (token_reference,), "token already stored as method {id}",
+            code="token_taken")
         candidate: Record = {"expiry_month": expiry_month,
                              "expiry_year": expiry_year}
         if _method_expired(candidate, on):
