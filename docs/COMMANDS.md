@@ -43,7 +43,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `pricing-experiment`, `experiment-assignment`,
 `payment-method-record`, `billing-run`, `billing-run-item`,
 `technician`, `technician-certification`, `shift-assignment`,
-`site-lease`, `rent-review`, `lease-payment`.
+`site-lease`, `rent-review`, `lease-payment`,
+`referral-code`, `referral`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
