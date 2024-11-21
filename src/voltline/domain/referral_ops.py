@@ -16,10 +16,12 @@ from datetime import date, timedelta
 
 from voltline.domain.common import (
     apply,
+    as_int,
     as_str,
     insert,
     load,
     refuse_if_exists,
+    require_text,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
@@ -124,5 +126,142 @@ def redeem_code(conn: sqlite3.Connection, *, actor: str, code: str,
                       qualify_by=(on + timedelta(
                           days=int(referral_code["window_days"]))).isoformat(),
                       sessions_counted=0)
+
+
+def _qualifying_sessions(conn: sqlite3.Connection, referral: Record) -> int:
+    row = conn.execute(
+        "SELECT COUNT(*) AS n FROM sessions WHERE customer_id = ?"
+        " AND status = 'completed' AND substr(ended_at, 1, 10) >= ?"
+        " AND substr(ended_at, 1, 10) <= ?",
+        (as_int(referral, "referee_id"), as_str(referral, "redeemed_on"),
+         as_str(referral, "qualify_by"))).fetchone()
+    return int(row["n"])
+
+
+def check_qualification(conn: sqlite3.Connection, referral_id: int, *,
+                        actor: str, today: date) -> Record:
+    """Recompute qualification from completed sessions in the window."""
+    with transaction(conn):
+        referral = load(conn, "referral", referral_id)
+        if as_str(referral, "status") != "pending":
+            raise StateError(f"referral {referral_id} is {referral['status']}; "
+                             "only pending referrals qualify",
+                             code="referral_not_pending")
+        code = load(conn, "referral_code", as_int(referral, "referral_code_id"))
+        counted = _qualifying_sessions(conn, referral)
+        needed = as_int(code, "qualifying_sessions")
+        if counted >= needed:
+            updated = apply(conn, "referral", referral_id, actor,
+                            status="qualified", sessions_counted=counted,
+                            qualified_on=today.isoformat())
+            return {"referral": updated, "sessions_counted": counted,
+                    "sessions_needed": needed, "qualified": True}
+        if today.isoformat() > as_str(referral, "qualify_by"):
+            updated = apply(conn, "referral", referral_id, actor,
+                            status="expired", sessions_counted=counted)
+            return {"referral": updated, "sessions_counted": counted,
+                    "sessions_needed": needed, "qualified": False,
+                    "expired": True}
+        updated = apply(conn, "referral", referral_id, actor,
+                        sessions_counted=counted)
+        return {"referral": updated, "sessions_counted": counted,
+                "sessions_needed": needed, "qualified": False,
+                "sessions_remaining": needed - counted}
+
+
+def pay_rewards(conn: sqlite3.Connection, referral_id: int, *, actor: str,
+                on: date) -> Record:
+    """Credit both rewards for a qualified referral, exactly once."""
+    with transaction(conn):
+        referral = load(conn, "referral", referral_id)
+        if as_str(referral, "status") != "qualified":
+            raise StateError(f"referral {referral_id} is {referral['status']}; "
+                             "rewards pay on qualification",
+                             code="referral_not_qualified")
+        code = load(conn, "referral_code", as_int(referral, "referral_code_id"))
+        balances: dict[str, int] = {}
+        for side, customer_id, reward in (
+                ("referrer", as_int(referral, "referrer_id"),
+                 as_int(code, "referrer_reward_cents")),
+                ("referee", as_int(referral, "referee_id"),
+                 as_int(code, "referee_reward_cents"))):
+            customer = load(conn, "customer", customer_id)
+            new_balance = as_int(customer, "balance_cents") - reward
+            apply(conn, "customer", customer_id, actor,
+                  balance_cents=new_balance)
+            balances[f"{side}_balance_cents"] = new_balance
+        updated = apply(
+            conn, "referral", referral_id, actor, status="rewarded",
+            rewarded_on=on.isoformat(),
+            referrer_paid_cents=as_int(code, "referrer_reward_cents"),
+            referee_paid_cents=as_int(code, "referee_reward_cents"))
+        return {"referral": updated, **balances,
+                "total_paid_cents": as_int(code, "referrer_reward_cents")
+                + as_int(code, "referee_reward_cents")}
+
+
+def reject_referral(conn: sqlite3.Connection, referral_id: int, *,
+                    actor: str, reason: str) -> Record:
+    """Reject a pending referral, e.g. for fraud, with grounds kept."""
+    reason = require_text(reason, "rejecting a referral needs its grounds",
+                          code="blank_rejection")
+    with transaction(conn):
+        referral = load(conn, "referral", referral_id)
+        if as_str(referral, "status") not in ("pending", "qualified"):
+            raise StateError(f"referral {referral_id} is {referral['status']}; "
+                             "paid or closed referrals stand",
+                             code="referral_closed")
+        return apply(conn, "referral", referral_id, actor, status="rejected",
+                     rejected_reason=reason)
+
+
+def expire_referrals(conn: sqlite3.Connection, *, actor: str,
+                     today: date) -> Record:
+    """Expire pending referrals whose window closed unqualified."""
+    with transaction(conn):
+        rows = conn.execute(
+            "SELECT id FROM referrals WHERE status = 'pending'"
+            " AND qualify_by < ?", (today.isoformat(),)).fetchall()
+        expired = 0
+        for row in rows:
+            referral = load(conn, "referral", int(row["id"]))
+            code = load(conn, "referral_code",
+                        as_int(referral, "referral_code_id"))
+            counted = _qualifying_sessions(conn, referral)
+            if counted >= as_int(code, "qualifying_sessions"):
+                apply(conn, "referral", int(row["id"]), actor,
+                      status="qualified", sessions_counted=counted,
+                      qualified_on=today.isoformat())
+            else:
+                apply(conn, "referral", int(row["id"]), actor,
+                      status="expired", sessions_counted=counted)
+                expired += 1
+        return {"today": today.isoformat(), "expired": expired,
+                "qualified_late": len(rows) - expired}
+
+
+def customer_referrals(conn: sqlite3.Connection, customer_id: int) -> Record:
+    """One customer's codes, referrals made and rewards earned."""
+    customer = load(conn, "customer", customer_id)
+    codes = conn.execute(
+        "SELECT id, code, status FROM referral_codes WHERE customer_id = ?"
+        " ORDER BY id", (customer_id,)).fetchall()
+    made = conn.execute(
+        "SELECT status, COUNT(*) AS n,"
+        " COALESCE(SUM(referrer_paid_cents), 0) AS paid FROM referrals"
+        " WHERE referrer_id = ? GROUP BY status", (customer_id,)).fetchall()
+    received = conn.execute(
+        "SELECT id, status, referrer_id FROM referrals WHERE referee_id = ?",
+        (customer_id,)).fetchone()
+    return {"customer_id": customer_id, "name": as_str(customer, "name"),
+            "codes": [{"code_id": int(row["id"]), "code": str(row["code"]),
+                       "status": str(row["status"])} for row in codes],
+            "referrals_made_by_status": {str(row["status"]): int(row["n"])
+                                         for row in made},
+            "referrer_rewards_cents": sum(int(row["paid"]) for row in made),
+            "referred_by": ({"referral_id": int(received["id"]),
+                             "status": str(received["status"]),
+                             "referrer_id": int(received["referrer_id"])}
+                            if received is not None else None)}
 
 
