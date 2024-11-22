@@ -20,11 +20,13 @@ from voltline.domain.common import (
     as_str,
     insert,
     load,
+    permille_of,
     refuse_if_exists,
     require_text,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
+from voltline.timeutil import require_period
 
 _CODE = re.compile(r"^[A-Z0-9][A-Z0-9-]{2,39}$")
 
@@ -265,3 +267,29 @@ def customer_referrals(conn: sqlite3.Connection, customer_id: int) -> Record:
                             if received is not None else None)}
 
 
+def referral_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Funnel and reward spend for referrals redeemed in a period."""
+    require_period(start, end)
+    rows = conn.execute(
+        "SELECT status, COUNT(*) AS n,"
+        " COALESCE(SUM(referrer_paid_cents), 0) AS referrer_paid,"
+        " COALESCE(SUM(referee_paid_cents), 0) AS referee_paid"
+        " FROM referrals WHERE redeemed_on >= ? AND redeemed_on <= ?"
+        " GROUP BY status", (start.isoformat(), end.isoformat())).fetchall()
+    by_status = {str(row["status"]): int(row["n"]) for row in rows}
+    total = sum(by_status.values())
+    rewarded = by_status.get("rewarded", 0)
+    spend = sum(int(row["referrer_paid"]) + int(row["referee_paid"])
+                for row in rows)
+    top = conn.execute(
+        "SELECT referrer_id, COUNT(*) AS n FROM referrals"
+        " WHERE redeemed_on >= ? AND redeemed_on <= ?"
+        " GROUP BY referrer_id ORDER BY n DESC, referrer_id LIMIT 5",
+        (start.isoformat(), end.isoformat())).fetchall()
+    return {"period": [start.isoformat(), end.isoformat()],
+            "referrals": total, "by_status": by_status,
+            "rewarded_permille": permille_of(rewarded, total) if total else None,
+            "reward_spend_cents": spend,
+            "spend_per_rewarded_cents": spend // rewarded if rewarded else None,
+            "top_referrers": [{"customer_id": int(row["referrer_id"]),
+                               "referrals": int(row["n"])} for row in top]}
