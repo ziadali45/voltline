@@ -1136,3 +1136,19 @@ break notice checked against its deadline arithmetically.
 - `voltline site-lease end ID --ended-on DATE --reason TEXT`
 - `voltline site-lease summary ID --today DATE`
 - `voltline site-lease report --from DATE --to DATE`
+
+## Referrals
+
+Codes pay both sides only after the referred driver
+completes qualifying sessions inside the window; first
+attribution wins and self-referral refuses.
+
+- `voltline referral-code issue --customer-id ID --code CODE --referrer-reward-cents N --referee-reward-cents N [--qualifying-sessions N] [--window-days N]`
+- `voltline referral-code set-status ID --status active|paused|retired`
+- `voltline referral redeem --code CODE --referee-id ID --on DATE`
+- `voltline referral check-qualification ID --today DATE`
+- `voltline referral pay-rewards ID --on DATE`
+- `voltline referral reject ID --reason TEXT`
+- `voltline referral expire-sweep DATE`
+- `voltline customer referrals ID`
+- `voltline referral report --from DATE --to DATE`
