@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, make
+from conftest import ACTOR, cli_json, make
 from voltline.domain import charging, referral_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -177,3 +178,74 @@ def test_rewards_credit_both_balances_once(
     assert twice.value.code == "referral_not_qualified"
 
 
+def test_expiry_sweep_and_rejection(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    _code(conn, network)
+    idle = _referee(conn, "idle@example.com")
+    referral = referral_ops.redeem_code(
+        conn, actor=ACTOR, code="DRIVE-MORE", referee_id=rid(idle),
+        on=REDEEMED)
+    swept = referral_ops.expire_referrals(conn, actor=ACTOR,
+                                          today=date(2027, 5, 1))
+    assert swept == {"today": "2027-05-01", "expired": 1, "qualified_late": 0}
+    fraud = _referee(conn, "fraud@example.com")
+    suspect = referral_ops.redeem_code(
+        conn, actor=ACTOR, code="DRIVE-MORE", referee_id=rid(fraud),
+        on=date(2027, 5, 2))
+    rejected = referral_ops.reject_referral(
+        conn, rid(suspect), actor=ACTOR,
+        reason="same payment instrument as referrer")
+    assert rejected["status"] == "rejected"
+    with pytest.raises(StateError) as closed:
+        referral_ops.reject_referral(conn, rid(referral), actor=ACTOR,
+                                     reason="too late")
+    assert closed.value.code == "referral_closed"
+
+
+def test_customer_view_and_report(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    _code(conn, network, qualifying_sessions=1)
+    referee = _referee(conn)
+    referral = referral_ops.redeem_code(
+        conn, actor=ACTOR, code="DRIVE-MORE", referee_id=rid(referee),
+        on=REDEEMED)
+    _charge(conn, network, rid(referee),
+            datetime(2027, 2, 5, 9, 0, tzinfo=UTC))
+    referral_ops.check_qualification(conn, rid(referral), actor=ACTOR,
+                                     today=date(2027, 2, 6))
+    referral_ops.pay_rewards(conn, rid(referral), actor=ACTOR,
+                             on=date(2027, 2, 7))
+    view = referral_ops.customer_referrals(conn, rid(network["customer"]))
+    assert view["codes"][0]["code"] == "DRIVE-MORE"
+    assert view["referrals_made_by_status"] == {"rewarded": 1}
+    assert view["referrer_rewards_cents"] == 1_500
+    referee_view = referral_ops.customer_referrals(conn, rid(referee))
+    assert referee_view["referred_by"]["status"] == "rewarded"
+    report = referral_ops.referral_report(
+        conn, date(2027, 2, 1), date(2027, 2, 28))
+    assert report["referrals"] == 1
+    assert report["rewarded_permille"] == 1000
+    assert report["reward_spend_cents"] == 2_500
+    assert report["top_referrers"][0]["customer_id"] == rid(network["customer"])
+
+
+def test_referral_cli_round_trip(db_path: Path) -> None:
+    referrer = cli_json(db_path, "customer", "create", "--name", "Ana Referrer",
+                        "--email", "ana@example.com", "--status", "active")
+    referee = cli_json(db_path, "customer", "create", "--name", "Ben New",
+                       "--email", "ben@example.com", "--status", "active")
+    cli_json(db_path, "referral-code", "issue",
+             "--customer-id", str(referrer["id"]), "--code", "ANA-DRIVES",
+             "--referrer-reward-cents", "1500",
+             "--referee-reward-cents", "1000", "--qualifying-sessions", "1")
+    referral = cli_json(db_path, "referral", "redeem", "--code", "ANA-DRIVES",
+                        "--referee-id", str(referee["id"]),
+                        "--on", "2027-02-01")
+    assert referral["status"] == "pending"
+    view = cli_json(db_path, "customer", "referrals", str(referrer["id"]))
+    assert view["referrals_made_by_status"] == {"pending": 1}
+    report = cli_json(db_path, "referral", "report",
+                      "--from", "2027-02-01", "--to", "2027-02-28")
+    assert report["referrals"] == 1
