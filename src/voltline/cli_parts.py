@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import Verb, arg, ts_arg
+from voltline.cli_common import REASON_ARG, SITE_ID_ARG, Verb, arg, ts_arg
 from voltline.domain import parts_ops
 from voltline.specs_parts import PART_CATEGORIES
 
@@ -18,7 +18,7 @@ PART_VERBS: tuple[Verb, ...] = (
     Verb("part-stock", "receive", "receive spare parts at a site",
          parts_ops.receive_parts, args=(
              arg("--spare-part-id", int, required=True),
-             arg("--site-id", int, required=True),
+             SITE_ID_ARG,
              arg("--quantity", int, required=True),
              arg("--recorded-at", ts_arg, required=True), arg("--bin-label"))),
     Verb("part-stock", "reserve", "reserve available stock for a job",
@@ -38,13 +38,13 @@ PART_VERBS: tuple[Verb, ...] = (
              arg("--part-stock-id", int, required=True),
              arg("--quantity", int, required=True),
              arg("--recorded-at", ts_arg, required=True),
-             arg("--reason", required=True))),
+             REASON_ARG)),
     Verb("part-stock", "adjust", "adjust stock after a count, with a reason",
          parts_ops.adjust_stock, args=(
              arg("--part-stock-id", int, required=True),
              arg("--delta", int, required=True),
              arg("--recorded-at", ts_arg, required=True),
-             arg("--reason", required=True))),
+             REASON_ARG)),
     Verb("part-stock", "low-stock", "stock at or below reorder level",
          parts_ops.low_stock_report, actor=False, args=(
              arg("--site-id", int),)),

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from voltline.cli_common import (
     AMOUNT_CENTS_ARG,
+    SITE_ID_ARG,
     TODAY_DATE_ARG,
     Verb,
     arg,
@@ -30,7 +31,7 @@ from voltline.specs_service import CONTRACT_TIERS, INSPECTION_KINDS
 WORKFLOW_VERBS: tuple[Verb, ...] = (
     Verb("service-contract", "open", "draft a service contract for a site",
          service_ops.open_service_contract, args=(
-             arg("--site-id", int, required=True), arg("--vendor", required=True),
+             SITE_ID_ARG, arg("--vendor", required=True),
              arg("--tier", required=True, choices=CONTRACT_TIERS),
              arg("--monthly-fee-cents", int, required=True),
              arg("--response-hours", int, required=True),
@@ -93,7 +94,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
              arg("--today", date_arg, required=True, positional=True),)),
     Verb("storage-unit", "install", "register a battery at a site",
          energy_ops.install_storage_unit, args=(
-             arg("--site-id", int, required=True), arg("--name", required=True),
+             SITE_ID_ARG, arg("--name", required=True),
              arg("--chemistry", required=True, choices=STORAGE_CHEMISTRIES),
              arg("--capacity-kwh", int, required=True),
              arg("--max-discharge-kw", int, required=True),
@@ -128,7 +129,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
          energy_ops.fail_dispatch, with_id=True),
     Verb("renewable-certificate", "register", "register an issued certificate",
          energy_ops.register_certificate, args=(
-             arg("--site-id", int, required=True),
+             SITE_ID_ARG,
              arg("--source", required=True, choices=CERTIFICATE_SOURCES),
              arg("--serial", required=True),
              arg("--period-start", date_arg, required=True),

@@ -2,14 +2,22 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import TODAY_DATE_ARG, Verb, arg, date_arg, ts_arg
+from voltline.cli_common import (
+    CUSTOMER_ID_ARG,
+    SITE_ID_ARG,
+    TODAY_DATE_ARG,
+    Verb,
+    arg,
+    date_arg,
+    ts_arg,
+)
 from voltline.domain import access_ops
 from voltline.specs_access import CREDENTIAL_KINDS
 
 ACCESS_VERBS: tuple[Verb, ...] = (
     Verb("access-credential", "issue", "issue a driver access credential",
          access_ops.issue_credential, args=(
-             arg("--customer-id", int, required=True),
+             CUSTOMER_ID_ARG,
              arg("--identifier", required=True),
              arg("--kind", required=True, choices=CREDENTIAL_KINDS),
              arg("--expires-on", date_arg, required=True),
@@ -27,7 +35,7 @@ ACCESS_VERBS: tuple[Verb, ...] = (
     Verb("access-grant", "grant", "grant a credential access to a site",
          access_ops.grant_site_access, args=(
              arg("--access-credential-id", int, required=True),
-             arg("--site-id", int, required=True),
+             SITE_ID_ARG,
              arg("--starts-on", date_arg, required=True),
              arg("--ends-on", date_arg), arg("--granted-by"))),
     Verb("access-grant", "suspend", "suspend a site access grant",
