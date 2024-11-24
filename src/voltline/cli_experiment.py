@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import Verb, arg, date_arg, period_verb
+from voltline.cli_common import CUSTOMER_ID_ARG, Verb, arg, date_arg, period_verb
 from voltline.domain import experiment_ops
 
 EXPERIMENT_VERBS: tuple[Verb, ...] = (
@@ -25,7 +25,7 @@ EXPERIMENT_VERBS: tuple[Verb, ...] = (
     Verb("pricing-experiment", "assign",
          "assign a customer to their deterministic variant",
          experiment_ops.assign_customer, with_id=True, args=(
-             arg("--customer-id", int, required=True),
+             CUSTOMER_ID_ARG,
              arg("--on", date_arg, required=True))),
     Verb("pricing-experiment", "variant",
          "the variant and discount a customer should see",

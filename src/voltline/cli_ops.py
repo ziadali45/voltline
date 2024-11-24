@@ -17,6 +17,7 @@ from voltline.cli_common import (
     CUSTOMER_ID_ARG,
     IDLE_MINUTES_ARG,
     SESSION_START_ARGS,
+    SITE_ID_ARG,
     START_METER_ARG,
     TARIFF_ID_ARG,
     WINDOW_ARGS,
@@ -120,7 +121,7 @@ _FAULT_VERBS = (
 _LOAD_VERBS = (
     Verb("load-event", "schedule", "schedule a load cap window",
          loadmgmt.create_load_event, args=(
-             arg("--site-id", int, required=True), *WINDOW_ARGS,
+             SITE_ID_ARG, *WINDOW_ARGS,
              arg("--cap-kw", int, required=True),
              arg("--reason", required=True, choices=(
                  "grid_signal", "peak_shaving", "maintenance", "emergency")))),

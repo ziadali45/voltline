@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import Verb, arg, date_arg, period_verb
+from voltline.cli_common import CUSTOMER_ID_ARG, REASON_ARG, Verb, arg, date_arg, period_verb
 from voltline.domain import referral_ops
 
 REFERRAL_VERBS: tuple[Verb, ...] = (
     Verb("referral-code", "issue", "create a customer's referral code",
          referral_ops.create_code, args=(
-             arg("--customer-id", int, required=True),
+             CUSTOMER_ID_ARG,
              arg("--code", required=True),
              arg("--referrer-reward-cents", int, required=True),
              arg("--referee-reward-cents", int, required=True),
@@ -34,7 +34,7 @@ REFERRAL_VERBS: tuple[Verb, ...] = (
          args=(arg("--on", date_arg, required=True),)),
     Verb("referral", "reject", "reject a referral with grounds kept",
          referral_ops.reject_referral, with_id=True,
-         args=(arg("--reason", required=True),)),
+         args=(REASON_ARG,)),
     Verb("referral", "expire-sweep",
          "expire pending referrals past their window",
          referral_ops.expire_referrals,

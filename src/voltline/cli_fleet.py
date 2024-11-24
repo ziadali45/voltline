@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import TODAY_DATE_ARG, Verb, arg, date_arg
+from voltline.cli_common import CUSTOMER_ID_ARG, TODAY_DATE_ARG, Verb, arg, date_arg
 from voltline.domain import fleet_ops
 from voltline.specs_fleet import BILLING_MODES, LICENCE_CLASSES
 
 FLEET_VERBS: tuple[Verb, ...] = (
     Verb("fleet-account", "open", "open a fleet billing account",
          fleet_ops.open_fleet_account, args=(
-             arg("--customer-id", int, required=True),
+             CUSTOMER_ID_ARG,
              arg("--code", required=True), arg("--name", required=True),
              arg("--billing-mode", required=True, choices=BILLING_MODES),
              arg("--credit-limit-cents", int, required=True),

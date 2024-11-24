@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import Verb, arg, bool_arg, date_arg, period_verb
+from voltline.cli_common import SITE_ID_ARG, Verb, arg, bool_arg, date_arg, period_verb
 from voltline.domain import supply_ops
 
 SUPPLY_VERBS: tuple[Verb, ...] = (
     Verb("supply-contract", "draft", "draft supply terms for a site",
          supply_ops.draft_contract, args=(
-             arg("--site-id", int, required=True), arg("--supplier", required=True),
+             SITE_ID_ARG, arg("--supplier", required=True),
              arg("--contract-number", required=True),
              arg("--starts-on", date_arg, required=True),
              arg("--ends-on", date_arg, required=True),

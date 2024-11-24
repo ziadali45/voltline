@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import Verb, arg, period_verb, ts_arg
+from voltline.cli_common import AT_ARG, Verb, arg, period_verb, ts_arg
 from voltline.domain import dispute_ops
 from voltline.specs_disputes import DISPUTE_REASONS, EVIDENCE_KINDS
 
@@ -26,16 +26,16 @@ DISPUTE_VERBS: tuple[Verb, ...] = (
     Verb("payment-dispute", "accept",
          "accept the chargeback; amount and fee claw back",
          dispute_ops.accept_dispute, with_id=True, args=(
-             arg("--at", ts_arg), arg("--outcome-reason"))),
+             AT_ARG, arg("--outcome-reason"))),
     Verb("payment-dispute", "resolve",
          "record the processor decision: won or lost",
          dispute_ops.resolve_dispute, with_id=True, args=(
              arg("--outcome", required=True, choices=("won", "lost")),
-             arg("--at", ts_arg), arg("--outcome-reason"))),
+             AT_ARG, arg("--outcome-reason"))),
     Verb("payment-dispute", "deadlines",
          "open disputes with evidence due soon or overdue",
          dispute_ops.dispute_deadlines, actor=False, args=(
-             arg("--at", ts_arg), arg("--within-days", int, default=3))),
+             AT_ARG, arg("--within-days", int, default=3))),
     period_verb("payment-dispute", "report",
                 "dispute outcomes for cases opened in a period",
                 dispute_ops.dispute_report),
