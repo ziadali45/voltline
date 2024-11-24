@@ -2,7 +2,16 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import Verb, arg, date_arg, period_verb, ts_arg
+from voltline.cli_common import (
+    AT_ARG,
+    REASON_ARG,
+    SITE_ID_ARG,
+    Verb,
+    arg,
+    date_arg,
+    period_verb,
+    ts_arg,
+)
 from voltline.domain import technician_ops
 from voltline.specs_technician import CERTIFICATION_KINDS, SHIFT_ROLES
 
@@ -27,7 +36,7 @@ TECHNICIAN_VERBS: tuple[Verb, ...] = (
     Verb("technician-certification", "revoke",
          "revoke a certification with its grounds",
          technician_ops.revoke_certification, with_id=True,
-         args=(arg("--reason", required=True),)),
+         args=(REASON_ARG,)),
     Verb("technician-certification", "expiring",
          "valid certifications expiring soon and shifts they endanger",
          technician_ops.expiring_certifications, actor=False, args=(
@@ -37,14 +46,14 @@ TECHNICIAN_VERBS: tuple[Verb, ...] = (
          "roster a technician, checking overlap and certification",
          technician_ops.schedule_shift, args=(
              arg("--technician-id", int, required=True),
-             arg("--site-id", int, required=True),
+             SITE_ID_ARG,
              arg("--role", required=True, choices=SHIFT_ROLES),
              arg("--starts-at", ts_arg, required=True),
              arg("--ends-at", ts_arg, required=True),
              arg("--required-certification", choices=CERTIFICATION_KINDS),
              arg("--notes"))),
     Verb("shift-assignment", "complete", "mark a scheduled shift worked",
-         technician_ops.complete_shift, with_id=True, args=(arg("--at", ts_arg),)),
+         technician_ops.complete_shift, with_id=True, args=(AT_ARG,)),
     Verb("shift-assignment", "cancel", "cancel a scheduled shift",
          technician_ops.cancel_shift, with_id=True),
     Verb("shift-assignment", "no-show", "record a technician not turning up",

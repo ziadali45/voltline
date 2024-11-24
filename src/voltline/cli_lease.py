@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import Verb, arg, bool_arg, date_arg, period_verb
+from voltline.cli_common import REASON_ARG, SITE_ID_ARG, Verb, arg, bool_arg, date_arg, period_verb
 from voltline.domain import lease_ops
 from voltline.specs_lease import RENT_FREQUENCIES, REVIEW_KINDS
 
 LEASE_VERBS: tuple[Verb, ...] = (
     Verb("site-lease", "draft", "draft a lease for a site's ground",
          lease_ops.draft_lease, args=(
-             arg("--site-id", int, required=True),
+             SITE_ID_ARG,
              arg("--landlord", required=True),
              arg("--lease-reference", required=True),
              arg("--starts-on", date_arg, required=True),
@@ -36,7 +36,7 @@ LEASE_VERBS: tuple[Verb, ...] = (
              arg("--payment-reference", required=True))),
     Verb("lease-payment", "waive", "waive due rent with grounds recorded",
          lease_ops.waive_rent, with_id=True,
-         args=(arg("--reason", required=True),)),
+         args=(REASON_ARG,)),
     Verb("lease-payment", "sweep-late", "flag due rent past its due date",
          lease_ops.sweep_late_rent,
          args=(arg("--today", date_arg, required=True, positional=True),)),
@@ -48,7 +48,7 @@ LEASE_VERBS: tuple[Verb, ...] = (
     Verb("site-lease", "end", "close a lease once rent is settled",
          lease_ops.end_lease, with_id=True, args=(
              arg("--ended-on", date_arg, required=True),
-             arg("--reason", required=True))),
+             REASON_ARG)),
     Verb("site-lease", "summary",
          "rent position, next instalment and break countdown",
          lease_ops.lease_summary, actor=False, with_id=True,

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import Verb, arg, bool_arg, period_verb, ts_arg
+from voltline.cli_common import AT_ARG, Verb, arg, bool_arg, period_verb, ts_arg
 from voltline.domain import support_ops
 from voltline.specs_support import (
     MESSAGE_AUTHOR_KINDS,
@@ -34,16 +34,16 @@ SUPPORT_VERBS: tuple[Verb, ...] = (
                  choices=("triaged", "in_progress", "waiting_customer")),)),
     Verb("support-ticket", "resolve", "resolve a ticket with its resolution",
          support_ops.resolve_ticket, with_id=True, args=(
-             arg("--resolution", required=True), arg("--at", ts_arg))),
+             arg("--resolution", required=True), AT_ARG)),
     Verb("support-ticket", "close", "close a resolved ticket",
          support_ops.close_ticket, with_id=True),
     Verb("support-ticket", "reopen",
          "reopen a ticket resolved within seven days",
-         support_ops.reopen_ticket, with_id=True, args=(arg("--at", ts_arg),)),
+         support_ops.reopen_ticket, with_id=True, args=(AT_ARG,)),
     Verb("support-ticket", "sla-report",
          "open tickets breaching or nearing their SLA deadline",
          support_ops.sla_report, actor=False, args=(
-             arg("--at", ts_arg), arg("--due-within-hours", int, default=4))),
+             AT_ARG, arg("--due-within-hours", int, default=4))),
     period_verb("support-ticket", "report",
                 "ticket volume and responsiveness in a period",
                 support_ops.ticket_report),

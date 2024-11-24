@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import Verb, arg, bool_arg, date_arg, period_verb
+from voltline.cli_common import CUSTOMER_ID_ARG, Verb, arg, bool_arg, date_arg, period_verb
 from voltline.domain import billing_run_ops
 from voltline.specs_billing_run import METHOD_KINDS
 
@@ -10,7 +10,7 @@ BILLING_RUN_VERBS: tuple[Verb, ...] = (
     Verb("payment-method-record", "register",
          "store a tokenised payment method, last four digits only",
          billing_run_ops.register_method, args=(
-             arg("--customer-id", int, required=True),
+             CUSTOMER_ID_ARG,
              arg("--kind", required=True, choices=METHOD_KINDS),
              arg("--last4", required=True), arg("--token-reference", required=True),
              arg("--on", date_arg, required=True), arg("--brand"),

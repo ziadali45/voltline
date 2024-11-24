@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import Verb, arg, bool_arg, date_arg
+from voltline.cli_common import CUSTOMER_ID_ARG, REASON_ARG, Verb, arg, bool_arg, date_arg
 from voltline.domain import loyalty_ops, subscription_ops
 
 SUBSCRIPTION_VERBS: tuple[Verb, ...] = (
@@ -23,7 +23,7 @@ SUBSCRIPTION_VERBS: tuple[Verb, ...] = (
     Verb("customer-subscription", "subscribe",
          "enrol a customer on an active plan",
          subscription_ops.subscribe, args=(
-             arg("--customer-id", int, required=True),
+             CUSTOMER_ID_ARG,
              arg("--plan-id", int, required=True),
              arg("--starts-on", date_arg, required=True),
              arg("--trial-days", int, default=0))),
@@ -54,23 +54,23 @@ SUBSCRIPTION_VERBS: tuple[Verb, ...] = (
          args=(arg("--today", date_arg, required=True, positional=True),)),
     Verb("points-entry", "award", "award loyalty points as a dated bucket",
          loyalty_ops.award_points, args=(
-             arg("--customer-id", int, required=True),
+             CUSTOMER_ID_ARG,
              arg("--points", int, required=True),
-             arg("--reason", required=True),
+             REASON_ARG,
              arg("--on", date_arg, required=True),
              arg("--expires-on", date_arg),
              arg("--session-id", int), arg("--subscription-id", int))),
     Verb("points-entry", "redeem", "redeem points oldest-expiry first",
          loyalty_ops.redeem_points, args=(
-             arg("--customer-id", int, required=True),
+             CUSTOMER_ID_ARG,
              arg("--points", int, required=True),
-             arg("--reason", required=True),
+             REASON_ARG,
              arg("--on", date_arg, required=True))),
     Verb("points-entry", "adjust", "correct a points balance by a signed delta",
          loyalty_ops.adjust_points, args=(
-             arg("--customer-id", int, required=True),
+             CUSTOMER_ID_ARG,
              arg("--delta", int, required=True),
-             arg("--reason", required=True),
+             REASON_ARG,
              arg("--on", date_arg, required=True))),
     Verb("points-entry", "expire-due",
          "zero point buckets past their last valid day",

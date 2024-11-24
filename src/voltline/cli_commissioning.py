@@ -2,14 +2,22 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import Verb, arg, date_arg, period_verb, ts_arg
+from voltline.cli_common import (
+    AT_ARG,
+    REASON_ARG,
+    SITE_ID_ARG,
+    Verb,
+    arg,
+    date_arg,
+    period_verb,
+)
 from voltline.domain import commissioning_ops
 from voltline.specs_commissioning import CHECK_KINDS
 
 COMMISSIONING_VERBS: tuple[Verb, ...] = (
     Verb("commissioning-project", "open", "open an acceptance project",
          commissioning_ops.open_project, args=(
-             arg("--site-id", int, required=True), arg("--contractor", required=True),
+             SITE_ID_ARG, arg("--contractor", required=True),
              arg("--planned-on", date_arg, required=True),
              arg("--charge-point-id", int), arg("--grid-connection-ref"))),
     Verb("commissioning-project", "schedule-check", "schedule a check attempt",
@@ -18,7 +26,7 @@ COMMISSIONING_VERBS: tuple[Verb, ...] = (
     Verb("commissioning-check", "record", "record a pending check outcome",
          commissioning_ops.record_check_result, with_id=True, args=(
              arg("--result", required=True, choices=("passed", "failed", "waived")),
-             arg("--checker", required=True), arg("--at", ts_arg),
+             arg("--checker", required=True), AT_ARG,
              arg("--measured-value"), arg("--notes"))),
     Verb("commissioning-project", "readiness",
          "readiness from the latest attempt of each kind",
@@ -29,12 +37,12 @@ COMMISSIONING_VERBS: tuple[Verb, ...] = (
          args=(arg("--on", date_arg, required=True),)),
     Verb("commissioning-project", "block", "block on a named dependency",
          commissioning_ops.block_project, with_id=True,
-         args=(arg("--reason", required=True),)),
+         args=(REASON_ARG,)),
     Verb("commissioning-project", "unblock", "return a blocked project to work",
          commissioning_ops.unblock_project, with_id=True),
     Verb("commissioning-project", "reject", "reject acceptance with its grounds",
          commissioning_ops.reject_project, with_id=True,
-         args=(arg("--reason", required=True),)),
+         args=(REASON_ARG,)),
     Verb("commissioning-project", "overdue",
          "open projects past planned date plus grace",
          commissioning_ops.overdue_projects, actor=False, args=(

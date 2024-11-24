@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import Verb, arg, date_arg, period_verb
+from voltline.cli_common import REASON_ARG, Verb, arg, date_arg, period_verb
 from voltline.domain import procurement_ops
 
 PROCUREMENT_VERBS: tuple[Verb, ...] = (
@@ -24,7 +24,7 @@ PROCUREMENT_VERBS: tuple[Verb, ...] = (
          procurement_ops.send_order, with_id=True),
     Verb("purchase-order", "cancel", "cancel an order with nothing received",
          procurement_ops.cancel_order, with_id=True,
-         args=(arg("--reason", required=True),)),
+         args=(REASON_ARG,)),
     Verb("purchase-order-line", "receive",
          "receive a delivery against one line, splitting damaged units",
          procurement_ops.receive_goods, with_id=True, args=(
