@@ -10,9 +10,9 @@ procurement approval rule applies to money.
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
-from voltline.domain.common import apply, as_int, as_str, insert, load, require_text
+from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of, require_text
 from voltline.errors import StateError, ValidationError
 from voltline.specs_safety import INCIDENT_KINDS, SEVERITIES
 from voltline.store import Record, transaction
@@ -125,5 +125,128 @@ def record_root_cause(conn: sqlite3.Connection, incident_id: int, *,
                              code="incident_not_investigating")
         return apply(conn, "safety_incident", incident_id, actor,
                      status="actions_open", root_cause=root_cause)
+
+
+def add_action(conn: sqlite3.Connection, incident_id: int, *, actor: str,
+               action: str, owner: str, due_on: date) -> Record:
+    """Add a corrective action with an owner and a due date."""
+    action = require_text(action, "a corrective action states the work",
+                          code="blank_action")
+    owner = require_text(owner, "a corrective action needs its owner",
+                         code="blank_owner")
+    with transaction(conn):
+        incident = load(conn, "safety_incident", incident_id)
+        if as_str(incident, "status") not in ("investigating", "actions_open"):
+            raise StateError(f"incident {incident_id} is {incident['status']}; "
+                             "actions follow investigation",
+                             code="incident_not_open_for_actions")
+        return insert(conn, "corrective_action", actor,
+                      safety_incident_id=incident_id, action=action,
+                      owner=owner, status="open", due_on=due_on.isoformat())
+
+
+def complete_action(conn: sqlite3.Connection, action_id: int, *, actor: str,
+                    done_on: date, evidence: str) -> Record:
+    """Mark an action done with evidence, ready for verification."""
+    evidence = require_text(evidence, "a completed action shows its evidence",
+                            code="blank_evidence")
+    with transaction(conn):
+        action = load(conn, "corrective_action", action_id)
+        if as_str(action, "status") not in ("open", "overdue"):
+            raise StateError(f"action {action_id} is {action['status']}; only "
+                             "open work completes", code="action_not_open")
+        return apply(conn, "corrective_action", action_id, actor,
+                     status="done", done_on=done_on.isoformat(),
+                     evidence=evidence)
+
+
+def verify_action(conn: sqlite3.Connection, action_id: int, *, actor: str,
+                  verified_by: str, verified_on: date) -> Record:
+    """Verify a completed action; the owner cannot verify their own."""
+    verified_by = require_text(verified_by, "verification names its verifier",
+                               code="blank_verifier")
+    with transaction(conn):
+        action = load(conn, "corrective_action", action_id)
+        if as_str(action, "status") != "done":
+            raise StateError(f"action {action_id} is {action['status']}; only "
+                             "done work is verified", code="action_not_done")
+        if verified_by == as_str(action, "owner"):
+            raise StateError("the action owner cannot verify their own work",
+                             code="self_verification")
+        return apply(conn, "corrective_action", action_id, actor,
+                     status="verified", verified_by=verified_by,
+                     verified_on=verified_on.isoformat())
+
+
+def sweep_overdue_actions(conn: sqlite3.Connection, *, actor: str,
+                          today: date) -> Record:
+    """Flag open actions past their due date as overdue."""
+    with transaction(conn):
+        rows = conn.execute(
+            "SELECT id FROM corrective_actions WHERE status = 'open'"
+            " AND due_on < ?", (today.isoformat(),)).fetchall()
+        for row in rows:
+            apply(conn, "corrective_action", int(row["id"]), actor,
+                  status="overdue")
+        return {"today": today.isoformat(), "marked_overdue": len(rows)}
+
+
+def close_incident(conn: sqlite3.Connection, incident_id: int, *,
+                   actor: str, closed_on: date) -> Record:
+    """Close an incident once every action is verified."""
+    with transaction(conn):
+        incident = load(conn, "safety_incident", incident_id)
+        if as_str(incident, "status") != "actions_open":
+            raise StateError(f"incident {incident_id} is {incident['status']}; "
+                             "closure follows corrective actions",
+                             code="incident_not_closable")
+        hours = _NOTIFY_HOURS[as_str(incident, "severity")]
+        if hours is not None and incident["notified_at"] is None:
+            raise StateError(f"incident {incident_id} was never notified to "
+                             "the regulator", code="notification_missing")
+        open_actions = conn.execute(
+            "SELECT COUNT(*) AS n FROM corrective_actions"
+            " WHERE safety_incident_id = ? AND status != 'verified'",
+            (incident_id,)).fetchone()
+        total = conn.execute(
+            "SELECT COUNT(*) AS n FROM corrective_actions"
+            " WHERE safety_incident_id = ?", (incident_id,)).fetchone()
+        if int(total["n"]) == 0:
+            raise StateError(f"incident {incident_id} has no corrective "
+                             "actions; a root cause without actions is a "
+                             "diary entry", code="no_corrective_actions")
+        if int(open_actions["n"]):
+            raise StateError(f"incident {incident_id} still has "
+                             f"{open_actions['n']} unverified action(s)",
+                             code="actions_unverified")
+        return apply(conn, "safety_incident", incident_id, actor,
+                     status="closed", closed_on=closed_on.isoformat())
+
+
+def incident_summary(conn: sqlite3.Connection, incident_id: int,
+                     today: date) -> Record:
+    """One incident: notification clock, actions and their ages."""
+    incident = load(conn, "safety_incident", incident_id)
+    actions = conn.execute(
+        "SELECT id, action, owner, status, due_on FROM corrective_actions"
+        " WHERE safety_incident_id = ? ORDER BY due_on, id",
+        (incident_id,)).fetchall()
+    hours = _NOTIFY_HOURS[as_str(incident, "severity")]
+    deadline = (format_ts(parse_ts(as_str(incident, "occurred_at"))
+                          + timedelta(hours=hours)) if hours else None)
+    verified = sum(1 for row in actions if row["status"] == "verified")
+    return {"incident": incident, "notify_by": deadline,
+            "actions": [{"action_id": int(row["id"]),
+                         "action": str(row["action"]),
+                         "owner": str(row["owner"]),
+                         "status": str(row["status"]),
+                         "due_on": str(row["due_on"]),
+                         "days_overdue": max(
+                             0, (today - date.fromisoformat(
+                                 str(row["due_on"]))).days)
+                         if row["status"] in ("open", "overdue") else 0}
+                        for row in actions],
+            "actions_verified_permille": permille_of(verified, len(actions))
+            if actions else None}
 
 
