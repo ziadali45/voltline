@@ -16,7 +16,7 @@ from voltline.domain.common import apply, as_int, as_str, insert, load, permille
 from voltline.errors import StateError, ValidationError
 from voltline.specs_safety import INCIDENT_KINDS, SEVERITIES
 from voltline.store import Record, transaction
-from voltline.timeutil import format_ts, parse_ts, resolve_moment
+from voltline.timeutil import format_ts, parse_ts, require_period, resolve_moment
 
 _NOTIFY_HOURS = {"critical": 24, "major": 72, "moderate": 168, "minor": None}
 
@@ -250,3 +250,41 @@ def incident_summary(conn: sqlite3.Connection, incident_id: int,
             if actions else None}
 
 
+def safety_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Incident rate, severity mix and action discipline in a period."""
+    require_period(start, end)
+    incidents = conn.execute(
+        "SELECT kind, severity, status, notified_at, occurred_at"
+        " FROM safety_incidents WHERE substr(occurred_at, 1, 10) >= ?"
+        " AND substr(occurred_at, 1, 10) <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    by_kind: dict[str, int] = {}
+    by_severity: dict[str, int] = {}
+    by_status: dict[str, int] = {}
+    late_notifications = 0
+    for row in incidents:
+        by_kind[str(row["kind"])] = by_kind.get(str(row["kind"]), 0) + 1
+        by_severity[str(row["severity"])] = \
+            by_severity.get(str(row["severity"]), 0) + 1
+        by_status[str(row["status"])] = by_status.get(str(row["status"]), 0) + 1
+        hours = _NOTIFY_HOURS[str(row["severity"])]
+        if hours is not None and row["notified_at"] is not None:
+            deadline = parse_ts(str(row["occurred_at"])) + timedelta(hours=hours)
+            if parse_ts(str(row["notified_at"])) > deadline:
+                late_notifications += 1
+    actions = conn.execute(
+        "SELECT ca.status, COUNT(*) AS n FROM corrective_actions ca"
+        " JOIN safety_incidents si ON si.id = ca.safety_incident_id"
+        " WHERE substr(si.occurred_at, 1, 10) >= ?"
+        " AND substr(si.occurred_at, 1, 10) <= ? GROUP BY ca.status",
+        (start.isoformat(), end.isoformat())).fetchall()
+    action_counts = {str(row["status"]): int(row["n"]) for row in actions}
+    total_actions = sum(action_counts.values())
+    return {"period": [start.isoformat(), end.isoformat()],
+            "incidents": len(incidents), "by_kind": by_kind,
+            "by_severity": by_severity, "by_status": by_status,
+            "late_notifications": late_notifications,
+            "actions_by_status": action_counts,
+            "actions_verified_permille": permille_of(
+                action_counts.get("verified", 0), total_actions)
+            if total_actions else None}
