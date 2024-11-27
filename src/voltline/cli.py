@@ -34,6 +34,7 @@ from voltline.cli_privacy import PRIVACY_VERBS
 from voltline.cli_procurement import PROCUREMENT_VERBS
 from voltline.cli_queue import QUEUE_VERBS
 from voltline.cli_referral import REFERRAL_VERBS
+from voltline.cli_safety import SAFETY_VERBS
 from voltline.cli_splits import CLI_SPLITS_VERBS
 from voltline.cli_subscription import SUBSCRIPTION_VERBS
 from voltline.cli_supply import SUPPLY_VERBS
@@ -76,6 +77,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     TECHNICIAN_VERBS,
     LEASE_VERBS,
     REFERRAL_VERBS,
+    SAFETY_VERBS,
 )
 
 

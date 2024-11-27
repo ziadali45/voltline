@@ -1153,3 +1153,21 @@ attribution wins and self-referral refuses.
 - `voltline referral expire-sweep DATE`
 - `voltline customer referrals ID`
 - `voltline referral report --from DATE --to DATE`
+
+## Safety incidents
+
+Severity sets the regulator notification clock; an incident
+closes only when every corrective action is verified by
+someone other than its owner.
+
+- `voltline safety-incident log --site-id ID --kind KIND --severity minor|moderate|major|critical --occurred-at TS --description TEXT --reported-by NAME`
+- `voltline safety-incident notify-regulator ID [--at TS]`
+- `voltline safety-incident investigate ID --investigator NAME`
+- `voltline safety-incident root-cause ID --root-cause TEXT`
+- `voltline safety-incident add-action ID --action TEXT --owner NAME --due-on DATE`
+- `voltline corrective-action complete ID --done-on DATE --evidence TEXT`
+- `voltline corrective-action verify ID --verified-by NAME --verified-on DATE`
+- `voltline corrective-action sweep-overdue DATE`
+- `voltline safety-incident close ID --closed-on DATE`
+- `voltline safety-incident summary ID --today DATE`
+- `voltline safety-incident report --from DATE --to DATE`
