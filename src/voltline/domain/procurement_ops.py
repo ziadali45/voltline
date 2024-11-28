@@ -20,6 +20,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     as_str,
+    count_by,
     insert,
     load,
     permille_of,
@@ -314,11 +315,10 @@ def procurement_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
         "SELECT id, supplier, status, total_cents, ordered_on, expected_on"
         " FROM purchase_orders WHERE ordered_on >= ? AND ordered_on <= ?",
         (start.isoformat(), end.isoformat())).fetchall()
-    by_status: dict[str, int] = {}
+    by_status = count_by(row["status"] for row in orders)
     by_supplier: dict[str, dict[str, int]] = {}
     ordered_value = received_value = 0
     for row in orders:
-        by_status[str(row["status"])] = by_status.get(str(row["status"]), 0) + 1
         supplier = by_supplier.setdefault(
             str(row["supplier"]), {"orders": 0, "ordered_cents": 0,
                                    "received_cents": 0})

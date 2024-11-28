@@ -21,6 +21,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     as_str,
+    count_by,
     insert,
     load,
     permille_of,
@@ -361,11 +362,10 @@ def supply_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " JOIN supply_contracts sc ON sc.id = sb.supply_contract_id"
         " WHERE sb.period_start >= ? AND sb.period_start <= ?",
         (start.isoformat(), end.isoformat())).fetchall()
-    by_status: dict[str, int] = {}
+    by_status = count_by(row["status"] for row in rows)
     by_supplier: dict[str, dict[str, int]] = {}
     billed = expected = metered = billed_energy = 0
     for row in rows:
-        by_status[str(row["status"])] = by_status.get(str(row["status"]), 0) + 1
         supplier = by_supplier.setdefault(
             str(row["supplier"]), {"bills": 0, "billed_cents": 0,
                                    "variance_cents": 0, "disputed": 0})

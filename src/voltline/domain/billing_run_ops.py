@@ -23,6 +23,7 @@ from voltline.domain.common import (
     as_int,
     as_opt_int,
     as_str,
+    count_by,
     insert,
     load,
     permille_of,
@@ -354,11 +355,10 @@ def billing_run_summary(conn: sqlite3.Connection, run_id: int) -> Record:
         "SELECT id, invoice_id, amount_cents, status, attempts, failure_reason"
         " FROM billing_run_items WHERE billing_run_id = ? ORDER BY id",
         (run_id,)).fetchall()
-    by_status: dict[str, int] = {}
+    by_status = count_by(row["status"] for row in rows)
     due_value = collected_value = 0
     items: list[Record] = []
     for row in rows:
-        by_status[str(row["status"])] = by_status.get(str(row["status"]), 0) + 1
         due_value += int(row["amount_cents"])
         if row["status"] == "collected":
             collected_value += int(row["amount_cents"])

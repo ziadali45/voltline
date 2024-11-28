@@ -22,7 +22,16 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of, require_text
+from voltline.domain.common import (
+    apply,
+    as_int,
+    as_str,
+    count_by,
+    insert,
+    load,
+    permille_of,
+    require_text,
+)
 from voltline.errors import StateError, ValidationError
 from voltline.specs_privacy import CONSENT_PURPOSES, REQUEST_KINDS
 from voltline.store import Record, transaction
@@ -367,12 +376,11 @@ def privacy_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (f"{start.isoformat()}T00:00:00Z",
          f"{(end + timedelta(days=1)).isoformat()}T00:00:00Z")).fetchall()
     by_kind = dict.fromkeys(REQUEST_KINDS, 0)
-    by_status: dict[str, int] = {}
+    by_status = count_by(row["status"] for row in rows)
     completed = on_time = extended = 0
     durations: list[int] = []
     for row in rows:
         by_kind[str(row["kind"])] += 1
-        by_status[str(row["status"])] = by_status.get(str(row["status"]), 0) + 1
         extended += bool(row["deadline_extended"])
         if row["status"] == "completed" and row["completed_at"]:
             completed += 1
