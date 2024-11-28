@@ -20,6 +20,7 @@ from voltline.domain.common import (
     as_int,
     as_opt_int,
     as_str,
+    count_by,
     insert,
     load,
     permille_of,
@@ -286,10 +287,9 @@ def commissioning_report(conn: sqlite3.Connection, start: date,
         "SELECT status, planned_on, accepted_on FROM commissioning_projects"
         " WHERE planned_on >= ? AND planned_on <= ?",
         (start.isoformat(), end.isoformat())).fetchall()
-    by_status: dict[str, int] = {}
+    by_status = count_by(row["status"] for row in projects)
     late_days: list[int] = []
     for row in projects:
-        by_status[str(row["status"])] = by_status.get(str(row["status"]), 0) + 1
         if row["accepted_on"]:
             late_days.append(max(0, (date.fromisoformat(str(row["accepted_on"]))
                                      - date.fromisoformat(
