@@ -17,6 +17,7 @@ from datetime import date, datetime, timedelta
 from voltline.domain.common import (
     apply,
     as_str,
+    count_by,
     insert,
     load,
     permille_of,
@@ -344,13 +345,11 @@ def coverage_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " WHERE substr(sa.starts_at, 1, 10) >= ?"
         " AND substr(sa.starts_at, 1, 10) <= ? AND sa.status != 'cancelled'",
         (start.isoformat(), end.isoformat())).fetchall()
-    by_role: dict[str, int] = {}
-    by_status: dict[str, int] = {}
+    by_role = count_by(row["role"] for row in rows)
+    by_status = count_by(row["status"] for row in rows)
     site_days: dict[str, set[str]] = {}
     lead_days: dict[str, set[str]] = {}
     for row in rows:
-        by_role[str(row["role"])] = by_role.get(str(row["role"]), 0) + 1
-        by_status[str(row["status"])] = by_status.get(str(row["status"]), 0) + 1
         code = str(row["site_code"])
         site_days.setdefault(code, set()).add(str(row["shift_day"]))
         if row["role"] == "lead" and row["status"] != "no_show":

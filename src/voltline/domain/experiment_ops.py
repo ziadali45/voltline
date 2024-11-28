@@ -26,6 +26,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     as_str,
+    count_by,
     insert,
     load,
     permille_of,
@@ -280,11 +281,10 @@ def experiment_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
         " FROM pricing_experiments pe"
         " WHERE pe.starts_on >= ? AND pe.starts_on <= ? ORDER BY pe.id",
         (start.isoformat(), end.isoformat())).fetchall()
-    by_status: dict[str, int] = {}
+    by_status = count_by(row["status"] for row in rows)
     by_decision: dict[str, int] = {}
     experiments: list[Record] = []
     for row in rows:
-        by_status[str(row["status"])] = by_status.get(str(row["status"]), 0) + 1
         if row["decision"]:
             by_decision[str(row["decision"])] = \
                 by_decision.get(str(row["decision"]), 0) + 1
