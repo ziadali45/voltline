@@ -17,13 +17,16 @@ from voltline.domain.common import (
     apply,
     as_int,
     as_str,
+    count_by,
     insert,
     load,
+    permille_of,
     require_text,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.specs_expansion import BUDGET_CATEGORIES, MILESTONE_KINDS
 from voltline.store import Record, transaction
+from voltline.timeutil import require_period
 
 _ORDER = {kind: index for index, kind in enumerate(MILESTONE_KINDS)}
 
@@ -252,3 +255,121 @@ def record_spend(conn: sqlite3.Connection, project_id: int, *, actor: str,
                      spent_cents=spent)
 
 
+def complete_project(conn: sqlite3.Connection, project_id: int, *,
+                     actor: str, completed_on: date) -> Record:
+    """Complete the project and raise the site's grid capacity."""
+    with transaction(conn):
+        project = load(conn, "expansion_project", project_id)
+        if as_str(project, "status") not in ("approved", "in_progress"):
+            raise StateError(f"project {project_id} is {project['status']}; "
+                             "only a live project completes",
+                             code="project_not_live")
+        milestones = _milestones(conn, project_id)
+        kinds_done = {str(row["kind"]) for row in milestones
+                      if row["status"] == "done"}
+        missing = [kind for kind in MILESTONE_KINDS if kind not in kinds_done]
+        if missing:
+            raise StateError(f"project {project_id} cannot complete; "
+                             f"milestones outstanding: {', '.join(missing)}",
+                             code="milestones_outstanding")
+        site = load(conn, "site", as_int(project, "site_id"))
+        new_capacity = as_int(site, "grid_capacity_kw") \
+            + as_int(project, "additional_capacity_kw")
+        apply(conn, "site", as_int(site, "id"), actor,
+              grid_capacity_kw=new_capacity)
+        updated = apply(conn, "expansion_project", project_id, actor,
+                        status="completed",
+                        completed_on=completed_on.isoformat())
+        return {"project": updated, "site_id": as_int(site, "id"),
+                "grid_capacity_kw": new_capacity,
+                "capacity_added_kw": as_int(project, "additional_capacity_kw")}
+
+
+def cancel_project(conn: sqlite3.Connection, project_id: int, *, actor: str,
+                   reason: str) -> Record:
+    """Cancel a project, refusing once money is spent."""
+    reason = require_text(reason, "cancelling a project states why",
+                          code="blank_cancel_reason")
+    with transaction(conn):
+        project = load(conn, "expansion_project", project_id)
+        if as_str(project, "status") in ("completed", "cancelled"):
+            raise StateError(f"project {project_id} is {project['status']}",
+                             code="project_closed")
+        spent = conn.execute(
+            "SELECT COALESCE(SUM(spent_cents), 0) AS n"
+            " FROM expansion_budget_lines WHERE expansion_project_id = ?",
+            (project_id,)).fetchone()
+        if int(spent["n"]):
+            raise StateError(f"project {project_id} has spent {spent['n']} "
+                             "cents; spent projects close out, not cancel",
+                             code="project_has_spend")
+        return apply(conn, "expansion_project", project_id, actor,
+                     status="cancelled", cancelled_reason=reason)
+
+
+def project_summary(conn: sqlite3.Connection, project_id: int,
+                    today: date) -> Record:
+    """One project: milestone gates, budget burn and target slip."""
+    project = load(conn, "expansion_project", project_id)
+    milestones = sorted(_milestones(conn, project_id),
+                        key=lambda row: _ORDER[str(row["kind"])])
+    lines = conn.execute(
+        "SELECT * FROM expansion_budget_lines WHERE expansion_project_id = ?"
+        " ORDER BY category", (project_id,)).fetchall()
+    budgeted = sum(int(row["budgeted_cents"]) for row in lines)
+    committed = sum(int(row["committed_cents"]) for row in lines)
+    spent = sum(int(row["spent_cents"]) for row in lines)
+    done = sum(1 for row in milestones if row["status"] == "done")
+    return {"project": project,
+            "milestones": [{"milestone_id": int(row["id"]),
+                            "kind": str(row["kind"]),
+                            "status": str(row["status"]),
+                            "due_on": str(row["due_on"]),
+                            "owner": str(row["owner"]),
+                            "days_overdue": max(
+                                0, (today - date.fromisoformat(
+                                    str(row["due_on"]))).days)
+                            if row["status"] != "done" else 0}
+                           for row in milestones],
+            "milestones_done_permille": permille_of(done, len(milestones))
+            if milestones else None,
+            "budget": {"budgeted_cents": budgeted,
+                       "committed_cents": committed, "spent_cents": spent,
+                       "unallocated_cents": as_int(project, "budget_cents")
+                       - budgeted,
+                       "spent_permille_of_budget": permille_of(
+                           spent, as_int(project, "budget_cents"))
+                       if as_int(project, "budget_cents") else None},
+            "target_slip_days": (today - date.fromisoformat(
+                as_str(project, "target_on"))).days
+            if as_str(project, "status") not in ("completed", "cancelled")
+            else None}
+
+
+def expansion_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Pipeline and capital committed for projects targeting a period."""
+    require_period(start, end)
+    projects = conn.execute(
+        "SELECT id, status, budget_cents, additional_capacity_kw,"
+        " additional_charge_points FROM expansion_projects"
+        " WHERE target_on >= ? AND target_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    by_status = count_by(row["status"] for row in projects)
+    capacity = sum(int(row["additional_capacity_kw"]) for row in projects
+                   if row["status"] != "cancelled")
+    points = sum(int(row["additional_charge_points"]) for row in projects
+                 if row["status"] != "cancelled")
+    budget = sum(int(row["budget_cents"]) for row in projects
+                 if row["status"] != "cancelled")
+    blocked = conn.execute(
+        "SELECT COUNT(*) AS n FROM expansion_milestones em"
+        " JOIN expansion_projects ep ON ep.id = em.expansion_project_id"
+        " WHERE em.status = 'blocked' AND ep.target_on >= ?"
+        " AND ep.target_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchone()
+    return {"period": [start.isoformat(), end.isoformat()],
+            "projects": len(projects), "by_status": by_status,
+            "capacity_planned_kw": capacity, "charge_points_planned": points,
+            "budget_cents": budget,
+            "cost_per_kw_cents": budget // capacity if capacity else None,
+            "blocked_milestones": int(blocked["n"])}
