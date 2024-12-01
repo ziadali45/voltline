@@ -1172,3 +1172,22 @@ someone other than its owner.
 - `voltline safety-incident close ID --closed-on DATE`
 - `voltline safety-incident summary ID --today DATE`
 - `voltline safety-incident report --from DATE --to DATE`
+
+## Capacity expansion
+
+Capital projects adding chargers: milestone gates complete
+in order, spend follows commitment follows budget, and site
+grid capacity rises only at completion.
+
+- `voltline expansion-project propose --site-id ID --name NAME --additional-charge-points N --additional-capacity-kw N --budget-cents N --target-on DATE --business-case TEXT`
+- `voltline expansion-project approve ID --approved-by NAME --approved-on DATE`
+- `voltline expansion-project add-milestone ID --kind KIND --due-on DATE --owner NAME`
+- `voltline expansion-milestone complete ID --done-on DATE`
+- `voltline expansion-milestone block ID --reason TEXT`
+- `voltline expansion-project set-budget-line ID --category CATEGORY --budgeted-cents N`
+- `voltline expansion-project commit-spend ID --category CATEGORY --amount-cents N`
+- `voltline expansion-project record-spend ID --category CATEGORY --amount-cents N`
+- `voltline expansion-project complete ID --completed-on DATE`
+- `voltline expansion-project cancel ID --reason TEXT`
+- `voltline expansion-project summary ID --today DATE`
+- `voltline expansion-project report --from DATE --to DATE`
