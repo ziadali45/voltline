@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR
+from conftest import ACTOR, cli_json
 from voltline.domain import expansion_ops
 from voltline.errors import StateError, ValidationError
 from voltline.specs_expansion import MILESTONE_KINDS
@@ -160,3 +161,58 @@ def test_completion_raises_site_capacity(
     assert successor["status"] == "proposed"
 
 
+def test_cancel_refuses_after_spend(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    project = _approved(conn, network)
+    expansion_ops.set_budget_line(conn, rid(project), actor=ACTOR,
+                                  category="fees", budgeted_cents=100_000)
+    expansion_ops.commit_spend(conn, rid(project), actor=ACTOR,
+                               category="fees", amount_cents=50_000)
+    expansion_ops.record_spend(conn, rid(project), actor=ACTOR,
+                               category="fees", amount_cents=50_000)
+    with pytest.raises(StateError) as spent:
+        expansion_ops.cancel_project(conn, rid(project), actor=ACTOR,
+                                     reason="Demand moved")
+    assert spent.value.code == "project_has_spend"
+
+
+def test_expansion_report_pipeline(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    project = _approved(conn, network)
+    ids = _all_milestones(conn, rid(project))
+    expansion_ops.block_milestone(conn, ids["civils"], actor=ACTOR,
+                                  reason="Ground contamination survey")
+    report = expansion_ops.expansion_report(
+        conn, date(2027, 1, 1), date(2027, 12, 31))
+    assert report["projects"] == 1
+    assert report["by_status"] == {"approved": 1}
+    assert report["capacity_planned_kw"] == 600
+    assert report["charge_points_planned"] == 8
+    assert report["cost_per_kw_cents"] == 20_000
+    assert report["blocked_milestones"] == 1
+
+
+def test_expansion_cli_round_trip(db_path: Path) -> None:
+    site = cli_json(db_path, "site", "create", "--name", "Expand Yard",
+                    "--code", "EXPAND", "--grid-capacity-kw", "400",
+                    "--status", "active")
+    project = cli_json(
+        db_path, "expansion-project", "propose", "--site-id", str(site["id"]),
+        "--name", "Phase 2", "--additional-charge-points", "4",
+        "--additional-capacity-kw", "300", "--budget-cents", "6000000",
+        "--target-on", "2027-12-01",
+        "--business-case", "Queues at peak exceed 20 minutes")
+    cli_json(db_path, "expansion-project", "approve", str(project["id"]),
+             "--approved-by", "Mina (finance)", "--approved-on", "2027-03-01")
+    milestone = cli_json(db_path, "expansion-project", "add-milestone",
+                         str(project["id"]), "--kind", "grid_connection",
+                         "--due-on", "2027-05-01", "--owner", "Jo Hands")
+    done = cli_json(db_path, "expansion-milestone", "complete",
+                    str(milestone["id"]), "--done-on", "2027-04-28")
+    assert done["status"] == "done"
+    summary = cli_json(db_path, "expansion-project", "summary",
+                       str(project["id"]), "--today", "2027-05-02")
+    assert summary["milestones_done_permille"] == 1000
+    assert summary["budget"]["unallocated_cents"] == 6_000_000
