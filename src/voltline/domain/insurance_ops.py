@@ -11,21 +11,23 @@ trusting the assessor's arithmetic.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 from voltline.domain.common import (
     apply,
     as_int,
     as_str,
+    count_by,
     insert,
     load,
+    permille_of,
     refuse_if_exists,
     require_text,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.specs_insurance import COVER_KINDS
 from voltline.store import Record, transaction
-from voltline.timeutil import add_months
+from voltline.timeutil import add_months, require_period
 
 
 def quote_policy(conn: sqlite3.Connection, *, actor: str, insurer: str,
@@ -267,3 +269,61 @@ def expire_policies(conn: sqlite3.Connection, *, actor: str,
         return {"today": today.isoformat(), "expired": len(rows)}
 
 
+def renewals_due(conn: sqlite3.Connection, today: date, *,
+                 within_days: int = 60) -> Record:
+    """Active policies ending soon, with claims history attached."""
+    if within_days < 0:
+        raise ValidationError("within_days must not be negative",
+                              code="bad_within_days")
+    horizon = today + timedelta(days=within_days)
+    rows = conn.execute(
+        "SELECT id, policy_number, insurer, cover_kind, ends_on,"
+        " annual_premium_cents FROM insurance_policies"
+        " WHERE status = 'active' AND ends_on >= ? AND ends_on <= ?"
+        " ORDER BY ends_on, id",
+        (today.isoformat(), horizon.isoformat())).fetchall()
+    renewals: list[Record] = []
+    for row in rows:
+        claims = conn.execute(
+            "SELECT COUNT(*) AS n,"
+            " COALESCE(SUM(settled_cents), 0) AS settled"
+            " FROM insurance_claims WHERE insurance_policy_id = ?",
+            (int(row["id"]),)).fetchone()
+        renewals.append({
+            "policy_id": int(row["id"]),
+            "policy_number": str(row["policy_number"]),
+            "insurer": str(row["insurer"]),
+            "cover_kind": str(row["cover_kind"]),
+            "ends_on": str(row["ends_on"]),
+            "days_left": (date.fromisoformat(str(row["ends_on"])) - today).days,
+            "annual_premium_cents": int(row["annual_premium_cents"]),
+            "claims_made": int(claims["n"]),
+            "claims_settled_cents": int(claims["settled"])})
+    return {"today": today.isoformat(), "within_days": within_days,
+            "renewals": renewals, "renewal_count": len(renewals)}
+
+
+def insurance_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Premium, claims and loss ratio for incidents in a period."""
+    require_period(start, end)
+    claims = conn.execute(
+        "SELECT status, claimed_cents, settled_cents FROM insurance_claims"
+        " WHERE incident_on >= ? AND incident_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    by_status = count_by(row["status"] for row in claims)
+    claimed = sum(int(row["claimed_cents"]) for row in claims)
+    settled = sum(int(row["settled_cents"] or 0) for row in claims)
+    premiums = conn.execute(
+        "SELECT COALESCE(SUM(amount_cents), 0) AS due,"
+        " COALESCE(SUM(CASE WHEN status = 'paid' THEN amount_cents ELSE 0 END),"
+        " 0) AS paid FROM premium_instalments"
+        " WHERE due_on >= ? AND due_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchone()
+    premium_due = int(premiums["due"])
+    return {"period": [start.isoformat(), end.isoformat()],
+            "claims": len(claims), "by_status": by_status,
+            "claimed_cents": claimed, "settled_cents": settled,
+            "premium_due_cents": premium_due,
+            "premium_paid_cents": int(premiums["paid"]),
+            "loss_ratio_permille": permille_of(settled, premium_due)
+            if premium_due else None}
