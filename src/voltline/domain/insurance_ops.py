@@ -13,6 +13,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
+from voltline.specs_insurance import COVER_KINDS
+
 from voltline.domain.common import (
     apply,
     as_int,
@@ -25,7 +27,6 @@ from voltline.domain.common import (
     require_text,
 )
 from voltline.errors import StateError, ValidationError
-from voltline.specs_insurance import COVER_KINDS
 from voltline.store import Record, transaction
 from voltline.timeutil import add_months, require_period
 
