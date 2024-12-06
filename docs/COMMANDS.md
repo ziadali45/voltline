@@ -1192,3 +1192,22 @@ grid capacity rises only at completion.
 - `voltline expansion-project cancel ID --reason TEXT`
 - `voltline expansion-project summary ID --today DATE`
 - `voltline expansion-project report --from DATE --to DATE`
+
+## Insurance
+
+Policies split premiums into exact instalments, lapse when
+two fall overdue, and claims settle within remaining cover
+after the excess.
+
+- `voltline insurance-policy quote --insurer NAME --policy-number REF --cover-kind KIND --starts-on DATE --ends-on DATE --sum-insured-cents N --annual-premium-cents N [--excess-cents N]`
+- `voltline insurance-policy activate ID [--instalments N]`
+- `voltline premium-instalment pay ID --paid-on DATE --payment-reference REF`
+- `voltline premium-instalment sweep DATE`
+- `voltline insurance-policy reinstate ID`
+- `voltline insurance-policy report-claim ID --incident-on DATE --reported-on DATE --description TEXT --claimed-cents N`
+- `voltline insurance-claim assess ID --assessor NAME --approved-cents N`
+- `voltline insurance-claim settle ID --settled-on DATE`
+- `voltline insurance-claim reject ID --reason TEXT`
+- `voltline insurance-policy expire-sweep DATE`
+- `voltline insurance-policy renewals-due DATE [--within-days N]`
+- `voltline insurance-claim report --from DATE --to DATE`
