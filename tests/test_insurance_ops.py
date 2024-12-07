@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR
+from conftest import ACTOR, cli_json
 from voltline.domain import insurance_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -163,3 +164,54 @@ def test_renewals_and_expiry(
     assert status == "expired"
 
 
+def test_insurance_report_loss_ratio(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    policy = _active(conn, network)
+    claim = insurance_ops.report_claim(
+        conn, rid(policy), actor=ACTOR, incident_on=date(2027, 6, 10),
+        reported_on=date(2027, 6, 12), description="Cabinet fire",
+        claimed_cents=700_000)
+    insurance_ops.assess_claim(conn, rid(claim), actor=ACTOR,
+                               assessor="Adjusters", approved_cents=600_000)
+    insurance_ops.settle_claim(conn, rid(claim), actor=ACTOR,
+                               settled_on=date(2027, 7, 1))
+    first = conn.execute(
+        "SELECT id FROM premium_instalments ORDER BY due_on LIMIT 1"
+    ).fetchone()
+    insurance_ops.pay_premium(conn, int(first["id"]), actor=ACTOR,
+                              paid_on=date(2027, 1, 2),
+                              payment_reference="BANK-P1")
+    report = insurance_ops.insurance_report(
+        conn, date(2027, 1, 1), date(2027, 12, 31))
+    assert report["claims"] == 1
+    assert report["settled_cents"] == 600_000
+    assert report["premium_due_cents"] == 1_200_001
+    assert report["premium_paid_cents"] == 100_001
+    assert report["loss_ratio_permille"] == 500
+
+
+def test_insurance_cli_round_trip(db_path: Path) -> None:
+    policy = cli_json(
+        db_path, "insurance-policy", "quote", "--insurer", "Meridian Mutual",
+        "--policy-number", "POL-CLI", "--cover-kind", "public_liability",
+        "--starts-on", "2027-01-01", "--ends-on", "2028-01-01",
+        "--sum-insured-cents", "10000000",
+        "--annual-premium-cents", "240000", "--excess-cents", "50000")
+    activated = cli_json(db_path, "insurance-policy", "activate",
+                         str(policy["id"]), "--instalments", "4")
+    assert activated["first_instalment_cents"] == 60_000
+    claim = cli_json(db_path, "insurance-policy", "report-claim",
+                     str(policy["id"]), "--incident-on", "2027-05-01",
+                     "--reported-on", "2027-05-03",
+                     "--description", "Driver tripped over cable",
+                     "--claimed-cents", "300000")
+    cli_json(db_path, "insurance-claim", "assess", str(claim["id"]),
+             "--assessor", "Adjusters", "--approved-cents", "250000")
+    settled = cli_json(db_path, "insurance-claim", "settle", str(claim["id"]),
+                       "--settled-on", "2027-06-01")
+    assert settled["settled_cents"] == 250_000
+    renewals = cli_json(db_path, "insurance-policy", "renewals-due",
+                        "--today", "2027-12-15", "--within-days", "30")
+    assert renewals["renewal_count"] == 1
+    assert renewals["renewals"][0]["claims_settled_cents"] == 250_000
