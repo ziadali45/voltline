@@ -216,3 +216,83 @@ def test_expansion_cli_round_trip(db_path: Path) -> None:
                        str(project["id"]), "--today", "2027-05-02")
     assert summary["milestones_done_permille"] == 1000
     assert summary["budget"]["unallocated_cents"] == 6_000_000
+
+
+def test_expansion_input_guards(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    with pytest.raises(ValidationError) as budget:
+        _project(conn, network, budget_cents=-1)
+    assert budget.value.code == "bad_budget"
+    project = _project(conn, network)
+    with pytest.raises(StateError) as milestone_early:
+        expansion_ops.add_milestone(conn, rid(project), actor=ACTOR,
+                                    kind="civils", due_on=date(2027, 5, 1),
+                                    owner="Jo Hands")
+    assert milestone_early.value.code == "project_not_approved"
+    expansion_ops.approve_project(conn, rid(project), actor=ACTOR,
+                                  approved_by="Mina (finance)",
+                                  approved_on=date(2027, 3, 1))
+    with pytest.raises(StateError) as reapprove:
+        expansion_ops.approve_project(conn, rid(project), actor=ACTOR,
+                                      approved_by="Mina (finance)",
+                                      approved_on=date(2027, 3, 2))
+    assert reapprove.value.code == "project_not_proposed"
+    with pytest.raises(ValidationError) as kind:
+        expansion_ops.add_milestone(conn, rid(project), actor=ACTOR,
+                                    kind="landscaping",
+                                    due_on=date(2027, 5, 1), owner="Jo Hands")
+    assert kind.value.code == "bad_milestone_kind"
+    civils = expansion_ops.add_milestone(conn, rid(project), actor=ACTOR,
+                                         kind="civils",
+                                         due_on=date(2027, 5, 1),
+                                         owner="Jo Hands")
+    with pytest.raises(StateError) as duplicate:
+        expansion_ops.add_milestone(conn, rid(project), actor=ACTOR,
+                                    kind="civils", due_on=date(2027, 6, 1),
+                                    owner="Jo Hands")
+    assert duplicate.value.code == "milestone_exists"
+    with pytest.raises(ValidationError) as category:
+        expansion_ops.set_budget_line(conn, rid(project), actor=ACTOR,
+                                      category="marketing",
+                                      budgeted_cents=1_000)
+    assert category.value.code == "bad_budget_category"
+    with pytest.raises(ValidationError) as negative:
+        expansion_ops.set_budget_line(conn, rid(project), actor=ACTOR,
+                                      category="fees", budgeted_cents=-5)
+    assert negative.value.code == "bad_budget"
+    expansion_ops.set_budget_line(conn, rid(project), actor=ACTOR,
+                                  category="fees", budgeted_cents=100_000)
+    raised = expansion_ops.set_budget_line(conn, rid(project), actor=ACTOR,
+                                           category="fees",
+                                           budgeted_cents=150_000)
+    assert raised["budgeted_cents"] == 150_000
+    with pytest.raises(ValidationError) as commit_zero:
+        expansion_ops.commit_spend(conn, rid(project), actor=ACTOR,
+                                   category="fees", amount_cents=0)
+    assert commit_zero.value.code == "bad_amount"
+    with pytest.raises(ValidationError) as spend_zero:
+        expansion_ops.record_spend(conn, rid(project), actor=ACTOR,
+                                   category="fees", amount_cents=0)
+    assert spend_zero.value.code == "bad_amount"
+    expansion_ops.complete_milestone(conn, rid(civils), actor=ACTOR,
+                                     done_on=date(2027, 4, 20))
+    with pytest.raises(StateError) as recomplete:
+        expansion_ops.complete_milestone(conn, rid(civils), actor=ACTOR,
+                                         done_on=date(2027, 4, 21))
+    assert recomplete.value.code == "milestone_not_open"
+    with pytest.raises(StateError) as block_done:
+        expansion_ops.block_milestone(conn, rid(civils), actor=ACTOR,
+                                      reason="too late")
+    assert block_done.value.code == "milestone_not_open"
+    cancelled = expansion_ops.cancel_project(conn, rid(project), actor=ACTOR,
+                                             reason="Grid offer withdrawn")
+    assert cancelled["status"] == "cancelled"
+    with pytest.raises(StateError) as closed:
+        expansion_ops.set_budget_line(conn, rid(project), actor=ACTOR,
+                                      category="fees", budgeted_cents=1_000)
+    assert closed.value.code == "project_closed"
+    with pytest.raises(StateError) as recancel:
+        expansion_ops.cancel_project(conn, rid(project), actor=ACTOR,
+                                     reason="again")
+    assert recancel.value.code == "project_closed"
