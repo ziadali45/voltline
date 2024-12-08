@@ -215,3 +215,74 @@ def test_insurance_cli_round_trip(db_path: Path) -> None:
                         "--today", "2027-12-15", "--within-days", "30")
     assert renewals["renewal_count"] == 1
     assert renewals["renewals"][0]["claims_settled_cents"] == 250_000
+
+
+def test_insurance_input_guards(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    with pytest.raises(ValidationError) as kind:
+        _policy(conn, network, cover_kind="weather")
+    assert kind.value.code == "bad_cover_kind"
+    with pytest.raises(ValidationError) as amount:
+        _policy(conn, network, annual_premium_cents=-1)
+    assert amount.value.code == "bad_policy_amount"
+    policy = _policy(conn, network)
+    with pytest.raises(ValidationError) as instalments:
+        insurance_ops.activate_policy(conn, rid(policy), actor=ACTOR,
+                                      instalments=13)
+    assert instalments.value.code == "bad_instalments"
+    with pytest.raises(StateError) as quoted_claim:
+        insurance_ops.report_claim(
+            conn, rid(policy), actor=ACTOR, incident_on=date(2027, 2, 1),
+            reported_on=date(2027, 2, 2), description="Fire",
+            claimed_cents=100_000)
+    assert quoted_claim.value.code == "policy_not_in_force"
+    insurance_ops.activate_policy(conn, rid(policy), actor=ACTOR)
+    with pytest.raises(ValidationError) as claim_amount:
+        insurance_ops.report_claim(
+            conn, rid(policy), actor=ACTOR, incident_on=date(2027, 2, 1),
+            reported_on=date(2027, 2, 2), description="Fire",
+            claimed_cents=0)
+    assert claim_amount.value.code == "bad_claim_amount"
+    with pytest.raises(ValidationError) as time_travel:
+        insurance_ops.report_claim(
+            conn, rid(policy), actor=ACTOR, incident_on=date(2027, 2, 10),
+            reported_on=date(2027, 2, 2), description="Fire",
+            claimed_cents=100_000)
+    assert time_travel.value.code == "reported_before_incident"
+    claim = insurance_ops.report_claim(
+        conn, rid(policy), actor=ACTOR, incident_on=date(2027, 2, 1),
+        reported_on=date(2027, 2, 2), description="Cabinet fire",
+        claimed_cents=500_000, site_id=rid(network["site"]))
+    with pytest.raises(ValidationError) as approved:
+        insurance_ops.assess_claim(conn, rid(claim), actor=ACTOR,
+                                   assessor="Adjusters", approved_cents=-1)
+    assert approved.value.code == "bad_claim_amount"
+    with pytest.raises(StateError) as settle_early:
+        insurance_ops.settle_claim(conn, rid(claim), actor=ACTOR,
+                                   settled_on=date(2027, 3, 1))
+    assert settle_early.value.code == "claim_not_approved"
+    rejected = insurance_ops.reject_claim(
+        conn, rid(claim), actor=ACTOR, reason="Wear and tear, not insured")
+    assert rejected["status"] == "rejected"
+    with pytest.raises(StateError) as reassess:
+        insurance_ops.assess_claim(conn, rid(claim), actor=ACTOR,
+                                   assessor="Adjusters", approved_cents=1)
+    assert reassess.value.code == "claim_not_open"
+    first = conn.execute(
+        "SELECT id FROM premium_instalments ORDER BY due_on LIMIT 1"
+    ).fetchone()
+    insurance_ops.pay_premium(conn, int(first["id"]), actor=ACTOR,
+                              paid_on=date(2027, 1, 2),
+                              payment_reference="BANK-1")
+    with pytest.raises(StateError) as repay:
+        insurance_ops.pay_premium(conn, int(first["id"]), actor=ACTOR,
+                                  paid_on=date(2027, 1, 3),
+                                  payment_reference="BANK-2")
+    assert repay.value.code == "premium_not_due"
+    with pytest.raises(StateError) as not_lapsed:
+        insurance_ops.reinstate_policy(conn, rid(policy), actor=ACTOR)
+    assert not_lapsed.value.code == "policy_not_lapsed"
+    with pytest.raises(ValidationError) as window:
+        insurance_ops.renewals_due(conn, date(2027, 1, 1), within_days=-1)
+    assert window.value.code == "bad_within_days"
