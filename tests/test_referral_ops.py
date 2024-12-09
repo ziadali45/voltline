@@ -249,3 +249,59 @@ def test_referral_cli_round_trip(db_path: Path) -> None:
     report = cli_json(db_path, "referral", "report",
                       "--from", "2027-02-01", "--to", "2027-02-28")
     assert report["referrals"] == 1
+
+
+def test_referral_guard_paths(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    with pytest.raises(ValidationError) as negative:
+        _code(conn, network, referrer_reward_cents=-1)
+    assert negative.value.code == "bad_reward"
+    suspended = make(conn, "customer", name="Suspended", email="s@example.com",
+                     status="suspended")
+    with pytest.raises(StateError) as inactive_owner:
+        referral_ops.create_code(
+            conn, actor=ACTOR, customer_id=rid(suspended), code="SUSP-1",
+            referrer_reward_cents=100, referee_reward_cents=100)
+    assert inactive_owner.value.code == "customer_not_active"
+    code = _code(conn, network)
+    with pytest.raises(ValidationError) as status:
+        referral_ops.set_code_status(conn, rid(code), actor=ACTOR,
+                                     status="hidden")
+    assert status.value.code == "bad_code_status"
+    with pytest.raises(StateError) as unchanged:
+        referral_ops.set_code_status(conn, rid(code), actor=ACTOR,
+                                     status="active")
+    assert unchanged.value.code == "code_status_unchanged"
+    referral_ops.set_code_status(conn, rid(code), actor=ACTOR, status="paused")
+    referee = _referee(conn)
+    with pytest.raises(StateError) as paused:
+        referral_ops.redeem_code(conn, actor=ACTOR, code="DRIVE-MORE",
+                                 referee_id=rid(referee), on=REDEEMED)
+    assert paused.value.code == "code_not_active"
+    referral_ops.set_code_status(conn, rid(code), actor=ACTOR, status="active")
+    with pytest.raises(StateError) as inactive_referee:
+        referral_ops.redeem_code(conn, actor=ACTOR, code="DRIVE-MORE",
+                                 referee_id=rid(suspended), on=REDEEMED)
+    assert inactive_referee.value.code == "customer_not_active"
+    referral = referral_ops.redeem_code(conn, actor=ACTOR, code="DRIVE-MORE",
+                                        referee_id=rid(referee), on=REDEEMED)
+    expired = referral_ops.check_qualification(
+        conn, rid(referral), actor=ACTOR, today=date(2027, 5, 1))
+    assert expired["expired"] is True
+    assert expired["referral"]["status"] == "expired"
+
+
+def test_expiry_sweep_qualifies_late_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    _code(conn, network, qualifying_sessions=1)
+    referee = _referee(conn, "late@example.com")
+    referral_ops.redeem_code(conn, actor=ACTOR, code="DRIVE-MORE",
+                             referee_id=rid(referee), on=REDEEMED)
+    _charge(conn, network, rid(referee),
+            datetime(2027, 3, 1, 9, 0, tzinfo=UTC))
+    swept = referral_ops.expire_referrals(conn, actor=ACTOR,
+                                          today=date(2027, 5, 1))
+    assert swept["expired"] == 0
+    assert swept["qualified_late"] == 1
