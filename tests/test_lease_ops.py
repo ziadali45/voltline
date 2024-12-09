@@ -225,3 +225,65 @@ def test_lease_cli_round_trip(db_path: Path) -> None:
     notice = cli_json(db_path, "site-lease", "serve-notice", str(lease["id"]),
                       "--served-on", "2028-04-01", "--use-break", "true")
     assert notice["ends_on"] == "2028-07-01"
+
+
+def test_lease_review_and_notice_guards(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    draft = _lease(conn, network, "LEASE-DRAFT")
+    with pytest.raises(StateError) as review_draft:
+        lease_ops.record_rent_review(
+            conn, rid(draft), actor=ACTOR, kind="index",
+            effective_on=date(2028, 1, 1), new_rent_cents=130_000,
+            basis="CPI")
+    assert review_draft.value.code == "lease_not_live"
+    lease = _active(conn, network)
+    with pytest.raises(ValidationError) as kind:
+        lease_ops.record_rent_review(
+            conn, rid(lease), actor=ACTOR, kind="guesswork",
+            effective_on=date(2028, 1, 1), new_rent_cents=130_000,
+            basis="CPI")
+    assert kind.value.code == "bad_review_kind"
+    with pytest.raises(ValidationError) as negative:
+        lease_ops.record_rent_review(
+            conn, rid(lease), actor=ACTOR, kind="index",
+            effective_on=date(2028, 1, 1), new_rent_cents=-1, basis="CPI")
+    assert negative.value.code == "bad_rent"
+    with pytest.raises(ValidationError) as outside:
+        lease_ops.record_rent_review(
+            conn, rid(lease), actor=ACTOR, kind="index",
+            effective_on=date(2033, 1, 1), new_rent_cents=130_000,
+            basis="CPI")
+    assert outside.value.code == "review_outside_term"
+    first = _payments(conn, rid(lease))[0]
+    with pytest.raises(ValidationError) as early_pay:
+        lease_ops.pay_rent(conn, int(first["id"]), actor=ACTOR,
+                           paid_on=date(2026, 12, 15),
+                           payment_reference="BANK-EARLY")
+    assert early_pay.value.code == "paid_before_period"
+    lease_ops.pay_rent(conn, int(first["id"]), actor=ACTOR,
+                       paid_on=date(2027, 1, 2), payment_reference="BANK-1")
+    with pytest.raises(StateError) as waive_paid:
+        lease_ops.waive_rent(conn, int(first["id"]), actor=ACTOR,
+                             reason="goodwill")
+    assert waive_paid.value.code == "rent_not_due"
+    served = lease_ops.serve_notice(conn, rid(lease), actor=ACTOR,
+                                    served_on=date(2031, 9, 1))
+    assert served["ends_on"] == "2032-01-01"
+    with pytest.raises(StateError) as reserve:
+        lease_ops.serve_notice(conn, rid(lease), actor=ACTOR,
+                               served_on=date(2031, 9, 2))
+    assert reserve.value.code == "lease_not_active"
+
+
+def test_lease_without_break_clause(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    lease = _active(conn, network, "LEASE-NOBREAK", break_on=None)
+    with pytest.raises(StateError) as no_break:
+        lease_ops.serve_notice(conn, rid(lease), actor=ACTOR,
+                               served_on=date(2028, 1, 1), use_break=True)
+    assert no_break.value.code == "no_break_clause"
+    summary = lease_ops.lease_summary(conn, rid(lease), date(2027, 6, 1))
+    assert summary["break_on"] is None
+    assert summary["break_notice_deadline"] is None
