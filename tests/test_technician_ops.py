@@ -230,3 +230,46 @@ def test_technician_cli_round_trip(db_path: Path) -> None:
     assert summary["certifications"][0]["covers_today"] is True
     assert summary["next_shift"]["shift_id"] == shift["id"]
     assert make is not None  # fixture import stays exercised
+
+
+def test_technician_guard_paths(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    sam = _technician(conn, network)
+    with pytest.raises(ValidationError) as status:
+        technician_ops.set_technician_status(conn, rid(sam), actor=ACTOR,
+                                             status="retired")
+    assert status.value.code == "bad_technician_status"
+    with pytest.raises(StateError) as unchanged:
+        technician_ops.set_technician_status(conn, rid(sam), actor=ACTOR,
+                                             status="active")
+    assert unchanged.value.code == "technician_status_unchanged"
+    with pytest.raises(ValidationError) as kind:
+        technician_ops.add_certification(
+            conn, rid(sam), actor=ACTOR, kind="telepathy",
+            issued_on=date(2026, 5, 1), expires_on=date(2028, 5, 1),
+            issuer="Board", certificate_reference="X-1")
+    assert kind.value.code == "bad_certification_kind"
+    cert = _certify(conn, rid(sam))
+    technician_ops.revoke_certification(conn, rid(cert), actor=ACTOR,
+                                        reason="lapsed assessment")
+    with pytest.raises(StateError) as rerevoke:
+        technician_ops.revoke_certification(conn, rid(cert), actor=ACTOR,
+                                            reason="again")
+    assert rerevoke.value.code == "certification_not_valid"
+    with pytest.raises(ValidationError) as role:
+        _shift(conn, network, rid(sam), role="boss")
+    assert role.value.code == "bad_shift_role"
+    with pytest.raises(ValidationError) as window:
+        _shift(conn, network, rid(sam), ends_at=MONDAY)
+    assert window.value.code == "bad_shift_window"
+    with pytest.raises(ValidationError) as required:
+        _shift(conn, network, rid(sam), required_certification="telepathy")
+    assert required.value.code == "bad_certification_kind"
+    with pytest.raises(ValidationError) as horizon:
+        technician_ops.expiring_certifications(conn, date(2027, 5, 1),
+                                               within_days=-1)
+    assert horizon.value.code == "bad_within_days"
+    summary = technician_ops.technician_summary(conn, rid(sam),
+                                                date(2027, 5, 1))
+    assert summary["certifications"][0]["covers_today"] is False
