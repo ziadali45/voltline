@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, cli_json, make
 from voltline.domain import safety_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -204,3 +204,61 @@ def test_safety_cli_round_trip(db_path: Path) -> None:
     closed = cli_json(db_path, "safety-incident", "close", str(incident_id),
                       "--closed-on", "2027-03-30")
     assert closed["status"] == "closed"
+
+
+def test_safety_guard_paths(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    with pytest.raises(ValidationError) as kind:
+        _report(conn, network, kind="meteor")
+    assert kind.value.code == "bad_incident_kind"
+    with pytest.raises(ValidationError) as severity:
+        _report(conn, network, severity="catastrophic")
+    assert severity.value.code == "bad_severity"
+    other_site = make(conn, "site", name="Elsewhere", code="ELSE",
+                      grid_capacity_kw=100, status="active")
+    with pytest.raises(StateError) as wrong_site:
+        _report(conn, network, site_id=rid(other_site),
+                charge_point_id=rid(network["charge_point"]))
+    assert wrong_site.value.code == "point_not_at_site"
+    incident = _report(conn, network)["incident"]
+    with pytest.raises(StateError) as cause_early:
+        safety_ops.record_root_cause(conn, rid(incident), actor=ACTOR,
+                                     root_cause="Too soon")
+    assert cause_early.value.code == "incident_not_investigating"
+    with pytest.raises(StateError) as action_early:
+        safety_ops.add_action(conn, rid(incident), actor=ACTOR,
+                              action="Fix it", owner="Jo Hands",
+                              due_on=date(2027, 4, 1))
+    assert action_early.value.code == "incident_not_open_for_actions"
+    safety_ops.start_investigation(conn, rid(incident), actor=ACTOR,
+                                   investigator="Priya Nair")
+    with pytest.raises(StateError) as reinvestigate:
+        safety_ops.start_investigation(conn, rid(incident), actor=ACTOR,
+                                       investigator="Priya Nair")
+    assert reinvestigate.value.code == "incident_not_reported"
+    safety_ops.record_root_cause(conn, rid(incident), actor=ACTOR,
+                                 root_cause="Procedure gap")
+    action = safety_ops.add_action(conn, rid(incident), actor=ACTOR,
+                                   action="Rewrite procedure",
+                                   owner="Jo Hands", due_on=date(2027, 4, 1))
+    with pytest.raises(StateError) as verify_early:
+        safety_ops.verify_action(conn, rid(action), actor=ACTOR,
+                                 verified_by="Priya Nair",
+                                 verified_on=date(2027, 3, 20))
+    assert verify_early.value.code == "action_not_done"
+    safety_ops.complete_action(conn, rid(action), actor=ACTOR,
+                               done_on=date(2027, 3, 25),
+                               evidence="New procedure published")
+    with pytest.raises(StateError) as recomplete:
+        safety_ops.complete_action(conn, rid(action), actor=ACTOR,
+                                   done_on=date(2027, 3, 26),
+                                   evidence="again")
+    assert recomplete.value.code == "action_not_open"
+    safety_ops.verify_action(conn, rid(action), actor=ACTOR,
+                             verified_by="Priya Nair",
+                             verified_on=date(2027, 3, 27))
+    with pytest.raises(StateError) as unnotified:
+        safety_ops.close_incident(conn, rid(incident), actor=ACTOR,
+                                  closed_on=date(2027, 3, 28))
+    assert unnotified.value.code == "notification_missing"
