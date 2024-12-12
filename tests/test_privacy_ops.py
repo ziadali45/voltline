@@ -289,3 +289,70 @@ def test_privacy_cli_round_trip(db_path: Path) -> None:
     overdue = cli_json(db_path, "privacy-request", "overdue",
                        "--today", "2027-04-01")
     assert overdue["overdue_count"] == 0
+
+
+def test_privacy_guard_paths(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    with pytest.raises(ValidationError) as purpose:
+        _grant(conn, network, purpose="telepathy")
+    assert purpose.value.code == "bad_purpose"
+    with pytest.raises(ValidationError) as expiry:
+        _grant(conn, network, expires_at=T0 - timedelta(days=1))
+    assert expiry.value.code == "expiry_before_grant"
+    with pytest.raises(ValidationError) as kind:
+        _open(conn, network, kind="forget_everything")
+    assert kind.value.code == "bad_request_kind"
+    request = _open(conn, network)
+    with pytest.raises(ValidationError) as verify_early:
+        privacy_ops.verify_request_identity(
+            conn, rid(request), actor=ACTOR, method="document",
+            at=T0 - timedelta(days=1))
+    assert verify_early.value.code == "verify_before_receipt"
+    privacy_ops.verify_request_identity(
+        conn, rid(request), actor=ACTOR, method="document",
+        at=T0 + timedelta(days=1))
+    with pytest.raises(StateError) as verify_twice:
+        privacy_ops.verify_request_identity(
+            conn, rid(request), actor=ACTOR, method="document",
+            at=T0 + timedelta(days=2))
+    assert verify_twice.value.code == "verify_too_late"
+    with pytest.raises(StateError) as missing_export:
+        privacy_ops.complete_privacy_request(
+            conn, rid(request), actor=ACTOR,
+            summary="Export prepared", at=T0 + timedelta(days=5))
+    assert missing_export.value.code == "missing_export_reference"
+    completed = privacy_ops.complete_privacy_request(
+        conn, rid(request), actor=ACTOR, summary="Export delivered",
+        export_reference="EXPORT-2027-001", at=T0 + timedelta(days=5))
+    assert completed["request"]["status"] == "completed"
+    assert completed["met_deadline"] is True
+    with pytest.raises(StateError) as extend_closed:
+        privacy_ops.extend_request_deadline(
+            conn, rid(request), actor=ACTOR, reason="complex",
+            today=date(2027, 2, 7))
+    assert extend_closed.value.code == "request_closed"
+    with pytest.raises(StateError) as reject_closed:
+        privacy_ops.reject_privacy_request(
+            conn, rid(request), actor=ACTOR, reason="exempt",
+            at=T0 + timedelta(days=6))
+    assert reject_closed.value.code == "request_closed"
+
+
+def test_consent_overview_counts_live_answers(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    _grant(conn, network)
+    _grant(conn, network, purpose="analytics", source="web")
+    privacy_ops.withdraw_consent(
+        conn, actor=ACTOR, customer_id=rid(network["customer"]),
+        purpose="analytics", at=T0 + timedelta(days=3))
+    overview = privacy_ops.consent_overview(conn, at=T0 + timedelta(days=4))
+    assert overview["by_purpose"]["marketing"]["granted"] == 1
+    assert overview["by_purpose"]["analytics"]["withdrawn"] == 1
+    assert overview["granted_total"] == 1
+    summary = privacy_ops.customer_privacy_summary(
+        conn, rid(network["customer"]), at=T0 + timedelta(days=4))
+    assert summary["customer_id"] == rid(network["customer"])
+    assert summary["consents"]["marketing"] == "granted"
+    assert summary["consents"]["analytics"] == "withdrawn"
