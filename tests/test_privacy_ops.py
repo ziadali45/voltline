@@ -317,7 +317,7 @@ def test_privacy_guard_paths(
             conn, rid(request), actor=ACTOR, method="document",
             at=T0 + timedelta(days=2))
     assert verify_twice.value.code == "verify_too_late"
-    with pytest.raises(StateError) as missing_export:
+    with pytest.raises(ValidationError) as missing_export:
         privacy_ops.complete_privacy_request(
             conn, rid(request), actor=ACTOR,
             summary="Export prepared", at=T0 + timedelta(days=5))
