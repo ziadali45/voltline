@@ -252,3 +252,59 @@ def test_commissioning_cli_round_trip(db_path: Path) -> None:
     history = cli_json(db_path, "site", "commissioning-history", str(site["id"]))
     assert history["site_status"] == "active"
     assert history["accepted_projects"] == 1
+
+
+def test_commissioning_guard_paths(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    project = _project(conn, network)
+    with pytest.raises(ValidationError) as kind:
+        commissioning_ops.schedule_check(conn, rid(project), actor=ACTOR,
+                                         kind="vibes")
+    assert kind.value.code == "bad_check_kind"
+    check = commissioning_ops.schedule_check(conn, rid(project), actor=ACTOR,
+                                             kind="electrical")
+    with pytest.raises(StateError) as pending:
+        commissioning_ops.schedule_check(conn, rid(project), actor=ACTOR,
+                                         kind="electrical")
+    assert pending.value.code == "check_pending"
+    with pytest.raises(ValidationError) as result:
+        commissioning_ops.record_check_result(
+            conn, rid(check), actor=ACTOR, result="shrug",
+            checker="Inspector Rao", at=T0)
+    assert result.value.code == "bad_check_result"
+    with pytest.raises(ValidationError) as failure_notes:
+        commissioning_ops.record_check_result(
+            conn, rid(check), actor=ACTOR, result="failed",
+            checker="Inspector Rao", at=T0)
+    assert failure_notes.value.code == "blank_failure"
+    commission_ops_result = commissioning_ops.record_check_result(
+        conn, rid(check), actor=ACTOR, result="passed",
+        checker="Inspector Rao", at=T0, measured_value="0.4 ohm")
+    assert commission_ops_result["status"] == "passed"
+    with pytest.raises(StateError) as recorded:
+        commissioning_ops.record_check_result(
+            conn, rid(check), actor=ACTOR, result="passed",
+            checker="Inspector Rao", at=T0)
+    assert recorded.value.code == "check_recorded"
+    with pytest.raises(StateError) as passed:
+        commissioning_ops.schedule_check(conn, rid(project), actor=ACTOR,
+                                         kind="electrical")
+    assert passed.value.code == "check_already_passed"
+    with pytest.raises(StateError) as not_blocked:
+        commissioning_ops.unblock_project(conn, rid(project), actor=ACTOR)
+    assert not_blocked.value.code == "not_blocked"
+    with pytest.raises(ValidationError) as grace:
+        commissioning_ops.overdue_projects(conn, date(2027, 4, 1),
+                                           grace_days=-1)
+    assert grace.value.code == "bad_grace"
+    commissioning_ops.reject_project(conn, rid(project), actor=ACTOR,
+                                     reason="Evidence chain broken")
+    with pytest.raises(StateError) as closed:
+        commissioning_ops.schedule_check(conn, rid(project), actor=ACTOR,
+                                         kind="earthing")
+    assert closed.value.code == "project_closed"
+    with pytest.raises(StateError) as block_closed:
+        commissioning_ops.block_project(conn, rid(project), actor=ACTOR,
+                                        reason="late")
+    assert block_closed.value.code == "project_closed"
