@@ -5,6 +5,19 @@ Keep a Changelog; versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Subscriptions and loyalty points, consent and privacy
+  requests, site commissioning, procurement, energy supply
+  contracts with bill checking, pricing experiments, stored
+  payment methods with billing runs, technicians with
+  certifications and shift rostering, site leases, customer
+  referrals, safety incidents with corrective actions,
+  capacity expansion projects, and insurance policies,
+  premiums and claims. Each family is entity specs plus
+  lifecycle operations with typed refusals, reports and CLI
+  verbs through the shared verb tables.
+
 ### Fixed
 
 - Month split reports seed the months of the requested period.
@@ -23,11 +36,12 @@ Keep a Changelog; versions follow Semantic Versioning.
   built only from spec-validated identifiers with every value
   bound. The repeated hand-written SQL, generated table aliases
   and templated docstrings are deleted; no command or report
-  output changed. The duplication gate remains red at 10.90%
-  filtered / extra 2374 against ceilings of 5.34% / 668
-  (repeated blocks 0) — improved in absolute extra from 2463,
-  with the filtered share rising as converted lines shrink the
-  denominator. Ceilings were not raised.
+  output changed. The duplication gate remains red against
+  ceilings of 5.34% filtered / extra 668 (repeated blocks 0):
+  10.90% / extra 2374 after the split conversion, rising to
+  12.06% / extra 3148 as the new operational families landed
+  faster than conversion offset them. Ceilings were not
+  raised; the gate is reported red, not adjusted.
 
 ## [0.5.0] - 2026-12-25
 
