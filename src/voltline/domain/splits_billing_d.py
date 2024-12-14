@@ -2,40 +2,31 @@
 
 from __future__ import annotations
 
-import sqlite3
-from datetime import date
+from voltline.domain.split import period_split, today_split
 
-from voltline.domain.split import split_report
-from voltline.store import Record
+invoice_customer_status_split = period_split(
+    "invoice",
+    "customer_status",
+    ("joined", "customer", "status"),
+    "Invoice records by customer status in a period.",
+)
 
+invoice_month_split = period_split(
+    "invoice", "month", ("month", "period_start"), "Invoice records by month in a period."
+)
 
-def invoice_customer_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Invoice records by customer status in a period."""
-    return split_report(conn, 'invoice', 'customer_status',
-                        ('joined', 'customer', 'status'), period=(start, end))
+invoice_weekday_split = period_split(
+    "invoice", "weekday", ("weekday", "period_start"), "Invoice records by weekday in a period."
+)
 
+invoice_age_band_split = today_split(
+    "invoice", "age_band", ("age", "period_start"), "Invoice records by age band as of a date."
+)
 
-def invoice_month_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Invoice records by month in a period."""
-    return split_report(conn, 'invoice', 'month', ('month', 'period_start'), period=(start, end))
+payment_status_split = period_split(
+    "payment", "status", ("column", "status"), "Payment records by status in a period."
+)
 
-
-def invoice_weekday_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Invoice records by weekday in a period."""
-    return split_report(conn, 'invoice', 'weekday',
-                        ('weekday', 'period_start'), period=(start, end))
-
-
-def invoice_age_band_split(conn: sqlite3.Connection, today: date) -> Record:
-    """Invoice records by age band as of a date."""
-    return split_report(conn, 'invoice', 'age_band', ('age', 'period_start'), today=today)
-
-
-def payment_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Payment records by status in a period."""
-    return split_report(conn, 'payment', 'status', ('column', 'status'), period=(start, end))
-
-
-def payment_method_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Payment records by method in a period."""
-    return split_report(conn, 'payment', 'method', ('column', 'method'), period=(start, end))
+payment_method_split = period_split(
+    "payment", "method", ("column", "method"), "Payment records by method in a period."
+)

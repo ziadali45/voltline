@@ -2,42 +2,34 @@
 
 from __future__ import annotations
 
-import sqlite3
-from datetime import date
+from voltline.domain.split import period_split, today_split
 
-from voltline.domain.split import split_report
-from voltline.store import Record
+credit_note_age_band_split = today_split(
+    "credit_note", "age_band", ("age", "issued_on"), "Credit Note records by age band as of a date."
+)
 
+refund_status_split = period_split(
+    "refund", "status", ("column", "status"), "Refund records by status in a period."
+)
 
-def credit_note_age_band_split(conn: sqlite3.Connection, today: date) -> Record:
-    """Credit Note records by age band as of a date."""
-    return split_report(conn, 'credit_note', 'age_band', ('age', 'issued_on'), today=today)
+refund_method_split = period_split(
+    "refund", "method", ("column", "method"), "Refund records by method in a period."
+)
 
+refund_reason_split = period_split(
+    "refund", "reason", ("column", "reason"), "Refund records by reason in a period."
+)
 
-def refund_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Refund records by status in a period."""
-    return split_report(conn, 'refund', 'status', ('column', 'status'), period=(start, end))
+refund_amount_cents_band_split = period_split(
+    "refund",
+    "amount_cents_band",
+    ("band", "amount_cents", ((5000, "under_5000c"), (20000, "5000_to_19999c")), "20000_plus_c"),
+    "Refund records by amount cents band in a period.",
+)
 
-
-def refund_method_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Refund records by method in a period."""
-    return split_report(conn, 'refund', 'method', ('column', 'method'), period=(start, end))
-
-
-def refund_reason_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Refund records by reason in a period."""
-    return split_report(conn, 'refund', 'reason', ('column', 'reason'), period=(start, end))
-
-
-def refund_amount_cents_band_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Refund records by amount cents band in a period."""
-    return split_report(conn, 'refund', 'amount_cents_band',
-                        ('band', 'amount_cents',
-                        ((5000, 'under_5000c'), (20000, '5000_to_19999c')), '20000_plus_c'),
-                        period=(start, end))
-
-
-def refund_payment_method_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Refund records by payment method in a period."""
-    return split_report(conn, 'refund', 'payment_method',
-                        ('joined', 'payment', 'method'), period=(start, end))
+refund_payment_method_split = period_split(
+    "refund",
+    "payment_method",
+    ("joined", "payment", "method"),
+    "Refund records by payment method in a period.",
+)
