@@ -101,6 +101,13 @@ def test_readme_counts_pinned() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert f"{len(ENTITIES)} entity types" in readme
     assert f"{len(leaf_commands(build_parser()))} leaf commands" in readme
+    # The architecture and data docs state the same entity count;
+    # pinning all three keeps the count from drifting in one doc.
+    architecture = (ROOT / "docs" / "ARCHITECTURE.md").read_text(
+        encoding="utf-8")
+    assert f"{len(ENTITIES)} entities" in architecture
+    data = (ROOT / "docs" / "DATA.md").read_text(encoding="utf-8")
+    assert f"{len(ENTITIES)} entity tables" in data
 
 
 def test_docs_linked_from_readme_exist() -> None:
