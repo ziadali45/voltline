@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from collections.abc import Callable
 from datetime import date
 from typing import Literal
 
@@ -437,3 +438,40 @@ def split_report(conn: sqlite3.Connection, entity_name: str, key: str,
     return band_report(conn, sql, tuple(params), rows_key=rows_key, key=key,
                        labels=seeded, ints=tuple(measure_names),
                        totals=totals, period=period, today=today)
+
+
+# Declaration factories: a split report is its declaration, so
+# the splits_* modules bind names to declarations instead of
+# spelling a wrapper function per report. Each factory returns
+# a function whose signature declares the report shape (period,
+# report date, or snapshot) and whose docstring is the help
+# text, exactly as the hand-written wrappers carried both.
+
+def period_split(entity_name: str, key: str, group: Group,
+                 help_text: str) -> Callable[..., Record]:
+    """A split report over a period, from its declaration."""
+    def report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+        return split_report(conn, entity_name, key, group, period=(start, end))
+
+    report.__doc__ = help_text
+    return report
+
+
+def today_split(entity_name: str, key: str, group: Group,
+                help_text: str) -> Callable[..., Record]:
+    """A split report as of a report date, from its declaration."""
+    def report(conn: sqlite3.Connection, today: date) -> Record:
+        return split_report(conn, entity_name, key, group, today=today)
+
+    report.__doc__ = help_text
+    return report
+
+
+def snapshot_split(entity_name: str, key: str, group: Group,
+                   help_text: str) -> Callable[..., Record]:
+    """A split report over all records, from its declaration."""
+    def report(conn: sqlite3.Connection) -> Record:
+        return split_report(conn, entity_name, key, group)
+
+    report.__doc__ = help_text
+    return report

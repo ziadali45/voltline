@@ -166,10 +166,14 @@ def test_every_split_function_is_registered_exactly_once() -> None:
     declared = set()
     for name in module_names:
         module = importlib.import_module(f"voltline.domain.{name}")
+        # Split reports are declaration bindings (period_split and
+        # friends), so collect the *_split attributes by name.
         declared.update(
             function
-            for _attr, function in inspect.getmembers(module, inspect.isfunction)
-            if function.__module__ == module.__name__)
+            for attr, function in inspect.getmembers(module, inspect.isfunction)
+            if attr.endswith("_split")
+            and attr not in ("period_split", "today_split",
+                             "snapshot_split"))
     registered = [verb.func for verb in CLI_SPLITS_VERBS]
     assert len(registered) == len(declared) == 172
     assert set(registered) == declared
