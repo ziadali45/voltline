@@ -2,20 +2,18 @@
 
 from __future__ import annotations
 
-import sqlite3
-from datetime import date
+from voltline.domain.split import period_split, today_split
 
-from voltline.domain.split import split_report
-from voltline.store import Record
+renewable_certificate_weekday_split = period_split(
+    "renewable_certificate",
+    "weekday",
+    ("weekday", "period_start"),
+    "Renewable Certificate records by weekday in a period.",
+)
 
-
-def renewable_certificate_weekday_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Renewable Certificate records by weekday in a period."""
-    return split_report(conn, 'renewable_certificate', 'weekday',
-                        ('weekday', 'period_start'), period=(start, end))
-
-
-def renewable_certificate_age_band_split(conn: sqlite3.Connection, today: date) -> Record:
-    """Renewable Certificate records by age band as of a date."""
-    return split_report(conn, 'renewable_certificate', 'age_band',
-                        ('age', 'period_start'), today=today)
+renewable_certificate_age_band_split = today_split(
+    "renewable_certificate",
+    "age_band",
+    ("age", "period_start"),
+    "Renewable Certificate records by age band as of a date.",
+)

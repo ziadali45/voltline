@@ -2,45 +2,40 @@
 
 from __future__ import annotations
 
-import sqlite3
-from datetime import date
+from voltline.domain.split import period_split
 
-from voltline.domain.split import split_report
-from voltline.store import Record
+reservation_status_split = period_split(
+    "reservation", "status", ("column", "status"), "Reservation records by status in a period."
+)
 
+reservation_hold_fee_cents_band_split = period_split(
+    "reservation",
+    "hold_fee_cents_band",
+    ("band", "hold_fee_cents", ((100, "under_100c"), (1000, "100_to_999c")), "1000_plus_c"),
+    "Reservation records by hold fee cents band in a period.",
+)
 
-def reservation_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Reservation records by status in a period."""
-    return split_report(conn, 'reservation', 'status', ('column', 'status'), period=(start, end))
+reservation_customer_status_split = period_split(
+    "reservation",
+    "customer_status",
+    ("joined", "customer", "status"),
+    "Reservation records by customer status in a period.",
+)
 
+reservation_month_split = period_split(
+    "reservation", "month", ("month", "starts_at"), "Reservation records by month in a period."
+)
 
-def reservation_hold_fee_cents_band_split(
-        conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Reservation records by hold fee cents band in a period."""
-    return split_report(conn, 'reservation', 'hold_fee_cents_band',
-                        ('band', 'hold_fee_cents',
-                        ((100, 'under_100c'), (1000, '100_to_999c')), '1000_plus_c'),
-                        period=(start, end))
+reservation_weekday_split = period_split(
+    "reservation",
+    "weekday",
+    ("weekday", "starts_at"),
+    "Reservation records by weekday in a period.",
+)
 
-
-def reservation_customer_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Reservation records by customer status in a period."""
-    return split_report(conn, 'reservation', 'customer_status',
-                        ('joined', 'customer', 'status'), period=(start, end))
-
-
-def reservation_month_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Reservation records by month in a period."""
-    return split_report(conn, 'reservation', 'month', ('month', 'starts_at'), period=(start, end))
-
-
-def reservation_weekday_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Reservation records by weekday in a period."""
-    return split_report(conn, 'reservation', 'weekday',
-                        ('weekday', 'starts_at'), period=(start, end))
-
-
-def reservation_day_part_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Reservation records by day part in a period."""
-    return split_report(conn, 'reservation', 'day_part',
-                        ('day_part', 'starts_at'), period=(start, end))
+reservation_day_part_split = period_split(
+    "reservation",
+    "day_part",
+    ("day_part", "starts_at"),
+    "Reservation records by day part in a period.",
+)
