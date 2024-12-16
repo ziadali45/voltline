@@ -175,3 +175,57 @@ def test_failure_ladder_retries_then_exhausts(
     assert final["run_status"] == "completed"
 
 
+
+
+def test_method_registration_guards(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    customer_id = rid(network["customer"])
+    with pytest.raises(ValidationError) as no_expiry:
+        _card(conn, customer_id, expiry_month=None, expiry_year=None)
+    assert no_expiry.value.code == "missing_expiry"
+    with pytest.raises(ValidationError) as bad_month:
+        _card(conn, customer_id, expiry_month=13)
+    assert bad_month.value.code == "bad_expiry"
+    with pytest.raises(ValidationError) as negative:
+        billing_run_ops.expiring_methods(conn, date(2027, 1, 15),
+                                         within_days=-1)
+    assert negative.value.code == "bad_within_days"
+    method = _card(conn, customer_id)
+    billing_run_ops.revoke_method(conn, rid(method), actor=ACTOR)
+    with pytest.raises(StateError) as revoked:
+        billing_run_ops.revoke_method(conn, rid(method), actor=ACTOR)
+    assert revoked.value.code == "method_revoked"
+    with pytest.raises(StateError) as promote_revoked:
+        billing_run_ops.set_default_method(conn, rid(method), actor=ACTOR)
+    assert promote_revoked.value.code == "method_not_active"
+
+
+def test_run_lifecycle_guards_and_collection_report(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    with pytest.raises(ValidationError) as reversed_period:
+        billing_run_ops.create_billing_run(
+            conn, actor=ACTOR, period_start=JAN[1], period_end=JAN[0])
+    assert reversed_period.value.code == "bad_period"
+    run, _invoice, item = _run_with_item(conn, network)
+    with pytest.raises(StateError) as restart:
+        billing_run_ops.start_billing_run(conn, rid(run), actor=ACTOR)
+    assert restart.value.code == "run_not_draft"
+    with pytest.raises(ValidationError) as bad_outcome:
+        billing_run_ops.attempt_collection(
+            conn, int(item["item_id"]), actor=ACTOR, outcome="maybe",
+            on=date(2027, 2, 1))
+    assert bad_outcome.value.code == "bad_outcome"
+    billing_run_ops.attempt_collection(
+        conn, int(item["item_id"]), actor=ACTOR, outcome="success",
+        on=date(2027, 2, 1))
+    report = billing_run_ops.collection_report(conn, JAN[0], JAN[1])
+    assert report["runs"] == 1
+    assert report["completed_runs"] == 1
+    assert report["collected_count"] == 1
+    assert report["collection_permille"] == 1000
+    empty = billing_run_ops.collection_report(
+        conn, date(2026, 1, 1), date(2026, 1, 31))
+    assert empty["runs"] == 0
+    assert empty["collection_permille"] is None
