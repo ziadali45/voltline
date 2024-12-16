@@ -2,24 +2,22 @@
 
 from __future__ import annotations
 
-import sqlite3
-from datetime import date
+from voltline.domain.split import period_split, today_split
 
-from voltline.domain.split import split_report
-from voltline.store import Record
+settlement_month_split = period_split(
+    "settlement", "month", ("month", "period_start"), "Settlement records by month in a period."
+)
 
+settlement_weekday_split = period_split(
+    "settlement",
+    "weekday",
+    ("weekday", "period_start"),
+    "Settlement records by weekday in a period.",
+)
 
-def settlement_month_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Settlement records by month in a period."""
-    return split_report(conn, 'settlement', 'month', ('month', 'period_start'), period=(start, end))
-
-
-def settlement_weekday_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Settlement records by weekday in a period."""
-    return split_report(conn, 'settlement', 'weekday',
-                        ('weekday', 'period_start'), period=(start, end))
-
-
-def settlement_age_band_split(conn: sqlite3.Connection, today: date) -> Record:
-    """Settlement records by age band as of a date."""
-    return split_report(conn, 'settlement', 'age_band', ('age', 'period_start'), today=today)
+settlement_age_band_split = today_split(
+    "settlement",
+    "age_band",
+    ("age", "period_start"),
+    "Settlement records by age band as of a date.",
+)

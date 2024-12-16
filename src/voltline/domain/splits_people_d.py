@@ -2,29 +2,20 @@
 
 from __future__ import annotations
 
-import sqlite3
-from datetime import date
+from voltline.domain.split import period_split, today_split
 
-from voltline.domain.split import split_report
-from voltline.store import Record
+api_key_month_split = period_split(
+    "api_key", "month", ("month", "expires_at"), "Api Key records by month in a period."
+)
 
+api_key_weekday_split = period_split(
+    "api_key", "weekday", ("weekday", "expires_at"), "Api Key records by weekday in a period."
+)
 
-def api_key_month_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Api Key records by month in a period."""
-    return split_report(conn, 'api_key', 'month', ('month', 'expires_at'), period=(start, end))
+api_key_day_part_split = period_split(
+    "api_key", "day_part", ("day_part", "expires_at"), "Api Key records by day part in a period."
+)
 
-
-def api_key_weekday_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Api Key records by weekday in a period."""
-    return split_report(conn, 'api_key', 'weekday', ('weekday', 'expires_at'), period=(start, end))
-
-
-def api_key_day_part_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Api Key records by day part in a period."""
-    return split_report(conn, 'api_key', 'day_part',
-                        ('day_part', 'expires_at'), period=(start, end))
-
-
-def api_key_age_band_split(conn: sqlite3.Connection, today: date) -> Record:
-    """Api Key records by age band as of a date."""
-    return split_report(conn, 'api_key', 'age_band', ('age', 'expires_at'), today=today)
+api_key_age_band_split = today_split(
+    "api_key", "age_band", ("age", "expires_at"), "Api Key records by age band as of a date."
+)
