@@ -2,46 +2,45 @@
 
 from __future__ import annotations
 
-import sqlite3
-from datetime import date
+from voltline.domain.split import period_split, today_split
 
-from voltline.domain.split import split_report
-from voltline.store import Record
+fault_day_part_split = period_split(
+    "fault", "day_part", ("day_part", "reported_at"), "Fault records by day part in a period."
+)
 
+fault_age_band_split = today_split(
+    "fault", "age_band", ("age", "reported_at"), "Fault records by age band as of a date."
+)
 
-def fault_day_part_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Fault records by day part in a period."""
-    return split_report(conn, 'fault', 'day_part', ('day_part', 'reported_at'), period=(start, end))
+maintenance_job_status_split = period_split(
+    "maintenance_job",
+    "status",
+    ("column", "status"),
+    "Maintenance Job records by status in a period.",
+)
 
+maintenance_job_technician_split = period_split(
+    "maintenance_job",
+    "technician",
+    ("column", "technician"),
+    "Maintenance Job records by technician in a period.",
+)
 
-def fault_age_band_split(conn: sqlite3.Connection, today: date) -> Record:
-    """Fault records by age band as of a date."""
-    return split_report(conn, 'fault', 'age_band', ('age', 'reported_at'), today=today)
+maintenance_job_estimated_cost_cents_band_split = period_split(
+    "maintenance_job",
+    "estimated_cost_cents_band",
+    (
+        "band",
+        "estimated_cost_cents",
+        ((10000, "under_10000c"), (50000, "10000_to_49999c")),
+        "50000_plus_c",
+    ),
+    "Maintenance Job records by estimated cost cents band in a period.",
+)
 
-
-def maintenance_job_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Maintenance Job records by status in a period."""
-    return split_report(conn, 'maintenance_job', 'status',
-                        ('column', 'status'), period=(start, end))
-
-
-def maintenance_job_technician_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Maintenance Job records by technician in a period."""
-    return split_report(conn, 'maintenance_job', 'technician',
-                        ('column', 'technician'), period=(start, end))
-
-
-def maintenance_job_estimated_cost_cents_band_split(
-        conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Maintenance Job records by estimated cost cents band in a period."""
-    return split_report(conn, 'maintenance_job', 'estimated_cost_cents_band',
-        ('band', 'estimated_cost_cents',
-        ((10000, 'under_10000c'), (50000, '10000_to_49999c')), '50000_plus_c'),
-        period=(start, end))
-
-
-def maintenance_job_charge_point_status_split(
-        conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Maintenance Job records by charge point status in a period."""
-    return split_report(conn, 'maintenance_job', 'charge_point_status',
-                        ('joined', 'charge_point', 'status'), period=(start, end))
+maintenance_job_charge_point_status_split = period_split(
+    "maintenance_job",
+    "charge_point_status",
+    ("joined", "charge_point", "status"),
+    "Maintenance Job records by charge point status in a period.",
+)
