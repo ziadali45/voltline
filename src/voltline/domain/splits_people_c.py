@@ -2,39 +2,40 @@
 
 from __future__ import annotations
 
-import sqlite3
-from datetime import date
+from voltline.domain.split import period_split, snapshot_split
 
-from voltline.domain.split import split_report
-from voltline.store import Record
+notification_channel_split = snapshot_split(
+    "notification",
+    "channel",
+    ("column", "channel"),
+    "Notification records by channel across the estate.",
+)
 
+notification_template_split = snapshot_split(
+    "notification",
+    "template",
+    ("column", "template"),
+    "Notification records by template across the estate.",
+)
 
-def notification_channel_split(conn: sqlite3.Connection) -> Record:
-    """Notification records by channel across the estate."""
-    return split_report(conn, 'notification', 'channel', ('column', 'channel'))
+notification_customer_status_split = snapshot_split(
+    "notification",
+    "customer_status",
+    ("joined", "customer", "status"),
+    "Notification records by customer status across the estate.",
+)
 
+api_key_status_split = period_split(
+    "api_key", "status", ("column", "status"), "Api Key records by status in a period."
+)
 
-def notification_template_split(conn: sqlite3.Connection) -> Record:
-    """Notification records by template across the estate."""
-    return split_report(conn, 'notification', 'template', ('column', 'template'))
+api_key_scopes_split = period_split(
+    "api_key", "scopes", ("column", "scopes"), "Api Key records by scopes in a period."
+)
 
-
-def notification_customer_status_split(conn: sqlite3.Connection) -> Record:
-    """Notification records by customer status across the estate."""
-    return split_report(conn, 'notification', 'customer_status', ('joined', 'customer', 'status'))
-
-
-def api_key_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Api Key records by status in a period."""
-    return split_report(conn, 'api_key', 'status', ('column', 'status'), period=(start, end))
-
-
-def api_key_scopes_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Api Key records by scopes in a period."""
-    return split_report(conn, 'api_key', 'scopes', ('column', 'scopes'), period=(start, end))
-
-
-def api_key_customer_status_split(conn: sqlite3.Connection, start: date, end: date) -> Record:
-    """Api Key records by customer status in a period."""
-    return split_report(conn, 'api_key', 'customer_status',
-                        ('joined', 'customer', 'status'), period=(start, end))
+api_key_customer_status_split = period_split(
+    "api_key",
+    "customer_status",
+    ("joined", "customer", "status"),
+    "Api Key records by customer status in a period.",
+)
