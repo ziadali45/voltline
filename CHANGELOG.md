@@ -5,6 +5,8 @@ Keep a Changelog; versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-26
+
 ### Added
 
 - Subscriptions and loyalty points, consent and privacy
@@ -39,7 +41,7 @@ Keep a Changelog; versions follow Semantic Versioning.
   output changed. The duplication gate remains red against
   ceilings of 5.34% filtered / extra 668 (repeated blocks 0):
   10.90% / extra 2374 after the split conversion, rising to
-  12.06% / extra 3148 as the new operational families landed
+  12.48% / extra 3277 as the new operational families landed
   faster than conversion offset them. Ceilings were not
   raised; the gate is reported red, not adjusted.
 
