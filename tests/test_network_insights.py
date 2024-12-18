@@ -7,7 +7,16 @@ from datetime import datetime
 
 import pytest
 
-from conftest import ACTOR, DEC, book, completed_session, make, start_session
+from conftest import (
+    ACTOR,
+    DEC,
+    book,
+    completed_session,
+    make,
+    opened_fault,
+    scheduled_job,
+    start_session,
+)
 from voltline.domain import asset_insights, asset_mix, charging, faults, network_insights
 from voltline.domain.network import record_heartbeat
 from voltline.errors import ValidationError
@@ -98,13 +107,10 @@ def test_site_scorecard(conn: sqlite3.Connection, network: dict[str, Record]) ->
     assert scorecard_session["status"] == "completed"
     book(conn, network, datetime(2026, 12, 26, 9, 0, tzinfo=UTC),
          datetime(2026, 12, 26, 10, 0, tzinfo=UTC), hold_fee_cents=100)
-    faults.open_fault(conn, actor=ACTOR, code="S-1", severity="low",
-                      charge_point_id=rid(network["charge_point"]),
-                      reported_at=datetime(2026, 12, 11, 9, 0, tzinfo=UTC))
-    scorecard_job = faults.schedule_maintenance(
-        conn, actor=ACTOR, charge_point_id=rid(network["charge_point"]), title="Inspect",
-        scheduled_for=DEC[0].replace(day=12),
-        estimated_cost_cents=3_000)
+    opened_fault(conn, network, "S-1", "low",
+                 reported_at=datetime(2026, 12, 11, 9, 0, tzinfo=UTC))
+    scorecard_job = scheduled_job(conn, network, "Inspect", day=12,
+                                  estimated=3_000)
     scorecard_done = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
     faults.complete_maintenance(
         conn, rid(scorecard_job), actor=ACTOR, actual_cost_cents=3_500,
@@ -127,16 +133,14 @@ def test_charge_point_reliability(conn: sqlite3.Connection, network: dict[str, R
     reliability_session = completed_session(conn, network, day=10)
     assert reliability_session["amount_cents"] == 950
     reliability_point = rid(network["charge_point"])
-    reliability_resolved = faults.open_fault(
-        conn, actor=ACTOR, charge_point_id=reliability_point, code="R-1",
-        severity="low",
+    reliability_resolved = opened_fault(
+        conn, network, "R-1", "low", charge_point_id=reliability_point,
         reported_at=datetime(2026, 12, 11, 10, 0, tzinfo=UTC))
     faults.resolve_fault(conn, rid(reliability_resolved), actor=ACTOR,
                          moment=datetime(2026, 12, 11, 12, 0, tzinfo=UTC))
-    faults.open_fault(conn, actor=ACTOR, charge_point_id=reliability_point,
-                      code="R-2",
-                      severity="medium",
-                      reported_at=datetime(2026, 12, 13, 10, 0, tzinfo=UTC))
+    opened_fault(conn, network, "R-2", "medium",
+                 charge_point_id=reliability_point,
+                 reported_at=datetime(2026, 12, 13, 10, 0, tzinfo=UTC))
     reliability_job = faults.schedule_maintenance(
         conn, actor=ACTOR, charge_point_id=reliability_point, title="Service",
         scheduled_for=DEC[0].replace(day=12), estimated_cost_cents=3_000)

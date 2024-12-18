@@ -17,6 +17,7 @@ from voltline.cli_common import (
     CUSTOMER_ID_ARG,
     IDLE_MINUTES_ARG,
     SESSION_START_ARGS,
+    SITE_ID_ARG,
     START_METER_ARG,
     TARIFF_ID_ARG,
     WINDOW_ARGS,
@@ -24,7 +25,6 @@ from voltline.cli_common import (
     Verb,
     arg,
     date_arg,
-    register_verbs,
 )
 from voltline.domain import charging, faults, loadmgmt, network, pricing, reservations
 from voltline.timeutil import now_utc
@@ -121,7 +121,7 @@ _FAULT_VERBS = (
 _LOAD_VERBS = (
     Verb("load-event", "schedule", "schedule a load cap window",
          loadmgmt.create_load_event, args=(
-             arg("--site-id", int, required=True), *WINDOW_ARGS,
+             SITE_ID_ARG, *WINDOW_ARGS,
              arg("--cap-kw", int, required=True),
              arg("--reason", required=True, choices=(
                  "grid_signal", "peak_shaving", "maintenance", "emergency")))),
@@ -152,7 +152,3 @@ _LOAD_VERBS = (
 )
 
 OPS_VERBS = _SESSION_VERBS + _RESERVATION_VERBS + _FAULT_VERBS + _LOAD_VERBS
-
-
-def register_ops_commands(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, OPS_VERBS)

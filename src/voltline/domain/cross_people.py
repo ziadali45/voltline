@@ -9,9 +9,10 @@ from voltline.domain.common import (
     CREDIT_BANDS,
     band_report,
     label_report,
+    period_bands,
+    period_labels,
 )
 from voltline.store import Record
-from voltline.timeutil import period_bounds
 
 
 def vehicle_model_sessions(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -22,7 +23,7 @@ def vehicle_model_sessions(conn: sqlite3.Connection, start: date, end: date) -> 
     which cars actually use the network and how much energy each takes
     per visit.
     """
-    return label_report(conn, "SELECT CASE WHEN vms.vehicle_id IS NULL THEN 'no_vehicle' ELSE "
+    return period_labels(conn, "SELECT CASE WHEN vms.vehicle_id IS NULL THEN 'no_vehicle' ELSE "
         "COALESCE(vmv.model, 'unknown_model') END AS model, COUNT(*) AS sessions, "
         "COALESCE(SUM(vms.energy_mwh), 0) AS energy_mwh, COALESCE(SUM(vms.amount_cents), 0) "
         "AS amount_cents, COALESCE(SUM(vms.tax_cents), 0) AS tax_cents, "
@@ -31,8 +32,8 @@ def vehicle_model_sessions(conn: sqlite3.Connection, start: date, end: date) -> 
         "sessions vms LEFT JOIN vehicles vmv ON vmv.id = vms.vehicle_id WHERE vms.status = "
         "'completed' AND vms.ended_at >= ? AND vms.ended_at < ? GROUP BY model ORDER BY "
         "sessions DESC, model",
-        period_bounds(start, end), rows_key="models", strs=("model", ), totals=("sessions",
-        "energy_mwh", "amount_cents"), period=(start, end), ints=("sessions", "energy_mwh",
+        start, end, rows_key="models", strs=("model", ), totals=("sessions",
+        "energy_mwh", "amount_cents"), ints=("sessions", "energy_mwh",
         "amount_cents", "tax_cents", "idle_minutes", "customers", "vehicles"),
         derived=(("session_share_permille", "share", "sessions", "sessions"),
         ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions"),
@@ -98,7 +99,7 @@ def vehicle_charge_band_sessions(conn: sqlite3.Connection, start: date, end: dat
     charge-rate band shows how much rapid capacity is spent on cars
     that cannot use it.
     """
-    return band_report(conn, "SELECT CASE WHEN vcs.vehicle_id IS NULL THEN 'no_vehicle' WHEN "
+    return period_bands(conn, "SELECT CASE WHEN vcs.vehicle_id IS NULL THEN 'no_vehicle' WHEN "
         "vcv.max_charge_kw < 50 THEN 'under_50kw' WHEN vcv.max_charge_kw < 150 THEN "
         "'50_to_149kw' ELSE '150_plus_kw' END AS charge_band, COUNT(*) AS sessions, "
         "COALESCE(SUM(vcs.energy_mwh), 0) AS energy_mwh, COALESCE(SUM(vcs.amount_cents), 0) "
@@ -108,9 +109,9 @@ def vehicle_charge_band_sessions(conn: sqlite3.Connection, start: date, end: dat
         "JOIN vehicles vcv ON vcv.id = vcs.vehicle_id WHERE vcs.status = 'completed' AND "
         "vcs.ended_at >= ? AND vcs.ended_at < ? GROUP BY charge_band ORDER BY sessions "
         "DESC, charge_band",
-        period_bounds(start, end), rows_key="bands", key="charge_band", labels=("no_vehicle",
+        start, end, rows_key="bands", key="charge_band", labels=("no_vehicle",
         "under_50kw", "50_to_149kw", "150_plus_kw"), totals=("sessions", "energy_mwh",
-        "amount_cents"), period=(start, end), ints=("sessions", "energy_mwh", "amount_cents",
+        "amount_cents"), ints=("sessions", "energy_mwh", "amount_cents",
         "tax_cents", "idle_minutes", "vehicles", "customers"),
         derived=(("session_share_permille", "share", "sessions", "sessions"),
         ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions"),
@@ -125,7 +126,7 @@ def customer_joined_weekday_sessions(conn: sqlite3.Connection, start: date, end:
     customer by join weekday, unknown join dates apart, tests that
     guess with data already held.
     """
-    return band_report(conn, "SELECT CASE WHEN jwc.joined_on IS NULL THEN 'unknown' ELSE "
+    return period_bands(conn, "SELECT CASE WHEN jwc.joined_on IS NULL THEN 'unknown' ELSE "
         "CASE strftime('%w', jwc.joined_on) WHEN '1' THEN 'monday' WHEN '2' THEN 'tuesday' "
         "WHEN '3' THEN 'wednesday' WHEN '4' THEN 'thursday' WHEN '5' THEN 'friday' WHEN '6' "
         "THEN 'saturday' ELSE 'sunday' END END AS joined_weekday, COUNT(DISTINCT jwc.id) AS "
@@ -136,9 +137,9 @@ def customer_joined_weekday_sessions(conn: sqlite3.Connection, start: date, end:
         "customers jwc LEFT JOIN sessions jws ON jws.customer_id = jwc.id AND jws.status = "
         "'completed' AND jws.ended_at >= ? AND jws.ended_at < ? GROUP BY joined_weekday "
         "ORDER BY customers DESC, joined_weekday",
-        period_bounds(start, end), rows_key="weekdays", key="joined_weekday", labels=("unknown",
+        start, end, rows_key="weekdays", key="joined_weekday", labels=("unknown",
         "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"),
-        totals=("customers", "sessions", "energy_mwh", "amount_cents"), period=(start, end),
+        totals=("customers", "sessions", "energy_mwh", "amount_cents"),
         ints=("customers", "sessions", "energy_mwh", "amount_cents", "idle_minutes",
         "connectors", "tariffs"),
         derived=(("sessions_per_customer_milli", "avg_milli", "sessions", "customers"),

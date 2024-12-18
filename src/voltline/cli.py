@@ -1,7 +1,7 @@
 """Command-line interface: parse, dispatch, format. Nothing else.
 
 Entity record commands are generated from the specs (one table-driven
-scaffolding for all 21 entities); operational commands live in
+scaffolding for every entity); operational commands live in
 ``cli_ops``, ``cli_finance``, ``cli_platform`` and ``cli_insights``
 and call the domain layer. Handlers
 return ``(payload, exit_code)``; rendering and error mapping happen
@@ -15,12 +15,34 @@ import os
 import sys
 
 from voltline import __version__
-from voltline.cli_common import Context, Handler
+from voltline.cli_access import ACCESS_VERBS
+from voltline.cli_billing_run import BILLING_RUN_VERBS
+from voltline.cli_commissioning import COMMISSIONING_VERBS
+from voltline.cli_common import Context, Handler, Verb, register_verbs
+from voltline.cli_disputes import DISPUTE_VERBS
 from voltline.cli_entities import register_entity_commands
-from voltline.cli_finance import register_finance_commands
-from voltline.cli_insights import register_insight_commands
-from voltline.cli_ops import register_ops_commands
+from voltline.cli_expansion import EXPANSION_VERBS
+from voltline.cli_experiment import EXPERIMENT_VERBS
+from voltline.cli_finance import FINANCE_VERBS
+from voltline.cli_fleet import FLEET_VERBS
+from voltline.cli_grid import GRID_VERBS
+from voltline.cli_insights import INSIGHT_VERBS
+from voltline.cli_insurance import INSURANCE_VERBS
+from voltline.cli_lease import LEASE_VERBS
+from voltline.cli_ops import OPS_VERBS
+from voltline.cli_parts import PART_VERBS
 from voltline.cli_platform import register_platform_commands
+from voltline.cli_privacy import PRIVACY_VERBS
+from voltline.cli_procurement import PROCUREMENT_VERBS
+from voltline.cli_queue import QUEUE_VERBS
+from voltline.cli_referral import REFERRAL_VERBS
+from voltline.cli_safety import SAFETY_VERBS
+from voltline.cli_splits import CLI_SPLITS_VERBS
+from voltline.cli_subscription import SUBSCRIPTION_VERBS
+from voltline.cli_supply import SUPPLY_VERBS
+from voltline.cli_support import SUPPORT_VERBS
+from voltline.cli_technician import TECHNICIAN_VERBS
+from voltline.cli_workflows import WORKFLOW_VERBS
 from voltline.errors import PartialError, VoltlineError
 from voltline.observability import (
     capture_exception,
@@ -30,6 +52,37 @@ from voltline.observability import (
 )
 from voltline.render import render_json, render_payload
 from voltline.store import connect, initialise
+
+# Every operational verb table, in registration order. Entity
+# groups and platform commands register first: verb tables
+# attach to the groups the entity scaffolding creates.
+_VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
+    OPS_VERBS,
+    FINANCE_VERBS,
+    INSIGHT_VERBS,
+    CLI_SPLITS_VERBS,
+    FLEET_VERBS,
+    ACCESS_VERBS,
+    GRID_VERBS,
+    PART_VERBS,
+    QUEUE_VERBS,
+    DISPUTE_VERBS,
+    SUPPORT_VERBS,
+    SUBSCRIPTION_VERBS,
+    WORKFLOW_VERBS,
+    PRIVACY_VERBS,
+    COMMISSIONING_VERBS,
+    PROCUREMENT_VERBS,
+    SUPPLY_VERBS,
+    EXPERIMENT_VERBS,
+    BILLING_RUN_VERBS,
+    TECHNICIAN_VERBS,
+    LEASE_VERBS,
+    REFERRAL_VERBS,
+    SAFETY_VERBS,
+    EXPANSION_VERBS,
+    INSURANCE_VERBS,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -61,10 +114,9 @@ def build_parser() -> argparse.ArgumentParser:
     version.set_defaults(handler=_cmd_version, command="version")
 
     register_entity_commands(subparsers)
-    register_ops_commands(subparsers)
-    register_finance_commands(subparsers)
     register_platform_commands(subparsers)
-    register_insight_commands(subparsers)
+    for verbs in _VERB_TABLES:
+        register_verbs(subparsers, verbs)
     return parser
 
 

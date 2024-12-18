@@ -134,6 +134,10 @@ def mwh(name: str, **kw: object) -> Field:
     return Field(name, "mwh", **kw)  # type: ignore[arg-type]
 
 
+def boolean(name: str, **kw: object) -> Field:
+    return Field(name, "bool", **kw)  # type: ignore[arg-type]
+
+
 def status(choices: tuple[str, ...], default: str) -> Field:
     """The indexed lifecycle status field every operational entity has."""
     return Field("status", "enum", choices=choices, default=default, indexed=True)
@@ -144,10 +148,16 @@ def entity(
     table: str,
     description: str,
     *fields: Field,
-    domain_writes_only: bool = False,
+    domain_writes_only: bool = True,
     unique_together: tuple[tuple[str, ...], ...] = (),
 ) -> Entity:
-    """Declare an entity without repeating the keyword scaffolding."""
+    """Declare an entity; writes go through domain operations by default.
+
+    Generic record commands may create only the handful of
+    reference entities that opt out explicitly with
+    ``domain_writes_only=False`` — everything operational is
+    written by a named operation so its invariants hold.
+    """
     return Entity(
         name=name, table=table, description=description, fields=fields,
         domain_writes_only=domain_writes_only, unique_together=unique_together,

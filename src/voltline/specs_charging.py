@@ -24,14 +24,14 @@ SESSION = entity("session", "sessions", "One charging session on a connector, pr
     cents("amount_cents", default=0, minimum=0, protected=True),
     cents("tax_cents", default=0, minimum=0, protected=True),
     integer("idle_minutes", default=0, minimum=0, protected=True),
-    text("external_id", unique=True, max_length=128), domain_writes_only=True)
+    text("external_id", unique=True, max_length=128))
 
 METER_READING = entity("meter_reading", "meter_readings",
     "A timestamped meter sample during a session.",
     ref_to("session"),
     stamp("recorded_at", required=True, indexed=True),
     mwh("meter_mwh", required=True, minimum=0),
-    integer("power_kw_milli", minimum=0, maximum=2_000_000), domain_writes_only=True)
+    integer("power_kw_milli", minimum=0, maximum=2_000_000))
 
 RESERVATION = entity("reservation", "reservations", "A booked connector window for a customer.",
     ref_to("connector"),
@@ -40,6 +40,6 @@ RESERVATION = entity("reservation", "reservations", "A booked connector window f
     stamp("ends_at", required=True),
     status(RESERVATION_STATUSES, "booked"),
     cents("hold_fee_cents", default=0, minimum=0),
-    ref_to("session", required=False), domain_writes_only=True)
+    ref_to("session", required=False))
 
 CHARGING_ENTITIES = (SESSION, METER_READING, RESERVATION)

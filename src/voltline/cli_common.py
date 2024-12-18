@@ -14,6 +14,7 @@ import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
+from inspect import signature
 from typing import cast
 
 from voltline.errors import ValidationError
@@ -85,6 +86,16 @@ def ts_arg(text: str) -> datetime:
         raise argparse.ArgumentTypeError(exc.message) from exc
 
 
+def bool_arg(text: str) -> bool:
+    """Parse an explicit true/false flag value; anything else refuses."""
+    lowered = text.lower()
+    if lowered in {"true", "yes", "1"}:
+        return True
+    if lowered in {"false", "no", "0"}:
+        return False
+    raise argparse.ArgumentTypeError(f"expected true/false, got {text!r}")
+
+
 def date_arg(text: str) -> date:
     try:
         return parse_date(text)
@@ -134,8 +145,13 @@ CUSTOMER_ID_ARG = arg("--customer-id", int, required=True)
 CONNECTOR_ID_ARG = arg("--connector-id", int, required=True)
 CHARGE_POINT_ID_ARG = arg("--charge-point-id", int, required=True)
 IDLE_MINUTES_ARG = arg("--idle-minutes", int, default=0)
+AMOUNT_CENTS_ARG = arg("--amount-cents", int, required=True)
+TODAY_DATE_ARG = arg("--today", date_arg, required=True)
 TARIFF_ID_ARG = arg("--tariff-id", int, required=True)
 START_METER_ARG = arg("--start-meter-mwh", int, required=True)
+SITE_ID_ARG = arg("--site-id", int, required=True)
+REASON_ARG = arg("--reason", required=True)
+AT_ARG = arg("--at", ts_arg)
 SESSION_START_ARGS = (CONNECTOR_ID_ARG, TARIFF_ID_ARG, START_METER_ARG)
 WINDOW_ARGS = (arg("--starts-at", ts_arg, required=True),
                arg("--ends-at", ts_arg, required=True))
@@ -221,6 +237,34 @@ def today_limit_verb(group: str, name: str, help_text: str,
     return today_verb(
         group, name, help_text, func,
         extra=(arg("--limit", int, default=limit, help=limit_help),))
+
+
+ReportFunction = Callable[..., object]
+
+
+def report_verb(group: str, name: str, func: ReportFunction) -> Verb:
+    """The verb shape a report function signature declares.
+
+    Split and cross reports come in three shapes — period
+    (``start``/``end``), report date (``today``) and snapshot
+    (connection only) — and carry their help text as the first
+    docstring line. Deriving both here keeps the verb tables to
+    one entry per report and stops help or argument shape
+    drifting from the function they expose.
+    """
+    help_text = (func.__doc__ or name).splitlines()[0].rstrip(".")
+    parameters = signature(func).parameters
+    if "today" in parameters:
+        return today_verb(group, name, help_text, func)
+    if "start" in parameters:
+        return period_verb(group, name, help_text, func)
+    return Verb(group, name, help_text, func, actor=False)
+
+
+def report_verbs(
+        entries: tuple[tuple[str, str, ReportFunction], ...]) -> tuple[Verb, ...]:
+    """A verb table from (group, name, report function) entries."""
+    return tuple(report_verb(group, name, func) for group, name, func in entries)
 
 
 def _verb_handler(verb: Verb) -> Handler:
