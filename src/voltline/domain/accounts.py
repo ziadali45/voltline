@@ -15,7 +15,7 @@ import secrets
 import sqlite3
 from datetime import datetime
 
-from voltline.domain.common import apply, insert, load, require_status
+from voltline.domain.common import apply, insert, load, require_status, transition
 from voltline.errors import ConflictError, ValidationError
 from voltline.specs_people import API_KEY_SCOPES
 from voltline.store import Record, transaction
@@ -125,10 +125,8 @@ def verify_api_key(
 
 
 def revoke_api_key(conn: sqlite3.Connection, key_id: int, *, actor: str) -> Record:
-    with transaction(conn):
-        key = load(conn, "api_key", key_id)
-        require_status(key, "api_key", ("active",), "revoke")
-        return apply(conn, "api_key", key_id, actor, status="revoked")
+    return transition(conn, "api_key", key_id, actor=actor,
+                      allowed=("active",), target="revoked", verb="revoke")
 
 
 def expire_api_keys(

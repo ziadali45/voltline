@@ -148,10 +148,22 @@ def export_size_estimate(conn: sqlite3.Connection) -> Record:
                                          str(entry["entity"])))
     compact_total = sum(as_int(entry, "compact_bytes")
                         for entry in entity_sizes)
+    # Largest-remainder allocation: independently rounded permille
+    # shares drift further from 1000 with every entity added, so
+    # floor each share and hand the remaining points to the largest
+    # fractional parts (ties: larger entity, then name).
+    remainders: list[tuple[int, int, str, Record]] = []
+    allocated = 0
     for entry in entity_sizes:
-        entry["share_permille"] = (
-            round_ratio(as_int(entry, "compact_bytes") * 1000, compact_total)
-            if compact_total else 0)
+        scaled = as_int(entry, "compact_bytes") * 1000
+        share, remainder = divmod(scaled, compact_total) if compact_total else (0, 0)
+        entry["share_permille"] = share
+        allocated += share
+        remainders.append((-remainder, -as_int(entry, "compact_bytes"),
+                           str(entry["entity"]), entry))
+    remainders.sort(key=lambda item: item[:3])
+    for _remainder, _bytes, _name, entry in remainders[:1000 - allocated]:
+        entry["share_permille"] = as_int(entry, "share_permille") + 1
     largest = entity_sizes[0] if entity_sizes else None
     return {
         "format": document["format"],

@@ -19,7 +19,7 @@ ROAMING_PARTNER = entity("roaming_partner", "roaming_partners",
     text("settlement_currency", default="USD", max_length=3),
     text("contact_email", max_length=254),
     text("api_base_url", max_length=300),
-)
+    domain_writes_only=False)
 
 FAULT = entity("fault", "faults", "A reported defect on a charge point or connector.",
     ref_to("charge_point"),
@@ -30,7 +30,7 @@ FAULT = entity("fault", "faults", "A reported defect on a charge point or connec
     enum("source", FAULT_SOURCES, default="operator"),
     stamp("reported_at", required=True, indexed=True),
     stamp("resolved_at", protected=True),
-    text("description", max_length=2000), domain_writes_only=True)
+    text("description", max_length=2000))
 
 MAINTENANCE_JOB = entity("maintenance_job", "maintenance_jobs",
     "Scheduled or corrective work on a charge point.",
@@ -42,6 +42,6 @@ MAINTENANCE_JOB = entity("maintenance_job", "maintenance_jobs",
     text("technician", max_length=120),
     cents("estimated_cost_cents", default=0, minimum=0),
     cents("actual_cost_cents", minimum=0, protected=True),
-    stamp("completed_at", protected=True), domain_writes_only=True)
+    stamp("completed_at", protected=True))
 
 OPERATIONS_ENTITIES = (ROAMING_PARTNER, FAULT, MAINTENANCE_JOB)

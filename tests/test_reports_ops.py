@@ -7,8 +7,8 @@ from datetime import date, datetime
 
 import pytest
 
-from conftest import ACTOR, DEC, completed_session, make
-from voltline.domain import charging, faults, invoicing, reports_ops, reservations, roaming
+from conftest import ACTOR, DEC, completed_session, make, opened_fault, settlement_for
+from voltline.domain import faults, invoicing, reports_ops, reservations
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
@@ -55,16 +55,7 @@ def test_top_customers(
 
 def test_roaming_summary(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     partner = make(conn, "roaming_partner", code="ROAMCO")
-    session = roaming.authorize_roaming_session(
-        conn, actor=ACTOR, partner_id=rid(partner),
-        connector_id=rid(network["connector"]),
-        tariff_id=rid(network["tariff"]), start_meter_mwh=1_000_000,
-        external_id="EXT-R", started_at=datetime(2026, 12, 10, 10, tzinfo=UTC),
-    )
-    charging.stop_session(
-        conn, rid(session), actor=ACTOR, end_meter_mwh=21_000_000,
-        ended_at=datetime(2026, 12, 10, 11, tzinfo=UTC),
-    )
+    completed_session(conn, network, partner=partner, external_id="EXT-R")
     rows = reports_ops.roaming_summary(conn, *DEC)
     assert rows[0]["partner_code"] == "ROAMCO"
     assert rows[0]["gross_cents"] == 950
@@ -99,10 +90,7 @@ def test_charge_point_health(
 ) -> None:
     make(conn, "connector", charge_point_id=network["charge_point"]["id"],
          label="B", status="faulted")
-    faults.open_fault(
-        conn, actor=ACTOR, charge_point_id=rid(network["charge_point"]),
-        code="LED", severity="low",
-    )
+    opened_fault(conn, network, "LED", "low")
     rows = reports_ops.charge_point_health(conn)
     assert len(rows) == 1
     assert rows[0]["connectors"] == 2
@@ -124,10 +112,7 @@ def test_reservation_outcomes_and_settlement_totals(
     rows = reports_ops.reservation_outcomes(conn, *DEC)
     assert rows == [{"status": "booked", "reservations": 1, "hold_fees_cents": 300}]
     partner = make(conn, "roaming_partner")
-    roaming.generate_settlement(
-        conn, actor=ACTOR, partner_id=rid(partner),
-        period_start=DEC[0], period_end=DEC[1],
-    )
+    settlement_for(conn, partner)
     totals = reports_ops.settlement_totals(conn)
     assert totals[0]["status"] == "draft"
     assert totals[0]["settlements"] == 1

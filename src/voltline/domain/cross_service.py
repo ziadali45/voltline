@@ -8,13 +8,13 @@ from datetime import date
 from voltline.domain.common import (
     WEEKDAY_NAMES,
     band_report,
-    label_report,
+    period_bands,
+    period_labels,
 )
 from voltline.specs_operations import JOB_STATUSES
 from voltline.specs_people import API_KEY_STATUSES
 from voltline.specs_platform import NOTIFICATION_STATUSES
 from voltline.store import Record
-from voltline.timeutil import period_bounds
 
 
 def maintenance_job_status_fault_severity(
@@ -26,7 +26,7 @@ def maintenance_job_status_fault_severity(
     from a scheduled inspection. Jobs by status carry linked-fault
     severity so the dangerous queue is visible inside each status.
     """
-    return band_report(conn, "SELECT jsj.status AS job_status, COUNT(*) AS jobs, "
+    return period_bands(conn, "SELECT jsj.status AS job_status, COUNT(*) AS jobs, "
         "COALESCE(SUM(jsj.fault_id IS NOT NULL), 0) AS fault_linked, "
         "COALESCE(SUM(jsf.severity IN ('high', 'critical')), 0) AS severe_linked, "
         "COALESCE(SUM(jsf.severity = 'critical'), 0) AS critical_linked, "
@@ -36,8 +36,8 @@ def maintenance_job_status_fault_severity(
         "technicians FROM maintenance_jobs jsj LEFT JOIN faults jsf ON jsf.id = "
         "jsj.fault_id WHERE jsj.scheduled_for >= substr(?, 1, 10) AND jsj.scheduled_for < "
         "substr(?, 1, 10) GROUP BY job_status ORDER BY jobs DESC, job_status",
-        period_bounds(start, end), rows_key="statuses", key="job_status", labels=JOB_STATUSES,
-        totals=("jobs", "fault_linked", "estimated_cents", "actual_cents"), period=(start, end),
+        start, end, rows_key="statuses", key="job_status", labels=JOB_STATUSES,
+        totals=("jobs", "fault_linked", "estimated_cents", "actual_cents"),
         ints=("jobs", "fault_linked", "severe_linked", "critical_linked", "estimated_cents",
         "actual_cents", "charge_points", "technicians"),
         derived=(("fault_linked_permille", "permille", "fault_linked", "jobs"),
@@ -52,7 +52,7 @@ def fault_code_recurrence_sites(conn: sqlite3.Connection, start: date, end: date
     it is a local problem. Recurrence by code with site spread
     separates the two before spares are ordered for the wrong one.
     """
-    return label_report(conn, "SELECT cdf.code AS code, COUNT(*) AS faults, "
+    return period_labels(conn, "SELECT cdf.code AS code, COUNT(*) AS faults, "
         "COALESCE(SUM(cdf.severity IN ('high', 'critical')), 0) AS severe, "
         "COALESCE(SUM(cdf.severity = 'critical'), 0) AS critical, COALESCE(SUM(cdf.status "
         "IN ('open', 'acknowledged', 'in_progress')), 0) AS open_faults, "
@@ -61,8 +61,8 @@ def fault_code_recurrence_sites(conn: sqlite3.Connection, start: date, end: date
         "AS sites, COUNT(DISTINCT cdf.connector_id) AS connectors FROM faults cdf JOIN "
         "charge_points cdp ON cdp.id = cdf.charge_point_id WHERE cdf.reported_at >= ? AND "
         "cdf.reported_at < ? GROUP BY code ORDER BY faults DESC, code",
-        period_bounds(start, end), rows_key="codes", strs=("code", ), totals=("faults",
-        "severe", "open_faults"), period=(start, end), ints=("faults", "severe", "critical",
+        start, end, rows_key="codes", strs=("code", ), totals=("faults",
+        "severe", "open_faults"), ints=("faults", "severe", "critical",
         "open_faults", "resolved_faults", "charge_points", "sites", "connectors"),
         derived=(("severe_permille", "permille", "severe", "faults"),
         ("open_permille", "permille", "open_faults", "faults"),
@@ -76,7 +76,7 @@ def campaign_scheduled_weekday_targets(conn: sqlite3.Connection, start: date, en
     rollouts meet nobody. Targets by scheduled weekday shows how much
     firmware risk is placed on days when help is thin.
     """
-    return band_report(conn, "SELECT CASE strftime('%w', cwc.scheduled_for) WHEN '1' THEN "
+    return period_bands(conn, "SELECT CASE strftime('%w', cwc.scheduled_for) WHEN '1' THEN "
         "'monday' WHEN '2' THEN 'tuesday' WHEN '3' THEN 'wednesday' WHEN '4' THEN "
         "'thursday' WHEN '5' THEN 'friday' WHEN '6' THEN 'saturday' ELSE 'sunday' END AS "
         "scheduled_weekday, COUNT(DISTINCT cwc.id) AS campaigns, COUNT(cwt.id) AS targets, "
@@ -88,9 +88,9 @@ def campaign_scheduled_weekday_targets(conn: sqlite3.Connection, start: date, en
         "cwt.campaign_id = cwc.id WHERE cwc.scheduled_for >= substr(?, 1, 10) AND "
         "cwc.scheduled_for < substr(?, 1, 10) GROUP BY scheduled_weekday ORDER BY campaigns "
         "DESC, scheduled_weekday",
-        period_bounds(start, end), rows_key="weekdays", key="scheduled_weekday",
+        start, end, rows_key="weekdays", key="scheduled_weekday",
         labels=WEEKDAY_NAMES, totals=("campaigns", "targets", "updated", "failed"),
-        period=(start, end), ints=("campaigns", "targets", "pending", "updating", "updated",
+        ints=("campaigns", "targets", "pending", "updating", "updated",
         "failed", "rolled_back", "charge_points"),
         derived=(("updated_permille", "permille", "updated", "targets"),
         ("failure_permille", "permille", "failed", "targets"),
@@ -104,7 +104,7 @@ def load_event_duration_band_sites(conn: sqlite3.Connection, start: date, end: d
     disguise. Events by duration band, with active-site events inside
     each band, prices that difference in cap and count.
     """
-    return band_report(conn, "SELECT CASE WHEN (julianday(lde.ends_at) - "
+    return period_bands(conn, "SELECT CASE WHEN (julianday(lde.ends_at) - "
         "julianday(lde.starts_at)) * 24 < 1 THEN 'under_1h' WHEN (julianday(lde.ends_at) - "
         "julianday(lde.starts_at)) * 24 < 3 THEN '1_to_2h' WHEN (julianday(lde.ends_at) - "
         "julianday(lde.starts_at)) * 24 < 6 THEN '3_to_5h' ELSE '6_plus_h' END AS "
@@ -116,9 +116,9 @@ def load_event_duration_band_sites(conn: sqlite3.Connection, start: date, end: d
         "COALESCE(SUM(lds.status = 'active'), 0) AS active_site_events FROM load_events lde "
         "JOIN sites lds ON lds.id = lde.site_id WHERE lde.starts_at >= ? AND lde.starts_at "
         "< ? GROUP BY duration_band ORDER BY events DESC, duration_band",
-        period_bounds(start, end), rows_key="bands", key="duration_band", labels=("under_1h",
+        start, end, rows_key="bands", key="duration_band", labels=("under_1h",
         "1_to_2h", "3_to_5h", "6_plus_h"), totals=("events", "cap_kw_total",
-        "active_site_events"), period=(start, end), ints=("events", "completed",
+        "active_site_events"), ints=("events", "completed",
         "active_events", "scheduled", "cap_kw_total", "min_cap_kw", "max_cap_kw", "sites",
         "active_site_events"),
         derived=(("average_cap_milli_kw", "avg_milli", "cap_kw_total", "events"),

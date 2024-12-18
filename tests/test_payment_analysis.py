@@ -5,22 +5,19 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from conftest import ACTOR, DEC, issued_invoice, make
+from conftest import ACTOR, DEC, issued_invoice, make, recorded_payment
 from voltline.domain import invoicing, payment_analysis, payment_patterns
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
 
 def test_payment_method_mix(network: dict[str, Record], conn: sqlite3.Connection) -> None:
-    mix_customer = rid(network["customer"])
-    invoicing.record_payment(conn, actor=ACTOR, customer_id=mix_customer,
-                             amount_cents=1000, method="card",
-                             received_at=datetime(2026, 12, 5, 9, tzinfo=UTC))
-    invoicing.record_payment(conn, actor=ACTOR, method="wallet",
-                             customer_id=mix_customer, amount_cents=300,
-                             received_at=datetime(2026, 12, 6, 9, tzinfo=UTC))
-    cash_payment = invoicing.record_payment(
-        conn, actor=ACTOR, customer_id=mix_customer, amount_cents=200, method="cash",
+    recorded_payment(conn, network, 1000,
+                     received_at=datetime(2026, 12, 5, 9, tzinfo=UTC))
+    recorded_payment(conn, network, 300, method="wallet",
+                     received_at=datetime(2026, 12, 6, 9, tzinfo=UTC))
+    cash_payment = recorded_payment(
+        conn, network, 200, method="cash",
         received_at=datetime(2026, 12, 7, 9, tzinfo=UTC))
     invoicing.refund_payment(conn, rid(cash_payment), actor=ACTOR)
     mix_report = payment_analysis.method_mix(conn, *DEC)
@@ -36,16 +33,12 @@ def test_payment_method_mix(network: dict[str, Record], conn: sqlite3.Connection
 
 
 def test_payment_status_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    status_customer = rid(network["customer"])
-    invoicing.record_payment(conn, actor=ACTOR, customer_id=status_customer,
-                             amount_cents=800, method="card", reference="BANK-REF-991",
-                             received_at=datetime(2026, 12, 8, 10, tzinfo=UTC))
-    invoicing.record_payment(conn, actor=ACTOR, method="wallet", amount_cents=400,
-                             customer_id=status_customer,
-                             received_at=datetime(2026, 12, 9, 10, tzinfo=UTC))
-    refunded_one = invoicing.record_payment(
-        conn, actor=ACTOR, customer_id=status_customer, amount_cents=100,
-        method="cash", reference="TILL-7",
+    recorded_payment(conn, network, 800, reference="BANK-REF-991",
+                     received_at=datetime(2026, 12, 8, 10, tzinfo=UTC))
+    recorded_payment(conn, network, 400, method="wallet",
+                     received_at=datetime(2026, 12, 9, 10, tzinfo=UTC))
+    refunded_one = recorded_payment(
+        conn, network, 100, method="cash", reference="TILL-7",
         received_at=datetime(2026, 12, 10, 10, tzinfo=UTC))
     invoicing.refund_payment(conn, rid(refunded_one), actor=ACTOR)
     status_report = payment_analysis.status_mix(conn, *DEC)

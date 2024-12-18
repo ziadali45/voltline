@@ -25,8 +25,8 @@ def test_invoice_period_length_band_customers(
 ) -> None:
     invlen_weekly = make(conn, "customer", email="weekly10@example.com")
     completed_session(conn, network, day=9, customer=invlen_weekly)
-    invlen_week_invoice = invoicing.generate_invoice(conn, actor=ACTOR,
-            customer_id=rid(invlen_weekly), period_start=date(2026, 12, 7),
+    invlen_week_invoice = generated_invoice(
+            conn, network, invlen_weekly, period_start=date(2026, 12, 7),
             period_end=date(2026, 12, 13))
     invoicing.issue_invoice(conn, rid(invlen_week_invoice), actor=ACTOR)
     report = cross_income.invoice_period_length_band_customers(conn, *DEC)

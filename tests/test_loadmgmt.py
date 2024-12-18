@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from conftest import ACTOR, make, second_connector
+from conftest import ACTOR, make, second_connector, start_session
 from voltline.domain import charging, loadmgmt
 from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.store import Record, rid
@@ -45,12 +45,8 @@ def test_vehicle_acceptance_caps_draw(
 ) -> None:
     vehicle = make(conn, "vehicle", customer_id=network["customer"]["id"],
                    max_charge_kw=50)
-    charging.start_session(
-        conn, actor=ACTOR, connector_id=rid(network["connector"]),
-        tariff_id=rid(network["tariff"]),
-        customer_id=rid(network["customer"]), vehicle_id=rid(vehicle),
-        start_meter_mwh=0, started_at=T0,
-    )
+    start_session(conn, network, vehicle_id=rid(vehicle),
+                  start_meter_mwh=0, started_at=T0)
     assert loadmgmt.site_load_kw(conn, rid(network["site"])) == 50
 
 

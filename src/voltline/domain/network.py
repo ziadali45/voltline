@@ -13,7 +13,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime, timedelta
 
-from voltline.domain.common import apply, as_int, load, require_status
+from voltline.domain.common import apply, as_int, load, require_status, require_text
 from voltline.errors import ValidationError
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, resolve_moment
@@ -38,10 +38,8 @@ def record_heartbeat(
         )
         values: dict[str, object] = {"last_heartbeat_at": format_ts(moment)}
         if firmware_version is not None:
-            if not firmware_version.strip():
-                raise ValidationError(
-                    "firmware version must not be blank", code="blank_value"
-                )
+            firmware_version = require_text(
+                firmware_version, 'firmware version must not be blank', code='blank_value')
             values["firmware_version"] = firmware_version.strip()
         if heartbeat_point["status"] == "offline":
             values["status"] = "online"

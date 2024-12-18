@@ -9,6 +9,7 @@ billing defect, not a convenience.
 
 from __future__ import annotations
 
+import calendar
 from datetime import date, datetime, timedelta, timezone
 
 from voltline.errors import ValidationError
@@ -102,10 +103,30 @@ def minutes_between(start: datetime, end: datetime) -> int:
     return int((end - start).total_seconds()) // 60
 
 
+def add_months(day: date, months: int) -> date:
+    """``day`` shifted by calendar months, clamped to month end.
+
+    Subscription periods, lease instalments and point expiry
+    all anchor on a day of month; clamping keeps a 31st anchor
+    inside February instead of spilling into March.
+    """
+    total = day.year * 12 + (day.month - 1) + months
+    year, month = divmod(total, 12)
+    month += 1
+    last = calendar.monthrange(year, month)[1]
+    return date(year, month, min(day.day, last))
+
+
+def require_period(start: date, end: date) -> None:
+    """Refuse a backwards reporting period, once, with one code."""
+    if end < start:
+        raise ValidationError("report period ends before it starts",
+                              code="bad_period")
+
+
 def period_bounds(start: date, end: date) -> tuple[str, str]:
     """Half-open timestamp bounds covering whole dates [start, end]."""
-    if end < start:
-        raise ValidationError("period end is before period start", code="bad_period")
+    require_period(start, end)
     first = datetime(start.year, start.month, start.day, tzinfo=UTC)
     last = datetime(end.year, end.month, end.day, tzinfo=UTC) + timedelta(days=1)
     return format_ts(first), format_ts(last)

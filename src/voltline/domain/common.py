@@ -7,10 +7,11 @@ from collections.abc import Iterable
 from datetime import date
 from typing import cast
 
-from voltline.errors import StateError, ValidationError
+from voltline.errors import NegativeAnswerError, StateError, ValidationError
 from voltline.money import average_milli_or_zero, average_or_zero, round_ratio
 from voltline.specs import get_entity
-from voltline.store import Record, create_record, get_record, update_record
+from voltline.store import Record, create_record, get_record, transaction, update_record
+from voltline.timeutil import period_bounds
 
 # SQLite strftime('%w') numbers Sunday as 0; reports present Monday first.
 WEEKDAY_ORDER = ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
@@ -274,11 +275,73 @@ def label_report(conn: sqlite3.Connection, sql: str,
                    totals=totals, period=period, today=today, drop=drop)
 
 
+def period_bands(conn: sqlite3.Connection, sql: str, start: date,
+                       end: date, *, rows_key: str, key: str,
+                       labels: tuple[str, ...], ints: tuple[str, ...],
+                       texts: tuple[str, ...] = (),
+                       derived: tuple[Derived, ...] = (),
+                       totals: tuple[str, ...] = (),
+                       drop: tuple[str, ...] = ()) -> Record:
+    """A band report over a period: bounds bound, period echoed.
+
+    Period reports spelled ``period_bounds(start, end)`` for the
+    query and ``period=(start, end)`` for the echo at every call
+    site; the two must agree, so they are derived from the same
+    start/end pair here instead of restated per report.
+    """
+    return band_report(conn, sql, period_bounds(start, end), rows_key=rows_key,
+                       key=key, labels=labels, ints=ints, texts=texts,
+                       derived=derived, totals=totals, period=(start, end),
+                       drop=drop)
+
+
+def period_labels(conn: sqlite3.Connection, sql: str, start: date,
+                        end: date, *, rows_key: str, ints: tuple[str, ...],
+                        strs: tuple[str, ...],
+                        derived: tuple[Derived, ...] = (),
+                        totals: tuple[str, ...] = (),
+                        drop: tuple[str, ...] = ()) -> Record:
+    """A free-label report over a period; see period_bands."""
+    return label_report(conn, sql, period_bounds(start, end), rows_key=rows_key,
+                        ints=ints, strs=strs, derived=derived, totals=totals,
+                        period=(start, end), drop=drop)
+
+
 def validate_limit(limit: int, maximum: int = 1000) -> None:
     """Refuse a list limit outside 1..maximum instead of clamping it."""
     if not 1 <= limit <= maximum:
         raise ValidationError(
             f"limit must be between 1 and {maximum}", code="bad_limit")
+
+
+def require_text(value: str, message: str, *, code: str) -> str:
+    """The stripped text, refusing blank input with a typed error.
+
+    Domain verbs that record a reason, summary or identifier all
+    guard it the same way; returning the stripped value means the
+    stored text is the validated text, not a second strip at the
+    insert site that could drift from the guard.
+    """
+    stripped = value.strip()
+    if not stripped:
+        raise ValidationError(message, code=code)
+    return stripped
+
+
+def refuse_if_exists(conn: sqlite3.Connection, sql: str,
+                     params: tuple[object, ...], message: str, *,
+                     code: str,
+                     error: type[NegativeAnswerError] = StateError) -> None:
+    """Refuse when a uniqueness/overlap probe finds a row.
+
+    ``message`` may carry ``{id}`` for the offending row, so
+    the refusal names what it collided with. The probe SQL is
+    a literal at each call site with bound parameters; only
+    the fetch-and-refuse shape is shared.
+    """
+    row = conn.execute(sql, params).fetchone()
+    if row is not None:
+        raise error(message.format(id=int(row["id"])), code=code)
 
 
 def require_positive_cents(amount_cents: int, label: str = "amount") -> None:
@@ -355,3 +418,21 @@ def insert(
         conn, get_entity(entity_name), values,
         actor=actor, allow_protected=True, allow_hidden=hidden,
     )
+
+
+def transition(conn: sqlite3.Connection, entity_name: str, record_id: int, *,
+               actor: str, allowed: tuple[str, ...], target: str, verb: str,
+               **values: object) -> Record:
+    """Move one record to ``target`` if its status allows ``verb``.
+
+    The load-check-apply shape every lifecycle verb spelled out, in
+    one home: the status guard and the write share one transaction,
+    and ``values`` carry the stamps/amounts the transition records
+    beside the new status. Callers with side effects wrap this in
+    their own transaction (nested calls join it) so the whole move
+    still commits or rolls back together.
+    """
+    with transaction(conn):
+        current = load(conn, entity_name, record_id)
+        require_status(current, entity_name, allowed, verb)
+        return apply(conn, entity_name, record_id, actor, status=target, **values)

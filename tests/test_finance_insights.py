@@ -7,7 +7,15 @@ from datetime import date, datetime
 
 import pytest
 
-from conftest import ACTOR, DEC, completed_session, generated_invoice, make
+from conftest import (
+    ACTOR,
+    DEC,
+    completed_session,
+    generated_invoice,
+    make,
+    recorded_payment,
+    settlement_for,
+)
 from voltline.domain import billing_insights, charging, finance_insights, invoicing, roaming
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
@@ -129,13 +137,9 @@ def test_invoice_tax_reconciliation(conn: sqlite3.Connection, network: dict[str,
     taxed_tariff = make(conn, "tariff", currency="EUR", tax_bps=1000)
     carried_customer = make(conn, "customer")
     _tariff_session(conn, network, carried_customer, taxed_tariff, 11)
-    invoicing.generate_invoice(conn, actor=ACTOR, period_start=DEC[0],
-                               customer_id=rid(carried_customer),
-                               period_end=DEC[1])
+    generated_invoice(conn, network, customer=carried_customer)
     void_customer = make(conn, "customer")
-    voided = invoicing.generate_invoice(
-        conn, actor=ACTOR, customer_id=rid(void_customer), period_end=DEC[1],
-        period_start=DEC[0])
+    voided = generated_invoice(conn, network, customer=void_customer)
     invoicing.void_invoice(conn, rid(voided), actor=ACTOR)
     report = billing_insights.invoice_tax_reconciliation(conn, *DEC)
     by_rate = {row["tax_bps"]: row for row in report["by_tax_bps"]}
@@ -169,9 +173,7 @@ def test_settlement_currency_exposure(conn: sqlite3.Connection, network: dict[st
     for index, (partner, target) in enumerate(exposure_seeds):
         completed_session(conn, network, day=10 + index, partner=partner,
                           external_id=f"EXT-EXP-{index}")
-        settlement = roaming.generate_settlement(
-            conn, actor=ACTOR, partner_id=rid(partner), period_start=DEC[0],
-            period_end=DEC[1], due_days=0)
+        settlement = settlement_for(conn, partner, due_days=0)
         if target != "draft":
             roaming.set_settlement_status(
                 conn, rid(settlement), "issued", actor=ACTOR)
@@ -201,17 +203,16 @@ def test_cash_collection_forecast(conn: sqlite3.Connection, network: dict[str, R
     for index, (customer, due_days) in enumerate(
             zip(customers, (10, 25, 60, 5), strict=True)):
         completed_session(conn, network, day=10 + index, customer=customer)
-        forecast_invoice = invoicing.generate_invoice(
-            conn, actor=ACTOR, customer_id=rid(customer), period_start=DEC[0],
-            period_end=DEC[1], due_days=due_days)
+        forecast_invoice = generated_invoice(
+            conn, network, customer, due_days=due_days)
         invoicing.issue_invoice(conn, rid(forecast_invoice), actor=ACTOR)
         invoices.append(forecast_invoice)
-    invoicing.record_payment(
-        conn, actor=ACTOR, customer_id=rid(customers[1]), amount_cents=475,
-        method="card", invoice_id=rid(invoices[1]), reference="FC-PART-1",
+    recorded_payment(
+        conn, network, 475, customer_id=rid(customers[1]),
+        invoice_id=rid(invoices[1]), reference="FC-PART-1",
         received_at=datetime(2027, 1, 5, 9, 0, tzinfo=UTC))
-    invoicing.record_payment(
-        conn, actor=ACTOR, customer_id=rid(customers[3]), amount_cents=950,
+    recorded_payment(
+        conn, network, 950, customer_id=rid(customers[3]),
         method="bank_transfer", invoice_id=rid(invoices[3]),
         reference="FC-FULL-1",
         received_at=datetime(2027, 1, 6, 9, 0, tzinfo=UTC))
