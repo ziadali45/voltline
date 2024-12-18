@@ -9,12 +9,13 @@ from voltline.domain.common import (
     SCOPE_BANDS,
     band_report,
     label_report,
+    period_bands,
+    period_labels,
 )
 from voltline.specs_network import SITE_STATUSES
 from voltline.specs_operations import FAULT_SEVERITIES
 from voltline.specs_platform import CAMPAIGN_STATUSES
 from voltline.store import Record
-from voltline.timeutil import period_bounds
 
 
 def fault_severity_maintenance(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -25,7 +26,7 @@ def fault_severity_maintenance(conn: sqlite3.Connection, start: date, end: date)
     which severities convert into completed repairs and what the
     conversion costs against estimate.
     """
-    return band_report(conn, "SELECT ft.severity AS severity, COUNT(DISTINCT ft.id) AS "
+    return period_bands(conn, "SELECT ft.severity AS severity, COUNT(DISTINCT ft.id) AS "
         "faults, COUNT(mj.id) AS jobs, COALESCE(SUM(mj.status = 'completed'), 0) AS "
         "completed_jobs, COALESCE(SUM(mj.status = 'scheduled'), 0) AS scheduled_jobs, "
         "COALESCE(SUM(mj.estimated_cost_cents), 0) AS estimated_cents, "
@@ -35,13 +36,13 @@ def fault_severity_maintenance(conn: sqlite3.Connection, start: date, end: date)
         "ft.id END) AS resolved_faults FROM faults ft LEFT JOIN maintenance_jobs mj ON "
         "mj.fault_id = ft.id WHERE ft.reported_at >= ? AND ft.reported_at < ? GROUP BY "
         "severity ORDER BY faults DESC, severity",
-        period_bounds(start, end), rows_key="severities", key="severity",
+        start, end, rows_key="severities", key="severity",
         labels=FAULT_SEVERITIES, ints=("faults", "jobs", "completed_jobs", "scheduled_jobs",
         "estimated_cents", "actual_cents", "open_faults", "resolved_faults"),
         derived=(("jobs_per_fault_milli", "avg_milli", "jobs", "faults"),
         ("actual_vs_estimate_permille", "permille", "actual_cents", "estimated_cents"),
         ("job_completion_permille", "permille", "completed_jobs", "jobs")), totals=("faults",
-        "jobs", "estimated_cents", "actual_cents"), period=(start, end))
+        "jobs", "estimated_cents", "actual_cents"))
 
 
 def maintenance_technician_faults(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -53,7 +54,7 @@ def maintenance_technician_faults(conn: sqlite3.Connection, start: date, end: da
     unassigned jobs stay visible instead of dropping out of the roster
     view.
     """
-    return label_report(conn, "SELECT COALESCE(mj.technician, 'unassigned') AS technician, "
+    return period_labels(conn, "SELECT COALESCE(mj.technician, 'unassigned') AS technician, "
         "COUNT(*) AS jobs, COALESCE(SUM(mj.status = 'completed'), 0) AS completed, "
         "COALESCE(SUM(mj.status = 'scheduled'), 0) AS scheduled, COALESCE(SUM(mj.status = "
         "'cancelled'), 0) AS cancelled, COALESCE(SUM(mj.fault_id IS NOT NULL), 0) AS "
@@ -64,13 +65,13 @@ def maintenance_technician_faults(conn: sqlite3.Connection, start: date, end: da
         "ON ft.id = mj.fault_id WHERE mj.scheduled_for >= substr(?, 1, 10) AND "
         "mj.scheduled_for < substr(?, 1, 10) GROUP BY technician ORDER BY jobs DESC, "
         "technician",
-        period_bounds(start, end), rows_key="technicians", strs=("technician", ), ints=("jobs",
+        start, end, rows_key="technicians", strs=("technician", ), ints=("jobs",
         "completed", "scheduled", "cancelled", "fault_linked", "severe_linked",
         "estimated_cents", "actual_cents", "charge_points"),
         derived=(("completion_permille", "permille", "completed", "jobs"),
         ("fault_linked_permille", "permille", "fault_linked", "jobs"),
         ("actual_vs_estimate_permille", "permille", "actual_cents", "estimated_cents")),
-        totals=("jobs", "completed", "estimated_cents", "actual_cents"), period=(start, end))
+        totals=("jobs", "completed", "estimated_cents", "actual_cents"))
 
 
 def site_status_load_events(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -81,7 +82,7 @@ def site_status_load_events(conn: sqlite3.Connection, start: date, end: date) ->
     site status separates curtailment that bit from curtailment that
     was free, which a plain event count cannot.
     """
-    return band_report(conn, "SELECT st.status AS site_status, COUNT(DISTINCT st.id) AS "
+    return period_bands(conn, "SELECT st.status AS site_status, COUNT(DISTINCT st.id) AS "
         "sites, COUNT(le.id) AS events, COALESCE(SUM(le.status = 'completed'), 0) AS "
         "completed, COALESCE(SUM(le.status = 'active'), 0) AS active_events, "
         "COALESCE(SUM(le.status = 'scheduled'), 0) AS scheduled, COALESCE(SUM(le.cap_kw), "
@@ -91,13 +92,13 @@ def site_status_load_events(conn: sqlite3.Connection, start: date, end: date) ->
         "peak_shaving_events FROM sites st LEFT JOIN load_events le ON le.site_id = st.id "
         "AND le.starts_at >= ? AND le.starts_at < ? GROUP BY site_status ORDER BY sites "
         "DESC, site_status",
-        period_bounds(start, end), rows_key="statuses", key="site_status", labels=SITE_STATUSES,
+        start, end, rows_key="statuses", key="site_status", labels=SITE_STATUSES,
         ints=("sites", "events", "completed", "active_events", "scheduled", "cap_kw_total",
         "min_cap_kw", "max_cap_kw", "emergency_events", "peak_shaving_events"),
         derived=(("events_per_site_milli", "avg_milli", "events", "sites"),
         ("average_cap_milli_kw", "avg_milli", "cap_kw_total", "events"),
         ("completion_permille", "permille", "completed", "events")), totals=("sites", "events",
-        "cap_kw_total"), period=(start, end))
+        "cap_kw_total"))
 
 
 def campaign_status_targets(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -108,7 +109,7 @@ def campaign_status_targets(conn: sqlite3.Connection, start: date, end: date) ->
     Grouping target outcomes by campaign status keeps the live
     exposure separate from rehearsal noise.
     """
-    return band_report(conn, "SELECT fc.status AS campaign_status, COUNT(DISTINCT fc.id) AS "
+    return period_bands(conn, "SELECT fc.status AS campaign_status, COUNT(DISTINCT fc.id) AS "
         "campaigns, COUNT(ct.id) AS targets, COALESCE(SUM(ct.status = 'pending'), 0) AS "
         "pending, COALESCE(SUM(ct.status = 'updating'), 0) AS updating, "
         "COALESCE(SUM(ct.status = 'updated'), 0) AS updated, COALESCE(SUM(ct.status = "
@@ -117,13 +118,13 @@ def campaign_status_targets(conn: sqlite3.Connection, start: date, end: date) ->
         "firmware_campaigns fc LEFT JOIN campaign_targets ct ON ct.campaign_id = fc.id "
         "WHERE fc.scheduled_for >= substr(?, 1, 10) AND fc.scheduled_for < substr(?, 1, 10) "
         "GROUP BY campaign_status ORDER BY campaigns DESC, campaign_status",
-        period_bounds(start, end), rows_key="statuses", key="campaign_status",
+        start, end, rows_key="statuses", key="campaign_status",
         labels=CAMPAIGN_STATUSES, ints=("campaigns", "targets", "pending", "updating",
         "updated", "failed", "rolled_back_targets", "charge_points"),
         derived=(("updated_permille", "permille", "updated", "targets"),
         ("failure_permille", "permille", "failed", "targets"),
         ("targets_per_campaign_milli", "avg_milli", "targets", "campaigns")),
-        totals=("campaigns", "targets", "updated", "failed"), period=(start, end))
+        totals=("campaigns", "targets", "updated", "failed"))
 
 
 def notification_template_customer_status(conn: sqlite3.Connection) -> Record:

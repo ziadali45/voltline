@@ -12,13 +12,13 @@ import sys
 from datetime import date
 
 from voltline.cli_common import (
+    AMOUNT_CENTS_ARG,
     CUSTOMER_ID_ARG,
     SESSION_START_ARGS,
     Context,
     Verb,
     arg,
     date_arg,
-    register_verbs,
     ts_arg,
 )
 from voltline.domain import accounts, campaigns, invoicing, roaming
@@ -75,7 +75,7 @@ _INVOICE_VERBS = (
          handler=_sweep_overdue, args=(arg("--today", date_arg, param=""),)),
     Verb("payment", "record", "record money received",
          invoicing.record_payment, at=True, at_param="received_at", args=(
-             CUSTOMER_ID_ARG, arg("--amount-cents", int, required=True),
+             CUSTOMER_ID_ARG, AMOUNT_CENTS_ARG,
              arg("--method", required=True,
                  choices=("card", "bank_transfer", "wallet", "cash")),
              arg("--invoice-id", int), arg("--reference"))),
@@ -152,7 +152,3 @@ _ACCESS_VERBS = (
 )
 
 FINANCE_VERBS = _SETTLEMENT_VERBS + _INVOICE_VERBS + _ACCESS_VERBS
-
-
-def register_finance_commands(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, FINANCE_VERBS)

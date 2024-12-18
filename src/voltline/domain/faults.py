@@ -22,9 +22,10 @@ BLOCKING_SEVERITIES = ("high", "critical")
 OPEN_STATUSES = ("open", "acknowledged", "in_progress")
 
 
-def _open_blocking_count(
+def open_blocking_faults(
     conn: sqlite3.Connection, charge_point_id: int, *, exclude_fault: int | None = None
 ) -> int:
+    """Open high/critical faults keeping a charge point out of service."""
     row = conn.execute(
         "SELECT COUNT(*) AS n FROM faults WHERE charge_point_id = ?"
         " AND severity IN ('high', 'critical')"
@@ -98,7 +99,7 @@ def _set_fault_status(
 
 def _restore_equipment(conn: sqlite3.Connection, fault: Record, *, actor: str) -> None:
     charge_point_id = as_int(fault, "charge_point_id")
-    if _open_blocking_count(conn, charge_point_id) == 0:
+    if open_blocking_faults(conn, charge_point_id) == 0:
         restored_point = load(conn, "charge_point", charge_point_id)
         if restored_point["status"] == "faulted":
             apply(conn, "charge_point", charge_point_id, actor, status="online")
@@ -197,7 +198,7 @@ def complete_maintenance(
         completed_point = load(conn, "charge_point", charge_point_id)
         if completed_point["status"] == "maintenance":
             restored = (
-                "faulted" if _open_blocking_count(conn, charge_point_id) else "online"
+                "faulted" if open_blocking_faults(conn, charge_point_id) else "online"
             )
             apply(conn, "charge_point", charge_point_id, actor, status=restored)
     return updated

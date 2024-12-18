@@ -11,13 +11,36 @@ write time, so creation order is not load-bearing there.
 from __future__ import annotations
 
 from voltline.spec import Entity
+from voltline.specs_access import ACCESS_ENTITIES
+from voltline.specs_adjustments import ADJUSTMENT_ENTITIES
+from voltline.specs_billing_run import BILLING_RUN_ENTITIES
 from voltline.specs_charging import CHARGING_ENTITIES
+from voltline.specs_commissioning import COMMISSIONING_ENTITIES
+from voltline.specs_disputes import DISPUTE_ENTITIES
+from voltline.specs_energy import ENERGY_ENTITIES
+from voltline.specs_expansion import EXPANSION_ENTITIES
+from voltline.specs_experiment import EXPERIMENT_ENTITIES
 from voltline.specs_finance import FINANCE_ENTITIES
+from voltline.specs_fleet import FLEET_ENTITIES
+from voltline.specs_grid import GRID_ENTITIES
+from voltline.specs_insurance import INSURANCE_ENTITIES
+from voltline.specs_lease import LEASE_ENTITIES
 from voltline.specs_network import NETWORK_ENTITIES
 from voltline.specs_operations import OPERATIONS_ENTITIES
+from voltline.specs_parts import PART_ENTITIES
 from voltline.specs_people import PEOPLE_ENTITIES
 from voltline.specs_platform import PLATFORM_ENTITIES
 from voltline.specs_pricing import PRICING_ENTITIES
+from voltline.specs_privacy import PRIVACY_ENTITIES
+from voltline.specs_procurement import PROCUREMENT_ENTITIES
+from voltline.specs_queue import QUEUE_ENTITIES
+from voltline.specs_referral import REFERRAL_ENTITIES
+from voltline.specs_safety import SAFETY_ENTITIES
+from voltline.specs_service import SERVICE_ENTITIES
+from voltline.specs_subscription import SUBSCRIPTION_ENTITIES
+from voltline.specs_supply import SUPPLY_ENTITIES
+from voltline.specs_support import SUPPORT_ENTITIES
+from voltline.specs_technician import TECHNICIAN_ENTITIES
 
 ENTITIES: tuple[Entity, ...] = (
     *NETWORK_ENTITIES,
@@ -27,6 +50,29 @@ ENTITIES: tuple[Entity, ...] = (
     *CHARGING_ENTITIES,
     *FINANCE_ENTITIES,
     *PLATFORM_ENTITIES,
+    *SERVICE_ENTITIES,
+    *ENERGY_ENTITIES,
+    *ADJUSTMENT_ENTITIES,
+    *FLEET_ENTITIES,
+    *ACCESS_ENTITIES,
+    *GRID_ENTITIES,
+    *PART_ENTITIES,
+    *QUEUE_ENTITIES,
+    *DISPUTE_ENTITIES,
+    *SUPPORT_ENTITIES,
+    *SUBSCRIPTION_ENTITIES,
+    *PRIVACY_ENTITIES,
+    *COMMISSIONING_ENTITIES,
+    *PROCUREMENT_ENTITIES,
+    *SUPPLY_ENTITIES,
+    *EXPERIMENT_ENTITIES,
+    *BILLING_RUN_ENTITIES,
+    *TECHNICIAN_ENTITIES,
+    *LEASE_ENTITIES,
+    *REFERRAL_ENTITIES,
+    *SAFETY_ENTITIES,
+    *EXPANSION_ENTITIES,
+    *INSURANCE_ENTITIES,
 )
 
 BY_NAME: dict[str, Entity] = {entity.name: entity for entity in ENTITIES}

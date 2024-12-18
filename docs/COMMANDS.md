@@ -26,7 +26,28 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `api-key`, `tariff`, `tariff-band`, `roaming-partner`, `fault`,
 `maintenance-job`, `session`, `meter-reading`, `reservation`,
 `settlement`, `invoice`, `payment`, `load-event`, `notification`,
-`firmware-campaign`, `campaign-target`.
+`firmware-campaign`, `campaign-target`, `service-contract`, `inspection`,
+`warranty-claim`, `storage-unit`, `storage-dispatch`,
+`renewable-certificate`, `credit-note`, `refund`, `dunning-case`,
+`fleet-account`, `fleet-driver`, `fleet-assignment`, `access-credential`,
+`access-grant`, `access-attempt`, `grid-constraint`, `flexibility-offer`,
+`curtailment-event`, `spare-part`, `part-stock`, `part-movement`,
+`queue-policy`, `queue-entry`, `queue-offer`,
+`payment-dispute`, `dispute-evidence`,
+`support-ticket`, `ticket-message`, `subscription-plan`,
+`customer-subscription`, `points-entry`,
+`consent-record`, `privacy-request`,
+`commissioning-project`, `commissioning-check`,
+`purchase-order`, `purchase-order-line`, `goods-receipt`,
+`supply-contract`, `supply-bill`, `rate-change`,
+`pricing-experiment`, `experiment-assignment`,
+`payment-method-record`, `billing-run`, `billing-run-item`,
+`technician`, `technician-certification`, `shift-assignment`,
+`site-lease`, `rent-review`, `lease-payment`,
+`referral-code`, `referral`,
+`safety-incident`, `corrective-action`,
+`expansion-project`, `expansion-milestone`, `expansion-budget-line`,
+`insurance-policy`, `insurance-claim`, `premium-instalment`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
@@ -46,6 +67,70 @@ page is never silently truncated.
   minimum charge, tax), frees the connector, moves the balance.
 - `session cancel ID`, `session fault ID`
 - `tariff quote ID --energy-mwh [--idle-minutes] [--at TS]`
+
+## Site queues
+
+- `queue-policy set --site-id [--offer-ttl-minutes] [--max-waiting]
+  [--max-offers-per-entry] [--priority-enabled] [--status]` — waiting-list
+  bounds for one site (defaults apply where no policy is set).
+- `queue-entry join --customer-id --site-id --connector-standard
+  --joined-at [--vehicle-id] [--min-power-kw] [--priority]` — join the
+  waiting list; one open entry per customer per site.
+- `queue-entry offer-next --site-id [--at]` — reserve a free connector
+  for the earliest waiting entry it can serve (priority order where the
+  policy enables it); reports why when no offer can be made.
+- `queue-offer respond ID --accept true|false [--at]` — answer a pending
+  offer before it expires; declining frees the connector.
+- `queue-entry expire-offers --site-id [--at]` — sweep lapsed offers,
+  requeueing entries or closing them once their offer allowance ends.
+- `queue-entry cancel ID [--at] [--reason]`,
+  `queue-entry fulfil ID [--at]` — leave the queue, or close the wait
+  as the driver plugs in.
+- `queue-entry position ID [--at]`, `queue-entry report --site-id [--at]`,
+  `queue-entry wait-times --from --to --site-id` — place in line with a
+  history-based wait estimate, site queue snapshot, and fulfilled wait
+  distribution.
+
+## Payment disputes
+
+- `payment-dispute open --payment-id --reason --opened-at
+  [--amount-cents] [--fee-cents] [--evidence-due-at]
+  [--processor-reference]` — open a chargeback against a completed
+  payment; amount defaults to what remains after processed refunds.
+- `payment-dispute submit-evidence ID --kind --reference
+  [--submitted-at] [--note]`, `payment-dispute under-review ID` —
+  bundle evidence before the deadline, then send the case to review
+  (review requires at least one evidence item).
+- `payment-dispute accept ID [--at]`,
+  `payment-dispute resolve ID --outcome won|lost [--at]` — accepting
+  or losing claws amount plus fee back onto the customer balance and
+  reduces a linked invoice's paid total; winning moves no money.
+- `payment-dispute deadlines [--at] [--within-days]`,
+  `payment-dispute report --from --to`,
+  `customer dispute-history ID` — evidence deadlines at risk, period
+  outcomes with win rate over decided contests, and one customer's
+  dispute record with a repeat-risk flag.
+
+## Support tickets
+
+- `support-ticket open --category --subject --opened-at [--priority]
+  [--customer-id] [--site-id] [--charge-point-id] [--description]` —
+  open a case; the SLA deadline is set from priority at opening and
+  never moves.
+- `support-ticket message ID --author-kind --body [--sent-at]
+  [--internal]` — append to the thread; an agent's first public reply
+  stamps first response, a customer reply reopens waiting tickets.
+- `support-ticket assign ID --assignee`,
+  `support-ticket transition ID --target triaged|in_progress|waiting_customer`
+  — ownership and workflow moves.
+- `support-ticket resolve ID --resolution [--at]`,
+  `support-ticket close ID`, `support-ticket reopen ID [--at]` —
+  resolve with the outcome recorded, close the thread, or reopen
+  within seven days under the original SLA clock.
+- `support-ticket sla-report [--at] [--due-within-hours]`,
+  `support-ticket report --from --to`,
+  `customer ticket-history ID` — breached and due-soon cases, period
+  responsiveness, and one customer's ticket record.
 
 ## Reservations
 
@@ -873,3 +958,256 @@ write in their help text and require `--actor` like every mutation.
   api keys by owner balance band.
 - `vehicle customer-credit-band` —
   vehicles by owner credit limit band.
+
+## Subscriptions and loyalty
+
+- `subscription-plan define --code --name --monthly-fee-cents
+  --included-energy-mwh --overage-rate-cents-per-kwh
+  [--discount-bps] [--rollover-months]` — a draft plan; `activate ID`
+  opens it, `retire ID` refuses while enrolments are live.
+- `customer-subscription subscribe --customer-id --plan-id --starts-on
+  [--trial-days]` — one live enrolment per customer; the first fee
+  charges immediately unless trialling.
+- `customer-subscription pause|resume ID --on DATE` — pausing stops
+  the period clock; resuming extends the period by the paused span.
+- `customer-subscription cancel ID [--at-period-end true|false]`,
+  `renew-due --today DATE` — convert ended trials, roll due periods
+  (charging each elapsed month), end flagged cancellations.
+- `customer-subscription record-usage ID --energy-mwh --on DATE` —
+  book energy against the included allowance; only the slice beyond
+  it is priced at the discounted overage rate.
+- `customer-subscription report --today DATE` — statuses, monthly
+  recurring fees (active only), paused fees at risk, allowance use.
+- `points-entry award|redeem|adjust --customer-id ... --reason --on
+  DATE`, `expire-due --today DATE`, `customer loyalty ID --today
+  DATE` — dated point buckets spent oldest-expiry first; tiers come
+  from lifetime earnings, so spending never demotes a driver.
+
+## Consent and privacy requests
+
+- `consent-record grant|withdraw --customer-id --purpose --source
+  [--at] [--expires-at]` — one live answer per purpose; a fresh
+  grant supersedes the old, withdrawal is stamped.
+- `consent-record status --customer-id --purpose [--at]`,
+  `overview [--at]` — expiry is judged at read time, so a lapsed
+  grant never reads as granted while awaiting a sweep.
+- `privacy-request open --customer-id --kind [--at]` — a
+  data-subject request on a thirty-day clock; a duplicate open
+  request of the same kind refuses.
+- `privacy-request request-identity|verify-identity ID [--method]`
+  — identity proof gates the work.
+- `privacy-request extend ID --reason --today` — once, sixty
+  days, only before the deadline lapses.
+- `privacy-request complete ID --summary [--export-reference]`,
+  `reject ID --reason` — erasure anonymises the customer in the
+  same transaction and refuses an open balance or live
+  subscription; access/portability must name their export.
+- `privacy-request overdue --today`, `report --from --to`,
+  `customer privacy-summary ID` — clock pressure, period
+  timeliness, and everything held about one customer.
+
+## Commissioning and acceptance
+
+- `commissioning-project open --site-id --contractor --planned-on
+  [--charge-point-id]` — acceptance scope; one open project per
+  site/charge-point scope.
+- `commissioning-project schedule-check ID --kind`,
+  `commissioning-check record ID --result --checker [--measured-value
+  --notes]` — attempts stay on record; a recheck follows a failure,
+  and only network/signage evidence may be waived, with justification.
+- `commissioning-project readiness ID` — latest attempt per kind,
+  missing/failed/pending required evidence named.
+- `commissioning-project accept ID --on DATE` — refuses until every
+  required kind passes; brings the site live in the same transaction.
+- `commissioning-project block|unblock|reject ID [--reason]`,
+  `overdue --today [--grace-days]`, `report --from --to`,
+  `site commissioning-history ID` — blockers, lateness against plan,
+  and first-time pass rate.
+
+## Procurement
+
+- `purchase-order draft --supplier --order-number --ordered-on
+  [--expected-on --site-id --currency]`, `add-line ID --sku
+  --description --quantity --unit-price-cents` — draft orders;
+  lines reprice the total, duplicate skus refuse.
+- `purchase-order approve ID --approver` — empty orders refuse;
+  above 500,000 cents the approver must differ from the actor.
+  `send ID` opens receiving; `cancel ID --reason` only before
+  anything arrives.
+- `purchase-order-line receive ID --accepted-quantity --received-on
+  --receiver --delivery-note [--rejected-quantity
+  --rejection-reason]` — over-receipt refuses, damaged units are
+  split out, and the order status follows the lines.
+- `purchase-order summary ID`, `match ID --invoice-amount-cents
+  --invoice-reference` — received value, fill rate, and the
+  three-way verdict against accepted goods.
+- `purchase-order overdue --today`, `report --from --to` —
+  late deliveries with outstanding value, supplier spend and
+  rejection rate.
+
+## Energy supply contracts
+
+- `supply-contract draft --site-id --supplier --contract-number
+  --starts-on --ends-on --unit-rate-cents-per-kwh
+  --standing-charge-cents-per-day --contracted-capacity-kw
+  [--indexation-cap-bps --notice-days]`, `activate ID` — activation
+  refuses a second live contract supplying the same site then.
+- `supply-contract record-bill ID --bill-reference --period-start
+  --period-end --metered-energy-mwh --billed-energy-mwh
+  --billed-amount-cents` — expected amount recomputed from terms;
+  overlapping bill periods refuse.
+- `supply-bill verify ID` — variance inside the greater of 100
+  cents or 0.5% verifies; outside, the bill disputes itself with
+  the reason. `pay ID --paid-on` only pays verified bills;
+  `resolve-dispute ID --outcome corrected|accepted` records the fix.
+- `supply-contract index ID --index-change-bps --effective-on` —
+  rises capped by contract, falls in full, backdating refused.
+- `supply-contract terminate ID --effective-on --today
+  [--for-breach]`, `expire-due --today`, `expiring --today`,
+  `supply-bill report --from --to` — notice discipline, expiry
+  sweep, and billed-versus-expected variance by supplier.
+
+## Pricing experiments
+
+- `pricing-experiment draft --name --hypothesis
+  --treatment-discount-bps --allocation-permille --starts-on
+  --ends-on [--tariff-id]` — hypothesis stated before results exist;
+  allocation must leave both variants populated.
+- `pricing-experiment start|pause|resume ID [--today]` — assignment
+  only while running and inside the window.
+- `pricing-experiment assign ID --customer-id --on` — deterministic
+  hash bucket per customer; re-assigning returns the existing
+  variant instead of re-rolling. `variant ID --customer-id` answers
+  the discount that driver should see right now.
+- `pricing-experiment results ID` — revenue per assigned driver by
+  variant, lift in permille, declared versus actual allocation, and
+  sample-size warnings named rather than hidden.
+- `pricing-experiment conclude ID --decision adopt|reject|
+  inconclusive --summary --on`, `report --from --to` — the decision
+  is stored with the results it rests on.
+
+## Stored payment methods and billing runs
+
+- `payment-method-record register --customer-id --kind --last4
+  --token-reference --on [--brand --expiry-month --expiry-year
+  --make-default]` — token plus last four digits only, never a card
+  number; expired methods refuse storage. `set-default ID`,
+  `revoke ID` (promotes the next active default), `expiring --today`.
+- `billing-run draft --period-start --period-end` — snapshots
+  invoices due in the period plus arrears, binding each customer's
+  default method; no-method invoices are skipped visibly.
+  `start ID` opens collection.
+- `billing-run-item attempt ID --outcome success|failure --on
+  [--failure-reason]` — success pays through the ordinary payment
+  path in the same transaction; failure climbs a 1/3/7-day retry
+  ladder then exhausts; settled-elsewhere invoices skip, and a
+  success against a revoked or expired method refuses.
+- `billing-run-item due-retries --today`, `billing-run summary ID`,
+  `report --from --to` — ladder pressure, collection rate by value,
+  and failure reasons across runs.
+
+## Technicians
+
+Field technicians carry dated certifications; a shift that
+requires one refuses scheduling when no valid certificate
+covers the window. Rosters report lead coverage per site-day.
+
+- `voltline technician register --name NAME --employee-code CODE [--base-site-id ID]`
+- `voltline technician set-status ID --status active|on_leave|left`
+- `voltline technician add-certification ID --kind KIND --issued-on DATE --expires-on DATE --issuer NAME --certificate-reference REF`
+- `voltline technician-certification revoke ID --reason TEXT`
+- `voltline technician-certification expiring DATE [--within-days N]`
+- `voltline shift-assignment schedule --technician-id ID --site-id ID --role lead|technician|apprentice --starts-at TS --ends-at TS [--required-certification KIND]`
+- `voltline shift-assignment complete|cancel|no-show ID`
+- `voltline site roster ID --from DATE --to DATE`
+- `voltline technician summary ID --today DATE`
+- `voltline shift-assignment coverage-report --from DATE --to DATE`
+
+## Site leases
+
+The ground under a site: rent schedules generated at
+activation, reviews repricing future instalments only, and
+break notice checked against its deadline arithmetically.
+
+- `voltline site-lease draft --site-id ID --landlord NAME --lease-reference REF --starts-on DATE --ends-on DATE --rent-cents N --rent-frequency monthly|quarterly|annual [--break-on DATE] [--notice-days N]`
+- `voltline site-lease activate ID`
+- `voltline site-lease review-rent ID --kind index|market|fixed_uplift --effective-on DATE --new-rent-cents N --basis TEXT`
+- `voltline lease-payment pay ID --paid-on DATE --payment-reference REF`
+- `voltline lease-payment waive ID --reason TEXT`
+- `voltline lease-payment sweep-late DATE`
+- `voltline site-lease serve-notice ID --served-on DATE [--use-break true]`
+- `voltline site-lease end ID --ended-on DATE --reason TEXT`
+- `voltline site-lease summary ID --today DATE`
+- `voltline site-lease report --from DATE --to DATE`
+
+## Referrals
+
+Codes pay both sides only after the referred driver
+completes qualifying sessions inside the window; first
+attribution wins and self-referral refuses.
+
+- `voltline referral-code issue --customer-id ID --code CODE --referrer-reward-cents N --referee-reward-cents N [--qualifying-sessions N] [--window-days N]`
+- `voltline referral-code set-status ID --status active|paused|retired`
+- `voltline referral redeem --code CODE --referee-id ID --on DATE`
+- `voltline referral check-qualification ID --today DATE`
+- `voltline referral pay-rewards ID --on DATE`
+- `voltline referral reject ID --reason TEXT`
+- `voltline referral expire-sweep DATE`
+- `voltline customer referrals ID`
+- `voltline referral report --from DATE --to DATE`
+
+## Safety incidents
+
+Severity sets the regulator notification clock; an incident
+closes only when every corrective action is verified by
+someone other than its owner.
+
+- `voltline safety-incident log --site-id ID --kind KIND --severity minor|moderate|major|critical --occurred-at TS --description TEXT --reported-by NAME`
+- `voltline safety-incident notify-regulator ID [--at TS]`
+- `voltline safety-incident investigate ID --investigator NAME`
+- `voltline safety-incident root-cause ID --root-cause TEXT`
+- `voltline safety-incident add-action ID --action TEXT --owner NAME --due-on DATE`
+- `voltline corrective-action complete ID --done-on DATE --evidence TEXT`
+- `voltline corrective-action verify ID --verified-by NAME --verified-on DATE`
+- `voltline corrective-action sweep-overdue DATE`
+- `voltline safety-incident close ID --closed-on DATE`
+- `voltline safety-incident summary ID --today DATE`
+- `voltline safety-incident report --from DATE --to DATE`
+
+## Capacity expansion
+
+Capital projects adding chargers: milestone gates complete
+in order, spend follows commitment follows budget, and site
+grid capacity rises only at completion.
+
+- `voltline expansion-project propose --site-id ID --name NAME --additional-charge-points N --additional-capacity-kw N --budget-cents N --target-on DATE --business-case TEXT`
+- `voltline expansion-project approve ID --approved-by NAME --approved-on DATE`
+- `voltline expansion-project add-milestone ID --kind KIND --due-on DATE --owner NAME`
+- `voltline expansion-milestone complete ID --done-on DATE`
+- `voltline expansion-milestone block ID --reason TEXT`
+- `voltline expansion-project set-budget-line ID --category CATEGORY --budgeted-cents N`
+- `voltline expansion-project commit-spend ID --category CATEGORY --amount-cents N`
+- `voltline expansion-project record-spend ID --category CATEGORY --amount-cents N`
+- `voltline expansion-project complete ID --completed-on DATE`
+- `voltline expansion-project cancel ID --reason TEXT`
+- `voltline expansion-project summary ID --today DATE`
+- `voltline expansion-project report --from DATE --to DATE`
+
+## Insurance
+
+Policies split premiums into exact instalments, lapse when
+two fall overdue, and claims settle within remaining cover
+after the excess.
+
+- `voltline insurance-policy quote --insurer NAME --policy-number REF --cover-kind KIND --starts-on DATE --ends-on DATE --sum-insured-cents N --annual-premium-cents N [--excess-cents N]`
+- `voltline insurance-policy activate ID [--instalments N]`
+- `voltline premium-instalment pay ID --paid-on DATE --payment-reference REF`
+- `voltline premium-instalment sweep DATE`
+- `voltline insurance-policy reinstate ID`
+- `voltline insurance-policy report-claim ID --incident-on DATE --reported-on DATE --description TEXT --claimed-cents N`
+- `voltline insurance-claim assess ID --assessor NAME --approved-cents N`
+- `voltline insurance-claim settle ID --settled-on DATE`
+- `voltline insurance-claim reject ID --reason TEXT`
+- `voltline insurance-policy expire-sweep DATE`
+- `voltline insurance-policy renewals-due DATE [--within-days N]`
+- `voltline insurance-claim report --from DATE --to DATE`

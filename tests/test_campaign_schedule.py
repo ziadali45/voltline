@@ -12,7 +12,7 @@ from voltline.store import Record, rid
 
 def test_campaign_age_profile(network: dict[str, Record], conn: sqlite3.Connection) -> None:
     stale_campaign = make(conn, "firmware_campaign", name="Stale Rollout",
-                          status="rolling", target_version="2.0.0",
+                          status="rolling",
                           scheduled_for="2026-11-15")
     seeded_point_id = rid(network["charge_point"])
     stale_target = make(conn, "campaign_target", status="updated",
@@ -52,7 +52,7 @@ def test_campaign_weekday_schedule(conn: sqlite3.Connection, network: dict[str, 
     make(conn, "firmware_campaign", name="Monday Draft", status="draft",
          target_version="2.1.0", scheduled_for="2026-12-14")
     saturday_rollout = make(conn, "firmware_campaign", name="Saturday Rollout",
-                            status="completed", target_version="2.0.0",
+                            status="completed",
                             scheduled_for="2026-12-12")
     make(conn, "campaign_target", campaign_id=rid(saturday_rollout),
          charge_point_id=cday_point, status="failed")

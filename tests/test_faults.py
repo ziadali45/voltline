@@ -7,8 +7,8 @@ from datetime import date, datetime
 
 import pytest
 
-from conftest import ACTOR
-from voltline.domain import charging, faults
+from conftest import ACTOR, start_session
+from voltline.domain import faults
 from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.specs import get_entity
 from voltline.store import Record, get_record, rid
@@ -65,11 +65,7 @@ def test_second_blocking_fault_keeps_equipment_down(
 def test_connector_fault_faults_active_session(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    session = charging.start_session(
-        conn, actor=ACTOR, connector_id=rid(network["connector"]),
-        tariff_id=rid(network["tariff"]), customer_id=rid(network["customer"]),
-        start_meter_mwh=0, started_at=T0,
-    )
+    session = start_session(conn, network, start_meter_mwh=0, started_at=T0)
     fault = faults.open_fault(
         conn, actor=ACTOR, charge_point_id=rid(network["charge_point"]),
         connector_id=rid(network["connector"]), code="CABLE", severity="medium",

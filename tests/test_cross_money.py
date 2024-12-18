@@ -15,6 +15,7 @@ from conftest import (
     issued_invoice,
     make,
     payment_for,
+    recorded_payment,
     settlement_for,
     start_session,
 )
@@ -113,17 +114,16 @@ def test_invoice_due_band_customers(
             started_at=at(10, 10, month=11))
     charging.stop_session(conn, rid(dueband_session), actor=ACTOR, end_meter_mwh=21_000_000,
             ended_at=at(10, 11, month=11))
-    dueband_invoice = invoicing.generate_invoice(conn, actor=ACTOR,
-            customer_id=rid(dueband_old), period_start=date(2026, 11, 1), period_end=date(2026,
-            11, 30))
+    dueband_invoice = generated_invoice(
+            conn, network, dueband_old, period_start=date(2026, 11, 1),
+            period_end=date(2026, 11, 30))
     invoicing.issue_invoice(conn, rid(dueband_invoice), actor=ACTOR)
     dueband_payer = make(conn, "customer", email="paid8@example.com")
     completed_session(conn, network, day=9, customer=dueband_payer)
     dueband_paid = generated_invoice(conn, network, dueband_payer)
     invoicing.issue_invoice(conn, rid(dueband_paid), actor=ACTOR)
-    invoicing.record_payment(conn, actor=ACTOR, customer_id=rid(dueband_payer),
-            amount_cents=950, method="card", invoice_id=rid(dueband_paid),
-            received_at=at(12, 12))
+    recorded_payment(conn, network, 950, customer_id=rid(dueband_payer),
+                     invoice_id=rid(dueband_paid), received_at=at(12, 12))
     report = cross_money.invoice_due_band_customers(conn, date(2026, 12, 20))
     expect_rows(report, "bands", "due_band", { "later": {"invoices": 1, "total_cents": 950},
         "overdue_by_date": {"invoices": 1, "outstanding_cents": 950},

@@ -13,7 +13,7 @@ from voltline.errors import ValidationError
 from voltline.spec import SQL_TYPES, Entity, Field
 from voltline.specs import BY_NAME, ENTITIES
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _SYSTEM_IDENTIFIERS = frozenset(
     {
@@ -53,12 +53,20 @@ def ident(name: str) -> str:
     return f'"{name}"'
 
 
-def _column_ddl(field: Field) -> str:
+def _column_ddl(field: Field, *, for_alter: bool = False) -> str:
     parts = [ident(field.name), SQL_TYPES[field.kind]]
-    if field.required:
+    # SQLite cannot add a NOT NULL or UNIQUE column to a populated
+    # table; an added column carries its spec default instead and
+    # validation enforces required/unique on every write.
+    if field.required and not for_alter:
         parts.append("NOT NULL")
-    if field.unique:
+    if field.unique and not for_alter:
         parts.append("UNIQUE")
+    if for_alter and isinstance(field.default, int) and not isinstance(
+            field.default, bool):
+        parts.append(f"DEFAULT {field.default}")
+    if for_alter and isinstance(field.default, str):
+        parts.append("DEFAULT '" + field.default.replace("'", "''") + "'")
     if field.kind == "ref" and field.ref is not None:
         target = BY_NAME[field.ref]
         parts.append(f"REFERENCES {ident(target.table)}({ident('id')})")
@@ -82,6 +90,12 @@ def create_table_sql(entity: Entity) -> str:
     for group in entity.unique_together:
         columns.append(f"UNIQUE ({', '.join(ident(name) for name in group)})")
     return f"CREATE TABLE IF NOT EXISTS {ident(entity.table)} ({', '.join(columns)})"
+
+
+def add_column_sql(entity: Entity, field: Field) -> str:
+    """ALTER TABLE adding one spec column an older table lacks."""
+    return (f"ALTER TABLE {ident(entity.table)} "
+            f"ADD COLUMN {_column_ddl(field, for_alter=True)}")
 
 
 def index_sql(entity: Entity) -> list[str]:

@@ -19,9 +19,18 @@ from pathlib import Path
 import pytest
 
 from voltline.cli import main
-from voltline.domain import campaigns, charging, faults, invoicing, loadmgmt, reservations, roaming
+from voltline.domain import (
+    accounts,
+    campaigns,
+    charging,
+    faults,
+    invoicing,
+    loadmgmt,
+    reservations,
+    roaming,
+)
 from voltline.specs import get_entity
-from voltline.store import Record, connect, create_record, initialise, rid
+from voltline.store import Record, connect, create_record, get_record, initialise, rid
 from voltline.timeutil import UTC
 
 ACTOR = "test-operator"
@@ -121,6 +130,93 @@ def make(conn: object, entity: str, **overrides: object) -> Record:
                    "session_fee_cents": 50, "status": "active"},
         "roaming_partner": {"name": f"Partner {n}", "code": f"PARTNER-{n}",
                             "commission_bps": 1000},
+        "service_contract": {"vendor": f"Vendor {n}", "tier": "standard",
+                             "monthly_fee_cents": 25_000, "response_hours": 24,
+                             "starts_on": "2026-01-01", "ends_on": "2026-12-31",
+                             "status": "active"},
+        "inspection": {"kind": "electrical", "scheduled_for": "2026-12-15"},
+        "warranty_claim": {"vendor": f"Vendor {n}", "claimed_on": "2026-12-10",
+                           "amount_cents": 40_000},
+        "storage_unit": {"name": f"Battery {n}", "chemistry": "lfp",
+                         "capacity_kwh": 500, "max_discharge_kw": 250,
+                         "status": "online"},
+        "storage_dispatch": {"direction": "discharge", "reason": "peak_shaving",
+                             "starts_at": "2026-12-10T17:00:00Z",
+                             "ends_at": "2026-12-10T19:00:00Z",
+                             "planned_energy_mwh": 400_000_000},
+        "renewable_certificate": {"source": "solar", "serial": f"CERT-{n}",
+                                  "period_start": "2026-12-01",
+                                  "period_end": "2026-12-31",
+                                  "energy_mwh": 50_000_000_000},
+        "credit_note": {"amount_cents": 5_000, "reason": "goodwill"},
+        "refund": {"amount_cents": 5_000, "method": "original",
+                   "requested_at": "2026-12-15T10:00:00Z"},
+        "dunning_case": {"stage": "reminder", "opened_on": "2026-12-15",
+                         "amount_cents": 9_500},
+        "fleet_account": {"code": f"FLEET-{n}", "name": f"Fleet {n}",
+                          "billing_mode": "monthly", "credit_limit_cents": 0},
+        "fleet_driver": {"driver_code": f"DRV-{n}", "name": f"Driver {n}",
+                         "licence_class": "car", "monthly_cap_cents": 20_000},
+        "fleet_assignment": {"starts_on": "2026-12-01",
+                             "odometer_start_km": 45_000},
+        "fault": {"code": f"F-{n}", "severity": "low",
+                  "reported_at": "2026-12-10T09:00:00Z"},
+        "maintenance_job": {"title": f"Job {n}", "scheduled_for": "2026-12-15"},
+        "load_event": {"starts_at": "2026-12-10T17:00:00Z",
+                       "ends_at": "2026-12-10T19:00:00Z", "cap_kw": 200,
+                       "reason": "peak_shaving"},
+        "notification": {"channel": "email", "template": "receipt"},
+        "api_key": {"label": f"key-{n}"},
+        "firmware_campaign": {"name": f"Campaign {n}", "target_version": "2.0.0"},
+        "invoice": {"period_start": "2026-12-01", "period_end": "2026-12-31"},
+        "payment": {"amount_cents": 950, "method": "card",
+                    "received_at": "2026-12-10T10:00:00Z"},
+        "settlement": {"period_start": "2026-12-01", "period_end": "2026-12-31"},
+        "reservation": {"starts_at": "2026-12-10T10:00:00Z",
+                        "ends_at": "2026-12-10T12:00:00Z"},
+        "meter_reading": {"recorded_at": "2026-12-10T10:30:00Z",
+                          "meter_mwh": 11_000_000},
+        "tariff_band": {"label": f"band-{n}", "start_minute": 60,
+                        "end_minute": 1439, "rate_cents_per_kwh": 30},
+        "access_credential": {"identifier": f"CRED-{n}", "kind": "rfid",
+                              "expires_on": "2027-12-31"},
+        "access_grant": {"starts_on": "2026-12-01"},
+        "access_attempt": {"attempted_at": "2026-12-02T09:00:00Z",
+                           "outcome": "granted", "reason": "ok"},
+        "grid_constraint": {"kind": "import_cap", "limit_kw": 200,
+                            "starts_at": "2026-12-10T17:00:00Z",
+                            "ends_at": "2026-12-10T20:00:00Z",
+                            "source": "dso", "reference": f"GRID-{n}"},
+        "flexibility_offer": {"direction": "reduce", "offered_kw": 100,
+                              "price_cents_per_kw": 30,
+                              "starts_at": "2026-12-10T17:00:00Z",
+                              "ends_at": "2026-12-10T20:00:00Z"},
+        "curtailment_event": {"starts_at": "2026-12-10T17:00:00Z",
+                              "ends_at": "2026-12-10T20:00:00Z",
+                              "target_kw": 100},
+        "spare_part": {"sku": f"PART-{n}", "name": f"Part {n}",
+                       "category": "connector", "unit_cost_cents": 10_000,
+                       "reorder_level": 2},
+        "part_stock": {"on_hand": 0, "reserved": 0},
+        "part_movement": {"kind": "receipt", "quantity": 1,
+                          "recorded_at": "2026-12-10T09:00:00Z"},
+        "queue_policy": {},
+        "queue_entry": {"connector_standard": "ccs",
+                        "joined_at": "2026-12-10T09:00:00Z"},
+        "queue_offer": {"offered_at": "2026-12-10T09:05:00Z",
+                        "expires_at": "2026-12-10T09:15:00Z"},
+        "payment_dispute": {"reason": "fraudulent", "amount_cents": 950,
+                            "opened_at": "2026-12-12T10:00:00Z",
+                            "evidence_due_at": "2026-12-19T10:00:00Z"},
+        "dispute_evidence": {"kind": "receipt", "reference": "receipt-1",
+                             "submitted_at": "2026-12-13T10:00:00Z"},
+        "support_ticket": {"category": "cannot_charge",
+                           "subject": "Connector will not start",
+                           "opened_at": "2026-12-10T09:00:00Z",
+                           "sla_due_at": "2026-12-11T09:00:00Z"},
+        "ticket_message": {"author_kind": "customer",
+                           "body": "The plug will not lock.",
+                           "sent_at": "2026-12-10T09:05:00Z"},
     }
     values = {**defaults.get(entity, {}), **overrides}
     return create_record(conn, get_entity(entity), values, actor=ACTOR)  # type: ignore[arg-type]
@@ -230,6 +326,18 @@ def start_session(conn: object, network: dict[str, Record], **kw: object) -> Rec
     return charging.start_session(conn, **values)  # type: ignore[arg-type]
 
 
+def make_many(conn: object, entity: str, *rows: dict[str, object],
+              **common: object) -> list[Record]:
+    """Seed several records of one entity sharing common fields.
+
+    Split-report tests seed a handful of rows differing in two or
+    three fields; spelling the shared references and defaults on
+    every make() call buried the fields each row exists to vary.
+    Row values win over common ones.
+    """
+    return [make(conn, entity, **{**common, **row}) for row in rows]
+
+
 def make_band(conn: object, tariff_id: int, **overrides: object) -> Record:
     """A tariff band with whole-day defaults; overrides win."""
     values: dict[str, object] = {
@@ -253,11 +361,11 @@ def generated_invoice(conn: object, network: dict[str, Record],
                       customer: Record | None = None,
                       **kw: object) -> Record:
     """December invoice for a customer; overrides win."""
-    return invoicing.generate_invoice(
-        conn, actor=ACTOR,  # type: ignore[arg-type]
-        customer_id=rid(customer or network["customer"]),
-        period_start=DEC[0], period_end=DEC[1], **kw,  # type: ignore[arg-type]
-    )
+    invoice_args: dict[str, object] = {
+        "actor": ACTOR, "customer_id": rid(customer or network["customer"]),
+        "period_start": DEC[0], "period_end": DEC[1]}
+    invoice_args.update(kw)
+    return invoicing.generate_invoice(conn, **invoice_args)  # type: ignore[arg-type]
 
 
 def settlement_for(conn: object, partner: Record,
@@ -266,6 +374,45 @@ def settlement_for(conn: object, partner: Record,
     return roaming.generate_settlement(
         conn, actor=ACTOR, partner_id=rid(partner),  # type: ignore[arg-type]
         period_start=DEC[0], period_end=DEC[1], **kw)  # type: ignore[arg-type]
+
+
+def opened_fault(conn: object, network: dict[str, Record], code: str,
+                 severity: str, **kw: object) -> Record:
+    """A fault opened on the seeded charge point; overrides win."""
+    fault_args: dict[str, object] = {
+        "actor": ACTOR, "charge_point_id": rid(network["charge_point"]),
+        "code": code, "severity": severity}
+    fault_args.update(kw)
+    return faults.open_fault(conn, **fault_args)  # type: ignore[arg-type]
+
+
+def queued_notification(conn: object, network: dict[str, Record],
+                        channel: str, template: str, **kw: object) -> Record:
+    """A notification queued for the seeded customer; overrides win."""
+    note_args: dict[str, object] = {
+        "actor": ACTOR, "customer_id": rid(network["customer"]),
+        "channel": channel, "template": template}
+    note_args.update(kw)
+    return campaigns.queue_notification(conn, **note_args)  # type: ignore[arg-type]
+
+
+def recorded_payment(conn: object, network: dict[str, Record],
+                     amount_cents: int, **kw: object) -> Record:
+    """A payment recorded for the seeded customer; overrides win."""
+    pay_args: dict[str, object] = {
+        "actor": ACTOR, "customer_id": rid(network["customer"]),
+        "amount_cents": amount_cents, "method": "card"}
+    pay_args.update(kw)
+    return invoicing.record_payment(conn, **pay_args)  # type: ignore[arg-type]
+
+
+def issued_key(conn: object, network: dict[str, Record], label: str,
+               **kw: object) -> Record:
+    """An API key issued to the seeded customer; overrides win."""
+    key_args: dict[str, object] = {"actor": ACTOR, "label": label,
+                                   "customer_id": rid(network["customer"])}
+    key_args.update(kw)
+    return accounts.issue_api_key(conn, **key_args)  # type: ignore[arg-type]
 
 
 def scheduled_job(conn: object, network: dict[str, Record], title: str,
@@ -361,6 +508,23 @@ def at(day: int, hour: int = 10, minute: int = 0,
     return datetime(2026, month, day, hour, minute, tzinfo=UTC)
 
 
+def field_of(conn: object, entity: str, record_id: object,
+             field: str) -> object:
+    """One field of a record, read back through the store."""
+    record = get_record(conn, get_entity(entity), int(record_id))  # type: ignore[arg-type]
+    return record[field]
+
+
+def customer_balance(conn: object, customer_id: object) -> object:
+    """A customer's running balance in cents, read back fresh."""
+    return field_of(conn, "customer", customer_id, "balance_cents")
+
+
+def status_of(conn: object, entity: str, record_id: object) -> object:
+    """Current status of one record, read back through the store."""
+    return field_of(conn, entity, record_id, "status")
+
+
 def expect(report: Record, *, hidden: tuple[str, ...] = (),
            **fields: object) -> None:
     """Exact report fields, plus text that must never render."""
@@ -373,7 +537,8 @@ def expect(report: Record, *, hidden: tuple[str, ...] = (),
 def expect_rows(report: Record, rows_key: str, key: str,
                 expected: dict[str, dict[str, object]], *,
                 hidden: tuple[str, ...] = (),
-                count: int | None = None, **totals: object) -> None:
+                count: int | None = None, zero: object = None,
+                **totals: object) -> None:
     """Exact fields per labelled row, plus report totals.
 
     Replaces the by-label dict plus one assert per field that every
@@ -385,6 +550,11 @@ def expect_rows(report: Record, rows_key: str, key: str,
     if count is not None:
         assert len(rows) == count
     by_label = {row[key]: row for row in rows}
+    if zero is not None:
+        assert zero in by_label, zero
+        for field, value in by_label[zero].items():
+            if field != key:
+                assert value == 0, (zero, field, value)
     for label, fields in expected.items():
         assert label in by_label, label
         for field, value in fields.items():

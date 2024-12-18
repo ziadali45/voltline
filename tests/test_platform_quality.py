@@ -10,6 +10,7 @@ import pytest
 from conftest import ACTOR, completed_session, make, seeded_booking, seeded_fault, seeded_job
 from voltline.domain import audit_quality, charging, platform_quality
 from voltline.errors import ValidationError
+from voltline.specs import ENTITIES
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
@@ -22,7 +23,7 @@ def test_reference_scan(conn: sqlite3.Connection, network: dict[str, Record]) ->
     assert sound_report["orphan_total"] == 0
     assert sound_report["broken_references"] == []
     assert sound_report["references_checked"] > 20
-    assert sound_report["entities_checked"] == 21
+    assert sound_report["entities_checked"] == len(ENTITIES)
     # Written around the domain with enforcement off: the state this
     # scan exists to catch, which no domain path can produce.
     conn.execute("PRAGMA foreign_keys = OFF")
@@ -90,14 +91,14 @@ def test_export_size_estimate(conn: sqlite3.Connection, network: dict[str, Recor
     estimate = platform_quality.export_size_estimate(conn)
     assert estimate["format"] == "voltline-transfer"
     assert estimate["document_bytes"] > estimate["compact_entity_bytes"] > 0
-    assert estimate["entity_count"] == 21
+    assert estimate["entity_count"] == len(ENTITIES)
     by_entity = {entry["entity"]: entry for entry in estimate["entities"]}
     assert by_entity["session"]["records"] == 2
     assert by_entity["site"]["records"] == 1
     assert by_entity["session"]["compact_bytes"] > by_entity["site"]["compact_bytes"]
     assert by_entity["session"]["bytes_per_record"] > 0
     shares = sum(entry["share_permille"] for entry in estimate["entities"])
-    assert 990 <= shares <= 1010
+    assert shares == 1000
     assert estimate["largest_entity"] == estimate["entities"][0]["entity"]
     assert estimate["total_records"] == sum(
         entry["records"] for entry in estimate["entities"])

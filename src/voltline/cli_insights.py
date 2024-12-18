@@ -9,10 +9,9 @@ quality verbs live in cli_insights_ops; INSIGHT_VERBS joins both.
 
 from __future__ import annotations
 
-import argparse
-
 from voltline.cli_analysis import ANALYSIS_VERBS
 from voltline.cli_common import (
+    AMOUNT_CENTS_ARG,
     IDLE_MINUTES_ARG,
     LIMIT_ARGS,
     PERIOD_ARGS,
@@ -22,12 +21,10 @@ from voltline.cli_common import (
     arg,
     period_verb,
     record_verb,
-    register_verbs,
     today_verb,
     ts_arg,
 )
 from voltline.cli_cross import CROSS_VERBS
-from voltline.cli_cross_ops import CROSS_OPS_VERBS
 from voltline.cli_insights_ops import OPS_VERBS
 from voltline.domain import (
     booking_slots,
@@ -127,7 +124,7 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          invoice_insights.invoice_aging),
     Verb("customer", "payment-allocation", "preview payment spread",
          invoice_insights.payment_allocation_preview, with_id=True, actor=False,
-         args=(arg("--amount-cents", int, required=True),)),
+         args=(AMOUNT_CENTS_ARG,)),
     Verb("invoice", "credit-note-preview", "credit note effect preview",
          invoice_insights.credit_note_preview, with_id=True, actor=False,
          args=(arg("--credit-cents", int, required=True),)),
@@ -172,10 +169,5 @@ INSIGHT_VERBS: tuple[Verb, ...] = (
          load_audit.cap_compliance, with_id=True),
     *ANALYSIS_VERBS,
     *CROSS_VERBS,
-    *CROSS_OPS_VERBS,
     *OPS_VERBS,
 )
-
-
-def register_insight_commands(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    register_verbs(subparsers, INSIGHT_VERBS)

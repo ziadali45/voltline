@@ -9,11 +9,11 @@ from voltline.domain.common import (
     BALANCE_BANDS,
     CREDIT_BANDS,
     band_report,
+    period_bands,
 )
 from voltline.specs_network import CHARGE_POINT_STATUSES
 from voltline.specs_platform import LOAD_REASONS
 from voltline.store import Record
-from voltline.timeutil import period_bounds
 
 
 def campaign_target_charge_point_status(conn: sqlite3.Connection) -> Record:
@@ -49,7 +49,7 @@ def load_event_reason_site_country(conn: sqlite3.Connection, start: date, end: d
     hides both. Reason rows carry country spread and capped duration
     beside cap size.
     """
-    return band_report(conn, "SELECT lcr.reason AS reason, COUNT(*) AS events, "
+    return period_bands(conn, "SELECT lcr.reason AS reason, COUNT(*) AS events, "
         "COALESCE(SUM(lcr.status = 'completed'), 0) AS completed, COALESCE(SUM(lcr.status = "
         "'active'), 0) AS active_events, COALESCE(SUM(lcr.status = 'scheduled'), 0) AS "
         "scheduled, COALESCE(SUM(lcr.cap_kw), 0) AS cap_kw_total, "
@@ -59,13 +59,13 @@ def load_event_reason_site_country(conn: sqlite3.Connection, start: date, end: d
         "'active'), 0) AS active_site_events FROM load_events lcr JOIN sites lcs ON lcs.id "
         "= lcr.site_id WHERE lcr.starts_at >= ? AND lcr.starts_at < ? GROUP BY reason ORDER "
         "BY events DESC, reason",
-        period_bounds(start, end), rows_key="reasons", key="reason", labels=LOAD_REASONS,
+        start, end, rows_key="reasons", key="reason", labels=LOAD_REASONS,
         ints=("events", "completed", "active_events", "scheduled", "cap_kw_total",
         "duration_minutes", "sites", "countries", "active_site_events"),
         derived=(("average_duration_milli_minutes", "avg_milli", "duration_minutes", "events"),
         ("average_cap_milli_kw", "avg_milli", "cap_kw_total", "events"),
         ("completion_permille", "permille", "completed", "events")), totals=("events",
-        "cap_kw_total", "duration_minutes"), period=(start, end))
+        "cap_kw_total", "duration_minutes"))
 
 
 def notification_customer_credit_band(conn: sqlite3.Connection) -> Record:

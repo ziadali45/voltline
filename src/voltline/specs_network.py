@@ -20,7 +20,7 @@ SITE = entity("site", "sites", "A physical charging location with a grid connect
     kw("grid_capacity_kw", required=True, minimum=1, maximum=100_000),
     text("contact_email", max_length=254),
     text("notes", max_length=1000),
-)
+    domain_writes_only=False)
 
 CHARGE_POINT = entity("charge_point", "charge_points", "A charging station installed at a site.",
     ref_to("site"),
@@ -32,7 +32,7 @@ CHARGE_POINT = entity("charge_point", "charge_points", "A charging station insta
     kw("max_power_kw", required=True, minimum=1, maximum=2000),
     day("installed_on"),
     stamp("last_heartbeat_at"),
-)
+    domain_writes_only=False)
 
 CONNECTOR = entity("connector", "connectors",
     "One plug on a charge point; the unit drivers reserve and use.",
@@ -42,6 +42,6 @@ CONNECTOR = entity("connector", "connectors",
     kw("max_power_kw", required=True, minimum=1, maximum=2000),
     status(CONNECTOR_STATUSES, "available"),
     integer("cable_length_m", minimum=1, maximum=30),
-    unique_together=(("charge_point_id", "label"),))
+    unique_together=(("charge_point_id", "label"),), domain_writes_only=False)
 
 NETWORK_ENTITIES = (SITE, CHARGE_POINT, CONNECTOR)

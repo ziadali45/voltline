@@ -13,7 +13,7 @@ import sqlite3
 from datetime import datetime, timedelta
 
 from voltline.domain.charging import start_session
-from voltline.domain.common import apply, as_int, insert, load, require_status
+from voltline.domain.common import apply, as_int, insert, load, require_status, transition
 from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, parse_ts, resolve_moment, validate_window
@@ -75,10 +75,8 @@ def book_reservation(
 
 
 def cancel_reservation(conn: sqlite3.Connection, reservation_id: int, *, actor: str) -> Record:
-    with transaction(conn):
-        reservation = load(conn, "reservation", reservation_id)
-        require_status(reservation, "reservation", ("booked",), "cancel")
-        return apply(conn, "reservation", reservation_id, actor, status="cancelled")
+    return transition(conn, "reservation", reservation_id, target="cancelled",
+                      actor=actor, allowed=("booked",), verb="cancel")
 
 
 def check_in(

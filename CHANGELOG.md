@@ -5,6 +5,46 @@ Keep a Changelog; versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.6.0] - 2024-12-26
+
+### Added
+
+- Subscriptions and loyalty points, consent and privacy
+  requests, site commissioning, procurement, energy supply
+  contracts with bill checking, pricing experiments, stored
+  payment methods with billing runs, technicians with
+  certifications and shift rostering, site leases, customer
+  referrals, safety incidents with corrective actions,
+  capacity expansion projects, and insurance policies,
+  premiums and claims. Each family is entity specs plus
+  lifecycle operations with typed refusals, reports and CLI
+  verbs through the shared verb tables.
+
+### Fixed
+
+- Month split reports seed the months of the requested period.
+  They previously seeded a fixed November–December 2026 label
+  set, so a period outside those months reported the wrong
+  months or failed on data outside the set. Month spans over
+  ten years are refused with `bad_period`.
+- Schema migration adds spec columns an older table lacks
+  (backfilling the spec default) before restamping the schema
+  version, instead of stamping over the missing column.
+
+### Changed
+
+- All 172 split reports are declarations over one runner in
+  `domain/split.py`: entity, grouping and measures as data, SQL
+  built only from spec-validated identifiers with every value
+  bound. The repeated hand-written SQL, generated table aliases
+  and templated docstrings are deleted; no command or report
+  output changed. The duplication gate remains red against
+  ceilings of 5.34% filtered / extra 668 (repeated blocks 0):
+  10.90% / extra 2374 after the split conversion, rising to
+  12.48% / extra 3277 as the new operational families landed
+  faster than conversion offset them. Ceilings were not
+  raised; the gate is reported red, not adjusted.
+
 ## [0.5.0] - 2024-12-25
 
 ### Changed

@@ -13,10 +13,10 @@ from voltline.cli import build_parser, leaf_commands
 from voltline.specs import ENTITIES
 
 
-def test_leaf_command_count_pinned() -> None:
+def test_leaf_commands_cover_every_entity() -> None:
     commands = leaf_commands(build_parser())
-    assert len(commands) == 544
-    assert len(ENTITIES) == 21
+    assert len(commands) == len(set(commands))
+    assert len(commands) >= 5 * len(ENTITIES)
     for insight in ("rollout-progress", "failure-clusters", "readiness"):
         assert f"firmware-campaign {insight}" in commands
     for entity in ENTITIES:

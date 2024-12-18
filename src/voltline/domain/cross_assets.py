@@ -10,11 +10,12 @@ from voltline.domain.common import (
     POWER_BANDS,
     band_report,
     label_report,
+    period_bands,
+    period_labels,
 )
 from voltline.specs_network import CONNECTOR_STANDARDS
 from voltline.specs_people import CUSTOMER_STATUSES
 from voltline.store import Record
-from voltline.timeutil import period_bounds
 
 
 def site_grid_capacity_band_sessions(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -24,7 +25,7 @@ def site_grid_capacity_band_sessions(conn: sqlite3.Connection, start: date, end:
     capacity band shows whether small connections are saturated with
     demand or simply small, which decides where upgrades pay.
     """
-    return band_report(conn, "SELECT CASE WHEN gss.grid_capacity_kw < 200 THEN 'under_200kw' "
+    return period_bands(conn, "SELECT CASE WHEN gss.grid_capacity_kw < 200 THEN 'under_200kw' "
         "WHEN gss.grid_capacity_kw < 500 THEN '200_to_499kw' WHEN gss.grid_capacity_kw < "
         "1000 THEN '500_to_999kw' ELSE '1000_plus_kw' END AS grid_band, COUNT(DISTINCT "
         "gss.id) AS sites, COUNT(DISTINCT gsp.id) AS charge_points, COUNT(DISTINCT gsc.id) "
@@ -35,12 +36,12 @@ def site_grid_capacity_band_sessions(conn: sqlite3.Connection, start: date, end:
         "sessions gsss ON gsss.connector_id = gsc.id AND gsss.status = 'completed' AND "
         "gsss.ended_at >= ? AND gsss.ended_at < ? GROUP BY grid_band ORDER BY sites DESC, "
         "grid_band",
-        period_bounds(start, end), rows_key="bands", key="grid_band", labels=GRID_BANDS,
+        start, end, rows_key="bands", key="grid_band", labels=GRID_BANDS,
         ints=("sites", "charge_points", "connectors", "sessions", "energy_mwh", "amount_cents",
         "customers"), derived=(("sessions_per_site_milli", "avg_milli", "sessions", "sites"),
         ("session_share_permille", "share", "sessions", "sessions"),
         ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions")), totals=("sites",
-        "sessions", "energy_mwh", "amount_cents"), period=(start, end))
+        "sessions", "energy_mwh", "amount_cents"))
 
 
 def charge_point_power_band_faults(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -50,7 +51,7 @@ def charge_point_power_band_faults(conn: sqlite3.Connection, start: date, end: d
     Faults per charge point by power band shows whether the rapid
     fleet needs a different maintenance regime from the slow one.
     """
-    return band_report(conn, "SELECT CASE WHEN pfc.max_power_kw < 22 THEN 'under_22kw' WHEN "
+    return period_bands(conn, "SELECT CASE WHEN pfc.max_power_kw < 22 THEN 'under_22kw' WHEN "
         "pfc.max_power_kw < 50 THEN '22_to_49kw' WHEN pfc.max_power_kw < 150 THEN "
         "'50_to_149kw' ELSE '150_plus_kw' END AS power_band, COUNT(DISTINCT pfc.id) AS "
         "charge_points, COUNT(DISTINCT pfc.site_id) AS sites, COUNT(DISTINCT pfc.vendor) AS "
@@ -60,13 +61,13 @@ def charge_point_power_band_faults(conn: sqlite3.Connection, start: date, end: d
         "'closed')), 0) AS resolved_faults FROM charge_points pfc LEFT JOIN faults pff ON "
         "pff.charge_point_id = pfc.id AND pff.reported_at >= ? AND pff.reported_at < ? "
         "GROUP BY power_band ORDER BY charge_points DESC, power_band",
-        period_bounds(start, end), rows_key="bands", key="power_band", labels=POWER_BANDS,
+        start, end, rows_key="bands", key="power_band", labels=POWER_BANDS,
         ints=("charge_points", "sites", "vendors", "faults", "severe", "open_faults",
         "resolved_faults"),
         derived=(("faults_per_point_milli", "avg_milli", "faults", "charge_points"),
         ("severe_permille", "permille", "severe", "faults"),
         ("open_permille", "permille", "open_faults", "faults")), totals=("charge_points",
-        "faults", "severe", "open_faults"), period=(start, end))
+        "faults", "severe", "open_faults"))
 
 
 def connector_standard_maintenance(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -76,7 +77,7 @@ def connector_standard_maintenance(conn: sqlite3.Connection, start: date, end: d
     standard says what breaking costs. Joining maintenance through
     connector-pinned faults prices each standard's reliability.
     """
-    return band_report(conn, "SELECT stc.standard AS standard, COUNT(DISTINCT stc.id) AS "
+    return period_bands(conn, "SELECT stc.standard AS standard, COUNT(DISTINCT stc.id) AS "
         "connectors, COUNT(DISTINCT stf.id) AS faults, COUNT(DISTINCT CASE WHEN "
         "stf.severity IN ('high', 'critical') THEN stf.id END) AS severe_faults, "
         "COUNT(stj.id) AS jobs, COALESCE(SUM(stj.status = 'completed'), 0) AS "
@@ -85,13 +86,13 @@ def connector_standard_maintenance(conn: sqlite3.Connection, start: date, end: d
         "JOIN faults stf ON stf.connector_id = stc.id AND stf.reported_at >= ? AND "
         "stf.reported_at < ? LEFT JOIN maintenance_jobs stj ON stj.fault_id = stf.id GROUP "
         "BY standard ORDER BY connectors DESC, standard",
-        period_bounds(start, end), rows_key="standards", key="standard",
+        start, end, rows_key="standards", key="standard",
         labels=CONNECTOR_STANDARDS, ints=("connectors", "faults", "severe_faults", "jobs",
         "completed_jobs", "estimated_cents", "actual_cents"),
         derived=(("jobs_per_fault_milli", "avg_milli", "jobs", "faults"),
         ("job_completion_permille", "permille", "completed_jobs", "jobs"),
         ("actual_vs_estimate_permille", "permille", "actual_cents", "estimated_cents")),
-        totals=("connectors", "faults", "jobs", "actual_cents"), period=(start, end))
+        totals=("connectors", "faults", "jobs", "actual_cents"))
 
 
 def vehicle_make_customers(conn: sqlite3.Connection) -> Record:
@@ -150,7 +151,7 @@ def site_country_reservations(conn: sqlite3.Connection, start: date, end: date) 
     enforcement. Reservations by site country, unknown apart, shows
     which market's bookings can be trusted.
     """
-    return label_report(conn, "SELECT COALESCE(crs.country_code, 'unknown') AS country_code, "
+    return period_labels(conn, "SELECT COALESCE(crs.country_code, 'unknown') AS country_code, "
         "COUNT(DISTINCT crs.id) AS sites, COUNT(DISTINCT crc2.id) AS connectors, "
         "COUNT(crr2.id) AS reservations, COALESCE(SUM(crr2.status = 'completed'), 0) AS "
         "completed, COALESCE(SUM(crr2.status = 'booked'), 0) AS booked, "
@@ -161,10 +162,10 @@ def site_country_reservations(conn: sqlite3.Connection, start: date, end: date) 
         "crc2.charge_point_id = crp.id LEFT JOIN reservations crr2 ON crr2.connector_id = "
         "crc2.id AND crr2.starts_at >= ? AND crr2.starts_at < ? GROUP BY country_code ORDER "
         "BY sites DESC, country_code",
-        period_bounds(start, end), rows_key="countries", strs=("country_code", ), ints=("sites",
+        start, end, rows_key="countries", strs=("country_code", ), ints=("sites",
         "connectors", "reservations", "completed", "booked", "no_show", "cancelled",
         "hold_fees_cents", "customers"),
         derived=(("no_show_permille", "permille", "no_show", "reservations"),
         ("completion_permille", "permille", "completed", "reservations"),
         ("reservations_per_site_milli", "avg_milli", "reservations", "sites")), totals=("sites",
-        "reservations", "hold_fees_cents"), period=(start, end))
+        "reservations", "hold_fees_cents"))
