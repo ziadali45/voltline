@@ -224,10 +224,30 @@ def limit_verb(group: str, name: str, help_text: str,
 
 def today_verb(group: str, name: str, help_text: str,
                func: Callable[..., object], *,
-               extra: tuple[Arg, ...] = ()) -> Verb:
+               extra: tuple[Arg, ...] = (), with_id: bool = False) -> Verb:
     """A read-only aging verb anchored on an explicit --today date."""
-    return Verb(group, name, help_text, func, actor=False,
+    return Verb(group, name, help_text, func, actor=False, with_id=with_id,
                 args=(*TODAY_ARGS, *extra))
+
+
+def sweep_verb(group: str, name: str, help_text: str,
+               func: Callable[..., object], *,
+               extra: tuple[Arg, ...] = ()) -> Verb:
+    """A mutating date sweep: actor required, --today positional.
+
+    Expiry and overdue sweeps share this shape and differ from
+    today_verb only in writing, so the actor requirement lives
+    here rather than being restated (or forgotten) per table.
+    """
+    return Verb(group, name, help_text, func,
+                args=(*TODAY_ARGS, *extra))
+
+
+def reason_verb(group: str, name: str, help_text: str,
+                func: Callable[..., object]) -> Verb:
+    """A lifecycle verb over one record that must state its reason."""
+    return Verb(group, name, help_text, func, with_id=True,
+                args=(REASON_ARG,))
 
 
 def today_limit_verb(group: str, name: str, help_text: str,
