@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import CUSTOMER_ID_ARG, REASON_ARG, Verb, arg, bool_arg, date_arg
+from voltline.cli_common import (
+    CUSTOMER_ID_ARG,
+    REASON_ARG,
+    Verb,
+    arg,
+    bool_arg,
+    date_arg,
+    today_verb,
+)
 from voltline.domain import loyalty_ops, subscription_ops
 
 SUBSCRIPTION_VERBS: tuple[Verb, ...] = (
@@ -48,10 +56,9 @@ SUBSCRIPTION_VERBS: tuple[Verb, ...] = (
          subscription_ops.record_usage, with_id=True, args=(
              arg("--energy-mwh", int, required=True),
              arg("--on", date_arg, required=True))),
-    Verb("customer-subscription", "report",
+    today_verb("customer-subscription", "report",
          "enrolment statuses, recurring fees and allowance use",
-         subscription_ops.subscription_report, actor=False,
-         args=(arg("--today", date_arg, required=True, positional=True),)),
+         subscription_ops.subscription_report),
     Verb("points-entry", "award", "award loyalty points as a dated bucket",
          loyalty_ops.award_points, args=(
              CUSTOMER_ID_ARG,
@@ -76,7 +83,6 @@ SUBSCRIPTION_VERBS: tuple[Verb, ...] = (
          "zero point buckets past their last valid day",
          loyalty_ops.expire_points,
          args=(arg("--today", date_arg, required=True),)),
-    Verb("customer", "loyalty", "points balance, tier and near-term expiry",
-         loyalty_ops.customer_loyalty, actor=False, with_id=True,
-         args=(arg("--today", date_arg, required=True, positional=True),)),
+    today_verb("customer", "loyalty", "points balance, tier and near-term expiry",
+         loyalty_ops.customer_loyalty, with_id=True),
 )

@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import CUSTOMER_ID_ARG, Verb, arg, bool_arg, date_arg, period_verb
+from voltline.cli_common import (
+    CUSTOMER_ID_ARG,
+    Verb,
+    arg,
+    bool_arg,
+    date_arg,
+    period_verb,
+    today_verb,
+)
 from voltline.domain import billing_run_ops
 from voltline.specs_billing_run import METHOD_KINDS
 
@@ -39,10 +47,9 @@ BILLING_RUN_VERBS: tuple[Verb, ...] = (
          billing_run_ops.attempt_collection, with_id=True, args=(
              arg("--outcome", required=True, choices=("success", "failure")),
              arg("--on", date_arg, required=True), arg("--failure-reason"))),
-    Verb("billing-run-item", "due-retries",
+    today_verb("billing-run-item", "due-retries",
          "retry-scheduled items whose spacing has elapsed",
-         billing_run_ops.due_retries, actor=False,
-         args=(arg("--today", date_arg, required=True, positional=True),)),
+         billing_run_ops.due_retries),
     Verb("billing-run", "summary", "item outcomes and collection rate",
          billing_run_ops.billing_run_summary, actor=False, with_id=True),
     period_verb("billing-run", "report",
