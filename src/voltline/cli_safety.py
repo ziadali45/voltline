@@ -2,7 +2,17 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import AT_ARG, SITE_ID_ARG, Verb, arg, date_arg, period_verb, ts_arg
+from voltline.cli_common import (
+    AT_ARG,
+    SITE_ID_ARG,
+    Verb,
+    arg,
+    date_arg,
+    period_verb,
+    sweep_verb,
+    today_verb,
+    ts_arg,
+)
 from voltline.domain import safety_ops
 from voltline.specs_safety import INCIDENT_KINDS, SEVERITIES
 
@@ -46,18 +56,16 @@ SAFETY_VERBS: tuple[Verb, ...] = (
          safety_ops.verify_action, with_id=True, args=(
              arg("--verified-by", required=True),
              arg("--verified-on", date_arg, required=True))),
-    Verb("corrective-action", "sweep-overdue",
+    sweep_verb("corrective-action", "sweep-overdue",
          "flag open actions past their due date",
-         safety_ops.sweep_overdue_actions,
-         args=(arg("--today", date_arg, required=True, positional=True),)),
+         safety_ops.sweep_overdue_actions),
     Verb("safety-incident", "close",
          "close once every action is verified",
          safety_ops.close_incident, with_id=True,
          args=(arg("--closed-on", date_arg, required=True),)),
-    Verb("safety-incident", "summary",
+    today_verb("safety-incident", "summary",
          "notification clock and action ages for one incident",
-         safety_ops.incident_summary, actor=False, with_id=True,
-         args=(arg("--today", date_arg, required=True, positional=True),)),
+         safety_ops.incident_summary, with_id=True),
     period_verb("safety-incident", "report",
                 "severity mix, late notifications, action discipline",
                 safety_ops.safety_report),

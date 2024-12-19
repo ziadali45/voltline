@@ -2,7 +2,18 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import REASON_ARG, SITE_ID_ARG, Verb, arg, bool_arg, date_arg, period_verb
+from voltline.cli_common import (
+    REASON_ARG,
+    SITE_ID_ARG,
+    Verb,
+    arg,
+    bool_arg,
+    date_arg,
+    period_verb,
+    reason_verb,
+    sweep_verb,
+    today_verb,
+)
 from voltline.domain import lease_ops
 from voltline.specs_lease import RENT_FREQUENCIES, REVIEW_KINDS
 
@@ -34,12 +45,10 @@ LEASE_VERBS: tuple[Verb, ...] = (
          lease_ops.pay_rent, with_id=True, args=(
              arg("--paid-on", date_arg, required=True),
              arg("--payment-reference", required=True))),
-    Verb("lease-payment", "waive", "waive due rent with grounds recorded",
-         lease_ops.waive_rent, with_id=True,
-         args=(REASON_ARG,)),
-    Verb("lease-payment", "sweep-late", "flag due rent past its due date",
-         lease_ops.sweep_late_rent,
-         args=(arg("--today", date_arg, required=True, positional=True),)),
+    reason_verb("lease-payment", "waive", "waive due rent with grounds recorded",
+         lease_ops.waive_rent),
+    sweep_verb("lease-payment", "sweep-late", "flag due rent past its due date",
+         lease_ops.sweep_late_rent),
     Verb("site-lease", "serve-notice",
          "serve notice to the break or term end, checking the window",
          lease_ops.serve_notice, with_id=True, args=(
@@ -49,10 +58,9 @@ LEASE_VERBS: tuple[Verb, ...] = (
          lease_ops.end_lease, with_id=True, args=(
              arg("--ended-on", date_arg, required=True),
              REASON_ARG)),
-    Verb("site-lease", "summary",
+    today_verb("site-lease", "summary",
          "rent position, next instalment and break countdown",
-         lease_ops.lease_summary, actor=False, with_id=True,
-         args=(arg("--today", date_arg, required=True, positional=True),)),
+         lease_ops.lease_summary, with_id=True),
     period_verb("site-lease", "report",
                 "rent committed, paid and late; breaks in period",
                 lease_ops.lease_report),

@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import CUSTOMER_ID_ARG, REASON_ARG, Verb, arg, date_arg, period_verb
+from voltline.cli_common import (
+    CUSTOMER_ID_ARG,
+    Verb,
+    arg,
+    date_arg,
+    period_verb,
+    reason_verb,
+    sweep_verb,
+)
 from voltline.domain import referral_ops
 
 REFERRAL_VERBS: tuple[Verb, ...] = (
@@ -32,13 +40,11 @@ REFERRAL_VERBS: tuple[Verb, ...] = (
     Verb("referral", "pay-rewards", "credit both rewards exactly once",
          referral_ops.pay_rewards, with_id=True,
          args=(arg("--on", date_arg, required=True),)),
-    Verb("referral", "reject", "reject a referral with grounds kept",
-         referral_ops.reject_referral, with_id=True,
-         args=(REASON_ARG,)),
-    Verb("referral", "expire-sweep",
+    reason_verb("referral", "reject", "reject a referral with grounds kept",
+         referral_ops.reject_referral),
+    sweep_verb("referral", "expire-sweep",
          "expire pending referrals past their window",
-         referral_ops.expire_referrals,
-         args=(arg("--today", date_arg, required=True, positional=True),)),
+         referral_ops.expire_referrals),
     Verb("customer", "referrals",
          "codes, referrals made and rewards for one customer",
          referral_ops.customer_referrals, actor=False, with_id=True),
