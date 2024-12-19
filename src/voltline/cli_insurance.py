@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import REASON_ARG, Verb, arg, date_arg, period_verb
+from voltline.cli_common import Verb, arg, date_arg, period_verb, reason_verb, sweep_verb
 from voltline.domain import insurance_ops
 from voltline.specs_insurance import COVER_KINDS
 
@@ -27,10 +27,9 @@ INSURANCE_VERBS: tuple[Verb, ...] = (
          insurance_ops.pay_premium, with_id=True, args=(
              arg("--paid-on", date_arg, required=True),
              arg("--payment-reference", required=True))),
-    Verb("premium-instalment", "sweep",
+    sweep_verb("premium-instalment", "sweep",
          "flag overdue premiums and lapse policies behind",
-         insurance_ops.sweep_premiums,
-         args=(arg("--today", date_arg, required=True, positional=True),)),
+         insurance_ops.sweep_premiums),
     Verb("insurance-policy", "reinstate",
          "reinstate a lapsed policy once premiums are paid",
          insurance_ops.reinstate_policy, with_id=True),
@@ -50,12 +49,11 @@ INSURANCE_VERBS: tuple[Verb, ...] = (
     Verb("insurance-claim", "settle", "settle an approved claim",
          insurance_ops.settle_claim, with_id=True,
          args=(arg("--settled-on", date_arg, required=True),)),
-    Verb("insurance-claim", "reject", "reject an open claim with grounds",
-         insurance_ops.reject_claim, with_id=True, args=(REASON_ARG,)),
-    Verb("insurance-policy", "expire-sweep",
+    reason_verb("insurance-claim", "reject", "reject an open claim with grounds",
+         insurance_ops.reject_claim),
+    sweep_verb("insurance-policy", "expire-sweep",
          "expire policies whose term has ended",
-         insurance_ops.expire_policies,
-         args=(arg("--today", date_arg, required=True, positional=True),)),
+         insurance_ops.expire_policies),
     Verb("insurance-policy", "renewals-due",
          "active policies ending soon with claims history",
          insurance_ops.renewals_due, actor=False, args=(
