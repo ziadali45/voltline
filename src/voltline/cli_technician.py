@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from voltline.cli_common import (
     AT_ARG,
-    REASON_ARG,
     SITE_ID_ARG,
     Verb,
     arg,
     date_arg,
     period_verb,
+    reason_verb,
+    today_verb,
     ts_arg,
 )
 from voltline.domain import technician_ops
@@ -33,10 +34,9 @@ TECHNICIAN_VERBS: tuple[Verb, ...] = (
              arg("--expires-on", date_arg, required=True),
              arg("--issuer", required=True),
              arg("--certificate-reference", required=True))),
-    Verb("technician-certification", "revoke",
+    reason_verb("technician-certification", "revoke",
          "revoke a certification with its grounds",
-         technician_ops.revoke_certification, with_id=True,
-         args=(REASON_ARG,)),
+         technician_ops.revoke_certification),
     Verb("technician-certification", "expiring",
          "valid certifications expiring soon and shifts they endanger",
          technician_ops.expiring_certifications, actor=False, args=(
@@ -62,10 +62,9 @@ TECHNICIAN_VERBS: tuple[Verb, ...] = (
          technician_ops.site_roster, actor=False, with_id=True, args=(
              arg("--from", date_arg, required=True, dest="start", positional=True),
              arg("--to", date_arg, required=True, dest="end", positional=True))),
-    Verb("technician", "summary",
+    today_verb("technician", "summary",
          "certifications, shift record and next shift for one technician",
-         technician_ops.technician_summary, actor=False, with_id=True,
-         args=(arg("--today", date_arg, required=True, positional=True),)),
+         technician_ops.technician_summary, with_id=True),
     period_verb("shift-assignment", "coverage-report",
                 "lead gaps, no-shows and role mix across sites",
                 technician_ops.coverage_report),

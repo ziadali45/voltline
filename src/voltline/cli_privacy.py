@@ -10,6 +10,7 @@ from voltline.cli_common import (
     arg,
     date_arg,
     period_verb,
+    today_verb,
     ts_arg,
 )
 from voltline.domain import privacy_ops
@@ -69,10 +70,9 @@ PRIVACY_VERBS: tuple[Verb, ...] = (
     Verb("privacy-request", "reject", "reject a request with its exemption",
          privacy_ops.reject_privacy_request, with_id=True, args=(
              REASON_ARG, AT_ARG)),
-    Verb("privacy-request", "overdue",
+    today_verb("privacy-request", "overdue",
          "open requests past due or due within a week",
-         privacy_ops.overdue_privacy_requests, actor=False,
-         args=(arg("--today", date_arg, required=True, positional=True),)),
+         privacy_ops.overdue_privacy_requests),
     period_verb("privacy-request", "report",
                 "request volume, outcomes and timeliness in a period",
                 privacy_ops.privacy_report),

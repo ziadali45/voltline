@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import REASON_ARG, Verb, arg, date_arg, period_verb
+from voltline.cli_common import Verb, arg, date_arg, period_verb, reason_verb, today_verb
 from voltline.domain import procurement_ops
 
 PROCUREMENT_VERBS: tuple[Verb, ...] = (
@@ -22,9 +22,8 @@ PROCUREMENT_VERBS: tuple[Verb, ...] = (
          args=(arg("--approver", required=True),)),
     Verb("purchase-order", "send", "send an approved order to the supplier",
          procurement_ops.send_order, with_id=True),
-    Verb("purchase-order", "cancel", "cancel an order with nothing received",
-         procurement_ops.cancel_order, with_id=True,
-         args=(REASON_ARG,)),
+    reason_verb("purchase-order", "cancel", "cancel an order with nothing received",
+         procurement_ops.cancel_order),
     Verb("purchase-order-line", "receive",
          "receive a delivery against one line, splitting damaged units",
          procurement_ops.receive_goods, with_id=True, args=(
@@ -40,9 +39,8 @@ PROCUREMENT_VERBS: tuple[Verb, ...] = (
          procurement_ops.three_way_match, actor=False, with_id=True, args=(
              arg("--invoice-amount-cents", int, required=True),
              arg("--invoice-reference", required=True))),
-    Verb("purchase-order", "overdue", "sent orders past expected delivery",
-         procurement_ops.overdue_orders, actor=False,
-         args=(arg("--today", date_arg, required=True, positional=True),)),
+    today_verb("purchase-order", "overdue", "sent orders past expected delivery",
+         procurement_ops.overdue_orders),
     period_verb("purchase-order", "report",
                 "ordering, receiving and rejection performance",
                 procurement_ops.procurement_report),
