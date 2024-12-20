@@ -47,7 +47,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `referral-code`, `referral`,
 `safety-incident`, `corrective-action`,
 `expansion-project`, `expansion-milestone`, `expansion-budget-line`,
-`insurance-policy`, `insurance-claim`, `premium-instalment`.
+`insurance-policy`, `insurance-claim`, `premium-instalment`,
+`remote-command`, `connectivity-outage`, `charger-configuration`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
