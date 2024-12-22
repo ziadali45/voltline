@@ -257,3 +257,78 @@ def restore_connectivity(conn: sqlite3.Connection, charge_point_id: int, *,
             apply(conn, "charge_point", charge_point_id, actor,
                   status="online", last_heartbeat_at=format_ts(restored_at))
         return closed
+
+
+# OCPP configuration keys this network manages, with the value
+# shape each accepts. Read-only keys the charger reports (its
+# connector count, its identity) are refused rather than queued
+# to fail at the unit.
+_INTEGER_KEYS = {"HeartbeatInterval": (10, 3600),
+                 "MeterValueSampleInterval": (0, 3600),
+                 "ConnectionTimeOut": (5, 600),
+                 "ClockAlignedDataInterval": (0, 86400)}
+_BOOLEAN_KEYS = ("LocalAuthorizeOffline", "StopTransactionOnEVSideDisconnect",
+                 "AuthorizeRemoteTxRequests", "UnlockConnectorOnEVSideDisconnect")
+_READ_ONLY_KEYS = ("NumberOfConnectors", "ChargePointSerialNumber",
+                   "FirmwareVersion")
+
+
+def _validate_config_value(key: str, value: str) -> str:
+    """The normalised value for a managed key, or a typed refusal."""
+    if key in _READ_ONLY_KEYS:
+        raise ValidationError(f"{key} is reported by the charger and "
+                              "cannot be set", code="config_read_only")
+    if key in _INTEGER_KEYS:
+        low, high = _INTEGER_KEYS[key]
+        try:
+            parsed = int(value)
+        except ValueError:
+            raise ValidationError(f"{key} takes whole seconds, not "
+                                  f"{value!r}", code="bad_config_value") from None
+        if not low <= parsed <= high:
+            raise ValidationError(f"{key} must sit in {low}..{high}, not "
+                                  f"{parsed}", code="bad_config_value")
+        return str(parsed)
+    if key in _BOOLEAN_KEYS:
+        lowered = value.strip().lower()
+        if lowered not in ("true", "false"):
+            raise ValidationError(f"{key} takes true or false, not "
+                                  f"{value!r}", code="bad_config_value")
+        return lowered
+    raise ValidationError(f"configuration key {key!r} is not managed here",
+                          code="unknown_config_key")
+
+
+def set_configuration(conn: sqlite3.Connection, *, actor: str,
+                      charge_point_id: int, config_key: str, value: str,
+                      at: datetime | None = None) -> Record:
+    """Request a configuration change; the charger confirms it later.
+
+    A newer request for the same key supersedes a pending one, so
+    the unit never applies a stale value after a fresher intent.
+    """
+    normalised = _validate_config_value(config_key, value)
+    requested_at = resolve_moment(at)
+    with transaction(conn):
+        load(conn, "charge_point", charge_point_id)
+        pending = conn.execute(
+            "SELECT id FROM charger_configurations"
+            " WHERE charge_point_id = ? AND config_key = ?"
+            " AND status = 'pending'",
+            (charge_point_id, config_key)).fetchall()
+        for stale in pending:
+            apply(conn, "charger_configuration", int(stale["id"]), actor,
+                  status="superseded")
+        applied = conn.execute(
+            "SELECT requested_value FROM charger_configurations"
+            " WHERE charge_point_id = ? AND config_key = ?"
+            " AND status = 'applied' ORDER BY applied_at DESC, id DESC"
+            " LIMIT 1", (charge_point_id, config_key)).fetchone()
+        return insert(conn, "charger_configuration", actor,
+                      charge_point_id=charge_point_id,
+                      config_key=config_key, requested_value=normalised,
+                      status="pending",
+                      requested_at=format_ts(requested_at),
+                      previous_value=(str(applied["requested_value"])
+                                      if applied is not None else None))
+
