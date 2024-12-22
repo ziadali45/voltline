@@ -26,7 +26,7 @@ from voltline.domain.common import (
     require_text,
 )
 from voltline.errors import StateError, ValidationError
-from voltline.specs_connectivity import COMMAND_KINDS
+from voltline.specs_connectivity import COMMAND_KINDS, OUTAGE_CAUSES
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, parse_ts, resolve_moment
 
@@ -165,3 +165,95 @@ def timeout_commands(conn: sqlite3.Connection, *, actor: str, at: datetime | Non
         return {"at": format_ts(sweep_moment), "timed_out": timed_out,
                 "timed_out_count": len(timed_out),
                 "still_waiting": len(waiting) - len(timed_out)}
+
+
+def detect_outages(conn: sqlite3.Connection, *, actor: str,
+                   stale_minutes: int = 15,
+                   at: datetime | None = None) -> Record:
+    """Open outage rows for online units silent past the threshold.
+
+    A unit that has never heartbeated is commissioning's problem,
+    not an outage: only units that were heard from and then went
+    quiet get a row, and they are taken offline so drivers stop
+    being routed to them.
+    """
+    if stale_minutes < 1:
+        raise ValidationError("stale threshold must be at least a minute",
+                              code="bad_stale_minutes")
+    detected_at = resolve_moment(at)
+    cutoff = detected_at - timedelta(minutes=stale_minutes)
+    with transaction(conn):
+        silent = conn.execute(
+            "SELECT id, last_heartbeat_at FROM charge_points"
+            " WHERE status = 'online' AND last_heartbeat_at IS NOT NULL"
+            " AND last_heartbeat_at < ? ORDER BY id",
+            (format_ts(cutoff),)).fetchall()
+        already_open = {int(row["charge_point_id"]) for row in conn.execute(
+            "SELECT charge_point_id FROM connectivity_outages"
+            " WHERE status != 'restored'").fetchall()}
+        opened: list[int] = []
+        for unit_row in silent:
+            if int(unit_row["id"]) in already_open:
+                continue
+            quiet_for = detected_at - parse_ts(str(unit_row["last_heartbeat_at"]))
+            outage = insert(
+                conn, "connectivity_outage", actor,
+                charge_point_id=int(unit_row["id"]), status="open",
+                detected_at=format_ts(detected_at),
+                last_heartbeat_at=str(unit_row["last_heartbeat_at"]),
+                missed_heartbeats=int(quiet_for.total_seconds() // 300))
+            apply(conn, "charge_point", int(unit_row["id"]), actor,
+                  status="offline")
+            opened.append(as_int(outage, "id"))
+        return {"at": format_ts(detected_at), "stale_minutes": stale_minutes,
+                "outages_opened": opened, "opened_count": len(opened)}
+
+
+def escalate_outage(conn: sqlite3.Connection, outage_id: int, *,
+                    actor: str, at: datetime | None = None) -> Record:
+    """Escalate an outage open for over an hour to the duty rota."""
+    escalated_at = resolve_moment(at)
+    with transaction(conn):
+        outage = load(conn, "connectivity_outage", outage_id)
+        require_status(outage, "connectivity_outage", ("open",), "escalate")
+        open_for = escalated_at - parse_ts(as_str(outage, "detected_at"))
+        if open_for < timedelta(hours=1):
+            raise StateError(f"outage {outage_id} has been open "
+                             f"{int(open_for.total_seconds() // 60)} minutes; "
+                             "escalation waits for the hour",
+                             code="outage_too_young")
+        return apply(conn, "connectivity_outage", outage_id, actor,
+                     status="escalated",
+                     escalated_at=format_ts(escalated_at))
+
+
+def restore_connectivity(conn: sqlite3.Connection, charge_point_id: int, *,
+                         actor: str, cause: str = "unknown",
+                         at: datetime | None = None) -> Record:
+    """Close a unit's open outage and bring it back online."""
+    if cause not in OUTAGE_CAUSES:
+        raise ValidationError(f"unknown outage cause {cause!r}",
+                              code="bad_outage_cause")
+    restored_at = resolve_moment(at)
+    with transaction(conn):
+        unit = load(conn, "charge_point", charge_point_id)
+        open_row = conn.execute(
+            "SELECT id, detected_at FROM connectivity_outages"
+            " WHERE charge_point_id = ? AND status != 'restored'"
+            " ORDER BY detected_at DESC LIMIT 1",
+            (charge_point_id,)).fetchone()
+        if open_row is None:
+            raise StateError(f"charge point {charge_point_id} has no open "
+                             "outage to restore", code="no_open_outage")
+        lasted = restored_at - parse_ts(str(open_row["detected_at"]))
+        if lasted < timedelta(0):
+            raise ValidationError("restoration predates detection",
+                                  code="restored_before_detected")
+        closed = apply(conn, "connectivity_outage", int(open_row["id"]),
+                       actor, status="restored", cause=cause,
+                       restored_at=format_ts(restored_at),
+                       duration_seconds=int(lasted.total_seconds()))
+        if as_str(unit, "status") == "offline":
+            apply(conn, "charge_point", charge_point_id, actor,
+                  status="online", last_heartbeat_at=format_ts(restored_at))
+        return closed
