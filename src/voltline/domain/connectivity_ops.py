@@ -13,22 +13,24 @@ so reliability reporting rests on dated rows, not memory.
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from voltline.domain.common import (
     apply,
     as_int,
     as_opt_str,
     as_str,
+    count_by,
     insert,
     load,
+    permille_of,
     require_status,
     require_text,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.specs_connectivity import COMMAND_KINDS, OUTAGE_CAUSES
 from voltline.store import Record, transaction
-from voltline.timeutil import format_ts, parse_ts, resolve_moment
+from voltline.timeutil import format_ts, parse_ts, require_period, resolve_moment
 
 # Commands that act on one plug and are meaningless without it.
 _CONNECTOR_COMMANDS = ("remote_start", "remote_stop", "unlock_connector")
@@ -332,3 +334,108 @@ def set_configuration(conn: sqlite3.Connection, *, actor: str,
                       previous_value=(str(applied["requested_value"])
                                       if applied is not None else None))
 
+
+def confirm_configuration(conn: sqlite3.Connection, configuration_id: int, *,
+                          actor: str, accepted: bool,
+                          reason: str | None = None,
+                          at: datetime | None = None) -> Record:
+    """Record whether the charger applied a requested value."""
+    confirmed_at = resolve_moment(at)
+    with transaction(conn):
+        request = load(conn, "charger_configuration", configuration_id)
+        require_status(request, "charger_configuration", ("pending",),
+                       "confirm")
+        if not accepted:
+            grounds = require_text(reason or "",
+                                   "a rejected configuration says why",
+                                   code="blank_config_rejection")
+            return apply(conn, "charger_configuration", configuration_id,
+                         actor, status="rejected", rejection_reason=grounds)
+        return apply(conn, "charger_configuration", configuration_id, actor,
+                     status="applied", applied_at=format_ts(confirmed_at))
+
+
+def current_configuration(conn: sqlite3.Connection,
+                          charge_point_id: int) -> Record:
+    """Applied values per key, with anything still pending named."""
+    unit = load(conn, "charge_point", charge_point_id)
+    rows = conn.execute(
+        "SELECT config_key, requested_value, status, requested_at"
+        " FROM charger_configurations WHERE charge_point_id = ?"
+        " AND status IN ('applied', 'pending') ORDER BY id",
+        (charge_point_id,)).fetchall()
+    applied_values: dict[str, str] = {}
+    pending_values: dict[str, str] = {}
+    for config_row in rows:
+        target = applied_values if config_row["status"] == "applied" \
+            else pending_values
+        target[str(config_row["config_key"])] = str(
+            config_row["requested_value"])
+    return {"charge_point_id": charge_point_id,
+            "serial": as_opt_str(unit, "serial"),
+            "applied": applied_values, "pending": pending_values,
+            "managed_keys": sorted([*_INTEGER_KEYS, *_BOOLEAN_KEYS])}
+
+
+def open_outages(conn: sqlite3.Connection, *, at: datetime | None = None,
+                 min_minutes: int = 0) -> Record:
+    """Open outages oldest first, with the site each silence affects."""
+    if min_minutes < 0:
+        raise ValidationError("minimum outage age must not be negative",
+                              code="bad_min_minutes")
+    listed_at = resolve_moment(at)
+    rows = conn.execute(
+        "SELECT o.id, o.charge_point_id, o.status, o.detected_at,"
+        " o.missed_heartbeats, cp.serial, cp.site_id, s.code AS site_code"
+        " FROM connectivity_outages o"
+        " JOIN charge_points cp ON cp.id = o.charge_point_id"
+        " JOIN sites s ON s.id = cp.site_id"
+        " WHERE o.status != 'restored' ORDER BY o.detected_at, o.id"
+    ).fetchall()
+    outages: list[Record] = []
+    for outage_row in rows:
+        age_minutes = int((listed_at - parse_ts(
+            str(outage_row["detected_at"]))).total_seconds() // 60)
+        if age_minutes < min_minutes:
+            continue
+        outages.append({
+            "outage_id": int(outage_row["id"]),
+            "charge_point_id": int(outage_row["charge_point_id"]),
+            "serial": outage_row["serial"], "site_code": outage_row["site_code"],
+            "status": str(outage_row["status"]), "age_minutes": age_minutes,
+            "missed_heartbeats": int(outage_row["missed_heartbeats"])})
+    return {"at": format_ts(listed_at), "min_minutes": min_minutes,
+            "outages": outages, "open_count": len(outages)}
+
+
+def connectivity_report(conn: sqlite3.Connection, start: date,
+                        end: date) -> Record:
+    """Command outcomes, acknowledgement latency and outage burden."""
+    require_period(start, end)
+    bounds = (f"{start.isoformat()}T00:00:00Z",
+              f"{end.isoformat()}T23:59:59Z")
+    commands = conn.execute(
+        "SELECT kind, status, latency_ms FROM remote_commands"
+        " WHERE requested_at >= ? AND requested_at <= ?", bounds).fetchall()
+    outages = conn.execute(
+        "SELECT status, cause, duration_seconds FROM connectivity_outages"
+        " WHERE detected_at >= ? AND detected_at <= ?", bounds).fetchall()
+    latencies = [int(row["latency_ms"]) for row in commands
+                 if row["latency_ms"] is not None]
+    answered = sum(1 for row in commands
+                   if row["status"] in ("acknowledged", "rejected"))
+    restored = [int(row["duration_seconds"]) for row in outages
+                if row["duration_seconds"] is not None]
+    return {"period": [start.isoformat(), end.isoformat()],
+            "commands": len(commands),
+            "commands_by_kind": count_by(row["kind"] for row in commands),
+            "commands_by_status": count_by(row["status"] for row in commands),
+            "acknowledgement_permille": permille_of(answered, len(commands)),
+            "average_latency_ms": (sum(latencies) // len(latencies)
+                                   if latencies else None),
+            "outages": len(outages),
+            "outages_by_cause": count_by(row["cause"] for row in outages),
+            "restored_outages": len(restored),
+            "average_outage_seconds": (sum(restored) // len(restored)
+                                       if restored else None),
+            "total_outage_seconds": sum(restored)}
