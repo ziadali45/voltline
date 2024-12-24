@@ -1212,3 +1212,24 @@ after the excess.
 - `voltline insurance-policy expire-sweep DATE`
 - `voltline insurance-policy renewals-due DATE [--within-days N]`
 - `voltline insurance-claim report --from DATE --to DATE`
+
+## Connectivity
+
+Remote commands are queued, dispatched to online units and
+acknowledged inside a timeout window; outages open when a
+heartbeat goes stale and close with a cause; configuration
+values are pending until the charger confirms them.
+
+- `voltline remote-command queue --charge-point-id ID --kind KIND [--connector-id ID] [--timeout-seconds N] [--at TS]`
+- `voltline remote-command dispatch ID [--at TS]`
+- `voltline remote-command acknowledge ID --accepted true|false [--detail TEXT] [--at TS]`
+- `voltline remote-command cancel ID --reason TEXT`
+- `voltline remote-command timeout-sweep [--at TS]`
+- `voltline connectivity-outage detect [--stale-minutes N] [--at TS]`
+- `voltline connectivity-outage escalate ID [--at TS]`
+- `voltline charge-point restore-connectivity ID [--cause CAUSE] [--at TS]`
+- `voltline charger-configuration set --charge-point-id ID --config-key KEY --value VALUE [--at TS]`
+- `voltline charger-configuration confirm ID --accepted true|false [--reason TEXT] [--at TS]`
+- `voltline charge-point configuration ID`
+- `voltline connectivity-outage open [--min-minutes N] [--at TS]`
+- `voltline remote-command report --from DATE --to DATE`
