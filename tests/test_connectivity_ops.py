@@ -161,3 +161,87 @@ def test_timeout_sweep_covers_sent_and_stale_queued(
     again = connectivity_ops.timeout_commands(conn, actor=ACTOR,
                                               at=at(10, 9, 11))
     assert again["timed_out"] == []
+
+
+def _silent_unit(conn: sqlite3.Connection, network: dict[str, Record],
+                 serial: str = "CP-SILENT") -> Record:
+    return make(conn, "charge_point", site_id=rid(network["site"]),
+                serial=serial, status="online",
+                last_heartbeat_at="2026-12-10T08:00:00Z")
+
+
+def test_detect_outages_opens_rows_and_takes_units_offline(
+        conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    silent = _silent_unit(conn, network)
+    never_heard = make(conn, "charge_point", site_id=rid(network["site"]),
+                       serial="CP-NEW", status="online")
+    detected = connectivity_ops.detect_outages(conn, actor=ACTOR,
+                                               stale_minutes=15,
+                                               at=at(10, 9, 0))
+    assert detected["opened_count"] == 1
+    outage_id = detected["outages_opened"][0]  # type: ignore[index]
+    assert status_of(conn, "charge_point", rid(silent)) == "offline"
+    assert status_of(conn, "charge_point", rid(never_heard)) == "online"
+    row = conn.execute("SELECT missed_heartbeats, last_heartbeat_at"
+                       " FROM connectivity_outages WHERE id = ?",
+                       (outage_id,)).fetchone()
+    assert row["missed_heartbeats"] == 12
+    assert row["last_heartbeat_at"] == "2026-12-10T08:00:00Z"
+    with pytest.raises(ValidationError) as threshold:
+        connectivity_ops.detect_outages(conn, actor=ACTOR, stale_minutes=0,
+                                        at=at(10, 9, 5))
+    assert threshold.value.code == "bad_stale_minutes"
+
+
+def test_outage_escalation_waits_for_the_hour(
+        conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    _silent_unit(conn, network, "CP-ESCALATE")
+    detected = connectivity_ops.detect_outages(conn, actor=ACTOR, at=at(10, 9))
+    outage_id = detected["outages_opened"][0]  # type: ignore[index]
+    with pytest.raises(StateError) as young:
+        connectivity_ops.escalate_outage(conn, outage_id, actor=ACTOR,
+                                         at=at(10, 9, 30))
+    assert young.value.code == "outage_too_young"
+    escalated = connectivity_ops.escalate_outage(conn, outage_id, actor=ACTOR,
+                                                 at=at(10, 10, 1))
+    assert escalated["status"] == "escalated"
+    assert escalated["escalated_at"] == "2026-12-10T10:01:00Z"
+    with pytest.raises(StateError, match="escalate"):
+        connectivity_ops.escalate_outage(conn, outage_id, actor=ACTOR,
+                                         at=at(10, 11))
+
+
+def test_restore_connectivity_closes_outage_with_duration(
+        conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    silent = _silent_unit(conn, network, "CP-RESTORE")
+    connectivity_ops.detect_outages(conn, actor=ACTOR, at=at(10, 9))
+    with pytest.raises(ValidationError) as cause:
+        connectivity_ops.restore_connectivity(
+            conn, rid(silent), actor=ACTOR, cause="act_of_god", at=at(10, 12))
+    assert cause.value.code == "bad_outage_cause"
+    closed = connectivity_ops.restore_connectivity(
+        conn, rid(silent), actor=ACTOR, cause="network", at=at(10, 12, 30))
+    assert closed["status"] == "restored" and closed["cause"] == "network"
+    assert closed["duration_seconds"] == 3 * 3600 + 1800
+    assert status_of(conn, "charge_point", rid(silent)) == "online"
+    with pytest.raises(StateError) as none_open:
+        connectivity_ops.restore_connectivity(conn, rid(silent), actor=ACTOR,
+                                              at=at(10, 13))
+    assert none_open.value.code == "no_open_outage"
+
+
+def test_open_outages_lists_age_and_site(
+        conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    _silent_unit(conn, network, "CP-LISTED")
+    connectivity_ops.detect_outages(conn, actor=ACTOR, at=at(10, 9))
+    listed = connectivity_ops.open_outages(conn, at=at(10, 11, 30))
+    assert listed["open_count"] == 1
+    entry = listed["outages"][0]  # type: ignore[index]
+    assert entry["serial"] == "CP-LISTED" and entry["age_minutes"] == 150
+    assert entry["missed_heartbeats"] == 12
+    filtered = connectivity_ops.open_outages(conn, at=at(10, 11, 30),
+                                             min_minutes=200)
+    assert filtered["open_count"] == 0
+    with pytest.raises(ValidationError) as negative:
+        connectivity_ops.open_outages(conn, at=at(10, 12), min_minutes=-1)
+    assert negative.value.code == "bad_min_minutes"
