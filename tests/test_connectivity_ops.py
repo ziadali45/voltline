@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import timedelta
 
 import pytest
 
@@ -88,3 +89,75 @@ def test_dispatch_requires_online_unit(
         connectivity_ops.dispatch_command(conn, rid(command), actor=ACTOR,
                                           at=at(10, 9, 4))
 
+
+def test_acknowledged_reset_takes_unit_offline_with_latency(
+        conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    command = _queued(conn, network, "reset")
+    connectivity_ops.dispatch_command(conn, rid(command), actor=ACTOR,
+                                      at=at(10, 9, 1))
+    answered = connectivity_ops.acknowledge_command(
+        conn, rid(command), actor=ACTOR, accepted=True,
+        detail="resetting", at=at(10, 9, 1) + timedelta(milliseconds=2500))
+    assert answered["status"] == "acknowledged"
+    assert answered["latency_ms"] == 2500
+    assert answered["result_detail"] == "resetting"
+    assert status_of(conn, "charge_point",
+                     rid(network["charge_point"])) == "offline"
+
+
+def test_rejected_acknowledgement_keeps_unit_online(
+        conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    command = _sent(conn, network, "clear_cache")
+    refused = connectivity_ops.acknowledge_command(
+        conn, rid(command), actor=ACTOR, accepted=False,
+        detail="cache busy", at=at(10, 9, 2))
+    assert refused["status"] == "rejected"
+    assert status_of(conn, "charge_point",
+                     rid(network["charge_point"])) == "online"
+    with pytest.raises(StateError):
+        connectivity_ops.acknowledge_command(
+            conn, rid(command), actor=ACTOR, accepted=True, at=at(10, 9, 3))
+
+
+def test_acknowledgement_before_dispatch_refused(
+        conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    command = _sent(conn, network, "change_availability")
+    with pytest.raises(ValidationError) as early:
+        connectivity_ops.acknowledge_command(
+            conn, rid(command), actor=ACTOR, accepted=True, at=at(10, 8, 59))
+    assert early.value.code == "ack_before_dispatch"
+
+
+def test_cancel_command_records_grounds(
+        conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    command = _queued(conn, network, "unlock_connector",
+                      connector_id=rid(network["connector"]))
+    with pytest.raises(ValidationError) as blank:
+        connectivity_ops.cancel_command(conn, rid(command), actor=ACTOR,
+                                        reason="  ")
+    assert blank.value.code == "blank_cancel_reason"
+    cancelled = connectivity_ops.cancel_command(
+        conn, rid(command), actor=ACTOR, reason="driver returned")
+    assert cancelled["status"] == "cancelled"
+    assert cancelled["result_detail"] == "driver returned"
+    with pytest.raises(StateError):
+        connectivity_ops.cancel_command(conn, rid(command), actor=ACTOR,
+                                        reason="again")
+
+
+def test_timeout_sweep_covers_sent_and_stale_queued(
+        conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    sent = _sent(conn, network, "clear_cache")
+    stale = _queued(conn, network, "change_availability",
+                    timeout_seconds=60, at=at(10, 8, 0))
+    fresh = _queued(conn, network, "remote_start",
+                    connector_id=rid(network["connector"]),
+                    timeout_seconds=3600, at=at(10, 9, 30))
+    swept = connectivity_ops.timeout_commands(conn, actor=ACTOR,
+                                              at=at(10, 9, 10))
+    assert swept["timed_out"] == [rid(sent), rid(stale)]
+    assert swept["timed_out_count"] == 2 and swept["still_waiting"] == 1
+    assert status_of(conn, "remote_command", rid(fresh)) == "queued"
+    again = connectivity_ops.timeout_commands(conn, actor=ACTOR,
+                                              at=at(10, 9, 11))
+    assert again["timed_out"] == []
