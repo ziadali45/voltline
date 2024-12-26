@@ -245,3 +245,73 @@ def test_open_outages_lists_age_and_site(
     with pytest.raises(ValidationError) as negative:
         connectivity_ops.open_outages(conn, at=at(10, 12), min_minutes=-1)
     assert negative.value.code == "bad_min_minutes"
+
+
+def _config(conn: sqlite3.Connection, network: dict[str, Record],
+            key: str = "HeartbeatInterval", value: str = "60") -> Record:
+    return connectivity_ops.set_configuration(
+        conn, actor=ACTOR, charge_point_id=rid(network["charge_point"]),
+        config_key=key, value=value, at=at(10, 9))
+
+
+def test_configuration_values_validated_by_key_shape(
+        conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    with pytest.raises(ValidationError) as readonly:
+        _config(conn, network, "NumberOfConnectors", "2")
+    assert readonly.value.code == "config_read_only"
+    with pytest.raises(ValidationError) as unknown:
+        _config(conn, network, "TurboMode", "on")
+    assert unknown.value.code == "unknown_config_key"
+    with pytest.raises(ValidationError) as words:
+        _config(conn, network, "HeartbeatInterval", "often")
+    assert words.value.code == "bad_config_value"
+    with pytest.raises(ValidationError) as range_:
+        _config(conn, network, "HeartbeatInterval", "5")
+    assert range_.value.code == "bad_config_value"
+    with pytest.raises(ValidationError) as boolean:
+        _config(conn, network, "LocalAuthorizeOffline", "yes")
+    assert boolean.value.code == "bad_config_value"
+    normalised = _config(conn, network, "LocalAuthorizeOffline", "TRUE")
+    assert normalised["requested_value"] == "true"
+    assert normalised["status"] == "pending"
+
+
+def test_configuration_supersedes_pending_and_tracks_previous(
+        conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    first = _config(conn, network, value="60")
+    connectivity_ops.confirm_configuration(conn, rid(first), actor=ACTOR,
+                                           accepted=True, at=at(10, 9, 5))
+    second = _config(conn, network, value="120")
+    assert second["previous_value"] == "60"
+    third = _config(conn, network, value="180")
+    assert status_of(conn, "charger_configuration", rid(second)) \
+        == "superseded"
+    current = connectivity_ops.current_configuration(
+        conn, rid(network["charge_point"]))
+    assert current["applied"] == {"HeartbeatInterval": "60"}
+    assert current["pending"] == {"HeartbeatInterval": "180"}
+    assert "HeartbeatInterval" in current["managed_keys"]  # type: ignore[operator]
+    connectivity_ops.confirm_configuration(conn, rid(third), actor=ACTOR,
+                                           accepted=True, at=at(10, 9, 10))
+    settled = connectivity_ops.current_configuration(
+        conn, rid(network["charge_point"]))
+    assert settled["applied"] == {"HeartbeatInterval": "180"}
+    assert settled["pending"] == {}
+
+
+def test_configuration_rejection_needs_grounds(
+        conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    request = _config(conn, network, "ConnectionTimeOut", "30")
+    with pytest.raises(ValidationError) as blank:
+        connectivity_ops.confirm_configuration(
+            conn, rid(request), actor=ACTOR, accepted=False, at=at(10, 9, 5))
+    assert blank.value.code == "blank_config_rejection"
+    rejected = connectivity_ops.confirm_configuration(
+        conn, rid(request), actor=ACTOR, accepted=False,
+        reason="firmware too old", at=at(10, 9, 6))
+    assert rejected["status"] == "rejected"
+    assert rejected["rejection_reason"] == "firmware too old"
+    with pytest.raises(StateError, match="confirm"):
+        connectivity_ops.confirm_configuration(
+            conn, rid(request), actor=ACTOR, accepted=True, at=at(10, 9, 7))
+
