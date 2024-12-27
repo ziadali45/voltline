@@ -8,6 +8,8 @@ from datetime import date
 from voltline.domain.common import (
     BALANCE_BANDS,
     CREDIT_BANDS,
+    NOTIFICATION_FAILURE_RATE,
+    NOTIFICATION_SENT_RATE,
     band_report,
     period_bands,
 )
@@ -87,8 +89,7 @@ def notification_customer_credit_band(conn: sqlite3.Connection) -> Record:
         rows_key="bands", key="credit_band", labels=CREDIT_BANDS, ints=("customers",
         "notifications", "sent", "failed", "queued", "channels", "templates"),
         derived=(("notifications_per_customer_milli", "avg_milli", "notifications", "customers"),
-        ("sent_permille", "permille", "sent", "notifications"),
-        ("failure_permille", "permille", "failed", "notifications")), totals=("customers",
+        NOTIFICATION_SENT_RATE, NOTIFICATION_FAILURE_RATE), totals=("customers",
         "notifications", "sent", "failed"))
 
 

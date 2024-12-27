@@ -7,7 +7,13 @@ from datetime import date
 
 from voltline.domain.common import (
     GRID_BANDS,
+    NO_SHOW_RATE,
+    OPEN_FAULT_RATE,
     POWER_BANDS,
+    RESERVATION_COMPLETION,
+    SESSION_ENERGY_AVERAGE,
+    SESSION_SHARE,
+    SEVERE_FAULT_RATE,
     band_report,
     label_report,
     period_bands,
@@ -39,8 +45,7 @@ def site_grid_capacity_band_sessions(conn: sqlite3.Connection, start: date, end:
         start, end, rows_key="bands", key="grid_band", labels=GRID_BANDS,
         ints=("sites", "charge_points", "connectors", "sessions", "energy_mwh", "amount_cents",
         "customers"), derived=(("sessions_per_site_milli", "avg_milli", "sessions", "sites"),
-        ("session_share_permille", "share", "sessions", "sessions"),
-        ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions")), totals=("sites",
+        SESSION_SHARE, SESSION_ENERGY_AVERAGE), totals=("sites",
         "sessions", "energy_mwh", "amount_cents"))
 
 
@@ -65,8 +70,7 @@ def charge_point_power_band_faults(conn: sqlite3.Connection, start: date, end: d
         ints=("charge_points", "sites", "vendors", "faults", "severe", "open_faults",
         "resolved_faults"),
         derived=(("faults_per_point_milli", "avg_milli", "faults", "charge_points"),
-        ("severe_permille", "permille", "severe", "faults"),
-        ("open_permille", "permille", "open_faults", "faults")), totals=("charge_points",
+        SEVERE_FAULT_RATE, OPEN_FAULT_RATE), totals=("charge_points",
         "faults", "severe", "open_faults"))
 
 
@@ -165,7 +169,6 @@ def site_country_reservations(conn: sqlite3.Connection, start: date, end: date) 
         start, end, rows_key="countries", strs=("country_code", ), ints=("sites",
         "connectors", "reservations", "completed", "booked", "no_show", "cancelled",
         "hold_fees_cents", "customers"),
-        derived=(("no_show_permille", "permille", "no_show", "reservations"),
-        ("completion_permille", "permille", "completed", "reservations"),
+        derived=(NO_SHOW_RATE, RESERVATION_COMPLETION,
         ("reservations_per_site_milli", "avg_milli", "reservations", "sites")), totals=("sites",
         "reservations", "hold_fees_cents"))
