@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import timedelta
+from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, at, make, status_of
+from conftest import ACTOR, at, cli_json, make, status_of
 from voltline.domain import connectivity_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -315,3 +316,55 @@ def test_configuration_rejection_needs_grounds(
         connectivity_ops.confirm_configuration(
             conn, rid(request), actor=ACTOR, accepted=True, at=at(10, 9, 7))
 
+
+def test_connectivity_report_aggregates_period(
+        conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    answered = _sent(conn, network, "clear_cache")
+    connectivity_ops.acknowledge_command(conn, rid(answered), actor=ACTOR,
+                                         accepted=True, at=at(10, 9, 2))
+    _queued(conn, network, "change_availability", at=at(11, 9))
+    silent = _silent_unit(conn, network, "CP-REPORT")
+    connectivity_ops.detect_outages(conn, actor=ACTOR, at=at(10, 9))
+    connectivity_ops.restore_connectivity(conn, rid(silent), actor=ACTOR,
+                                          cause="power", at=at(10, 10))
+    report = connectivity_ops.connectivity_report(
+        conn, date(2026, 12, 1), date(2026, 12, 31))
+    assert report["commands"] == 2
+    assert report["commands_by_status"] == {"acknowledged": 1, "queued": 1}
+    assert report["acknowledgement_permille"] == 500
+    assert report["average_latency_ms"] == 60_000
+    assert report["outages"] == 1 and report["restored_outages"] == 1
+    assert report["total_outage_seconds"] == 3600
+    assert report["outages_by_cause"] == {"power": 1}
+    empty = connectivity_ops.connectivity_report(
+        conn, date(2026, 11, 1), date(2026, 11, 30))
+    assert empty["commands"] == 0 and empty["average_latency_ms"] is None
+    assert empty["average_outage_seconds"] is None
+
+
+def test_connectivity_cli_round_trip(db_path: Path,
+                                     cli_network: dict[str, int]) -> None:
+    queued = cli_json(db_path, "remote-command", "queue",
+                      "--charge-point-id", "1", "--kind", "clear_cache",
+                      "--at", "2026-12-10T09:00:00Z")
+    assert queued["status"] == "queued"
+    dispatched = cli_json(db_path, "remote-command", "dispatch",
+                          str(queued["id"]), "--at", "2026-12-10T09:01:00Z")
+    assert dispatched["status"] == "sent"
+    answered = cli_json(db_path, "remote-command", "acknowledge",
+                        str(queued["id"]), "--accepted", "true",
+                        "--at", "2026-12-10T09:01:30Z")
+    assert answered["latency_ms"] == 30_000
+    requested = cli_json(db_path, "charger-configuration", "set",
+                         "--charge-point-id", "1",
+                         "--config-key", "HeartbeatInterval",
+                         "--value", "90", "--at", "2026-12-10T09:02:00Z")
+    confirmed = cli_json(db_path, "charger-configuration", "confirm",
+                         str(requested["id"]), "--accepted", "true",
+                         "--at", "2026-12-10T09:03:00Z")
+    assert confirmed["status"] == "applied"
+    current = cli_json(db_path, "charge-point", "configuration", "1")
+    assert current["applied"] == {"HeartbeatInterval": "90"}
+    report = cli_json(db_path, "remote-command", "report",
+                      "--from", "2026-12-01", "--to", "2026-12-31")
+    assert report["commands"] == 1
