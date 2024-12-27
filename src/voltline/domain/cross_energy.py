@@ -6,7 +6,10 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import (
+    OPEN_FAULT_RATE,
     POWER_BANDS,
+    SESSION_SHARE,
+    SEVERE_FAULT_RATE,
     band_report,
     period_bands,
     period_labels,
@@ -71,7 +74,7 @@ def session_duration_band_meter_readings(
         "meter_span_mwh"),
         derived=(("readings_per_session_milli", "avg_milli", "readings", "sessions"),
         ("powered_reading_permille", "permille", "readings_with_power", "readings"),
-        ("session_share_permille", "share", "sessions", "sessions")), totals=("sessions",
+        SESSION_SHARE), totals=("sessions",
         "readings", "readings_with_power"))
 
 
@@ -99,7 +102,7 @@ def connector_power_band_meter_readings(conn: sqlite3.Connection, start: date, e
         "power_kw_milli_total", "customers"),
         derived=(("readings_per_session_milli", "avg_milli", "readings", "sessions"),
         ("average_power_kw_milli", "avg", "power_kw_milli_total", "readings_with_power"),
-        ("session_share_permille", "share", "sessions", "sessions")), totals=("connectors",
+        SESSION_SHARE), totals=("connectors",
         "sessions", "readings"))
 
 
@@ -122,9 +125,8 @@ def site_country_faults(conn: sqlite3.Connection, start: date, end: date) -> Rec
         "ctf.reported_at < ? GROUP BY country_code ORDER BY sites DESC, country_code",
         start, end, rows_key="countries", strs=("country_code", ), ints=("sites",
         "charge_points", "faults", "severe", "critical", "open_faults", "resolved_faults"),
-        derived=(("faults_per_site_milli", "avg_milli", "faults", "sites"),
-        ("severe_permille", "permille", "severe", "faults"),
-        ("open_permille", "permille", "open_faults", "faults")), totals=("sites",
+        derived=(("faults_per_site_milli", "avg_milli", "faults", "sites"), SEVERE_FAULT_RATE,
+        OPEN_FAULT_RATE), totals=("sites",
         "charge_points", "faults", "severe"))
 
 
@@ -150,8 +152,7 @@ def charge_point_age_band_faults(conn: sqlite3.Connection, today: date) -> Recor
         "under_1y", "1_to_3y", "over_3y"), ints=("charge_points", "sites", "vendors", "faults",
         "severe", "open_faults", "resolved_faults"),
         derived=(("faults_per_point_milli", "avg_milli", "faults", "charge_points"),
-        ("severe_permille", "permille", "severe", "faults"),
-        ("open_permille", "permille", "open_faults", "faults")), totals=("charge_points",
+        SEVERE_FAULT_RATE, OPEN_FAULT_RATE), totals=("charge_points",
         "faults", "severe", "open_faults"), today=today)
 
 
@@ -179,5 +180,5 @@ def vehicle_battery_band_meter_readings(conn: sqlite3.Connection, start: date, e
         "readings_with_power", "vehicles", "customers", "max_power_kw_milli", "meter_span_mwh"),
         derived=(("readings_per_session_milli", "avg_milli", "readings", "sessions"),
         ("powered_reading_permille", "permille", "readings_with_power", "readings"),
-        ("session_share_permille", "share", "sessions", "sessions")), totals=("sessions",
+        SESSION_SHARE), totals=("sessions",
         "readings", "vehicles"))

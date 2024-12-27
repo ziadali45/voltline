@@ -7,6 +7,10 @@ from datetime import date
 
 from voltline.domain.common import (
     BALANCE_BANDS,
+    COLLECTION_RATE,
+    SESSION_AMOUNT_AVERAGE,
+    SESSION_ENERGY_AVERAGE,
+    SESSION_SHARE,
     period_bands,
     period_labels,
 )
@@ -91,7 +95,7 @@ def customer_status_invoices(conn: sqlite3.Connection, start: date, end: date) -
         start, end, rows_key="statuses", key="customer_status",
         labels=CUSTOMER_STATUSES, ints=("customers", "invoices", "issued", "paid_invoices",
         "overdue", "total_cents", "paid_cents", "outstanding_cents"),
-        derived=(("collection_permille", "permille", "paid_cents", "total_cents"),
+        derived=(COLLECTION_RATE,
         ("average_invoice_milli_cents", "avg_milli", "total_cents", "invoices"),
         ("invoices_per_customer_milli", "avg_milli", "invoices", "customers")),
         totals=("invoices", "total_cents", "outstanding_cents"))
@@ -145,10 +149,8 @@ def tariff_status_sessions(conn: sqlite3.Connection, start: date, end: date) -> 
         start, end, rows_key="statuses", key="tariff_status",
         labels=TARIFF_STATUSES, ints=("tariffs", "sessions", "energy_mwh", "amount_cents",
         "tax_cents", "idle_minutes", "customers", "connectors"),
-        derived=(("session_share_permille", "share", "sessions", "sessions"),
-        ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions"),
-        ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions")),
-        totals=("sessions", "energy_mwh", "amount_cents"))
+        derived=(SESSION_SHARE, SESSION_AMOUNT_AVERAGE,
+        SESSION_ENERGY_AVERAGE), totals=("sessions", "energy_mwh", "amount_cents"))
 
 
 def customer_balance_band_invoices(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -172,7 +174,7 @@ def customer_balance_band_invoices(conn: sqlite3.Connection, start: date, end: d
         start, end, rows_key="bands", key="balance_band", labels=BALANCE_BANDS,
         ints=("customers", "invoices", "issued", "paid_invoices", "total_cents", "paid_cents",
         "outstanding_cents"),
-        derived=(("collection_permille", "permille", "paid_cents", "total_cents"),
+        derived=(COLLECTION_RATE,
         ("average_invoice_milli_cents", "avg_milli", "total_cents", "invoices"),
         ("outstanding_share_permille", "permille", "outstanding_cents", "total_cents")),
         totals=("customers", "invoices", "total_cents", "paid_cents"))

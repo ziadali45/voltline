@@ -7,6 +7,12 @@ from datetime import date
 
 from voltline.domain.common import (
     DAY_PARTS,
+    NO_SHOW_RATE,
+    RESERVATION_COMPLETION,
+    SESSION_AMOUNT_AVERAGE,
+    SESSION_ENERGY_AVERAGE,
+    SESSION_SHARE,
+    SESSIONS_PER_CUSTOMER,
     period_bands,
     period_labels,
 )
@@ -38,9 +44,8 @@ def session_start_hour_band_customers(conn: sqlite3.Connection, start: date, end
         start, end, rows_key="bands", key="hour_band", labels=DAY_PARTS,
         ints=("sessions", "energy_mwh", "amount_cents", "tax_cents", "idle_minutes",
         "customers", "connectors", "vehicles"),
-        derived=(("session_share_permille", "share", "sessions", "sessions"),
-        ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions"),
-        ("sessions_per_customer_milli", "avg_milli", "sessions", "customers")),
+        derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE,
+        SESSIONS_PER_CUSTOMER),
         totals=("sessions", "energy_mwh", "amount_cents"))
 
 
@@ -67,8 +72,7 @@ def reservation_start_hour_band_outcomes(
         start, end, rows_key="bands", key="hour_band", labels=DAY_PARTS,
         ints=("reservations", "completed", "booked", "no_show", "cancelled", "expired",
         "hold_fees_cents", "customers", "connectors"),
-        derived=(("no_show_permille", "permille", "no_show", "reservations"),
-        ("completion_permille", "permille", "completed", "reservations"),
+        derived=(NO_SHOW_RATE, RESERVATION_COMPLETION,
         ("reservation_share_permille", "share", "reservations", "reservations")),
         totals=("reservations", "completed", "no_show", "hold_fees_cents"))
 
@@ -92,8 +96,7 @@ def site_status_sessions(conn: sqlite3.Connection, start: date, end: date) -> Re
         start, end, rows_key="statuses", key="site_status", labels=SITE_STATUSES,
         ints=("sites", "charge_points", "connectors", "sessions", "energy_mwh", "amount_cents",
         "customers"), derived=(("sessions_per_site_milli", "avg_milli", "sessions", "sites"),
-        ("session_share_permille", "share", "sessions", "sessions"),
-        ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions")),
+        SESSION_SHARE, SESSION_AMOUNT_AVERAGE),
         totals=("sites", "sessions", "energy_mwh", "amount_cents"))
 
 
@@ -117,8 +120,7 @@ def connector_status_sessions(conn: sqlite3.Connection, start: date, end: date) 
         labels=CONNECTOR_STATUSES, ints=("connectors", "charge_points", "sessions",
         "energy_mwh", "amount_cents", "idle_minutes", "customers"),
         derived=(("sessions_per_connector_milli", "avg_milli", "sessions", "connectors"),
-        ("session_share_permille", "share", "sessions", "sessions"),
-        ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions")),
+        SESSION_SHARE, SESSION_ENERGY_AVERAGE),
         totals=("connectors", "sessions", "energy_mwh", "amount_cents"))
 
 
@@ -141,8 +143,7 @@ def customer_joined_month_sessions(conn: sqlite3.Connection, start: date, end: d
         start, end, rows_key="months", strs=("joined_month", ),
         ints=("customers", "sessions", "energy_mwh", "amount_cents", "idle_minutes",
         "connectors", "tariffs"),
-        derived=(("sessions_per_customer_milli", "avg_milli", "sessions", "customers"),
-        ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions"),
+        derived=(SESSIONS_PER_CUSTOMER, SESSION_AMOUNT_AVERAGE,
         ("energy_per_customer_milli_mwh", "avg_milli", "energy_mwh", "customers")),
         totals=("customers", "sessions", "energy_mwh", "amount_cents"))
 
@@ -167,7 +168,5 @@ def session_energy_band_customers(conn: sqlite3.Connection, start: date, end: da
         start, end, rows_key="bands", key="energy_band", labels=("under_5kwh",
         "5_to_19kwh", "20_to_49kwh", "50_plus_kwh"), ints=("sessions", "energy_mwh",
         "amount_cents", "tax_cents", "idle_minutes", "customers", "vehicles", "connectors"),
-        derived=(("session_share_permille", "share", "sessions", "sessions"),
-        ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions"),
-        ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions")),
-        totals=("sessions", "energy_mwh", "amount_cents"))
+        derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE,
+        SESSION_AMOUNT_AVERAGE), totals=("sessions", "energy_mwh", "amount_cents"))
