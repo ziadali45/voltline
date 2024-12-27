@@ -191,6 +191,33 @@ def totals_of(entries: Iterable[Record], fields: tuple[str, ...]) -> Record:
 # arithmetic in this one home instead of a copied loop per report.
 Derived = tuple[str, str, str, str]
 
+# Derived metrics dozens of reports share verbatim. Naming them
+# here means a field name or denominator cannot drift between
+# two reports that claim to show the same number; a report that
+# needs a different denominator declares its own tuple instead.
+SESSION_SHARE: Derived = ("session_share_permille", "share",
+                          "sessions", "sessions")
+SESSION_AMOUNT_AVERAGE: Derived = ("average_amount_milli_cents", "avg_milli",
+                                   "amount_cents", "sessions")
+SESSION_ENERGY_AVERAGE: Derived = ("average_energy_milli_mwh", "avg_milli",
+                                   "energy_mwh", "sessions")
+SESSIONS_PER_CUSTOMER: Derived = ("sessions_per_customer_milli", "avg_milli",
+                                  "sessions", "customers")
+NO_SHOW_RATE: Derived = ("no_show_permille", "permille",
+                         "no_show", "reservations")
+RESERVATION_COMPLETION: Derived = ("completion_permille", "permille",
+                                   "completed", "reservations")
+COLLECTION_RATE: Derived = ("collection_permille", "permille",
+                            "paid_cents", "total_cents")
+SEVERE_FAULT_RATE: Derived = ("severe_permille", "permille",
+                              "severe", "faults")
+OPEN_FAULT_RATE: Derived = ("open_permille", "permille",
+                            "open_faults", "faults")
+NOTIFICATION_SENT_RATE: Derived = ("sent_permille", "permille",
+                                   "sent", "notifications")
+NOTIFICATION_FAILURE_RATE: Derived = ("failure_permille", "permille",
+                                      "failed", "notifications")
+
 
 def _derive(rows: list[Record], derived: tuple[Derived, ...]) -> None:
     column_totals = {
