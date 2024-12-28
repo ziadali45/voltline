@@ -29,6 +29,7 @@ from voltline.domain.common import (
     count_by,
     insert,
     load,
+    period_pair,
     permille_of,
     refuse_if_exists,
     require_text,
@@ -293,8 +294,7 @@ def experiment_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
                             "status": str(row["status"]),
                             "decision": row["decision"],
                             "assigned_customers": int(row["assigned"])})
-    return {"period": [start.isoformat(), end.isoformat()],
-            "experiments": experiments, "by_status": by_status,
+    return {"period": period_pair(start, end), "experiments": experiments, "by_status": by_status,
             "by_decision": by_decision,
             "total_assigned": sum(
                 as_int(e, "assigned_customers") for e in experiments)}

@@ -20,6 +20,7 @@ from voltline.domain.common import (
     count_by,
     insert,
     load,
+    period_pair,
     permille_of,
     require_text,
 )
@@ -367,8 +368,7 @@ def expansion_report(conn: sqlite3.Connection, start: date, end: date) -> Record
         " WHERE em.status = 'blocked' AND ep.target_on >= ?"
         " AND ep.target_on <= ?",
         (start.isoformat(), end.isoformat())).fetchone()
-    return {"period": [start.isoformat(), end.isoformat()],
-            "projects": len(projects), "by_status": by_status,
+    return {"period": period_pair(start, end), "projects": len(projects), "by_status": by_status,
             "capacity_planned_kw": capacity, "charge_points_planned": points,
             "budget_cents": budget,
             "cost_per_kw_cents": budget // capacity if capacity else None,
