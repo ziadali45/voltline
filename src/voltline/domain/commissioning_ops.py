@@ -23,6 +23,7 @@ from voltline.domain.common import (
     count_by,
     insert,
     load,
+    period_pair,
     permille_of,
     refuse_if_exists,
     require_text,
@@ -305,7 +306,7 @@ def commissioning_report(conn: sqlite3.Connection, start: date,
     for row in checks:
         tally = by_kind.setdefault(str(row["kind"]), {})
         tally[str(row["status"])] = tally.get(str(row["status"]), 0) + 1
-    return {"period": [start.isoformat(), end.isoformat()],
+    return {"period": period_pair(start, end),
             "projects_planned": len(projects), "by_status": by_status,
             "checks_recorded": len(checks), "by_kind": by_kind,
             "first_time_pass_permille": permille_of(first_passed, len(first_attempts))

@@ -26,6 +26,7 @@ from voltline.domain.common import (
     count_by,
     insert,
     load,
+    period_pair,
     permille_of,
     refuse_if_exists,
     require_text,
@@ -399,8 +400,7 @@ def collection_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
     due_value = sum(int(row["value"]) for row in items)
     collected_value = sum(int(row["value"]) for row in items
                           if row["status"] == "collected")
-    return {"period": [start.isoformat(), end.isoformat()],
-            "runs": len(runs),
+    return {"period": period_pair(start, end), "runs": len(runs),
             "completed_runs": sum(1 for row in runs if row["status"] == "completed"),
             "items": sum(int(row["items_total"]) for row in runs),
             "collected_cents": sum(int(row["collected_cents"]) for row in runs),
