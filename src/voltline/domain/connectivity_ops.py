@@ -23,6 +23,7 @@ from voltline.domain.common import (
     count_by,
     insert,
     load,
+    period_pair,
     permille_of,
     require_status,
     require_text,
@@ -426,8 +427,7 @@ def connectivity_report(conn: sqlite3.Connection, start: date,
                    if row["status"] in ("acknowledged", "rejected"))
     restored = [int(row["duration_seconds"]) for row in outages
                 if row["duration_seconds"] is not None]
-    return {"period": [start.isoformat(), end.isoformat()],
-            "commands": len(commands),
+    return {"period": period_pair(start, end), "commands": len(commands),
             "commands_by_kind": count_by(row["kind"] for row in commands),
             "commands_by_status": count_by(row["status"] for row in commands),
             "acknowledgement_permille": permille_of(answered, len(commands)),

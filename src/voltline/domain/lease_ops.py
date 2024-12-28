@@ -20,6 +20,7 @@ from voltline.domain.common import (
     as_str,
     insert,
     load,
+    period_pair,
     permille_of,
     refuse_if_exists,
     require_text,
@@ -329,7 +330,7 @@ def lease_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " WHERE status = 'active' AND break_on IS NOT NULL"
         " AND break_on >= ? AND break_on <= ? ORDER BY break_on",
         (start.isoformat(), end.isoformat())).fetchall()
-    return {"period": [start.isoformat(), end.isoformat()],
+    return {"period": period_pair(start, end),
             "instalments_due": len(payments), "by_status": by_status,
             "rent_by_landlord_cents": by_landlord,
             "breaks_in_period": [{

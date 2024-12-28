@@ -22,6 +22,7 @@ from voltline.domain.common import (
     as_str,
     insert,
     load,
+    period_pair,
     permille_of,
     require_positive_cents,
     require_status,
@@ -288,8 +289,7 @@ def dispute_report(conn: sqlite3.Connection, start: date,
         return as_int(entry, "amount_cents") if entry is not None else 0
 
     decided = cases("won") + cases("lost")
-    return {"period": [start.isoformat(), end.isoformat()],
-            "by_status": by_status,
+    return {"period": period_pair(start, end), "by_status": by_status,
             "opened_cases": sum(as_int(entry, "cases")
                                 for entry in by_status.values()),
             "open_amount_cents": sum(amount(status)
