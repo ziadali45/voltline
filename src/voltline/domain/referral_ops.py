@@ -20,6 +20,7 @@ from voltline.domain.common import (
     as_str,
     insert,
     load,
+    period_pair,
     permille_of,
     refuse_if_exists,
     require_text,
@@ -286,8 +287,7 @@ def referral_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " WHERE redeemed_on >= ? AND redeemed_on <= ?"
         " GROUP BY referrer_id ORDER BY n DESC, referrer_id LIMIT 5",
         (start.isoformat(), end.isoformat())).fetchall()
-    return {"period": [start.isoformat(), end.isoformat()],
-            "referrals": total, "by_status": by_status,
+    return {"period": period_pair(start, end), "referrals": total, "by_status": by_status,
             "rewarded_permille": permille_of(rewarded, total) if total else None,
             "reward_spend_cents": spend,
             "spend_per_rewarded_cents": spend // rewarded if rewarded else None,
