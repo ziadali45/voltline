@@ -13,8 +13,7 @@ from voltline.specs_grid import (
 GRID_VERBS: tuple[Verb, ...] = (
     Verb("grid-constraint", "announce", "announce a grid constraint for a site",
          grid_ops.announce_constraint, args=(
-             SITE_ID_ARG,
-             arg("--kind", required=True, choices=CONSTRAINT_KINDS),
+             SITE_ID_ARG, arg("--kind", required=True, choices=CONSTRAINT_KINDS),
              arg("--limit-kw", int, required=True),
              arg("--starts-at", ts_arg, required=True),
              arg("--ends-at", ts_arg, required=True),
@@ -33,8 +32,7 @@ GRID_VERBS: tuple[Verb, ...] = (
              SITE_ID_ARG,)),
     Verb("flexibility-offer", "offer", "offer site flexibility for a price",
          grid_ops.offer_flexibility, args=(
-             SITE_ID_ARG,
-             arg("--direction", required=True, choices=OFFER_DIRECTIONS),
+             SITE_ID_ARG, arg("--direction", required=True, choices=OFFER_DIRECTIONS),
              arg("--offered-kw", int, required=True),
              arg("--price-cents-per-kw", int, required=True),
              arg("--starts-at", ts_arg, required=True),

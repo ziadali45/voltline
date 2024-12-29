@@ -9,8 +9,7 @@ from voltline.specs_fleet import BILLING_MODES, LICENCE_CLASSES
 FLEET_VERBS: tuple[Verb, ...] = (
     Verb("fleet-account", "open", "open a fleet billing account",
          fleet_ops.open_fleet_account, args=(
-             CUSTOMER_ID_ARG,
-             arg("--code", required=True), arg("--name", required=True),
+             CUSTOMER_ID_ARG, arg("--code", required=True), arg("--name", required=True),
              arg("--billing-mode", required=True, choices=BILLING_MODES),
              arg("--credit-limit-cents", int, required=True),
              arg("--cost-centre"))),
