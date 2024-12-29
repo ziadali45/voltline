@@ -24,6 +24,7 @@ from voltline.domain.common import (
     count_by,
     insert,
     load,
+    period_pair,
     permille_of,
     refuse_if_exists,
     require_text,
@@ -377,8 +378,7 @@ def supply_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         expected += int(row["expected_amount_cents"])
         metered += int(row["metered_energy_mwh"])
         billed_energy += int(row["billed_energy_mwh"])
-    return {"period": [start.isoformat(), end.isoformat()],
-            "bills": len(rows), "by_status": by_status,
+    return {"period": period_pair(start, end), "bills": len(rows), "by_status": by_status,
             "by_supplier": by_supplier, "billed_cents": billed,
             "expected_cents": expected, "variance_cents": billed - expected,
             "variance_permille_of_expected": permille_of(

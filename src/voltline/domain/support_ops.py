@@ -21,6 +21,7 @@ from voltline.domain.common import (
     as_str,
     insert,
     load,
+    period_pair,
     permille_of,
     require_status,
     require_text,
@@ -267,8 +268,7 @@ def ticket_report(conn: sqlite3.Connection, start: date,
             resolutions.append(int((resolved - opened).total_seconds() // 60))
             sla_decided += 1
             sla_met += resolved <= parse_ts(str(row["sla_due_at"]))
-    return {"period": [start.isoformat(), end.isoformat()],
-            "opened": len(rows), "by_category": by_category,
+    return {"period": period_pair(start, end), "opened": len(rows), "by_category": by_category,
             "by_priority": by_priority, "by_status": by_status,
             "median_first_response_minutes": (
                 int(median(first_responses)) if first_responses else None),
