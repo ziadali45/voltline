@@ -18,8 +18,7 @@ EXPANSION_VERBS: tuple[Verb, ...] = (
     Verb("expansion-project", "propose",
          "propose added capacity with its business case",
          expansion_ops.propose_project, args=(
-             SITE_ID_ARG,
-             arg("--name", required=True),
+             SITE_ID_ARG, arg("--name", required=True),
              arg("--additional-charge-points", int, required=True),
              arg("--additional-capacity-kw", int, required=True),
              arg("--budget-cents", int, required=True),

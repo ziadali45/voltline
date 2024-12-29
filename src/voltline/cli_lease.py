@@ -20,8 +20,7 @@ from voltline.specs_lease import RENT_FREQUENCIES, REVIEW_KINDS
 LEASE_VERBS: tuple[Verb, ...] = (
     Verb("site-lease", "draft", "draft a lease for a site's ground",
          lease_ops.draft_lease, args=(
-             SITE_ID_ARG,
-             arg("--landlord", required=True),
+             SITE_ID_ARG, arg("--landlord", required=True),
              arg("--lease-reference", required=True),
              arg("--starts-on", date_arg, required=True),
              arg("--ends-on", date_arg, required=True),

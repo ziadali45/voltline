@@ -25,8 +25,7 @@ EXPERIMENT_VERBS: tuple[Verb, ...] = (
     Verb("pricing-experiment", "assign",
          "assign a customer to their deterministic variant",
          experiment_ops.assign_customer, with_id=True, args=(
-             CUSTOMER_ID_ARG,
-             arg("--on", date_arg, required=True))),
+             CUSTOMER_ID_ARG, arg("--on", date_arg, required=True))),
     Verb("pricing-experiment", "variant",
          "the variant and discount a customer should see",
          experiment_ops.customer_variant, actor=False, with_id=True,
