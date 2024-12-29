@@ -18,8 +18,7 @@ BILLING_RUN_VERBS: tuple[Verb, ...] = (
     Verb("payment-method-record", "register",
          "store a tokenised payment method, last four digits only",
          billing_run_ops.register_method, args=(
-             CUSTOMER_ID_ARG,
-             arg("--kind", required=True, choices=METHOD_KINDS),
+             CUSTOMER_ID_ARG, arg("--kind", required=True, choices=METHOD_KINDS),
              arg("--last4", required=True), arg("--token-reference", required=True),
              arg("--on", date_arg, required=True), arg("--brand"),
              arg("--expiry-month", int), arg("--expiry-year", int),

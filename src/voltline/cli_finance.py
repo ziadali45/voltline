@@ -142,8 +142,7 @@ _ACCESS_VERBS = (
                  positional=True),)),
     Verb("notification", "queue", "queue a customer notification",
          campaigns.queue_notification, args=(
-             CUSTOMER_ID_ARG,
-             arg("--channel", required=True, choices=("email", "sms", "push")),
+             CUSTOMER_ID_ARG, arg("--channel", required=True, choices=("email", "sms", "push")),
              arg("--template", required=True), arg("--payload-summary"))),
     Verb("notification", "mark", "record a delivery outcome",
          campaigns.mark_notification, with_id=True, args=(
