@@ -29,6 +29,7 @@ from voltline.domain.common import (
     count_by,
     insert,
     load,
+    period_pair,
     permille_of,
     require_text,
 )
@@ -388,7 +389,7 @@ def privacy_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             on_time += done <= date.fromisoformat(str(row["due_on"]))
             durations.append(
                 (done - parse_ts(str(row["received_at"])).date()).days)
-    return {"period": [start.isoformat(), end.isoformat()],
+    return {"period": period_pair(start, end),
             "received": len(rows), "by_kind": by_kind, "by_status": by_status,
             "completed": completed, "extended": extended,
             "on_time_permille": permille_of(on_time, completed) if completed else None,

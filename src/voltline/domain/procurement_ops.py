@@ -23,6 +23,7 @@ from voltline.domain.common import (
     count_by,
     insert,
     load,
+    period_pair,
     permille_of,
     refuse_if_exists,
     require_text,
@@ -335,8 +336,7 @@ def procurement_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
         (start.isoformat(), end.isoformat())).fetchone()
     accepted_units = int(receipts["accepted"])
     rejected_units = int(receipts["rejected"])
-    return {"period": [start.isoformat(), end.isoformat()],
-            "orders_placed": len(orders), "by_status": by_status,
+    return {"period": period_pair(start, end), "orders_placed": len(orders), "by_status": by_status,
             "by_supplier": by_supplier,
             "ordered_value_cents": ordered_value,
             "received_value_cents": received_value,

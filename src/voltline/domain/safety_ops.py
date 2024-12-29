@@ -12,7 +12,16 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of, require_text
+from voltline.domain.common import (
+    apply,
+    as_int,
+    as_str,
+    insert,
+    load,
+    period_pair,
+    permille_of,
+    require_text,
+)
 from voltline.errors import StateError, ValidationError
 from voltline.specs_safety import INCIDENT_KINDS, SEVERITIES
 from voltline.store import Record, transaction
@@ -280,8 +289,7 @@ def safety_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (start.isoformat(), end.isoformat())).fetchall()
     action_counts = {str(row["status"]): int(row["n"]) for row in actions}
     total_actions = sum(action_counts.values())
-    return {"period": [start.isoformat(), end.isoformat()],
-            "incidents": len(incidents), "by_kind": by_kind,
+    return {"period": period_pair(start, end), "incidents": len(incidents), "by_kind": by_kind,
             "by_severity": by_severity, "by_status": by_status,
             "late_notifications": late_notifications,
             "actions_by_status": action_counts,

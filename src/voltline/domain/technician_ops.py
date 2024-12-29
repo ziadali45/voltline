@@ -20,6 +20,7 @@ from voltline.domain.common import (
     count_by,
     insert,
     load,
+    period_pair,
     permille_of,
     refuse_if_exists,
     require_text,
@@ -357,7 +358,7 @@ def coverage_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     gaps = {code: sorted(days - lead_days.get(code, set()))
             for code, days in sorted(site_days.items())}
     decided = by_status.get("completed", 0) + by_status.get("no_show", 0)
-    return {"period": [start.isoformat(), end.isoformat()],
+    return {"period": period_pair(start, end),
             "shifts": len(rows), "by_role": by_role, "by_status": by_status,
             "site_days_rostered": sum(len(days) for days in site_days.values()),
             "site_days_without_lead": sum(len(days) for days in gaps.values()),
