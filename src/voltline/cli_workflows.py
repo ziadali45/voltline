@@ -77,8 +77,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
              arg("--charge-point-id", int, required=True),
              arg("--vendor", required=True),
              arg("--claimed-on", date_arg, required=True),
-             AMOUNT_CENTS_ARG,
-             arg("--fault-id", int), arg("--reference"))),
+             AMOUNT_CENTS_ARG, arg("--fault-id", int), arg("--reference"))),
     Verb("warranty-claim", "review", "mark a filed claim under review",
          service_ops.review_warranty_claim, with_id=True),
     Verb("warranty-claim", "approve", "approve a filed or reviewed claim",
@@ -129,8 +128,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
          energy_ops.fail_dispatch, with_id=True),
     Verb("renewable-certificate", "register", "register an issued certificate",
          energy_ops.register_certificate, args=(
-             SITE_ID_ARG,
-             arg("--source", required=True, choices=CERTIFICATE_SOURCES),
+             SITE_ID_ARG, arg("--source", required=True, choices=CERTIFICATE_SOURCES),
              arg("--serial", required=True),
              arg("--period-start", date_arg, required=True),
              arg("--period-end", date_arg, required=True),
@@ -154,8 +152,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
     Verb("credit-note", "draft", "draft a credit against an invoice",
          adjustments.draft_credit_note, args=(
              arg("--invoice-id", int, required=True),
-             AMOUNT_CENTS_ARG,
-             arg("--reason", required=True, choices=CREDIT_REASONS),
+             AMOUNT_CENTS_ARG, arg("--reason", required=True, choices=CREDIT_REASONS),
              arg("--reference"), arg("--notes"))),
     Verb("credit-note", "issue", "issue a drafted credit note",
          adjustments.issue_credit_note, with_id=True, args=(
@@ -168,8 +165,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
     Verb("refund", "request", "request a refund against a payment",
          adjustments.request_refund, args=(
              arg("--payment-id", int, required=True),
-             AMOUNT_CENTS_ARG,
-             arg("--method", default="original", choices=REFUND_METHODS),
+             AMOUNT_CENTS_ARG, arg("--method", default="original", choices=REFUND_METHODS),
              arg("--reference"), arg("--reason"),
              arg("--requested-at", ts_arg))),
     Verb("refund", "approve", "approve a requested refund",

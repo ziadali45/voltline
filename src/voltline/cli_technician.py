@@ -46,8 +46,7 @@ TECHNICIAN_VERBS: tuple[Verb, ...] = (
          "roster a technician, checking overlap and certification",
          technician_ops.schedule_shift, args=(
              arg("--technician-id", int, required=True),
-             SITE_ID_ARG,
-             arg("--role", required=True, choices=SHIFT_ROLES),
+             SITE_ID_ARG, arg("--role", required=True, choices=SHIFT_ROLES),
              arg("--starts-at", ts_arg, required=True),
              arg("--ends-at", ts_arg, required=True),
              arg("--required-certification", choices=CERTIFICATION_KINDS),

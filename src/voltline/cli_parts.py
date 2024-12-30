@@ -18,8 +18,7 @@ PART_VERBS: tuple[Verb, ...] = (
     Verb("part-stock", "receive", "receive spare parts at a site",
          parts_ops.receive_parts, args=(
              arg("--spare-part-id", int, required=True),
-             SITE_ID_ARG,
-             arg("--quantity", int, required=True),
+             SITE_ID_ARG, arg("--quantity", int, required=True),
              arg("--recorded-at", ts_arg, required=True), arg("--bin-label"))),
     Verb("part-stock", "reserve", "reserve available stock for a job",
          parts_ops.reserve_parts, args=(
