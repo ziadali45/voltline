@@ -16,8 +16,7 @@ from voltline.specs_connectivity import COMMAND_KINDS, OUTAGE_CAUSES
 CONNECTIVITY_VERBS: tuple[Verb, ...] = (
     Verb("remote-command", "queue", "queue a command for a charge point",
          connectivity_ops.queue_command, args=(
-             CHARGE_POINT_ID_ARG,
-             arg("--kind", required=True, choices=COMMAND_KINDS),
+             CHARGE_POINT_ID_ARG, arg("--kind", required=True, choices=COMMAND_KINDS),
              arg("--connector-id", int),
              arg("--payload-summary"),
              arg("--timeout-seconds", int, default=120)), at=True, at_param="at"),
@@ -48,8 +47,7 @@ CONNECTIVITY_VERBS: tuple[Verb, ...] = (
     Verb("charger-configuration", "set",
          "request a configuration value from a charger",
          connectivity_ops.set_configuration, args=(
-             CHARGE_POINT_ID_ARG,
-             arg("--config-key", required=True),
+             CHARGE_POINT_ID_ARG, arg("--config-key", required=True),
              arg("--value", required=True)), at=True, at_param="at"),
     Verb("charger-configuration", "confirm",
          "record whether the charger applied a value",

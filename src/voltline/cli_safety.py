@@ -19,8 +19,7 @@ from voltline.specs_safety import INCIDENT_KINDS, SEVERITIES
 SAFETY_VERBS: tuple[Verb, ...] = (
     Verb("safety-incident", "log", "report an incident or near miss",
          safety_ops.report_incident, args=(
-             SITE_ID_ARG,
-             arg("--kind", required=True, choices=INCIDENT_KINDS),
+             SITE_ID_ARG, arg("--kind", required=True, choices=INCIDENT_KINDS),
              arg("--severity", required=True, choices=SEVERITIES),
              arg("--occurred-at", ts_arg, required=True),
              arg("--description", required=True),
