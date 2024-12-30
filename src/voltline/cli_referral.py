@@ -16,8 +16,7 @@ from voltline.domain import referral_ops
 REFERRAL_VERBS: tuple[Verb, ...] = (
     Verb("referral-code", "issue", "create a customer's referral code",
          referral_ops.create_code, args=(
-             CUSTOMER_ID_ARG,
-             arg("--code", required=True),
+             CUSTOMER_ID_ARG, arg("--code", required=True),
              arg("--referrer-reward-cents", int, required=True),
              arg("--referee-reward-cents", int, required=True),
              arg("--qualifying-sessions", int, default=1),

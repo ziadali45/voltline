@@ -24,15 +24,13 @@ from voltline.specs_privacy import (
 PRIVACY_VERBS: tuple[Verb, ...] = (
     Verb("consent-record", "grant", "grant consent for one purpose",
          privacy_ops.record_consent, args=(
-             CUSTOMER_ID_ARG,
-             arg("--purpose", required=True, choices=CONSENT_PURPOSES),
+             CUSTOMER_ID_ARG, arg("--purpose", required=True, choices=CONSENT_PURPOSES),
              arg("--source", required=True, choices=CONSENT_SOURCES),
              AT_ARG, arg("--expires-at", ts_arg),
              arg("--evidence"))),
     Verb("consent-record", "withdraw", "withdraw live consent for a purpose",
          privacy_ops.withdraw_consent, args=(
-             CUSTOMER_ID_ARG,
-             arg("--purpose", required=True, choices=CONSENT_PURPOSES),
+             CUSTOMER_ID_ARG, arg("--purpose", required=True, choices=CONSENT_PURPOSES),
              AT_ARG)),
     Verb("consent-record", "status",
          "effective consent answer at a moment, expiry judged live",
@@ -46,8 +44,7 @@ PRIVACY_VERBS: tuple[Verb, ...] = (
          args=(arg("--at", ts_arg, positional=True),)),
     Verb("privacy-request", "open", "open a data-subject request",
          privacy_ops.open_privacy_request, args=(
-             CUSTOMER_ID_ARG,
-             arg("--kind", required=True, choices=REQUEST_KINDS),
+             CUSTOMER_ID_ARG, arg("--kind", required=True, choices=REQUEST_KINDS),
              AT_ARG)),
     Verb("privacy-request", "request-identity",
          "mark a request as awaiting identity proof",
