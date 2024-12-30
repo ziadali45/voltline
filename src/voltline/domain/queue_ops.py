@@ -169,7 +169,7 @@ def offer_next(conn: sqlite3.Connection, *, actor: str, site_id: int,
     offer can be made the result says why instead of failing:
     an empty queue or a full car park is a normal state.
     """
-    moment = resolve_moment(at)
+    offered_at = resolve_moment(at)
     with transaction(conn):
         load(conn, "site", site_id)
         policy = policy_for(conn, site_id)
@@ -197,16 +197,16 @@ def offer_next(conn: sqlite3.Connection, *, actor: str, site_id: int,
                     continue
                 ttl = _policy_value(
                     policy, "offer_ttl_minutes", _DEFAULT_TTL_MINUTES)
-                expires = moment + timedelta(minutes=ttl)
+                expires = offered_at + timedelta(minutes=ttl)
                 offer = insert(
                     conn, "queue_offer", actor,
                     queue_entry_id=as_int(entry, "id"),
                     connector_id=as_int(connector, "id"), status="pending",
-                    offered_at=format_ts(moment), expires_at=format_ts(expires))
+                    offered_at=format_ts(offered_at), expires_at=format_ts(expires))
                 apply(conn, "queue_entry", as_int(entry, "id"), actor,
                       status="offered",
                       offered_count=as_int(entry, "offered_count") + 1,
-                      last_offered_at=format_ts(moment))
+                      last_offered_at=format_ts(offered_at))
                 apply(conn, "connector", as_int(connector, "id"), actor,
                       status="reserved")
                 return {"site_id": site_id, "offered": True, "offer": offer,
@@ -247,28 +247,28 @@ def respond_offer(conn: sqlite3.Connection, offer_id: int, *, actor: str,
     expiry instant is refused — the sweep owns that transition,
     so an expired hold is never silently revived.
     """
-    moment = resolve_moment(at)
+    responded_at = resolve_moment(at)
     with transaction(conn):
         offer = load(conn, "queue_offer", offer_id)
         require_status(offer, "queue_offer", ("pending",), "respond to")
-        if moment > parse_ts(as_str(offer, "expires_at")):
+        if responded_at > parse_ts(as_str(offer, "expires_at")):
             raise StateError(
                 f"queue offer {offer_id} expired at"
                 f" {as_str(offer, 'expires_at')}", code="offer_expired")
         entry = load(conn, "queue_entry", as_int(offer, "queue_entry_id"))
         if accept:
             answered = apply(conn, "queue_offer", offer_id, actor,
-                             status="accepted", responded_at=format_ts(moment))
+                             status="accepted", responded_at=format_ts(responded_at))
             apply(conn, "queue_entry", as_int(entry, "id"), actor,
                   status="accepted")
             return {"offer": answered, "queue_entry_id": as_int(entry, "id"),
                     "entry_status": "accepted",
                     "connector_id": as_int(offer, "connector_id")}
         answered = apply(conn, "queue_offer", offer_id, actor,
-                         status="declined", responded_at=format_ts(moment))
+                         status="declined", responded_at=format_ts(responded_at))
         _release_connector(conn, actor, as_int(offer, "connector_id"))
         entry_status = _close_or_requeue(
-            conn, actor, entry, moment,
+            conn, actor, entry, responded_at,
             exhausted_reason="declined final offer")
         return {"offer": answered, "queue_entry_id": as_int(entry, "id"),
                 "entry_status": entry_status,
@@ -284,7 +284,7 @@ def expire_offers(conn: sqlite3.Connection, *, actor: str, site_id: int,
     up, so a driver who never answers cannot hold the head of
     the queue through repeated holds.
     """
-    moment = resolve_moment(at)
+    swept_at = resolve_moment(at)
     with transaction(conn):
         load(conn, "site", site_id)
         rows = conn.execute(
@@ -292,23 +292,23 @@ def expire_offers(conn: sqlite3.Connection, *, actor: str, site_id: int,
             " JOIN queue_entries e ON e.id = o.queue_entry_id"
             " WHERE e.site_id = ? AND o.status = 'pending'"
             " AND o.expires_at < ? ORDER BY o.expires_at, o.id",
-            (site_id, format_ts(moment))).fetchall()
+            (site_id, format_ts(swept_at))).fetchall()
         expired_offers: list[int] = []
         requeued: list[int] = []
         closed: list[int] = []
         for row in rows:
             offer = load(conn, "queue_offer", int(row["id"]))
             apply(conn, "queue_offer", as_int(offer, "id"), actor,
-                  status="expired", responded_at=format_ts(moment))
+                  status="expired", responded_at=format_ts(swept_at))
             _release_connector(conn, actor, as_int(offer, "connector_id"))
             entry = load(conn, "queue_entry", as_int(offer, "queue_entry_id"))
             outcome = _close_or_requeue(
-                conn, actor, entry, moment,
+                conn, actor, entry, swept_at,
                 exhausted_reason="offers expired unanswered")
             expired_offers.append(as_int(offer, "id"))
             (closed if outcome == "expired" else requeued).append(
                 as_int(entry, "id"))
-        return {"site_id": site_id, "at": format_ts(moment),
+        return {"site_id": site_id, "at": format_ts(swept_at),
                 "expired_offer_ids": expired_offers,
                 "requeued_entry_ids": requeued, "closed_entry_ids": closed}
 
@@ -317,7 +317,7 @@ def cancel_entry(conn: sqlite3.Connection, entry_id: int, *, actor: str,
                  at: datetime | None = None,
                  reason: str | None = None) -> Record:
     """Cancel a waiting or offered entry, freeing any held connector."""
-    moment = resolve_moment(at)
+    cancelled_at = resolve_moment(at)
     with transaction(conn):
         entry = load(conn, "queue_entry", entry_id)
         require_status(entry, "queue_entry", ("waiting", "offered"), "cancel")
@@ -327,10 +327,10 @@ def cancel_entry(conn: sqlite3.Connection, entry_id: int, *, actor: str,
             (entry_id,)).fetchall()
         for row in pending:
             apply(conn, "queue_offer", int(row["id"]), actor, status="expired",
-                  responded_at=format_ts(moment))
+                  responded_at=format_ts(cancelled_at))
             _release_connector(conn, actor, int(row["connector_id"]))
         return apply(conn, "queue_entry", entry_id, actor, status="cancelled",
-                     closed_at=format_ts(moment),
+                     closed_at=format_ts(cancelled_at),
                      close_reason=reason or "cancelled by driver")
 
 
@@ -341,7 +341,7 @@ def fulfil_entry(conn: sqlite3.Connection, entry_id: int, *, actor: str,
     The held connector moves to charging; session start remains
     the record of energy delivered, this closes the wait.
     """
-    moment = resolve_moment(at)
+    fulfilled_at = resolve_moment(at)
     with transaction(conn):
         entry = load(conn, "queue_entry", entry_id)
         require_status(entry, "queue_entry", ("accepted",), "fulfil")
@@ -354,9 +354,9 @@ def fulfil_entry(conn: sqlite3.Connection, entry_id: int, *, actor: str,
             if as_str(connector, "status") == "reserved":
                 apply(conn, "connector", int(accepted["connector_id"]), actor,
                       status="charging")
-        wait_minutes = int((moment - parse_ts(
+        wait_minutes = int((fulfilled_at - parse_ts(
             as_str(entry, "joined_at"))).total_seconds() // 60)
         closed = apply(conn, "queue_entry", entry_id, actor, status="fulfilled",
-                       closed_at=format_ts(moment),
+                       closed_at=format_ts(fulfilled_at),
                        close_reason="plugged in")
         return {"entry": closed, "wait_minutes": wait_minutes}

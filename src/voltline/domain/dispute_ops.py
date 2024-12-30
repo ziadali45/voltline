@@ -184,13 +184,13 @@ def accept_dispute(conn: sqlite3.Connection, dispute_id: int, *, actor: str,
                    at: datetime | None = None,
                    outcome_reason: str | None = None) -> Record:
     """Accept the chargeback without contesting it; money claws back."""
-    moment = resolve_moment(at)
+    accepted_at = resolve_moment(at)
     with transaction(conn):
         dispute = load(conn, "payment_dispute", dispute_id)
         require_status(dispute, "payment_dispute", _OPEN_STATUSES, "accept")
         _claw_back(conn, actor, dispute)
         return apply(conn, "payment_dispute", dispute_id, actor,
-                     status="accepted", resolved_at=format_ts(moment),
+                     status="accepted", resolved_at=format_ts(accepted_at),
                      outcome_reason=outcome_reason or "accepted without contest")
 
 
@@ -205,7 +205,7 @@ def resolve_dispute(conn: sqlite3.Connection, dispute_id: int, *, actor: str,
     if outcome not in ("won", "lost"):
         raise ValidationError(f"dispute outcome must be won or lost, not"
                               f" {outcome!r}", code="bad_dispute_outcome")
-    moment = resolve_moment(at)
+    resolved_at = resolve_moment(at)
     with transaction(conn):
         dispute = load(conn, "payment_dispute", dispute_id)
         require_status(dispute, "payment_dispute", ("under_review",),
@@ -213,7 +213,7 @@ def resolve_dispute(conn: sqlite3.Connection, dispute_id: int, *, actor: str,
         if outcome == "lost":
             _claw_back(conn, actor, dispute)
         return apply(conn, "payment_dispute", dispute_id, actor,
-                     status=outcome, resolved_at=format_ts(moment),
+                     status=outcome, resolved_at=format_ts(resolved_at),
                      outcome_reason=outcome_reason)
 
 
@@ -228,8 +228,8 @@ def dispute_deadlines(conn: sqlite3.Connection, at: datetime | None = None,
     if within_days < 0:
         raise ValidationError("within_days must not be negative",
                               code="bad_within_days")
-    moment = resolve_moment(at)
-    horizon = moment + timedelta(days=within_days)
+    deadline_at = resolve_moment(at)
+    horizon = deadline_at + timedelta(days=within_days)
     rows = conn.execute(
         "SELECT d.id, d.payment_id, d.customer_id, d.amount_cents,"
         " d.evidence_due_at, d.status,"
@@ -250,9 +250,9 @@ def dispute_deadlines(conn: sqlite3.Connection, at: datetime | None = None,
             "status": str(row["status"]),
             "evidence_due_at": str(row["evidence_due_at"]),
             "evidence_items": int(row["evidence_items"]),
-            "overdue": due < moment,
-            "hours_remaining": int((due - moment).total_seconds() // 3600)})
-    return {"at": format_ts(moment), "within_days": within_days,
+            "overdue": due < deadline_at,
+            "hours_remaining": int((due - deadline_at).total_seconds() // 3600)})
+    return {"at": format_ts(deadline_at), "within_days": within_days,
             "deadlines": deadlines,
             "overdue": sum(1 for item in deadlines if item["overdue"]),
             "amount_at_risk_cents": sum(
