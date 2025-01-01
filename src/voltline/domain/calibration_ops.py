@@ -15,6 +15,7 @@ from datetime import date
 
 from voltline.domain.common import (
     apply,
+    as_int,
     as_str,
     insert,
     load,
@@ -22,7 +23,9 @@ from voltline.domain.common import (
     require_text,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.money import round_ratio
 from voltline.store import Record, transaction
+from voltline.timeutil import add_months
 
 # Load bands a complete calibration must evidence: a meter can
 # be honest at full load and generous at a trickle.
@@ -79,3 +82,71 @@ def start_calibration(conn: sqlite3.Connection, calibration_id: int, *,
         return apply(conn, "meter_calibration", calibration_id, actor,
                      **values)
 
+
+def record_reading(conn: sqlite3.Connection, calibration_id: int, *,
+                   actor: str, load_percent: int, reference_mwh: int,
+                   indicated_mwh: int) -> Record:
+    """Record one load point, computing its signed error in bps."""
+    if not 1 <= load_percent <= 100:
+        raise ValidationError(f"load {load_percent}% sits outside 1..100",
+                              code="bad_load_percent")
+    if reference_mwh <= 0 or indicated_mwh < 0:
+        raise ValidationError("reference energy must be positive and "
+                              "indicated energy not negative",
+                              code="bad_reading_energy")
+    with transaction(conn):
+        calibration = load(conn, "meter_calibration", calibration_id)
+        require_status(calibration, "meter_calibration", ("in_progress",),
+                       "record readings for")
+        duplicate = conn.execute(
+            "SELECT id FROM calibration_readings"
+            " WHERE meter_calibration_id = ? AND load_percent = ?",
+            (calibration_id, load_percent)).fetchone()
+        if duplicate is not None:
+            raise StateError(f"load point {load_percent}% already recorded "
+                             f"as reading {duplicate['id']}",
+                             code="reading_duplicate")
+        error_bps = round_ratio((indicated_mwh - reference_mwh) * 10_000,
+                                reference_mwh)
+        return insert(conn, "calibration_reading", actor,
+                      meter_calibration_id=calibration_id,
+                      load_percent=load_percent,
+                      reference_mwh=reference_mwh,
+                      indicated_mwh=indicated_mwh, error_bps=error_bps,
+                      within_tolerance=abs(error_bps)
+                      <= as_int(calibration, "tolerance_bps"))
+
+
+def complete_calibration(conn: sqlite3.Connection, calibration_id: int, *,
+                         actor: str, performed_on: date) -> Record:
+    """Verdict a calibration from its readings across load bands."""
+    with transaction(conn):
+        calibration = load(conn, "meter_calibration", calibration_id)
+        require_status(calibration, "meter_calibration", ("in_progress",),
+                       "complete")
+        readings = conn.execute(
+            "SELECT load_percent, error_bps, within_tolerance"
+            " FROM calibration_readings WHERE meter_calibration_id = ?"
+            " ORDER BY load_percent", (calibration_id,)).fetchall()
+        covered = {band for band, low, high in _LOAD_BANDS
+                   if any(low <= int(row["load_percent"]) <= high
+                          for row in readings)}
+        missing = [band for band, _low, _high in _LOAD_BANDS
+                   if band not in covered]
+        if missing:
+            raise StateError(f"calibration {calibration_id} lacks "
+                             f"{', '.join(missing)} load evidence; a verdict "
+                             "needs all three bands",
+                             code="calibration_incomplete")
+        worst = max(abs(int(row["error_bps"])) for row in readings)
+        passed = all(int(row["within_tolerance"]) for row in readings)
+        due = add_months(performed_on,
+                         as_int(calibration, "interval_months"))
+        verdict = apply(conn, "meter_calibration", calibration_id, actor,
+                        status="passed" if passed else "failed",
+                        performed_on=performed_on.isoformat(),
+                        due_on=due.isoformat() if passed else None,
+                        max_error_bps=worst)
+        return {"calibration": verdict, "readings": len(readings),
+                "max_error_bps": worst,
+                "tolerance_bps": as_int(calibration, "tolerance_bps")}
