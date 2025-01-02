@@ -11,22 +11,25 @@ performed date plus the calibration interval.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 from voltline.domain.common import (
     apply,
     as_int,
     as_opt_str,
     as_str,
+    count_by,
     insert,
     load,
+    period_pair,
+    permille_of,
     require_status,
     require_text,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.money import round_ratio
 from voltline.store import Record, transaction
-from voltline.timeutil import add_months
+from voltline.timeutil import add_months, require_period
 
 # Load bands a complete calibration must evidence: a meter can
 # be honest at full load and generous at a trickle.
@@ -230,3 +233,94 @@ def sweep_calibrations(conn: sqlite3.Connection, *, actor: str,
                   status="expired")
         return {"today": today.isoformat(), "marked_missed": len(missed),
                 "certificates_expired": len(expired)}
+
+
+def calibration_status(conn: sqlite3.Connection, charge_point_id: int,
+                       today: date) -> Record:
+    """A unit's calibration compliance: latest verdict and due date."""
+    unit = load(conn, "charge_point", charge_point_id)
+    history = conn.execute(
+        "SELECT status, performed_on, due_on, max_error_bps"
+        " FROM meter_calibrations WHERE charge_point_id = ?"
+        " AND performed_on IS NOT NULL ORDER BY performed_on DESC, id DESC",
+        (charge_point_id,)).fetchall()
+    latest_pass = next((row for row in history
+                        if row["status"] == "passed"), None)
+    open_row = conn.execute(
+        "SELECT id, status, scheduled_on FROM meter_calibrations"
+        " WHERE charge_point_id = ?"
+        " AND status IN ('scheduled', 'in_progress')"
+        " ORDER BY scheduled_on LIMIT 1", (charge_point_id,)).fetchone()
+    due_text = str(latest_pass["due_on"]) if latest_pass is not None else None
+    days_left = (date.fromisoformat(due_text) - today).days \
+        if due_text is not None else None
+    return {"charge_point_id": charge_point_id,
+            "serial": as_opt_str(unit, "serial"), "today": today.isoformat(),
+            "compliant": days_left is not None and days_left >= 0,
+            "last_performed_on": (str(history[0]["performed_on"])
+                                  if history else None),
+            "last_verdict": str(history[0]["status"]) if history else None,
+            "due_on": due_text, "days_until_due": days_left,
+            "open_calibration_id": (int(open_row["id"])
+                                    if open_row is not None else None),
+            "drift_history_bps": [int(row["max_error_bps"]) for row in history
+                                  if row["max_error_bps"] is not None]}
+
+
+def calibrations_due(conn: sqlite3.Connection, today: date, *,
+                     within_days: int = 60) -> Record:
+    """Units whose calibration expires soon or already has."""
+    if within_days < 0:
+        raise ValidationError("within_days must not be negative",
+                              code="bad_within_days")
+    horizon = today + timedelta(days=within_days)
+    rows = conn.execute(
+        "SELECT mc.charge_point_id, mc.due_on, mc.max_error_bps, cp.serial,"
+        " s.code AS site_code FROM meter_calibrations mc"
+        " JOIN charge_points cp ON cp.id = mc.charge_point_id"
+        " JOIN sites s ON s.id = cp.site_id"
+        " WHERE mc.status = 'passed' AND mc.due_on <= ?"
+        " AND mc.id = (SELECT MAX(id) FROM meter_calibrations"
+        "              WHERE charge_point_id = mc.charge_point_id"
+        "              AND status = 'passed')"
+        " ORDER BY mc.due_on, mc.charge_point_id",
+        (horizon.isoformat(),)).fetchall()
+    due = [{"charge_point_id": int(row["charge_point_id"]),
+            "serial": row["serial"], "site_code": row["site_code"],
+            "due_on": str(row["due_on"]),
+            "days_until_due": (date.fromisoformat(str(row["due_on"]))
+                               - today).days,
+            "max_error_bps": int(row["max_error_bps"])} for row in rows]
+    return {"today": today.isoformat(), "within_days": within_days,
+            "due": due, "due_count": len(due),
+            "already_overdue": sum(1 for entry in due
+                                   if entry["days_until_due"] < 0)}
+
+
+def calibration_report(conn: sqlite3.Connection, start: date,
+                       end: date) -> Record:
+    """Calibration verdicts and error burden for a period."""
+    require_period(start, end)
+    rows = conn.execute(
+        "SELECT status, max_error_bps, tolerance_bps FROM meter_calibrations"
+        " WHERE performed_on >= ? AND performed_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    verdicts = [row for row in rows if row["status"] in ("passed", "failed")]
+    errors = [int(row["max_error_bps"]) for row in verdicts
+              if row["max_error_bps"] is not None]
+    certificates = conn.execute(
+        "SELECT status FROM calibration_certificates"
+        " WHERE issued_on >= ? AND issued_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    return {"period": period_pair(start, end),
+            "calibrations": len(rows),
+            "by_status": count_by(row["status"] for row in rows),
+            "pass_permille": permille_of(
+                sum(1 for row in verdicts if row["status"] == "passed"),
+                len(verdicts)),
+            "average_max_error_bps": (sum(errors) // len(errors)
+                                      if errors else None),
+            "worst_error_bps": max(errors) if errors else None,
+            "certificates_issued": len(certificates),
+            "certificates_by_status": count_by(
+                row["status"] for row in certificates)}
