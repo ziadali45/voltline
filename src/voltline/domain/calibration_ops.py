@@ -16,6 +16,7 @@ from datetime import date
 from voltline.domain.common import (
     apply,
     as_int,
+    as_opt_str,
     as_str,
     insert,
     load,
@@ -150,3 +151,82 @@ def complete_calibration(conn: sqlite3.Connection, calibration_id: int, *,
         return {"calibration": verdict, "readings": len(readings),
                 "max_error_bps": worst,
                 "tolerance_bps": as_int(calibration, "tolerance_bps")}
+
+
+def issue_certificate(conn: sqlite3.Connection, calibration_id: int, *,
+                      actor: str, certificate_number: str, issuer: str,
+                      issued_on: date) -> Record:
+    """Issue the certificate a passed calibration earned."""
+    certificate_number = require_text(
+        certificate_number, "a certificate carries its number",
+        code="blank_certificate_number")
+    issuer = require_text(issuer, "a certificate names its issuer",
+                          code="blank_issuer")
+    with transaction(conn):
+        calibration = load(conn, "meter_calibration", calibration_id)
+        require_status(calibration, "meter_calibration", ("passed",),
+                       "certify")
+        existing = conn.execute(
+            "SELECT id FROM calibration_certificates"
+            " WHERE meter_calibration_id = ? AND status = 'issued'",
+            (calibration_id,)).fetchone()
+        if existing is not None:
+            raise StateError(f"certificate {existing['id']} already covers "
+                             f"calibration {calibration_id}",
+                             code="certificate_issued")
+        due_text = as_opt_str(calibration, "due_on")
+        if due_text is None:
+            raise StateError(f"passed calibration {calibration_id} has no "
+                             "due date to certify to",
+                             code="calibration_undated")
+        return insert(conn, "calibration_certificate", actor,
+                      meter_calibration_id=calibration_id, status="issued",
+                      certificate_number=certificate_number,
+                      issued_on=issued_on.isoformat(), expires_on=due_text,
+                      issuer=issuer)
+
+
+def revoke_certificate(conn: sqlite3.Connection, certificate_id: int, *,
+                       actor: str, reason: str) -> Record:
+    """Revoke a certificate, for example after a meter swap."""
+    grounds = require_text(reason, "revoking a certificate states why",
+                           code="blank_revocation")
+    with transaction(conn):
+        certificate = load(conn, "calibration_certificate", certificate_id)
+        require_status(certificate, "calibration_certificate", ("issued",),
+                       "revoke")
+        return apply(conn, "calibration_certificate", certificate_id, actor,
+                     status="revoked", revoked_reason=grounds)
+
+
+def cancel_calibration(conn: sqlite3.Connection, calibration_id: int, *,
+                       actor: str, reason: str) -> Record:
+    """Cancel a calibration that has not produced a verdict."""
+    grounds = require_text(reason, "cancelling a calibration states why",
+                           code="blank_cancel_reason")
+    with transaction(conn):
+        calibration = load(conn, "meter_calibration", calibration_id)
+        require_status(calibration, "meter_calibration",
+                       ("scheduled", "in_progress"), "cancel")
+        return apply(conn, "meter_calibration", calibration_id, actor,
+                     status="cancelled", cancelled_reason=grounds)
+
+
+def sweep_calibrations(conn: sqlite3.Connection, *, actor: str,
+                       today: date) -> Record:
+    """Mark unstarted calibrations missed and certificates expired."""
+    with transaction(conn):
+        missed = conn.execute(
+            "SELECT id FROM meter_calibrations WHERE status = 'scheduled'"
+            " AND scheduled_on < ?", (today.isoformat(),)).fetchall()
+        for row in missed:
+            apply(conn, "meter_calibration", int(row["id"]), actor,
+                  status="missed")
+        expired = conn.execute(
+            "SELECT id FROM calibration_certificates WHERE status = 'issued'"
+            " AND expires_on < ?", (today.isoformat(),)).fetchall()
+        for row in expired:
+            apply(conn, "calibration_certificate", int(row["id"]), actor,
+                  status="expired")
+        return {"today": today.isoformat(), "marked_missed": len(missed),
+                "certificates_expired": len(expired)}
