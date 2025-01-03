@@ -1234,3 +1234,21 @@ values are pending until the charger confirms them.
 - `voltline charge-point configuration ID`
 - `voltline connectivity-outage open [--min-minutes N] [--at TS]`
 - `voltline remote-command report --from DATE --to DATE`
+
+## Calibration
+
+Meter calibrations evidence low, middle and high load points
+inside tolerance before a certificate issues to the next due
+date; missed schedules and expired certificates sweep daily.
+
+- `voltline meter-calibration schedule --charge-point-id ID --scheduled-on DATE [--tolerance-bps N] [--interval-months N]`
+- `voltline meter-calibration start ID [--technician NAME]`
+- `voltline meter-calibration record-reading ID --load-percent N --reference-mwh N --indicated-mwh N`
+- `voltline meter-calibration complete ID --performed-on DATE`
+- `voltline meter-calibration issue-certificate ID --certificate-number REF --issuer NAME --issued-on DATE`
+- `voltline calibration-certificate revoke ID --reason TEXT`
+- `voltline meter-calibration cancel ID --reason TEXT`
+- `voltline meter-calibration sweep --today DATE`
+- `voltline charge-point calibration-status ID --today DATE`
+- `voltline meter-calibration due --today DATE [--within-days N]`
+- `voltline meter-calibration report --from DATE --to DATE`
