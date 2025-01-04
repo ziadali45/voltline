@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, make, status_of
+from conftest import ACTOR, cli_json, make, status_of
 from voltline.domain import calibration_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -184,3 +185,84 @@ def test_cancel_and_sweep(conn: sqlite3.Connection,
     assert again["marked_missed"] == 0
     assert again["certificates_expired"] == 0
 
+
+def test_calibration_status_and_due_list(conn: sqlite3.Connection,
+                                         network: dict[str, Record]) -> None:
+    before = calibration_ops.calibration_status(
+        conn, rid(network["charge_point"]), date(2026, 12, 1))
+    assert before["compliant"] is False and before["due_on"] is None
+    assert before["drift_history_bps"] == []
+    _passed(conn, network, performed=date(2026, 12, 10))
+    status = calibration_ops.calibration_status(
+        conn, rid(network["charge_point"]), date(2027, 11, 20))
+    assert status["compliant"] is True and status["last_verdict"] == "passed"
+    assert status["days_until_due"] == 20
+    assert status["drift_history_bps"] == [100]
+    due = calibration_ops.calibrations_due(conn, date(2027, 11, 20),
+                                           within_days=60)
+    assert due["due_count"] == 1 and due["already_overdue"] == 0
+    entry = due["due"][0]  # type: ignore[index]
+    assert entry["due_on"] == "2027-12-10" and entry["days_until_due"] == 20
+    overdue = calibration_ops.calibrations_due(conn, date(2028, 1, 5))
+    assert overdue["already_overdue"] == 1
+    with pytest.raises(ValidationError) as negative:
+        calibration_ops.calibrations_due(conn, date(2027, 1, 1),
+                                         within_days=-1)
+    assert negative.value.code == "bad_within_days"
+
+
+def test_calibration_report(conn: sqlite3.Connection,
+                            network: dict[str, Record]) -> None:
+    passed = _passed(conn, network)
+    calibration_ops.issue_certificate(
+        conn, rid(passed), actor=ACTOR, certificate_number="CERT-RPT",
+        issuer="Lab", issued_on=date(2026, 12, 11))
+    other = make(conn, "charge_point", site_id=rid(network["site"]),
+                 serial="CP-CAL-RPT", status="online")
+    failed = _scheduled(conn, network, charge_point_id=rid(other),
+                        tolerance_bps=50)
+    calibration_ops.start_calibration(conn, rid(failed), actor=ACTOR)
+    _reading(conn, rid(failed), 10, 10_100_000)
+    _reading(conn, rid(failed), 50, 10_000_000)
+    _reading(conn, rid(failed), 90, 10_000_000)
+    calibration_ops.complete_calibration(
+        conn, rid(failed), actor=ACTOR, performed_on=date(2026, 12, 12))
+    report = calibration_ops.calibration_report(
+        conn, date(2026, 12, 1), date(2026, 12, 31))
+    assert report["calibrations"] == 2
+    assert report["by_status"] == {"passed": 1, "failed": 1}
+    assert report["pass_permille"] == 500
+    assert report["worst_error_bps"] == 100
+    assert report["certificates_issued"] == 1
+    empty = calibration_ops.calibration_report(
+        conn, date(2026, 11, 1), date(2026, 11, 30))
+    assert empty["calibrations"] == 0
+    assert empty["average_max_error_bps"] is None
+
+
+def test_calibration_cli_round_trip(db_path: Path,
+                                    cli_network: dict[str, int]) -> None:
+    scheduled = cli_json(db_path, "meter-calibration", "schedule",
+                         "--charge-point-id", "1",
+                         "--scheduled-on", "2026-12-10")
+    calibration_id = str(scheduled["id"])
+    cli_json(db_path, "meter-calibration", "start", calibration_id)
+    for load, indicated in ((10, "10050000"), (50, "9980000"),
+                            (90, "10100000")):
+        cli_json(db_path, "meter-calibration", "record-reading",
+                 calibration_id, "--load-percent", str(load),
+                 "--reference-mwh", "10000000",
+                 "--indicated-mwh", indicated)
+    verdict = cli_json(db_path, "meter-calibration", "complete",
+                       calibration_id, "--performed-on", "2026-12-10")
+    assert verdict["calibration"]["status"] == "passed"
+    certificate = cli_json(db_path, "meter-calibration", "issue-certificate",
+                           calibration_id, "--certificate-number", "CERT-CLI",
+                           "--issuer", "Lab", "--issued-on", "2026-12-11")
+    assert certificate["expires_on"] == "2027-12-10"
+    status = cli_json(db_path, "charge-point", "calibration-status", "1",
+                      "--today", "2027-06-01")
+    assert status["compliant"] is True
+    report = cli_json(db_path, "meter-calibration", "report",
+                      "--from", "2026-12-01", "--to", "2026-12-31")
+    assert report["pass_permille"] == 1000
