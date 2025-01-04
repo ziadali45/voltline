@@ -99,3 +99,88 @@ def test_complete_requires_all_load_bands(conn: sqlite3.Connection,
     assert status_of(conn, "meter_calibration", rid(calibration)) \
         == "in_progress"
 
+
+def test_passed_calibration_sets_due_date(conn: sqlite3.Connection,
+                                         network: dict[str, Record]) -> None:
+    calibration = _passed(conn, network)
+    assert calibration["status"] == "passed"
+    assert calibration["max_error_bps"] == 100
+    assert calibration["performed_on"] == "2026-12-10"
+    assert calibration["due_on"] == "2027-12-10"
+    with pytest.raises(StateError, match="complete"):
+        calibration_ops.complete_calibration(
+            conn, rid(calibration), actor=ACTOR,
+            performed_on=date(2026, 12, 11))
+
+
+def test_failed_calibration_has_no_due_date(conn: sqlite3.Connection,
+                                            network: dict[str, Record]) -> None:
+    calibration = _scheduled(conn, network, tolerance_bps=100)
+    calibration_ops.start_calibration(conn, rid(calibration), actor=ACTOR)
+    _reading(conn, rid(calibration), 10, 10_000_000)
+    _reading(conn, rid(calibration), 50, 10_000_000)
+    _reading(conn, rid(calibration), 90, 10_200_000)
+    result = calibration_ops.complete_calibration(
+        conn, rid(calibration), actor=ACTOR, performed_on=date(2026, 12, 10))
+    verdict = result["calibration"]
+    assert verdict["status"] == "failed" and verdict["due_on"] is None
+    assert result["max_error_bps"] == 200 and result["readings"] == 3
+    with pytest.raises(StateError, match="certify"):
+        calibration_ops.issue_certificate(
+            conn, rid(calibration), actor=ACTOR,
+            certificate_number="CERT-FAIL", issuer="Lab",
+            issued_on=date(2026, 12, 11))
+
+
+def test_certificate_lifecycle(conn: sqlite3.Connection,
+                               network: dict[str, Record]) -> None:
+    calibration = _passed(conn, network)
+    with pytest.raises(ValidationError) as blank:
+        calibration_ops.issue_certificate(
+            conn, rid(calibration), actor=ACTOR, certificate_number=" ",
+            issuer="Lab", issued_on=date(2026, 12, 11))
+    assert blank.value.code == "blank_certificate_number"
+    certificate = calibration_ops.issue_certificate(
+        conn, rid(calibration), actor=ACTOR, certificate_number="CERT-2026-9",
+        issuer="National Lab", issued_on=date(2026, 12, 11))
+    assert certificate["status"] == "issued"
+    assert certificate["expires_on"] == "2027-12-10"
+    with pytest.raises(StateError) as duplicate:
+        calibration_ops.issue_certificate(
+            conn, rid(calibration), actor=ACTOR,
+            certificate_number="CERT-2026-10", issuer="National Lab",
+            issued_on=date(2026, 12, 12))
+    assert duplicate.value.code == "certificate_issued"
+    revoked = calibration_ops.revoke_certificate(
+        conn, rid(certificate), actor=ACTOR, reason="meter swapped")
+    assert revoked["status"] == "revoked"
+    assert revoked["revoked_reason"] == "meter swapped"
+    with pytest.raises(StateError, match="revoke"):
+        calibration_ops.revoke_certificate(
+            conn, rid(certificate), actor=ACTOR, reason="again")
+
+
+def test_cancel_and_sweep(conn: sqlite3.Connection,
+                          network: dict[str, Record]) -> None:
+    calibration = _scheduled(conn, network)
+    cancelled = calibration_ops.cancel_calibration(
+        conn, rid(calibration), actor=ACTOR, reason="unit retired soon")
+    assert cancelled["status"] == "cancelled"
+    other = make(conn, "charge_point", site_id=rid(network["site"]),
+                 serial="CP-CAL-LATE", status="online")
+    late = _scheduled(conn, network, charge_point_id=rid(other),
+                      scheduled_on=date(2026, 12, 1))
+    passed = _passed(conn, network, performed=date(2025, 12, 1))
+    calibration_ops.issue_certificate(
+        conn, rid(passed), actor=ACTOR, certificate_number="CERT-OLD",
+        issuer="Lab", issued_on=date(2025, 12, 2))
+    swept = calibration_ops.sweep_calibrations(conn, actor=ACTOR,
+                                               today=date(2026, 12, 15))
+    assert swept["marked_missed"] == 1
+    assert swept["certificates_expired"] == 1
+    assert status_of(conn, "meter_calibration", rid(late)) == "missed"
+    again = calibration_ops.sweep_calibrations(conn, actor=ACTOR,
+                                               today=date(2026, 12, 16))
+    assert again["marked_missed"] == 0
+    assert again["certificates_expired"] == 0
+
