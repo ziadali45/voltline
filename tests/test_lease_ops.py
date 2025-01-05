@@ -55,8 +55,7 @@ def test_activation_generates_quarterly_schedule(
     assert again.value.code == "lease_not_draft"
 
 
-def test_short_final_period_pro_rated(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_short_final_period_pro_rated(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     lease = _active(conn, network, "LEASE-SHORT",
                     ends_on=date(2027, 8, 15), break_on=None,
@@ -69,8 +68,7 @@ def test_short_final_period_pro_rated(
     assert payments[0]["amount_cents"] == 31_000
 
 
-def test_overlapping_live_lease_refuses(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_overlapping_live_lease_refuses(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     _active(conn, network, "LEASE-FIRST")
     rival = _lease(conn, network, "LEASE-RIVAL",
@@ -86,8 +84,7 @@ def test_overlapping_live_lease_refuses(
     assert result["instalments_created"] == 20
 
 
-def test_draft_validation(conn: sqlite3.Connection,
-                          network: dict[str, Record]) -> None:
+def test_draft_validation(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     with pytest.raises(ValidationError) as term:
         _lease(conn, network, "LEASE-BAD", ends_on=date(2027, 1, 1))
     assert term.value.code == "bad_lease_term"
@@ -129,8 +126,7 @@ def test_rent_review_reprices_future_instalments_only(
     assert unchanged.value.code == "review_unchanged"
 
 
-def test_late_sweep_and_waiver(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_late_sweep_and_waiver(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     lease = _active(conn, network, rent_frequency="monthly",
                     ends_on=date(2027, 7, 1), break_on=None)
@@ -152,8 +148,7 @@ def test_late_sweep_and_waiver(
     assert repay.value.code == "rent_not_due"
 
 
-def test_break_notice_window_arithmetic(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_break_notice_window_arithmetic(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     lease = _active(conn, network)
     with pytest.raises(StateError) as too_late:
@@ -188,8 +183,7 @@ def test_end_lease_refuses_with_rent_outstanding(
     assert ended["status"] == "ended"
 
 
-def test_lease_summary_and_report(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_lease_summary_and_report(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     lease = _active(conn, network)
     first = _payments(conn, rid(lease))[0]
@@ -227,8 +221,7 @@ def test_lease_cli_round_trip(db_path: Path) -> None:
     assert notice["ends_on"] == "2028-07-01"
 
 
-def test_lease_review_and_notice_guards(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_lease_review_and_notice_guards(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     draft = _lease(conn, network, "LEASE-DRAFT")
     with pytest.raises(StateError) as review_draft:
@@ -276,8 +269,7 @@ def test_lease_review_and_notice_guards(
     assert reserve.value.code == "lease_not_active"
 
 
-def test_lease_without_break_clause(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_lease_without_break_clause(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     lease = _active(conn, network, "LEASE-NOBREAK", break_on=None)
     with pytest.raises(StateError) as no_break:

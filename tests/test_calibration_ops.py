@@ -42,8 +42,7 @@ def _passed(conn: sqlite3.Connection, network: dict[str, Record],
     return result["calibration"]  # type: ignore[return-value]
 
 
-def test_schedule_guards(conn: sqlite3.Connection,
-                         network: dict[str, Record]) -> None:
+def test_schedule_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     with pytest.raises(ValidationError) as tolerance:
         _scheduled(conn, network, tolerance_bps=0)
     assert tolerance.value.code == "bad_tolerance"
@@ -62,8 +61,7 @@ def test_schedule_guards(conn: sqlite3.Connection,
     assert duplicate.value.code == "calibration_open"
 
 
-def test_readings_compute_signed_error(conn: sqlite3.Connection,
-                                       network: dict[str, Record]) -> None:
+def test_readings_signed_error(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     calibration = _scheduled(conn, network)
     with pytest.raises(StateError, match="record readings"):
         _reading(conn, rid(calibration), 10, 10_000_000)
@@ -85,8 +83,7 @@ def test_readings_compute_signed_error(conn: sqlite3.Connection,
     assert energy.value.code == "bad_reading_energy"
 
 
-def test_complete_requires_all_load_bands(conn: sqlite3.Connection,
-                                         network: dict[str, Record]) -> None:
+def test_complete_needs_load_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     calibration = _scheduled(conn, network)
     calibration_ops.start_calibration(conn, rid(calibration), actor=ACTOR)
     _reading(conn, rid(calibration), 50, 10_000_000)
@@ -101,8 +98,7 @@ def test_complete_requires_all_load_bands(conn: sqlite3.Connection,
         == "in_progress"
 
 
-def test_passed_calibration_sets_due_date(conn: sqlite3.Connection,
-                                         network: dict[str, Record]) -> None:
+def test_passed_sets_due_date(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     calibration = _passed(conn, network)
     assert calibration["status"] == "passed"
     assert calibration["max_error_bps"] == 100
@@ -114,8 +110,7 @@ def test_passed_calibration_sets_due_date(conn: sqlite3.Connection,
             performed_on=date(2026, 12, 11))
 
 
-def test_failed_calibration_has_no_due_date(conn: sqlite3.Connection,
-                                            network: dict[str, Record]) -> None:
+def test_failed_no_due_date(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     calibration = _scheduled(conn, network, tolerance_bps=100)
     calibration_ops.start_calibration(conn, rid(calibration), actor=ACTOR)
     _reading(conn, rid(calibration), 10, 10_000_000)
@@ -133,8 +128,7 @@ def test_failed_calibration_has_no_due_date(conn: sqlite3.Connection,
             issued_on=date(2026, 12, 11))
 
 
-def test_certificate_lifecycle(conn: sqlite3.Connection,
-                               network: dict[str, Record]) -> None:
+def test_certificate_lifecycle(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     calibration = _passed(conn, network)
     with pytest.raises(ValidationError) as blank:
         calibration_ops.issue_certificate(
@@ -161,8 +155,7 @@ def test_certificate_lifecycle(conn: sqlite3.Connection,
             conn, rid(certificate), actor=ACTOR, reason="again")
 
 
-def test_cancel_and_sweep(conn: sqlite3.Connection,
-                          network: dict[str, Record]) -> None:
+def test_cancel_and_sweep(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     calibration = _scheduled(conn, network)
     cancelled = calibration_ops.cancel_calibration(
         conn, rid(calibration), actor=ACTOR, reason="unit retired soon")
@@ -186,8 +179,7 @@ def test_cancel_and_sweep(conn: sqlite3.Connection,
     assert again["certificates_expired"] == 0
 
 
-def test_calibration_status_and_due_list(conn: sqlite3.Connection,
-                                         network: dict[str, Record]) -> None:
+def test_status_and_due_list(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     before = calibration_ops.calibration_status(
         conn, rid(network["charge_point"]), date(2026, 12, 1))
     assert before["compliant"] is False and before["due_on"] is None
@@ -211,8 +203,7 @@ def test_calibration_status_and_due_list(conn: sqlite3.Connection,
     assert negative.value.code == "bad_within_days"
 
 
-def test_calibration_report(conn: sqlite3.Connection,
-                            network: dict[str, Record]) -> None:
+def test_calibration_report(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     passed = _passed(conn, network)
     calibration_ops.issue_certificate(
         conn, rid(passed), actor=ACTOR, certificate_number="CERT-RPT",

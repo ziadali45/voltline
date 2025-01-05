@@ -48,8 +48,7 @@ def test_constraint_window_and_overlap(conn: sqlite3.Connection,
     assert status_of(conn, "grid_constraint", rid(cap)) == "expired"
 
 
-def test_flexibility_offer_settlement(conn: sqlite3.Connection,
-                                      network: dict[str, Record]) -> None:
+def test_flexibility_offer_settlement(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     cap = _constraint(conn, network)
     offer = grid_ops.offer_flexibility(
         conn, actor=ACTOR, site_id=rid(network["site"]), direction="reduce",

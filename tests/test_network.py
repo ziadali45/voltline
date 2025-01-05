@@ -18,8 +18,7 @@ from voltline.timeutil import UTC
 NOW = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
 
 
-def test_heartbeat_brings_offline_back(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_heartbeat_brings_offline_back(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     heartbeat_cp_id = rid(network["charge_point"])
     update_record(conn, get_entity("charge_point"), heartbeat_cp_id,
@@ -31,8 +30,7 @@ def test_heartbeat_brings_offline_back(
     assert updated["firmware_version"] == "1.1.0"
 
 
-def test_heartbeat_does_not_override_faulted(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_heartbeat_does_not_override_faulted(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     faulted_cp_id = rid(network["charge_point"])
     update_record(conn, get_entity("charge_point"), faulted_cp_id,
@@ -48,8 +46,7 @@ def test_heartbeat_does_not_override_faulted(
         net.record_heartbeat(conn, faulted_cp_id, actor=ACTOR, moment=NOW)
 
 
-def test_sweep_stale_charge_points(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_sweep_stale_charge_points(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     fresh = make(conn, "charge_point", site_id=network["site"]["id"],
                  last_heartbeat_at="2026-12-25T11:50:00Z")
@@ -69,8 +66,7 @@ def test_sweep_stale_charge_points(
         net.sweep_stale_charge_points(conn, actor=ACTOR, stale_minutes=0)
 
 
-def test_site_availability(conn: sqlite3.Connection,
-                           network: dict[str, Record]) -> None:
+def test_site_availability(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     make(conn, "connector", charge_point_id=network["charge_point"]["id"],
          label="B", standard="type2", max_power_kw=22, status="charging")
     make(conn, "connector", charge_point_id=network["charge_point"]["id"],
@@ -85,8 +81,7 @@ def test_site_availability(conn: sqlite3.Connection,
     assert isinstance(breakdown, list) and len(breakdown) == 3
 
 
-def test_capacity_plan_exact(conn: sqlite3.Connection,
-                             network: dict[str, Record]) -> None:
+def test_capacity_plan_exact(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     site_id = rid(network["site"])  # 400 kW grid, 150 installed
     plan = net.capacity_plan(
         conn, site_id, additional_connectors=1, connector_kw=150)
@@ -108,8 +103,7 @@ def test_capacity_plan_exact(conn: sqlite3.Connection,
                               connector_kw=0)
 
 
-def test_network_verbs_via_cli(
-    db_path: Path, cli_network: dict[str, int]
+def test_network_verbs_via_cli(db_path: Path, cli_network: dict[str, int]
 ) -> None:
     payload = cli_json(
         db_path, "charge-point", "heartbeat", "1",
