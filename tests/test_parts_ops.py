@@ -157,8 +157,7 @@ def test_movement_history_totals_and_kind_filter(
         parts_ops.movement_history(conn, rid(stock), kind="shrinkage")
 
 
-def test_parts_history_and_low_stock_cli(
-        db_path: Path, cli_network: dict[str, int]) -> None:
+def test_parts_history_and_low_stock_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     cli_json(db_path, "spare-part", "register", "--sku", "SENSOR-2",
              "--name", "Temperature sensor", "--category", "sensor",
              "--unit-cost-cents", "4500", "--reorder-level", "3")
@@ -180,8 +179,7 @@ def test_parts_history_and_low_stock_cli(
            reorder_level=3)
 
 
-def test_parts_adjust_return_discontinue_cli(
-        db_path: Path, cli_network: dict[str, int]) -> None:
+def test_parts_adjust_return_discontinue_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     cli_json(db_path, "spare-part", "register", "--sku", "ENC-1",
              "--name", "Enclosure door", "--category", "enclosure",
              "--unit-cost-cents", "9000", "--reorder-level", "0")

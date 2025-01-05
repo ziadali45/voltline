@@ -31,8 +31,7 @@ def _active(conn: sqlite3.Connection, network: dict[str, Record]) -> Record:
     return policy
 
 
-def test_premium_split_sums_exactly(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_premium_split_sums_exactly(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     policy = _policy(conn, network)
     result = insurance_ops.activate_policy(conn, rid(policy), actor=ACTOR)
@@ -48,8 +47,7 @@ def test_premium_split_sums_exactly(
     assert again.value.code == "policy_not_quoted"
 
 
-def test_quote_validation(conn: sqlite3.Connection,
-                          network: dict[str, Record]) -> None:
+def test_quote_validation(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     with pytest.raises(ValidationError) as excess:
         _policy(conn, network, excess_cents=50_000_000)
     assert excess.value.code == "excess_too_high"
@@ -63,8 +61,7 @@ def test_quote_validation(conn: sqlite3.Connection,
     assert term.value.code == "bad_policy_term"
 
 
-def test_lapse_and_reinstatement(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_lapse_and_reinstatement(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     policy = _active(conn, network)
     swept = insurance_ops.sweep_premiums(conn, actor=ACTOR,
@@ -85,8 +82,7 @@ def test_lapse_and_reinstatement(
     assert reinstated["status"] == "active"
 
 
-def test_claim_inside_term_and_cover_cap(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_claim_inside_term_and_cover_cap(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     policy = _active(conn, network)
     with pytest.raises(StateError) as outside:
@@ -118,8 +114,7 @@ def test_claim_inside_term_and_cover_cap(
     assert decided.value.code == "claim_decided"
 
 
-def test_second_claim_headroom_shrinks(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_second_claim_headroom_shrinks(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     policy = _active(conn, network)
     first = insurance_ops.report_claim(
@@ -146,8 +141,7 @@ def test_second_claim_headroom_shrinks(
     assert approved["approved_cents"] == 9_900_000
 
 
-def test_renewals_and_expiry(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_renewals_and_expiry(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     policy = _active(conn, network)
     due = insurance_ops.renewals_due(conn, date(2027, 12, 1), within_days=60)
@@ -164,8 +158,7 @@ def test_renewals_and_expiry(
     assert status == "expired"
 
 
-def test_insurance_report_loss_ratio(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_insurance_report_loss_ratio(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     policy = _active(conn, network)
     claim = insurance_ops.report_claim(
@@ -217,8 +210,7 @@ def test_insurance_cli_round_trip(db_path: Path) -> None:
     assert renewals["renewals"][0]["claims_settled_cents"] == 250_000
 
 
-def test_insurance_input_guards(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_insurance_input_guards(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     with pytest.raises(ValidationError) as kind:
         _policy(conn, network, cover_kind="weather")

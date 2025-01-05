@@ -30,8 +30,7 @@ def _driver(conn: sqlite3.Connection, account: Record,
         "monthly_cap_cents": 20_000, **kw})  # type: ignore[arg-type]
 
 
-def test_fleet_account_billing_rules(conn: sqlite3.Connection,
-                                     network: dict[str, Record]) -> None:
+def test_fleet_account_billing_rules(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     account = _account(conn, network, cost_centre="CC-4410")
     expect(account, status="active", billing_mode="monthly",
            credit_limit_cents=0, cost_centre="CC-4410")
@@ -64,8 +63,7 @@ def test_fleet_close_refuses_active_drivers(conn: sqlite3.Connection,
         _driver(conn, account, code="DRV-LATE")
 
 
-def test_driver_cap_and_spend_check(conn: sqlite3.Connection,
-                                    network: dict[str, Record]) -> None:
+def test_driver_cap_and_spend_check(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     account = _account(conn, network)
     with pytest.raises(ValidationError, match="cap must be positive"):
         _driver(conn, account, monthly_cap_cents=0)
@@ -85,8 +83,7 @@ def test_driver_cap_and_spend_check(conn: sqlite3.Connection,
     assert status_of(conn, "fleet_driver", rid(driver)) == "active"
 
 
-def test_vehicle_assignment_custody(conn: sqlite3.Connection,
-                                    network: dict[str, Record]) -> None:
+def test_vehicle_assignment_custody(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     account = _account(conn, network)
     ada = _driver(conn, account)
     ben = _driver(conn, account, code="DRV-BEN", name="Ben Ohm",
