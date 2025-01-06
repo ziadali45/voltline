@@ -11,13 +11,14 @@ trusting the assessor's arithmetic.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, timedelta
+from datetime import date
 
 from voltline.domain.common import (
     apply,
     as_int,
     as_str,
     count_by,
+    horizon_after,
     insert,
     load,
     period_pair,
@@ -273,10 +274,7 @@ def expire_policies(conn: sqlite3.Connection, *, actor: str,
 def renewals_due(conn: sqlite3.Connection, today: date, *,
                  within_days: int = 60) -> Record:
     """Active policies ending soon, with claims history attached."""
-    if within_days < 0:
-        raise ValidationError("within_days must not be negative",
-                              code="bad_within_days")
-    horizon = today + timedelta(days=within_days)
+    horizon = horizon_after(today, within_days)
     rows = conn.execute(
         "SELECT id, policy_number, insurer, cover_kind, ends_on,"
         " annual_premium_cents FROM insurance_policies"

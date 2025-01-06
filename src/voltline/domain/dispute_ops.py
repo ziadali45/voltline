@@ -20,6 +20,7 @@ from voltline.domain.common import (
     as_int,
     as_opt_int,
     as_str,
+    horizon_after,
     insert,
     load,
     period_pair,
@@ -225,11 +226,8 @@ def dispute_deadlines(conn: sqlite3.Connection, at: datetime | None = None,
     row carries its evidence count, because a case with nothing
     submitted needs work before one already bundled.
     """
-    if within_days < 0:
-        raise ValidationError("within_days must not be negative",
-                              code="bad_within_days")
     deadline_at = resolve_moment(at)
-    horizon = deadline_at + timedelta(days=within_days)
+    horizon = horizon_after(deadline_at, within_days)
     rows = conn.execute(
         "SELECT d.id, d.payment_id, d.customer_id, d.amount_cents,"
         " d.evidence_due_at, d.status,"

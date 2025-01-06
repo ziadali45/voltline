@@ -24,6 +24,7 @@ from voltline.domain.common import (
     as_opt_int,
     as_str,
     count_by,
+    horizon_after,
     insert,
     load,
     period_pair,
@@ -138,10 +139,7 @@ def revoke_method(conn: sqlite3.Connection, method_id: int, *,
 def expiring_methods(conn: sqlite3.Connection, today: date, *,
                      within_days: int = 60) -> Record:
     """Active cards expiring soon, default methods first."""
-    if within_days < 0:
-        raise ValidationError("within_days must not be negative",
-                              code="bad_within_days")
-    horizon = today + timedelta(days=within_days)
+    horizon = horizon_after(today, within_days)
     rows = conn.execute(
         "SELECT id, customer_id, kind, brand, last4, expiry_month, expiry_year,"
         " is_default FROM payment_method_records WHERE status = 'active'"
