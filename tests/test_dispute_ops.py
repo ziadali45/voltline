@@ -181,8 +181,7 @@ def test_deadlines_report_and_customer_history(
     assert history["repeat_risk"] is False
 
 
-def test_dispute_cli_roundtrip(cli_network: dict[str, int],
-                               db_path: Path) -> None:
+def test_dispute_cli_roundtrip(cli_network: dict[str, int], db_path: Path) -> None:
     payment = cli_json(
         db_path, "payment", "record", "--customer-id",
         str(cli_network["customer"]), "--amount-cents", "950",

@@ -121,8 +121,7 @@ def test_revoke_cascades_grants_and_summary(conn: sqlite3.Connection,
     expect(denied, outcome="denied", reason="revoked")
 
 
-def test_access_cli_roundtrip(db_path: Path,
-                              cli_network: dict[str, int]) -> None:
+def test_access_cli_roundtrip(db_path: Path, cli_network: dict[str, int]) -> None:
     issued = cli_json(
         db_path, "access-credential", "issue", "--customer-id", "1",
         "--identifier", "RFID-CLI-1", "--kind", "rfid",
