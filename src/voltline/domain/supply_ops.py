@@ -22,6 +22,7 @@ from voltline.domain.common import (
     as_int,
     as_str,
     count_by,
+    horizon_after,
     insert,
     load,
     period_pair,
@@ -327,10 +328,7 @@ def expire_contracts(conn: sqlite3.Connection, *, actor: str,
 def expiring_contracts(conn: sqlite3.Connection, today: date, *,
                        within_days: int = 90) -> Record:
     """Active contracts ending soon, with disputed bills still open."""
-    if within_days < 0:
-        raise ValidationError("within_days must not be negative",
-                              code="bad_within_days")
-    horizon = today + timedelta(days=within_days)
+    horizon = horizon_after(today, within_days)
     rows = conn.execute(
         "SELECT sc.id, sc.supplier, sc.contract_number, sc.ends_on,"
         " sc.unit_rate_cents_per_kwh, s.code AS site_code,"

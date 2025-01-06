@@ -11,7 +11,7 @@ performed date plus the calibration interval.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, timedelta
+from datetime import date
 
 from voltline.domain.common import (
     apply,
@@ -19,6 +19,7 @@ from voltline.domain.common import (
     as_opt_str,
     as_str,
     count_by,
+    horizon_after,
     insert,
     load,
     period_pair,
@@ -270,10 +271,7 @@ def calibration_status(conn: sqlite3.Connection, charge_point_id: int,
 def calibrations_due(conn: sqlite3.Connection, today: date, *,
                      within_days: int = 60) -> Record:
     """Units whose calibration expires soon or already has."""
-    if within_days < 0:
-        raise ValidationError("within_days must not be negative",
-                              code="bad_within_days")
-    horizon = today + timedelta(days=within_days)
+    horizon = horizon_after(today, within_days)
     rows = conn.execute(
         "SELECT mc.charge_point_id, mc.due_on, mc.max_error_bps, cp.serial,"
         " s.code AS site_code FROM meter_calibrations mc"

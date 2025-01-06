@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterable
-from datetime import date
-from typing import cast
+from datetime import date, timedelta
+from typing import TypeVar, cast
 
 from voltline.errors import NegativeAnswerError, StateError, ValidationError
 from voltline.money import average_milli_or_zero, average_or_zero, round_ratio
@@ -339,6 +339,21 @@ def validate_limit(limit: int, maximum: int = 1000) -> None:
     if not 1 <= limit <= maximum:
         raise ValidationError(
             f"limit must be between 1 and {maximum}", code="bad_limit")
+
+
+_DateLike = TypeVar("_DateLike", bound=date)
+
+
+def horizon_after(start: _DateLike, within_days: int) -> _DateLike:
+    """The date ``within_days`` after ``start``, refusing negatives.
+
+    Due-soon listings all guard the window then add it; doing both
+    here keeps the refusal identical wherever a horizon is asked.
+    """
+    if within_days < 0:
+        raise ValidationError("within_days must not be negative",
+                              code="bad_within_days")
+    return start + timedelta(days=within_days)
 
 
 def require_text(value: str, message: str, *, code: str) -> str:

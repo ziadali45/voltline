@@ -18,6 +18,7 @@ from voltline.domain.common import (
     apply,
     as_str,
     count_by,
+    horizon_after,
     insert,
     load,
     period_pair,
@@ -238,10 +239,7 @@ def mark_no_show(conn: sqlite3.Connection, shift_id: int, *,
 def expiring_certifications(conn: sqlite3.Connection, today: date, *,
                             within_days: int = 60) -> Record:
     """Valid certifications expiring soon, with shifts they endanger."""
-    if within_days < 0:
-        raise ValidationError("within_days must not be negative",
-                              code="bad_within_days")
-    horizon = today + timedelta(days=within_days)
+    horizon = horizon_after(today, within_days)
     rows = conn.execute(
         "SELECT tc.id, tc.technician_id, tc.kind, tc.expires_on, t.name"
         " FROM technician_certifications tc"
