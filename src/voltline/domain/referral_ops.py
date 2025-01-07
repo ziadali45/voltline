@@ -18,16 +18,15 @@ from voltline.domain.common import (
     apply,
     as_int,
     as_str,
+    checked_period,
     insert,
     load,
-    period_pair,
     permille_of,
     refuse_if_exists,
     require_text,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
-from voltline.timeutil import require_period
 
 _CODE = re.compile(r"^[A-Z0-9][A-Z0-9-]{2,39}$")
 
@@ -270,7 +269,7 @@ def customer_referrals(conn: sqlite3.Connection, customer_id: int) -> Record:
 
 def referral_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Funnel and reward spend for referrals redeemed in a period."""
-    require_period(start, end)
+    period = checked_period(start, end)
     rows = conn.execute(
         "SELECT status, COUNT(*) AS n,"
         " COALESCE(SUM(referrer_paid_cents), 0) AS referrer_paid,"
@@ -287,7 +286,7 @@ def referral_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " WHERE redeemed_on >= ? AND redeemed_on <= ?"
         " GROUP BY referrer_id ORDER BY n DESC, referrer_id LIMIT 5",
         (start.isoformat(), end.isoformat())).fetchall()
-    return {"period": period_pair(start, end), "referrals": total, "by_status": by_status,
+    return {"period": period, "referrals": total, "by_status": by_status,
             "rewarded_permille": permille_of(rewarded, total) if total else None,
             "reward_spend_cents": spend,
             "spend_per_rewarded_cents": spend // rewarded if rewarded else None,

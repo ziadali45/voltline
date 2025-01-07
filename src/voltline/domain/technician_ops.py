@@ -17,11 +17,11 @@ from datetime import date, datetime, timedelta
 from voltline.domain.common import (
     apply,
     as_str,
+    checked_period,
     count_by,
     horizon_after,
     insert,
     load,
-    period_pair,
     permille_of,
     refuse_if_exists,
     require_text,
@@ -29,7 +29,7 @@ from voltline.domain.common import (
 from voltline.errors import StateError, ValidationError
 from voltline.specs_technician import CERTIFICATION_KINDS
 from voltline.store import Record, transaction
-from voltline.timeutil import format_ts, parse_ts, require_period, resolve_moment
+from voltline.timeutil import format_ts, parse_ts, resolve_moment
 
 
 def register_technician(conn: sqlite3.Connection, *, actor: str, name: str,
@@ -269,7 +269,7 @@ def expiring_certifications(conn: sqlite3.Connection, today: date, *,
 def site_roster(conn: sqlite3.Connection, site_id: int, start: date,
                 end: date) -> Record:
     """Who is rostered at a site across a window, with lead coverage."""
-    require_period(start, end)
+    period = checked_period(start, end)
     site = load(conn, "site", site_id)
     rows = conn.execute(
         "SELECT sa.id, sa.technician_id, t.name, sa.role, sa.status,"
@@ -290,7 +290,7 @@ def site_roster(conn: sqlite3.Connection, site_id: int, start: date,
                  if row["role"] == "lead" and row["status"] != "no_show"}
     window_days = (end - start).days + 1
     return {"site_id": site_id, "site_code": as_str(site, "code"),
-            "window": [start.isoformat(), end.isoformat()], "shifts": shifts,
+            "window": period, "shifts": shifts,
             "shift_count": len(shifts), "days_with_lead": len(lead_days),
             "window_days": window_days,
             "lead_coverage_permille": permille_of(len(lead_days), window_days)}
@@ -336,7 +336,7 @@ def technician_summary(conn: sqlite3.Connection, technician_id: int,
 
 def coverage_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Roster health across sites: lead gaps, no-shows, role mix."""
-    require_period(start, end)
+    period = checked_period(start, end)
     rows = conn.execute(
         "SELECT sa.site_id, s.code AS site_code, sa.role, sa.status,"
         " substr(sa.starts_at, 1, 10) AS shift_day FROM shift_assignments sa"
@@ -356,7 +356,7 @@ def coverage_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     gaps = {code: sorted(days - lead_days.get(code, set()))
             for code, days in sorted(site_days.items())}
     decided = by_status.get("completed", 0) + by_status.get("no_show", 0)
-    return {"period": period_pair(start, end),
+    return {"period": period,
             "shifts": len(rows), "by_role": by_role, "by_status": by_status,
             "site_days_rostered": sum(len(days) for days in site_days.values()),
             "site_days_without_lead": sum(len(days) for days in gaps.values()),

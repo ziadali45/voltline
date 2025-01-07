@@ -16,16 +16,16 @@ from voltline.domain.common import (
     apply,
     as_int,
     as_str,
+    checked_period,
     insert,
     load,
-    period_pair,
     permille_of,
     require_text,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.specs_safety import INCIDENT_KINDS, SEVERITIES
 from voltline.store import Record, transaction
-from voltline.timeutil import format_ts, parse_ts, require_period, resolve_moment
+from voltline.timeutil import format_ts, parse_ts, resolve_moment
 
 _NOTIFY_HOURS = {"critical": 24, "major": 72, "moderate": 168, "minor": None}
 
@@ -261,7 +261,7 @@ def incident_summary(conn: sqlite3.Connection, incident_id: int,
 
 def safety_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Incident rate, severity mix and action discipline in a period."""
-    require_period(start, end)
+    period = checked_period(start, end)
     incidents = conn.execute(
         "SELECT kind, severity, status, notified_at, occurred_at"
         " FROM safety_incidents WHERE substr(occurred_at, 1, 10) >= ?"
@@ -289,7 +289,7 @@ def safety_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (start.isoformat(), end.isoformat())).fetchall()
     action_counts = {str(row["status"]): int(row["n"]) for row in actions}
     total_actions = sum(action_counts.values())
-    return {"period": period_pair(start, end), "incidents": len(incidents), "by_kind": by_kind,
+    return {"period": period, "incidents": len(incidents), "by_kind": by_kind,
             "by_severity": by_severity, "by_status": by_status,
             "late_notifications": late_notifications,
             "actions_by_status": action_counts,
