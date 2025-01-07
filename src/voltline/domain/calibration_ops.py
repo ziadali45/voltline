@@ -18,11 +18,11 @@ from voltline.domain.common import (
     as_int,
     as_opt_str,
     as_str,
+    checked_period,
     count_by,
     horizon_after,
     insert,
     load,
-    period_pair,
     permille_of,
     require_status,
     require_text,
@@ -30,7 +30,7 @@ from voltline.domain.common import (
 from voltline.errors import StateError, ValidationError
 from voltline.money import round_ratio
 from voltline.store import Record, transaction
-from voltline.timeutil import add_months, require_period
+from voltline.timeutil import add_months
 
 # Load bands a complete calibration must evidence: a meter can
 # be honest at full load and generous at a trickle.
@@ -298,7 +298,7 @@ def calibrations_due(conn: sqlite3.Connection, today: date, *,
 def calibration_report(conn: sqlite3.Connection, start: date,
                        end: date) -> Record:
     """Calibration verdicts and error burden for a period."""
-    require_period(start, end)
+    period = checked_period(start, end)
     rows = conn.execute(
         "SELECT status, max_error_bps, tolerance_bps FROM meter_calibrations"
         " WHERE performed_on >= ? AND performed_on <= ?",
@@ -310,7 +310,7 @@ def calibration_report(conn: sqlite3.Connection, start: date,
         "SELECT status FROM calibration_certificates"
         " WHERE issued_on >= ? AND issued_on <= ?",
         (start.isoformat(), end.isoformat())).fetchall()
-    return {"period": period_pair(start, end),
+    return {"period": period,
             "calibrations": len(rows),
             "by_status": count_by(row["status"] for row in rows),
             "pass_permille": permille_of(

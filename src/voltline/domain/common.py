@@ -11,7 +11,7 @@ from voltline.errors import NegativeAnswerError, StateError, ValidationError
 from voltline.money import average_milli_or_zero, average_or_zero, round_ratio
 from voltline.specs import get_entity
 from voltline.store import Record, create_record, get_record, transaction, update_record
-from voltline.timeutil import period_bounds
+from voltline.timeutil import period_bounds, require_period
 
 # SQLite strftime('%w') numbers Sunday as 0; reports present Monday first.
 WEEKDAY_ORDER = ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
@@ -137,6 +137,17 @@ def label_rows(source: Iterable[sqlite3.Row], *, ints: tuple[str, ...],
 def period_pair(period_start: date, period_end: date) -> list[str]:
     """The [start, end] ISO pair every period report echoes back."""
     return [period_start.isoformat(), period_end.isoformat()]
+
+
+def checked_period(period_start: date, period_end: date) -> list[str]:
+    """Validate a report period and return its echo pair together.
+
+    Hand-written period reports guarded the window at the top and
+    rebuilt the echo at the return; deriving both from one call
+    means the echoed period is the validated one by construction.
+    """
+    require_period(period_start, period_end)
+    return period_pair(period_start, period_end)
 
 
 def count_by(values: Iterable[object],

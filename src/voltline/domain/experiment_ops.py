@@ -26,10 +26,10 @@ from voltline.domain.common import (
     apply,
     as_int,
     as_str,
+    checked_period,
     count_by,
     insert,
     load,
-    period_pair,
     permille_of,
     refuse_if_exists,
     require_text,
@@ -37,7 +37,6 @@ from voltline.domain.common import (
 from voltline.errors import StateError, ValidationError
 from voltline.money import round_ratio
 from voltline.store import Record, transaction
-from voltline.timeutil import require_period
 
 _MIN_SAMPLE = 30
 
@@ -274,7 +273,7 @@ def conclude_experiment(conn: sqlite3.Connection, experiment_id: int, *,
 
 def experiment_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Experiments starting in a period: status, decisions, enrolment."""
-    require_period(start, end)
+    period = checked_period(start, end)
     rows = conn.execute(
         "SELECT pe.id, pe.name, pe.status, pe.decision,"
         " (SELECT COUNT(*) FROM experiment_assignments ea"
@@ -294,7 +293,7 @@ def experiment_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
                             "status": str(row["status"]),
                             "decision": row["decision"],
                             "assigned_customers": int(row["assigned"])})
-    return {"period": period_pair(start, end), "experiments": experiments, "by_status": by_status,
+    return {"period": period, "experiments": experiments, "by_status": by_status,
             "by_decision": by_decision,
             "total_assigned": sum(
                 as_int(e, "assigned_customers") for e in experiments)}
