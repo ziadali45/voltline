@@ -17,11 +17,11 @@ from voltline.domain.common import (
     apply,
     as_int,
     as_str,
+    checked_period,
     count_by,
     horizon_after,
     insert,
     load,
-    period_pair,
     permille_of,
     refuse_if_exists,
     require_text,
@@ -29,7 +29,7 @@ from voltline.domain.common import (
 from voltline.errors import StateError, ValidationError
 from voltline.specs_insurance import COVER_KINDS
 from voltline.store import Record, transaction
-from voltline.timeutil import add_months, require_period
+from voltline.timeutil import add_months
 
 
 def quote_policy(conn: sqlite3.Connection, *, actor: str, insurer: str,
@@ -304,7 +304,7 @@ def renewals_due(conn: sqlite3.Connection, today: date, *,
 
 def insurance_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Premium, claims and loss ratio for incidents in a period."""
-    require_period(start, end)
+    period = checked_period(start, end)
     claims = conn.execute(
         "SELECT status, claimed_cents, settled_cents FROM insurance_claims"
         " WHERE incident_on >= ? AND incident_on <= ?",
@@ -319,7 +319,7 @@ def insurance_report(conn: sqlite3.Connection, start: date, end: date) -> Record
         " WHERE due_on >= ? AND due_on <= ?",
         (start.isoformat(), end.isoformat())).fetchone()
     premium_due = int(premiums["due"])
-    return {"period": period_pair(start, end), "claims": len(claims), "by_status": by_status,
+    return {"period": period, "claims": len(claims), "by_status": by_status,
             "claimed_cents": claimed, "settled_cents": settled,
             "premium_due_cents": premium_due,
             "premium_paid_cents": int(premiums["paid"]),
