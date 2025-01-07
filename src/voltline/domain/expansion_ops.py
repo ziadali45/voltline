@@ -17,17 +17,16 @@ from voltline.domain.common import (
     apply,
     as_int,
     as_str,
+    checked_period,
     count_by,
     insert,
     load,
-    period_pair,
     permille_of,
     require_text,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.specs_expansion import BUDGET_CATEGORIES, MILESTONE_KINDS
 from voltline.store import Record, transaction
-from voltline.timeutil import require_period
 
 _ORDER = {kind: index for index, kind in enumerate(MILESTONE_KINDS)}
 
@@ -349,7 +348,7 @@ def project_summary(conn: sqlite3.Connection, project_id: int,
 
 def expansion_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Pipeline and capital committed for projects targeting a period."""
-    require_period(start, end)
+    period = checked_period(start, end)
     projects = conn.execute(
         "SELECT id, status, budget_cents, additional_capacity_kw,"
         " additional_charge_points FROM expansion_projects"
@@ -368,7 +367,7 @@ def expansion_report(conn: sqlite3.Connection, start: date, end: date) -> Record
         " WHERE em.status = 'blocked' AND ep.target_on >= ?"
         " AND ep.target_on <= ?",
         (start.isoformat(), end.isoformat())).fetchone()
-    return {"period": period_pair(start, end), "projects": len(projects), "by_status": by_status,
+    return {"period": period, "projects": len(projects), "by_status": by_status,
             "capacity_planned_kw": capacity, "charge_points_planned": points,
             "budget_cents": budget,
             "cost_per_kw_cents": budget // capacity if capacity else None,

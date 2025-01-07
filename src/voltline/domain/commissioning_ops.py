@@ -20,10 +20,10 @@ from voltline.domain.common import (
     as_int,
     as_opt_int,
     as_str,
+    checked_period,
     count_by,
     insert,
     load,
-    period_pair,
     permille_of,
     refuse_if_exists,
     require_text,
@@ -31,7 +31,7 @@ from voltline.domain.common import (
 from voltline.errors import StateError, ValidationError
 from voltline.specs_commissioning import CHECK_KINDS, REQUIRED_CHECK_KINDS
 from voltline.store import Record, transaction
-from voltline.timeutil import format_ts, require_period, resolve_moment
+from voltline.timeutil import format_ts, resolve_moment
 
 _WAIVABLE = ("network", "signage")
 _OPEN_PROJECT = ("planned", "in_progress", "blocked")
@@ -283,7 +283,7 @@ def overdue_projects(conn: sqlite3.Connection, today: date, *,
 def commissioning_report(conn: sqlite3.Connection, start: date,
                          end: date) -> Record:
     """Acceptance throughput and first-time pass rate in a period."""
-    require_period(start, end)
+    period = checked_period(start, end)
     projects = conn.execute(
         "SELECT status, planned_on, accepted_on FROM commissioning_projects"
         " WHERE planned_on >= ? AND planned_on <= ?",
@@ -306,7 +306,7 @@ def commissioning_report(conn: sqlite3.Connection, start: date,
     for row in checks:
         tally = by_kind.setdefault(str(row["kind"]), {})
         tally[str(row["status"])] = tally.get(str(row["status"]), 0) + 1
-    return {"period": period_pair(start, end),
+    return {"period": period,
             "projects_planned": len(projects), "by_status": by_status,
             "checks_recorded": len(checks), "by_kind": by_kind,
             "first_time_pass_permille": permille_of(first_passed, len(first_attempts))
