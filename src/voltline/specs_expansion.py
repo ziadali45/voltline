@@ -21,8 +21,7 @@ BUDGET_CATEGORIES = ("grid", "civils", "hardware", "labour", "fees", "other")
 EXPANSION_PROJECT = entity(
     "expansion_project", "expansion_projects",
     "A project adding charging capacity at a site.",
-    ref_to("site"),
-    text("name", required=True, max_length=200),
+    ref_to("site"), text("name", required=True, max_length=200),
     status(PROJECT_STATUSES, "proposed"),
     integer("additional_charge_points", required=True, minimum=1, maximum=500),
     integer("additional_capacity_kw", required=True, minimum=1,
@@ -38,8 +37,7 @@ EXPANSION_PROJECT = entity(
 EXPANSION_MILESTONE = entity(
     "expansion_milestone", "expansion_milestones",
     "One gated stage of an expansion project.",
-    ref_to("expansion_project"),
-    enum("kind", MILESTONE_KINDS, required=True, indexed=True),
+    ref_to("expansion_project"), enum("kind", MILESTONE_KINDS, required=True, indexed=True),
     status(MILESTONE_STATUSES, "pending"),
     day("due_on", required=True, indexed=True),
     day("done_on", protected=True),
@@ -50,8 +48,7 @@ EXPANSION_MILESTONE = entity(
 EXPANSION_BUDGET_LINE = entity(
     "expansion_budget_line", "expansion_budget_lines",
     "Committed and spent money against one budget category.",
-    ref_to("expansion_project"),
-    enum("category", BUDGET_CATEGORIES, required=True, indexed=True),
+    ref_to("expansion_project"), enum("category", BUDGET_CATEGORIES, required=True, indexed=True),
     cents("budgeted_cents", required=True, minimum=0),
     cents("committed_cents", default=0, minimum=0, protected=True),
     cents("spent_cents", default=0, minimum=0, protected=True),

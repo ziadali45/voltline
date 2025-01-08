@@ -32,8 +32,7 @@ CONFIGURATION_STATUSES = ("pending", "applied", "rejected", "superseded")
 REMOTE_COMMAND = entity(
     "remote_command", "remote_commands",
     "One OCPP command sent to a charge point, with its outcome.",
-    ref_to("charge_point"),
-    ref_to("connector", required=False),
+    ref_to("charge_point"), ref_to("connector", required=False),
     enum("kind", COMMAND_KINDS, required=True, indexed=True),
     status(COMMAND_STATUSES, "queued"),
     stamp("requested_at", required=True, indexed=True),
@@ -48,8 +47,7 @@ REMOTE_COMMAND = entity(
 CONNECTIVITY_OUTAGE = entity(
     "connectivity_outage", "connectivity_outages",
     "One silence from a charge point, detection to restoration.",
-    ref_to("charge_point"),
-    status(OUTAGE_STATUSES, "open"),
+    ref_to("charge_point"), status(OUTAGE_STATUSES, "open"),
     stamp("detected_at", required=True, indexed=True),
     stamp("last_heartbeat_at"),
     stamp("escalated_at", protected=True),
@@ -61,8 +59,7 @@ CONNECTIVITY_OUTAGE = entity(
 CHARGER_CONFIGURATION = entity(
     "charger_configuration", "charger_configurations",
     "One requested OCPP configuration value and its confirmation.",
-    ref_to("charge_point"),
-    text("config_key", required=True, max_length=80, indexed=True),
+    ref_to("charge_point"), text("config_key", required=True, max_length=80, indexed=True),
     text("requested_value", required=True, max_length=300),
     status(CONFIGURATION_STATUSES, "pending"),
     stamp("requested_at", required=True, indexed=True),

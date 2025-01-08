@@ -22,8 +22,7 @@ EVIDENCE_KINDS = (
 
 PAYMENT_DISPUTE = entity("payment_dispute", "payment_disputes",
     "A processor chargeback against one completed payment.",
-    ref_to("payment"),
-    ref_to("customer"),
+    ref_to("payment"), ref_to("customer"),
     enum("reason", DISPUTE_REASONS, required=True, indexed=True),
     status(DISPUTE_STATUSES, "opened"),
     cents("amount_cents", required=True, minimum=1),
@@ -36,8 +35,7 @@ PAYMENT_DISPUTE = entity("payment_dispute", "payment_disputes",
 
 DISPUTE_EVIDENCE = entity("dispute_evidence", "dispute_evidence",
     "One evidence item submitted for a payment dispute.",
-    ref_to("payment_dispute"),
-    enum("kind", EVIDENCE_KINDS, required=True, indexed=True),
+    ref_to("payment_dispute"), enum("kind", EVIDENCE_KINDS, required=True, indexed=True),
     text("reference", required=True, max_length=300),
     stamp("submitted_at", required=True, indexed=True),
     text("note", max_length=500))
