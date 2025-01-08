@@ -23,8 +23,7 @@ CUSTOMER = entity("customer", "customers",
     domain_writes_only=False)
 
 VEHICLE = entity("vehicle", "vehicles", "A vehicle registered to a customer account.",
-    ref_to("customer"),
-    text("plate", required=True, unique=True, max_length=32),
+    ref_to("customer"), text("plate", required=True, unique=True, max_length=32),
     text("make", max_length=80),
     text("model", max_length=80),
     integer("battery_capacity_kwh", minimum=1, maximum=1000),
@@ -33,8 +32,7 @@ VEHICLE = entity("vehicle", "vehicles", "A vehicle registered to a customer acco
     domain_writes_only=False)
 
 API_KEY = entity("api_key", "api_keys", "A hashed API key; the secret is shown once at issue time.",
-    ref_to("customer", required=False),
-    text("label", required=True, max_length=120),
+    ref_to("customer", required=False), text("label", required=True, max_length=120),
     # Only the SHA-256 hash is stored; hidden fields are never
     # rendered, exported or written to the audit trail.
     text("key_hash", protected=True, hidden=True, max_length=128),

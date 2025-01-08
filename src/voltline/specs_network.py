@@ -23,8 +23,7 @@ SITE = entity("site", "sites", "A physical charging location with a grid connect
     domain_writes_only=False)
 
 CHARGE_POINT = entity("charge_point", "charge_points", "A charging station installed at a site.",
-    ref_to("site"),
-    text("serial", required=True, unique=True, max_length=64),
+    ref_to("site"), text("serial", required=True, unique=True, max_length=64),
     text("vendor", max_length=120),
     text("model", max_length=120),
     text("firmware_version", max_length=64),
@@ -36,8 +35,7 @@ CHARGE_POINT = entity("charge_point", "charge_points", "A charging station insta
 
 CONNECTOR = entity("connector", "connectors",
     "One plug on a charge point; the unit drivers reserve and use.",
-    ref_to("charge_point"),
-    text("label", required=True, max_length=16),
+    ref_to("charge_point"), text("label", required=True, max_length=16),
     enum("standard", CONNECTOR_STANDARDS, required=True, indexed=True),
     kw("max_power_kw", required=True, minimum=1, maximum=2000),
     status(CONNECTOR_STATUSES, "available"),
