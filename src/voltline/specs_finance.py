@@ -11,8 +11,7 @@ PAYMENT_STATUSES = ("pending", "completed", "failed", "refunded")
 
 SETTLEMENT = entity("settlement", "settlements",
     "Periodic roaming settlement: gross, commission and net.",
-    ref_to("roaming_partner"),
-    day("period_start", required=True),
+    ref_to("roaming_partner"), day("period_start", required=True),
     day("period_end", required=True),
     status(SETTLEMENT_STATUSES, "draft"),
     cents("gross_cents", default=0, protected=True),
@@ -23,8 +22,7 @@ SETTLEMENT = entity("settlement", "settlements",
     unique_together=(("roaming_partner_id", "period_start", "period_end"),))
 
 INVOICE = entity("invoice", "invoices", "A customer invoice aggregating completed sessions.",
-    ref_to("customer"),
-    day("period_start", required=True),
+    ref_to("customer"), day("period_start", required=True),
     day("period_end", required=True),
     status(INVOICE_STATUSES, "draft"),
     cents("subtotal_cents", default=0, protected=True),
@@ -36,8 +34,7 @@ INVOICE = entity("invoice", "invoices", "A customer invoice aggregating complete
 
 PAYMENT = entity("payment", "payments",
     "Money received from a customer, optionally against an invoice.",
-    ref_to("customer"),
-    ref_to("invoice", required=False),
+    ref_to("customer"), ref_to("invoice", required=False),
     cents("amount_cents", required=True, minimum=1),
     enum("method", PAYMENT_METHODS, required=True),
     status(PAYMENT_STATUSES, "completed"),

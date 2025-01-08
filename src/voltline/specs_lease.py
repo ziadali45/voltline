@@ -19,8 +19,7 @@ PAYMENT_STATUSES = ("due", "paid", "late", "waived")
 SITE_LEASE = entity(
     "site_lease", "site_leases",
     "A lease of the land a charging site occupies.",
-    ref_to("site"),
-    text("landlord", required=True, max_length=200),
+    ref_to("site"), text("landlord", required=True, max_length=200),
     text("lease_reference", required=True, unique=True, max_length=80),
     status(LEASE_STATUSES, "draft"),
     day("starts_on", required=True),
@@ -38,8 +37,7 @@ SITE_LEASE = entity(
 RENT_REVIEW = entity(
     "rent_review", "rent_reviews",
     "One rent change under a lease, with its basis stated.",
-    ref_to("site_lease"),
-    enum("kind", REVIEW_KINDS, required=True),
+    ref_to("site_lease"), enum("kind", REVIEW_KINDS, required=True),
     day("effective_on", required=True, indexed=True),
     cents("previous_rent_cents", required=True, minimum=0, protected=True),
     cents("new_rent_cents", required=True, minimum=0),
@@ -49,8 +47,7 @@ RENT_REVIEW = entity(
 LEASE_PAYMENT = entity(
     "lease_payment", "lease_payments",
     "One rent instalment due under a lease.",
-    ref_to("site_lease"),
-    status(PAYMENT_STATUSES, "due"),
+    ref_to("site_lease"), status(PAYMENT_STATUSES, "due"),
     day("period_start", required=True, indexed=True),
     day("period_end", required=True),
     day("due_on", required=True, indexed=True),
