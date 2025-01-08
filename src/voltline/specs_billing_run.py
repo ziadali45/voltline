@@ -23,8 +23,7 @@ ITEM_STATUSES = (
 PAYMENT_METHOD_RECORD = entity(
     "payment_method_record", "payment_method_records",
     "A tokenised stored payment method; last four digits only.",
-    ref_to("customer"),
-    enum("kind", METHOD_KINDS, required=True, indexed=True),
+    ref_to("customer"), enum("kind", METHOD_KINDS, required=True, indexed=True),
     text("brand", max_length=40),
     text("last4", required=True, max_length=4),
     integer("expiry_month", minimum=1, maximum=12),
@@ -48,15 +47,13 @@ BILLING_RUN = entity(
 BILLING_RUN_ITEM = entity(
     "billing_run_item", "billing_run_items",
     "One invoice in a billing run, with its attempt ladder.",
-    ref_to("billing_run"),
-    ref_to("invoice"),
+    ref_to("billing_run"), ref_to("invoice"),
     ref_to("payment_method_record", required=False),
     cents("amount_cents", required=True, minimum=1, protected=True),
     status(ITEM_STATUSES, "pending"),
     integer("attempts", default=0, minimum=0, protected=True),
     day("next_retry_on", indexed=True, protected=True),
     text("failure_reason", max_length=200, protected=True),
-    ref_to("payment", required=False),
-    unique_together=(("billing_run_id", "invoice_id"),))
+    ref_to("payment", required=False), unique_together=(("billing_run_id", "invoice_id"),))
 
 BILLING_RUN_ENTITIES = (PAYMENT_METHOD_RECORD, BILLING_RUN, BILLING_RUN_ITEM)

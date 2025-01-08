@@ -19,8 +19,7 @@ VARIANTS = ("control", "treatment")
 PRICING_EXPERIMENT = entity(
     "pricing_experiment", "pricing_experiments",
     "A controlled price test: treatment discount against a held-back control.",
-    ref_to("tariff", required=False),
-    text("name", required=True, unique=True, max_length=120),
+    ref_to("tariff", required=False), text("name", required=True, unique=True, max_length=120),
     text("hypothesis", required=True, max_length=1000),
     status(EXPERIMENT_STATUSES, "draft"),
     integer("treatment_discount_bps", required=True, minimum=0, maximum=9_000),
@@ -34,8 +33,7 @@ PRICING_EXPERIMENT = entity(
 EXPERIMENT_ASSIGNMENT = entity(
     "experiment_assignment", "experiment_assignments",
     "One customer's deterministic variant in one experiment.",
-    ref_to("pricing_experiment"),
-    ref_to("customer"),
+    ref_to("pricing_experiment"), ref_to("customer"),
     enum("variant", VARIANTS, required=True, indexed=True),
     integer("bucket", required=True, minimum=0, maximum=999, protected=True),
     day("assigned_on", required=True, indexed=True),
