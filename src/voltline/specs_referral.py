@@ -17,8 +17,7 @@ REFERRAL_STATUSES = ("pending", "qualified", "rewarded", "expired", "rejected")
 REFERRAL_CODE = entity(
     "referral_code", "referral_codes",
     "A shareable code owned by one customer.",
-    ref_to("customer"),
-    text("code", required=True, unique=True, max_length=40),
+    ref_to("customer"), text("code", required=True, unique=True, max_length=40),
     status(CODE_STATUSES, "active"),
     cents("referrer_reward_cents", required=True, minimum=0),
     cents("referee_reward_cents", required=True, minimum=0),
@@ -30,8 +29,7 @@ REFERRAL_CODE = entity(
 REFERRAL = entity(
     "referral", "referrals",
     "One referred customer attributed to one code.",
-    ref_to("referral_code"),
-    ref("referrer_id", "customer", required=True),
+    ref_to("referral_code"), ref("referrer_id", "customer", required=True),
     ref("referee_id", "customer", required=True),
     status(REFERRAL_STATUSES, "pending"),
     day("redeemed_on", required=True, indexed=True),

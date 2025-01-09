@@ -20,8 +20,7 @@ TARIFF = entity("tariff", "tariffs", "A price plan: energy rate, session and idl
 
 TARIFF_BAND = entity("tariff_band", "tariff_bands",
     "A time-of-use override rate for a tariff, by minute and weekday.",
-    ref_to("tariff"),
-    text("label", required=True, max_length=80),
+    ref_to("tariff"), text("label", required=True, max_length=80),
     integer("start_minute", required=True, minimum=0, maximum=1439),
     integer("end_minute", required=True, minimum=0, maximum=1439),
     # Bit 0 = Monday ... bit 6 = Sunday; 127 means every day.
