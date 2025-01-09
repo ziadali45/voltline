@@ -44,8 +44,7 @@ SUBSCRIPTION_PLAN = entity(
 CUSTOMER_SUBSCRIPTION = entity(
     "customer_subscription", "customer_subscriptions",
     "One customer's enrolment on a plan, with its billing period.",
-    ref_to("customer"),
-    ref_to("subscription_plan"),
+    ref_to("customer"), ref_to("subscription_plan"),
     status(SUBSCRIPTION_STATUSES, "trialing"),
     day("starts_on", required=True, indexed=True),
     day("trial_ends_on"),
@@ -61,10 +60,8 @@ CUSTOMER_SUBSCRIPTION = entity(
 POINTS_ENTRY = entity(
     "points_entry", "points_entries",
     "One loyalty-points movement; earns keep their unspent remainder.",
-    ref_to("customer"),
-    ref_to("customer_subscription", required=False),
-    ref_to("session", required=False),
-    enum("kind", POINTS_KINDS, required=True, indexed=True),
+    ref_to("customer"), ref_to("customer_subscription", required=False),
+    ref_to("session", required=False), enum("kind", POINTS_KINDS, required=True, indexed=True),
     integer("points", required=True, protected=True),
     integer("remaining_points", default=0, minimum=0, protected=True),
     integer("balance_after", required=True, minimum=0, protected=True),
