@@ -21,8 +21,7 @@ ACTION_STATUSES = ("open", "done", "verified", "overdue")
 SAFETY_INCIDENT = entity(
     "safety_incident", "safety_incidents",
     "A safety incident or near miss at a site.",
-    ref_to("site"),
-    ref_to("charge_point", required=False),
+    ref_to("site"), ref_to("charge_point", required=False),
     enum("kind", INCIDENT_KINDS, required=True, indexed=True),
     enum("severity", SEVERITIES, required=True, indexed=True),
     status(INCIDENT_STATUSES, "reported"),
@@ -39,8 +38,7 @@ SAFETY_INCIDENT = entity(
 CORRECTIVE_ACTION = entity(
     "corrective_action", "corrective_actions",
     "One corrective action arising from an incident investigation.",
-    ref_to("safety_incident"),
-    text("action", required=True, max_length=1000),
+    ref_to("safety_incident"), text("action", required=True, max_length=1000),
     text("owner", required=True, max_length=120),
     status(ACTION_STATUSES, "open"),
     day("due_on", required=True, indexed=True),

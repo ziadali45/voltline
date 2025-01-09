@@ -42,8 +42,7 @@ METER_CALIBRATION = entity(
 CALIBRATION_READING = entity(
     "calibration_reading", "calibration_readings",
     "One load point: reference energy against what the meter showed.",
-    ref_to("meter_calibration"),
-    integer("load_percent", required=True, minimum=1, maximum=100),
+    ref_to("meter_calibration"), integer("load_percent", required=True, minimum=1, maximum=100),
     mwh("reference_mwh", required=True, minimum=1),
     mwh("indicated_mwh", required=True, minimum=0),
     integer("error_bps", protected=True),
