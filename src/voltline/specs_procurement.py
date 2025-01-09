@@ -19,8 +19,7 @@ ORDER_STATUSES = (
 PURCHASE_ORDER = entity(
     "purchase_order", "purchase_orders",
     "An order to a supplier, approved before it is sent.",
-    ref_to("site", required=False),
-    text("supplier", required=True, max_length=160, indexed=True),
+    ref_to("site", required=False), text("supplier", required=True, max_length=160, indexed=True),
     text("order_number", required=True, unique=True, max_length=40),
     status(ORDER_STATUSES, "draft"),
     day("ordered_on", required=True, indexed=True),
@@ -33,8 +32,7 @@ PURCHASE_ORDER = entity(
 PURCHASE_ORDER_LINE = entity(
     "purchase_order_line", "purchase_order_lines",
     "One ordered item: quantity, unit price and what arrived.",
-    ref_to("purchase_order"),
-    text("sku", required=True, max_length=64, indexed=True),
+    ref_to("purchase_order"), text("sku", required=True, max_length=64, indexed=True),
     text("description", required=True, max_length=300),
     integer("quantity", required=True, minimum=1),
     cents("unit_price_cents", required=True, minimum=0),

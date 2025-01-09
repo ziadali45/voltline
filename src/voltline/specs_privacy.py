@@ -36,8 +36,7 @@ IDENTITY_METHODS = ("account_login", "document", "signed_form", "in_person")
 CONSENT_RECORD = entity(
     "consent_record", "consent_records",
     "One customer's consent answer for one purpose, with its source.",
-    ref_to("customer"),
-    enum("purpose", CONSENT_PURPOSES, required=True, indexed=True),
+    ref_to("customer"), enum("purpose", CONSENT_PURPOSES, required=True, indexed=True),
     status(CONSENT_STATUSES, "granted"),
     enum("source", CONSENT_SOURCES, required=True),
     stamp("granted_at", required=True, indexed=True),
@@ -48,8 +47,7 @@ CONSENT_RECORD = entity(
 PRIVACY_REQUEST = entity(
     "privacy_request", "privacy_requests",
     "A data-subject request with its response deadline.",
-    ref_to("customer"),
-    enum("kind", REQUEST_KINDS, required=True, indexed=True),
+    ref_to("customer"), enum("kind", REQUEST_KINDS, required=True, indexed=True),
     status(REQUEST_STATUSES, "received"),
     stamp("received_at", required=True, indexed=True),
     day("due_on", required=True, indexed=True, protected=True),
