@@ -17,12 +17,14 @@ from voltline.domain.common import (
     apply,
     as_int,
     as_str,
+    checked_period,
     insert,
     load,
     require_status,
     require_text,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.money import bps_of, round_ratio
 from voltline.store import Record, transaction
 
 
@@ -106,3 +108,52 @@ def end_agreement(conn: sqlite3.Connection, agreement_id: int, *,
                      status="ended", ended_on=ended_on.isoformat(),
                      ended_reason=grounds)
 
+
+def generate_statement(conn: sqlite3.Connection, agreement_id: int, *,
+                       actor: str, period_start: date,
+                       period_end: date) -> Record:
+    """Compute one period's host share from completed sessions."""
+    checked_period(period_start, period_end)
+    with transaction(conn):
+        agreement = load(conn, "host_agreement", agreement_id)
+        require_status(agreement, "host_agreement", ("active", "suspended"),
+                       "generate statements for")
+        if period_start.isoformat() < as_str(agreement, "starts_on") \
+                or period_end.isoformat() > as_str(agreement, "ends_on"):
+            raise ValidationError(
+                f"period {period_start}..{period_end} sits outside the "
+                f"agreement term {agreement['starts_on']}.."
+                f"{agreement['ends_on']}", code="period_outside_agreement")
+        overlap = conn.execute(
+            "SELECT id FROM host_statements WHERE host_agreement_id = ?"
+            " AND period_start <= ? AND period_end >= ?",
+            (agreement_id, period_end.isoformat(),
+             period_start.isoformat())).fetchone()
+        if overlap is not None:
+            raise StateError(f"statement {overlap['id']} already covers "
+                             "part of this period",
+                             code="statement_overlap")
+        takings = conn.execute(
+            "SELECT COUNT(*) AS sessions,"
+            " COALESCE(SUM(s.amount_cents), 0) AS gross"
+            " FROM sessions s JOIN connectors c ON c.id = s.connector_id"
+            " JOIN charge_points cp ON cp.id = c.charge_point_id"
+            " WHERE cp.site_id = ? AND s.status = 'completed'"
+            " AND substr(s.started_at, 1, 10) >= ?"
+            " AND substr(s.started_at, 1, 10) <= ?",
+            (as_int(agreement, "site_id"), period_start.isoformat(),
+             period_end.isoformat())).fetchone()
+        gross = int(takings["gross"])
+        share = bps_of(gross, as_int(agreement, "revenue_share_bps"))
+        period_days = (period_end - period_start).days + 1
+        floor = round_ratio(
+            as_int(agreement, "minimum_monthly_cents") * period_days, 30)
+        topup = max(0, floor - share)
+        return insert(conn, "host_statement", actor,
+                      host_agreement_id=agreement_id, status="draft",
+                      period_start=period_start.isoformat(),
+                      period_end=period_end.isoformat(),
+                      session_count=int(takings["sessions"]),
+                      gross_cents=gross, share_cents=share,
+                      minimum_topup_cents=topup,
+                      total_cents=share + topup)
