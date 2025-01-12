@@ -18,8 +18,11 @@ from voltline.domain.common import (
     as_int,
     as_str,
     checked_period,
+    count_by,
+    horizon_after,
     insert,
     load,
+    permille_of,
     require_status,
     require_text,
 )
@@ -248,3 +251,73 @@ def reverse_payout(conn: sqlite3.Connection, payout_id: int, *,
               - as_int(payout, "amount_cents"))
         return reversed_payout
 
+
+def host_summary(conn: sqlite3.Connection, agreement_id: int,
+                 today: date) -> Record:
+    """One agreement's position: statements, owed and paid to date."""
+    agreement = load(conn, "host_agreement", agreement_id)
+    rows = conn.execute(
+        "SELECT status, total_cents, paid_cents, due_on FROM host_statements"
+        " WHERE host_agreement_id = ?", (agreement_id,)).fetchall()
+    owed = sum(int(row["total_cents"]) - int(row["paid_cents"])
+               for row in rows if row["status"] in ("issued", "disputed"))
+    overdue = sum(1 for row in rows if row["status"] == "issued"
+                  and row["due_on"] is not None
+                  and str(row["due_on"]) < today.isoformat())
+    return {"agreement_id": agreement_id,
+            "host_name": as_str(agreement, "host_name"),
+            "site_id": as_int(agreement, "site_id"),
+            "status": as_str(agreement, "status"),
+            "revenue_share_bps": as_int(agreement, "revenue_share_bps"),
+            "statements": len(rows),
+            "by_status": count_by(row["status"] for row in rows),
+            "total_cents": sum(int(row["total_cents"]) for row in rows),
+            "paid_cents": sum(int(row["paid_cents"]) for row in rows),
+            "outstanding_cents": owed, "overdue_statements": overdue,
+            "today": today.isoformat()}
+
+
+def statements_due(conn: sqlite3.Connection, today: date, *,
+                   within_days: int = 14) -> Record:
+    """Issued statements due soon or overdue, oldest due first."""
+    horizon = horizon_after(today, within_days)
+    rows = conn.execute(
+        "SELECT hs.id, hs.due_on, hs.total_cents, hs.paid_cents,"
+        " ha.host_name, s.code AS site_code FROM host_statements hs"
+        " JOIN host_agreements ha ON ha.id = hs.host_agreement_id"
+        " JOIN sites s ON s.id = ha.site_id"
+        " WHERE hs.status = 'issued' AND hs.due_on <= ?"
+        " ORDER BY hs.due_on, hs.id", (horizon.isoformat(),)).fetchall()
+    due = [{"statement_id": int(row["id"]), "host_name": row["host_name"],
+            "site_code": row["site_code"], "due_on": str(row["due_on"]),
+            "outstanding_cents": int(row["total_cents"])
+            - int(row["paid_cents"]),
+            "overdue": str(row["due_on"]) < today.isoformat()}
+           for row in rows]
+    return {"today": today.isoformat(), "within_days": within_days,
+            "due": due, "due_count": len(due),
+            "outstanding_cents": sum(entry["outstanding_cents"]
+                                     for entry in due)}
+
+
+def host_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Host share burden for statements whose period ends in range."""
+    period = checked_period(start, end)
+    rows = conn.execute(
+        "SELECT status, gross_cents, share_cents, minimum_topup_cents,"
+        " total_cents, paid_cents, session_count FROM host_statements"
+        " WHERE period_end >= ? AND period_end <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    gross = sum(int(row["gross_cents"]) for row in rows)
+    total = sum(int(row["total_cents"]) for row in rows)
+    return {"period": period, "statements": len(rows),
+            "by_status": count_by(row["status"] for row in rows),
+            "sessions": sum(int(row["session_count"]) for row in rows),
+            "gross_cents": gross,
+            "share_cents": sum(int(row["share_cents"]) for row in rows),
+            "minimum_topup_cents": sum(int(row["minimum_topup_cents"])
+                                       for row in rows),
+            "total_cents": total,
+            "paid_cents": sum(int(row["paid_cents"]) for row in rows),
+            "effective_share_permille": permille_of(total, gross)
+            if gross else None}
