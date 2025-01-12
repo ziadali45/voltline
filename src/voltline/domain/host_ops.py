@@ -11,7 +11,7 @@ and reversing a payout reopens exactly the amount reversed.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 from voltline.domain.common import (
     apply,
@@ -25,6 +25,7 @@ from voltline.domain.common import (
 )
 from voltline.errors import StateError, ValidationError
 from voltline.money import bps_of, round_ratio
+from voltline.specs_host import PAYOUT_METHODS
 from voltline.store import Record, transaction
 
 
@@ -157,3 +158,93 @@ def generate_statement(conn: sqlite3.Connection, agreement_id: int, *,
                       gross_cents=gross, share_cents=share,
                       minimum_topup_cents=topup,
                       total_cents=share + topup)
+
+
+def issue_statement(conn: sqlite3.Connection, statement_id: int, *,
+                    actor: str) -> Record:
+    """Issue a draft statement; due date follows payment terms."""
+    with transaction(conn):
+        statement = load(conn, "host_statement", statement_id)
+        require_status(statement, "host_statement", ("draft",), "issue")
+        agreement = load(conn, "host_agreement",
+                         as_int(statement, "host_agreement_id"))
+        due = date.fromisoformat(as_str(statement, "period_end")) + timedelta(
+            days=as_int(agreement, "payment_terms_days"))
+        return apply(conn, "host_statement", statement_id, actor,
+                     status="issued", due_on=due.isoformat())
+
+
+def dispute_statement(conn: sqlite3.Connection, statement_id: int, *,
+                      actor: str, reason: str) -> Record:
+    """Mark an issued statement disputed by the host."""
+    grounds = require_text(reason, "a dispute states what is contested",
+                           code="blank_dispute")
+    with transaction(conn):
+        statement = load(conn, "host_statement", statement_id)
+        require_status(statement, "host_statement", ("issued",), "dispute")
+        return apply(conn, "host_statement", statement_id, actor,
+                     status="disputed", dispute_reason=grounds)
+
+
+def resolve_statement_dispute(conn: sqlite3.Connection, statement_id: int, *,
+                              actor: str) -> Record:
+    """Return a disputed statement to issued, payable again."""
+    with transaction(conn):
+        statement = load(conn, "host_statement", statement_id)
+        require_status(statement, "host_statement", ("disputed",),
+                       "resolve the dispute on")
+        return apply(conn, "host_statement", statement_id, actor,
+                     status="issued", dispute_reason=None)
+
+
+def record_payout(conn: sqlite3.Connection, statement_id: int, *,
+                  actor: str, amount_cents: int, paid_on: date,
+                  method: str, reference: str | None = None) -> Record:
+    """Pay part or all of an issued statement, never more than owed."""
+    if amount_cents <= 0:
+        raise ValidationError("a payout must be positive",
+                              code="bad_payout_amount")
+    if method not in PAYOUT_METHODS:
+        raise ValidationError(f"unknown payout method {method!r}",
+                              code="bad_payout_method")
+    with transaction(conn):
+        statement = load(conn, "host_statement", statement_id)
+        require_status(statement, "host_statement", ("issued",), "pay")
+        outstanding = as_int(statement, "total_cents") \
+            - as_int(statement, "paid_cents")
+        if amount_cents > outstanding:
+            raise StateError(f"payout {amount_cents} exceeds the "
+                             f"{outstanding} cents outstanding on statement "
+                             f"{statement_id}", code="payout_exceeds_owed")
+        payout = insert(conn, "host_payout", actor,
+                        host_statement_id=statement_id, status="recorded",
+                        amount_cents=amount_cents,
+                        paid_on=paid_on.isoformat(), method=method,
+                        reference=reference)
+        paid_total = as_int(statement, "paid_cents") + amount_cents
+        apply(conn, "host_statement", statement_id, actor,
+              paid_cents=paid_total,
+              status="paid" if paid_total == as_int(statement, "total_cents")
+              else "issued")
+        return payout
+
+
+def reverse_payout(conn: sqlite3.Connection, payout_id: int, *,
+                   actor: str, reason: str) -> Record:
+    """Reverse a payout, reopening the statement amount it covered."""
+    grounds = require_text(reason, "reversing a payout states why",
+                           code="blank_reversal")
+    with transaction(conn):
+        payout = load(conn, "host_payout", payout_id)
+        require_status(payout, "host_payout", ("recorded",), "reverse")
+        statement = load(conn, "host_statement",
+                         as_int(payout, "host_statement_id"))
+        reversed_payout = apply(conn, "host_payout", payout_id, actor,
+                                status="reversed",
+                                reversed_reason=grounds)
+        apply(conn, "host_statement", as_int(payout, "host_statement_id"),
+              actor, status="issued",
+              paid_cents=as_int(statement, "paid_cents")
+              - as_int(payout, "amount_cents"))
+        return reversed_payout
+
