@@ -1253,3 +1253,23 @@ date; missed schedules and expired certificates sweep daily.
 - `voltline charge-point calibration-status ID --today DATE`
 - `voltline meter-calibration due --today DATE [--within-days N]`
 - `voltline meter-calibration report --from DATE --to DATE`
+
+## Site hosts
+
+Hosts earn a basis-point share of completed-session takings
+with a prorated monthly floor; statements issue on payment
+terms and settle through part-payouts that never overpay.
+
+- `voltline host-agreement draft --site-id ID --host-name NAME --revenue-share-bps N --starts-on DATE --ends-on DATE [--minimum-monthly-cents N]`
+- `voltline host-agreement activate ID`
+- `voltline host-agreement suspend ID --reason TEXT`
+- `voltline host-agreement end ID --ended-on DATE --reason TEXT`
+- `voltline host-agreement generate-statement ID --period-start DATE --period-end DATE`
+- `voltline host-statement issue ID`
+- `voltline host-statement dispute ID --reason TEXT`
+- `voltline host-statement resolve-dispute ID`
+- `voltline host-statement pay ID --amount-cents N --paid-on DATE --method METHOD [--reference REF]`
+- `voltline host-payout reverse ID --reason TEXT`
+- `voltline host-agreement summary ID --today DATE`
+- `voltline host-statement due --today DATE [--within-days N]`
+- `voltline host-statement report --from DATE --to DATE`
