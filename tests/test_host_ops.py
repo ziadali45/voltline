@@ -7,7 +7,7 @@ from datetime import date
 
 import pytest
 
-from conftest import ACTOR, status_of
+from conftest import ACTOR, completed_session, status_of
 from voltline.domain import host_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -81,3 +81,39 @@ def test_end_agreement(conn: sqlite3.Connection, network: dict[str, Record]) -> 
         host_ops.end_agreement(conn, rid(agreement), actor=ACTOR,
                                ended_on=date(2027, 4, 1), reason="again")
 
+
+def test_statement_share(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    agreement = _active(conn, network)
+    completed_session(conn, network, day=10)
+    completed_session(conn, network, day=11)
+    statement = _statement(conn, agreement)
+    assert statement["session_count"] == 2
+    assert statement["gross_cents"] == 1900
+    assert statement["share_cents"] == 190
+    assert statement["minimum_topup_cents"] == 0
+    assert statement["total_cents"] == 190
+    with pytest.raises(StateError) as overlap:
+        _statement(conn, agreement, date(2026, 12, 15), date(2027, 1, 14))
+    assert overlap.value.code == "statement_overlap"
+
+
+def test_statement_floor_topup(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    agreement = _active(conn, network, minimum_monthly_cents=30_000)
+    completed_session(conn, network, day=10)
+    statement = _statement(conn, agreement, date(2026, 12, 1),
+                           date(2026, 12, 15))
+    # 15 days at 30_000/month prorates to a 15_000 floor; share is 95.
+    assert statement["share_cents"] == 95
+    assert statement["minimum_topup_cents"] == 15_000 - 95
+    assert statement["total_cents"] == 15_000
+
+
+def test_statement_period_outside(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    agreement = _active(conn, network)
+    with pytest.raises(ValidationError) as outside:
+        _statement(conn, agreement, date(2026, 11, 1), date(2026, 11, 30))
+    assert outside.value.code == "period_outside_agreement"
+    drafted = _agreement(conn, network, host_name="Draft Host",
+                         starts_on=date(2028, 1, 1), ends_on=date(2028, 12, 31))
+    with pytest.raises(StateError, match="generate statements"):
+        _statement(conn, drafted, date(2028, 2, 1), date(2028, 2, 29))
