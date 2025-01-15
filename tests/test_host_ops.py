@@ -117,3 +117,69 @@ def test_statement_period_outside(conn: sqlite3.Connection, network: dict[str, R
                          starts_on=date(2028, 1, 1), ends_on=date(2028, 12, 31))
     with pytest.raises(StateError, match="generate statements"):
         _statement(conn, drafted, date(2028, 2, 1), date(2028, 2, 29))
+
+
+def _issued(conn: sqlite3.Connection, network: dict[str, Record],
+            **kw: object) -> Record:
+    agreement = _active(conn, network, **kw)
+    completed_session(conn, network, day=10)
+    statement = _statement(conn, agreement)
+    return host_ops.issue_statement(conn, rid(statement), actor=ACTOR)
+
+
+def test_issue_due_date(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    statement = _issued(conn, network, payment_terms_days=14)
+    assert statement["status"] == "issued"
+    assert statement["due_on"] == "2027-01-14"
+    with pytest.raises(StateError, match="issue"):
+        host_ops.issue_statement(conn, rid(statement), actor=ACTOR)
+
+
+def test_part_payouts_settle(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    statement = _issued(conn, network, minimum_monthly_cents=30_000)
+    assert statement["total_cents"] == 31_000
+    with pytest.raises(StateError) as overpay:
+        host_ops.record_payout(conn, rid(statement), actor=ACTOR,
+                               amount_cents=31_001,
+                               paid_on=date(2027, 1, 10),
+                               method="bank_transfer")
+    assert overpay.value.code == "payout_exceeds_owed"
+    with pytest.raises(ValidationError) as method:
+        host_ops.record_payout(conn, rid(statement), actor=ACTOR,
+                               amount_cents=100, paid_on=date(2027, 1, 10),
+                               method="cash")
+    assert method.value.code == "bad_payout_method"
+    first = host_ops.record_payout(conn, rid(statement), actor=ACTOR,
+                                   amount_cents=10_000,
+                                   paid_on=date(2027, 1, 10),
+                                   method="bank_transfer", reference="PAY-1")
+    assert first["status"] == "recorded"
+    assert status_of(conn, "host_statement", rid(statement)) == "issued"
+    host_ops.record_payout(conn, rid(statement), actor=ACTOR,
+                           amount_cents=21_000, paid_on=date(2027, 1, 20),
+                           method="bank_transfer", reference="PAY-2")
+    assert status_of(conn, "host_statement", rid(statement)) == "paid"
+    with pytest.raises(StateError, match="pay"):
+        host_ops.record_payout(conn, rid(statement), actor=ACTOR,
+                               amount_cents=1, paid_on=date(2027, 1, 21),
+                               method="offset")
+
+
+def test_reverse_payout_reopens(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    statement = _issued(conn, network)
+    payout = host_ops.record_payout(conn, rid(statement), actor=ACTOR,
+                                    amount_cents=95,
+                                    paid_on=date(2027, 1, 10),
+                                    method="bank_transfer")
+    assert status_of(conn, "host_statement", rid(statement)) == "paid"
+    reversed_payout = host_ops.reverse_payout(
+        conn, rid(payout), actor=ACTOR, reason="wrong account")
+    assert reversed_payout["status"] == "reversed"
+    assert status_of(conn, "host_statement", rid(statement)) == "issued"
+    row = conn.execute("SELECT paid_cents FROM host_statements WHERE id = ?",
+                       (rid(statement),)).fetchone()
+    assert row["paid_cents"] == 0
+    with pytest.raises(StateError, match="reverse"):
+        host_ops.reverse_payout(conn, rid(payout), actor=ACTOR,
+                                reason="again")
+
