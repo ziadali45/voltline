@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, completed_session, status_of
+from conftest import ACTOR, cli_json, completed_session, status_of
 from voltline.domain import host_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -183,3 +184,63 @@ def test_reverse_payout_reopens(conn: sqlite3.Connection, network: dict[str, Rec
         host_ops.reverse_payout(conn, rid(payout), actor=ACTOR,
                                 reason="again")
 
+
+def test_dispute_and_resolve(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    statement = _issued(conn, network)
+    disputed = host_ops.dispute_statement(
+        conn, rid(statement), actor=ACTOR, reason="missing sessions")
+    assert disputed["status"] == "disputed"
+    with pytest.raises(StateError, match="pay"):
+        host_ops.record_payout(conn, rid(statement), actor=ACTOR,
+                               amount_cents=95, paid_on=date(2027, 1, 10),
+                               method="offset")
+    resolved = host_ops.resolve_statement_dispute(conn, rid(statement),
+                                                  actor=ACTOR)
+    assert resolved["status"] == "issued"
+    assert resolved["dispute_reason"] is None
+
+
+def test_host_summary_due_and_report(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    agreement = _active(conn, network, minimum_monthly_cents=30_000)
+    completed_session(conn, network, day=10)
+    statement = _statement(conn, agreement)
+    host_ops.issue_statement(conn, rid(statement), actor=ACTOR)
+    summary = host_ops.host_summary(conn, rid(agreement), date(2027, 2, 15))
+    assert summary["statements"] == 1 and summary["outstanding_cents"] == 31_000
+    assert summary["overdue_statements"] == 1
+    due = host_ops.statements_due(conn, date(2027, 1, 20), within_days=14)
+    assert due["due_count"] == 1 and due["outstanding_cents"] == 31_000
+    entry = due["due"][0]  # type: ignore[index]
+    assert entry["host_name"] == "Harbour Estates" and entry["overdue"] is False
+    report = host_ops.host_report(conn, date(2026, 12, 1), date(2026, 12, 31))
+    assert report["statements"] == 1 and report["gross_cents"] == 950
+    assert report["total_cents"] == 31_000
+    assert report["minimum_topup_cents"] == 31_000 - 95
+    empty = host_ops.host_report(conn, date(2026, 11, 1), date(2026, 11, 30))
+    assert empty["statements"] == 0
+    assert empty["effective_share_permille"] is None
+
+
+def test_host_cli_round_trip(db_path: Path, cli_network: dict[str, int]) -> None:
+    drafted = cli_json(db_path, "host-agreement", "draft", "--site-id", "1",
+                       "--host-name", "Harbour Estates",
+                       "--revenue-share-bps", "1000",
+                       "--starts-on", "2026-12-01",
+                       "--ends-on", "2027-11-30",
+                       "--minimum-monthly-cents", "30000")
+    agreement_id = str(drafted["id"])
+    cli_json(db_path, "host-agreement", "activate", agreement_id)
+    statement = cli_json(db_path, "host-agreement", "generate-statement",
+                         agreement_id, "--period-start", "2026-12-01",
+                         "--period-end", "2026-12-31")
+    assert statement["total_cents"] == 31_000
+    issued = cli_json(db_path, "host-statement", "issue", str(statement["id"]))
+    assert issued["due_on"] == "2027-01-30"
+    payout = cli_json(db_path, "host-statement", "pay", str(statement["id"]),
+                      "--amount-cents", "31000", "--paid-on", "2027-01-15",
+                      "--method", "bank_transfer")
+    assert payout["status"] == "recorded"
+    summary = cli_json(db_path, "host-agreement", "summary", agreement_id,
+                       "--today", "2027-02-01")
+    assert summary["paid_cents"] == 31_000
+    assert summary["outstanding_cents"] == 0
