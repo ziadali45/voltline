@@ -12,9 +12,7 @@ site_city_split = snapshot_split(
     "site", "city", ("column", "city"), "Site records by city across the estate."
 )
 
-site_grid_capacity_kw_band_split = snapshot_split(
-    "site",
-    "grid_capacity_kw_band",
+site_grid_capacity_kw_band_split = snapshot_split( "site", "grid_capacity_kw_band",
     ("band", "grid_capacity_kw", ((200, "under_200kw"), (500, "200_to_499kw")), "500_plus_kw"),
     "Site records by grid capacity kw band across the estate.",
 )
@@ -27,9 +25,7 @@ charge_point_vendor_split = period_split(
     "charge_point", "vendor", ("column", "vendor"), "Charge Point records by vendor in a period."
 )
 
-charge_point_max_power_kw_band_split = period_split(
-    "charge_point",
-    "max_power_kw_band",
+charge_point_max_power_kw_band_split = period_split( "charge_point", "max_power_kw_band",
     ("band", "max_power_kw", ((50, "under_50kw"), (150, "50_to_149kw")), "150_plus_kw"),
     "Charge Point records by max power kw band in a period.",
 )
