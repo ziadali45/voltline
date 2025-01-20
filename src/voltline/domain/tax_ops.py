@@ -11,12 +11,13 @@ instead of quietly rewriting it.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 from voltline.domain.common import (
     apply,
     as_int,
     as_str,
+    checked_period,
     insert,
     load,
     refuse_if_exists,
@@ -162,3 +163,87 @@ def compute_tax(conn: sqlite3.Connection, jurisdiction_id: int, *,
     tax = bps_of(taxable_cents, as_int(rate, "rate_bps"))
     return {**rate, "taxable_cents": taxable_cents, "tax_cents": tax,
             "gross_cents": taxable_cents + tax}
+
+
+def prepare_filing(conn: sqlite3.Connection, jurisdiction_id: int, *,
+                   actor: str, period_start: date,
+                   period_end: date) -> Record:
+    """Aggregate charged tax on sessions in the jurisdiction."""
+    checked_period(period_start, period_end)
+    with transaction(conn):
+        jurisdiction = load(conn, "tax_jurisdiction", jurisdiction_id)
+        require_status(jurisdiction, "tax_jurisdiction", ("active",),
+                       "prepare filings for")
+        overlap = conn.execute(
+            "SELECT id FROM tax_filings WHERE tax_jurisdiction_id = ?"
+            " AND period_start <= ? AND period_end >= ?",
+            (jurisdiction_id, period_end.isoformat(),
+             period_start.isoformat())).fetchone()
+        if overlap is not None:
+            raise StateError(f"filing {overlap['id']} already covers part "
+                             "of this period", code="filing_overlap")
+        charged = conn.execute(
+            "SELECT COUNT(*) AS sessions,"
+            " COALESCE(SUM(s.amount_cents - s.tax_cents), 0) AS taxable,"
+            " COALESCE(SUM(s.tax_cents), 0) AS tax"
+            " FROM sessions s JOIN connectors c ON c.id = s.connector_id"
+            " JOIN charge_points cp ON cp.id = c.charge_point_id"
+            " JOIN sites site ON site.id = cp.site_id"
+            " WHERE site.country_code = ? AND s.status = 'completed'"
+            " AND substr(s.started_at, 1, 10) >= ?"
+            " AND substr(s.started_at, 1, 10) <= ?",
+            (as_str(jurisdiction, "country_code"),
+             period_start.isoformat(), period_end.isoformat())).fetchone()
+        due = period_end + timedelta(
+            days=as_int(jurisdiction, "filing_due_days"))
+        return insert(conn, "tax_filing", actor,
+                      tax_jurisdiction_id=jurisdiction_id, status="draft",
+                      period_start=period_start.isoformat(),
+                      period_end=period_end.isoformat(),
+                      session_count=int(charged["sessions"]),
+                      taxable_cents=int(charged["taxable"]),
+                      tax_cents=int(charged["tax"]), due_on=due.isoformat())
+
+
+def file_filing(conn: sqlite3.Connection, filing_id: int, *, actor: str,
+                filing_reference: str, filed_on: date) -> Record:
+    """Submit a draft filing, recording the authority's reference."""
+    reference = require_text(filing_reference,
+                             "a filed return carries its reference",
+                             code="blank_filing_reference")
+    with transaction(conn):
+        filing = load(conn, "tax_filing", filing_id)
+        require_status(filing, "tax_filing", ("draft", "amended"), "file")
+        if filed_on.isoformat() < as_str(filing, "period_end"):
+            raise ValidationError("a return cannot be filed before its "
+                                  "period ends", code="filed_before_period_end")
+        return apply(conn, "tax_filing", filing_id, actor, status="filed",
+                     filing_reference=reference,
+                     filed_on=filed_on.isoformat())
+
+
+def pay_filing(conn: sqlite3.Connection, filing_id: int, *, actor: str,
+               amount_cents: int, paid_on: date) -> Record:
+    """Pay a filed return in full; part-payment is not filing."""
+    with transaction(conn):
+        filing = load(conn, "tax_filing", filing_id)
+        require_status(filing, "tax_filing", ("filed",), "pay")
+        owed = as_int(filing, "tax_cents")
+        if amount_cents != owed:
+            raise StateError(f"filing {filing_id} owes {owed} cents, not "
+                             f"{amount_cents}; pay the filed amount",
+                             code="filing_amount_mismatch")
+        return apply(conn, "tax_filing", filing_id, actor, status="paid",
+                     paid_on=paid_on.isoformat())
+
+
+def amend_filing(conn: sqlite3.Connection, filing_id: int, *, actor: str,
+                 reason: str) -> Record:
+    """Mark a filed return amended, with the grounds recorded."""
+    grounds = require_text(reason, "amending a return states why",
+                           code="blank_amendment")
+    with transaction(conn):
+        filing = load(conn, "tax_filing", filing_id)
+        require_status(filing, "tax_filing", ("filed", "paid"), "amend")
+        return apply(conn, "tax_filing", filing_id, actor, status="amended",
+                     amendment_reason=grounds)
