@@ -15,13 +15,16 @@ from datetime import date
 
 from voltline.domain.common import (
     apply,
+    as_int,
     as_str,
     insert,
     load,
     refuse_if_exists,
+    require_status,
     require_text,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.money import bps_of
 from voltline.specs_tax import FILING_FREQUENCIES, TAX_CATEGORIES
 from voltline.store import Record, transaction
 
@@ -109,3 +112,53 @@ def add_rate(conn: sqlite3.Connection, jurisdiction_id: int, *,
                       ends_on=ends_on.isoformat() if ends_on else None,
                       legal_reference=legal_reference)
 
+
+def end_rate(conn: sqlite3.Connection, rate_id: int, *, actor: str,
+             ends_on: date) -> Record:
+    """End a rate window, for example when a successor rate begins."""
+    with transaction(conn):
+        rate = load(conn, "tax_rate", rate_id)
+        require_status(rate, "tax_rate", ("active",), "end")
+        if ends_on.isoformat() < as_str(rate, "starts_on"):
+            raise ValidationError("a rate cannot end before it starts",
+                                  code="rate_ends_before_start")
+        return apply(conn, "tax_rate", rate_id, actor, status="ended",
+                     ends_on=ends_on.isoformat())
+
+
+def rate_for(conn: sqlite3.Connection, jurisdiction_id: int, *,
+             category: str, on: date) -> Record:
+    """The rate in force for a category on a date, or a refusal."""
+    if category not in TAX_CATEGORIES:
+        raise ValidationError(f"unknown tax category {category!r}",
+                              code="bad_tax_category")
+    jurisdiction = load(conn, "tax_jurisdiction", jurisdiction_id)
+    row = conn.execute(
+        "SELECT id, rate_bps, starts_on, ends_on, legal_reference"
+        " FROM tax_rates WHERE tax_jurisdiction_id = ? AND category = ?"
+        " AND starts_on <= ? AND (ends_on IS NULL OR ends_on >= ?)"
+        " ORDER BY starts_on DESC LIMIT 1",
+        (jurisdiction_id, category, on.isoformat(),
+         on.isoformat())).fetchone()
+    if row is None:
+        raise StateError(f"no {category} rate in "
+                         f"{jurisdiction['code']} on {on}",
+                         code="rate_not_in_force")
+    return {"jurisdiction_id": jurisdiction_id,
+            "jurisdiction_code": as_str(jurisdiction, "code"),
+            "category": category, "on": on.isoformat(),
+            "rate_id": int(row["id"]), "rate_bps": int(row["rate_bps"]),
+            "starts_on": str(row["starts_on"]), "ends_on": row["ends_on"],
+            "legal_reference": row["legal_reference"]}
+
+
+def compute_tax(conn: sqlite3.Connection, jurisdiction_id: int, *,
+                category: str, on: date, taxable_cents: int) -> Record:
+    """Tax on an amount at the rate in force on the supply date."""
+    if taxable_cents < 0:
+        raise ValidationError("taxable amount must not be negative",
+                              code="bad_taxable_amount")
+    rate = rate_for(conn, jurisdiction_id, category=category, on=on)
+    tax = bps_of(taxable_cents, as_int(rate, "rate_bps"))
+    return {**rate, "taxable_cents": taxable_cents, "tax_cents": tax,
+            "gross_cents": taxable_cents + tax}
