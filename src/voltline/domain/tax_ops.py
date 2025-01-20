@@ -18,8 +18,11 @@ from voltline.domain.common import (
     as_int,
     as_str,
     checked_period,
+    count_by,
+    horizon_after,
     insert,
     load,
+    permille_of,
     refuse_if_exists,
     require_status,
     require_text,
@@ -247,3 +250,70 @@ def amend_filing(conn: sqlite3.Connection, filing_id: int, *, actor: str,
         require_status(filing, "tax_filing", ("filed", "paid"), "amend")
         return apply(conn, "tax_filing", filing_id, actor, status="amended",
                      amendment_reason=grounds)
+
+
+def jurisdiction_summary(conn: sqlite3.Connection, jurisdiction_id: int,
+                         today: date) -> Record:
+    """One jurisdiction: current rates, filings and tax outstanding."""
+    jurisdiction = load(conn, "tax_jurisdiction", jurisdiction_id)
+    rates = conn.execute(
+        "SELECT category, rate_bps FROM tax_rates"
+        " WHERE tax_jurisdiction_id = ? AND starts_on <= ?"
+        " AND (ends_on IS NULL OR ends_on >= ?) ORDER BY category",
+        (jurisdiction_id, today.isoformat(), today.isoformat())).fetchall()
+    filings = conn.execute(
+        "SELECT status, tax_cents, due_on FROM tax_filings"
+        " WHERE tax_jurisdiction_id = ?", (jurisdiction_id,)).fetchall()
+    return {"jurisdiction_id": jurisdiction_id,
+            "code": as_str(jurisdiction, "code"),
+            "country_code": as_str(jurisdiction, "country_code"),
+            "filing_frequency": as_str(jurisdiction, "filing_frequency"),
+            "today": today.isoformat(),
+            "current_rates_bps": {str(row["category"]): int(row["rate_bps"])
+                                  for row in rates},
+            "filings": len(filings),
+            "by_status": count_by(row["status"] for row in filings),
+            "tax_outstanding_cents": sum(
+                int(row["tax_cents"]) for row in filings
+                if row["status"] == "filed"),
+            "overdue_filings": sum(
+                1 for row in filings if row["status"] in ("draft", "filed")
+                and row["due_on"] is not None
+                and str(row["due_on"]) < today.isoformat())}
+
+
+def filings_due(conn: sqlite3.Connection, today: date, *,
+                within_days: int = 30) -> Record:
+    """Draft and filed returns due soon or overdue, oldest first."""
+    horizon = horizon_after(today, within_days)
+    rows = conn.execute(
+        "SELECT tf.id, tf.status, tf.due_on, tf.tax_cents, tj.code"
+        " FROM tax_filings tf"
+        " JOIN tax_jurisdictions tj ON tj.id = tf.tax_jurisdiction_id"
+        " WHERE tf.status IN ('draft', 'filed') AND tf.due_on <= ?"
+        " ORDER BY tf.due_on, tf.id", (horizon.isoformat(),)).fetchall()
+    due = [{"filing_id": int(row["id"]), "jurisdiction": row["code"],
+            "status": str(row["status"]), "due_on": str(row["due_on"]),
+            "tax_cents": int(row["tax_cents"]),
+            "overdue": str(row["due_on"]) < today.isoformat()}
+           for row in rows]
+    return {"today": today.isoformat(), "within_days": within_days,
+            "due": due, "due_count": len(due),
+            "tax_cents": sum(entry["tax_cents"] for entry in due)}
+
+
+def tax_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Filed tax burden for periods ending in the range."""
+    period = checked_period(start, end)
+    rows = conn.execute(
+        "SELECT status, session_count, taxable_cents, tax_cents"
+        " FROM tax_filings WHERE period_end >= ? AND period_end <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    taxable = sum(int(row["taxable_cents"]) for row in rows)
+    tax = sum(int(row["tax_cents"]) for row in rows)
+    return {"period": period, "filings": len(rows),
+            "by_status": count_by(row["status"] for row in rows),
+            "sessions": sum(int(row["session_count"]) for row in rows),
+            "taxable_cents": taxable, "tax_cents": tax,
+            "effective_rate_permille": permille_of(tax, taxable)
+            if taxable else None}
