@@ -7,7 +7,7 @@ from datetime import date
 
 import pytest
 
-from conftest import ACTOR
+from conftest import ACTOR, completed_session
 from voltline.domain import tax_ops
 from voltline.errors import StateError, ValidationError
 from voltline.specs import get_entity
@@ -81,4 +81,68 @@ def test_rate_windows(conn: sqlite3.Connection) -> None:
     successor = _rate(conn, jurisdiction, category="reduced",
                       rate_bps=600, starts_on=date(2027, 1, 1))
     assert successor["rate_bps"] == 600
+
+
+def test_rate_by_supply_date(conn: sqlite3.Connection) -> None:
+    jurisdiction = _jurisdiction(conn)
+    first = _rate(conn, jurisdiction, ends_on=date(2026, 12, 31))
+    _rate(conn, jurisdiction, rate_bps=1500, starts_on=date(2027, 1, 1))
+    december = tax_ops.rate_for(
+        conn, rid(jurisdiction), category="standard",
+        on=date(2026, 12, 15))
+    assert december["rate_bps"] == 1400
+    january = tax_ops.rate_for(
+        conn, rid(jurisdiction), category="standard",
+        on=date(2027, 1, 15))
+    assert january["rate_bps"] == 1500
+    ended = tax_ops.end_rate(
+        conn, rid(first), actor=ACTOR, ends_on=date(2026, 12, 31))
+    assert ended["status"] == "ended"
+    with pytest.raises(StateError) as missing:
+        tax_ops.rate_for(conn, rid(jurisdiction), category="exempt",
+                         on=date(2026, 12, 15))
+    assert missing.value.code == "rate_not_in_force"
+
+
+def test_compute_tax(conn: sqlite3.Connection) -> None:
+    jurisdiction = _jurisdiction(conn)
+    _rate(conn, jurisdiction)
+    computed = tax_ops.compute_tax(
+        conn, rid(jurisdiction), category="standard",
+        on=date(2026, 12, 10), taxable_cents=10_000)
+    assert computed["tax_cents"] == 1400
+    assert computed["gross_cents"] == 11_400
+    with pytest.raises(ValidationError) as negative:
+        tax_ops.compute_tax(conn, rid(jurisdiction), category="standard",
+                            on=date(2026, 12, 10), taxable_cents=-1)
+    assert negative.value.code == "bad_taxable_amount"
+
+
+def test_prepare_filing(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    jurisdiction = _jurisdiction(conn)
+    _taxed_network(conn, network)
+    completed_session(conn, network, day=10)
+    completed_session(conn, network, day=11)
+    filing = tax_ops.prepare_filing(
+        conn, rid(jurisdiction), actor=ACTOR,
+        period_start=date(2026, 12, 1), period_end=date(2026, 12, 31))
+    # Each session: 950 taxable, 14% tax is 133, gross 1083.
+    assert filing["session_count"] == 2
+    assert filing["taxable_cents"] == 1900
+    assert filing["tax_cents"] == 266
+    assert filing["due_on"] == "2027-01-30"
+    with pytest.raises(StateError) as overlap:
+        tax_ops.prepare_filing(
+            conn, rid(jurisdiction), actor=ACTOR,
+            period_start=date(2026, 12, 15), period_end=date(2027, 1, 14))
+    assert overlap.value.code == "filing_overlap"
+
+
+def _draft(conn: sqlite3.Connection, network: dict[str, Record]) -> Record:
+    jurisdiction = _jurisdiction(conn)
+    _taxed_network(conn, network)
+    completed_session(conn, network, day=10)
+    return tax_ops.prepare_filing(
+        conn, rid(jurisdiction), actor=ACTOR,
+        period_start=date(2026, 12, 1), period_end=date(2026, 12, 31))
 
