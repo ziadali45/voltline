@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, completed_session
+from conftest import ACTOR, cli_json, completed_session
 from voltline.domain import tax_ops
 from voltline.errors import StateError, ValidationError
 from voltline.specs import get_entity
@@ -146,3 +147,74 @@ def _draft(conn: sqlite3.Connection, network: dict[str, Record]) -> Record:
         conn, rid(jurisdiction), actor=ACTOR,
         period_start=date(2026, 12, 1), period_end=date(2026, 12, 31))
 
+
+def test_file_pay_amend(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    filing = _draft(conn, network)
+    with pytest.raises(ValidationError) as early:
+        tax_ops.file_filing(conn, rid(filing), actor=ACTOR,
+                            filing_reference="EG-2026-12",
+                            filed_on=date(2026, 12, 15))
+    assert early.value.code == "filed_before_period_end"
+    filed = tax_ops.file_filing(conn, rid(filing), actor=ACTOR,
+                                filing_reference="EG-2026-12",
+                                filed_on=date(2027, 1, 20))
+    assert filed["status"] == "filed"
+    with pytest.raises(StateError) as amount:
+        tax_ops.pay_filing(conn, rid(filing), actor=ACTOR,
+                           amount_cents=100, paid_on=date(2027, 1, 25))
+    assert amount.value.code == "filing_amount_mismatch"
+    paid = tax_ops.pay_filing(conn, rid(filing), actor=ACTOR,
+                              amount_cents=133, paid_on=date(2027, 1, 25))
+    assert paid["status"] == "paid"
+    amended = tax_ops.amend_filing(
+        conn, rid(filing), actor=ACTOR, reason="missed roaming sessions")
+    assert amended["status"] == "amended"
+    refiled = tax_ops.file_filing(conn, rid(filing), actor=ACTOR,
+                                  filing_reference="EG-2026-12-A",
+                                  filed_on=date(2027, 2, 1))
+    assert refiled["filing_reference"] == "EG-2026-12-A"
+
+
+def test_summary_due_report(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    jurisdiction = _jurisdiction(conn)
+    _rate(conn, jurisdiction)
+    _taxed_network(conn, network)
+    completed_session(conn, network, day=10)
+    filing = tax_ops.prepare_filing(
+        conn, rid(jurisdiction), actor=ACTOR,
+        period_start=date(2026, 12, 1), period_end=date(2026, 12, 31))
+    tax_ops.file_filing(conn, rid(filing), actor=ACTOR,
+                        filing_reference="EG-2026-12",
+                        filed_on=date(2027, 1, 20))
+    summary = tax_ops.jurisdiction_summary(
+        conn, rid(jurisdiction), date(2027, 1, 25))
+    assert summary["current_rates_bps"] == {"standard": 1400}
+    assert summary["tax_outstanding_cents"] == 133
+    due = tax_ops.filings_due(conn, date(2027, 1, 25), within_days=10)
+    assert due["due_count"] == 1 and due["tax_cents"] == 133
+    report = tax_ops.tax_report(conn, date(2026, 12, 1), date(2026, 12, 31))
+    assert report["filings"] == 1
+    assert report["effective_rate_permille"] == 140
+
+
+def test_tax_cli(db_path: Path, cli_network: dict[str, int]) -> None:
+    registered = cli_json(
+        db_path, "tax-jurisdiction", "register", "--code", "EG-VAT",
+        "--name", "Egypt VAT", "--country-code", "EG",
+        "--filing-frequency", "monthly")
+    jurisdiction_id = str(registered["id"])
+    cli_json(db_path, "tax-jurisdiction", "add-rate", jurisdiction_id,
+             "--category", "standard", "--rate-bps", "1400",
+             "--starts-on", "2026-01-01")
+    computed = cli_json(
+        db_path, "tax-jurisdiction", "compute", jurisdiction_id,
+        "--category", "standard", "--on", "2026-12-10",
+        "--taxable-cents", "10000")
+    assert computed["tax_cents"] == 1400
+    filing = cli_json(
+        db_path, "tax-jurisdiction", "prepare-filing", jurisdiction_id,
+        "--period-start", "2026-12-01", "--period-end", "2026-12-31")
+    assert filing["status"] == "draft"
+    summary = cli_json(db_path, "tax-jurisdiction", "summary",
+                       jurisdiction_id, "--today", "2027-01-15")
+    assert summary["filings"] == 1
