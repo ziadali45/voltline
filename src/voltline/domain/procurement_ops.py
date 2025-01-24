@@ -310,7 +310,6 @@ def overdue_orders(conn: sqlite3.Connection, today: date) -> Record:
 
 def procurement_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Ordering and receiving performance for orders placed in a period."""
-    period = checked_period(start, end)
     orders = conn.execute(
         "SELECT id, supplier, status, total_cents, ordered_on, expected_on"
         " FROM purchase_orders WHERE ordered_on >= ? AND ordered_on <= ?",
@@ -335,8 +334,8 @@ def procurement_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
         (start.isoformat(), end.isoformat())).fetchone()
     accepted_units = int(receipts["accepted"])
     rejected_units = int(receipts["rejected"])
-    return {"period": period, "orders_placed": len(orders), "by_status": by_status,
-            "by_supplier": by_supplier,
+    return {"period": checked_period(start, end), "orders_placed": len(orders),
+            "by_status": by_status, "by_supplier": by_supplier,
             "ordered_value_cents": ordered_value,
             "received_value_cents": received_value,
             "value_fill_permille": permille_of(received_value, ordered_value)

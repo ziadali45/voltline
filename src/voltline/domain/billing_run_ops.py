@@ -376,7 +376,6 @@ def billing_run_summary(conn: sqlite3.Connection, run_id: int) -> Record:
 
 def collection_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Runs starting in a period: collection rate and failure reasons."""
-    period = checked_period(start, end)
     runs = conn.execute(
         "SELECT id, status, collected_cents, collected_count, failed_count,"
         " items_total FROM billing_runs"
@@ -398,7 +397,7 @@ def collection_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
     due_value = sum(int(row["value"]) for row in items)
     collected_value = sum(int(row["value"]) for row in items
                           if row["status"] == "collected")
-    return {"period": period, "runs": len(runs),
+    return {"period": checked_period(start, end), "runs": len(runs),
             "completed_runs": sum(1 for row in runs if row["status"] == "completed"),
             "items": sum(int(row["items_total"]) for row in runs),
             "collected_cents": sum(int(row["collected_cents"]) for row in runs),
