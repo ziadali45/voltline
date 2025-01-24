@@ -304,14 +304,13 @@ def filings_due(conn: sqlite3.Connection, today: date, *,
 
 def tax_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Filed tax burden for periods ending in the range."""
-    period = checked_period(start, end)
     rows = conn.execute(
         "SELECT status, session_count, taxable_cents, tax_cents"
         " FROM tax_filings WHERE period_end >= ? AND period_end <= ?",
         (start.isoformat(), end.isoformat())).fetchall()
     taxable = sum(int(row["taxable_cents"]) for row in rows)
     tax = sum(int(row["tax_cents"]) for row in rows)
-    return {"period": period, "filings": len(rows),
+    return {"period": checked_period(start, end), "filings": len(rows),
             "by_status": count_by(row["status"] for row in rows),
             "sessions": sum(int(row["session_count"]) for row in rows),
             "taxable_cents": taxable, "tax_cents": tax,

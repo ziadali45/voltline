@@ -369,7 +369,6 @@ def overdue_privacy_requests(conn: sqlite3.Connection, today: date) -> Record:
 
 def privacy_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Requests received in a period: kinds, outcomes, timeliness."""
-    period = checked_period(start, end)
     rows = conn.execute(
         "SELECT kind, status, received_at, due_on, completed_at,"
         " deadline_extended FROM privacy_requests"
@@ -389,7 +388,7 @@ def privacy_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             on_time += done <= date.fromisoformat(str(row["due_on"]))
             durations.append(
                 (done - parse_ts(str(row["received_at"])).date()).days)
-    return {"period": period,
+    return {"period": checked_period(start, end),
             "received": len(rows), "by_kind": by_kind, "by_status": by_status,
             "completed": completed, "extended": extended,
             "on_time_permille": permille_of(on_time, completed) if completed else None,

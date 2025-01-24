@@ -298,7 +298,6 @@ def calibrations_due(conn: sqlite3.Connection, today: date, *,
 def calibration_report(conn: sqlite3.Connection, start: date,
                        end: date) -> Record:
     """Calibration verdicts and error burden for a period."""
-    period = checked_period(start, end)
     rows = conn.execute(
         "SELECT status, max_error_bps, tolerance_bps FROM meter_calibrations"
         " WHERE performed_on >= ? AND performed_on <= ?",
@@ -310,7 +309,7 @@ def calibration_report(conn: sqlite3.Connection, start: date,
         "SELECT status FROM calibration_certificates"
         " WHERE issued_on >= ? AND issued_on <= ?",
         (start.isoformat(), end.isoformat())).fetchall()
-    return {"period": period,
+    return {"period": checked_period(start, end),
             "calibrations": len(rows),
             "by_status": count_by(row["status"] for row in rows),
             "pass_permille": permille_of(

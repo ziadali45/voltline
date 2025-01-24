@@ -352,7 +352,6 @@ def expiring_contracts(conn: sqlite3.Connection, today: date, *,
 
 def supply_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Billed versus expected across bills whose period starts in window."""
-    period = checked_period(start, end)
     rows = conn.execute(
         "SELECT sb.status, sb.billed_amount_cents, sb.expected_amount_cents,"
         " sb.variance_cents, sb.metered_energy_mwh, sb.billed_energy_mwh,"
@@ -375,7 +374,7 @@ def supply_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         expected += int(row["expected_amount_cents"])
         metered += int(row["metered_energy_mwh"])
         billed_energy += int(row["billed_energy_mwh"])
-    return {"period": period, "bills": len(rows), "by_status": by_status,
+    return {"period": checked_period(start, end), "bills": len(rows), "by_status": by_status,
             "by_supplier": by_supplier, "billed_cents": billed,
             "expected_cents": expected, "variance_cents": billed - expected,
             "variance_permille_of_expected": permille_of(
