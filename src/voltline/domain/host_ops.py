@@ -302,7 +302,6 @@ def statements_due(conn: sqlite3.Connection, today: date, *,
 
 def host_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Host share burden for statements whose period ends in range."""
-    period = checked_period(start, end)
     rows = conn.execute(
         "SELECT status, gross_cents, share_cents, minimum_topup_cents,"
         " total_cents, paid_cents, session_count FROM host_statements"
@@ -310,7 +309,7 @@ def host_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (start.isoformat(), end.isoformat())).fetchall()
     gross = sum(int(row["gross_cents"]) for row in rows)
     total = sum(int(row["total_cents"]) for row in rows)
-    return {"period": period, "statements": len(rows),
+    return {"period": checked_period(start, end), "statements": len(rows),
             "by_status": count_by(row["status"] for row in rows),
             "sessions": sum(int(row["session_count"]) for row in rows),
             "gross_cents": gross,
