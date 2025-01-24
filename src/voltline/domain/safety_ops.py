@@ -261,7 +261,6 @@ def incident_summary(conn: sqlite3.Connection, incident_id: int,
 
 def safety_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Incident rate, severity mix and action discipline in a period."""
-    period = checked_period(start, end)
     incidents = conn.execute(
         "SELECT kind, severity, status, notified_at, occurred_at"
         " FROM safety_incidents WHERE substr(occurred_at, 1, 10) >= ?"
@@ -289,7 +288,7 @@ def safety_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (start.isoformat(), end.isoformat())).fetchall()
     action_counts = {str(row["status"]): int(row["n"]) for row in actions}
     total_actions = sum(action_counts.values())
-    return {"period": period, "incidents": len(incidents), "by_kind": by_kind,
+    return {"period": checked_period(start, end), "incidents": len(incidents), "by_kind": by_kind,
             "by_severity": by_severity, "by_status": by_status,
             "late_notifications": late_notifications,
             "actions_by_status": action_counts,

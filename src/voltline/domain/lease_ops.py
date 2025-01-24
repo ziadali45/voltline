@@ -310,7 +310,6 @@ def lease_summary(conn: sqlite3.Connection, lease_id: int,
 
 def lease_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Rent committed, paid and late across leases in a period."""
-    period = checked_period(start, end)
     payments = conn.execute(
         "SELECT lp.status, lp.amount_cents, sl.landlord FROM lease_payments lp"
         " JOIN site_leases sl ON sl.id = lp.site_lease_id"
@@ -330,7 +329,7 @@ def lease_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " WHERE status = 'active' AND break_on IS NOT NULL"
         " AND break_on >= ? AND break_on <= ? ORDER BY break_on",
         (start.isoformat(), end.isoformat())).fetchall()
-    return {"period": period,
+    return {"period": checked_period(start, end),
             "instalments_due": len(payments), "by_status": by_status,
             "rent_by_landlord_cents": by_landlord,
             "breaks_in_period": [{
