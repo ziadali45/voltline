@@ -283,7 +283,6 @@ def overdue_projects(conn: sqlite3.Connection, today: date, *,
 def commissioning_report(conn: sqlite3.Connection, start: date,
                          end: date) -> Record:
     """Acceptance throughput and first-time pass rate in a period."""
-    period = checked_period(start, end)
     projects = conn.execute(
         "SELECT status, planned_on, accepted_on FROM commissioning_projects"
         " WHERE planned_on >= ? AND planned_on <= ?",
@@ -306,7 +305,7 @@ def commissioning_report(conn: sqlite3.Connection, start: date,
     for row in checks:
         tally = by_kind.setdefault(str(row["kind"]), {})
         tally[str(row["status"])] = tally.get(str(row["status"]), 0) + 1
-    return {"period": period,
+    return {"period": checked_period(start, end),
             "projects_planned": len(projects), "by_status": by_status,
             "checks_recorded": len(checks), "by_kind": by_kind,
             "first_time_pass_permille": permille_of(first_passed, len(first_attempts))

@@ -269,7 +269,6 @@ def customer_referrals(conn: sqlite3.Connection, customer_id: int) -> Record:
 
 def referral_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Funnel and reward spend for referrals redeemed in a period."""
-    period = checked_period(start, end)
     rows = conn.execute(
         "SELECT status, COUNT(*) AS n,"
         " COALESCE(SUM(referrer_paid_cents), 0) AS referrer_paid,"
@@ -286,7 +285,7 @@ def referral_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " WHERE redeemed_on >= ? AND redeemed_on <= ?"
         " GROUP BY referrer_id ORDER BY n DESC, referrer_id LIMIT 5",
         (start.isoformat(), end.isoformat())).fetchall()
-    return {"period": period, "referrals": total, "by_status": by_status,
+    return {"period": checked_period(start, end), "referrals": total, "by_status": by_status,
             "rewarded_permille": permille_of(rewarded, total) if total else None,
             "reward_spend_cents": spend,
             "spend_per_rewarded_cents": spend // rewarded if rewarded else None,

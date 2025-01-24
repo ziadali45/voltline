@@ -273,7 +273,6 @@ def conclude_experiment(conn: sqlite3.Connection, experiment_id: int, *,
 
 def experiment_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Experiments starting in a period: status, decisions, enrolment."""
-    period = checked_period(start, end)
     rows = conn.execute(
         "SELECT pe.id, pe.name, pe.status, pe.decision,"
         " (SELECT COUNT(*) FROM experiment_assignments ea"
@@ -293,7 +292,7 @@ def experiment_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
                             "status": str(row["status"]),
                             "decision": row["decision"],
                             "assigned_customers": int(row["assigned"])})
-    return {"period": period, "experiments": experiments, "by_status": by_status,
-            "by_decision": by_decision,
+    return {"period": checked_period(start, end), "experiments": experiments,
+            "by_status": by_status, "by_decision": by_decision,
             "total_assigned": sum(
                 as_int(e, "assigned_customers") for e in experiments)}
