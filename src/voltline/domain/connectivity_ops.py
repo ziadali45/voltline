@@ -412,7 +412,6 @@ def open_outages(conn: sqlite3.Connection, *, at: datetime | None = None,
 def connectivity_report(conn: sqlite3.Connection, start: date,
                         end: date) -> Record:
     """Command outcomes, acknowledgement latency and outage burden."""
-    period = checked_period(start, end)
     bounds = (f"{start.isoformat()}T00:00:00Z",
               f"{end.isoformat()}T23:59:59Z")
     commands = conn.execute(
@@ -427,7 +426,7 @@ def connectivity_report(conn: sqlite3.Connection, start: date,
                    if row["status"] in ("acknowledged", "rejected"))
     restored = [int(row["duration_seconds"]) for row in outages
                 if row["duration_seconds"] is not None]
-    return {"period": period, "commands": len(commands),
+    return {"period": checked_period(start, end), "commands": len(commands),
             "commands_by_kind": count_by(row["kind"] for row in commands),
             "commands_by_status": count_by(row["status"] for row in commands),
             "acknowledgement_permille": permille_of(answered, len(commands)),
