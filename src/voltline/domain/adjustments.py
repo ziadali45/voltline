@@ -243,8 +243,7 @@ def open_dunning_case(conn: sqlite3.Connection, *, actor: str,
             notes=notes)
 
 
-def escalate_dunning_case(conn: sqlite3.Connection, case_id: int, *,
-                          actor: str) -> Record:
+def escalate_dunning_case(conn: sqlite3.Connection, case_id: int, *, actor: str) -> Record:
     """Move a case one stage up; legal is the last stage, not a loop."""
     with transaction(conn):
         case = load(conn, "dunning_case", case_id)

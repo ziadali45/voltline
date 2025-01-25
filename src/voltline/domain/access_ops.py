@@ -47,8 +47,7 @@ def issue_credential(
             status="active", expires_on=expires_on.isoformat(), label=label)
 
 
-def block_credential(conn: sqlite3.Connection, credential_id: int,
-                     *, actor: str) -> Record:
+def block_credential(conn: sqlite3.Connection, credential_id: int, *, actor: str) -> Record:
     return transition(conn, "access_credential", credential_id, actor=actor,
                       allowed=("active",), target="blocked", verb="block")
 
@@ -69,8 +68,7 @@ def unblock_credential(conn: sqlite3.Connection, credential_id: int,
                      status="active")
 
 
-def revoke_credential(conn: sqlite3.Connection, credential_id: int,
-                      *, actor: str) -> Record:
+def revoke_credential(conn: sqlite3.Connection, credential_id: int, *, actor: str) -> Record:
     """Revoke a credential and every live grant it holds, atomically."""
     with transaction(conn):
         credential = load(conn, "access_credential", credential_id)
@@ -85,8 +83,7 @@ def revoke_credential(conn: sqlite3.Connection, credential_id: int,
         return {**revoked, "grants_revoked": cursor.rowcount}
 
 
-def sweep_expired_credentials(conn: sqlite3.Connection, *, actor: str,
-                              today: date) -> Record:
+def sweep_expired_credentials(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Mark active or blocked credentials past expiry as expired."""
     expired = 0
     with transaction(conn):
@@ -140,21 +137,18 @@ def grant_site_access(
             granted_by=granted_by)
 
 
-def suspend_access_grant(conn: sqlite3.Connection, grant_id: int,
-                         *, actor: str) -> Record:
+def suspend_access_grant(conn: sqlite3.Connection, grant_id: int, *, actor: str) -> Record:
     return transition(conn, "access_grant", grant_id, actor=actor,
                       allowed=("granted",), target="suspended", verb="suspend")
 
 
-def reinstate_access_grant(conn: sqlite3.Connection, grant_id: int,
-                           *, actor: str) -> Record:
+def reinstate_access_grant(conn: sqlite3.Connection, grant_id: int, *, actor: str) -> Record:
     return transition(conn, "access_grant", grant_id, actor=actor,
                       allowed=("suspended",), target="granted",
                       verb="reinstate")
 
 
-def revoke_access_grant(conn: sqlite3.Connection, grant_id: int,
-                        *, actor: str) -> Record:
+def revoke_access_grant(conn: sqlite3.Connection, grant_id: int, *, actor: str) -> Record:
     return transition(conn, "access_grant", grant_id, actor=actor,
                       allowed=("granted", "suspended"), target="revoked",
                       verb="revoke")

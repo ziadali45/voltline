@@ -78,8 +78,7 @@ def activate_constraint(conn: sqlite3.Connection, constraint_id: int,
                      status="active")
 
 
-def lift_constraint(conn: sqlite3.Connection, constraint_id: int,
-                    *, actor: str) -> Record:
+def lift_constraint(conn: sqlite3.Connection, constraint_id: int, *, actor: str) -> Record:
     return transition(conn, "grid_constraint", constraint_id, actor=actor,
                       allowed=("announced", "active"), target="lifted",
                       verb="lift")
@@ -154,14 +153,12 @@ def accept_offer(conn: sqlite3.Connection, offer_id: int, *, actor: str,
                      status="accepted", accepted_kw=accepted_kw)
 
 
-def reject_offer(conn: sqlite3.Connection, offer_id: int,
-                 *, actor: str) -> Record:
+def reject_offer(conn: sqlite3.Connection, offer_id: int, *, actor: str) -> Record:
     return transition(conn, "flexibility_offer", offer_id, actor=actor,
                       allowed=("offered",), target="rejected", verb="reject")
 
 
-def cancel_offer(conn: sqlite3.Connection, offer_id: int,
-                 *, actor: str) -> Record:
+def cancel_offer(conn: sqlite3.Connection, offer_id: int, *, actor: str) -> Record:
     return transition(conn, "flexibility_offer", offer_id, actor=actor,
                       allowed=("offered", "accepted"), target="cancelled",
                       verb="cancel")
@@ -265,8 +262,7 @@ def complete_curtailment(
             compensation_cents=achieved_kw * rate_cents_per_kw)
 
 
-def cancel_curtailment(conn: sqlite3.Connection, event_id: int,
-                       *, actor: str) -> Record:
+def cancel_curtailment(conn: sqlite3.Connection, event_id: int, *, actor: str) -> Record:
     return transition(conn, "curtailment_event", event_id, actor=actor,
                       allowed=("scheduled",), target="cancelled",
                       verb="cancel")
