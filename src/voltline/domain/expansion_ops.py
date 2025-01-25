@@ -307,8 +307,7 @@ def cancel_project(conn: sqlite3.Connection, project_id: int, *, actor: str,
                      status="cancelled", cancelled_reason=reason)
 
 
-def project_summary(conn: sqlite3.Connection, project_id: int,
-                    today: date) -> Record:
+def project_summary(conn: sqlite3.Connection, project_id: int, today: date) -> Record:
     """One project: milestone gates, budget burn and target slip."""
     project = load(conn, "expansion_project", project_id)
     milestones = sorted(_milestones(conn, project_id),

@@ -227,8 +227,7 @@ def block_project(conn: sqlite3.Connection, project_id: int, *, actor: str,
                      status="blocked", blocked_reason=reason)
 
 
-def unblock_project(conn: sqlite3.Connection, project_id: int, *,
-                    actor: str) -> Record:
+def unblock_project(conn: sqlite3.Connection, project_id: int, *, actor: str) -> Record:
     """Return a blocked project to in-progress work."""
     with transaction(conn):
         project = _project(conn, project_id)

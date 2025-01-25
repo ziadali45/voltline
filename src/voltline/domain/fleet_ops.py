@@ -57,8 +57,7 @@ def open_fleet_account(
             credit_limit_cents=credit_limit_cents, cost_centre=cost_centre)
 
 
-def suspend_fleet_account(conn: sqlite3.Connection, account_id: int,
-                          *, actor: str) -> Record:
+def suspend_fleet_account(conn: sqlite3.Connection, account_id: int, *, actor: str) -> Record:
     """Suspend an account with no vehicle currently assigned out."""
     with transaction(conn):
         account = load(conn, "fleet_account", account_id)
@@ -71,15 +70,13 @@ def suspend_fleet_account(conn: sqlite3.Connection, account_id: int,
                      status="suspended")
 
 
-def reactivate_fleet_account(conn: sqlite3.Connection, account_id: int,
-                             *, actor: str) -> Record:
+def reactivate_fleet_account(conn: sqlite3.Connection, account_id: int, *, actor: str) -> Record:
     return transition(conn, "fleet_account", account_id, actor=actor,
                       allowed=("suspended",), target="active",
                       verb="reactivate")
 
 
-def close_fleet_account(conn: sqlite3.Connection, account_id: int,
-                        *, actor: str) -> Record:
+def close_fleet_account(conn: sqlite3.Connection, account_id: int, *, actor: str) -> Record:
     """Close an account once no driver is active and no vehicle is out."""
     with transaction(conn):
         account = load(conn, "fleet_account", account_id)
@@ -122,8 +119,7 @@ def _driver_open_assignment(conn: sqlite3.Connection, driver_id: int) -> bool:
     return bool(int(row["n"]))
 
 
-def suspend_fleet_driver(conn: sqlite3.Connection, driver_id: int,
-                         *, actor: str) -> Record:
+def suspend_fleet_driver(conn: sqlite3.Connection, driver_id: int, *, actor: str) -> Record:
     """Suspend a driver who is not currently custodian of a vehicle."""
     with transaction(conn):
         driver = load(conn, "fleet_driver", driver_id)
@@ -135,14 +131,12 @@ def suspend_fleet_driver(conn: sqlite3.Connection, driver_id: int,
         return apply(conn, "fleet_driver", driver_id, actor, status="suspended")
 
 
-def reinstate_fleet_driver(conn: sqlite3.Connection, driver_id: int,
-                           *, actor: str) -> Record:
+def reinstate_fleet_driver(conn: sqlite3.Connection, driver_id: int, *, actor: str) -> Record:
     return transition(conn, "fleet_driver", driver_id, actor=actor,
                       allowed=("suspended",), target="active", verb="reinstate")
 
 
-def mark_fleet_driver_left(conn: sqlite3.Connection, driver_id: int,
-                           *, actor: str) -> Record:
+def mark_fleet_driver_left(conn: sqlite3.Connection, driver_id: int, *, actor: str) -> Record:
     """Record a driver leaving; custody must be handed back first."""
     with transaction(conn):
         driver = load(conn, "fleet_driver", driver_id)

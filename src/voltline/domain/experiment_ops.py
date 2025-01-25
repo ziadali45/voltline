@@ -100,8 +100,7 @@ def start_experiment(conn: sqlite3.Connection, experiment_id: int, *,
                      status="running")
 
 
-def pause_experiment(conn: sqlite3.Connection, experiment_id: int, *,
-                     actor: str) -> Record:
+def pause_experiment(conn: sqlite3.Connection, experiment_id: int, *, actor: str) -> Record:
     """Pause assignment; existing variants keep their prices."""
     with transaction(conn):
         running = _experiment(conn, experiment_id)
