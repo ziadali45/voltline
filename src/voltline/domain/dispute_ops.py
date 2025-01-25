@@ -127,8 +127,7 @@ def submit_evidence(
             submitted_at=format_ts(moment), note=note)
 
 
-def mark_under_review(conn: sqlite3.Connection, dispute_id: int, *,
-                      actor: str) -> Record:
+def mark_under_review(conn: sqlite3.Connection, dispute_id: int, *, actor: str) -> Record:
     """Send an opened dispute to the processor with its evidence.
 
     Review without evidence is a foregone loss, so at least one

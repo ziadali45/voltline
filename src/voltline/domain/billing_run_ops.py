@@ -97,8 +97,7 @@ def register_method(conn: sqlite3.Connection, *, actor: str, customer_id: int,
                       status="active", is_default=becomes_default)
 
 
-def set_default_method(conn: sqlite3.Connection, method_id: int, *,
-                       actor: str) -> Record:
+def set_default_method(conn: sqlite3.Connection, method_id: int, *, actor: str) -> Record:
     """Make one active method the customer's collection default."""
     with transaction(conn):
         method = load(conn, "payment_method_record", method_id)
@@ -112,8 +111,7 @@ def set_default_method(conn: sqlite3.Connection, method_id: int, *,
                      is_default=True)
 
 
-def revoke_method(conn: sqlite3.Connection, method_id: int, *,
-                  actor: str) -> Record:
+def revoke_method(conn: sqlite3.Connection, method_id: int, *, actor: str) -> Record:
     """Revoke a stored method, promoting the next active one to default."""
     with transaction(conn):
         method = load(conn, "payment_method_record", method_id)
@@ -208,8 +206,7 @@ def create_billing_run(conn: sqlite3.Connection, *, actor: str,
 
 
 
-def start_billing_run(conn: sqlite3.Connection, run_id: int, *,
-                      actor: str) -> Record:
+def start_billing_run(conn: sqlite3.Connection, run_id: int, *, actor: str) -> Record:
     """Open a drafted run for collection attempts."""
     with transaction(conn):
         run = load(conn, "billing_run", run_id)
