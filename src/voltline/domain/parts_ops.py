@@ -42,8 +42,7 @@ def register_spare_part(
             supplier=supplier)
 
 
-def discontinue_spare_part(conn: sqlite3.Connection, part_id: int,
-                           *, actor: str) -> Record:
+def discontinue_spare_part(conn: sqlite3.Connection, part_id: int, *, actor: str) -> Record:
     """Discontinue a part once no site still holds reserved stock."""
     with transaction(conn):
         part = load(conn, "spare_part", part_id)

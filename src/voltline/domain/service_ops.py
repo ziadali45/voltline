@@ -88,27 +88,23 @@ def activate_service_contract(conn: sqlite3.Connection, contract_id: int,
                      status="active")
 
 
-def suspend_service_contract(conn: sqlite3.Connection, contract_id: int,
-                             *, actor: str) -> Record:
+def suspend_service_contract(conn: sqlite3.Connection, contract_id: int, *, actor: str) -> Record:
     return transition(conn, "service_contract", contract_id, actor=actor, allowed=("active",),
                       target="suspended", verb="suspend")
 
 
-def resume_service_contract(conn: sqlite3.Connection, contract_id: int,
-                            *, actor: str) -> Record:
+def resume_service_contract(conn: sqlite3.Connection, contract_id: int, *, actor: str) -> Record:
     return transition(conn, "service_contract", contract_id, actor=actor,
                       allowed=("suspended",), target="active", verb="resume")
 
 
-def terminate_service_contract(conn: sqlite3.Connection, contract_id: int,
-                               *, actor: str) -> Record:
+def terminate_service_contract(conn: sqlite3.Connection, contract_id: int, *, actor: str) -> Record:
     return transition(conn, "service_contract", contract_id, actor=actor,
                       allowed=("draft", "active", "suspended"),
                       target="terminated", verb="terminate")
 
 
-def sweep_expired_contracts(conn: sqlite3.Connection, *, actor: str,
-                            today: date) -> Record:
+def sweep_expired_contracts(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Expire live contracts past their end date unless auto-renewing.
 
     Auto-renew contracts roll their end date forward a year instead:

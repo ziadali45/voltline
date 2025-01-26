@@ -233,8 +233,7 @@ def cancel_subscription(
                      status="cancelled", cancel_at_period_end=False, paused_on=None)
 
 
-def _roll_period(conn: sqlite3.Connection, sub: Record, plan: Record,
-                 actor: str) -> Record:
+def _roll_period(conn: sqlite3.Connection, sub: Record, plan: Record, actor: str) -> Record:
     """Advance one period: fee, rollover of unused allowance, reset."""
     included = as_int(plan, "included_energy_mwh")
     unused = max(0, included + as_int(sub, "rolled_over_mwh")

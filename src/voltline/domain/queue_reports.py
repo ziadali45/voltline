@@ -37,8 +37,7 @@ def _fulfilled_waits(conn: sqlite3.Connection, site_id: int,
     return sorted(waits)
 
 
-def queue_position(conn: sqlite3.Connection, entry_id: int,
-                   at: datetime | None = None) -> Record:
+def queue_position(conn: sqlite3.Connection, entry_id: int, at: datetime | None = None) -> Record:
     """Place in line and a wait estimate from fulfilled history.
 
     The estimate multiplies the entries ahead by the site's
@@ -83,8 +82,7 @@ def queue_position(conn: sqlite3.Connection, entry_id: int,
             "connectors_in_service": connectors}
 
 
-def site_queue_report(conn: sqlite3.Connection, site_id: int,
-                      at: datetime | None = None) -> Record:
+def site_queue_report(conn: sqlite3.Connection, site_id: int, at: datetime | None = None) -> Record:
     """Snapshot of one site's queue: depth, age and offer outcomes."""
     moment = resolve_moment(at)
     load(conn, "site", site_id)

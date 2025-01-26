@@ -117,8 +117,7 @@ def pay_premium(conn: sqlite3.Connection, instalment_id: int, *, actor: str,
                      payment_reference=payment_reference)
 
 
-def sweep_premiums(conn: sqlite3.Connection, *, actor: str,
-                   today: date) -> Record:
+def sweep_premiums(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Flag overdue premiums and lapse policies two instalments behind."""
     with transaction(conn):
         overdue = conn.execute(
@@ -144,8 +143,7 @@ def sweep_premiums(conn: sqlite3.Connection, *, actor: str,
                 "policies_lapsed": lapsed}
 
 
-def reinstate_policy(conn: sqlite3.Connection, policy_id: int, *,
-                     actor: str) -> Record:
+def reinstate_policy(conn: sqlite3.Connection, policy_id: int, *, actor: str) -> Record:
     """Reinstate a lapsed policy once overdue premiums are paid."""
     with transaction(conn):
         policy = load(conn, "insurance_policy", policy_id)
@@ -257,8 +255,7 @@ def reject_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str,
                      status="rejected", rejected_reason=reason)
 
 
-def expire_policies(conn: sqlite3.Connection, *, actor: str,
-                    today: date) -> Record:
+def expire_policies(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Expire active policies whose term has ended."""
     with transaction(conn):
         rows = conn.execute(
