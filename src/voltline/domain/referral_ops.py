@@ -217,8 +217,7 @@ def reject_referral(conn: sqlite3.Connection, referral_id: int, *,
                      rejected_reason=reason)
 
 
-def expire_referrals(conn: sqlite3.Connection, *, actor: str,
-                     today: date) -> Record:
+def expire_referrals(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Expire pending referrals whose window closed unqualified."""
     with transaction(conn):
         rows = conn.execute(
