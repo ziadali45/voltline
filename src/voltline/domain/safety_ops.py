@@ -35,8 +35,7 @@ def report_incident(conn: sqlite3.Connection, *, actor: str, site_id: int,
                     description: str, reported_by: str,
                     charge_point_id: int | None = None,
                     injured_party: str | None = None,
-                    immediate_action: str | None = None,
-                    at: datetime | None = None) -> Record:
+                    immediate_action: str | None = None, at: datetime | None = None) -> Record:
     """Report an incident; the notification deadline derives from severity."""
     description = require_text(description, "an incident needs its account",
                                code="blank_description")
@@ -187,8 +186,7 @@ def verify_action(conn: sqlite3.Connection, action_id: int, *, actor: str,
                      verified_on=verified_on.isoformat())
 
 
-def sweep_overdue_actions(conn: sqlite3.Connection, *, actor: str,
-                          today: date) -> Record:
+def sweep_overdue_actions(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Flag open actions past their due date as overdue."""
     with transaction(conn):
         rows = conn.execute(
@@ -232,8 +230,7 @@ def close_incident(conn: sqlite3.Connection, incident_id: int, *,
                      status="closed", closed_on=closed_on.isoformat())
 
 
-def incident_summary(conn: sqlite3.Connection, incident_id: int,
-                     today: date) -> Record:
+def incident_summary(conn: sqlite3.Connection, incident_id: int, today: date) -> Record:
     """One incident: notification clock, actions and their ages."""
     incident = load(conn, "safety_incident", incident_id)
     actions = conn.execute(

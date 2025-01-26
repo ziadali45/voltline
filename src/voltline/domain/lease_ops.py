@@ -103,8 +103,7 @@ def _schedule(conn: sqlite3.Connection, lease: Record, actor: str) -> int:
     return created
 
 
-def activate_lease(conn: sqlite3.Connection, lease_id: int, *,
-                   actor: str) -> Record:
+def activate_lease(conn: sqlite3.Connection, lease_id: int, *, actor: str) -> Record:
     """Activate a drafted lease and generate its rent schedule."""
     with transaction(conn):
         lease = load(conn, "site_lease", lease_id)
@@ -207,8 +206,7 @@ def waive_rent(conn: sqlite3.Connection, payment_id: int, *, actor: str,
                      waived_reason=reason)
 
 
-def sweep_late_rent(conn: sqlite3.Connection, *, actor: str,
-                    today: date) -> Record:
+def sweep_late_rent(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Flag due instalments past their due date as late."""
     with transaction(conn):
         rows = conn.execute(
@@ -273,8 +271,7 @@ def end_lease(conn: sqlite3.Connection, lease_id: int, *, actor: str,
                      ended_on=ended_on.isoformat(), end_reason=reason)
 
 
-def lease_summary(conn: sqlite3.Connection, lease_id: int,
-                  today: date) -> Record:
+def lease_summary(conn: sqlite3.Connection, lease_id: int, today: date) -> Record:
     """One lease: rent position, next instalment, break countdown."""
     lease = load(conn, "site_lease", lease_id)
     totals = conn.execute(
