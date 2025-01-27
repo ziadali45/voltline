@@ -17,8 +17,7 @@ START = date(2026, 12, 1)
 END = date(2026, 12, 31)
 
 
-def _experiment(conn: sqlite3.Connection, name: str = "offpeak-10",
-                **kw: object) -> Record:
+def _experiment(conn: sqlite3.Connection, name: str = "offpeak-10", **kw: object) -> Record:
     return experiment_ops.draft_experiment(conn, **{
         "actor": ACTOR, "name": name,
         "hypothesis": "10% off-peak discount lifts revenue per driver",
@@ -26,8 +25,7 @@ def _experiment(conn: sqlite3.Connection, name: str = "offpeak-10",
         "starts_on": START, "ends_on": END, **kw})  # type: ignore[arg-type]
 
 
-def _running(conn: sqlite3.Connection, name: str = "offpeak-10",
-             **kw: object) -> Record:
+def _running(conn: sqlite3.Connection, name: str = "offpeak-10", **kw: object) -> Record:
     experiment = _experiment(conn, name, **kw)
     return experiment_ops.start_experiment(
         conn, rid(experiment), actor=ACTOR, today=START)

@@ -17,8 +17,7 @@ START = datetime(2026, 12, 10, 17, tzinfo=UTC)
 END = datetime(2026, 12, 10, 20, tzinfo=UTC)
 
 
-def _constraint(conn: sqlite3.Connection, network: dict[str, Record],
-                **kw: object) -> Record:
+def _constraint(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     return grid_ops.announce_constraint(conn, **{
         "actor": ACTOR, "site_id": rid(network["site"]),
         "kind": "import_cap", "limit_kw": 200, "starts_at": START,

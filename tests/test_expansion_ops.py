@@ -17,8 +17,7 @@ from voltline.store import Record, rid
 TARGET = date(2027, 12, 1)
 
 
-def _project(conn: sqlite3.Connection, network: dict[str, Record],
-             **kw: object) -> Record:
+def _project(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     return expansion_ops.propose_project(conn, **{
         "actor": ACTOR, "site_id": rid(network["site"]),
         "name": "North yard phase 2", "additional_charge_points": 8,
