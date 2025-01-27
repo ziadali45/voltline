@@ -62,8 +62,7 @@ def draft_agreement(conn: sqlite3.Connection, *, actor: str, site_id: int,
                       payment_terms_days=payment_terms_days)
 
 
-def activate_agreement(conn: sqlite3.Connection, agreement_id: int, *,
-                       actor: str) -> Record:
+def activate_agreement(conn: sqlite3.Connection, agreement_id: int, *, actor: str) -> Record:
     """Activate an agreement; one active host per site at a time."""
     with transaction(conn):
         agreement = load(conn, "host_agreement", agreement_id)
@@ -163,8 +162,7 @@ def generate_statement(conn: sqlite3.Connection, agreement_id: int, *,
                       total_cents=share + topup)
 
 
-def issue_statement(conn: sqlite3.Connection, statement_id: int, *,
-                    actor: str) -> Record:
+def issue_statement(conn: sqlite3.Connection, statement_id: int, *, actor: str) -> Record:
     """Issue a draft statement; due date follows payment terms."""
     with transaction(conn):
         statement = load(conn, "host_statement", statement_id)
@@ -189,8 +187,7 @@ def dispute_statement(conn: sqlite3.Connection, statement_id: int, *,
                      status="disputed", dispute_reason=grounds)
 
 
-def resolve_statement_dispute(conn: sqlite3.Connection, statement_id: int, *,
-                              actor: str) -> Record:
+def resolve_statement_dispute(conn: sqlite3.Connection, statement_id: int, *, actor: str) -> Record:
     """Return a disputed statement to issued, payable again."""
     with transaction(conn):
         statement = load(conn, "host_statement", statement_id)
@@ -232,8 +229,7 @@ def record_payout(conn: sqlite3.Connection, statement_id: int, *,
         return payout
 
 
-def reverse_payout(conn: sqlite3.Connection, payout_id: int, *,
-                   actor: str, reason: str) -> Record:
+def reverse_payout(conn: sqlite3.Connection, payout_id: int, *, actor: str, reason: str) -> Record:
     """Reverse a payout, reopening the statement amount it covered."""
     grounds = require_text(reason, "reversing a payout states why",
                            code="blank_reversal")
@@ -252,8 +248,7 @@ def reverse_payout(conn: sqlite3.Connection, payout_id: int, *,
         return reversed_payout
 
 
-def host_summary(conn: sqlite3.Connection, agreement_id: int,
-                 today: date) -> Record:
+def host_summary(conn: sqlite3.Connection, agreement_id: int, today: date) -> Record:
     """One agreement's position: statements, owed and paid to date."""
     agreement = load(conn, "host_agreement", agreement_id)
     rows = conn.execute(

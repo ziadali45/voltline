@@ -78,8 +78,7 @@ def draft_contract(conn: sqlite3.Connection, *, actor: str, site_id: int,
                       notice_days=notice_days)
 
 
-def activate_contract(conn: sqlite3.Connection, contract_id: int, *,
-                      actor: str) -> Record:
+def activate_contract(conn: sqlite3.Connection, contract_id: int, *, actor: str) -> Record:
     """Activate a draft unless another active contract covers the site then.
 
     Two live supply contracts for one site over the same days
@@ -309,8 +308,7 @@ def terminate_contract(conn: sqlite3.Connection, contract_id: int, *,
                                  effective_on.isoformat()))
 
 
-def expire_contracts(conn: sqlite3.Connection, *, actor: str,
-                     today: date) -> Record:
+def expire_contracts(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Sweep active contracts whose term has ended to expired."""
     expired: list[int] = []
     with transaction(conn):

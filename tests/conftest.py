@@ -358,8 +358,7 @@ def book(conn: object, network: dict[str, Record], start: datetime,
 
 
 def generated_invoice(conn: object, network: dict[str, Record],
-                      customer: Record | None = None,
-                      **kw: object) -> Record:
+                      customer: Record | None = None, **kw: object) -> Record:
     """December invoice for a customer; overrides win."""
     invoice_args: dict[str, object] = {
         "actor": ACTOR, "customer_id": rid(customer or network["customer"]),
@@ -368,8 +367,7 @@ def generated_invoice(conn: object, network: dict[str, Record],
     return invoicing.generate_invoice(conn, **invoice_args)  # type: ignore[arg-type]
 
 
-def settlement_for(conn: object, partner: Record,
-                   **kw: object) -> Record:
+def settlement_for(conn: object, partner: Record, **kw: object) -> Record:
     """December roaming settlement for one partner."""
     return roaming.generate_settlement(
         conn, actor=ACTOR, partner_id=rid(partner),  # type: ignore[arg-type]
@@ -406,8 +404,7 @@ def recorded_payment(conn: object, network: dict[str, Record],
     return invoicing.record_payment(conn, **pay_args)  # type: ignore[arg-type]
 
 
-def issued_key(conn: object, network: dict[str, Record], label: str,
-               **kw: object) -> Record:
+def issued_key(conn: object, network: dict[str, Record], label: str, **kw: object) -> Record:
     """An API key issued to the seeded customer; overrides win."""
     key_args: dict[str, object] = {"actor": ACTOR, "label": label,
                                    "customer_id": rid(network["customer"])}
@@ -608,8 +605,7 @@ def type2_plug(conn: object, network: dict[str, Record]) -> Record:
                         max_power_kw=22)
 
 
-def target_on(conn: object, campaign: Record, charge_point: Record,
-              **kw: object) -> Record:
+def target_on(conn: object, campaign: Record, charge_point: Record, **kw: object) -> Record:
     return make(conn, "campaign_target", campaign_id=rid(campaign),
                 charge_point_id=rid(charge_point), **kw)
 
@@ -658,8 +654,7 @@ def tesla_model3(conn: object, network: dict[str, Record], **kw: object) -> Reco
          "max_charge_kw": 170, "connector_standard": "ccs"}, kw))
 
 
-def nissan_leaf(conn: object, customer: Record,
-                **kw: object) -> Record:
+def nissan_leaf(conn: object, customer: Record, **kw: object) -> Record:
     """The 30 kWh CHAdeMO car seeded for a second customer."""
     return make(conn, "vehicle", customer_id=rid(customer), **_merged(
         {"make": "Nissan", "model": "Leaf", "battery_capacity_kwh": 30,

@@ -252,8 +252,7 @@ def amend_filing(conn: sqlite3.Connection, filing_id: int, *, actor: str,
                      amendment_reason=grounds)
 
 
-def jurisdiction_summary(conn: sqlite3.Connection, jurisdiction_id: int,
-                         today: date) -> Record:
+def jurisdiction_summary(conn: sqlite3.Connection, jurisdiction_id: int, today: date) -> Record:
     """One jurisdiction: current rates, filings and tax outstanding."""
     jurisdiction = load(conn, "tax_jurisdiction", jurisdiction_id)
     rates = conn.execute(

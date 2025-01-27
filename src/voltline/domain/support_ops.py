@@ -166,8 +166,7 @@ def resolve_ticket(conn: sqlite3.Connection, ticket_id: int, *, actor: str,
                     .total_seconds() // 60)}
 
 
-def close_ticket(conn: sqlite3.Connection, ticket_id: int, *,
-                 actor: str) -> Record:
+def close_ticket(conn: sqlite3.Connection, ticket_id: int, *, actor: str) -> Record:
     """Close a resolved ticket; its thread becomes read-only."""
     with transaction(conn):
         ticket = load(conn, "support_ticket", ticket_id)
