@@ -224,14 +224,12 @@ def complete_shift(conn: sqlite3.Connection, shift_id: int, *, actor: str,
     return _close_shift(conn, shift_id, actor, "completed", at)
 
 
-def cancel_shift(conn: sqlite3.Connection, shift_id: int, *,
-                 actor: str) -> Record:
+def cancel_shift(conn: sqlite3.Connection, shift_id: int, *, actor: str) -> Record:
     """Cancel a scheduled shift, freeing the technician's window."""
     return _close_shift(conn, shift_id, actor, "cancelled", None)
 
 
-def mark_no_show(conn: sqlite3.Connection, shift_id: int, *,
-                 actor: str) -> Record:
+def mark_no_show(conn: sqlite3.Connection, shift_id: int, *, actor: str) -> Record:
     """Record a rostered technician not turning up."""
     return _close_shift(conn, shift_id, actor, "no_show", None)
 
@@ -295,8 +293,7 @@ def site_roster(conn: sqlite3.Connection, site_id: int, start: date,
             "lead_coverage_permille": permille_of(len(lead_days), window_days)}
 
 
-def technician_summary(conn: sqlite3.Connection, technician_id: int,
-                       today: date) -> Record:
+def technician_summary(conn: sqlite3.Connection, technician_id: int, today: date) -> Record:
     """One technician: certifications held, shift record, next shift."""
     technician = load(conn, "technician", technician_id)
     certifications = conn.execute(

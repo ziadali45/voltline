@@ -16,8 +16,7 @@ from voltline.store import Record, rid
 TODAY = date(2026, 12, 1)
 
 
-def _credential(conn: sqlite3.Connection, network: dict[str, Record],
-                **kw: object) -> Record:
+def _credential(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     return access_ops.issue_credential(conn, **{
         "actor": ACTOR, "customer_id": rid(network["customer"]),
         "identifier": "RFID-4410", "kind": "rfid",

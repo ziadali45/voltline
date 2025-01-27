@@ -131,8 +131,7 @@ def acknowledge_command(conn: sqlite3.Connection, command_id: int, *,
         return updated
 
 
-def cancel_command(conn: sqlite3.Connection, command_id: int, *,
-                   actor: str, reason: str) -> Record:
+def cancel_command(conn: sqlite3.Connection, command_id: int, *, actor: str, reason: str) -> Record:
     """Cancel a command that has not been answered yet."""
     grounds = require_text(reason, "cancelling a command states why",
                            code="blank_cancel_reason")
@@ -171,8 +170,7 @@ def timeout_commands(conn: sqlite3.Connection, *, actor: str, at: datetime | Non
 
 
 def detect_outages(conn: sqlite3.Connection, *, actor: str,
-                   stale_minutes: int = 15,
-                   at: datetime | None = None) -> Record:
+                   stale_minutes: int = 15, at: datetime | None = None) -> Record:
     """Open outage rows for online units silent past the threshold.
 
     A unit that has never heartbeated is commissioning's problem,
@@ -231,8 +229,7 @@ def escalate_outage(conn: sqlite3.Connection, outage_id: int, *,
 
 
 def restore_connectivity(conn: sqlite3.Connection, charge_point_id: int, *,
-                         actor: str, cause: str = "unknown",
-                         at: datetime | None = None) -> Record:
+                         actor: str, cause: str = "unknown", at: datetime | None = None) -> Record:
     """Close a unit's open outage and bring it back online."""
     if cause not in OUTAGE_CAUSES:
         raise ValidationError(f"unknown outage cause {cause!r}",
@@ -338,8 +335,7 @@ def set_configuration(conn: sqlite3.Connection, *, actor: str,
 
 def confirm_configuration(conn: sqlite3.Connection, configuration_id: int, *,
                           actor: str, accepted: bool,
-                          reason: str | None = None,
-                          at: datetime | None = None) -> Record:
+                          reason: str | None = None, at: datetime | None = None) -> Record:
     """Record whether the charger applied a requested value."""
     confirmed_at = resolve_moment(at)
     with transaction(conn):
