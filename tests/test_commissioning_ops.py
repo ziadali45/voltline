@@ -17,15 +17,13 @@ T0 = datetime(2027, 3, 1, 9, 0, tzinfo=UTC)
 REQUIRED = ("electrical", "earthing", "metering", "safety")
 
 
-def _project(conn: sqlite3.Connection, network: dict[str, Record],
-             **kw: object) -> Record:
+def _project(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     return commissioning_ops.open_project(conn, **{
         "actor": ACTOR, "site_id": rid(network["site"]),
         "contractor": "VoltBuild Ltd", "planned_on": date(2027, 3, 15), **kw})  # type: ignore[arg-type]
 
 
-def _pass(conn: sqlite3.Connection, project_id: int, kind: str,
-          **kw: object) -> Record:
+def _pass(conn: sqlite3.Connection, project_id: int, kind: str, **kw: object) -> Record:
     check = commissioning_ops.schedule_check(
         conn, project_id, actor=ACTOR, kind=kind)
     return commissioning_ops.record_check_result( conn, rid(check), **{

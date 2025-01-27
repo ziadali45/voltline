@@ -14,8 +14,7 @@ from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.store import Record, rid
 
 
-def _account(conn: sqlite3.Connection, network: dict[str, Record],
-             **kw: object) -> Record:
+def _account(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     return fleet_ops.open_fleet_account(conn, **{
         "actor": ACTOR, "customer_id": rid(network["customer"]),
         "code": "FLEET-NORTH", "name": "North Depot Fleet",
