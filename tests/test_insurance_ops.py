@@ -14,8 +14,7 @@ from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
 
 
-def _policy(conn: sqlite3.Connection, network: dict[str, Record],
-            **kw: object) -> Record:
+def _policy(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     return insurance_ops.quote_policy(conn, **{
         "actor": ACTOR, "insurer": "Meridian Mutual",
         "policy_number": "POL-2027-01", "cover_kind": "property",
