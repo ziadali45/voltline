@@ -216,8 +216,7 @@ def cancel_calibration(conn: sqlite3.Connection, calibration_id: int, *,
                      status="cancelled", cancelled_reason=grounds)
 
 
-def sweep_calibrations(conn: sqlite3.Connection, *, actor: str,
-                       today: date) -> Record:
+def sweep_calibrations(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Mark unstarted calibrations missed and certificates expired."""
     with transaction(conn):
         missed = conn.execute(
@@ -236,8 +235,7 @@ def sweep_calibrations(conn: sqlite3.Connection, *, actor: str,
                 "certificates_expired": len(expired)}
 
 
-def calibration_status(conn: sqlite3.Connection, charge_point_id: int,
-                       today: date) -> Record:
+def calibration_status(conn: sqlite3.Connection, charge_point_id: int, today: date) -> Record:
     """A unit's calibration compliance: latest verdict and due date."""
     unit = load(conn, "charge_point", charge_point_id)
     history = conn.execute(
