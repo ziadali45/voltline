@@ -15,6 +15,7 @@ from voltline.specs_access import ACCESS_ENTITIES
 from voltline.specs_adjustments import ADJUSTMENT_ENTITIES
 from voltline.specs_billing_run import BILLING_RUN_ENTITIES
 from voltline.specs_calibration import CALIBRATION_ENTITIES
+from voltline.specs_carbon import CARBON_ENTITIES
 from voltline.specs_charging import CHARGING_ENTITIES
 from voltline.specs_commissioning import COMMISSIONING_ENTITIES
 from voltline.specs_connectivity import CONNECTIVITY_ENTITIES
@@ -81,6 +82,7 @@ ENTITIES: tuple[Entity, ...] = (
     *CALIBRATION_ENTITIES,
     *HOST_ENTITIES,
     *TAX_ENTITIES,
+    *CARBON_ENTITIES,
 )
 
 BY_NAME: dict[str, Entity] = {entity.name: entity for entity in ENTITIES}
