@@ -17,8 +17,7 @@ T0 = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
 
 
 def _join(conn: sqlite3.Connection, network: dict[str, Record],
-          customer: Record | None = None, *, minutes: int = 0,
-          **kw: object) -> Record:
+          customer: Record | None = None, *, minutes: int = 0, **kw: object) -> Record:
     return queue_ops.join_queue(conn, **{
         "actor": ACTOR,
         "customer_id": rid(customer or network["customer"]),
