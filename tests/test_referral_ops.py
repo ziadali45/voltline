@@ -16,8 +16,7 @@ from voltline.store import Record, rid
 REDEEMED = date(2027, 2, 1)
 
 
-def _code(conn: sqlite3.Connection, network: dict[str, Record],
-          **kw: object) -> Record:
+def _code(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     return referral_ops.create_code(conn, **{
         "actor": ACTOR, "customer_id": rid(network["customer"]),
         "code": "DRIVE-MORE", "referrer_reward_cents": 1_500,
@@ -66,8 +65,7 @@ def test_code_validation_and_uniqueness(
     assert revive.value.code == "code_retired"
 
 
-def test_redemption_guards(conn: sqlite3.Connection,
-                           network: dict[str, Record]) -> None:
+def test_redemption_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     _code(conn, network)
     referee = _referee(conn)
     with pytest.raises(StateError) as unknown:

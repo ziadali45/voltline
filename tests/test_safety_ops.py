@@ -16,8 +16,7 @@ from voltline.store import Record, rid
 OCCURRED = datetime(2027, 3, 10, 14, 0, tzinfo=UTC)
 
 
-def _report(conn: sqlite3.Connection, network: dict[str, Record],
-            **kw: object) -> Record:
+def _report(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     return safety_ops.report_incident(conn, **{
         "actor": ACTOR, "site_id": rid(network["site"]),
         "kind": "arc_flash", "severity": "major",
