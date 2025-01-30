@@ -14,13 +14,16 @@ from datetime import date
 
 from voltline.domain.common import (
     apply,
+    as_int,
     as_str,
+    checked_period,
     insert,
     load,
     require_status,
     require_text,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.money import round_ratio
 from voltline.specs_carbon import FACTOR_SOURCES
 from voltline.store import Record, transaction
 
@@ -103,4 +106,67 @@ def factor_for(conn: sqlite3.Connection, *, country_code: str,
             "grams_co2e_per_kwh": int(row["grams_co2e_per_kwh"]),
             "starts_on": str(row["starts_on"]), "ends_on": row["ends_on"],
             "reference": row["reference"]}
+
+
+def _grams(energy_mwh: int, grams_per_kwh: int) -> int:
+    return round_ratio(energy_mwh * grams_per_kwh, 1_000_000)
+
+
+def session_emissions(conn: sqlite3.Connection, session_id: int, *,
+                      source: str = "grid_average") -> Record:
+    """Emissions of one completed session at its site's factor."""
+    row = conn.execute(
+        "SELECT s.status, s.energy_mwh, substr(s.started_at, 1, 10) AS day,"
+        " site.country_code AS country FROM sessions s"
+        " JOIN connectors c ON c.id = s.connector_id"
+        " JOIN charge_points cp ON cp.id = c.charge_point_id"
+        " JOIN sites site ON site.id = cp.site_id WHERE s.id = ?",
+        (session_id,)).fetchone()
+    if row is None:
+        raise StateError(f"session {session_id} does not exist",
+                         code="session_not_found")
+    if row["status"] != "completed":
+        raise StateError(f"session {session_id} is {row['status']}, "
+                         "not completed", code="session_not_completed")
+    if row["country"] is None:
+        raise StateError(f"session {session_id} site has no country code",
+                         code="site_country_missing")
+    factor = factor_for(conn, country_code=str(row["country"]),
+                        source=source,
+                        on=date.fromisoformat(str(row["day"])))
+    grams = _grams(int(row["energy_mwh"]),
+                   as_int(factor, "grams_co2e_per_kwh"))
+    return {"session_id": session_id, "country_code": row["country"],
+            "source": source, "energy_mwh": int(row["energy_mwh"]),
+            "grams_co2e_per_kwh": factor["grams_co2e_per_kwh"],
+            "grams_co2e": grams, "kg_co2e_milli": grams}
+
+
+def period_emissions(conn: sqlite3.Connection, *, country_code: str,
+                     source: str, start: date, end: date) -> Record:
+    """Emissions of completed sessions in a country and period.
+
+    One factor is applied: the one in force at the period start.
+    Callers spanning a factor change split the period, which keeps
+    the arithmetic auditable instead of blending rates silently.
+    """
+    period = checked_period(start, end)
+    country = _country(country_code)
+    factor = factor_for(conn, country_code=country, source=source, on=start)
+    row = conn.execute(
+        "SELECT COUNT(*) AS sessions,"
+        " COALESCE(SUM(s.energy_mwh), 0) AS energy"
+        " FROM sessions s JOIN connectors c ON c.id = s.connector_id"
+        " JOIN charge_points cp ON cp.id = c.charge_point_id"
+        " JOIN sites site ON site.id = cp.site_id"
+        " WHERE site.country_code = ? AND s.status = 'completed'"
+        " AND substr(s.started_at, 1, 10) >= ?"
+        " AND substr(s.started_at, 1, 10) <= ?",
+        (country, start.isoformat(), end.isoformat())).fetchone()
+    energy = int(row["energy"])
+    grams = _grams(energy, as_int(factor, "grams_co2e_per_kwh"))
+    return {"period": period, "country_code": country, "source": source,
+            "sessions": int(row["sessions"]), "energy_mwh": energy,
+            "grams_co2e_per_kwh": factor["grams_co2e_per_kwh"],
+            "grams_co2e": grams, "kg_co2e": round_ratio(grams, 1000)}
 
