@@ -24,7 +24,7 @@ from voltline.domain.common import (
 )
 from voltline.errors import StateError, ValidationError
 from voltline.money import round_ratio
-from voltline.specs_carbon import FACTOR_SOURCES
+from voltline.specs_carbon import FACTOR_SOURCES, PROJECT_TYPES
 from voltline.store import Record, transaction
 
 
@@ -169,4 +169,76 @@ def period_emissions(conn: sqlite3.Connection, *, country_code: str,
             "sessions": int(row["sessions"]), "energy_mwh": energy,
             "grams_co2e_per_kwh": factor["grams_co2e_per_kwh"],
             "grams_co2e": grams, "kg_co2e": round_ratio(grams, 1000)}
+
+
+def register_project(conn: sqlite3.Connection, *, actor: str, name: str,
+                     registry: str, project_type: str,
+                     country_code: str, vintage_year: int,
+                     price_cents_per_tonne: int = 0) -> Record:
+    """Register an offset project awaiting verification."""
+    name = require_text(name, "an offset project carries its name",
+                        code="blank_project_name")
+    registry = require_text(registry, "a project names its registry",
+                            code="blank_registry")
+    if project_type not in PROJECT_TYPES:
+        raise ValidationError(f"unknown project type {project_type!r}",
+                              code="bad_project_type")
+    if price_cents_per_tonne < 0:
+        raise ValidationError("price per tonne must not be negative",
+                              code="bad_offset_price")
+    with transaction(conn):
+        return insert(conn, "offset_project", actor, name=name,
+                      registry=registry, project_type=project_type,
+                      country_code=_country(country_code),
+                      vintage_year=vintage_year, status="proposed",
+                      price_cents_per_tonne=price_cents_per_tonne,
+                      purchased_kg=0, retired_kg=0)
+
+
+def verify_project(conn: sqlite3.Connection, project_id: int, *,
+                   actor: str, verification_ref: str) -> Record:
+    """Mark a proposed project verified with its audit reference."""
+    reference = require_text(verification_ref,
+                             "verification carries its reference",
+                             code="blank_verification_ref")
+    with transaction(conn):
+        project = load(conn, "offset_project", project_id)
+        require_status(project, "offset_project", ("proposed",), "verify")
+        return apply(conn, "offset_project", project_id, actor,
+                     status="verified", verification_ref=reference)
+
+
+def set_project_status(conn: sqlite3.Connection, project_id: int, *,
+                       actor: str, status: str) -> Record:
+    """Suspend, reinstate or close a verified offset project."""
+    if status not in ("verified", "suspended", "closed"):
+        raise ValidationError(f"cannot move a project to {status!r}",
+                              code="bad_project_status")
+    with transaction(conn):
+        project = load(conn, "offset_project", project_id)
+        current = require_status(
+            project, "offset_project",
+            ("verified", "suspended", "closed"), "move")
+        if current == status:
+            raise StateError(f"project {project_id} is already {status}",
+                             code="project_unchanged")
+        if current == "closed":
+            raise StateError(f"project {project_id} is closed",
+                             code="project_closed")
+        return apply(conn, "offset_project", project_id, actor,
+                     status=status)
+
+
+def purchase_offsets(conn: sqlite3.Connection, project_id: int, *,
+                     actor: str, kg_co2e: int) -> Record:
+    """Add purchased kilograms to a verified project's balance."""
+    if kg_co2e < 1:
+        raise ValidationError("a purchase is at least one kilogram",
+                              code="bad_purchase_kg")
+    with transaction(conn):
+        project = load(conn, "offset_project", project_id)
+        require_status(project, "offset_project", ("verified",),
+                       "purchase from")
+        return apply(conn, "offset_project", project_id, actor,
+                     purchased_kg=as_int(project, "purchased_kg") + kg_co2e)
 
