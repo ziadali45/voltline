@@ -17,8 +17,10 @@ from voltline.domain.common import (
     as_int,
     as_str,
     checked_period,
+    count_by,
     insert,
     load,
+    permille_of,
     require_status,
     require_text,
 )
@@ -293,3 +295,52 @@ def reverse_retirement(conn: sqlite3.Connection, retirement_id: int, *,
         return apply(conn, "offset_retirement", retirement_id, actor,
                      status="reversed", reversal_reason=grounds)
 
+
+def project_summary(conn: sqlite3.Connection, project_id: int) -> Record:
+    """One project: purchased, retired, available and spend."""
+    project = load(conn, "offset_project", project_id)
+    purchased = as_int(project, "purchased_kg")
+    retired = as_int(project, "retired_kg")
+    retirements = conn.execute(
+        "SELECT status, COUNT(*) AS n FROM offset_retirements"
+        " WHERE offset_project_id = ? GROUP BY status",
+        (project_id,)).fetchall()
+    return {"project_id": project_id, "name": as_str(project, "name"),
+            "project_type": as_str(project, "project_type"),
+            "status": as_str(project, "status"),
+            "vintage_year": as_int(project, "vintage_year"),
+            "purchased_kg": purchased, "retired_kg": retired,
+            "available_kg": purchased - retired,
+            "retired_permille": permille_of(retired, purchased)
+            if purchased else None,
+            "spend_cents": round_ratio(
+                purchased * as_int(project, "price_cents_per_tonne"), 1000),
+            "retirements_by_status": {str(row["status"]): int(row["n"])
+                                      for row in retirements}}
+
+
+def carbon_report(conn: sqlite3.Connection, start: date,
+                  end: date) -> Record:
+    """Retirements and project balances for retirements in range."""
+    period = checked_period(start, end)
+    rows = conn.execute(
+        "SELECT r.status, r.kg_co2e, p.project_type"
+        " FROM offset_retirements r"
+        " JOIN offset_projects p ON p.id = r.offset_project_id"
+        " WHERE r.retired_on >= ? AND r.retired_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    recorded = [row for row in rows if row["status"] == "recorded"]
+    projects = conn.execute(
+        "SELECT status, purchased_kg, retired_kg FROM offset_projects"
+    ).fetchall()
+    return {"period": period, "retirements": len(rows),
+            "by_status": count_by(row["status"] for row in rows),
+            "retired_kg": sum(int(row["kg_co2e"]) for row in recorded),
+            "by_project_type": count_by(row["project_type"]
+                                        for row in recorded),
+            "projects": len(projects),
+            "purchased_kg": sum(int(row["purchased_kg"])
+                                for row in projects),
+            "available_kg": sum(int(row["purchased_kg"])
+                                - int(row["retired_kg"])
+                                for row in projects)}
