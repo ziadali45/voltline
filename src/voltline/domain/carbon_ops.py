@@ -242,3 +242,54 @@ def purchase_offsets(conn: sqlite3.Connection, project_id: int, *,
         return apply(conn, "offset_project", project_id, actor,
                      purchased_kg=as_int(project, "purchased_kg") + kg_co2e)
 
+
+def retire_offsets(conn: sqlite3.Connection, project_id: int, *,
+                   actor: str, period_start: date, period_end: date,
+                   kg_co2e: int, retired_on: date, beneficiary: str,
+                   certificate_ref: str | None = None) -> Record:
+    """Retire kilograms against a period; balance cannot go negative."""
+    checked_period(period_start, period_end)
+    beneficiary = require_text(beneficiary,
+                               "a retirement names its beneficiary",
+                               code="blank_beneficiary")
+    if kg_co2e < 1:
+        raise ValidationError("a retirement is at least one kilogram",
+                              code="bad_retirement_kg")
+    with transaction(conn):
+        project = load(conn, "offset_project", project_id)
+        require_status(project, "offset_project", ("verified",),
+                       "retire from")
+        available = (as_int(project, "purchased_kg")
+                     - as_int(project, "retired_kg"))
+        if kg_co2e > available:
+            raise StateError(f"project {project_id} has {available} kg "
+                             f"available, not {kg_co2e}",
+                             code="insufficient_offsets")
+        apply(conn, "offset_project", project_id, actor,
+              retired_kg=as_int(project, "retired_kg") + kg_co2e)
+        return insert(conn, "offset_retirement", actor,
+                      offset_project_id=project_id, status="recorded",
+                      period_start=period_start.isoformat(),
+                      period_end=period_end.isoformat(), kg_co2e=kg_co2e,
+                      retired_on=retired_on.isoformat(),
+                      beneficiary=beneficiary,
+                      certificate_ref=certificate_ref)
+
+
+def reverse_retirement(conn: sqlite3.Connection, retirement_id: int, *,
+                       actor: str, reason: str) -> Record:
+    """Reverse a retirement, restoring the project balance."""
+    grounds = require_text(reason, "reversing a retirement states why",
+                           code="blank_reversal")
+    with transaction(conn):
+        retirement = load(conn, "offset_retirement", retirement_id)
+        require_status(retirement, "offset_retirement", ("recorded",),
+                       "reverse")
+        project_id = as_int(retirement, "offset_project_id")
+        project = load(conn, "offset_project", project_id)
+        apply(conn, "offset_project", project_id, actor,
+              retired_kg=(as_int(project, "retired_kg")
+                          - as_int(retirement, "kg_co2e")))
+        return apply(conn, "offset_retirement", retirement_id, actor,
+                     status="reversed", reversal_reason=grounds)
+
