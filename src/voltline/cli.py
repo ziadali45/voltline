@@ -18,6 +18,7 @@ from voltline import __version__
 from voltline.cli_access import ACCESS_VERBS
 from voltline.cli_billing_run import BILLING_RUN_VERBS
 from voltline.cli_calibration import CALIBRATION_VERBS
+from voltline.cli_carbon import CARBON_VERBS
 from voltline.cli_commissioning import COMMISSIONING_VERBS
 from voltline.cli_common import Context, Handler, Verb, register_verbs
 from voltline.cli_connectivity import CONNECTIVITY_VERBS
@@ -90,6 +91,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     CALIBRATION_VERBS,
     HOST_VERBS,
     TAX_VERBS,
+    CARBON_VERBS,
 )
 
 
