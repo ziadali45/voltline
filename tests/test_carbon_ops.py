@@ -100,3 +100,60 @@ def test_period_emissions(conn: sqlite3.Connection, network: dict[str, Record]) 
     assert result["grams_co2e"] == 18_000
     assert result["kg_co2e"] == 18
 
+
+def test_project_lifecycle(conn: sqlite3.Connection) -> None:
+    project = _project(conn)
+    with pytest.raises(StateError, match="purchase from"):
+        carbon_ops.purchase_offsets(
+            conn, rid(project), actor=ACTOR, kg_co2e=100)
+    verified = carbon_ops.verify_project(
+        conn, rid(project), actor=ACTOR, verification_ref="VCS-1")
+    assert verified["status"] == "verified"
+    bought = carbon_ops.purchase_offsets(
+        conn, rid(project), actor=ACTOR, kg_co2e=5000)
+    assert bought["purchased_kg"] == 5000
+    suspended = carbon_ops.set_project_status(
+        conn, rid(project), actor=ACTOR, status="suspended")
+    assert suspended["status"] == "suspended"
+    with pytest.raises(StateError, match="purchase from"):
+        carbon_ops.purchase_offsets(
+            conn, rid(project), actor=ACTOR, kg_co2e=10)
+    carbon_ops.set_project_status(conn, rid(project), actor=ACTOR,
+                                  status="verified")
+    closed = carbon_ops.set_project_status(
+        conn, rid(project), actor=ACTOR, status="closed")
+    assert closed["status"] == "closed"
+    with pytest.raises(StateError) as reopen:
+        carbon_ops.set_project_status(
+            conn, rid(project), actor=ACTOR, status="verified")
+    assert reopen.value.code == "project_closed"
+
+
+def test_retire_and_reverse(conn: sqlite3.Connection) -> None:
+    project = _verified(conn)
+    carbon_ops.purchase_offsets(conn, rid(project), actor=ACTOR,
+                                kg_co2e=5000)
+    with pytest.raises(StateError) as short:
+        carbon_ops.retire_offsets(
+            conn, rid(project), actor=ACTOR,
+            period_start=date(2026, 12, 1), period_end=date(2026, 12, 31),
+            kg_co2e=6000, retired_on=date(2027, 1, 15),
+            beneficiary="Voltline December charging")
+    assert short.value.code == "insufficient_offsets"
+    retirement = carbon_ops.retire_offsets(
+        conn, rid(project), actor=ACTOR,
+        period_start=date(2026, 12, 1), period_end=date(2026, 12, 31),
+        kg_co2e=2000, retired_on=date(2027, 1, 15),
+        beneficiary="Voltline December charging",
+        certificate_ref="RET-2027-001")
+    summary = carbon_ops.project_summary(conn, rid(project))
+    assert summary["available_kg"] == 3000
+    assert summary["retired_permille"] == 400
+    assert summary["spend_cents"] == 12_500
+    reversed_row = carbon_ops.reverse_retirement(
+        conn, rid(retirement), actor=ACTOR,
+        reason="certificate issued to wrong beneficiary")
+    assert reversed_row["status"] == "reversed"
+    assert carbon_ops.project_summary(
+        conn, rid(project))["available_kg"] == 5000
+
