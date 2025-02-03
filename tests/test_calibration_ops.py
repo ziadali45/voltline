@@ -16,10 +16,8 @@ from voltline.store import Record, rid
 
 def _scheduled(conn: sqlite3.Connection, network: dict[str, Record],
                **kw: object) -> Record:
-    values: dict[str, object] = {
-        "actor": ACTOR, "charge_point_id": rid(network["charge_point"]),
-        "scheduled_on": date(2026, 12, 10), "technician": "Marta"}
-    values.update(kw)
+    values: dict[str, object] = { "actor": ACTOR, "charge_point_id": rid(network["charge_point"]),
+        "scheduled_on": date(2026, 12, 10), "technician": "Marta", **kw}
     return calibration_ops.schedule_calibration(conn, **values)  # type: ignore[arg-type]
 
 
