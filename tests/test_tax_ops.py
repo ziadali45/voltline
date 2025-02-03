@@ -16,18 +16,14 @@ from voltline.store import Record, rid, update_record
 
 
 def _jurisdiction(conn: sqlite3.Connection, **kw: object) -> Record:
-    values: dict[str, object] = {
-        "actor": ACTOR, "code": "EG-VAT", "name": "Egypt VAT",
-        "country_code": "EG", "filing_frequency": "monthly"}
-    values.update(kw)
+    values: dict[str, object] = { "actor": ACTOR, "code": "EG-VAT", "name": "Egypt VAT",
+        "country_code": "EG", "filing_frequency": "monthly", **kw}
     return tax_ops.register_jurisdiction(conn, **values)  # type: ignore[arg-type]
 
 
 def _rate(conn: sqlite3.Connection, jurisdiction: Record, **kw: object) -> Record:
-    values: dict[str, object] = {
-        "actor": ACTOR, "category": "standard", "rate_bps": 1400,
-        "starts_on": date(2026, 1, 1)}
-    values.update(kw)
+    values: dict[str, object] = { "actor": ACTOR, "category": "standard", "rate_bps": 1400,
+        "starts_on": date(2026, 1, 1), **kw}
     return tax_ops.add_rate(conn, rid(jurisdiction), **values)  # type: ignore[arg-type]
 
 

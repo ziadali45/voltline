@@ -16,20 +16,16 @@ from voltline.store import Record, rid, update_record
 
 
 def _factor(conn: sqlite3.Connection, **kw: object) -> Record:
-    values: dict[str, object] = {
-        "actor": ACTOR, "country_code": "EG", "source": "grid_average",
-        "grams_co2e_per_kwh": 450, "starts_on": date(2026, 1, 1)}
-    values.update(kw)
+    values: dict[str, object] = { "actor": ACTOR, "country_code": "EG", "source": "grid_average",
+        "grams_co2e_per_kwh": 450, "starts_on": date(2026, 1, 1), **kw}
     return carbon_ops.register_factor(conn, **values)  # type: ignore[arg-type]
 
 
 def _project(conn: sqlite3.Connection, **kw: object) -> Record:
-    values: dict[str, object] = {
-        "actor": ACTOR, "name": "Nile Delta Mangroves",
+    values: dict[str, object] = { "actor": ACTOR, "name": "Nile Delta Mangroves",
         "registry": "Verra", "project_type": "reforestation",
         "country_code": "EG", "vintage_year": 2025,
-        "price_cents_per_tonne": 2500}
-    values.update(kw)
+        "price_cents_per_tonne": 2500, **kw}
     return carbon_ops.register_project(conn, **values)  # type: ignore[arg-type]
 
 
