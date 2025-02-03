@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, completed_session
+from conftest import ACTOR, cli_json, completed_session
 from voltline.domain import carbon_ops
 from voltline.errors import StateError, ValidationError
 from voltline.specs import get_entity
@@ -157,3 +158,41 @@ def test_retire_and_reverse(conn: sqlite3.Connection) -> None:
     assert carbon_ops.project_summary(
         conn, rid(project))["available_kg"] == 5000
 
+
+def test_carbon_report(conn: sqlite3.Connection) -> None:
+    project = _verified(conn)
+    carbon_ops.purchase_offsets(conn, rid(project), actor=ACTOR,
+                                kg_co2e=5000)
+    carbon_ops.retire_offsets(
+        conn, rid(project), actor=ACTOR,
+        period_start=date(2026, 12, 1), period_end=date(2026, 12, 31),
+        kg_co2e=1500, retired_on=date(2027, 1, 15),
+        beneficiary="December charging")
+    report = carbon_ops.carbon_report(
+        conn, date(2027, 1, 1), date(2027, 1, 31))
+    assert report["retired_kg"] == 1500
+    assert report["by_project_type"] == {"reforestation": 1}
+    assert report["available_kg"] == 3500
+
+
+def test_carbon_cli(db_path: Path, cli_network: dict[str, int]) -> None:
+    factor = cli_json(
+        db_path, "emission-factor", "register", "--country-code", "EG",
+        "--source", "grid_average", "--grams-co2e-per-kwh", "450",
+        "--starts-on", "2026-01-01")
+    assert factor["status"] == "active"
+    found = cli_json(
+        db_path, "emission-factor", "for", "--country-code", "EG",
+        "--source", "grid_average", "--on", "2026-12-10")
+    assert found["grams_co2e_per_kwh"] == 450
+    project = cli_json(
+        db_path, "offset-project", "register", "--name", "Mangroves",
+        "--registry", "Verra", "--project-type", "reforestation",
+        "--country-code", "EG", "--vintage-year", "2025")
+    project_id = str(project["id"])
+    cli_json(db_path, "offset-project", "verify", project_id,
+             "--verification-ref", "VCS-1")
+    cli_json(db_path, "offset-project", "purchase", project_id,
+             "--kg-co2e", "5000")
+    summary = cli_json(db_path, "offset-project", "summary", project_id)
+    assert summary["available_kg"] == 5000
