@@ -16,10 +16,8 @@ from voltline.store import Record, rid
 
 def _queued(conn: sqlite3.Connection, network: dict[str, Record],
             kind: str = "reset", **kw: object) -> Record:
-    values: dict[str, object] = {
-        "actor": ACTOR, "charge_point_id": rid(network["charge_point"]),
-        "kind": kind, "at": at(10, 9)}
-    values.update(kw)
+    values: dict[str, object] = { "actor": ACTOR, "charge_point_id": rid(network["charge_point"]),
+        "kind": kind, "at": at(10, 9), **kw}
     return connectivity_ops.queue_command(conn, **values)  # type: ignore[arg-type]
 
 

@@ -16,11 +16,9 @@ from voltline.store import Record, rid
 
 def _agreement(conn: sqlite3.Connection, network: dict[str, Record],
                **kw: object) -> Record:
-    values: dict[str, object] = {
-        "actor": ACTOR, "site_id": rid(network["site"]),
+    values: dict[str, object] = { "actor": ACTOR, "site_id": rid(network["site"]),
         "host_name": "Harbour Estates", "revenue_share_bps": 1000,
-        "starts_on": date(2026, 12, 1), "ends_on": date(2027, 11, 30)}
-    values.update(kw)
+        "starts_on": date(2026, 12, 1), "ends_on": date(2027, 11, 30), **kw}
     return host_ops.draft_agreement(conn, **values)  # type: ignore[arg-type]
 
 
