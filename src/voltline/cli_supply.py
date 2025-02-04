@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import SITE_ID_ARG, Verb, arg, bool_arg, date_arg, period_verb
+from voltline.cli_common import (
+    SITE_ID_ARG,
+    STARTS_ON_ARG,
+    Verb,
+    arg,
+    bool_arg,
+    date_arg,
+    period_verb,
+)
 from voltline.domain import supply_ops
 
 SUPPLY_VERBS: tuple[Verb, ...] = (
@@ -10,8 +18,7 @@ SUPPLY_VERBS: tuple[Verb, ...] = (
          supply_ops.draft_contract, args=(
              SITE_ID_ARG, arg("--supplier", required=True),
              arg("--contract-number", required=True),
-             arg("--starts-on", date_arg, required=True),
-             arg("--ends-on", date_arg, required=True),
+             STARTS_ON_ARG, arg("--ends-on", date_arg, required=True),
              arg("--unit-rate-cents-per-kwh", int, required=True),
              arg("--standing-charge-cents-per-day", int, required=True),
              arg("--contracted-capacity-kw", int, required=True),
