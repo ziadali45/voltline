@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from voltline.cli_common import (
     AMOUNT_CENTS_ARG,
+    STARTS_ON_ARG,
     Verb,
     arg,
     bool_arg,
@@ -32,8 +33,7 @@ TAX_VERBS: tuple[Verb, ...] = (
          tax_ops.add_rate, with_id=True, args=(
              arg("--category", required=True, choices=TAX_CATEGORIES),
              arg("--rate-bps", int, required=True),
-             arg("--starts-on", date_arg, required=True),
-             arg("--ends-on", date_arg), arg("--legal-reference"))),
+             STARTS_ON_ARG, arg("--ends-on", date_arg), arg("--legal-reference"))),
     Verb("tax-rate", "end", "end a rate window", tax_ops.end_rate,
          with_id=True, args=(arg("--ends-on", date_arg, required=True),)),
     Verb("tax-jurisdiction", "rate-for",
