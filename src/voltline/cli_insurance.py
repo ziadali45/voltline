@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import Verb, arg, date_arg, period_verb, reason_verb, sweep_verb
+from voltline.cli_common import (
+    STARTS_ON_ARG,
+    Verb,
+    arg,
+    date_arg,
+    period_verb,
+    reason_verb,
+    sweep_verb,
+)
 from voltline.domain import insurance_ops
 from voltline.specs_insurance import COVER_KINDS
 
@@ -12,8 +20,7 @@ INSURANCE_VERBS: tuple[Verb, ...] = (
              arg("--insurer", required=True),
              arg("--policy-number", required=True),
              arg("--cover-kind", required=True, choices=COVER_KINDS),
-             arg("--starts-on", date_arg, required=True),
-             arg("--ends-on", date_arg, required=True),
+             STARTS_ON_ARG, arg("--ends-on", date_arg, required=True),
              arg("--sum-insured-cents", int, required=True),
              arg("--annual-premium-cents", int, required=True),
              arg("--excess-cents", int, default=0),

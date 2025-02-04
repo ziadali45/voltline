@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import Verb, arg, date_arg, period_verb, reason_verb
+from voltline.cli_common import STARTS_ON_ARG, Verb, arg, date_arg, period_verb, reason_verb
 from voltline.domain import carbon_ops
 from voltline.specs_carbon import FACTOR_SOURCES, PROJECT_TYPES
 
@@ -12,8 +12,7 @@ CARBON_VERBS: tuple[Verb, ...] = (
              arg("--country-code", required=True),
              arg("--source", required=True, choices=FACTOR_SOURCES),
              arg("--grams-co2e-per-kwh", int, required=True),
-             arg("--starts-on", date_arg, required=True),
-             arg("--ends-on", date_arg), arg("--reference"))),
+             STARTS_ON_ARG, arg("--ends-on", date_arg), arg("--reference"))),
     Verb("emission-factor", "end", "end a factor window",
          carbon_ops.end_factor, with_id=True,
          args=(arg("--ends-on", date_arg, required=True),)),

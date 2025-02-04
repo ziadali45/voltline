@@ -5,6 +5,7 @@ from __future__ import annotations
 from voltline.cli_common import (
     REASON_ARG,
     SITE_ID_ARG,
+    STARTS_ON_ARG,
     Verb,
     arg,
     bool_arg,
@@ -22,8 +23,7 @@ LEASE_VERBS: tuple[Verb, ...] = (
          lease_ops.draft_lease, args=(
              SITE_ID_ARG, arg("--landlord", required=True),
              arg("--lease-reference", required=True),
-             arg("--starts-on", date_arg, required=True),
-             arg("--ends-on", date_arg, required=True),
+             STARTS_ON_ARG, arg("--ends-on", date_arg, required=True),
              arg("--rent-cents", int, required=True),
              arg("--rent-frequency", required=True, choices=RENT_FREQUENCIES),
              arg("--break-on", date_arg),
