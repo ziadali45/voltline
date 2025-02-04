@@ -11,6 +11,7 @@ from __future__ import annotations
 from voltline.cli_common import (
     AMOUNT_CENTS_ARG,
     SITE_ID_ARG,
+    STARTS_ON_ARG,
     TODAY_DATE_ARG,
     Verb,
     arg,
@@ -35,8 +36,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
              arg("--tier", required=True, choices=CONTRACT_TIERS),
              arg("--monthly-fee-cents", int, required=True),
              arg("--response-hours", int, required=True),
-             arg("--starts-on", date_arg, required=True),
-             arg("--ends-on", date_arg, required=True),
+             STARTS_ON_ARG, arg("--ends-on", date_arg, required=True),
              arg("--auto-renew", bool_arg, default=False),
              arg("--reference"))),
     Verb("service-contract", "activate", "activate a current draft contract",
