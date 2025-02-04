@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from voltline.cli_common import (
     SITE_ID_ARG,
+    STARTS_ON_ARG,
     Verb,
     arg,
     date_arg,
@@ -19,8 +20,7 @@ HOST_VERBS: tuple[Verb, ...] = (
          host_ops.draft_agreement, args=(
              SITE_ID_ARG, arg("--host-name", required=True),
              arg("--revenue-share-bps", int, required=True),
-             arg("--starts-on", date_arg, required=True),
-             arg("--ends-on", date_arg, required=True),
+             STARTS_ON_ARG, arg("--ends-on", date_arg, required=True),
              arg("--minimum-monthly-cents", int, default=0),
              arg("--payment-terms-days", int, default=30),
              arg("--host-email"))),

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import CUSTOMER_ID_ARG, TODAY_DATE_ARG, Verb, arg, date_arg
+from voltline.cli_common import CUSTOMER_ID_ARG, STARTS_ON_ARG, TODAY_DATE_ARG, Verb, arg, date_arg
 from voltline.domain import fleet_ops
 from voltline.specs_fleet import BILLING_MODES, LICENCE_CLASSES
 
@@ -41,8 +41,7 @@ FLEET_VERBS: tuple[Verb, ...] = (
          fleet_ops.assign_fleet_vehicle, args=(
              arg("--fleet-driver-id", int, required=True),
              arg("--vehicle-id", int, required=True),
-             arg("--starts-on", date_arg, required=True),
-             arg("--ends-on", date_arg),
+             STARTS_ON_ARG, arg("--ends-on", date_arg),
              arg("--odometer-start-km", int, default=0), arg("--purpose"))),
     Verb("fleet-assignment", "return", "hand an assigned vehicle back",
          fleet_ops.return_fleet_vehicle, with_id=True, args=(
