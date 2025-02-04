@@ -5,6 +5,7 @@ from __future__ import annotations
 from voltline.cli_common import (
     CUSTOMER_ID_ARG,
     SITE_ID_ARG,
+    STARTS_ON_ARG,
     TODAY_DATE_ARG,
     Verb,
     arg,
@@ -34,7 +35,7 @@ ACCESS_VERBS: tuple[Verb, ...] = (
     Verb("access-grant", "grant", "grant a credential access to a site",
          access_ops.grant_site_access, args=(
              arg("--access-credential-id", int, required=True),
-             SITE_ID_ARG, arg("--starts-on", date_arg, required=True),
+             SITE_ID_ARG, STARTS_ON_ARG,
              arg("--ends-on", date_arg), arg("--granted-by"))),
     Verb("access-grant", "suspend", "suspend a site access grant",
          access_ops.suspend_access_grant, with_id=True),

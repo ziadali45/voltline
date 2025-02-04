@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import CUSTOMER_ID_ARG, Verb, arg, date_arg, period_verb
+from voltline.cli_common import CUSTOMER_ID_ARG, STARTS_ON_ARG, Verb, arg, date_arg, period_verb
 from voltline.domain import experiment_ops
 
 EXPERIMENT_VERBS: tuple[Verb, ...] = (
@@ -12,8 +12,7 @@ EXPERIMENT_VERBS: tuple[Verb, ...] = (
              arg("--name", required=True), arg("--hypothesis", required=True),
              arg("--treatment-discount-bps", int, required=True),
              arg("--allocation-permille", int, required=True),
-             arg("--starts-on", date_arg, required=True),
-             arg("--ends-on", date_arg, required=True), arg("--tariff-id", int))),
+             STARTS_ON_ARG, arg("--ends-on", date_arg, required=True), arg("--tariff-id", int))),
     Verb("pricing-experiment", "start", "start a drafted experiment",
          experiment_ops.start_experiment, with_id=True,
          args=(arg("--today", date_arg, required=True),)),

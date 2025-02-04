@@ -5,6 +5,7 @@ from __future__ import annotations
 from voltline.cli_common import (
     CUSTOMER_ID_ARG,
     REASON_ARG,
+    STARTS_ON_ARG,
     Verb,
     arg,
     bool_arg,
@@ -32,8 +33,7 @@ SUBSCRIPTION_VERBS: tuple[Verb, ...] = (
          "enrol a customer on an active plan",
          subscription_ops.subscribe, args=(
              CUSTOMER_ID_ARG, arg("--plan-id", int, required=True),
-             arg("--starts-on", date_arg, required=True),
-             arg("--trial-days", int, default=0))),
+             STARTS_ON_ARG, arg("--trial-days", int, default=0))),
     Verb("customer-subscription", "pause",
          "pause an enrolment, stopping its period clock",
          subscription_ops.pause_subscription, with_id=True,
