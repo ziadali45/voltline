@@ -153,20 +153,20 @@ def check_qualification(conn: sqlite3.Connection, referral_id: int, *,
         counted = _qualifying_sessions(conn, referral)
         needed = as_int(code, "qualifying_sessions")
         if counted >= needed:
-            updated = apply(conn, "referral", referral_id, actor,
+            checked_referral = apply(conn, "referral", referral_id, actor,
                             status="qualified", sessions_counted=counted,
                             qualified_on=today.isoformat())
-            return {"referral": updated, "sessions_counted": counted,
+            return {"referral": checked_referral, "sessions_counted": counted,
                     "sessions_needed": needed, "qualified": True}
         if today.isoformat() > as_str(referral, "qualify_by"):
-            updated = apply(conn, "referral", referral_id, actor,
+            checked_referral = apply(conn, "referral", referral_id, actor,
                             status="expired", sessions_counted=counted)
-            return {"referral": updated, "sessions_counted": counted,
+            return {"referral": checked_referral, "sessions_counted": counted,
                     "sessions_needed": needed, "qualified": False,
                     "expired": True}
-        updated = apply(conn, "referral", referral_id, actor,
+        checked_referral = apply(conn, "referral", referral_id, actor,
                         sessions_counted=counted)
-        return {"referral": updated, "sessions_counted": counted,
+        return {"referral": checked_referral, "sessions_counted": counted,
                 "sessions_needed": needed, "qualified": False,
                 "sessions_remaining": needed - counted}
 
@@ -192,12 +192,12 @@ def pay_rewards(conn: sqlite3.Connection, referral_id: int, *, actor: str,
             apply(conn, "customer", customer_id, actor,
                   balance_cents=new_balance)
             balances[f"{side}_balance_cents"] = new_balance
-        updated = apply(
+        paid_referral = apply(
             conn, "referral", referral_id, actor, status="rewarded",
             rewarded_on=on.isoformat(),
             referrer_paid_cents=as_int(code, "referrer_reward_cents"),
             referee_paid_cents=as_int(code, "referee_reward_cents"))
-        return {"referral": updated, **balances,
+        return {"referral": paid_referral, **balances,
                 "total_paid_cents": as_int(code, "referrer_reward_cents")
                 + as_int(code, "referee_reward_cents")}
 

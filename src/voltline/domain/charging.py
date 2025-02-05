@@ -161,7 +161,7 @@ def stop_session(
             idle_minutes=idle_minutes,
             started_at=started,
         )
-        updated = apply(conn, "session", session_id, actor,
+        stopped_session = apply(conn, "session", session_id, actor,
             status="completed", ended_at=format_ts(moment), end_meter_mwh=end_meter_mwh,
             energy_mwh=energy_mwh, amount_cents=price.total_cents, tax_cents=price.tax_cents,
             idle_minutes=idle_minutes)
@@ -175,7 +175,7 @@ def stop_session(
         reservation_id = as_opt_int(stopping_session, "reservation_id")
         if reservation_id is not None:
             apply(conn, "reservation", reservation_id, actor, status="completed")
-    return {**updated, "price": price.as_dict()}
+    return {**stopped_session, "price": price.as_dict()}
 
 
 def _end_without_charge(
@@ -186,11 +186,11 @@ def _end_without_charge(
     with transaction(conn):
         ending_session = load(conn, "session", session_id)
         require_status(ending_session, "session", ("active",), verb)
-        updated = apply(conn, "session", session_id, actor,
+        ended_session = apply(conn, "session", session_id, actor,
             status=session_status, ended_at=format_ts(now_utc()))
         apply(conn, "connector", as_int(ending_session, "connector_id"),
               actor, status=connector_status)
-    return updated
+    return ended_session
 
 
 def cancel_session(conn: sqlite3.Connection, session_id: int, *, actor: str) -> Record:

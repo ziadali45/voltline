@@ -140,14 +140,14 @@ def complete_milestone(conn: sqlite3.Connection, milestone_id: int, *,
             names = ", ".join(str(row["kind"]) for row in earlier)
             raise StateError(f"{milestone['kind']} cannot complete before "
                              f"{names}", code="milestone_out_of_order")
-        updated = apply(conn, "expansion_milestone", milestone_id, actor,
+        completed_milestone = apply(conn, "expansion_milestone", milestone_id, actor,
                         status="done", done_on=done_on.isoformat(),
                         blocked_reason=None)
         project = load(conn, "expansion_project", project_id)
         if as_str(project, "status") == "approved":
             apply(conn, "expansion_project", project_id, actor,
                   status="in_progress")
-        return updated
+        return completed_milestone
 
 
 def block_milestone(conn: sqlite3.Connection, milestone_id: int, *,
@@ -277,10 +277,10 @@ def complete_project(conn: sqlite3.Connection, project_id: int, *,
             + as_int(project, "additional_capacity_kw")
         apply(conn, "site", as_int(site, "id"), actor,
               grid_capacity_kw=new_capacity)
-        updated = apply(conn, "expansion_project", project_id, actor,
+        completed_project = apply(conn, "expansion_project", project_id, actor,
                         status="completed",
                         completed_on=completed_on.isoformat())
-        return {"project": updated, "site_id": as_int(site, "id"),
+        return {"project": completed_project, "site_id": as_int(site, "id"),
                 "grid_capacity_kw": new_capacity,
                 "capacity_added_kw": as_int(project, "additional_capacity_kw")}
 
