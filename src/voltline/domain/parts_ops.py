@@ -98,11 +98,11 @@ def receive_parts(
             stock = insert(conn, "part_stock", actor,
                 spare_part_id=spare_part_id, site_id=site_id, on_hand=0,
                 reserved=0, bin_label=bin_label)
-        updated = apply(conn, "part_stock", as_int(stock, "id"), actor,
+        stock_after_receipt = apply(conn, "part_stock", as_int(stock, "id"), actor,
             on_hand=as_int(stock, "on_hand") + quantity,
             bin_label=bin_label or stock["bin_label"])
-        _movement(conn, actor, updated, "receipt", quantity, recorded_at)
-        return updated
+        _movement(conn, actor, stock_after_receipt, "receipt", quantity, recorded_at)
+        return stock_after_receipt
 
 
 def _available(stock: Record) -> int:
@@ -128,11 +128,11 @@ def reserve_parts(
             raise ConflictError(
                 f"only {_available(stock)} available to reserve"
                 f" from stock {part_stock_id}", code="insufficient_stock")
-        updated = apply(conn, "part_stock", part_stock_id, actor,
+        stock_after_reserve = apply(conn, "part_stock", part_stock_id, actor,
             reserved=as_int(stock, "reserved") + quantity)
-        _movement(conn, actor, updated, "reserve", quantity, recorded_at,
+        _movement(conn, actor, stock_after_reserve, "reserve", quantity, recorded_at,
                   maintenance_job_id=maintenance_job_id)
-        return updated
+        return stock_after_reserve
 
 
 def issue_parts(
@@ -151,12 +151,12 @@ def issue_parts(
                 f"only {stock['reserved']} reserved on stock"
                 f" {part_stock_id}; reserve before issuing",
                 code="not_reserved")
-        updated = apply(conn, "part_stock", part_stock_id, actor,
+        stock_after_issue = apply(conn, "part_stock", part_stock_id, actor,
             on_hand=as_int(stock, "on_hand") - quantity,
             reserved=as_int(stock, "reserved") - quantity)
-        _movement(conn, actor, updated, "issue", quantity, recorded_at,
+        _movement(conn, actor, stock_after_issue, "issue", quantity, recorded_at,
                   maintenance_job_id=maintenance_job_id)
-        return updated
+        return stock_after_issue
 
 
 def return_parts(
@@ -170,11 +170,11 @@ def return_parts(
     reason = require_text(reason, 'return reason must not be blank', code='blank_reason')
     with transaction(conn):
         stock = load(conn, "part_stock", part_stock_id)
-        updated = apply(conn, "part_stock", part_stock_id, actor,
+        stock_after_return = apply(conn, "part_stock", part_stock_id, actor,
             on_hand=as_int(stock, "on_hand") + quantity)
-        _movement(conn, actor, updated, "return", quantity, recorded_at,
+        _movement(conn, actor, stock_after_return, "return", quantity, recorded_at,
                   reason=reason)
-        return updated
+        return stock_after_return
 
 
 def adjust_stock(
@@ -197,11 +197,11 @@ def adjust_stock(
             raise ConflictError(
                 f"adjustment would leave {new_on_hand} on hand below"
                 f" {stock['reserved']} reserved", code="below_reserved")
-        updated = apply(conn, "part_stock", part_stock_id, actor,
+        stock_after_adjustment = apply(conn, "part_stock", part_stock_id, actor,
                         on_hand=new_on_hand)
-        _movement(conn, actor, updated, "adjustment", delta, recorded_at,
+        _movement(conn, actor, stock_after_adjustment, "adjustment", delta, recorded_at,
                   reason=reason)
-        return updated
+        return stock_after_adjustment
 
 
 def low_stock_report(conn: sqlite3.Connection,
