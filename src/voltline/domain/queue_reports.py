@@ -45,7 +45,7 @@ def queue_position(conn: sqlite3.Connection, entry_id: int, at: datetime | None 
     in service; with no fulfilled history it reports the median
     as absent rather than inventing a number.
     """
-    moment = resolve_moment(at)
+    position_moment = resolve_moment(at)
     entry = load(conn, "queue_entry", entry_id)
     require_status(entry, "queue_entry", _OPEN_ENTRY_STATUSES,
                    "report the position of")
@@ -72,7 +72,7 @@ def queue_position(conn: sqlite3.Connection, entry_id: int, at: datetime | None 
     connectors = max(int(in_service["n"]), 1)
     estimate = (ahead_count * median_wait // connectors
                 if median_wait is not None else None)
-    waited = int((moment - parse_ts(
+    waited = int((position_moment - parse_ts(
         as_str(entry, "joined_at"))).total_seconds() // 60)
     return {"queue_entry_id": entry_id, "site_id": site_id,
             "status": as_str(entry, "status"), "ahead": ahead_count,
@@ -84,7 +84,7 @@ def queue_position(conn: sqlite3.Connection, entry_id: int, at: datetime | None 
 
 def site_queue_report(conn: sqlite3.Connection, site_id: int, at: datetime | None = None) -> Record:
     """Snapshot of one site's queue: depth, age and offer outcomes."""
-    moment = resolve_moment(at)
+    queue_moment = resolve_moment(at)
     load(conn, "site", site_id)
     policy = policy_for(conn, site_id)
     by_status = {row["status"]: int(row["n"]) for row in conn.execute(
@@ -100,7 +100,7 @@ def site_queue_report(conn: sqlite3.Connection, site_id: int, at: datetime | Non
         " WHERE site_id = ? AND status = 'waiting'", (site_id,)).fetchone()
     oldest_wait = None
     if oldest is not None and oldest["joined"] is not None:
-        oldest_wait = int((moment - parse_ts(
+        oldest_wait = int((queue_moment - parse_ts(
             str(oldest["joined"]))).total_seconds() // 60)
     offers = {row["status"]: int(row["n"]) for row in conn.execute(
         "SELECT o.status, COUNT(*) AS n FROM queue_offers o"
@@ -109,7 +109,7 @@ def site_queue_report(conn: sqlite3.Connection, site_id: int, at: datetime | Non
     answered = offers.get("accepted", 0) + offers.get("declined", 0)
     acceptance = (offers.get("accepted", 0) * 1000 // answered) if answered else None
     waits = _fulfilled_waits(conn, site_id)
-    return {"site_id": site_id, "at": format_ts(moment),
+    return {"site_id": site_id, "at": format_ts(queue_moment),
             "policy_status": as_str(policy, "status") if policy else "active",
             "entries_by_status": by_status,
             "waiting": by_status.get("waiting", 0),
