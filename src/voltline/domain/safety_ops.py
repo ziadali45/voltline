@@ -47,8 +47,8 @@ def report_incident(conn: sqlite3.Connection, *, actor: str, site_id: int,
     if severity not in SEVERITIES:
         raise ValidationError(f"severity must be one of {SEVERITIES}, not "
                               f"{severity!r}", code="bad_severity")
-    moment = resolve_moment(at)
-    if occurred_at > moment:
+    reported_moment = resolve_moment(at)
+    if occurred_at > reported_moment:
         raise ValidationError("an incident cannot be reported before it "
                               "happens", code="incident_in_future")
     if severity in ("major", "critical") and not immediate_action:
@@ -78,7 +78,7 @@ def report_incident(conn: sqlite3.Connection, *, actor: str, site_id: int,
 def notify_regulator(conn: sqlite3.Connection, incident_id: int, *,
                      actor: str, at: datetime | None = None) -> Record:
     """Record regulator notification, flagging a missed deadline."""
-    moment = resolve_moment(at)
+    notified_moment = resolve_moment(at)
     with transaction(conn):
         incident = load(conn, "safety_incident", incident_id)
         if incident["notified_at"] is not None:
@@ -93,10 +93,10 @@ def notify_regulator(conn: sqlite3.Connection, incident_id: int, *,
         deadline = parse_ts(as_str(incident, "occurred_at")) \
             + timedelta(hours=hours)
         updated = apply(conn, "safety_incident", incident_id, actor,
-                        notified_at=format_ts(moment))
+                        notified_at=format_ts(notified_moment))
         return {"incident": updated, "deadline": format_ts(deadline),
-                "on_time": moment <= deadline,
-                "hours_late": max(0, int((moment - deadline).total_seconds())
+                "on_time": notified_moment <= deadline,
+                "hours_late": max(0, int((notified_moment - deadline).total_seconds())
                                   // 3600)}
 
 
