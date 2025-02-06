@@ -46,6 +46,7 @@ from voltline.specs_supply import SUPPLY_ENTITIES
 from voltline.specs_support import SUPPORT_ENTITIES
 from voltline.specs_tax import TAX_ENTITIES
 from voltline.specs_technician import TECHNICIAN_ENTITIES
+from voltline.specs_v2g import V2G_ENTITIES
 
 ENTITIES: tuple[Entity, ...] = (
     *NETWORK_ENTITIES,
@@ -83,6 +84,7 @@ ENTITIES: tuple[Entity, ...] = (
     *HOST_ENTITIES,
     *TAX_ENTITIES,
     *CARBON_ENTITIES,
+    *V2G_ENTITIES,
 )
 
 BY_NAME: dict[str, Entity] = {entity.name: entity for entity in ENTITIES}

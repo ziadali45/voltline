@@ -52,7 +52,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `meter-calibration`, `calibration-reading`, `calibration-certificate`,
 `host-agreement`, `host-statement`, `host-payout`,
 `tax-jurisdiction`, `tax-rate`, `tax-filing`, `emission-factor`,
-`offset-project`, `offset-retirement`.
+`offset-project`, `offset-retirement`, `v2g-enrolment`,
+`v2g-dispatch`, `v2g-earning`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
