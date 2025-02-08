@@ -22,6 +22,7 @@ from voltline.domain.common import (
     require_text,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.money import round_ratio
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts
 
@@ -134,4 +135,65 @@ def schedule_dispatch(conn: sqlite3.Connection, enrolment_id: int, *,
                       starts_at=format_ts(starts_at),
                       ends_at=format_ts(ends_at), target_kw=target_kw,
                       discharged_mwh=0)
+
+
+def start_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
+                   actor: str, start_soc_percent: int) -> Record:
+    """Begin discharging, recording the starting state of charge."""
+    if not 0 <= start_soc_percent <= 100:
+        raise ValidationError("state of charge sits outside 0..100",
+                              code="bad_soc")
+    with transaction(conn):
+        dispatch = load(conn, "v2g_dispatch", dispatch_id)
+        require_status(dispatch, "v2g_dispatch", ("scheduled",), "start")
+        enrolment = load(conn, "v2g_enrolment",
+                         as_int(dispatch, "v2g_enrolment_id"))
+        floor = as_int(enrolment, "min_soc_percent")
+        if start_soc_percent <= floor:
+            raise StateError(f"starting SoC {start_soc_percent}% is at or "
+                             f"below the {floor}% floor",
+                             code="soc_at_floor")
+        return apply(conn, "v2g_dispatch", dispatch_id, actor,
+                     status="discharging",
+                     start_soc_percent=start_soc_percent)
+
+
+def complete_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
+                      actor: str, end_soc_percent: int,
+                      discharged_mwh: int, completed_on: date) -> Record:
+    """Complete a dispatch and accrue the driver's earning."""
+    if not 0 <= end_soc_percent <= 100:
+        raise ValidationError("state of charge sits outside 0..100",
+                              code="bad_soc")
+    if discharged_mwh < 0:
+        raise ValidationError("discharged energy must not be negative",
+                              code="bad_discharged_energy")
+    with transaction(conn):
+        dispatch = load(conn, "v2g_dispatch", dispatch_id)
+        require_status(dispatch, "v2g_dispatch", ("discharging",),
+                       "complete")
+        enrolment = load(conn, "v2g_enrolment",
+                         as_int(dispatch, "v2g_enrolment_id"))
+        floor = as_int(enrolment, "min_soc_percent")
+        if end_soc_percent < floor:
+            raise StateError(f"ending SoC {end_soc_percent}% crosses the "
+                             f"{floor}% floor", code="soc_below_floor")
+        start_soc = as_opt_int(dispatch, "start_soc_percent")
+        if start_soc is not None and end_soc_percent > start_soc:
+            raise ValidationError("SoC cannot rise while discharging",
+                                  code="soc_rose")
+        amount = round_ratio(
+            discharged_mwh * as_int(enrolment, "price_cents_per_kwh"),
+            1_000_000)
+        completed = apply(conn, "v2g_dispatch", dispatch_id, actor,
+                          status="completed",
+                          end_soc_percent=end_soc_percent,
+                          discharged_mwh=discharged_mwh)
+        earning = insert(conn, "v2g_earning", actor,
+                         v2g_dispatch_id=dispatch_id,
+                         customer_id=as_int(enrolment, "customer_id"),
+                         status="accrued", amount_cents=amount,
+                         accrued_on=completed_on.isoformat())
+        return {**completed, "earning_id": earning["id"],
+                "amount_cents": amount}
 
