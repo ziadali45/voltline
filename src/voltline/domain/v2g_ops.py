@@ -197,3 +197,61 @@ def complete_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
         return {**completed, "earning_id": earning["id"],
                 "amount_cents": amount}
 
+
+def fail_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
+                  actor: str, reason: str) -> Record:
+    """Mark a scheduled or discharging dispatch failed, with grounds."""
+    grounds = require_text(reason, "failing a dispatch states why",
+                           code="blank_failure")
+    with transaction(conn):
+        dispatch = load(conn, "v2g_dispatch", dispatch_id)
+        require_status(dispatch, "v2g_dispatch",
+                       ("scheduled", "discharging"), "fail")
+        return apply(conn, "v2g_dispatch", dispatch_id, actor,
+                     status="failed", failure_reason=grounds)
+
+
+def cancel_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
+                    actor: str) -> Record:
+    """Cancel a dispatch that has not started discharging."""
+    with transaction(conn):
+        dispatch = load(conn, "v2g_dispatch", dispatch_id)
+        require_status(dispatch, "v2g_dispatch", ("scheduled",), "cancel")
+        return apply(conn, "v2g_dispatch", dispatch_id, actor,
+                     status="cancelled")
+
+
+def pay_earnings(conn: sqlite3.Connection, customer_id: int, *,
+                 actor: str, paid_on: date,
+                 payout_reference: str) -> Record:
+    """Pay every accrued earning for a customer in one batch."""
+    reference = require_text(payout_reference,
+                             "a payout carries its reference",
+                             code="blank_payout_reference")
+    with transaction(conn):
+        load(conn, "customer", customer_id)
+        rows = conn.execute(
+            "SELECT id, amount_cents FROM v2g_earnings"
+            " WHERE customer_id = ? AND status = 'accrued' ORDER BY id",
+            (customer_id,)).fetchall()
+        if not rows:
+            raise StateError(f"customer {customer_id} has no accrued "
+                             "V2G earnings", code="nothing_to_pay")
+        for row in rows:
+            apply(conn, "v2g_earning", int(row["id"]), actor,
+                  status="paid", paid_on=paid_on.isoformat(),
+                  payout_reference=reference)
+        return {"customer_id": customer_id, "earnings_paid": len(rows),
+                "amount_cents": sum(int(row["amount_cents"]) for row in rows),
+                "paid_on": paid_on.isoformat(),
+                "payout_reference": reference}
+
+
+def void_earning(conn: sqlite3.Connection, earning_id: int, *,
+                 actor: str) -> Record:
+    """Void an accrued earning, for example after a meter dispute."""
+    with transaction(conn):
+        earning = load(conn, "v2g_earning", earning_id)
+        require_status(earning, "v2g_earning", ("accrued",), "void")
+        return apply(conn, "v2g_earning", earning_id, actor, status="void")
+
