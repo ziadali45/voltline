@@ -16,8 +16,12 @@ from voltline.domain.common import (
     apply,
     as_int,
     as_opt_int,
+    checked_period,
+    count_by,
+    horizon_after,
     insert,
     load,
+    permille_of,
     require_status,
     require_text,
 )
@@ -255,3 +259,76 @@ def void_earning(conn: sqlite3.Connection, earning_id: int, *,
         require_status(earning, "v2g_earning", ("accrued",), "void")
         return apply(conn, "v2g_earning", earning_id, actor, status="void")
 
+
+def enrolment_summary(conn: sqlite3.Connection, enrolment_id: int,
+                      today: date) -> Record:
+    """One enrolment: dispatches, energy and earnings position."""
+    enrolment = load(conn, "v2g_enrolment", enrolment_id)
+    dispatches = conn.execute(
+        "SELECT status, discharged_mwh FROM v2g_dispatches"
+        " WHERE v2g_enrolment_id = ?", (enrolment_id,)).fetchall()
+    earnings = conn.execute(
+        "SELECT e.status, e.amount_cents FROM v2g_earnings e"
+        " JOIN v2g_dispatches d ON d.id = e.v2g_dispatch_id"
+        " WHERE d.v2g_enrolment_id = ?", (enrolment_id,)).fetchall()
+    completed = [row for row in dispatches if row["status"] == "completed"]
+    return {"enrolment_id": enrolment_id,
+            "status": enrolment["status"], "today": today.isoformat(),
+            "min_soc_percent": as_int(enrolment, "min_soc_percent"),
+            "dispatches": len(dispatches),
+            "by_status": count_by(row["status"] for row in dispatches),
+            "discharged_mwh": sum(int(row["discharged_mwh"])
+                                  for row in completed),
+            "accrued_cents": sum(int(row["amount_cents"])
+                                 for row in earnings
+                                 if row["status"] == "accrued"),
+            "paid_cents": sum(int(row["amount_cents"]) for row in earnings
+                              if row["status"] == "paid")}
+
+
+def upcoming_dispatches(conn: sqlite3.Connection, today: date, *,
+                        within_days: int = 7) -> Record:
+    """Scheduled dispatches starting inside the horizon."""
+    horizon = horizon_after(today, within_days)
+    rows = conn.execute(
+        "SELECT d.id, d.starts_at, d.ends_at, d.target_kw,"
+        " e.customer_id, e.vehicle_id FROM v2g_dispatches d"
+        " JOIN v2g_enrolments e ON e.id = d.v2g_enrolment_id"
+        " WHERE d.status = 'scheduled' AND substr(d.starts_at, 1, 10) >= ?"
+        " AND substr(d.starts_at, 1, 10) <= ? ORDER BY d.starts_at, d.id",
+        (today.isoformat(), horizon.isoformat())).fetchall()
+    upcoming = [{"dispatch_id": int(row["id"]),
+                 "starts_at": str(row["starts_at"]),
+                 "ends_at": str(row["ends_at"]),
+                 "target_kw": int(row["target_kw"]),
+                 "customer_id": int(row["customer_id"]),
+                 "vehicle_id": int(row["vehicle_id"])} for row in rows]
+    return {"today": today.isoformat(), "within_days": within_days,
+            "upcoming": upcoming, "dispatch_count": len(upcoming),
+            "target_kw": sum(int(row["target_kw"]) for row in rows)}
+
+
+def v2g_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Dispatch reliability and earnings accrued in a period."""
+    period = checked_period(start, end)
+    dispatches = conn.execute(
+        "SELECT status, discharged_mwh FROM v2g_dispatches"
+        " WHERE substr(starts_at, 1, 10) >= ?"
+        " AND substr(starts_at, 1, 10) <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    earnings = conn.execute(
+        "SELECT status, amount_cents FROM v2g_earnings"
+        " WHERE accrued_on >= ? AND accrued_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    decided = sum(1 for row in dispatches
+                  if row["status"] in ("completed", "failed"))
+    completed = sum(1 for row in dispatches
+                    if row["status"] == "completed")
+    return {"period": period, "dispatches": len(dispatches),
+            "by_status": count_by(row["status"] for row in dispatches),
+            "completion_permille": permille_of(completed, decided)
+            if decided else None,
+            "discharged_mwh": sum(int(row["discharged_mwh"])
+                                  for row in dispatches),
+            "accrued_cents": sum(int(row["amount_cents"])
+                                 for row in earnings)}
