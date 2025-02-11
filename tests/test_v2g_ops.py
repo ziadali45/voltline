@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date, datetime
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, make
+from conftest import ACTOR, cli_json, make
 from voltline.domain import v2g_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -145,3 +146,71 @@ def test_earnings_and_payout(conn: sqlite3.Connection, network: dict[str, Record
             payout_reference="V2G-AGAIN")
     assert empty.value.code == "nothing_to_pay"
 
+
+def test_fail_cancel_void(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    enrolment = _active(conn, network)
+    first = _dispatch(conn, enrolment, hour=16)
+    failed = v2g_ops.fail_dispatch(
+        conn, rid(first), actor=ACTOR, reason="vehicle unplugged")
+    assert failed["status"] == "failed"
+    second = _dispatch(conn, enrolment, hour=18)
+    cancelled = v2g_ops.cancel_dispatch(conn, rid(second), actor=ACTOR)
+    assert cancelled["status"] == "cancelled"
+    completed = _completed(conn, network)
+    voided = v2g_ops.void_earning(
+        conn, int(completed["earning_id"]), actor=ACTOR)  # type: ignore[arg-type]
+    assert voided["status"] == "void"
+
+
+def test_summary_upcoming_report(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    enrolment = _active(conn, network)
+    dispatch = _dispatch(conn, enrolment)
+    v2g_ops.start_dispatch(conn, rid(dispatch), actor=ACTOR,
+                           start_soc_percent=80)
+    v2g_ops.complete_dispatch(
+        conn, rid(dispatch), actor=ACTOR, end_soc_percent=55,
+        discharged_mwh=10_000_000, completed_on=date(2026, 12, 10))
+    _dispatch(conn, enrolment, hour=20)
+    summary = v2g_ops.enrolment_summary(
+        conn, rid(enrolment), date(2026, 12, 11))
+    assert summary["discharged_mwh"] == 10_000_000
+    assert summary["accrued_cents"] == 300
+    upcoming = v2g_ops.upcoming_dispatches(
+        conn, date(2026, 12, 10), within_days=7)
+    assert upcoming["dispatch_count"] == 1
+    assert upcoming["target_kw"] == 7
+    report = v2g_ops.v2g_report(conn, date(2026, 12, 1),
+                                date(2026, 12, 31))
+    assert report["dispatches"] == 2
+    assert report["completion_permille"] == 1000
+    assert report["accrued_cents"] == 300
+
+
+def test_v2g_cli(db_path: Path, cli_network: dict[str, int]) -> None:
+    vehicle = cli_json(
+        db_path, "vehicle", "create", "--customer-id", "1",
+        "--plate", "V2G-1", "--battery-capacity-kwh", "75",
+        "--max-charge-kw", "120", "--connector-standard", "ccs")
+    enrolment = cli_json(
+        db_path, "v2g-enrolment", "enrol", "--customer-id", "1",
+        "--vehicle-id", str(vehicle["id"]), "--min-soc-percent", "40",
+        "--max-discharge-kw", "10", "--price-cents-per-kwh", "30",
+        "--enrolled-on", "2026-12-01")
+    enrolment_id = str(enrolment["id"])
+    cli_json(db_path, "v2g-enrolment", "activate", enrolment_id)
+    dispatch = cli_json(
+        db_path, "v2g-enrolment", "schedule", enrolment_id,
+        "--starts-at", "2026-12-10T18:00:00Z",
+        "--ends-at", "2026-12-10T20:00:00Z", "--target-kw", "7")
+    dispatch_id = str(dispatch["id"])
+    cli_json(db_path, "v2g-dispatch", "start", dispatch_id,
+             "--start-soc-percent", "80")
+    completed = cli_json(
+        db_path, "v2g-dispatch", "complete", dispatch_id,
+        "--end-soc-percent", "55", "--discharged-mwh", "10000000",
+        "--completed-on", "2026-12-10")
+    assert completed["amount_cents"] == 300
+    payout = cli_json(
+        db_path, "customer", "pay-v2g-earnings", "1",
+        "--paid-on", "2027-01-05", "--payout-reference", "V2G-1")
+    assert payout["amount_cents"] == 300
