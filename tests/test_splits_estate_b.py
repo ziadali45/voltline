@@ -79,8 +79,7 @@ def test_cs15_status(conn: sqlite3.Connection, network: dict[str, Record]) -> No
     make_many(conn, 'connector',
         {'status': 'available', 'max_power_kw': 68},
         {'status': 'charging', 'max_power_kw': 94},
-        {'status': 'charging', 'max_power_kw': 1056},
-        charge_point_id=rid(network['charge_point']))
+        {'status': 'charging', 'max_power_kw': 1056}, charge_point_id=rid(network['charge_point']))
     report = splits_estate_b.connector_status_split(conn)
     expect_rows(report, "connector_status_rows", "status",
         {
