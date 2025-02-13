@@ -325,7 +325,7 @@ def expire_contracts(conn: sqlite3.Connection, *, actor: str, today: date) -> Re
 def expiring_contracts(conn: sqlite3.Connection, today: date, *,
                        within_days: int = 90) -> Record:
     """Active contracts ending soon, with disputed bills still open."""
-    horizon = horizon_after(today, within_days)
+    contract_horizon = horizon_after(today, within_days)
     rows = conn.execute(
         "SELECT sc.id, sc.supplier, sc.contract_number, sc.ends_on,"
         " sc.unit_rate_cents_per_kwh, s.code AS site_code,"
@@ -335,7 +335,7 @@ def expiring_contracts(conn: sqlite3.Connection, today: date, *,
         " FROM supply_contracts sc JOIN sites s ON s.id = sc.site_id"
         " WHERE sc.status = 'active' AND sc.ends_on >= ? AND sc.ends_on <= ?"
         " ORDER BY sc.ends_on, sc.id",
-        (today.isoformat(), horizon.isoformat())).fetchall()
+        (today.isoformat(), contract_horizon.isoformat())).fetchall()
     contracts: list[Record] = [{
         "contract_id": int(row["id"]), "site_code": str(row["site_code"]),
         "supplier": str(row["supplier"]),

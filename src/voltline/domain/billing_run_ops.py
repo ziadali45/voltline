@@ -137,7 +137,7 @@ def revoke_method(conn: sqlite3.Connection, method_id: int, *, actor: str) -> Re
 def expiring_methods(conn: sqlite3.Connection, today: date, *,
                      within_days: int = 60) -> Record:
     """Active cards expiring soon, default methods first."""
-    horizon = horizon_after(today, within_days)
+    card_horizon = horizon_after(today, within_days)
     rows = conn.execute(
         "SELECT id, customer_id, kind, brand, last4, expiry_month, expiry_year,"
         " is_default FROM payment_method_records WHERE status = 'active'"
@@ -148,7 +148,7 @@ def expiring_methods(conn: sqlite3.Connection, today: date, *,
         year, month = int(row["expiry_year"]), int(row["expiry_month"])
         month_end = date(year + (month == 12), month % 12 + 1, 1) \
             - timedelta(days=1)
-        if today <= month_end <= horizon:
+        if today <= month_end <= card_horizon:
             expiring.append({
                 "method_id": int(row["id"]),
                 "customer_id": int(row["customer_id"]),

@@ -269,7 +269,7 @@ def calibration_status(conn: sqlite3.Connection, charge_point_id: int, today: da
 def calibrations_due(conn: sqlite3.Connection, today: date, *,
                      within_days: int = 60) -> Record:
     """Units whose calibration expires soon or already has."""
-    horizon = horizon_after(today, within_days)
+    calibration_horizon = horizon_after(today, within_days)
     rows = conn.execute(
         "SELECT mc.charge_point_id, mc.due_on, mc.max_error_bps, cp.serial,"
         " s.code AS site_code FROM meter_calibrations mc"
@@ -280,7 +280,7 @@ def calibrations_due(conn: sqlite3.Connection, today: date, *,
         "              WHERE charge_point_id = mc.charge_point_id"
         "              AND status = 'passed')"
         " ORDER BY mc.due_on, mc.charge_point_id",
-        (horizon.isoformat(),)).fetchall()
+        (calibration_horizon.isoformat(),)).fetchall()
     due = [{"charge_point_id": int(row["charge_point_id"]),
             "serial": row["serial"], "site_code": row["site_code"],
             "due_on": str(row["due_on"]),
