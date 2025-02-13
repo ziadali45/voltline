@@ -229,26 +229,28 @@ def month_labels(start: date, end: date) -> tuple[str, ...]:
     return tuple(labels)
 
 
+def _bad_spec(message: str) -> StateError:
+    """The one refusal shape for a malformed split declaration."""
+    return StateError(message, code="bad_report_spec")
+
+
 def _entity(name: str) -> Entity:
     entity = BY_NAME.get(name)
     if entity is None:
-        raise StateError(f"split report names unknown entity {name!r}",
-                         code="bad_report_spec")
+        raise _bad_spec(f"split report names unknown entity {name!r}")
     return entity
 
 
 def _column(entity: Entity, name: str) -> str:
     if name not in _SYSTEM_COLUMNS and entity.field(name) is None:
-        raise StateError(
-            f"split report names column {name!r} that {entity.name} does not have",
-            code="bad_report_spec")
+        raise _bad_spec(
+            f"split report names column {name!r} that {entity.name} does not have")
     return ident(name)
 
 
 def _output_name(name: str) -> str:
     if not _OUTPUT_NAME.match(name):
-        raise StateError(f"split report output name {name!r} is not an identifier",
-                         code="bad_report_spec")
+        raise _bad_spec(f"split report output name {name!r} is not an identifier")
     return f'"{name}"'
 
 
@@ -257,8 +259,7 @@ def _band_case(column_sql: str, bands: tuple[tuple[int, str], ...],
                ) -> tuple[str, list[object]]:
     thresholds = [bound for bound, _label in bands]
     if not bands or thresholds != sorted(set(thresholds)):
-        raise StateError("split report band thresholds must strictly increase",
-                         code="bad_report_spec")
+        raise _bad_spec("split report band thresholds must strictly increase")
     value = f"julianday(?) - julianday({column_sql})" if age_on else column_sql
     parts: list[str] = []
     params: list[object] = []
@@ -301,8 +302,7 @@ def _group_sql(entity: Entity, group: Group, *, period: tuple[date, date] | None
             return expr, "", params, labels
         case ("month", column):
             if period is None:
-                raise StateError("month split report needs a period",
-                                 code="bad_report_spec")
+                raise _bad_spec("month split report needs a period")
             expr = f"strftime('%Y-%m', r.{_column(entity, column)})"
             return expr, "", [], month_labels(period[0], period[1])
         case ("weekday", column):
@@ -318,16 +318,14 @@ def _group_sql(entity: Entity, group: Group, *, period: tuple[date, date] | None
             return expr, "", day_params, DAY_PARTS
         case ("age", column):
             if today is None:
-                raise StateError("age split report needs a report date",
-                                 code="bad_report_spec")
+                raise _bad_spec("age split report needs a report date")
             expr, age_params = _band_case(
                 f"r.{_column(entity, column)}", AGE_BANDS, AGE_BAND_OVERFLOW,
                 age_on=today.isoformat())
             labels = (*(label for _bound, label in AGE_BANDS), AGE_BAND_OVERFLOW)
             return expr, "", age_params, labels
         case _:
-            raise StateError(f"unknown split grouping {group!r}",
-                             code="bad_report_spec")
+            raise _bad_spec(f"unknown split grouping {group!r}")
 
 
 def _measure_sql(entity: Entity, measure: Measure) -> tuple[str, list[object], str]:
@@ -345,8 +343,7 @@ def _measure_sql(entity: Entity, measure: Measure) -> tuple[str, list[object], s
                    f"AS {_output_name(name)}")
             return sql, [], name
         case _:
-            raise StateError(f"unknown split measure {measure!r}",
-                             code="bad_report_spec")
+            raise _bad_spec(f"unknown split measure {measure!r}")
 
 
 def split_report(conn: sqlite3.Connection, entity_name: str, key: str,
@@ -385,23 +382,20 @@ def split_report(conn: sqlite3.Connection, entity_name: str, key: str,
     if date_column is None:
         date_column = default_date
     if period is not None and date_column is None:
-        raise StateError("period split report needs a date column",
-                         code="bad_report_spec")
+        raise _bad_spec("period split report needs a date column")
     if period is not None and today is not None:
-        raise StateError("split report takes a period or a report date, not both",
-                         code="bad_report_spec")
+        raise _bad_spec("split report takes a period or a report date, not both")
     if rows_key is None:
         rows_key = f"{entity_name}_{key}_rows"
     group_expr, join, params, derived_labels = _group_sql(
         entity, group, period=period, today=today)
     if labels is not None and derived_labels is not None \
             and group[0] not in ("column", "joined"):
-        raise StateError("split report labels derive from its grouping; "
-                         "do not declare them again", code="bad_report_spec")
+        raise _bad_spec("split report labels derive from its grouping; "
+                        "do not declare them again")
     seeded = labels if labels is not None else derived_labels
     if seeded is not None and (not seeded or len(set(seeded)) != len(seeded)):
-        raise StateError("split report labels must be non-empty and unique",
-                         code="bad_report_spec")
+        raise _bad_spec("split report labels must be non-empty and unique")
     select = [f"{group_expr} AS {_output_name(key)}",
               f"COUNT(*) AS {_output_name('records')}"]
     measure_names = ["records"]
@@ -411,12 +405,10 @@ def split_report(conn: sqlite3.Connection, entity_name: str, key: str,
         params.extend(measure_params)
         measure_names.append(name)
     if len(set(measure_names)) != len(measure_names):
-        raise StateError("split report measure names must be unique",
-                         code="bad_report_spec")
+        raise _bad_spec("split report measure names must be unique")
     unknown_totals = [name for name in totals if name not in measure_names]
     if unknown_totals:
-        raise StateError(f"split report totals {unknown_totals} are not measures",
-                         code="bad_report_spec")
+        raise _bad_spec(f"split report totals {unknown_totals} are not measures")
     where = ""
     if period is not None and date_column is not None:
         column = f"r.{_column(entity, date_column)}"
@@ -424,8 +416,7 @@ def split_report(conn: sqlite3.Connection, entity_name: str, key: str,
         params.extend(period_bounds(period[0], period[1]))
     elif today is not None:
         if group[0] != "age":
-            raise StateError("report date only scopes an age split report",
-                             code="bad_report_spec")
+            raise _bad_spec("report date only scopes an age split report")
         where = f" WHERE r.{_column(entity, group[1])} <= ?"
         params.append(today.isoformat())
     sql = (f"SELECT {', '.join(select)} FROM {ident(entity.table)} r{join}{where} "
