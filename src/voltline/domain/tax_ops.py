@@ -284,13 +284,13 @@ def jurisdiction_summary(conn: sqlite3.Connection, jurisdiction_id: int, today: 
 def filings_due(conn: sqlite3.Connection, today: date, *,
                 within_days: int = 30) -> Record:
     """Draft and filed returns due soon or overdue, oldest first."""
-    horizon = horizon_after(today, within_days)
+    filing_horizon = horizon_after(today, within_days)
     rows = conn.execute(
         "SELECT tf.id, tf.status, tf.due_on, tf.tax_cents, tj.code"
         " FROM tax_filings tf"
         " JOIN tax_jurisdictions tj ON tj.id = tf.tax_jurisdiction_id"
         " WHERE tf.status IN ('draft', 'filed') AND tf.due_on <= ?"
-        " ORDER BY tf.due_on, tf.id", (horizon.isoformat(),)).fetchall()
+        " ORDER BY tf.due_on, tf.id", (filing_horizon.isoformat(),)).fetchall()
     due = [{"filing_id": int(row["id"]), "jurisdiction": row["code"],
             "status": str(row["status"]), "due_on": str(row["due_on"]),
             "tax_cents": int(row["tax_cents"]),

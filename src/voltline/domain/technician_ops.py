@@ -237,14 +237,14 @@ def mark_no_show(conn: sqlite3.Connection, shift_id: int, *, actor: str) -> Reco
 def expiring_certifications(conn: sqlite3.Connection, today: date, *,
                             within_days: int = 60) -> Record:
     """Valid certifications expiring soon, with shifts they endanger."""
-    horizon = horizon_after(today, within_days)
+    certification_horizon = horizon_after(today, within_days)
     rows = conn.execute(
         "SELECT tc.id, tc.technician_id, tc.kind, tc.expires_on, t.name"
         " FROM technician_certifications tc"
         " JOIN technicians t ON t.id = tc.technician_id"
         " WHERE tc.status = 'valid' AND tc.expires_on >= ? AND tc.expires_on <= ?"
         " ORDER BY tc.expires_on, tc.id",
-        (today.isoformat(), horizon.isoformat())).fetchall()
+        (today.isoformat(), certification_horizon.isoformat())).fetchall()
     expiring: list[Record] = []
     for row in rows:
         endangered = conn.execute(
