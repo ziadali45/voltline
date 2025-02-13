@@ -275,14 +275,14 @@ def host_summary(conn: sqlite3.Connection, agreement_id: int, today: date) -> Re
 def statements_due(conn: sqlite3.Connection, today: date, *,
                    within_days: int = 14) -> Record:
     """Issued statements due soon or overdue, oldest due first."""
-    horizon = horizon_after(today, within_days)
+    statement_horizon = horizon_after(today, within_days)
     rows = conn.execute(
         "SELECT hs.id, hs.due_on, hs.total_cents, hs.paid_cents,"
         " ha.host_name, s.code AS site_code FROM host_statements hs"
         " JOIN host_agreements ha ON ha.id = hs.host_agreement_id"
         " JOIN sites s ON s.id = ha.site_id"
         " WHERE hs.status = 'issued' AND hs.due_on <= ?"
-        " ORDER BY hs.due_on, hs.id", (horizon.isoformat(),)).fetchall()
+        " ORDER BY hs.due_on, hs.id", (statement_horizon.isoformat(),)).fetchall()
     due = [{"statement_id": int(row["id"]), "host_name": row["host_name"],
             "site_code": row["site_code"], "due_on": str(row["due_on"]),
             "outstanding_cents": int(row["total_cents"])

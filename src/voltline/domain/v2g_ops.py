@@ -288,15 +288,15 @@ def enrolment_summary(conn: sqlite3.Connection, enrolment_id: int,
 
 def upcoming_dispatches(conn: sqlite3.Connection, today: date, *,
                         within_days: int = 7) -> Record:
-    """Scheduled dispatches starting inside the horizon."""
-    horizon = horizon_after(today, within_days)
+    """Scheduled dispatches starting inside the dispatch_horizon."""
+    dispatch_horizon = horizon_after(today, within_days)
     rows = conn.execute(
         "SELECT d.id, d.starts_at, d.ends_at, d.target_kw,"
         " e.customer_id, e.vehicle_id FROM v2g_dispatches d"
         " JOIN v2g_enrolments e ON e.id = d.v2g_enrolment_id"
         " WHERE d.status = 'scheduled' AND substr(d.starts_at, 1, 10) >= ?"
         " AND substr(d.starts_at, 1, 10) <= ? ORDER BY d.starts_at, d.id",
-        (today.isoformat(), horizon.isoformat())).fetchall()
+        (today.isoformat(), dispatch_horizon.isoformat())).fetchall()
     upcoming = [{"dispatch_id": int(row["id"]),
                  "starts_at": str(row["starts_at"]),
                  "ends_at": str(row["ends_at"]),

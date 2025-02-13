@@ -271,13 +271,13 @@ def expire_policies(conn: sqlite3.Connection, *, actor: str, today: date) -> Rec
 def renewals_due(conn: sqlite3.Connection, today: date, *,
                  within_days: int = 60) -> Record:
     """Active policies ending soon, with claims history attached."""
-    horizon = horizon_after(today, within_days)
+    renewal_horizon = horizon_after(today, within_days)
     rows = conn.execute(
         "SELECT id, policy_number, insurer, cover_kind, ends_on,"
         " annual_premium_cents FROM insurance_policies"
         " WHERE status = 'active' AND ends_on >= ? AND ends_on <= ?"
         " ORDER BY ends_on, id",
-        (today.isoformat(), horizon.isoformat())).fetchall()
+        (today.isoformat(), renewal_horizon.isoformat())).fetchall()
     renewals: list[Record] = []
     for row in rows:
         claims = conn.execute(
