@@ -9,6 +9,7 @@ deliveries keep exhausting is disabled with the reason kept.
 from __future__ import annotations
 
 import sqlite3
+from datetime import date
 
 from voltline.domain.common import (
     apply,
@@ -87,4 +88,47 @@ def set_subscription_status(conn: sqlite3.Connection, subscription_id: int,
             values["disable_reason"] = None
         return apply(conn, "webhook_subscription", subscription_id, actor,
                      **values)
+
+
+def queue_delivery(conn: sqlite3.Connection, subscription_id: int, *,
+                   actor: str, payload_ref: str,
+                   queued_on: date) -> Record:
+    """Queue one event payload for an active subscription."""
+    payload = require_text(payload_ref,
+                           "a delivery references its payload",
+                           code="blank_payload_ref")
+    with transaction(conn):
+        subscription = load(conn, "webhook_subscription", subscription_id)
+        require_status(subscription, "webhook_subscription", ("active",),
+                       "queue deliveries for")
+        return insert(conn, "webhook_delivery", actor,
+                      webhook_subscription_id=subscription_id,
+                      event_type=subscription["event_type"],
+                      status="pending", payload_ref=payload, attempts=0,
+                      queued_on=queued_on.isoformat())
+
+
+def queue_event(conn: sqlite3.Connection, *, actor: str, event_type: str,
+                payload_ref: str, queued_on: date) -> Record:
+    """Fan one event out to every active subscription for it."""
+    if event_type not in WEBHOOK_EVENTS:
+        raise ValidationError(f"unknown webhook event {event_type!r}",
+                              code="bad_event_type")
+    payload = require_text(payload_ref,
+                           "a delivery references its payload",
+                           code="blank_payload_ref")
+    with transaction(conn):
+        subscriptions = conn.execute(
+            "SELECT id FROM webhook_subscriptions WHERE event_type = ?"
+            " AND status = 'active' ORDER BY id",
+            (event_type,)).fetchall()
+        queued = [insert(conn, "webhook_delivery", actor,
+                         webhook_subscription_id=int(row["id"]),
+                         event_type=event_type, status="pending",
+                         payload_ref=payload, attempts=0,
+                         queued_on=queued_on.isoformat())
+                  for row in subscriptions]
+        return {"event_type": event_type, "payload_ref": payload,
+                "queued": len(queued),
+                "delivery_ids": [row["id"] for row in queued]}
 
