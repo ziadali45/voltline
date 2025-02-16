@@ -9,10 +9,11 @@ deliveries keep exhausting is disabled with the reason kept.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from voltline.domain.common import (
     apply,
+    as_int,
     insert,
     load,
     require_status,
@@ -21,6 +22,7 @@ from voltline.domain.common import (
 from voltline.errors import StateError, ValidationError
 from voltline.specs_webhook import WEBHOOK_EVENTS
 from voltline.store import Record, transaction
+from voltline.timeutil import format_ts, resolve_moment
 
 DISABLE_AFTER_EXHAUSTED = 3
 
@@ -131,4 +133,53 @@ def queue_event(conn: sqlite3.Connection, *, actor: str, event_type: str,
         return {"event_type": event_type, "payload_ref": payload,
                 "queued": len(queued),
                 "delivery_ids": [row["id"] for row in queued]}
+
+
+def record_attempt(conn: sqlite3.Connection, delivery_id: int, *,
+                   actor: str, response_status: int | None = None,
+                   error: str | None = None,
+                   at: datetime | None = None) -> Record:
+    """Record one delivery attempt; 2xx delivers, else backoff."""
+    attempt_moment = resolve_moment(at)
+    if response_status is not None and not 100 <= response_status <= 599:
+        raise ValidationError("response status sits outside 100..599",
+                              code="bad_response_status")
+    if response_status is None and not (error or "").strip():
+        raise ValidationError("a failed attempt records its error",
+                              code="blank_attempt_error")
+    with transaction(conn):
+        delivery = load(conn, "webhook_delivery", delivery_id)
+        require_status(delivery, "webhook_delivery",
+                       ("pending", "failed"), "attempt")
+        subscription_id = as_int(delivery, "webhook_subscription_id")
+        subscription = load(conn, "webhook_subscription", subscription_id)
+        attempts = as_int(delivery, "attempts") + 1
+        if response_status is not None and 200 <= response_status < 300:
+            apply(conn, "webhook_subscription", subscription_id, actor,
+                  consecutive_failures=0,
+                  last_delivered_at=format_ts(attempt_moment))
+            return apply(conn, "webhook_delivery", delivery_id, actor,
+                         status="delivered", attempts=attempts,
+                         response_status=response_status,
+                         delivered_at=format_ts(attempt_moment),
+                         next_attempt_at=None, last_error=None)
+        exhausted = attempts >= as_int(subscription, "max_attempts")
+        backoff = timedelta(minutes=2 ** attempts)
+        updated_delivery = apply(
+            conn, "webhook_delivery", delivery_id, actor,
+            status="exhausted" if exhausted else "failed",
+            attempts=attempts, response_status=response_status,
+            last_error=(error or f"HTTP {response_status}")[:500],
+            next_attempt_at=None if exhausted else format_ts(
+                attempt_moment + backoff))
+        if exhausted:
+            failures = as_int(subscription, "consecutive_failures") + 1
+            values: dict[str, object] = {"consecutive_failures": failures}
+            if failures >= DISABLE_AFTER_EXHAUSTED:
+                values["status"] = "disabled"
+                values["disable_reason"] = (
+                    f"{failures} deliveries exhausted in a row")
+            apply(conn, "webhook_subscription", subscription_id, actor,
+                  **values)
+        return updated_delivery
 
