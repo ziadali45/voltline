@@ -14,8 +14,11 @@ from datetime import date, datetime, timedelta
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
+    count_by,
     insert,
     load,
+    permille_of,
     require_status,
     require_text,
 )
@@ -183,3 +186,92 @@ def record_attempt(conn: sqlite3.Connection, delivery_id: int, *,
                   **values)
         return updated_delivery
 
+
+def retry_delivery(conn: sqlite3.Connection, delivery_id: int, *,
+                   actor: str) -> Record:
+    """Requeue an exhausted delivery after the endpoint is fixed."""
+    with transaction(conn):
+        delivery = load(conn, "webhook_delivery", delivery_id)
+        require_status(delivery, "webhook_delivery", ("exhausted",),
+                       "retry")
+        subscription = load(
+            conn, "webhook_subscription",
+            as_int(delivery, "webhook_subscription_id"))
+        require_status(subscription, "webhook_subscription", ("active",),
+                       "retry deliveries for")
+        return apply(conn, "webhook_delivery", delivery_id, actor,
+                     status="pending", attempts=0, next_attempt_at=None,
+                     last_error=None)
+
+
+def due_deliveries(conn: sqlite3.Connection,
+                   at: datetime | None = None) -> Record:
+    """Pending and failed deliveries whose retry time has come."""
+    due_moment = resolve_moment(at)
+    rows = conn.execute(
+        "SELECT d.id, d.event_type, d.payload_ref, d.attempts,"
+        " d.next_attempt_at, s.endpoint_url, s.owner_name"
+        " FROM webhook_deliveries d"
+        " JOIN webhook_subscriptions s ON s.id = d.webhook_subscription_id"
+        " WHERE s.status = 'active' AND (d.status = 'pending'"
+        " OR (d.status = 'failed' AND d.next_attempt_at <= ?))"
+        " ORDER BY d.id", (format_ts(due_moment),)).fetchall()
+    due = [{"delivery_id": int(row["id"]),
+            "event_type": str(row["event_type"]),
+            "payload_ref": str(row["payload_ref"]),
+            "attempts": int(row["attempts"]),
+            "next_attempt_at": row["next_attempt_at"],
+            "endpoint_url": str(row["endpoint_url"]),
+            "owner_name": str(row["owner_name"])} for row in rows]
+    return {"at": format_ts(due_moment), "due": due,
+            "due_count": len(due)}
+
+
+def subscription_summary(conn: sqlite3.Connection,
+                         subscription_id: int) -> Record:
+    """One subscription: delivery outcomes and failure streak."""
+    subscription = load(conn, "webhook_subscription", subscription_id)
+    deliveries = conn.execute(
+        "SELECT status, attempts FROM webhook_deliveries"
+        " WHERE webhook_subscription_id = ?",
+        (subscription_id,)).fetchall()
+    delivered = sum(1 for row in deliveries
+                    if row["status"] == "delivered")
+    decided = sum(1 for row in deliveries
+                  if row["status"] in ("delivered", "exhausted"))
+    return {"subscription_id": subscription_id,
+            "owner_name": subscription["owner_name"],
+            "event_type": subscription["event_type"],
+            "status": subscription["status"],
+            "deliveries": len(deliveries),
+            "by_status": count_by(row["status"] for row in deliveries),
+            "delivery_permille": permille_of(delivered, decided)
+            if decided else None,
+            "attempts": sum(int(row["attempts"]) for row in deliveries),
+            "consecutive_failures": as_int(subscription,
+                                           "consecutive_failures"),
+            "last_delivered_at": subscription.get("last_delivered_at")}
+
+
+def webhook_report(conn: sqlite3.Connection, start: date,
+                   end: date) -> Record:
+    """Delivery health for payloads queued in a period."""
+    period = checked_period(start, end)
+    rows = conn.execute(
+        "SELECT status, event_type, attempts FROM webhook_deliveries"
+        " WHERE queued_on >= ? AND queued_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    subscriptions = conn.execute(
+        "SELECT status FROM webhook_subscriptions").fetchall()
+    delivered = sum(1 for row in rows if row["status"] == "delivered")
+    decided = sum(1 for row in rows
+                  if row["status"] in ("delivered", "exhausted"))
+    return {"period": period, "deliveries": len(rows),
+            "by_status": count_by(row["status"] for row in rows),
+            "by_event": count_by(row["event_type"] for row in rows),
+            "delivery_permille": permille_of(delivered, decided)
+            if decided else None,
+            "attempts": sum(int(row["attempts"]) for row in rows),
+            "subscriptions": len(subscriptions),
+            "subscriptions_by_status": count_by(
+                row["status"] for row in subscriptions)}
