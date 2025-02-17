@@ -48,6 +48,7 @@ from voltline.cli_support import SUPPORT_VERBS
 from voltline.cli_tax import TAX_VERBS
 from voltline.cli_technician import TECHNICIAN_VERBS
 from voltline.cli_v2g import V2G_VERBS
+from voltline.cli_webhook import WEBHOOK_VERBS
 from voltline.cli_workflows import WORKFLOW_VERBS
 from voltline.errors import PartialError, VoltlineError
 from voltline.observability import (
@@ -94,6 +95,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     TAX_VERBS,
     CARBON_VERBS,
     V2G_VERBS,
+    WEBHOOK_VERBS,
 )
 
 
