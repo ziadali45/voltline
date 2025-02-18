@@ -83,3 +83,53 @@ def test_fan_out(conn: sqlite3.Connection) -> None:
         payload_ref="fault:7", queued_on=date(2026, 12, 10))
     assert empty["queued"] == 0
 
+
+def test_successful_attempt(conn: sqlite3.Connection) -> None:
+    subscription = _subscription(conn)
+    delivery = _queued(conn, subscription)
+    delivered = webhook_ops.record_attempt(
+        conn, rid(delivery), actor=ACTOR, response_status=204, at=AT)
+    assert delivered["status"] == "delivered"
+    assert delivered["attempts"] == 1
+    summary = webhook_ops.subscription_summary(conn, rid(subscription))
+    assert summary["delivery_permille"] == 1000
+    assert summary["last_delivered_at"] is not None
+    with pytest.raises(StateError, match="attempt"):
+        webhook_ops.record_attempt(
+            conn, rid(delivery), actor=ACTOR, response_status=200, at=AT)
+
+
+def test_backoff_and_exhaustion(conn: sqlite3.Connection) -> None:
+    subscription = _subscription(conn, max_attempts=2)
+    delivery = _queued(conn, subscription)
+    failed = webhook_ops.record_attempt(
+        conn, rid(delivery), actor=ACTOR, response_status=500, at=AT)
+    assert failed["status"] == "failed"
+    assert failed["next_attempt_at"] == "2026-12-10T12:02:00Z"
+    due_now = webhook_ops.due_deliveries(conn, at=AT)
+    assert due_now["due_count"] == 0
+    due_later = webhook_ops.due_deliveries(
+        conn, at=datetime(2026, 12, 10, 12, 3, tzinfo=UTC))
+    assert due_later["due_count"] == 1
+    exhausted = webhook_ops.record_attempt(
+        conn, rid(delivery), actor=ACTOR, error="connection refused",
+        at=datetime(2026, 12, 10, 12, 3, tzinfo=UTC))
+    assert exhausted["status"] == "exhausted"
+    retried = webhook_ops.retry_delivery(
+        conn, rid(delivery), actor=ACTOR)
+    assert retried["status"] == "pending" and retried["attempts"] == 0
+
+
+def test_auto_disable_after_streak(conn: sqlite3.Connection) -> None:
+    subscription = _subscription(conn, max_attempts=1)
+    for index in range(3):
+        delivery = _queued(conn, subscription, ref=f"session:{index}")
+        webhook_ops.record_attempt(
+            conn, rid(delivery), actor=ACTOR, response_status=503, at=AT)
+    summary = webhook_ops.subscription_summary(conn, rid(subscription))
+    assert summary["status"] == "disabled"
+    assert summary["consecutive_failures"] == 3
+    reactivated = webhook_ops.set_subscription_status(
+        conn, rid(subscription), actor=ACTOR, status="active")
+    assert reactivated["consecutive_failures"] == 0
+
