@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date, datetime
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR
+from conftest import ACTOR, cli_json
 from voltline.domain import webhook_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -133,3 +134,35 @@ def test_auto_disable_after_streak(conn: sqlite3.Connection) -> None:
         conn, rid(subscription), actor=ACTOR, status="active")
     assert reactivated["consecutive_failures"] == 0
 
+
+def test_webhook_report(conn: sqlite3.Connection) -> None:
+    subscription = _subscription(conn)
+    delivery = _queued(conn, subscription)
+    webhook_ops.record_attempt(
+        conn, rid(delivery), actor=ACTOR, response_status=200, at=AT)
+    _queued(conn, subscription, ref="session:43")
+    report = webhook_ops.webhook_report(
+        conn, date(2026, 12, 1), date(2026, 12, 31))
+    assert report["deliveries"] == 2
+    assert report["by_event"] == {"session.completed": 2}
+    assert report["delivery_permille"] == 1000
+    assert report["subscriptions"] == 1
+
+
+def test_webhook_cli(db_path: Path, cli_network: dict[str, int]) -> None:
+    subscription = cli_json(
+        db_path, "webhook-subscription", "subscribe",
+        "--owner-name", "Partner Portal",
+        "--endpoint-url", "https://hooks.example.com/voltline",
+        "--event-type", "session.completed")
+    subscription_id = str(subscription["id"])
+    delivery = cli_json(
+        db_path, "webhook-subscription", "queue", subscription_id,
+        "--payload-ref", "session:42", "--queued-on", "2026-12-10")
+    attempted = cli_json(
+        db_path, "webhook-delivery", "attempt", str(delivery["id"]),
+        "--response-status", "204", "--at", "2026-12-10T12:00:00Z")
+    assert attempted["status"] == "delivered"
+    summary = cli_json(
+        db_path, "webhook-subscription", "summary", subscription_id)
+    assert summary["delivery_permille"] == 1000
