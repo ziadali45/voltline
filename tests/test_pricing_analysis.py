@@ -42,8 +42,7 @@ def test_tariff_fee_composition(network: dict[str, Record], conn: sqlite3.Connec
 def test_tariff_tax_yield(network: dict[str, Record], conn: sqlite3.Connection) -> None:
     completed_session(conn, network, day=1)
     taxed_tariff = make(conn, "tariff", name="Taxed Ten", tax_bps=1000,
-                        energy_rate_cents_per_kwh=45, session_fee_cents=50,
-                        status="active")
+                        energy_rate_cents_per_kwh=45, session_fee_cents=50, status="active")
     _priced_session(network, conn, taxed_tariff, 2, 21_000_000)
     tax_report = pricing_analysis.tax_yield(conn, *DEC)
     tax_by_bps = {row["tax_bps"]: row for row in tax_report["rates"]}

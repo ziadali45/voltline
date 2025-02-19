@@ -84,8 +84,7 @@ def activate_service_contract(conn: sqlite3.Connection, contract_id: int,
             raise ConflictError(
                 f"site already covered by active contract {int(live['id'])}",
                 code="contract_overlap")
-        return apply(conn, "service_contract", contract_id, actor,
-                     status="active")
+        return apply(conn, "service_contract", contract_id, actor, status="active")
 
 
 def suspend_service_contract(conn: sqlite3.Connection, contract_id: int, *, actor: str) -> Record:
