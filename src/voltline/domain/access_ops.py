@@ -64,8 +64,7 @@ def unblock_credential(conn: sqlite3.Connection, credential_id: int,
                 f"credential {credential_id} expired"
                 f" {credential['expires_on']}; issue a replacement",
                 code="credential_expired")
-        return apply(conn, "access_credential", credential_id, actor,
-                     status="active")
+        return apply(conn, "access_credential", credential_id, actor, status="active")
 
 
 def revoke_credential(conn: sqlite3.Connection, credential_id: int, *, actor: str) -> Record:

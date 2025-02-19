@@ -93,8 +93,7 @@ def activate_policy(conn: sqlite3.Connection, policy_id: int, *,
                    insurance_policy_id=policy_id, status="due",
                    due_on=add_months(start, index).isoformat(),
                    amount_cents=base + (remainder if index == 0 else 0))
-        updated = apply(conn, "insurance_policy", policy_id, actor,
-                        status="active")
+        updated = apply(conn, "insurance_policy", policy_id, actor, status="active")
         return {"policy": updated, "instalments_created": instalments,
                 "first_instalment_cents": base + remainder,
                 "regular_instalment_cents": base}
@@ -158,8 +157,7 @@ def reinstate_policy(conn: sqlite3.Connection, policy_id: int, *, actor: str) ->
             raise StateError(f"policy {policy_id} still has {overdue['n']} "
                              "overdue instalment(s); pay them first",
                              code="premiums_overdue")
-        return apply(conn, "insurance_policy", policy_id, actor,
-                     status="active")
+        return apply(conn, "insurance_policy", policy_id, actor, status="active")
 
 
 def report_claim(conn: sqlite3.Connection, policy_id: int, *, actor: str,

@@ -74,8 +74,7 @@ def activate_constraint(conn: sqlite3.Connection, constraint_id: int,
                 f"constraint {constraint_id} window"
                 f" {constraint['starts_at']}..{constraint['ends_at']}"
                 f" does not include {stamp}", code="constraint_not_current")
-        return apply(conn, "grid_constraint", constraint_id, actor,
-                     status="active")
+        return apply(conn, "grid_constraint", constraint_id, actor, status="active")
 
 
 def lift_constraint(conn: sqlite3.Connection, constraint_id: int, *, actor: str) -> Record:

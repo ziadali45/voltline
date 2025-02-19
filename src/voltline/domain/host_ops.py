@@ -79,8 +79,7 @@ def activate_agreement(conn: sqlite3.Connection, agreement_id: int, *, actor: st
             raise StateError(f"agreement {clash['id']} already pays this "
                              "site's host for an overlapping term",
                              code="host_agreement_overlap")
-        return apply(conn, "host_agreement", agreement_id, actor,
-                     status="active")
+        return apply(conn, "host_agreement", agreement_id, actor, status="active")
 
 
 def suspend_agreement(conn: sqlite3.Connection, agreement_id: int, *,
