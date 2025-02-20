@@ -27,8 +27,7 @@ ACCESS_CREDENTIAL = entity("access_credential", "access_credentials",
 ACCESS_GRANT = entity("access_grant", "access_grants",
     "Permission for one credential to charge at one site in a window.",
     ref_to("access_credential"), ref_to("site"),
-    status(GRANT_STATUSES, "granted"),
-    day("starts_on", required=True, indexed=True),
+    status(GRANT_STATUSES, "granted"), day("starts_on", required=True, indexed=True),
     day("ends_on"),
     text("granted_by", max_length=120))
 
