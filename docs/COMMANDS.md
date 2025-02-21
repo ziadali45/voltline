@@ -54,7 +54,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `tax-jurisdiction`, `tax-rate`, `tax-filing`, `emission-factor`,
 `offset-project`, `offset-retirement`, `v2g-enrolment`,
 `v2g-dispatch`, `v2g-earning`, `webhook-subscription`,
-`webhook-delivery`.
+`webhook-delivery`, `fraud-case`, `fraud-signal`,
+`account-hold`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
