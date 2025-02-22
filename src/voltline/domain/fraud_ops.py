@@ -10,17 +10,20 @@ automatically — holds are separate decisions.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, datetime
 
 from voltline.domain.common import (
     apply,
+    as_int,
     insert,
     load,
     require_status,
     require_text,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.specs_fraud import SIGNAL_KINDS, SIGNAL_SOURCES
 from voltline.store import Record, transaction
+from voltline.timeutil import format_ts
 
 OUTCOMES = ("confirmed", "cleared", "inconclusive")
 
@@ -73,4 +76,67 @@ def _rescore(conn: sqlite3.Connection, case_id: int, actor: str) -> int:
     score = min(1000, int(row["total"]))
     apply(conn, "fraud_case", case_id, actor, risk_score=score)
     return score
+
+
+def add_signal(conn: sqlite3.Connection, case_id: int, *, actor: str,
+               kind: str, source: str, score: int,
+               observed_at: datetime, detail: str) -> Record:
+    """Add scored evidence to a live case and rescore it."""
+    if kind not in SIGNAL_KINDS:
+        raise ValidationError(f"unknown signal kind {kind!r}",
+                              code="bad_signal_kind")
+    if source not in SIGNAL_SOURCES:
+        raise ValidationError(f"unknown signal source {source!r}",
+                              code="bad_signal_source")
+    if not 1 <= score <= 1000:
+        raise ValidationError("signal score sits outside 1..1000",
+                              code="bad_signal_score")
+    detail = require_text(detail, "a signal states what was observed",
+                          code="blank_signal_detail")
+    with transaction(conn):
+        case = load(conn, "fraud_case", case_id)
+        require_status(case, "fraud_case", ("open", "investigating"),
+                       "add signals to")
+        signal = insert(conn, "fraud_signal", actor,
+                        fraud_case_id=case_id, kind=kind, source=source,
+                        score=score, observed_at=format_ts(observed_at),
+                        detail=detail)
+        total = _rescore(conn, case_id, actor)
+        return {**signal, "case_risk_score": total}
+
+
+def dismiss_signal(conn: sqlite3.Connection, signal_id: int, *,
+                   actor: str, reason: str) -> Record:
+    """Dismiss a signal as explained, and rescore its case."""
+    grounds = require_text(reason, "dismissing a signal states why",
+                           code="blank_dismissal")
+    with transaction(conn):
+        signal = load(conn, "fraud_signal", signal_id)
+        if signal.get("dismissed_reason") is not None:
+            raise StateError(f"signal {signal_id} is already dismissed",
+                             code="signal_dismissed")
+        dismissed = apply(conn, "fraud_signal", signal_id, actor,
+                          dismissed_reason=grounds)
+        total = _rescore(conn, as_int(signal, "fraud_case_id"), actor)
+        return {**dismissed, "case_risk_score": total}
+
+
+def close_case(conn: sqlite3.Connection, case_id: int, *, actor: str,
+               outcome: str, closed_on: date,
+               outcome_note: str) -> Record:
+    """Close a case with an outcome and the reasoning kept."""
+    if outcome not in OUTCOMES:
+        raise ValidationError(f"unknown case outcome {outcome!r}",
+                              code="bad_outcome")
+    note = require_text(outcome_note, "closing a case states the outcome",
+                        code="blank_outcome_note")
+    with transaction(conn):
+        case = load(conn, "fraud_case", case_id)
+        require_status(case, "fraud_case", ("open", "investigating"),
+                       "close")
+        if closed_on.isoformat() < str(case["opened_on"]):
+            raise ValidationError("a case cannot close before it opened",
+                                  code="closed_before_opened")
+        return apply(conn, "fraud_case", case_id, actor, status=outcome,
+                     closed_on=closed_on.isoformat(), outcome_note=note)
 
