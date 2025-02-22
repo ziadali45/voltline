@@ -21,7 +21,7 @@ from voltline.domain.common import (
     require_text,
 )
 from voltline.errors import StateError, ValidationError
-from voltline.specs_fraud import SIGNAL_KINDS, SIGNAL_SOURCES
+from voltline.specs_fraud import HOLD_KINDS, SIGNAL_KINDS, SIGNAL_SOURCES
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts
 
@@ -139,4 +139,70 @@ def close_case(conn: sqlite3.Connection, case_id: int, *, actor: str,
                                   code="closed_before_opened")
         return apply(conn, "fraud_case", case_id, actor, status=outcome,
                      closed_on=closed_on.isoformat(), outcome_note=note)
+
+
+def place_hold(conn: sqlite3.Connection, *, actor: str, customer_id: int,
+               kind: str, reason: str, placed_on: date,
+               expires_on: date,
+               fraud_case_id: int | None = None) -> Record:
+    """Place a time-boxed hold; one live hold per kind per customer."""
+    if kind not in HOLD_KINDS:
+        raise ValidationError(f"unknown hold kind {kind!r}",
+                              code="bad_hold_kind")
+    reason = require_text(reason, "a hold states its grounds",
+                          code="blank_hold_reason")
+    if expires_on < placed_on:
+        raise ValidationError("a hold cannot expire before it is placed",
+                              code="hold_expires_before_placed")
+    with transaction(conn):
+        load(conn, "customer", customer_id)
+        if fraud_case_id is not None:
+            case = load(conn, "fraud_case", fraud_case_id)
+            if as_int(case, "customer_id") != customer_id:
+                raise StateError(f"case {fraud_case_id} is not about "
+                                 f"customer {customer_id}",
+                                 code="case_customer_mismatch")
+        live = conn.execute(
+            "SELECT id FROM account_holds WHERE customer_id = ?"
+            " AND kind = ? AND status = 'active'",
+            (customer_id, kind)).fetchone()
+        if live is not None:
+            raise StateError(f"customer {customer_id} already has a live "
+                             f"{kind} hold {live['id']}",
+                             code="hold_already_active")
+        return insert(conn, "account_hold", actor,
+                      customer_id=customer_id,
+                      fraud_case_id=fraud_case_id, kind=kind,
+                      status="active", reason=reason,
+                      placed_on=placed_on.isoformat(),
+                      expires_on=expires_on.isoformat())
+
+
+def release_hold(conn: sqlite3.Connection, hold_id: int, *, actor: str,
+                 released_on: date, reason: str) -> Record:
+    """Release a hold early, with grounds recorded."""
+    grounds = require_text(reason, "releasing a hold states why",
+                           code="blank_release")
+    with transaction(conn):
+        hold = load(conn, "account_hold", hold_id)
+        require_status(hold, "account_hold", ("active",), "release")
+        return apply(conn, "account_hold", hold_id, actor,
+                     status="released",
+                     released_on=released_on.isoformat(),
+                     release_reason=grounds)
+
+
+def sweep_holds(conn: sqlite3.Connection, *, actor: str,
+                today: date) -> Record:
+    """Expire active holds whose expiry date has passed."""
+    with transaction(conn):
+        rows = conn.execute(
+            "SELECT id FROM account_holds WHERE status = 'active'"
+            " AND expires_on < ? ORDER BY id",
+            (today.isoformat(),)).fetchall()
+        for row in rows:
+            apply(conn, "account_hold", int(row["id"]), actor,
+                  status="expired")
+        return {"today": today.isoformat(), "expired": len(rows),
+                "hold_ids": [int(row["id"]) for row in rows]}
 
