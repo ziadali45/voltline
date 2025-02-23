@@ -15,8 +15,12 @@ from datetime import date, datetime
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
+    count_by,
+    horizon_after,
     insert,
     load,
+    permille_of,
     require_status,
     require_text,
 )
@@ -206,3 +210,77 @@ def sweep_holds(conn: sqlite3.Connection, *, actor: str,
         return {"today": today.isoformat(), "expired": len(rows),
                 "hold_ids": [int(row["id"]) for row in rows]}
 
+
+def customer_risk(conn: sqlite3.Connection, customer_id: int,
+                  today: date) -> Record:
+    """One customer: live case score, holds and signal mix."""
+    load(conn, "customer", customer_id)
+    cases = conn.execute(
+        "SELECT status, risk_score, exposure_cents FROM fraud_cases"
+        " WHERE customer_id = ?", (customer_id,)).fetchall()
+    holds = conn.execute(
+        "SELECT kind, status, expires_on FROM account_holds"
+        " WHERE customer_id = ?", (customer_id,)).fetchall()
+    signals = conn.execute(
+        "SELECT s.kind FROM fraud_signals s"
+        " JOIN fraud_cases c ON c.id = s.fraud_case_id"
+        " WHERE c.customer_id = ? AND s.dismissed_reason IS NULL",
+        (customer_id,)).fetchall()
+    live = [row for row in cases
+            if row["status"] in ("open", "investigating")]
+    return {"customer_id": customer_id, "today": today.isoformat(),
+            "cases": len(cases),
+            "by_status": count_by(row["status"] for row in cases),
+            "live_risk_score": max((int(row["risk_score"]) for row in live),
+                                   default=0),
+            "exposure_cents": sum(int(row["exposure_cents"])
+                                  for row in live),
+            "active_holds": [str(row["kind"]) for row in holds
+                             if row["status"] == "active"],
+            "signals_by_kind": count_by(row["kind"] for row in signals)}
+
+
+def holds_expiring(conn: sqlite3.Connection, today: date, *,
+                   within_days: int = 14) -> Record:
+    """Active holds expiring inside the horizon, soonest first."""
+    hold_horizon = horizon_after(today, within_days)
+    rows = conn.execute(
+        "SELECT id, customer_id, kind, expires_on FROM account_holds"
+        " WHERE status = 'active' AND expires_on <= ?"
+        " ORDER BY expires_on, id",
+        (hold_horizon.isoformat(),)).fetchall()
+    expiring = [{"hold_id": int(row["id"]),
+                 "customer_id": int(row["customer_id"]),
+                 "kind": str(row["kind"]),
+                 "expires_on": str(row["expires_on"]),
+                 "overdue": str(row["expires_on"]) < today.isoformat()}
+                for row in rows]
+    return {"today": today.isoformat(), "within_days": within_days,
+            "expiring": expiring, "hold_count": len(expiring)}
+
+
+def fraud_report(conn: sqlite3.Connection, start: date,
+                 end: date) -> Record:
+    """Case outcomes and signal mix for cases opened in range."""
+    period = checked_period(start, end)
+    cases = conn.execute(
+        "SELECT status, risk_score, exposure_cents FROM fraud_cases"
+        " WHERE opened_on >= ? AND opened_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    signals = conn.execute(
+        "SELECT s.kind, s.source FROM fraud_signals s"
+        " JOIN fraud_cases c ON c.id = s.fraud_case_id"
+        " WHERE c.opened_on >= ? AND c.opened_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    closed = [row for row in cases if row["status"] in OUTCOMES]
+    confirmed = sum(1 for row in cases if row["status"] == "confirmed")
+    return {"period": period, "cases": len(cases),
+            "by_status": count_by(row["status"] for row in cases),
+            "confirmed_permille": permille_of(confirmed, len(closed))
+            if closed else None,
+            "exposure_cents": sum(int(row["exposure_cents"])
+                                  for row in cases),
+            "signals": len(signals),
+            "signals_by_kind": count_by(row["kind"] for row in signals),
+            "signals_by_source": count_by(row["source"]
+                                          for row in signals)}
