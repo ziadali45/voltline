@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date, datetime
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, make
+from conftest import ACTOR, cli_json, make
 from voltline.domain import fraud_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -85,3 +86,87 @@ def test_close_case(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
     reopened = _case(conn, network)
     assert reopened["status"] == "open"
 
+
+def _hold(conn: sqlite3.Connection, network: dict[str, Record],
+          **kw: object) -> Record:
+    values: dict[str, object] = {
+        "actor": ACTOR, "customer_id": rid(network["customer"]),
+        "kind": "charging", "reason": "velocity investigation",
+        "placed_on": date(2026, 12, 10),
+        "expires_on": date(2026, 12, 24), **kw}
+    return fraud_ops.place_hold(conn, **values)  # type: ignore[arg-type]
+
+
+def test_holds(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    case = _case(conn, network)
+    hold = _hold(conn, network, fraud_case_id=rid(case))
+    assert hold["status"] == "active"
+    with pytest.raises(StateError) as duplicate:
+        _hold(conn, network)
+    assert duplicate.value.code == "hold_already_active"
+    payments = _hold(conn, network, kind="payments")
+    assert payments["kind"] == "payments"
+    released = fraud_ops.release_hold(
+        conn, rid(hold), actor=ACTOR, released_on=date(2026, 12, 15),
+        reason="customer verified identity")
+    assert released["status"] == "released"
+    other = make(conn, "customer")
+    with pytest.raises(StateError) as mismatch:
+        _hold(conn, network, customer_id=rid(other), kind="full_account",
+              fraud_case_id=rid(case))
+    assert mismatch.value.code == "case_customer_mismatch"
+
+
+def test_hold_sweep_and_expiring(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    _hold(conn, network)
+    expiring = fraud_ops.holds_expiring(
+        conn, date(2026, 12, 20), within_days=14)
+    assert expiring["hold_count"] == 1
+    swept = fraud_ops.sweep_holds(conn, actor=ACTOR,
+                                  today=date(2026, 12, 25))
+    assert swept["expired"] == 1
+    again = fraud_ops.sweep_holds(conn, actor=ACTOR,
+                                  today=date(2026, 12, 26))
+    assert again["expired"] == 0
+
+
+def test_customer_risk_and_report(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    case = _case(conn, network)
+    _signal(conn, case)
+    _hold(conn, network, fraud_case_id=rid(case))
+    risk = fraud_ops.customer_risk(
+        conn, rid(network["customer"]), date(2026, 12, 12))
+    assert risk["live_risk_score"] == 300
+    assert risk["active_holds"] == ["charging"]
+    assert risk["signals_by_kind"] == {"velocity": 1}
+    fraud_ops.close_case(
+        conn, rid(case), actor=ACTOR, outcome="cleared",
+        closed_on=date(2026, 12, 20), outcome_note="Legitimate fleet use")
+    report = fraud_ops.fraud_report(
+        conn, date(2026, 12, 1), date(2026, 12, 31))
+    assert report["cases"] == 1
+    assert report["confirmed_permille"] == 0
+    assert report["signals_by_source"] == {"rule_engine": 1}
+
+
+def test_fraud_cli(db_path: Path, cli_network: dict[str, int]) -> None:
+    case = cli_json(
+        db_path, "fraud-case", "open", "--customer-id", "1",
+        "--summary", "Velocity pattern", "--opened-on", "2026-12-10",
+        "--exposure-cents", "25000")
+    case_id = str(case["id"])
+    signal = cli_json(
+        db_path, "fraud-case", "add-signal", case_id,
+        "--kind", "velocity", "--source", "rule_engine",
+        "--score", "300", "--observed-at", "2026-12-10T09:00:00Z",
+        "--detail", "14 sessions in an hour")
+    assert signal["case_risk_score"] == 300
+    hold = cli_json(
+        db_path, "account-hold", "place", "--customer-id", "1",
+        "--kind", "charging", "--reason", "investigation",
+        "--placed-on", "2026-12-10", "--expires-on", "2026-12-24",
+        "--fraud-case-id", case_id)
+    assert hold["status"] == "active"
+    risk = cli_json(db_path, "customer", "fraud-risk", "1",
+                    "--today", "2026-12-12")
+    assert risk["live_risk_score"] == 300
