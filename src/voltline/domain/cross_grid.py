@@ -7,6 +7,7 @@ from datetime import date
 
 from voltline.domain.common import (
     POWER_BANDS,
+    SESSION_SHARE,
     period_bands,
     period_labels,
 )
@@ -37,7 +38,7 @@ def site_city_sessions(conn: sqlite3.Connection, start: date, end: date) -> Reco
         "BY city ORDER BY sites DESC, city",
         start, end, rows_key="cities", strs=("city", ), ints=("sites",
         "charge_points", "connectors", "sessions", "energy_mwh", "amount_cents", "customers",
-        "idle_minutes"), derived=(("session_share_permille", "share", "sessions", "sessions"),
+        "idle_minutes"), derived=(SESSION_SHARE,
         ("sessions_per_site_milli", "avg_milli", "sessions", "sites"),
         ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions")),
         totals=("sites", "sessions", "energy_mwh", "amount_cents"))
@@ -86,7 +87,7 @@ def charge_point_model_sessions(conn: sqlite3.Connection, start: date, end: date
         "DESC, model",
         start, end, rows_key="models", strs=("model", ), ints=("charge_points",
         "connectors", "sites", "sessions", "energy_mwh", "amount_cents", "customers"),
-        derived=(("session_share_permille", "share", "sessions", "sessions"),
+        derived=(SESSION_SHARE,
         ("sessions_per_point_milli", "avg_milli", "sessions", "charge_points"),
         ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions")),
         totals=("charge_points", "sessions", "energy_mwh", "amount_cents"))
