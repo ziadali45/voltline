@@ -7,6 +7,7 @@ from datetime import date
 
 from voltline.domain.common import (
     CREDIT_BANDS,
+    SESSION_SHARE,
     band_report,
     label_report,
     period_bands,
@@ -35,8 +36,7 @@ def vehicle_model_sessions(conn: sqlite3.Connection, start: date, end: date) -> 
         start, end, rows_key="models", strs=("model", ), totals=("sessions",
         "energy_mwh", "amount_cents"), ints=("sessions", "energy_mwh",
         "amount_cents", "tax_cents", "idle_minutes", "customers", "vehicles"),
-        derived=(("session_share_permille", "share", "sessions", "sessions"),
-        ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions"),
+        derived=(SESSION_SHARE, ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions"),
         ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions")))
 
 
@@ -113,8 +113,7 @@ def vehicle_charge_band_sessions(conn: sqlite3.Connection, start: date, end: dat
         "under_50kw", "50_to_149kw", "150_plus_kw"), totals=("sessions", "energy_mwh",
         "amount_cents"), ints=("sessions", "energy_mwh", "amount_cents",
         "tax_cents", "idle_minutes", "vehicles", "customers"),
-        derived=(("session_share_permille", "share", "sessions", "sessions"),
-        ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions"),
+        derived=(SESSION_SHARE, ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions"),
         ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions")))
 
 
