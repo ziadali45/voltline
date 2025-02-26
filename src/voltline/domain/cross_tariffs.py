@@ -6,6 +6,8 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import (
+    SESSION_AMOUNT_AVERAGE,
+    SESSION_ENERGY_AVERAGE,
     SESSION_SHARE,
     TAX_BANDS,
     band_report,
@@ -36,9 +38,7 @@ def tariff_session_fee_band_sessions(conn: sqlite3.Connection, start: date, end:
         "under_50", "50_to_99", "100_plus"), totals=("tariffs", "sessions", "energy_mwh",
         "amount_cents"), ints=("tariffs", "sessions", "energy_mwh",
         "amount_cents", "tax_cents", "idle_minutes", "customers", "connectors"),
-        derived=(SESSION_SHARE,
-        ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions"),
-        ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions")))
+        derived=(SESSION_SHARE, SESSION_AMOUNT_AVERAGE, SESSION_ENERGY_AVERAGE))
 
 
 def tariff_min_charge_band_sessions(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -63,8 +63,7 @@ def tariff_min_charge_band_sessions(conn: sqlite3.Connection, start: date, end: 
         labels=("no_minimum", "under_500", "500_to_999", "1000_plus"), totals=("tariffs",
         "sessions", "amount_cents"), ints=("tariffs", "sessions",
         "energy_mwh", "amount_cents", "idle_minutes", "customers", "connectors"),
-        derived=(SESSION_SHARE,
-        ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions"),
+        derived=(SESSION_SHARE, SESSION_AMOUNT_AVERAGE,
         ("sessions_per_tariff_milli", "avg_milli", "sessions", "tariffs")))
 
 
@@ -91,7 +90,7 @@ def tariff_idle_grace_band_sessions(conn: sqlite3.Connection, start: date, end: 
         "amount_cents"), ints=("tariffs", "sessions", "energy_mwh",
         "amount_cents", "idle_minutes", "customers", "connectors"),
         derived=(("idle_per_session_milli", "avg_milli", "idle_minutes", "sessions"),
-        ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions"), SESSION_SHARE))
+        SESSION_AMOUNT_AVERAGE, SESSION_SHARE))
 
 
 def tariff_tax_band_sessions(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -141,7 +140,7 @@ def tariff_band_count_band_sessions(conn: sqlite3.Connection, start: date, end: 
         ints=("tariffs", "sessions", "energy_mwh", "amount_cents",
         "idle_minutes", "customers", "connectors"),
         derived=(SESSION_SHARE, ("sessions_per_tariff_milli", "avg_milli", "sessions", "tariffs"),
-        ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions")))
+        SESSION_AMOUNT_AVERAGE))
 
 
 def tariff_status_bands(conn: sqlite3.Connection) -> Record:
