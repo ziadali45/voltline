@@ -7,7 +7,10 @@ from datetime import date
 
 from voltline.domain.common import (
     CREDIT_BANDS,
+    SESSION_AMOUNT_AVERAGE,
+    SESSION_ENERGY_AVERAGE,
     SESSION_SHARE,
+    SESSIONS_PER_CUSTOMER,
     band_report,
     label_report,
     period_bands,
@@ -36,8 +39,7 @@ def vehicle_model_sessions(conn: sqlite3.Connection, start: date, end: date) -> 
         start, end, rows_key="models", strs=("model", ), totals=("sessions",
         "energy_mwh", "amount_cents"), ints=("sessions", "energy_mwh",
         "amount_cents", "tax_cents", "idle_minutes", "customers", "vehicles"),
-        derived=(SESSION_SHARE, ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions"),
-        ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions")))
+        derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE, SESSION_AMOUNT_AVERAGE))
 
 
 def customer_email_domain_notifications(conn: sqlite3.Connection) -> Record:
@@ -113,8 +115,7 @@ def vehicle_charge_band_sessions(conn: sqlite3.Connection, start: date, end: dat
         "under_50kw", "50_to_149kw", "150_plus_kw"), totals=("sessions", "energy_mwh",
         "amount_cents"), ints=("sessions", "energy_mwh", "amount_cents",
         "tax_cents", "idle_minutes", "vehicles", "customers"),
-        derived=(SESSION_SHARE, ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions"),
-        ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions")))
+        derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE, SESSION_AMOUNT_AVERAGE))
 
 
 def customer_joined_weekday_sessions(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -141,8 +142,7 @@ def customer_joined_weekday_sessions(conn: sqlite3.Connection, start: date, end:
         totals=("customers", "sessions", "energy_mwh", "amount_cents"),
         ints=("customers", "sessions", "energy_mwh", "amount_cents", "idle_minutes",
         "connectors", "tariffs"),
-        derived=(("sessions_per_customer_milli", "avg_milli", "sessions", "customers"),
-        ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions"),
+        derived=(SESSIONS_PER_CUSTOMER, SESSION_AMOUNT_AVERAGE,
         ("energy_per_customer_milli_mwh", "avg_milli", "energy_mwh", "customers")))
 
 

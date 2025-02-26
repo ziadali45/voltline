@@ -7,7 +7,9 @@ from datetime import date
 
 from voltline.domain.common import (
     CREDIT_BANDS,
+    SESSION_AMOUNT_AVERAGE,
     SESSION_SHARE,
+    SESSIONS_PER_CUSTOMER,
     period_bands,
     period_labels,
 )
@@ -33,9 +35,7 @@ def session_tariff_currency_customers(conn: sqlite3.Connection, start: date, end
         "scs.ended_at < ? GROUP BY currency ORDER BY sessions DESC, currency",
         start, end, rows_key="currencies", strs=("currency", ), ints=("sessions",
         "energy_mwh", "amount_cents", "tax_cents", "idle_minutes", "customers", "connectors",
-        "tariffs"), derived=(SESSION_SHARE,
-        ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions"),
-        ("sessions_per_customer_milli", "avg_milli", "sessions", "customers")),
+        "tariffs"), derived=(SESSION_SHARE, SESSION_AMOUNT_AVERAGE, SESSIONS_PER_CUSTOMER),
         totals=("sessions", "energy_mwh"))
 
 
