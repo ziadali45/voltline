@@ -7,6 +7,10 @@ from datetime import date
 
 from voltline.domain.common import (
     POWER_BANDS,
+    SESSION_AMOUNT_AVERAGE,
+    SESSION_ENERGY_AVERAGE,
+    SESSION_SHARE,
+    SESSIONS_PER_CUSTOMER,
     WEEKDAY_NAMES,
     label_report,
     period_bands,
@@ -37,9 +41,7 @@ def session_weekday_band_customers(conn: sqlite3.Connection, start: date, end: d
         totals=("sessions", "energy_mwh", "amount_cents"),
         ints=("sessions", "energy_mwh", "amount_cents", "idle_minutes", "customers",
         "connectors", "vehicles"),
-        derived=(("session_share_permille", "share", "sessions", "sessions"),
-        ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions"),
-        ("sessions_per_customer_milli", "avg_milli", "sessions", "customers")))
+        derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE, SESSIONS_PER_CUSTOMER))
 
 
 def reservation_weekday_outcomes(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -114,8 +116,7 @@ def connector_power_band_customers(conn: sqlite3.Connection, start: date, end: d
         ints=("connectors", "charge_points", "sessions", "energy_mwh", "amount_cents",
         "idle_minutes", "customers"),
         derived=(("sessions_per_connector_milli", "avg_milli", "sessions", "connectors"),
-        ("sessions_per_customer_milli", "avg_milli", "sessions", "customers"),
-        ("session_share_permille", "share", "sessions", "sessions")))
+        SESSIONS_PER_CUSTOMER, SESSION_SHARE))
 
 
 def customer_status_sessions(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -137,9 +138,7 @@ def customer_status_sessions(conn: sqlite3.Connection, start: date, end: date) -
         labels=CUSTOMER_STATUSES, totals=("customers", "sessions", "energy_mwh",
         "amount_cents"), ints=("customers", "sessions", "energy_mwh",
         "amount_cents", "idle_minutes", "connectors", "tariffs"),
-        derived=(("sessions_per_customer_milli", "avg_milli", "sessions", "customers"),
-        ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions"),
-        ("session_share_permille", "share", "sessions", "sessions")))
+        derived=(SESSIONS_PER_CUSTOMER, SESSION_AMOUNT_AVERAGE, SESSION_SHARE))
 
 
 def vehicle_model_customers(conn: sqlite3.Connection) -> Record:
