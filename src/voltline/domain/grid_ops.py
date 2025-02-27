@@ -43,8 +43,8 @@ def announce_constraint(
     if limit_kw <= 0:
         raise ValidationError("limit must be positive", code="bad_limit_kw")
     with transaction(conn):
-        site = load(conn, "site", site_id)
-        require_status(site, "site", ("planned", "active", "maintenance"),
+        constrained_site = load(conn, "site", site_id)
+        require_status(constrained_site, "site", ("planned", "active", "maintenance"),
                        "constrain")
         refuse_if_exists(
             conn,
@@ -114,8 +114,8 @@ def offer_flexibility(
         raise ValidationError("price must not be negative",
                               code="negative_price")
     with transaction(conn):
-        site = load(conn, "site", site_id)
-        require_status(site, "site", ("active", "maintenance"),
+        flexibility_site = load(conn, "site", site_id)
+        require_status(flexibility_site, "site", ("active", "maintenance"),
                        "offer flexibility from")
         if grid_constraint_id is not None:
             constraint = load(conn, "grid_constraint", grid_constraint_id)
@@ -269,7 +269,7 @@ def cancel_curtailment(conn: sqlite3.Connection, event_id: int, *, actor: str) -
 
 def grid_summary(conn: sqlite3.Connection, site_id: int) -> Record:
     """Constraint, offer and curtailment totals for one site."""
-    site = load(conn, "site", site_id)
+    summarised_site = load(conn, "site", site_id)
     row = conn.execute(
         "SELECT"
         " (SELECT COUNT(*) FROM grid_constraints WHERE site_id = ?"
@@ -290,7 +290,7 @@ def grid_summary(conn: sqlite3.Connection, site_id: int) -> Record:
         (site_id,) * 5).fetchone()
     return {
         "site_id": site_id,
-        "site_status": as_str(site, "status"),
+        "site_status": as_str(summarised_site, "status"),
         "active_constraints": int(row["active_constraints"]),
         "accepted_kw": int(row["accepted_kw"]),
         "settled_cents": int(row["settled_cents"]),

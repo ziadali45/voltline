@@ -67,8 +67,8 @@ def register_method(conn: sqlite3.Connection, *, actor: str, customer_id: int,
     if expiry_month is not None and not 1 <= expiry_month <= 12:
         raise ValidationError("expiry_month must be 1..12", code="bad_expiry")
     with transaction(conn):
-        customer = load(conn, "customer", customer_id)
-        if as_str(customer, "status") == "closed":
+        method_customer = load(conn, "customer", customer_id)
+        if as_str(method_customer, "status") == "closed":
             raise StateError(f"customer {customer_id} is closed; no new payment "
                              "methods", code="customer_closed")
         refuse_if_exists(

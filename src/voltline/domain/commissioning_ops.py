@@ -316,7 +316,7 @@ def commissioning_report(conn: sqlite3.Connection, start: date,
 def site_commissioning_history(conn: sqlite3.Connection,
                                site_id: int) -> Record:
     """Every acceptance project a site has been through, newest first."""
-    site = load(conn, "site", site_id)
+    commissioned_site = load(conn, "site", site_id)
     rows = conn.execute(
         "SELECT id, charge_point_id, status, contractor, planned_on, accepted_on"
         " FROM commissioning_projects WHERE site_id = ? ORDER BY id DESC",
@@ -332,7 +332,7 @@ def site_commissioning_history(conn: sqlite3.Connection,
             "accepted_on": row["accepted_on"],
             "required_satisfied": readiness["required_satisfied"],
             "failed_kinds": readiness["failed_kinds"]})
-    return {"site_id": site_id, "site_status": as_str(site, "status"),
+    return {"site_id": site_id, "site_status": as_str(commissioned_site, "status"),
             "projects": history, "total_projects": len(history),
             "accepted_projects": sum(1 for p in history
                                      if p["status"] == "accepted")}
