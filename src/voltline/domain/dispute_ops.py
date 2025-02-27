@@ -158,9 +158,9 @@ def _claw_back(conn: sqlite3.Connection, actor: str, dispute: Record) -> None:
     amount = as_int(dispute, "amount_cents")
     fee = as_int(dispute, "fee_cents")
     customer_id = as_int(dispute, "customer_id")
-    customer = load(conn, "customer", customer_id)
+    clawback_customer = load(conn, "customer", customer_id)
     apply(conn, "customer", customer_id, actor,
-          balance_cents=as_int(customer, "balance_cents") + amount + fee)
+          balance_cents=as_int(clawback_customer, "balance_cents") + amount + fee)
     payment = load(conn, "payment", as_int(dispute, "payment_id"))
     invoice_id = as_opt_int(payment, "invoice_id")
     if invoice_id is not None:
