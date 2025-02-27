@@ -115,8 +115,8 @@ def grant_site_access(
             raise ConflictError(
                 f"credential expires {credential['expires_on']} before"
                 f" the grant starts {starts_on}", code="credential_expired")
-        site = load(conn, "site", site_id)
-        require_status(site, "site", ("planned", "active", "maintenance"),
+        granted_site = load(conn, "site", site_id)
+        require_status(granted_site, "site", ("planned", "active", "maintenance"),
                        "grant access to")
         refuse_if_exists(
             conn,

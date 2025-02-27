@@ -141,9 +141,9 @@ def assign_customer(conn: sqlite3.Connection, experiment_id: int, *,
                 <= as_str(experiment, "ends_on"):
             raise ValidationError(f"assignment date {on} sits outside the "
                                   "experiment window", code="assign_outside_window")
-        customer = load(conn, "customer", customer_id)
-        if as_str(customer, "status") != "active":
-            raise StateError(f"customer {customer_id} is {customer['status']} "
+        assigned_customer = load(conn, "customer", customer_id)
+        if as_str(assigned_customer, "status") != "active":
+            raise StateError(f"customer {customer_id} is {assigned_customer['status']} "
                              "and cannot join a price test",
                              code="customer_not_active")
         existing = conn.execute(

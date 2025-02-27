@@ -169,9 +169,9 @@ def stop_session(
               actor, status="available")
         customer_id = as_opt_int(stopping_session, "customer_id")
         if customer_id is not None and price.total_cents:
-            customer = load(conn, "customer", customer_id)
+            session_customer = load(conn, "customer", customer_id)
             apply(conn, "customer", customer_id, actor,
-                balance_cents=as_int(customer, "balance_cents") + price.total_cents)
+                balance_cents=as_int(session_customer, "balance_cents") + price.total_cents)
         reservation_id = as_opt_int(stopping_session, "reservation_id")
         if reservation_id is not None:
             apply(conn, "reservation", reservation_id, actor, status="completed")
