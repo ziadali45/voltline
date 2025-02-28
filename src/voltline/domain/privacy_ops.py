@@ -57,8 +57,8 @@ def record_consent(
         raise ValidationError(
             "consent cannot expire before it is granted", code="expiry_before_grant")
     with transaction(conn):
-        customer = load(conn, "customer", customer_id)
-        if as_str(customer, "status") == "closed":
+        consenting_customer = load(conn, "customer", customer_id)
+        if as_str(consenting_customer, "status") == "closed":
             raise StateError(
                 f"customer {customer_id} is closed; consent needs a live account",
                 code="customer_closed")
@@ -297,11 +297,11 @@ def complete_privacy_request(
                 f"a {kind} completion must name its export reference",
                 code="missing_export_reference")
         if kind == "erasure":
-            customer = load(conn, "customer", customer_id)
-            if as_int(customer, "balance_cents") != 0:
+            requesting_customer = load(conn, "customer", customer_id)
+            if as_int(requesting_customer, "balance_cents") != 0:
                 raise StateError(
                     f"customer {customer_id} balance is "
-                    f"{customer['balance_cents']} cents; settle it before erasure",
+                    f"{requesting_customer['balance_cents']} cents; settle it before erasure",
                     code="erasure_balance_open")
             live_sub = conn.execute(
                 "SELECT id FROM customer_subscriptions WHERE customer_id = ?"
@@ -402,7 +402,7 @@ def customer_privacy_summary(
 ) -> Record:
     """Everything privacy-held about one customer, in one answer."""
     summary_at = resolve_moment(at)
-    customer = load(conn, "customer", customer_id)
+    summarised_customer = load(conn, "customer", customer_id)
     consents = {
         purpose: consent_status(conn, customer_id, purpose, summary_at)[
             "effective_status"]
@@ -414,7 +414,7 @@ def customer_privacy_summary(
         "SELECT COUNT(*) AS n FROM sessions WHERE customer_id = ?",
         (customer_id,)).fetchone()
     return {"customer_id": customer_id,
-            "customer_status": as_str(customer, "status"),
+            "customer_status": as_str(summarised_customer, "status"),
             "consents": consents,
             "requests": [{
                 "request_id": int(row["id"]), "kind": str(row["kind"]),

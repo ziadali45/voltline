@@ -52,8 +52,8 @@ def set_queue_policy(
     priority_enabled: bool = True, status: str = "active",
 ) -> Record:
     """Create or replace the waiting-list bounds for one site."""
-    site = load(conn, "site", site_id)
-    if as_str(site, "status") == "decommissioned":
+    policy_site = load(conn, "site", site_id)
+    if as_str(policy_site, "status") == "decommissioned":
         raise StateError(f"site {site_id} is decommissioned",
                          code="site_decommissioned")
     with transaction(conn):
@@ -89,10 +89,10 @@ def join_queue(
         raise ValidationError("minimum power must not be negative",
                               code="bad_min_power")
     with transaction(conn):
-        customer = load(conn, "customer", customer_id)
-        require_status(customer, "customer", ("active",), "join a queue")
-        site = load(conn, "site", site_id)
-        require_status(site, "site", ("active",), "join a queue at")
+        queueing_customer = load(conn, "customer", customer_id)
+        require_status(queueing_customer, "customer", ("active",), "join a queue")
+        queued_site = load(conn, "site", site_id)
+        require_status(queued_site, "site", ("active",), "join a queue at")
         policy = policy_for(conn, site_id)
         _require_queue_open(policy, site_id)
         if vehicle_id is not None:

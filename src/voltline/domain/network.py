@@ -76,7 +76,7 @@ def sweep_stale_charge_points(
 
 def site_availability(conn: sqlite3.Connection, site_id: int) -> Record:
     """Connector availability at a site, by status and standard."""
-    site = load(conn, "site", site_id)
+    availability_site = load(conn, "site", site_id)
     rows = conn.execute(
         "SELECT c.status AS status, c.standard AS standard,"
         " COUNT(*) AS connectors, COALESCE(SUM(c.max_power_kw), 0) AS power_kw"
@@ -97,12 +97,12 @@ def site_availability(conn: sqlite3.Connection, site_id: int) -> Record:
     installed_kw = sum(as_int(row, "power_kw") for row in breakdown)
     return {
         "site_id": site_id,
-        "site_code": site["code"],
+        "site_code": availability_site["code"],
         "connectors": total,
         "available_connectors": available,
         "available_kw": available_kw,
         "installed_kw": installed_kw,
-        "grid_capacity_kw": as_int(site, "grid_capacity_kw"),
+        "grid_capacity_kw": as_int(availability_site, "grid_capacity_kw"),
         "breakdown": breakdown,
     }
 
