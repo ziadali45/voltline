@@ -71,10 +71,10 @@ def assert_capacity_for(
 def _site_load(conn: sqlite3.Connection, site_id: int,
                moment: datetime) -> tuple[Record, list[Record], int, int]:
     """Site, its active sessions, total draw and effective cap, once."""
-    site = load(conn, "site", site_id)
+    loaded_site = load(conn, "site", site_id)
     sessions = active_sessions_at_site(conn, site_id)
     load_kw = sum(as_int(row, "draw_kw") for row in sessions)
-    return site, sessions, load_kw, effective_cap_kw(conn, site, moment)
+    return loaded_site, sessions, load_kw, effective_cap_kw(conn, loaded_site, moment)
 
 
 def _load_snapshot(site_id: int, cap: int, load_kw: int) -> Record:
@@ -165,8 +165,8 @@ def create_load_event(
     if cap_kw < 0:
         raise ValidationError("cap must not be negative", code="negative_cap")
     with transaction(conn):
-        site = load(conn, "site", site_id)
-        if cap_kw > as_int(site, "grid_capacity_kw"):
+        event_site = load(conn, "site", site_id)
+        if cap_kw > as_int(event_site, "grid_capacity_kw"):
             raise ValidationError(
                 "load event cap exceeds the site grid capacity", code="cap_above_grid"
             )
