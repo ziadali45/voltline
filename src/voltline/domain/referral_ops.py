@@ -46,9 +46,9 @@ def create_code(conn: sqlite3.Connection, *, actor: str, customer_id: int,
         raise ValidationError("a code rewarding neither side is a label, "
                               "not a referral", code="empty_reward")
     with transaction(conn):
-        customer = load(conn, "customer", customer_id)
-        if as_str(customer, "status") != "active":
-            raise StateError(f"customer {customer_id} is {customer['status']} "
+        code_customer = load(conn, "customer", customer_id)
+        if as_str(code_customer, "status") != "active":
+            raise StateError(f"customer {customer_id} is {code_customer['status']} "
                              "and cannot refer", code="customer_not_active")
         refuse_if_exists(
             conn, "SELECT id FROM referral_codes WHERE code = ?", (code,),
@@ -187,8 +187,8 @@ def pay_rewards(conn: sqlite3.Connection, referral_id: int, *, actor: str,
                  as_int(code, "referrer_reward_cents")),
                 ("referee", as_int(referral, "referee_id"),
                  as_int(code, "referee_reward_cents"))):
-            customer = load(conn, "customer", customer_id)
-            new_balance = as_int(customer, "balance_cents") - reward
+            rewarded_customer = load(conn, "customer", customer_id)
+            new_balance = as_int(rewarded_customer, "balance_cents") - reward
             apply(conn, "customer", customer_id, actor,
                   balance_cents=new_balance)
             balances[f"{side}_balance_cents"] = new_balance
@@ -243,7 +243,7 @@ def expire_referrals(conn: sqlite3.Connection, *, actor: str, today: date) -> Re
 
 def customer_referrals(conn: sqlite3.Connection, customer_id: int) -> Record:
     """One customer's codes, referrals made and rewards earned."""
-    customer = load(conn, "customer", customer_id)
+    referring_customer = load(conn, "customer", customer_id)
     codes = conn.execute(
         "SELECT id, code, status FROM referral_codes WHERE customer_id = ?"
         " ORDER BY id", (customer_id,)).fetchall()
@@ -254,7 +254,7 @@ def customer_referrals(conn: sqlite3.Connection, customer_id: int) -> Record:
     received = conn.execute(
         "SELECT id, status, referrer_id FROM referrals WHERE referee_id = ?",
         (customer_id,)).fetchone()
-    return {"customer_id": customer_id, "name": as_str(customer, "name"),
+    return {"customer_id": customer_id, "name": as_str(referring_customer, "name"),
             "codes": [{"code_id": int(row["id"]), "code": str(row["code"]),
                        "status": str(row["status"])} for row in codes],
             "referrals_made_by_status": {str(row["status"]): int(row["n"])

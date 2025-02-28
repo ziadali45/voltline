@@ -115,8 +115,8 @@ def retire_plan(conn: sqlite3.Connection, plan_id: int, *, actor: str) -> Record
 
 def _charge_fee(conn: sqlite3.Connection, customer_id: int, actor: str,
                 fee_cents: int) -> int:
-    customer = load(conn, "customer", customer_id)
-    balance = as_int(customer, "balance_cents") + fee_cents
+    fee_customer = load(conn, "customer", customer_id)
+    balance = as_int(fee_customer, "balance_cents") + fee_cents
     apply(conn, "customer", customer_id, actor, balance_cents=balance)
     return balance
 
@@ -134,10 +134,10 @@ def subscribe(
     if not 0 <= trial_days <= 90:
         raise ValidationError("trial_days must be between 0 and 90", code="bad_trial")
     with transaction(conn):
-        customer = load(conn, "customer", customer_id)
-        if as_str(customer, "status") != "active":
+        subscribing_customer = load(conn, "customer", customer_id)
+        if as_str(subscribing_customer, "status") != "active":
             raise StateError(
-                f"customer {customer_id} is {customer['status']} and cannot subscribe",
+                f"customer {customer_id} is {subscribing_customer['status']} and cannot subscribe",
                 code="customer_not_active")
         plan = load(conn, "subscription_plan", plan_id)
         if as_str(plan, "status") != "active":

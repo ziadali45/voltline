@@ -267,7 +267,7 @@ def expiring_certifications(conn: sqlite3.Connection, today: date, *,
 def site_roster(conn: sqlite3.Connection, site_id: int, start: date,
                 end: date) -> Record:
     """Who is rostered at a site across a window, with lead coverage."""
-    site = load(conn, "site", site_id)
+    rostered_site = load(conn, "site", site_id)
     rows = conn.execute(
         "SELECT sa.id, sa.technician_id, t.name, sa.role, sa.status,"
         " sa.starts_at, sa.ends_at, sa.required_certification"
@@ -286,7 +286,7 @@ def site_roster(conn: sqlite3.Connection, site_id: int, start: date,
     lead_days = {str(row["starts_at"])[:10] for row in rows
                  if row["role"] == "lead" and row["status"] != "no_show"}
     window_days = (end - start).days + 1
-    return {"site_id": site_id, "site_code": as_str(site, "code"),
+    return {"site_id": site_id, "site_code": as_str(rostered_site, "code"),
             "window": checked_period(start, end), "shifts": shifts,
             "shift_count": len(shifts), "days_with_lead": len(lead_days),
             "window_days": window_days,
