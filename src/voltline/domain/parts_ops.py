@@ -90,8 +90,8 @@ def receive_parts(
     with transaction(conn):
         part = load(conn, "spare_part", spare_part_id)
         require_status(part, "spare_part", ("active",), "receive")
-        site = load(conn, "site", site_id)
-        require_status(site, "site", ("planned", "active", "maintenance"),
+        receiving_site = load(conn, "site", site_id)
+        require_status(receiving_site, "site", ("planned", "active", "maintenance"),
                        "receive parts at")
         stock = _stock_row(conn, spare_part_id, site_id)
         if stock is None:
