@@ -51,8 +51,8 @@ def draft_agreement(conn: sqlite3.Connection, *, actor: str, site_id: int,
         raise ValidationError(f"agreement ends {ends_on} no later than it "
                               f"starts {starts_on}", code="bad_agreement_term")
     with transaction(conn):
-        load(conn, "site", site_id)
-        return insert(conn, "host_agreement", actor, site_id=site_id,
+        host_site = load(conn, "site", site_id)
+        return insert(conn, "host_agreement", actor, site_id=as_int(host_site, "id"),
                       status="draft", host_name=host_name,
                       host_email=host_email,
                       revenue_share_bps=revenue_share_bps,

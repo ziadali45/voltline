@@ -45,10 +45,10 @@ def open_project(conn: sqlite3.Connection, *, actor: str, site_id: int,
     contractor = require_text(contractor, "a commissioning project needs its "
                               "contractor named", code="blank_contractor")
     with transaction(conn):
-        load(conn, "site", site_id)
+        project_site = load(conn, "site", site_id)
         if charge_point_id is not None:
             point = load(conn, "charge_point", charge_point_id)
-            if as_int(point, "site_id") != site_id:
+            if as_int(point, "site_id") != as_int(project_site, "id"):
                 raise StateError(f"charge point {charge_point_id} is not at site "
                                  f"{site_id}", code="charge_point_site")
         refuse_if_exists(
