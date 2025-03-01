@@ -52,13 +52,13 @@ def create_order(conn: sqlite3.Connection, *, actor: str, supplier: str,
                               "upper-case code", code="bad_currency")
     with transaction(conn):
         if site_id is not None:
-            load(conn, "site", site_id)
+            order_site = load(conn, "site", site_id)
         refuse_if_exists(
             conn, "SELECT id FROM purchase_orders WHERE order_number = ?",
             (order_number,),
             f"order number {order_number} already exists as order {{id}}",
             code="order_number_taken")
-        return insert(conn, "purchase_order", actor, site_id=site_id,
+        return insert(conn, "purchase_order", actor, site_id=as_int(order_site, "id"),
                       supplier=supplier, order_number=order_number, status="draft",
                       ordered_on=ordered_on.isoformat(),
                       expected_on=expected_on.isoformat() if expected_on else None,

@@ -46,11 +46,11 @@ def propose_project(conn: sqlite3.Connection, *, actor: str, site_id: int,
     if budget_cents < 0:
         raise ValidationError("budget must not be negative", code="bad_budget")
     with transaction(conn):
-        load(conn, "site", site_id)
+        expansion_site = load(conn, "site", site_id)
         open_project = conn.execute(
             "SELECT id FROM expansion_projects WHERE site_id = ?"
             " AND status IN ('proposed', 'approved', 'in_progress')",
-            (site_id,)).fetchone()
+            (as_int(expansion_site, "id"),)).fetchone()
         if open_project is not None:
             raise StateError(f"site {site_id} already has open expansion "
                              f"project {open_project['id']}; finish or cancel "

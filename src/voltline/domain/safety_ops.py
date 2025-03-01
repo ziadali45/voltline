@@ -55,10 +55,10 @@ def report_incident(conn: sqlite3.Connection, *, actor: str, site_id: int,
         raise ValidationError(f"a {severity} incident records the immediate "
                               "action taken", code="missing_immediate_action")
     with transaction(conn):
-        load(conn, "site", site_id)
+        incident_site = load(conn, "site", site_id)
         if charge_point_id is not None:
             point = load(conn, "charge_point", charge_point_id)
-            if as_int(point, "site_id") != site_id:
+            if as_int(point, "site_id") != as_int(incident_site, "id"):
                 raise StateError(f"charge point {charge_point_id} is not at "
                                  f"site {site_id}", code="point_not_at_site")
         incident = insert(conn, "safety_incident", actor, site_id=site_id,

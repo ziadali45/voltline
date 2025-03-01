@@ -59,13 +59,13 @@ def draft_lease(conn: sqlite3.Connection, *, actor: str, site_id: int,
         raise ValidationError(f"break date {break_on} sits outside the term "
                               f"{starts_on}..{ends_on}", code="bad_break_date")
     with transaction(conn):
-        load(conn, "site", site_id)
+        leased_site = load(conn, "site", site_id)
         refuse_if_exists(
             conn, "SELECT id FROM site_leases WHERE lease_reference = ?",
             (lease_reference,),
             f"lease reference {lease_reference} already exists as lease {{id}}",
             code="lease_taken")
-        return insert(conn, "site_lease", actor, site_id=site_id,
+        return insert(conn, "site_lease", actor, site_id=as_int(leased_site, "id"),
                       landlord=landlord, lease_reference=lease_reference,
                       status="draft", starts_on=starts_on.isoformat(),
                       ends_on=ends_on.isoformat(), rent_cents=rent_cents,
