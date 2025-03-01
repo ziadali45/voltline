@@ -59,14 +59,14 @@ def draft_contract(conn: sqlite3.Connection, *, actor: str, site_id: int,
         raise ValidationError("contracted capacity must be positive kilowatts",
                               code="bad_capacity")
     with transaction(conn):
-        load(conn, "site", site_id)
+        supply_site = load(conn, "site", site_id)
         refuse_if_exists(
             conn,
             "SELECT id FROM supply_contracts WHERE contract_number = ?",
             (contract_number,),
             f"contract number {contract_number} already exists as contract "
             "{id}", code="contract_taken")
-        return insert(conn, "supply_contract", actor, site_id=site_id,
+        return insert(conn, "supply_contract", actor, site_id=as_int(supply_site, "id"),
                       supplier=supplier, contract_number=contract_number,
                       status="draft", starts_on=starts_on.isoformat(),
                       ends_on=ends_on.isoformat(),

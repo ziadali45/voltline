@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta
 
 from voltline.domain.common import (
     apply,
+    as_int,
     as_str,
     checked_period,
     count_by,
@@ -171,7 +172,7 @@ def schedule_shift(conn: sqlite3.Connection, *, actor: str, technician_id: int,
                               code="bad_certification_kind")
     with transaction(conn):
         technician = load(conn, "technician", technician_id)
-        load(conn, "site", site_id)
+        shift_site = load(conn, "site", site_id)
         if as_str(technician, "status") != "active":
             raise StateError(f"technician {technician_id} is "
                              f"{technician['status']} and cannot be rostered",
@@ -194,7 +195,7 @@ def schedule_shift(conn: sqlite3.Connection, *, actor: str, technician_id: int,
                 f"{starts_at.date()}..{ends_at.date()}",
                 code="certification_missing")
         return insert(conn, "shift_assignment", actor,
-                      technician_id=technician_id, site_id=site_id, role=role,
+                      technician_id=technician_id, site_id=as_int(shift_site, "id"), role=role,
                       status="scheduled", starts_at=format_ts(starts_at),
                       ends_at=format_ts(ends_at),
                       required_certification=required_certification,
