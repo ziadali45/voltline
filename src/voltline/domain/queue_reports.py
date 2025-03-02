@@ -85,8 +85,8 @@ def queue_position(conn: sqlite3.Connection, entry_id: int, at: datetime | None 
 def site_queue_report(conn: sqlite3.Connection, site_id: int, at: datetime | None = None) -> Record:
     """Snapshot of one site's queue: depth, age and offer outcomes."""
     queue_moment = resolve_moment(at)
-    load(conn, "site", site_id)
-    policy = policy_for(conn, site_id)
+    reported_site = load(conn, "site", site_id)
+    policy = policy_for(conn, as_int(reported_site, "id"))
     by_status = {row["status"]: int(row["n"]) for row in conn.execute(
         "SELECT status, COUNT(*) AS n FROM queue_entries"
         " WHERE site_id = ? GROUP BY status", (site_id,)).fetchall()}
@@ -124,8 +124,8 @@ def site_queue_report(conn: sqlite3.Connection, site_id: int, at: datetime | Non
 def wait_time_report(conn: sqlite3.Connection, start: date, end: date,
                      site_id: int) -> Record:
     """Fulfilled wait distribution for one site over a period."""
-    load(conn, "site", site_id)
-    waits = _fulfilled_waits(conn, site_id, period_bounds(start, end))
+    wait_site = load(conn, "site", site_id)
+    waits = _fulfilled_waits(conn, as_int(wait_site, "id"), period_bounds(start, end))
     by_priority: dict[str, Record] = {}
     rows = conn.execute(
         "SELECT priority, joined_at, closed_at FROM queue_entries"
