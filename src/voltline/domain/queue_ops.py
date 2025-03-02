@@ -171,8 +171,8 @@ def offer_next(conn: sqlite3.Connection, *, actor: str, site_id: int,
     """
     offered_at = resolve_moment(at)
     with transaction(conn):
-        load(conn, "site", site_id)
-        policy = policy_for(conn, site_id)
+        offered_site = load(conn, "site", site_id)
+        policy = policy_for(conn, as_int(offered_site, "id"))
         _require_queue_open(policy, site_id)
         priority_enabled = bool(policy["priority_enabled"]) if policy else True
         waiting = waiting_entries(conn, site_id, priority_enabled)
@@ -286,13 +286,13 @@ def expire_offers(conn: sqlite3.Connection, *, actor: str, site_id: int,
     """
     swept_at = resolve_moment(at)
     with transaction(conn):
-        load(conn, "site", site_id)
+        expiring_site = load(conn, "site", site_id)
         rows = conn.execute(
             "SELECT o.id FROM queue_offers o"
             " JOIN queue_entries e ON e.id = o.queue_entry_id"
             " WHERE e.site_id = ? AND o.status = 'pending'"
             " AND o.expires_at < ? ORDER BY o.expires_at, o.id",
-            (site_id, format_ts(swept_at))).fetchall()
+            (as_int(expiring_site, "id"), format_ts(swept_at))).fetchall()
         expired_offers: list[int] = []
         requeued: list[int] = []
         closed: list[int] = []

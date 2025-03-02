@@ -217,9 +217,9 @@ def low_stock_report(conn: sqlite3.Connection,
         " AND (ps.on_hand - ps.reserved) <= sp.reorder_level")
     params: tuple[object, ...] = ()
     if site_id is not None:
-        load(conn, "site", site_id)
+        low_stock_site = load(conn, "site", site_id)
         sql += " AND ps.site_id = ?"
-        params = (site_id,)
+        params = (as_int(low_stock_site, "id"),)
     sql += " ORDER BY available, sp.sku"
     rows = [dict(row) for row in conn.execute(sql, params).fetchall()]
     return {"low_stock_rows": rows, "low_stock_lines": len(rows),
@@ -237,9 +237,9 @@ def stock_value_summary(conn: sqlite3.Connection,
         " FROM part_stocks ps JOIN spare_parts sp ON sp.id = ps.spare_part_id")
     params: tuple[object, ...] = ()
     if site_id is not None:
-        load(conn, "site", site_id)
+        valued_site = load(conn, "site", site_id)
         sql += " WHERE ps.site_id = ?"
-        params = (site_id,)
+        params = (as_int(valued_site, "id"),)
     row = conn.execute(sql, params).fetchone()
     return {
         "site_id": site_id,
