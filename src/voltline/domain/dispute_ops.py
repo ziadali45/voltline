@@ -304,12 +304,12 @@ def customer_dispute_history(conn: sqlite3.Connection,
     contests or three simultaneously open cases mark an account
     whose payments keep reversing.
     """
-    load(conn, "customer", customer_id)
+    disputing_customer = load(conn, "customer", customer_id)
     rows = conn.execute(
         "SELECT status, COUNT(*) AS cases,"
         " COALESCE(SUM(amount_cents), 0) AS amount"
         " FROM payment_disputes WHERE customer_id = ? GROUP BY status",
-        (customer_id,)).fetchall()
+        (as_int(disputing_customer, "id"),)).fetchall()
     by_status = {str(row["status"]): {"cases": int(row["cases"]),
                                       "amount_cents": int(row["amount"])}
                  for row in rows}
