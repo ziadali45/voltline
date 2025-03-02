@@ -81,11 +81,11 @@ def withdraw_consent(
     """Withdraw the live grant for a purpose, stamping when."""
     withdrawn_at = resolve_moment(at)
     with transaction(conn):
-        load(conn, "customer", customer_id)
+        withdrawing_customer = load(conn, "customer", customer_id)
         row = conn.execute(
             "SELECT id, granted_at FROM consent_records"
             " WHERE customer_id = ? AND purpose = ? AND status = 'granted'"
-            " ORDER BY id DESC LIMIT 1", (customer_id, purpose)).fetchone()
+            " ORDER BY id DESC LIMIT 1", (as_int(withdrawing_customer, "id"), purpose)).fetchone()
         if row is None:
             raise StateError(
                 f"customer {customer_id} has no live {purpose} consent to withdraw",

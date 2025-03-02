@@ -141,9 +141,10 @@ def queue_notification(
     payload_summary: str | None = None,
 ) -> Record:
     with transaction(conn):
-        load(conn, "customer", customer_id)
+        notified_customer = load(conn, "customer", customer_id)
         return insert(conn, "notification", actor,
-            customer_id=customer_id, channel=channel, template=template, status="queued",
+            customer_id=as_int(notified_customer, "id"), channel=channel,
+            template=template, status="queued",
             payload_summary=payload_summary)
 
 
