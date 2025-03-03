@@ -28,6 +28,7 @@ from voltline.specs_fleet import FLEET_ENTITIES
 from voltline.specs_fraud import FRAUD_ENTITIES
 from voltline.specs_grid import GRID_ENTITIES
 from voltline.specs_host import HOST_ENTITIES
+from voltline.specs_install import INSTALL_ENTITIES
 from voltline.specs_insurance import INSURANCE_ENTITIES
 from voltline.specs_lease import LEASE_ENTITIES
 from voltline.specs_network import NETWORK_ENTITIES
@@ -89,6 +90,7 @@ ENTITIES: tuple[Entity, ...] = (
     *V2G_ENTITIES,
     *WEBHOOK_ENTITIES,
     *FRAUD_ENTITIES,
+    *INSTALL_ENTITIES,
 )
 
 BY_NAME: dict[str, Entity] = {entity.name: entity for entity in ENTITIES}
