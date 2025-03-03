@@ -43,11 +43,11 @@ def open_case(conn: sqlite3.Connection, *, actor: str, customer_id: int,
         raise ValidationError("exposure must not be negative",
                               code="bad_exposure")
     with transaction(conn):
-        load(conn, "customer", customer_id)
+        case_customer = load(conn, "customer", customer_id)
         live = conn.execute(
             "SELECT id FROM fraud_cases WHERE customer_id = ?"
             " AND status IN ('open', 'investigating')",
-            (customer_id,)).fetchone()
+            (as_int(case_customer, "id"),)).fetchone()
         if live is not None:
             raise StateError(f"customer {customer_id} already has live "
                              f"fraud case {live['id']}",
@@ -159,10 +159,10 @@ def place_hold(conn: sqlite3.Connection, *, actor: str, customer_id: int,
         raise ValidationError("a hold cannot expire before it is placed",
                               code="hold_expires_before_placed")
     with transaction(conn):
-        load(conn, "customer", customer_id)
+        held_customer = load(conn, "customer", customer_id)
         if fraud_case_id is not None:
             case = load(conn, "fraud_case", fraud_case_id)
-            if as_int(case, "customer_id") != customer_id:
+            if as_int(case, "customer_id") != as_int(held_customer, "id"):
                 raise StateError(f"case {fraud_case_id} is not about "
                                  f"customer {customer_id}",
                                  code="case_customer_mismatch")
@@ -214,10 +214,10 @@ def sweep_holds(conn: sqlite3.Connection, *, actor: str,
 def customer_risk(conn: sqlite3.Connection, customer_id: int,
                   today: date) -> Record:
     """One customer: live case score, holds and signal mix."""
-    load(conn, "customer", customer_id)
+    risk_customer = load(conn, "customer", customer_id)
     cases = conn.execute(
         "SELECT status, risk_score, exposure_cents FROM fraud_cases"
-        " WHERE customer_id = ?", (customer_id,)).fetchall()
+        " WHERE customer_id = ?", (as_int(risk_customer, "id"),)).fetchall()
     holds = conn.execute(
         "SELECT kind, status, expires_on FROM account_holds"
         " WHERE customer_id = ?", (customer_id,)).fetchall()

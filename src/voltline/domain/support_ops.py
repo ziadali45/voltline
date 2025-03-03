@@ -280,12 +280,12 @@ def ticket_report(conn: sqlite3.Connection, start: date,
 def customer_ticket_history(conn: sqlite3.Connection,
                             customer_id: int) -> Record:
     """One customer's ticket record, open cases first."""
-    load(conn, "customer", customer_id)
+    ticket_customer = load(conn, "customer", customer_id)
     rows = conn.execute(
         "SELECT id, category, priority, status, subject, opened_at,"
         " sla_due_at FROM support_tickets WHERE customer_id = ?"
         " ORDER BY CASE WHEN status IN ('resolved', 'closed') THEN 1 ELSE 0 END,"
-        " opened_at DESC, id DESC", (customer_id,)).fetchall()
+        " opened_at DESC, id DESC", (as_int(ticket_customer, "id"),)).fetchall()
     tickets: list[Record] = [{
         "ticket_id": int(row["id"]), "category": str(row["category"]),
         "priority": str(row["priority"]), "status": str(row["status"]),
