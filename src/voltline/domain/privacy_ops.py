@@ -110,11 +110,11 @@ def consent_status(
     it came from so an auditor can trace it.
     """
     status_at = resolve_moment(at)
-    load(conn, "customer", customer_id)
+    consent_customer = load(conn, "customer", customer_id)
     row = conn.execute(
         "SELECT id, status, source, granted_at, expires_at, withdrawn_at"
         " FROM consent_records WHERE customer_id = ? AND purpose = ?"
-        " ORDER BY id DESC LIMIT 1", (customer_id, purpose)).fetchone()
+        " ORDER BY id DESC LIMIT 1", (as_int(consent_customer, "id"), purpose)).fetchone()
     if row is None:
         return {"customer_id": customer_id, "purpose": purpose,
                 "effective_status": "never_asked", "consent_record_id": None}
@@ -174,11 +174,11 @@ def open_privacy_request(
         raise ValidationError(f"unknown privacy request kind {kind!r}",
                               code="bad_request_kind")
     with transaction(conn):
-        load(conn, "customer", customer_id)
+        privacy_customer = load(conn, "customer", customer_id)
         existing = conn.execute(
             "SELECT id FROM privacy_requests WHERE customer_id = ? AND kind = ?"
             " AND status IN ('received', 'identity_pending', 'in_progress')",
-            (customer_id, kind)).fetchone()
+            (as_int(privacy_customer, "id"), kind)).fetchone()
         if existing is not None:
             raise StateError(
                 f"customer {customer_id} already has open {kind} request "
