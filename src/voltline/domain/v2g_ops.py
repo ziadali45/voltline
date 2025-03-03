@@ -46,10 +46,10 @@ def enrol_vehicle(conn: sqlite3.Connection, *, actor: str,
         raise ValidationError("the discharge price must be positive",
                               code="bad_v2g_price")
     with transaction(conn):
-        load(conn, "customer", customer_id)
+        enrolling_customer = load(conn, "customer", customer_id)
         vehicle = load(conn, "vehicle", vehicle_id)
         owner = as_opt_int(vehicle, "customer_id")
-        if owner is not None and owner != customer_id:
+        if owner is not None and owner != as_int(enrolling_customer, "id"):
             raise StateError(f"vehicle {vehicle_id} belongs to customer "
                              f"{owner}, not {customer_id}",
                              code="vehicle_not_owned")
@@ -233,11 +233,11 @@ def pay_earnings(conn: sqlite3.Connection, customer_id: int, *,
                              "a payout carries its reference",
                              code="blank_payout_reference")
     with transaction(conn):
-        load(conn, "customer", customer_id)
+        earning_customer = load(conn, "customer", customer_id)
         rows = conn.execute(
             "SELECT id, amount_cents FROM v2g_earnings"
             " WHERE customer_id = ? AND status = 'accrued' ORDER BY id",
-            (customer_id,)).fetchall()
+            (as_int(earning_customer, "id"),)).fetchall()
         if not rows:
             raise StateError(f"customer {customer_id} has no accrued "
                              "V2G earnings", code="nothing_to_pay")
