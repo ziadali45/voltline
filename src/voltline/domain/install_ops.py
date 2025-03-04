@@ -90,3 +90,87 @@ def cancel_survey(conn: sqlite3.Connection, survey_id: int, *,
         return apply(conn, "installation_survey", survey_id, actor,
                      status="cancelled")
 
+
+def draft_quote(conn: sqlite3.Connection, survey_id: int, *, actor: str,
+                charger_cents: int, labour_cents: int,
+                issued_on: date, expires_on: date,
+                materials_cents: int = 0,
+                grant_cents: int = 0) -> Record:
+    """Draft a quote against a passed survey, total computed."""
+    for label, amount in (("charger", charger_cents),
+                          ("labour", labour_cents),
+                          ("materials", materials_cents),
+                          ("grant", grant_cents)):
+        if amount < 0:
+            raise ValidationError(f"{label} amount must not be negative",
+                                  code="bad_quote_amount")
+    if expires_on < issued_on:
+        raise ValidationError("a quote cannot expire before it is issued",
+                              code="quote_expires_before_issue")
+    total = charger_cents + labour_cents + materials_cents - grant_cents
+    if total < 0:
+        raise ValidationError("the grant cannot exceed the quote total",
+                              code="grant_exceeds_quote")
+    with transaction(conn):
+        survey = load(conn, "installation_survey", survey_id)
+        require_status(survey, "installation_survey", ("passed",),
+                       "quote against")
+        return insert(conn, "installation_quote", actor,
+                      installation_survey_id=survey_id, status="draft",
+                      charger_cents=charger_cents,
+                      labour_cents=labour_cents,
+                      materials_cents=materials_cents,
+                      grant_cents=grant_cents, total_cents=total,
+                      issued_on=issued_on.isoformat(),
+                      expires_on=expires_on.isoformat())
+
+
+def send_quote(conn: sqlite3.Connection, quote_id: int, *,
+               actor: str) -> Record:
+    """Send a drafted quote to the customer."""
+    with transaction(conn):
+        quote = load(conn, "installation_quote", quote_id)
+        require_status(quote, "installation_quote", ("draft",), "send")
+        return apply(conn, "installation_quote", quote_id, actor,
+                     status="sent")
+
+
+def accept_quote(conn: sqlite3.Connection, quote_id: int, *, actor: str,
+                 accepted_on: date) -> Record:
+    """Accept a sent quote before it expires."""
+    with transaction(conn):
+        quote = load(conn, "installation_quote", quote_id)
+        require_status(quote, "installation_quote", ("sent",), "accept")
+        if accepted_on.isoformat() > str(quote["expires_on"]):
+            raise StateError(f"quote {quote_id} expired on "
+                             f"{quote['expires_on']}",
+                             code="quote_expired")
+        return apply(conn, "installation_quote", quote_id, actor,
+                     status="accepted",
+                     accepted_on=accepted_on.isoformat())
+
+
+def decline_quote(conn: sqlite3.Connection, quote_id: int, *,
+                  actor: str) -> Record:
+    """Record the customer declining a sent quote."""
+    with transaction(conn):
+        quote = load(conn, "installation_quote", quote_id)
+        require_status(quote, "installation_quote", ("sent",), "decline")
+        return apply(conn, "installation_quote", quote_id, actor,
+                     status="declined")
+
+
+def sweep_quotes(conn: sqlite3.Connection, *, actor: str,
+                 today: date) -> Record:
+    """Expire sent quotes whose expiry date has passed."""
+    with transaction(conn):
+        rows = conn.execute(
+            "SELECT id FROM installation_quotes WHERE status = 'sent'"
+            " AND expires_on < ? ORDER BY id",
+            (today.isoformat(),)).fetchall()
+        for row in rows:
+            apply(conn, "installation_quote", int(row["id"]), actor,
+                  status="expired")
+        return {"today": today.isoformat(), "expired": len(rows),
+                "quote_ids": [int(row["id"]) for row in rows]}
+
