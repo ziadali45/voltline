@@ -20,7 +20,7 @@ from voltline.domain.common import (
     require_text,
 )
 from voltline.errors import StateError, ValidationError
-from voltline.specs_install import SUPPLY_TYPES
+from voltline.specs_install import SUPPLY_TYPES, VISIT_KINDS
 from voltline.store import Record, transaction
 
 MIN_SUPPLY_AMPS = 60
@@ -173,4 +173,77 @@ def sweep_quotes(conn: sqlite3.Connection, *, actor: str,
                   status="expired")
         return {"today": today.isoformat(), "expired": len(rows),
                 "quote_ids": [int(row["id"]) for row in rows]}
+
+
+def schedule_visit(conn: sqlite3.Connection, quote_id: int, *,
+                   actor: str, kind: str, visit_on: date,
+                   engineer: str | None = None) -> Record:
+    """Schedule an install visit against an accepted quote."""
+    if kind not in VISIT_KINDS:
+        raise ValidationError(f"unknown visit kind {kind!r}",
+                              code="bad_visit_kind")
+    with transaction(conn):
+        quote = load(conn, "installation_quote", quote_id)
+        if kind == "install":
+            require_status(quote, "installation_quote", ("accepted",),
+                           "schedule installs against")
+        clash = conn.execute(
+            "SELECT id FROM installation_visits"
+            " WHERE installation_quote_id = ? AND kind = ?"
+            " AND status = 'scheduled'", (quote_id, kind)).fetchone()
+        if clash is not None:
+            raise StateError(f"visit {clash['id']} already schedules a "
+                             f"{kind} for this quote",
+                             code="visit_already_scheduled")
+        return insert(conn, "installation_visit", actor,
+                      installation_quote_id=quote_id, kind=kind,
+                      status="scheduled", visit_on=visit_on.isoformat(),
+                      engineer=engineer)
+
+
+def complete_visit(conn: sqlite3.Connection, visit_id: int, *,
+                   actor: str, outcome_note: str,
+                   charger_serial: str | None = None,
+                   commissioned_kw: int | None = None) -> Record:
+    """Complete a visit; installs record serial and power."""
+    note = require_text(outcome_note, "a completed visit states outcome",
+                        code="blank_outcome")
+    with transaction(conn):
+        visit = load(conn, "installation_visit", visit_id)
+        require_status(visit, "installation_visit", ("scheduled",),
+                       "complete")
+        if visit["kind"] == "install" and not (charger_serial or "").strip():
+            raise ValidationError("an install records the charger serial",
+                                  code="blank_charger_serial")
+        if commissioned_kw is not None and not 1 <= commissioned_kw <= 350:
+            raise ValidationError("commissioned kW sits outside 1..350",
+                                  code="bad_commissioned_kw")
+        return apply(conn, "installation_visit", visit_id, actor,
+                     status="completed", outcome_note=note,
+                     charger_serial=charger_serial,
+                     commissioned_kw=commissioned_kw)
+
+
+def fail_visit(conn: sqlite3.Connection, visit_id: int, *, actor: str,
+               reason: str) -> Record:
+    """Fail a scheduled visit, with grounds for the rebook."""
+    grounds = require_text(reason, "failing a visit states why",
+                           code="blank_visit_failure")
+    with transaction(conn):
+        visit = load(conn, "installation_visit", visit_id)
+        require_status(visit, "installation_visit", ("scheduled",),
+                       "fail")
+        return apply(conn, "installation_visit", visit_id, actor,
+                     status="failed", failure_reason=grounds)
+
+
+def cancel_visit(conn: sqlite3.Connection, visit_id: int, *,
+                 actor: str) -> Record:
+    """Cancel a scheduled visit before the engineer travels."""
+    with transaction(conn):
+        visit = load(conn, "installation_visit", visit_id)
+        require_status(visit, "installation_visit", ("scheduled",),
+                       "cancel")
+        return apply(conn, "installation_visit", visit_id, actor,
+                     status="cancelled")
 
