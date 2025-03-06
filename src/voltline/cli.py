@@ -32,6 +32,7 @@ from voltline.cli_fraud import FRAUD_VERBS
 from voltline.cli_grid import GRID_VERBS
 from voltline.cli_host import HOST_VERBS
 from voltline.cli_insights import INSIGHT_VERBS
+from voltline.cli_install import INSTALL_VERBS
 from voltline.cli_insurance import INSURANCE_VERBS
 from voltline.cli_lease import LEASE_VERBS
 from voltline.cli_ops import OPS_VERBS
@@ -98,6 +99,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     V2G_VERBS,
     WEBHOOK_VERBS,
     FRAUD_VERBS,
+    INSTALL_VERBS,
 )
 
 
