@@ -14,8 +14,12 @@ from datetime import date
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
+    count_by,
+    horizon_after,
     insert,
     load,
+    permille_of,
     require_status,
     require_text,
 )
@@ -247,3 +251,89 @@ def cancel_visit(conn: sqlite3.Connection, visit_id: int, *,
         return apply(conn, "installation_visit", visit_id, actor,
                      status="cancelled")
 
+
+def customer_installations(conn: sqlite3.Connection, customer_id: int,
+                           today: date) -> Record:
+    """One customer: surveys, quotes and visits in flight."""
+    load(conn, "customer", customer_id)
+    surveys = conn.execute(
+        "SELECT id, status FROM installation_surveys"
+        " WHERE customer_id = ?", (customer_id,)).fetchall()
+    survey_ids = [int(row["id"]) for row in surveys]
+    quotes = conn.execute(
+        "SELECT q.status, q.total_cents FROM installation_quotes q"
+        " JOIN installation_surveys s ON s.id = q.installation_survey_id"
+        " WHERE s.customer_id = ?", (customer_id,)).fetchall()
+    visits = conn.execute(
+        "SELECT v.status, v.kind FROM installation_visits v"
+        " JOIN installation_quotes q ON q.id = v.installation_quote_id"
+        " JOIN installation_surveys s ON s.id = q.installation_survey_id"
+        " WHERE s.customer_id = ?", (customer_id,)).fetchall()
+    return {"customer_id": customer_id, "today": today.isoformat(),
+            "surveys": len(surveys),
+            "surveys_by_status": count_by(row["status"] for row in surveys),
+            "quotes": len(quotes),
+            "quotes_by_status": count_by(row["status"] for row in quotes),
+            "accepted_cents": sum(int(row["total_cents"]) for row in quotes
+                                  if row["status"] == "accepted"),
+            "visits": len(visits),
+            "visits_by_status": count_by(row["status"] for row in visits),
+            "survey_ids": survey_ids}
+
+
+def visits_due(conn: sqlite3.Connection, today: date, *,
+               within_days: int = 14) -> Record:
+    """Scheduled visits inside the horizon, soonest first."""
+    visit_horizon = horizon_after(today, within_days)
+    rows = conn.execute(
+        "SELECT v.id, v.kind, v.visit_on, v.engineer, s.address"
+        " FROM installation_visits v"
+        " JOIN installation_quotes q ON q.id = v.installation_quote_id"
+        " JOIN installation_surveys s ON s.id = q.installation_survey_id"
+        " WHERE v.status = 'scheduled' AND v.visit_on <= ?"
+        " ORDER BY v.visit_on, v.id",
+        (visit_horizon.isoformat(),)).fetchall()
+    due = [{"visit_id": int(row["id"]), "kind": str(row["kind"]),
+            "visit_on": str(row["visit_on"]),
+            "engineer": row["engineer"],
+            "address": str(row["address"]),
+            "overdue": str(row["visit_on"]) < today.isoformat()}
+           for row in rows]
+    return {"today": today.isoformat(), "within_days": within_days,
+            "due": due, "visit_count": len(due)}
+
+
+def install_report(conn: sqlite3.Connection, start: date,
+                   end: date) -> Record:
+    """Survey pass rate and quote conversion for a period."""
+    period = checked_period(start, end)
+    surveys = conn.execute(
+        "SELECT status FROM installation_surveys"
+        " WHERE survey_on >= ? AND survey_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    quotes = conn.execute(
+        "SELECT status, total_cents FROM installation_quotes"
+        " WHERE issued_on >= ? AND issued_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    visits = conn.execute(
+        "SELECT status, kind FROM installation_visits"
+        " WHERE visit_on >= ? AND visit_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    decided_surveys = sum(1 for row in surveys
+                          if row["status"] in ("passed", "failed"))
+    passed = sum(1 for row in surveys if row["status"] == "passed")
+    decided_quotes = sum(1 for row in quotes
+                         if row["status"] in ("accepted", "declined",
+                                              "expired"))
+    accepted = sum(1 for row in quotes if row["status"] == "accepted")
+    return {"period": period, "surveys": len(surveys),
+            "survey_pass_permille": permille_of(passed, decided_surveys)
+            if decided_surveys else None,
+            "quotes": len(quotes),
+            "quote_conversion_permille": permille_of(accepted,
+                                                     decided_quotes)
+            if decided_quotes else None,
+            "accepted_cents": sum(int(row["total_cents"]) for row in quotes
+                                  if row["status"] == "accepted"),
+            "visits": len(visits),
+            "visits_by_status": count_by(row["status"] for row in visits)}
