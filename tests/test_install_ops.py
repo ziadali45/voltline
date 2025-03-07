@@ -1,0 +1,120 @@
+"""Install: survey pass/fail, quote totals, visit completion."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date
+
+import pytest
+
+from conftest import ACTOR
+from voltline.domain import install_ops
+from voltline.errors import StateError, ValidationError
+from voltline.store import Record, rid
+
+
+def _survey(conn: sqlite3.Connection, network: dict[str, Record],
+            **kw: object) -> Record:
+    values: dict[str, object] = {
+        "actor": ACTOR, "customer_id": rid(network["customer"]),
+        "address": "14 Palm Street", "survey_on": date(2026, 12, 5),
+        **kw}
+    return install_ops.book_survey(conn, **values)  # type: ignore[arg-type]
+
+
+def _passed(conn: sqlite3.Connection, network: dict[str, Record],
+            **kw: object) -> Record:
+    survey = _survey(conn, network, **kw)
+    return install_ops.record_survey(
+        conn, rid(survey), actor=ACTOR, supply_type="single_phase",
+        supply_amps=100, cable_run_m=12,
+        findings="Consumer unit has a spare way")
+
+
+def _quote(conn: sqlite3.Connection, network: dict[str, Record],
+           **kw: object) -> Record:
+    address = kw.pop("address", None)
+    survey = _passed(conn, network,
+                     **({"address": address} if address else {}))
+    values: dict[str, object] = {
+        "actor": ACTOR, "charger_cents": 60_000, "labour_cents": 40_000,
+        "materials_cents": 10_000, "grant_cents": 35_000,
+        "issued_on": date(2026, 12, 6), "expires_on": date(2027, 1, 5),
+        **kw}
+    return install_ops.draft_quote(
+        conn, rid(survey), **values)  # type: ignore[arg-type]
+
+
+def _accepted(conn: sqlite3.Connection, network: dict[str, Record]) -> Record:
+    quote = _quote(conn, network)
+    install_ops.send_quote(conn, rid(quote), actor=ACTOR)
+    return install_ops.accept_quote(
+        conn, rid(quote), actor=ACTOR, accepted_on=date(2026, 12, 10))
+
+
+def test_survey_booking(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    survey = _survey(conn, network)
+    assert survey["status"] == "booked"
+    with pytest.raises(StateError) as duplicate:
+        _survey(conn, network)
+    assert duplicate.value.code == "survey_already_booked"
+    cancelled = install_ops.cancel_survey(
+        conn, rid(survey), actor=ACTOR)
+    assert cancelled["status"] == "cancelled"
+    rebooked = _survey(conn, network)
+    assert rebooked["status"] == "booked"
+
+
+def test_survey_pass_and_fail(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    passed = _passed(conn, network)
+    assert passed["status"] == "passed"
+    looped = _survey(conn, network, address="9 Loop Lane")
+    failed = install_ops.record_survey(
+        conn, rid(looped), actor=ACTOR, supply_type="looped_service",
+        supply_amps=100, cable_run_m=8, findings="Shared service cable")
+    assert failed["status"] == "failed"
+    assert "unlooping" in str(failed["failure_reason"])
+    weak = _survey(conn, network, address="3 Weak Way")
+    weak_result = install_ops.record_survey(
+        conn, rid(weak), actor=ACTOR, supply_type="single_phase",
+        supply_amps=40, cable_run_m=8, findings="Old 40A cutout")
+    assert weak_result["status"] == "failed"
+    with pytest.raises(StateError, match="quote against"):
+        install_ops.draft_quote(
+            conn, rid(weak), actor=ACTOR, charger_cents=1,
+            labour_cents=1, issued_on=date(2026, 12, 6),
+            expires_on=date(2027, 1, 5))
+
+
+def test_quote_total_and_acceptance(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    quote = _quote(conn, network)
+    # 60000 + 40000 + 10000 - 35000 grant.
+    assert quote["total_cents"] == 75_000
+    with pytest.raises(StateError, match="accept"):
+        install_ops.accept_quote(
+            conn, rid(quote), actor=ACTOR, accepted_on=date(2026, 12, 10))
+    install_ops.send_quote(conn, rid(quote), actor=ACTOR)
+    with pytest.raises(StateError) as expired:
+        install_ops.accept_quote(
+            conn, rid(quote), actor=ACTOR, accepted_on=date(2027, 1, 6))
+    assert expired.value.code == "quote_expired"
+    accepted = install_ops.accept_quote(
+        conn, rid(quote), actor=ACTOR, accepted_on=date(2026, 12, 10))
+    assert accepted["status"] == "accepted"
+
+
+def test_quote_sweep_and_decline(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    quote = _quote(conn, network)
+    install_ops.send_quote(conn, rid(quote), actor=ACTOR)
+    swept = install_ops.sweep_quotes(
+        conn, actor=ACTOR, today=date(2027, 1, 6))
+    assert swept["expired"] == 1
+    second = _quote(conn, network, address="22 Second Street")
+    install_ops.send_quote(conn, rid(second), actor=ACTOR)
+    declined = install_ops.decline_quote(conn, rid(second), actor=ACTOR)
+    assert declined["status"] == "declined"
+    with pytest.raises(ValidationError) as grant:
+        _quote(conn, network, address="1 Grant Road",
+               grant_cents=999_999)
+    assert grant.value.code == "grant_exceeds_quote"
+
