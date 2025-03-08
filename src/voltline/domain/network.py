@@ -36,14 +36,14 @@ def record_heartbeat(
             heartbeat_point, "charge_point",
             ("online", "offline", "faulted", "maintenance"), "heartbeat",
         )
-        values: dict[str, object] = {"last_heartbeat_at": format_ts(moment)}
+        heartbeat_values: dict[str, object] = {"last_heartbeat_at": format_ts(moment)}
         if firmware_version is not None:
             firmware_version = require_text(
                 firmware_version, 'firmware version must not be blank', code='blank_value')
-            values["firmware_version"] = firmware_version.strip()
+            heartbeat_values["firmware_version"] = firmware_version.strip()
         if heartbeat_point["status"] == "offline":
-            values["status"] = "online"
-        return apply(conn, "charge_point", charge_point_id, actor, **values)
+            heartbeat_values["status"] = "online"
+        return apply(conn, "charge_point", charge_point_id, actor, **heartbeat_values)
 
 
 def sweep_stale_charge_points(

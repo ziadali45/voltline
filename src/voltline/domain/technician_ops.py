@@ -213,10 +213,10 @@ def _close_shift(conn: sqlite3.Connection, shift_id: int, actor: str,
         if target == "completed" and moment < parse_ts(as_str(shift, "starts_at")):
             raise ValidationError("a shift cannot complete before it starts",
                                   code="complete_before_start")
-        values: dict[str, object] = {"status": target}
+        shift_values: dict[str, object] = {"status": target}
         if target == "completed":
-            values["completed_at"] = format_ts(moment)
-        return apply(conn, "shift_assignment", shift_id, actor, **values)
+            shift_values["completed_at"] = format_ts(moment)
+        return apply(conn, "shift_assignment", shift_id, actor, **shift_values)
 
 
 def complete_shift(conn: sqlite3.Connection, shift_id: int, *, actor: str,

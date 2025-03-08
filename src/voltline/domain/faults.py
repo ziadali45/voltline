@@ -88,10 +88,10 @@ def _set_fault_status(
     with transaction(conn):
         fault = load(conn, "fault", fault_id)
         require_status(fault, "fault", allowed, f"mark {target}")
-        values: dict[str, object] = {"status": target}
+        fault_values: dict[str, object] = {"status": target}
         if target in {"resolved", "closed"} and fault.get("resolved_at") is None:
-            values["resolved_at"] = format_ts(resolve_moment(moment))
-        fault_after_transition = apply(conn, "fault", fault_id, actor, **values)
+            fault_values["resolved_at"] = format_ts(resolve_moment(moment))
+        fault_after_transition = apply(conn, "fault", fault_id, actor, **fault_values)
         if target in {"resolved", "closed"}:
             _restore_equipment(conn, fault, actor=actor)
     return fault_after_transition
