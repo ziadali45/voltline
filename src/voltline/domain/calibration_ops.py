@@ -79,13 +79,13 @@ def start_calibration(conn: sqlite3.Connection, calibration_id: int, *,
         calibration = load(conn, "meter_calibration", calibration_id)
         require_status(calibration, "meter_calibration", ("scheduled",),
                        "start")
-        values: dict[str, object] = {"status": "in_progress"}
+        start_values: dict[str, object] = {"status": "in_progress"}
         if technician is not None:
-            values["technician"] = require_text(
+            start_values["technician"] = require_text(
                 technician, "a calibration names its technician",
                 code="blank_technician")
         return apply(conn, "meter_calibration", calibration_id, actor,
-                     **values)
+                     **start_values)
 
 
 def record_reading(conn: sqlite3.Connection, calibration_id: int, *,

@@ -224,14 +224,14 @@ def _refresh_run(conn: sqlite3.Connection, run_id: int, actor: str,
     collected = [row for row in items if row["status"] == "collected"]
     failed = [row for row in items if row["status"] == "exhausted"]
     finished = all(row["status"] in _TERMINAL_ITEM for row in items)
-    values: dict[str, object] = {
+    run_values: dict[str, object] = {
         "collected_count": len(collected),
         "collected_cents": sum(int(row["amount_cents"]) for row in collected),
         "failed_count": len(failed)}
     if finished:
-        values["status"] = "completed"
-        values["completed_on"] = on.isoformat()
-    return apply(conn, "billing_run", run_id, actor, **values)
+        run_values["status"] = "completed"
+        run_values["completed_on"] = on.isoformat()
+    return apply(conn, "billing_run", run_id, actor, **run_values)
 
 
 def attempt_collection(conn: sqlite3.Connection, item_id: int, *, actor: str,
