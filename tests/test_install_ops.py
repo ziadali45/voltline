@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR
+from conftest import ACTOR, cli_json
 from voltline.domain import install_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -118,3 +119,88 @@ def test_quote_sweep_and_decline(conn: sqlite3.Connection, network: dict[str, Re
                grant_cents=999_999)
     assert grant.value.code == "grant_exceeds_quote"
 
+
+def test_visit_completion(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    quote = _accepted(conn, network)
+    visit = install_ops.schedule_visit(
+        conn, rid(quote), actor=ACTOR, kind="install",
+        visit_on=date(2026, 12, 15), engineer="engineer-3")
+    with pytest.raises(StateError) as duplicate:
+        install_ops.schedule_visit(
+            conn, rid(quote), actor=ACTOR, kind="install",
+            visit_on=date(2026, 12, 16))
+    assert duplicate.value.code == "visit_already_scheduled"
+    with pytest.raises(ValidationError) as serial:
+        install_ops.complete_visit(
+            conn, rid(visit), actor=ACTOR, outcome_note="Installed")
+    assert serial.value.code == "blank_charger_serial"
+    completed = install_ops.complete_visit(
+        conn, rid(visit), actor=ACTOR, outcome_note="Installed and tested",
+        charger_serial="HC-1001", commissioned_kw=7)
+    assert completed["status"] == "completed"
+    assert completed["charger_serial"] == "HC-1001"
+
+
+def test_visit_fail_cancel(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    quote = _accepted(conn, network)
+    visit = install_ops.schedule_visit(
+        conn, rid(quote), actor=ACTOR, kind="install",
+        visit_on=date(2026, 12, 15))
+    failed = install_ops.fail_visit(
+        conn, rid(visit), actor=ACTOR, reason="consumer unit unsafe")
+    assert failed["status"] == "failed"
+    rebooked = install_ops.schedule_visit(
+        conn, rid(quote), actor=ACTOR, kind="install",
+        visit_on=date(2026, 12, 22))
+    cancelled = install_ops.cancel_visit(
+        conn, rid(rebooked), actor=ACTOR)
+    assert cancelled["status"] == "cancelled"
+
+
+def test_customer_view_due_report(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    quote = _accepted(conn, network)
+    install_ops.schedule_visit(
+        conn, rid(quote), actor=ACTOR, kind="install",
+        visit_on=date(2026, 12, 15), engineer="engineer-3")
+    view = install_ops.customer_installations(
+        conn, rid(network["customer"]), date(2026, 12, 12))
+    assert view["accepted_cents"] == 75_000
+    assert view["visits"] == 1
+    due = install_ops.visits_due(conn, date(2026, 12, 12),
+                                 within_days=14)
+    assert due["visit_count"] == 1
+    assert due["due"][0]["address"] == "14 Palm Street"  # type: ignore[index]
+    report = install_ops.install_report(
+        conn, date(2026, 12, 1), date(2026, 12, 31))
+    assert report["survey_pass_permille"] == 1000
+    assert report["quote_conversion_permille"] == 1000
+
+
+def test_install_cli(db_path: Path, cli_network: dict[str, int]) -> None:
+    survey = cli_json(
+        db_path, "installation-survey", "book", "--customer-id", "1",
+        "--address", "14 Palm Street", "--survey-on", "2026-12-05")
+    survey_id = str(survey["id"])
+    recorded = cli_json(
+        db_path, "installation-survey", "record", survey_id,
+        "--supply-type", "single_phase", "--supply-amps", "100",
+        "--cable-run-m", "12", "--findings", "Spare way available")
+    assert recorded["status"] == "passed"
+    quote = cli_json(
+        db_path, "installation-survey", "draft-quote", survey_id,
+        "--charger-cents", "60000", "--labour-cents", "40000",
+        "--issued-on", "2026-12-06", "--expires-on", "2027-01-05",
+        "--grant-cents", "35000")
+    assert quote["total_cents"] == 65_000
+    quote_id = str(quote["id"])
+    cli_json(db_path, "installation-quote", "send", quote_id)
+    cli_json(db_path, "installation-quote", "accept", quote_id,
+             "--accepted-on", "2026-12-10")
+    visit = cli_json(
+        db_path, "installation-quote", "schedule-visit", quote_id,
+        "--kind", "install", "--visit-on", "2026-12-15")
+    completed = cli_json(
+        db_path, "installation-visit", "complete", str(visit["id"]),
+        "--outcome-note", "Installed", "--charger-serial", "HC-1",
+        "--commissioned-kw", "7")
+    assert completed["status"] == "completed"
