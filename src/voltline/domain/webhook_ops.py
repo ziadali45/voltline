@@ -83,16 +83,16 @@ def set_subscription_status(conn: sqlite3.Connection, subscription_id: int,
         if current == status:
             raise StateError(f"subscription {subscription_id} is already "
                              f"{status}", code="subscription_unchanged")
-        values: dict[str, object] = {"status": status}
+        status_values: dict[str, object] = {"status": status}
         if status == "disabled":
-            values["disable_reason"] = require_text(
+            status_values["disable_reason"] = require_text(
                 reason or "", "disabling a subscription states why",
                 code="blank_disable_reason")
         if status == "active":
-            values["consecutive_failures"] = 0
-            values["disable_reason"] = None
+            status_values["consecutive_failures"] = 0
+            status_values["disable_reason"] = None
         return apply(conn, "webhook_subscription", subscription_id, actor,
-                     **values)
+                     **status_values)
 
 
 def queue_delivery(conn: sqlite3.Connection, subscription_id: int, *,
@@ -177,13 +177,13 @@ def record_attempt(conn: sqlite3.Connection, delivery_id: int, *,
                 attempt_moment + backoff))
         if exhausted:
             failures = as_int(subscription, "consecutive_failures") + 1
-            values: dict[str, object] = {"consecutive_failures": failures}
+            failure_values: dict[str, object] = {"consecutive_failures": failures}
             if failures >= DISABLE_AFTER_EXHAUSTED:
-                values["status"] = "disabled"
-                values["disable_reason"] = (
+                failure_values["status"] = "disabled"
+                failure_values["disable_reason"] = (
                     f"{failures} deliveries exhausted in a row")
             apply(conn, "webhook_subscription", subscription_id, actor,
-                  **values)
+                  **failure_values)
         return updated_delivery
 
 
