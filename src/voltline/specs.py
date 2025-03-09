@@ -50,6 +50,7 @@ from voltline.specs_tax import TAX_ENTITIES
 from voltline.specs_technician import TECHNICIAN_ENTITIES
 from voltline.specs_v2g import V2G_ENTITIES
 from voltline.specs_webhook import WEBHOOK_ENTITIES
+from voltline.specs_workplace import WORKPLACE_ENTITIES
 
 ENTITIES: tuple[Entity, ...] = (
     *NETWORK_ENTITIES,
@@ -91,6 +92,7 @@ ENTITIES: tuple[Entity, ...] = (
     *WEBHOOK_ENTITIES,
     *FRAUD_ENTITIES,
     *INSTALL_ENTITIES,
+    *WORKPLACE_ENTITIES,
 )
 
 BY_NAME: dict[str, Entity] = {entity.name: entity for entity in ENTITIES}
