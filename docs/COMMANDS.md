@@ -56,7 +56,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `v2g-dispatch`, `v2g-earning`, `webhook-subscription`,
 `webhook-delivery`, `fraud-case`, `fraud-signal`,
 `account-hold`, `installation-survey`,
-`installation-quote`, `installation-visit`.
+`installation-quote`, `installation-visit`,
+`workplace-scheme`, `workplace-enrolment`, `allowance-period`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
