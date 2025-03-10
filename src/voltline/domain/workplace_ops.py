@@ -78,3 +78,66 @@ def set_scheme_status(conn: sqlite3.Connection, scheme_id: int, *,
         return apply(conn, "workplace_scheme", scheme_id, actor,
                      **scheme_values)
 
+
+def enrol_employee(conn: sqlite3.Connection, scheme_id: int, *,
+                   actor: str, customer_id: int, employee_ref: str,
+                   enrolled_on: date) -> Record:
+    """Enrol an employee; one live enrolment per scheme customer."""
+    employee_ref = require_text(employee_ref,
+                                "an enrolment carries the employee ref",
+                                code="blank_employee_ref")
+    with transaction(conn):
+        scheme = load(conn, "workplace_scheme", scheme_id)
+        require_status(scheme, "workplace_scheme", ("active",),
+                       "enrol into")
+        enrolled_customer = load(conn, "customer", customer_id)
+        live = conn.execute(
+            "SELECT id FROM workplace_enrolments"
+            " WHERE workplace_scheme_id = ? AND customer_id = ?"
+            " AND status IN ('pending', 'active', 'paused')",
+            (scheme_id, as_int(enrolled_customer, "id"))).fetchone()
+        if live is not None:
+            raise StateError(f"customer {customer_id} already has "
+                             f"enrolment {live['id']} in this scheme",
+                             code="already_enrolled")
+        return insert(conn, "workplace_enrolment", actor,
+                      workplace_scheme_id=scheme_id,
+                      customer_id=customer_id, status="pending",
+                      employee_ref=employee_ref,
+                      enrolled_on=enrolled_on.isoformat())
+
+
+def set_enrolment_status(conn: sqlite3.Connection, enrolment_id: int, *,
+                         actor: str, status: str,
+                         on: date | None = None,
+                         reason: str | None = None) -> Record:
+    """Activate, pause or end an employee enrolment."""
+    if status not in ("active", "paused", "left"):
+        raise ValidationError(f"cannot move an enrolment to {status!r}",
+                              code="bad_enrolment_status")
+    with transaction(conn):
+        enrolment = load(conn, "workplace_enrolment", enrolment_id)
+        current = require_status(
+            enrolment, "workplace_enrolment",
+            ("pending", "active", "paused", "left"), "move")
+        if current == status:
+            raise StateError(f"enrolment {enrolment_id} is already "
+                             f"{status}", code="enrolment_unchanged")
+        if current == "left":
+            raise StateError(f"enrolment {enrolment_id} has left",
+                             code="enrolment_left")
+        enrolment_values: dict[str, object] = {"status": status}
+        if status == "paused":
+            enrolment_values["pause_reason"] = require_text(
+                reason or "", "pausing an enrolment states why",
+                code="blank_pause_reason")
+        if status == "active":
+            enrolment_values["pause_reason"] = None
+        if status == "left":
+            if on is None:
+                raise ValidationError("leaving records the date",
+                                      code="blank_left_on")
+            enrolment_values["left_on"] = on.isoformat()
+        return apply(conn, "workplace_enrolment", enrolment_id, actor,
+                     **enrolment_values)
+
