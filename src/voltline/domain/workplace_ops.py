@@ -14,12 +14,15 @@ from datetime import date
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
     insert,
     load,
+    permille_of,
     require_status,
     require_text,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.money import round_ratio
 from voltline.store import Record, transaction
 
 
@@ -140,4 +143,96 @@ def set_enrolment_status(conn: sqlite3.Connection, enrolment_id: int, *,
             enrolment_values["left_on"] = on.isoformat()
         return apply(conn, "workplace_enrolment", enrolment_id, actor,
                      **enrolment_values)
+
+
+def open_period(conn: sqlite3.Connection, enrolment_id: int, *,
+                actor: str, period_start: date,
+                period_end: date) -> Record:
+    """Open an allowance month at the scheme's allowance."""
+    checked_period(period_start, period_end)
+    with transaction(conn):
+        enrolment = load(conn, "workplace_enrolment", enrolment_id)
+        require_status(enrolment, "workplace_enrolment", ("active",),
+                       "open allowance periods for")
+        scheme = load(conn, "workplace_scheme",
+                      as_int(enrolment, "workplace_scheme_id"))
+        overlap = conn.execute(
+            "SELECT id FROM allowance_periods"
+            " WHERE workplace_enrolment_id = ? AND period_start <= ?"
+            " AND period_end >= ?",
+            (enrolment_id, period_end.isoformat(),
+             period_start.isoformat())).fetchone()
+        if overlap is not None:
+            raise StateError(f"allowance period {overlap['id']} overlaps "
+                             "this month", code="period_overlap")
+        return insert(conn, "allowance_period", actor,
+                      workplace_enrolment_id=enrolment_id, status="open",
+                      period_start=period_start.isoformat(),
+                      period_end=period_end.isoformat(),
+                      allowance_mwh=as_int(scheme,
+                                           "monthly_allowance_mwh"),
+                      used_mwh=0, overage_mwh=0, overage_cents=0,
+                      session_count=0)
+
+
+def _usage(conn: sqlite3.Connection, period: Record) -> tuple[int, int]:
+    enrolment = load(conn, "workplace_enrolment",
+                     as_int(period, "workplace_enrolment_id"))
+    scheme = load(conn, "workplace_scheme",
+                  as_int(enrolment, "workplace_scheme_id"))
+    row = conn.execute(
+        "SELECT COUNT(*) AS sessions,"
+        " COALESCE(SUM(s.energy_mwh), 0) AS energy"
+        " FROM sessions s JOIN connectors c ON c.id = s.connector_id"
+        " JOIN charge_points cp ON cp.id = c.charge_point_id"
+        " WHERE cp.site_id = ? AND s.customer_id = ?"
+        " AND s.status = 'completed'"
+        " AND substr(s.started_at, 1, 10) >= ?"
+        " AND substr(s.started_at, 1, 10) <= ?",
+        (as_int(scheme, "site_id"), as_int(enrolment, "customer_id"),
+         str(period["period_start"]), str(period["period_end"]))).fetchone()
+    return int(row["sessions"]), int(row["energy"])
+
+
+def _overage_cents(conn: sqlite3.Connection, period: Record,
+                   overage_mwh: int) -> int:
+    enrolment = load(conn, "workplace_enrolment",
+                     as_int(period, "workplace_enrolment_id"))
+    scheme = load(conn, "workplace_scheme",
+                  as_int(enrolment, "workplace_scheme_id"))
+    return round_ratio(
+        overage_mwh * as_int(scheme, "overage_cents_per_kwh"), 1_000_000)
+
+
+def preview_period(conn: sqlite3.Connection, period_id: int) -> Record:
+    """Live usage of an allowance period from completed sessions."""
+    period = load(conn, "allowance_period", period_id)
+    sessions, used = _usage(conn, period)
+    allowance = as_int(period, "allowance_mwh")
+    overage = max(0, used - allowance)
+    return {"period_id": period_id, "status": period["status"],
+            "period_start": period["period_start"],
+            "period_end": period["period_end"],
+            "allowance_mwh": allowance, "used_mwh": used,
+            "remaining_mwh": max(0, allowance - used),
+            "overage_mwh": overage,
+            "overage_cents": _overage_cents(conn, period, overage),
+            "session_count": sessions,
+            "used_permille": permille_of(used, allowance)}
+
+
+def close_period(conn: sqlite3.Connection, period_id: int, *,
+                 actor: str) -> Record:
+    """Close an allowance month, freezing usage and overage."""
+    with transaction(conn):
+        period = load(conn, "allowance_period", period_id)
+        require_status(period, "allowance_period", ("open",), "close")
+        sessions, used = _usage(conn, period)
+        allowance = as_int(period, "allowance_mwh")
+        overage = max(0, used - allowance)
+        return apply(conn, "allowance_period", period_id, actor,
+                     status="exceeded" if overage else "closed",
+                     used_mwh=used, overage_mwh=overage,
+                     overage_cents=_overage_cents(conn, period, overage),
+                     session_count=sessions)
 
