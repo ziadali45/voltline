@@ -15,6 +15,8 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
+    count_by,
+    horizon_after,
     insert,
     load,
     permille_of,
@@ -236,3 +238,78 @@ def close_period(conn: sqlite3.Connection, period_id: int, *,
                      overage_cents=_overage_cents(conn, period, overage),
                      session_count=sessions)
 
+
+def scheme_summary(conn: sqlite3.Connection, scheme_id: int,
+                   today: date) -> Record:
+    """One scheme: enrolments, allowance use and overage owed."""
+    scheme = load(conn, "workplace_scheme", scheme_id)
+    enrolments = conn.execute(
+        "SELECT status FROM workplace_enrolments"
+        " WHERE workplace_scheme_id = ?", (scheme_id,)).fetchall()
+    periods = conn.execute(
+        "SELECT p.status, p.used_mwh, p.overage_cents"
+        " FROM allowance_periods p"
+        " JOIN workplace_enrolments e ON e.id = p.workplace_enrolment_id"
+        " WHERE e.workplace_scheme_id = ?", (scheme_id,)).fetchall()
+    return {"scheme_id": scheme_id,
+            "employer_name": scheme["employer_name"],
+            "status": scheme["status"], "today": today.isoformat(),
+            "monthly_allowance_mwh": as_int(scheme,
+                                            "monthly_allowance_mwh"),
+            "enrolments": len(enrolments),
+            "enrolments_by_status": count_by(row["status"]
+                                             for row in enrolments),
+            "periods": len(periods),
+            "periods_by_status": count_by(row["status"] for row in periods),
+            "used_mwh": sum(int(row["used_mwh"]) for row in periods),
+            "overage_cents": sum(int(row["overage_cents"])
+                                 for row in periods)}
+
+
+def periods_closing(conn: sqlite3.Connection, today: date, *,
+                    within_days: int = 14) -> Record:
+    """Open allowance periods ending inside the horizon."""
+    period_horizon = horizon_after(today, within_days)
+    rows = conn.execute(
+        "SELECT p.id, p.period_end, e.employee_ref, s.employer_name"
+        " FROM allowance_periods p"
+        " JOIN workplace_enrolments e ON e.id = p.workplace_enrolment_id"
+        " JOIN workplace_schemes s ON s.id = e.workplace_scheme_id"
+        " WHERE p.status = 'open' AND p.period_end <= ?"
+        " ORDER BY p.period_end, p.id",
+        (period_horizon.isoformat(),)).fetchall()
+    closing = [{"period_id": int(row["id"]),
+                "period_end": str(row["period_end"]),
+                "employee_ref": str(row["employee_ref"]),
+                "employer_name": str(row["employer_name"]),
+                "overdue": str(row["period_end"]) < today.isoformat()}
+               for row in rows]
+    return {"today": today.isoformat(), "within_days": within_days,
+            "closing": closing, "period_count": len(closing)}
+
+
+def workplace_report(conn: sqlite3.Connection, start: date,
+                     end: date) -> Record:
+    """Allowance use and overage for periods ending in range."""
+    period = checked_period(start, end)
+    rows = conn.execute(
+        "SELECT status, allowance_mwh, used_mwh, overage_mwh,"
+        " overage_cents, session_count FROM allowance_periods"
+        " WHERE period_end >= ? AND period_end <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    schemes = conn.execute(
+        "SELECT status FROM workplace_schemes").fetchall()
+    allowance = sum(int(row["allowance_mwh"]) for row in rows)
+    used = sum(int(row["used_mwh"]) for row in rows)
+    return {"period": period, "periods": len(rows),
+            "by_status": count_by(row["status"] for row in rows),
+            "allowance_mwh": allowance, "used_mwh": used,
+            "used_permille": permille_of(used, allowance)
+            if allowance else None,
+            "overage_mwh": sum(int(row["overage_mwh"]) for row in rows),
+            "overage_cents": sum(int(row["overage_cents"])
+                                 for row in rows),
+            "sessions": sum(int(row["session_count"]) for row in rows),
+            "schemes": len(schemes),
+            "schemes_by_status": count_by(row["status"]
+                                          for row in schemes)}
