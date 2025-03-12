@@ -52,6 +52,7 @@ from voltline.cli_technician import TECHNICIAN_VERBS
 from voltline.cli_v2g import V2G_VERBS
 from voltline.cli_webhook import WEBHOOK_VERBS
 from voltline.cli_workflows import WORKFLOW_VERBS
+from voltline.cli_workplace import WORKPLACE_VERBS
 from voltline.errors import PartialError, VoltlineError
 from voltline.observability import (
     capture_exception,
@@ -100,6 +101,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     WEBHOOK_VERBS,
     FRAUD_VERBS,
     INSTALL_VERBS,
+    WORKPLACE_VERBS,
 )
 
 
