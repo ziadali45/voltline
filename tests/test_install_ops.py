@@ -16,11 +16,11 @@ from voltline.store import Record, rid
 
 def _survey(conn: sqlite3.Connection, network: dict[str, Record],
             **kw: object) -> Record:
-    values: dict[str, object] = {
+    survey_values: dict[str, object] = {
         "actor": ACTOR, "customer_id": rid(network["customer"]),
         "address": "14 Palm Street", "survey_on": date(2026, 12, 5),
         **kw}
-    return install_ops.book_survey(conn, **values)  # type: ignore[arg-type]
+    return install_ops.book_survey(conn, **survey_values)  # type: ignore[arg-type]
 
 
 def _passed(conn: sqlite3.Connection, network: dict[str, Record],
@@ -37,13 +37,13 @@ def _quote(conn: sqlite3.Connection, network: dict[str, Record],
     address = kw.pop("address", None)
     survey = _passed(conn, network,
                      **({"address": address} if address else {}))
-    values: dict[str, object] = {
+    quote_values: dict[str, object] = {
         "actor": ACTOR, "charger_cents": 60_000, "labour_cents": 40_000,
         "materials_cents": 10_000, "grant_cents": 35_000,
         "issued_on": date(2026, 12, 6), "expires_on": date(2027, 1, 5),
         **kw}
     return install_ops.draft_quote(
-        conn, rid(survey), **values)  # type: ignore[arg-type]
+        conn, rid(survey), **quote_values)  # type: ignore[arg-type]
 
 
 def _accepted(conn: sqlite3.Connection, network: dict[str, Record]) -> Record:

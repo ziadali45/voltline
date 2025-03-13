@@ -19,12 +19,12 @@ def _enrolled(conn: sqlite3.Connection, network: dict[str, Record],
               **kw: object) -> Record:
     vehicle = make(conn, "vehicle",
                    customer_id=rid(network["customer"]))
-    values: dict[str, object] = {
+    enrolment_values: dict[str, object] = {
         "actor": ACTOR, "customer_id": rid(network["customer"]),
         "vehicle_id": rid(vehicle), "min_soc_percent": 40,
         "max_discharge_kw": 10, "price_cents_per_kwh": 30,
         "enrolled_on": date(2026, 12, 1), **kw}
-    return v2g_ops.enrol_vehicle(conn, **values)  # type: ignore[arg-type]
+    return v2g_ops.enrol_vehicle(conn, **enrolment_values)  # type: ignore[arg-type]
 
 
 def _active(conn: sqlite3.Connection, network: dict[str, Record],

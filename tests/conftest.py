@@ -315,15 +315,15 @@ def completed_session(
 
 def start_session(conn: object, network: dict[str, Record], **kw: object) -> Record:
     """Start a session on the seeded network; overrides win."""
-    values: dict[str, object] = {
+    session_values: dict[str, object] = {
         "actor": ACTOR, "connector_id": rid(network["connector"]),
         "tariff_id": rid(network["tariff"]),
         "customer_id": rid(network["customer"]),
         "start_meter_mwh": 1_000_000,
         "started_at": datetime(2026, 12, 25, 10, 0, tzinfo=UTC),
     }
-    values.update(kw)
-    return charging.start_session(conn, **values)  # type: ignore[arg-type]
+    session_values.update(kw)
+    return charging.start_session(conn, **session_values)  # type: ignore[arg-type]
 
 
 def make_many(conn: object, entity: str, *rows: dict[str, object],
@@ -340,12 +340,12 @@ def make_many(conn: object, entity: str, *rows: dict[str, object],
 
 def make_band(conn: object, tariff_id: int, **overrides: object) -> Record:
     """A tariff band with whole-day defaults; overrides win."""
-    values: dict[str, object] = {
+    band_values: dict[str, object] = {
         "tariff_id": tariff_id, "label": "band", "start_minute": 0,
         "end_minute": 0, "rate_cents_per_kwh": 30,
     }
-    values.update(overrides)
-    return make(conn, "tariff_band", **values)
+    band_values.update(overrides)
+    return make(conn, "tariff_band", **band_values)
 
 
 def book(conn: object, network: dict[str, Record], start: datetime,
@@ -561,12 +561,12 @@ def expect_rows(report: Record, rows_key: str, key: str,
 
 def fault_on(conn: object, network: dict[str, Record], **kw: object) -> Record:
     """A fault on the seeded charge point and plug; overrides win."""
-    values: dict[str, object] = {
+    fault_values: dict[str, object] = {
         "charge_point_id": rid(network["charge_point"]),
         "connector_id": rid(network["connector"]),
     }
-    values.update(kw)
-    return make(conn, "fault", **values)
+    fault_values.update(kw)
+    return make(conn, "fault", **fault_values)
 
 
 def payment_for(conn: object, network: dict[str, Record], **kw: object) -> Record:
