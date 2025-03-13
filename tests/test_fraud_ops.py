@@ -17,20 +17,20 @@ from voltline.timeutil import UTC
 
 def _case(conn: sqlite3.Connection, network: dict[str, Record],
           **kw: object) -> Record:
-    values: dict[str, object] = {
+    case_values: dict[str, object] = {
         "actor": ACTOR, "customer_id": rid(network["customer"]),
         "summary": "Card testing pattern on rapid sessions",
         "opened_on": date(2026, 12, 10), "exposure_cents": 25_000, **kw}
-    return fraud_ops.open_case(conn, **values)  # type: ignore[arg-type]
+    return fraud_ops.open_case(conn, **case_values)  # type: ignore[arg-type]
 
 
 def _signal(conn: sqlite3.Connection, case: Record, **kw: object) -> Record:
-    values: dict[str, object] = {
+    signal_values: dict[str, object] = {
         "actor": ACTOR, "kind": "velocity", "source": "rule_engine",
         "score": 300,
         "observed_at": datetime(2026, 12, 10, 9, 0, tzinfo=UTC),
         "detail": "14 sessions started in one hour", **kw}
-    return fraud_ops.add_signal(conn, rid(case), **values)  # type: ignore[arg-type]
+    return fraud_ops.add_signal(conn, rid(case), **signal_values)  # type: ignore[arg-type]
 
 
 def test_open_case_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -89,12 +89,12 @@ def test_close_case(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
 
 def _hold(conn: sqlite3.Connection, network: dict[str, Record],
           **kw: object) -> Record:
-    values: dict[str, object] = {
+    hold_values: dict[str, object] = {
         "actor": ACTOR, "customer_id": rid(network["customer"]),
         "kind": "charging", "reason": "velocity investigation",
         "placed_on": date(2026, 12, 10),
         "expires_on": date(2026, 12, 24), **kw}
-    return fraud_ops.place_hold(conn, **values)  # type: ignore[arg-type]
+    return fraud_ops.place_hold(conn, **hold_values)  # type: ignore[arg-type]
 
 
 def test_holds(conn: sqlite3.Connection, network: dict[str, Record]) -> None:

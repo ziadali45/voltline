@@ -18,11 +18,11 @@ AT = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
 
 
 def _subscription(conn: sqlite3.Connection, **kw: object) -> Record:
-    values: dict[str, object] = {
+    subscription_values: dict[str, object] = {
         "actor": ACTOR, "owner_name": "Partner Portal",
         "endpoint_url": "https://hooks.example.com/voltline",
         "event_type": "session.completed", **kw}
-    return webhook_ops.subscribe(conn, **values)  # type: ignore[arg-type]
+    return webhook_ops.subscribe(conn, **subscription_values)  # type: ignore[arg-type]
 
 
 def _queued(conn: sqlite3.Connection, subscription: Record,

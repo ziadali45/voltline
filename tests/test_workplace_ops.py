@@ -16,14 +16,14 @@ from voltline.store import Record, rid
 
 def _scheme(conn: sqlite3.Connection, network: dict[str, Record],
             **kw: object) -> Record:
-    values: dict[str, object] = {
+    scheme_values: dict[str, object] = {
         "actor": ACTOR, "site_id": rid(network["site"]),
         "employer_name": "Harbour Logistics",
         "monthly_allowance_mwh": 30_000_000,
         "overage_cents_per_kwh": 50, "starts_on": date(2026, 12, 1),
         **kw}
     scheme = workplace_ops.create_scheme(
-        conn, **values)  # type: ignore[arg-type]
+        conn, **scheme_values)  # type: ignore[arg-type]
     return workplace_ops.set_scheme_status(
         conn, rid(scheme), actor=ACTOR, status="active")
 
