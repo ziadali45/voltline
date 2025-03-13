@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, completed_session
+from conftest import ACTOR, cli_json, completed_session
 from voltline.domain import workplace_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -107,3 +108,64 @@ def test_allowance_preview_and_close(conn: sqlite3.Connection, network: dict[str
     with pytest.raises(StateError, match="close"):
         workplace_ops.close_period(conn, rid(period), actor=ACTOR)
 
+
+def test_period_overlap_under(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    scheme = _scheme(conn, network, monthly_allowance_mwh=100_000_000)
+    enrolment = _enrolled(conn, network, scheme)
+    period = _period(conn, enrolment)
+    with pytest.raises(StateError) as overlap:
+        workplace_ops.open_period(
+            conn, rid(enrolment), actor=ACTOR,
+            period_start=date(2026, 12, 15),
+            period_end=date(2027, 1, 14))
+    assert overlap.value.code == "period_overlap"
+    completed_session(conn, network, day=10)
+    closed = workplace_ops.close_period(conn, rid(period), actor=ACTOR)
+    assert closed["status"] == "closed"
+    assert closed["overage_mwh"] == 0
+
+
+def test_summary_closing_report(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    scheme = _scheme(conn, network)
+    enrolment = _enrolled(conn, network, scheme)
+    period = _period(conn, enrolment)
+    completed_session(conn, network, day=10)
+    completed_session(conn, network, day=11)
+    closing = workplace_ops.periods_closing(
+        conn, date(2026, 12, 20), within_days=14)
+    assert closing["period_count"] == 1
+    workplace_ops.close_period(conn, rid(period), actor=ACTOR)
+    summary = workplace_ops.scheme_summary(
+        conn, rid(scheme), date(2027, 1, 5))
+    assert summary["enrolments"] == 1
+    assert summary["overage_cents"] == 500
+    report = workplace_ops.workplace_report(
+        conn, date(2026, 12, 1), date(2026, 12, 31))
+    assert report["used_mwh"] == 40_000_000
+    assert report["used_permille"] == 1333
+    assert report["schemes"] == 1
+
+
+def test_workplace_cli(db_path: Path, cli_network: dict[str, int]) -> None:
+    scheme = cli_json(
+        db_path, "workplace-scheme", "open", "--site-id", "1",
+        "--employer-name", "Harbour Logistics",
+        "--monthly-allowance-mwh", "30000000",
+        "--starts-on", "2026-12-01", "--overage-cents-per-kwh", "50")
+    scheme_id = str(scheme["id"])
+    cli_json(db_path, "workplace-scheme", "set-status", scheme_id,
+             "--status", "active")
+    enrolment = cli_json(
+        db_path, "workplace-scheme", "enrol", scheme_id,
+        "--customer-id", "1", "--employee-ref", "EMP-42",
+        "--enrolled-on", "2026-12-01")
+    enrolment_id = str(enrolment["id"])
+    cli_json(db_path, "workplace-enrolment", "set-status",
+             enrolment_id, "--status", "active")
+    period = cli_json(
+        db_path, "workplace-enrolment", "open-period", enrolment_id,
+        "--period-start", "2026-12-01", "--period-end", "2026-12-31")
+    preview = cli_json(
+        db_path, "allowance-period", "preview", str(period["id"]))
+    assert preview["allowance_mwh"] == 30_000_000
+    assert preview["used_mwh"] == 0
