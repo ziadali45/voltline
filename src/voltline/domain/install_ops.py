@@ -17,6 +17,7 @@ from voltline.domain.common import (
     checked_period,
     count_by,
     horizon_after,
+    horizon_window,
     insert,
     load,
     permille_of,
@@ -299,8 +300,7 @@ def visits_due(conn: sqlite3.Connection, today: date, *,
             "address": str(row["address"]),
             "overdue": str(row["visit_on"]) < today.isoformat()}
            for row in rows]
-    return {"today": today.isoformat(), "within_days": within_days,
-            "due": due, "visit_count": len(due)}
+    return {**horizon_window(today, within_days), "due": due, "visit_count": len(due)}
 
 
 def install_report(conn: sqlite3.Connection, start: date,

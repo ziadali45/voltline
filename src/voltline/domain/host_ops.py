@@ -20,6 +20,7 @@ from voltline.domain.common import (
     checked_period,
     count_by,
     horizon_after,
+    horizon_window,
     insert,
     load,
     permille_of,
@@ -288,8 +289,7 @@ def statements_due(conn: sqlite3.Connection, today: date, *,
             - int(row["paid_cents"]),
             "overdue": str(row["due_on"]) < today.isoformat()}
            for row in rows]
-    return {"today": today.isoformat(), "within_days": within_days,
-            "due": due, "due_count": len(due),
+    return {**horizon_window(today, within_days), "due": due, "due_count": len(due),
             "outstanding_cents": sum(entry["outstanding_cents"]
                                      for entry in due)}
 

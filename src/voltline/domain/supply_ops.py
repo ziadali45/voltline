@@ -24,6 +24,7 @@ from voltline.domain.common import (
     checked_period,
     count_by,
     horizon_after,
+    horizon_window,
     insert,
     load,
     permille_of,
@@ -344,7 +345,7 @@ def expiring_contracts(conn: sqlite3.Connection, today: date, *,
         "days_left": (date.fromisoformat(str(row["ends_on"])) - today).days,
         "unit_rate_cents_per_kwh": int(row["unit_rate_cents_per_kwh"]),
         "disputed_bills": int(row["disputed_bills"])} for row in rows]
-    return {"today": today.isoformat(), "within_days": within_days,
+    return {**horizon_window(today, within_days),
             "contracts": contracts, "expiring_count": len(contracts)}
 
 
