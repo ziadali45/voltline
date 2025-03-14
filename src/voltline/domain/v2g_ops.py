@@ -19,6 +19,7 @@ from voltline.domain.common import (
     checked_period,
     count_by,
     horizon_after,
+    horizon_window,
     insert,
     load,
     permille_of,
@@ -303,8 +304,8 @@ def upcoming_dispatches(conn: sqlite3.Connection, today: date, *,
                  "target_kw": int(row["target_kw"]),
                  "customer_id": int(row["customer_id"]),
                  "vehicle_id": int(row["vehicle_id"])} for row in rows]
-    return {"today": today.isoformat(), "within_days": within_days,
-            "upcoming": upcoming, "dispatch_count": len(upcoming),
+    return {**horizon_window(today, within_days), "upcoming": upcoming,
+            "dispatch_count": len(upcoming),
             "target_kw": sum(int(row["target_kw"]) for row in rows)}
 
 

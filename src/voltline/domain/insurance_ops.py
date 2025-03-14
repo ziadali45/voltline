@@ -294,8 +294,8 @@ def renewals_due(conn: sqlite3.Connection, today: date, *,
             "annual_premium_cents": int(row["annual_premium_cents"]),
             "claims_made": int(claims["n"]),
             "claims_settled_cents": int(claims["settled"])})
-    return {**horizon_window(today, within_days),
-            "renewals": renewals, "renewal_count": len(renewals)}
+    return {**horizon_window(today, within_days), "renewals": renewals,
+            "renewal_count": len(renewals)}
 
 
 def insurance_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
