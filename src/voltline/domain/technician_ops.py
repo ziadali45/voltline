@@ -21,6 +21,7 @@ from voltline.domain.common import (
     checked_period,
     count_by,
     horizon_after,
+    horizon_window,
     insert,
     load,
     permille_of,
@@ -261,8 +262,8 @@ def expiring_certifications(conn: sqlite3.Connection, today: date, *,
             "expires_on": str(row["expires_on"]),
             "days_left": (date.fromisoformat(str(row["expires_on"])) - today).days,
             "shifts_beyond_expiry": int(endangered["n"])})
-    return {"today": today.isoformat(), "within_days": within_days,
-            "certifications": expiring, "expiring_count": len(expiring)}
+    return {**horizon_window(today, within_days), "certifications": expiring,
+            "expiring_count": len(expiring)}
 
 
 def site_roster(conn: sqlite3.Connection, site_id: int, start: date,
