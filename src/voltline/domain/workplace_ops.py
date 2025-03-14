@@ -17,6 +17,7 @@ from voltline.domain.common import (
     checked_period,
     count_by,
     horizon_after,
+    horizon_window,
     insert,
     load,
     permille_of,
@@ -284,8 +285,7 @@ def periods_closing(conn: sqlite3.Connection, today: date, *,
                 "employer_name": str(row["employer_name"]),
                 "overdue": str(row["period_end"]) < today.isoformat()}
                for row in rows]
-    return {"today": today.isoformat(), "within_days": within_days,
-            "closing": closing, "period_count": len(closing)}
+    return {**horizon_window(today, within_days), "closing": closing, "period_count": len(closing)}
 
 
 def workplace_report(conn: sqlite3.Connection, start: date,
