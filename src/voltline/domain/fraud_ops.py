@@ -18,6 +18,7 @@ from voltline.domain.common import (
     checked_period,
     count_by,
     horizon_after,
+    horizon_window,
     insert,
     load,
     permille_of,
@@ -255,8 +256,7 @@ def holds_expiring(conn: sqlite3.Connection, today: date, *,
                  "expires_on": str(row["expires_on"]),
                  "overdue": str(row["expires_on"]) < today.isoformat()}
                 for row in rows]
-    return {"today": today.isoformat(), "within_days": within_days,
-            "expiring": expiring, "hold_count": len(expiring)}
+    return {**horizon_window(today, within_days), "expiring": expiring, "hold_count": len(expiring)}
 
 
 def fraud_report(conn: sqlite3.Connection, start: date,

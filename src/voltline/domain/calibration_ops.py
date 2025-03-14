@@ -21,6 +21,7 @@ from voltline.domain.common import (
     checked_period,
     count_by,
     horizon_after,
+    horizon_window,
     insert,
     load,
     permille_of,
@@ -287,8 +288,7 @@ def calibrations_due(conn: sqlite3.Connection, today: date, *,
             "days_until_due": (date.fromisoformat(str(row["due_on"]))
                                - today).days,
             "max_error_bps": int(row["max_error_bps"])} for row in rows]
-    return {"today": today.isoformat(), "within_days": within_days,
-            "due": due, "due_count": len(due),
+    return {**horizon_window(today, within_days), "due": due, "due_count": len(due),
             "already_overdue": sum(1 for entry in due
                                    if entry["days_until_due"] < 0)}
 

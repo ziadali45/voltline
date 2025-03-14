@@ -20,6 +20,7 @@ from voltline.domain.common import (
     checked_period,
     count_by,
     horizon_after,
+    horizon_window,
     insert,
     load,
     permille_of,
@@ -293,7 +294,7 @@ def renewals_due(conn: sqlite3.Connection, today: date, *,
             "annual_premium_cents": int(row["annual_premium_cents"]),
             "claims_made": int(claims["n"]),
             "claims_settled_cents": int(claims["settled"])})
-    return {"today": today.isoformat(), "within_days": within_days,
+    return {**horizon_window(today, within_days),
             "renewals": renewals, "renewal_count": len(renewals)}
 
 
