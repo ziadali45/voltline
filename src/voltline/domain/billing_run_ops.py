@@ -26,6 +26,7 @@ from voltline.domain.common import (
     checked_period,
     count_by,
     horizon_after,
+    horizon_window,
     insert,
     load,
     permille_of,
@@ -156,7 +157,7 @@ def expiring_methods(conn: sqlite3.Connection, today: date, *,
                 "last4": str(row["last4"]),
                 "expires_end_of": month_end.isoformat(),
                 "is_default": bool(row["is_default"])})
-    return {"today": today.isoformat(), "within_days": within_days,
+    return {**horizon_window(today, within_days),
             "methods": expiring, "expiring_count": len(expiring),
             "defaults_expiring": sum(1 for m in expiring if m["is_default"])}
 

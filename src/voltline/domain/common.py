@@ -367,6 +367,11 @@ def horizon_after(start: _DateLike, within_days: int) -> _DateLike:
     return start + timedelta(days=within_days)
 
 
+def horizon_window(today: date, within_days: int) -> dict[str, object]:
+    """The echo every due-soon listing opens with: day and window."""
+    return {"today": today.isoformat(), "within_days": within_days}
+
+
 def require_text(value: str, message: str, *, code: str) -> str:
     """The stripped text, refusing blank input with a typed error.
 
