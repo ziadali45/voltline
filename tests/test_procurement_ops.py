@@ -138,10 +138,10 @@ def test_receiving_requires_a_sent_order(conn: sqlite3.Connection) -> None:
             received_on=date(2027, 4, 5), receiver="Warehouse Sam",
             delivery_note="DN-1")
     assert early.value.code == "order_not_receivable"
-    cancelled = procurement_ops.cancel_order(
+    cancelled_order = procurement_ops.cancel_order(
         conn, rid(order), actor=ACTOR, reason="supplier discontinued the fuse")
-    assert cancelled["status"] == "cancelled"
-    assert cancelled["cancel_reason"] == "supplier discontinued the fuse"
+    assert cancelled_order["status"] == "cancelled"
+    assert cancelled_order["cancel_reason"] == "supplier discontinued the fuse"
 
 
 def test_three_way_match_verdicts(conn: sqlite3.Connection) -> None:

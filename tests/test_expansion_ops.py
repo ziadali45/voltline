@@ -284,9 +284,9 @@ def test_expansion_input_guards(
         expansion_ops.block_milestone(conn, rid(civils), actor=ACTOR,
                                       reason="too late")
     assert block_done.value.code == "milestone_not_open"
-    cancelled = expansion_ops.cancel_project(conn, rid(project), actor=ACTOR,
+    cancelled_project = expansion_ops.cancel_project(conn, rid(project), actor=ACTOR,
                                              reason="Grid offer withdrawn")
-    assert cancelled["status"] == "cancelled"
+    assert cancelled_project["status"] == "cancelled"
     with pytest.raises(StateError) as closed:
         expansion_ops.set_budget_line(conn, rid(project), actor=ACTOR,
                                       category="fees", budgeted_cents=1_000)
