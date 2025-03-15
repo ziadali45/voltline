@@ -128,10 +128,10 @@ def test_cancel_records_grounds(conn: sqlite3.Connection, network: dict[str, Rec
         connectivity_ops.cancel_command(conn, rid(command), actor=ACTOR,
                                         reason="  ")
     assert blank.value.code == "blank_cancel_reason"
-    cancelled = connectivity_ops.cancel_command(
+    cancelled_command = connectivity_ops.cancel_command(
         conn, rid(command), actor=ACTOR, reason="driver returned")
-    assert cancelled["status"] == "cancelled"
-    assert cancelled["result_detail"] == "driver returned"
+    assert cancelled_command["status"] == "cancelled"
+    assert cancelled_command["result_detail"] == "driver returned"
     with pytest.raises(StateError):
         connectivity_ops.cancel_command(conn, rid(command), actor=ACTOR,
                                         reason="again")

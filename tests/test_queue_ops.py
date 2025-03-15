@@ -199,11 +199,11 @@ def test_cancel_offered_entry_frees_connector(
 ) -> None:
     entry = _join(conn, network)
     _offer(conn, network)
-    cancelled = queue_ops.cancel_entry(
+    cancelled_entry = queue_ops.cancel_entry(
         conn, rid(entry), actor=ACTOR, at=T0 + timedelta(minutes=7),
         reason="changed plans")
-    assert cancelled["status"] == "cancelled"
-    assert cancelled["close_reason"] == "changed plans"
+    assert cancelled_entry["status"] == "cancelled"
+    assert cancelled_entry["close_reason"] == "changed plans"
     assert status_of(conn, "connector", rid(network["connector"])) == "available"
     with pytest.raises(StateError):
         queue_ops.cancel_entry(conn, rid(entry), actor=ACTOR)

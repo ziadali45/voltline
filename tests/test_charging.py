@@ -138,9 +138,9 @@ def test_cancel_and_fault_free_connector(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     session = start_session(conn, network)
-    cancelled = charging.cancel_session(conn, rid(session), actor=ACTOR)
-    assert cancelled["status"] == "cancelled"
-    assert cancelled["amount_cents"] == 0
+    cancelled_session = charging.cancel_session(conn, rid(session), actor=ACTOR)
+    assert cancelled_session["status"] == "cancelled"
+    assert cancelled_session["amount_cents"] == 0
     session2 = start_session(conn, network)
     faulted = charging.fault_session(conn, rid(session2), actor=ACTOR)
     assert faulted["status"] == "faulted"
