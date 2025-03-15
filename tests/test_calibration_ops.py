@@ -155,9 +155,9 @@ def test_certificate_lifecycle(conn: sqlite3.Connection, network: dict[str, Reco
 
 def test_cancel_and_sweep(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     calibration = _scheduled(conn, network)
-    cancelled = calibration_ops.cancel_calibration(
+    cancelled_calibration = calibration_ops.cancel_calibration(
         conn, rid(calibration), actor=ACTOR, reason="unit retired soon")
-    assert cancelled["status"] == "cancelled"
+    assert cancelled_calibration["status"] == "cancelled"
     other = make(conn, "charge_point", site_id=rid(network["site"]),
                  serial="CP-CAL-LATE", status="online")
     late = _scheduled(conn, network, charge_point_id=rid(other),

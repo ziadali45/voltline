@@ -59,9 +59,9 @@ def test_survey_booking(conn: sqlite3.Connection, network: dict[str, Record]) ->
     with pytest.raises(StateError) as duplicate:
         _survey(conn, network)
     assert duplicate.value.code == "survey_already_booked"
-    cancelled = install_ops.cancel_survey(
+    cancelled_survey = install_ops.cancel_survey(
         conn, rid(survey), actor=ACTOR)
-    assert cancelled["status"] == "cancelled"
+    assert cancelled_survey["status"] == "cancelled"
     rebooked = _survey(conn, network)
     assert rebooked["status"] == "booked"
 
@@ -152,9 +152,9 @@ def test_visit_fail_cancel(conn: sqlite3.Connection, network: dict[str, Record])
     rebooked = install_ops.schedule_visit(
         conn, rid(quote), actor=ACTOR, kind="install",
         visit_on=date(2026, 12, 22))
-    cancelled = install_ops.cancel_visit(
+    cancelled_visit = install_ops.cancel_visit(
         conn, rid(rebooked), actor=ACTOR)
-    assert cancelled["status"] == "cancelled"
+    assert cancelled_visit["status"] == "cancelled"
 
 
 def test_customer_view_due_report(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
