@@ -102,8 +102,8 @@ def test_curtailment_plan_sums_to_cap(
 ) -> None:
     _charge(conn, network, network["connector"]["id"])
     second = second_connector(conn, network)
-    other = make(conn, "customer")
-    _charge(conn, network, second["id"], other["id"])
+    curtailed_customer = make(conn, "customer")
+    _charge(conn, network, second["id"], curtailed_customer["id"])
     loadmgmt.create_load_event(
         conn, actor=ACTOR, site_id=rid(network["site"]),
         starts_at=T0 - timedelta(hours=1), ends_at=T0 + timedelta(hours=1),

@@ -36,10 +36,10 @@ def _seed_race(conn: sqlite3.Connection) -> dict[str, Record]:
                      label="A")
     tariff = make(conn, "tariff")
     customer = make(conn, "customer")
-    other = make(conn, "customer")
+    race_customer = make(conn, "customer")
     return {
         "site": site, "charge_point": charge_point, "connector": connector,
-        "tariff": tariff, "customer": customer, "other": other,
+        "tariff": tariff, "customer": customer, "other": race_customer,
     }
 
 

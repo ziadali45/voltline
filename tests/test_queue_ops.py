@@ -45,17 +45,17 @@ def test_join_refuses_duplicate_suspended_and_wrong_vehicle(
     with pytest.raises(StateError):
         _join(conn, network, suspended, minutes=2)
 
-    other = make(conn, "customer")
-    vehicle = make(conn, "vehicle", customer_id=rid(other))
+    queued_customer = make(conn, "customer")
+    vehicle = make(conn, "vehicle", customer_id=rid(queued_customer))
     with pytest.raises(StateError) as owner:
-        _join(conn, network, other, minutes=3,
+        _join(conn, network, queued_customer, minutes=3,
               vehicle_id=rid(make(conn, "vehicle",
                                   customer_id=rid(network["customer"]))))
     assert owner.value.code == "vehicle_owner"
-    chademo = make(conn, "vehicle", customer_id=rid(other),
+    chademo = make(conn, "vehicle", customer_id=rid(queued_customer),
                    connector_standard="chademo")
     with pytest.raises(StateError) as mismatch:
-        _join(conn, network, other, minutes=4, vehicle_id=rid(chademo))
+        _join(conn, network, queued_customer, minutes=4, vehicle_id=rid(chademo))
     assert mismatch.value.code == "plug_mismatch"
     assert vehicle["connector_standard"] == "ccs"
 
