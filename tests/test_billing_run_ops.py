@@ -67,9 +67,9 @@ def test_expiring_methods_defaults_first(
 ) -> None:
     customer_id = rid(network["customer"])
     _card(conn, customer_id, expiry_month=3, expiry_year=2027)
-    other = make(conn, "customer")
-    _card(conn, rid(other), vault_ref="tok_soon", expiry_month=2, expiry_year=2027)
-    _card(conn, rid(other), vault_ref="tok_far", expiry_month=1, expiry_year=2029,
+    second_customer = make(conn, "customer")
+    _card(conn, rid(second_customer), vault_ref="tok_soon", expiry_month=2, expiry_year=2027)
+    _card(conn, rid(second_customer), vault_ref="tok_far", expiry_month=1, expiry_year=2029,
           make_default=True)
     report = billing_run_ops.expiring_methods(conn, date(2027, 1, 15),
                                               within_days=90)

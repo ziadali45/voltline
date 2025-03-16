@@ -42,9 +42,9 @@ def test_open_case_guards(conn: sqlite3.Connection, network: dict[str, Record]) 
     assigned = fraud_ops.assign_case(
         conn, rid(case), actor=ACTOR, assigned_to="investigator-7")
     assert assigned["status"] == "investigating"
-    other = make(conn, "customer")
-    second = _case(conn, network, customer_id=rid(other))
-    assert second["customer_id"] == rid(other)
+    second_case_customer = make(conn, "customer")
+    second = _case(conn, network, customer_id=rid(second_case_customer))
+    assert second["customer_id"] == rid(second_case_customer)
 
 
 def test_signal_scoring(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -110,9 +110,9 @@ def test_holds(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
         conn, rid(hold), actor=ACTOR, released_on=date(2026, 12, 15),
         reason="customer verified identity")
     assert released["status"] == "released"
-    other = make(conn, "customer")
+    held_customer = make(conn, "customer")
     with pytest.raises(StateError) as mismatch:
-        _hold(conn, network, customer_id=rid(other), kind="full_account",
+        _hold(conn, network, customer_id=rid(held_customer), kind="full_account",
               fraud_case_id=rid(case))
     assert mismatch.value.code == "case_customer_mismatch"
 

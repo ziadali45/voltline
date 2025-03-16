@@ -79,8 +79,8 @@ def test_credit_limit_blocks_start(
 def test_vehicle_owner_and_plug_checks(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    other = make(conn, "customer")
-    vehicle = make(conn, "vehicle", customer_id=other["id"])
+    vehicle_owner = make(conn, "customer")
+    vehicle = make(conn, "vehicle", customer_id=vehicle_owner["id"])
     with pytest.raises(ConflictError) as excinfo:
         start_session(conn, network, vehicle_id=vehicle["id"])
     assert excinfo.value.code == "vehicle_owner"

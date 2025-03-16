@@ -56,10 +56,10 @@ def test_enrolment_guards(conn: sqlite3.Connection, network: dict[str, Record]) 
             max_discharge_kw=10, price_cents_per_kwh=30,
             enrolled_on=date(2026, 12, 2))
     assert duplicate.value.code == "vehicle_already_enrolled"
-    other = make(conn, "customer")
+    other_vehicle_owner = make(conn, "customer")
     with pytest.raises(StateError) as owner:
         v2g_ops.enrol_vehicle(
-            conn, actor=ACTOR, customer_id=rid(other),
+            conn, actor=ACTOR, customer_id=rid(other_vehicle_owner),
             vehicle_id=vehicle_id, min_soc_percent=40,
             max_discharge_kw=10, price_cents_per_kwh=30,
             enrolled_on=date(2026, 12, 2))
