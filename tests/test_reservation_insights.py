@@ -129,9 +129,9 @@ def test_customer_profile_empty_and_cli(
     conn: sqlite3.Connection, network: dict[str, Record],
     db_path: Path, cli_network: dict[str, int],
 ) -> None:
-    other = make(conn, "customer")
+    profile_customer = make(conn, "customer")
     profile = reservation_insights.customer_reservation_profile(
-        conn, rid(other), moment=DAY)
+        conn, rid(profile_customer), moment=DAY)
     assert profile["total_reservations"] == 0
     assert profile["favourite_connector_id"] is None
     assert profile["next_booking"] is None
