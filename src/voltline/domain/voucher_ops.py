@@ -86,3 +86,88 @@ def issue_voucher(conn: sqlite3.Connection, batch_id: int, *, actor: str,
               issued_count=as_int(batch, "issued_count") + 1)
         return issued
 
+
+def redeem_voucher(conn: sqlite3.Connection, voucher_id: int, *,
+                   actor: str, amount_cents: int, redeemed_on: date,
+                   invoice_id: int | None = None) -> Record:
+    """Spend part or all of a voucher balance, recording the row."""
+    require_positive_cents(amount_cents, "redemption")
+    with transaction(conn):
+        voucher = load(conn, "voucher", voucher_id)
+        require_status(voucher, "voucher", ("issued", "part_spent"),
+                       "redeem")
+        if redeemed_on.isoformat() > str(voucher["expires_on"]):
+            raise StateError(f"voucher {voucher_id} expired on "
+                             f"{voucher['expires_on']}",
+                             code="voucher_expired")
+        balance = as_int(voucher, "balance_cents")
+        if amount_cents > balance:
+            raise ValidationError(
+                f"redemption {amount_cents} exceeds balance {balance}",
+                code="redemption_exceeds_balance")
+        settled_invoice = None
+        if invoice_id is not None:
+            invoice = load(conn, "invoice", invoice_id)
+            settled_invoice = as_int(invoice, "id")
+        remaining = balance - amount_cents
+        redemption = insert(
+            conn, "voucher_redemption", actor, voucher_id=voucher_id,
+            invoice_id=settled_invoice, status="applied",
+            amount_cents=amount_cents,
+            redeemed_on=redeemed_on.isoformat())
+        apply(conn, "voucher", voucher_id, actor,
+              balance_cents=remaining,
+              status="spent" if remaining == 0 else "part_spent")
+        return redemption
+
+
+def reverse_redemption(conn: sqlite3.Connection, redemption_id: int, *,
+                       actor: str, reason: str) -> Record:
+    """Reverse a redemption, restoring its amount to the balance."""
+    grounds = require_text(reason, "reversing states why",
+                           code="blank_reversal_reason")
+    with transaction(conn):
+        redemption = load(conn, "voucher_redemption", redemption_id)
+        require_status(redemption, "voucher_redemption", ("applied",),
+                       "reverse")
+        voucher = load(conn, "voucher", as_int(redemption, "voucher_id"))
+        if voucher["status"] in ("expired", "void"):
+            raise StateError(f"voucher {voucher['id']} is "
+                             f"{voucher['status']}",
+                             code="voucher_not_reversible")
+        restored = as_int(voucher, "balance_cents") \
+            + as_int(redemption, "amount_cents")
+        apply(conn, "voucher", as_int(voucher, "id"), actor,
+              balance_cents=restored,
+              status="issued" if restored == as_int(voucher, "face_cents")
+              else "part_spent")
+        return apply(conn, "voucher_redemption", redemption_id, actor,
+                     status="reversed", reversal_reason=grounds)
+
+
+def void_voucher(conn: sqlite3.Connection, voucher_id: int, *,
+                 actor: str, reason: str) -> Record:
+    """Void an unspent or part-spent voucher with grounds."""
+    grounds = require_text(reason, "voiding a voucher states why",
+                           code="blank_void_reason")
+    return transition(conn, "voucher", voucher_id, actor=actor,
+                      allowed=("issued", "part_spent"), target="void",
+                      verb="void", void_reason=grounds, balance_cents=0)
+
+
+def expire_vouchers(conn: sqlite3.Connection, *, actor: str,
+                    today: date) -> Record:
+    """Expire live vouchers past their expiry, writing off balances."""
+    with transaction(conn):
+        rows = conn.execute(
+            "SELECT id, balance_cents FROM vouchers"
+            " WHERE status IN ('issued', 'part_spent')"
+            " AND expires_on < ? ORDER BY id",
+            (today.isoformat(),)).fetchall()
+        for row in rows:
+            apply(conn, "voucher", int(row["id"]), actor,
+                  status="expired", balance_cents=0)
+        return {"today": today.isoformat(), "expired": len(rows),
+                "written_off_cents": sum(int(row["balance_cents"])
+                                         for row in rows)}
+
