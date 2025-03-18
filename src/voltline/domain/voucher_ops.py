@@ -14,8 +14,13 @@ from datetime import date
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
+    count_by,
+    horizon_after,
+    horizon_window,
     insert,
     load,
+    permille_of,
     require_positive_cents,
     require_status,
     require_text,
@@ -171,3 +176,66 @@ def expire_vouchers(conn: sqlite3.Connection, *, actor: str,
                 "written_off_cents": sum(int(row["balance_cents"])
                                          for row in rows)}
 
+
+def batch_summary(conn: sqlite3.Connection, batch_id: int) -> Record:
+    """One batch: issued, redeemed, outstanding and breakage."""
+    batch = load(conn, "voucher_batch", batch_id)
+    vouchers = conn.execute(
+        "SELECT status, face_cents, balance_cents FROM vouchers"
+        " WHERE voucher_batch_id = ?", (batch_id,)).fetchall()
+    face = sum(int(row["face_cents"]) for row in vouchers)
+    outstanding = sum(int(row["balance_cents"]) for row in vouchers)
+    redeemed = conn.execute(
+        "SELECT COALESCE(SUM(r.amount_cents), 0) AS cents"
+        " FROM voucher_redemptions r JOIN vouchers v ON v.id = r.voucher_id"
+        " WHERE v.voucher_batch_id = ? AND r.status = 'applied'",
+        (batch_id,)).fetchone()
+    return {"batch_id": batch_id, "name": batch["name"],
+            "status": batch["status"],
+            "quantity": as_int(batch, "quantity"),
+            "issued_count": as_int(batch, "issued_count"),
+            "unissued": as_int(batch, "quantity")
+            - as_int(batch, "issued_count"),
+            "face_cents": face, "outstanding_cents": outstanding,
+            "redeemed_cents": int(redeemed["cents"]),
+            "by_status": count_by(row["status"] for row in vouchers)}
+
+
+def vouchers_expiring(conn: sqlite3.Connection, today: date, *,
+                      within_days: int = 30) -> Record:
+    """Live vouchers expiring inside the horizon, balance at risk."""
+    expiry_horizon = horizon_after(today, within_days)
+    rows = conn.execute(
+        "SELECT id, code, expires_on, balance_cents FROM vouchers"
+        " WHERE status IN ('issued', 'part_spent') AND expires_on <= ?"
+        " ORDER BY expires_on, id",
+        (expiry_horizon.isoformat(),)).fetchall()
+    expiring = [{"voucher_id": int(row["id"]), "code": str(row["code"]),
+                 "expires_on": str(row["expires_on"]),
+                 "balance_cents": int(row["balance_cents"]),
+                 "overdue": str(row["expires_on"]) < today.isoformat()}
+                for row in rows]
+    return {**horizon_window(today, within_days), "expiring": expiring,
+            "voucher_count": len(expiring),
+            "balance_at_risk_cents": sum(int(row["balance_cents"])
+                                         for row in rows)}
+
+
+def voucher_report(conn: sqlite3.Connection, start: date,
+                   end: date) -> Record:
+    """Redemptions applied and reversed in a period."""
+    period = checked_period(start, end)
+    rows = conn.execute(
+        "SELECT status, amount_cents FROM voucher_redemptions"
+        " WHERE redeemed_on >= ? AND redeemed_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    applied = [row for row in rows if row["status"] == "applied"]
+    reversed_rows = [row for row in rows if row["status"] == "reversed"]
+    applied_cents = sum(int(row["amount_cents"]) for row in applied)
+    return {"period": period, "redemptions": len(rows),
+            "applied": len(applied), "applied_cents": applied_cents,
+            "reversed": len(reversed_rows),
+            "reversed_cents": sum(int(row["amount_cents"])
+                                  for row in reversed_rows),
+            "reversal_permille": permille_of(len(reversed_rows), len(rows))
+            if rows else None}
