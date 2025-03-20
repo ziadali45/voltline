@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR
+from conftest import ACTOR, cli_json
 from voltline.domain import voucher_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -80,3 +81,47 @@ def test_redeem_part_spend_and_reverse(conn: sqlite3.Connection) -> None:
             conn, rid(voucher), actor=ACTOR, amount_cents=1,
             redeemed_on=date(2026, 12, 13))
 
+
+def test_void_expire_and_report(conn: sqlite3.Connection) -> None:
+    batch = _batch(conn)
+    voided_voucher = _issued(conn, batch, "WINTER-VOID")
+    expiring_voucher = _issued(conn, batch, "WINTER-OLD")
+    voucher_ops.redeem_voucher(
+        conn, rid(expiring_voucher), actor=ACTOR, amount_cents=1500,
+        redeemed_on=date(2027, 3, 1))
+    voided = voucher_ops.void_voucher(
+        conn, rid(voided_voucher), actor=ACTOR, reason="printed twice")
+    assert voided["status"] == "void"
+    assert voided["balance_cents"] == 0
+    soon = voucher_ops.vouchers_expiring(
+        conn, date(2027, 3, 15), within_days=30)
+    assert soon["voucher_count"] == 1
+    assert soon["balance_at_risk_cents"] == 3500
+    swept = voucher_ops.expire_vouchers(
+        conn, actor=ACTOR, today=date(2027, 4, 1))
+    assert swept["expired"] == 1
+    assert swept["written_off_cents"] == 3500
+    report = voucher_ops.voucher_report(
+        conn, date(2027, 3, 1), date(2027, 3, 31))
+    assert report["applied_cents"] == 1500
+    assert report["reversal_permille"] == 0
+
+
+def test_voucher_cli(db_path: Path, cli_network: dict[str, int]) -> None:
+    batch = cli_json(
+        db_path, "voucher-batch", "open", "--name", "Winter top-up",
+        "--face-cents", "5000", "--quantity", "2",
+        "--valid-from", "2026-12-01", "--valid-until", "2027-03-31")
+    batch_id = str(batch["id"])
+    cli_json(db_path, "voucher-batch", "set-status", batch_id,
+             "--status", "active")
+    voucher = cli_json(
+        db_path, "voucher-batch", "issue", batch_id,
+        "--code", "WINTER-001", "--issued-on", "2026-12-05",
+        "--customer-id", "1")
+    redemption = cli_json(
+        db_path, "voucher", "redeem", str(voucher["id"]),
+        "--amount-cents", "2000", "--redeemed-on", "2026-12-10")
+    assert redemption["amount_cents"] == 2000
+    summary = cli_json(db_path, "voucher-batch", "summary", batch_id)
+    assert summary["outstanding_cents"] == 3000
