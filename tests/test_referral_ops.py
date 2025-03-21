@@ -60,8 +60,7 @@ def test_code_validation_and_uniqueness(
     assert paused["status"] == "paused"
     referral_ops.set_code_status(conn, rid(code), actor=ACTOR, status="retired")
     with pytest.raises(StateError) as revive:
-        referral_ops.set_code_status(conn, rid(code), actor=ACTOR,
-                                     status="active")
+        referral_ops.set_code_status(conn, rid(code), actor=ACTOR, status="active")
     assert revive.value.code == "code_retired"
 
 
@@ -78,8 +77,7 @@ def test_redemption_guards(conn: sqlite3.Connection, network: dict[str, Record])
                                  on=REDEEMED)
     assert selfish.value.code == "self_referral"
     referral = referral_ops.redeem_code(
-        conn, actor=ACTOR, code="DRIVE-MORE", referee_id=rid(referee),
-        on=REDEEMED)
+        conn, actor=ACTOR, code="DRIVE-MORE", referee_id=rid(referee), on=REDEEMED)
     assert referral["status"] == "pending"
     assert referral["qualify_by"] == "2027-04-02"
     assert referral["referrer_id"] == rid(network["customer"])
@@ -114,23 +112,19 @@ def test_qualification_counts_completed_sessions_in_window(
     _code(conn, network)
     referee = _referee(conn)
     referral = referral_ops.redeem_code(
-        conn, actor=ACTOR, code="DRIVE-MORE", referee_id=rid(referee),
-        on=REDEEMED)
+        conn, actor=ACTOR, code="DRIVE-MORE", referee_id=rid(referee), on=REDEEMED)
     early = referral_ops.check_qualification(
         conn, rid(referral), actor=ACTOR, today=date(2027, 2, 10))
     assert early["qualified"] is False
     assert early["sessions_remaining"] == 2
-    _charge(conn, network, rid(referee),
-            datetime(2027, 2, 5, 9, 0, tzinfo=UTC))
+    _charge(conn, network, rid(referee), datetime(2027, 2, 5, 9, 0, tzinfo=UTC))
     # A session after the window does not count.
-    _charge(conn, network, rid(referee),
-            datetime(2027, 5, 5, 9, 0, tzinfo=UTC))
+    _charge(conn, network, rid(referee), datetime(2027, 5, 5, 9, 0, tzinfo=UTC))
     midway = referral_ops.check_qualification(
         conn, rid(referral), actor=ACTOR, today=date(2027, 3, 1))
     assert midway["sessions_counted"] == 1
     assert midway["qualified"] is False
-    _charge(conn, network, rid(referee),
-            datetime(2027, 3, 20, 9, 0, tzinfo=UTC))
+    _charge(conn, network, rid(referee), datetime(2027, 3, 20, 9, 0, tzinfo=UTC))
     qualified = referral_ops.check_qualification(
         conn, rid(referral), actor=ACTOR, today=date(2027, 3, 21))
     assert qualified["qualified"] is True
@@ -147,16 +141,12 @@ def test_rewards_credit_both_balances_once(
     _code(conn, network, qualifying_sessions=1)
     referee = _referee(conn)
     referral = referral_ops.redeem_code(
-        conn, actor=ACTOR, code="DRIVE-MORE", referee_id=rid(referee),
-        on=REDEEMED)
+        conn, actor=ACTOR, code="DRIVE-MORE", referee_id=rid(referee), on=REDEEMED)
     with pytest.raises(StateError) as premature:
-        referral_ops.pay_rewards(conn, rid(referral), actor=ACTOR,
-                                 on=date(2027, 2, 3))
+        referral_ops.pay_rewards(conn, rid(referral), actor=ACTOR, on=date(2027, 2, 3))
     assert premature.value.code == "referral_not_qualified"
-    _charge(conn, network, rid(referee),
-            datetime(2027, 2, 5, 9, 0, tzinfo=UTC))
-    referral_ops.check_qualification(conn, rid(referral), actor=ACTOR,
-                                     today=date(2027, 2, 6))
+    _charge(conn, network, rid(referee), datetime(2027, 2, 5, 9, 0, tzinfo=UTC))
+    referral_ops.check_qualification(conn, rid(referral), actor=ACTOR, today=date(2027, 2, 6))
     referrer_before = conn.execute(
         "SELECT balance_cents FROM customers WHERE id = ?",
         (rid(network["customer"]),)).fetchone()["balance_cents"]
@@ -171,8 +161,7 @@ def test_rewards_credit_both_balances_once(
     assert referee_balance < 0 or paid["referee_balance_cents"] == \
         referee_balance
     with pytest.raises(StateError) as twice:
-        referral_ops.pay_rewards(conn, rid(referral), actor=ACTOR,
-                                 on=date(2027, 2, 8))
+        referral_ops.pay_rewards(conn, rid(referral), actor=ACTOR, on=date(2027, 2, 8))
     assert twice.value.code == "referral_not_qualified"
 
 
@@ -184,8 +173,7 @@ def test_expiry_sweep_and_rejection(
     referral = referral_ops.redeem_code(
         conn, actor=ACTOR, code="DRIVE-MORE", referee_id=rid(idle),
         on=REDEEMED)
-    swept = referral_ops.expire_referrals(conn, actor=ACTOR,
-                                          today=date(2027, 5, 1))
+    swept = referral_ops.expire_referrals(conn, actor=ACTOR, today=date(2027, 5, 1))
     assert swept == {"today": "2027-05-01", "expired": 1, "qualified_late": 0}
     fraud = _referee(conn, "fraud@example.com")
     suspect = referral_ops.redeem_code(
@@ -207,14 +195,10 @@ def test_customer_view_and_report(
     _code(conn, network, qualifying_sessions=1)
     referee = _referee(conn)
     referral = referral_ops.redeem_code(
-        conn, actor=ACTOR, code="DRIVE-MORE", referee_id=rid(referee),
-        on=REDEEMED)
-    _charge(conn, network, rid(referee),
-            datetime(2027, 2, 5, 9, 0, tzinfo=UTC))
-    referral_ops.check_qualification(conn, rid(referral), actor=ACTOR,
-                                     today=date(2027, 2, 6))
-    referral_ops.pay_rewards(conn, rid(referral), actor=ACTOR,
-                             on=date(2027, 2, 7))
+        conn, actor=ACTOR, code="DRIVE-MORE", referee_id=rid(referee), on=REDEEMED)
+    _charge(conn, network, rid(referee), datetime(2027, 2, 5, 9, 0, tzinfo=UTC))
+    referral_ops.check_qualification(conn, rid(referral), actor=ACTOR, today=date(2027, 2, 6))
+    referral_ops.pay_rewards(conn, rid(referral), actor=ACTOR, on=date(2027, 2, 7))
     view = referral_ops.customer_referrals(conn, rid(network["customer"]))
     assert view["codes"][0]["code"] == "DRIVE-MORE"
     assert view["referrals_made_by_status"] == {"rewarded": 1}
@@ -264,12 +248,10 @@ def test_referral_guard_paths(
     assert inactive_owner.value.code == "customer_not_active"
     code = _code(conn, network)
     with pytest.raises(ValidationError) as status:
-        referral_ops.set_code_status(conn, rid(code), actor=ACTOR,
-                                     status="hidden")
+        referral_ops.set_code_status(conn, rid(code), actor=ACTOR, status="hidden")
     assert status.value.code == "bad_code_status"
     with pytest.raises(StateError) as unchanged:
-        referral_ops.set_code_status(conn, rid(code), actor=ACTOR,
-                                     status="active")
+        referral_ops.set_code_status(conn, rid(code), actor=ACTOR, status="active")
     assert unchanged.value.code == "code_status_unchanged"
     referral_ops.set_code_status(conn, rid(code), actor=ACTOR, status="paused")
     referee = _referee(conn)
@@ -297,9 +279,7 @@ def test_expiry_sweep_qualifies_late_sessions(
     referee = _referee(conn, "late@example.com")
     referral_ops.redeem_code(conn, actor=ACTOR, code="DRIVE-MORE",
                              referee_id=rid(referee), on=REDEEMED)
-    _charge(conn, network, rid(referee),
-            datetime(2027, 3, 1, 9, 0, tzinfo=UTC))
-    swept = referral_ops.expire_referrals(conn, actor=ACTOR,
-                                          today=date(2027, 5, 1))
+    _charge(conn, network, rid(referee), datetime(2027, 3, 1, 9, 0, tzinfo=UTC))
+    swept = referral_ops.expire_referrals(conn, actor=ACTOR, today=date(2027, 5, 1))
     assert swept["expired"] == 0
     assert swept["qualified_late"] == 1
