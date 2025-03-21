@@ -23,8 +23,7 @@ def _survey(conn: sqlite3.Connection, network: dict[str, Record],
     return install_ops.book_survey(conn, **survey_values)  # type: ignore[arg-type]
 
 
-def _passed(conn: sqlite3.Connection, network: dict[str, Record],
-            **kw: object) -> Record:
+def _passed(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     survey = _survey(conn, network, **kw)
     return install_ops.record_survey(
         conn, rid(survey), actor=ACTOR, supply_type="single_phase",
@@ -127,8 +126,7 @@ def test_visit_completion(conn: sqlite3.Connection, network: dict[str, Record]) 
         visit_on=date(2026, 12, 15), engineer="engineer-3")
     with pytest.raises(StateError) as duplicate:
         install_ops.schedule_visit(
-            conn, rid(quote), actor=ACTOR, kind="install",
-            visit_on=date(2026, 12, 16))
+            conn, rid(quote), actor=ACTOR, kind="install", visit_on=date(2026, 12, 16))
     assert duplicate.value.code == "visit_already_scheduled"
     with pytest.raises(ValidationError) as serial:
         install_ops.complete_visit(
@@ -144,14 +142,12 @@ def test_visit_completion(conn: sqlite3.Connection, network: dict[str, Record]) 
 def test_visit_fail_cancel(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     quote = _accepted(conn, network)
     visit = install_ops.schedule_visit(
-        conn, rid(quote), actor=ACTOR, kind="install",
-        visit_on=date(2026, 12, 15))
+        conn, rid(quote), actor=ACTOR, kind="install", visit_on=date(2026, 12, 15))
     failed = install_ops.fail_visit(
         conn, rid(visit), actor=ACTOR, reason="consumer unit unsafe")
     assert failed["status"] == "failed"
     rebooked = install_ops.schedule_visit(
-        conn, rid(quote), actor=ACTOR, kind="install",
-        visit_on=date(2026, 12, 22))
+        conn, rid(quote), actor=ACTOR, kind="install", visit_on=date(2026, 12, 22))
     cancelled_visit = install_ops.cancel_visit(
         conn, rid(rebooked), actor=ACTOR)
     assert cancelled_visit["status"] == "cancelled"

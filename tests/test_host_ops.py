@@ -22,8 +22,7 @@ def _agreement(conn: sqlite3.Connection, network: dict[str, Record],
     return host_ops.draft_agreement(conn, **values)  # type: ignore[arg-type]
 
 
-def _active(conn: sqlite3.Connection, network: dict[str, Record],
-            **kw: object) -> Record:
+def _active(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     agreement = _agreement(conn, network, **kw)
     return host_ops.activate_agreement(conn, rid(agreement), actor=ACTOR)
 
@@ -138,10 +137,8 @@ def test_part_payouts_settle(conn: sqlite3.Connection, network: dict[str, Record
     statement = _issued(conn, network, minimum_monthly_cents=30_000)
     assert statement["total_cents"] == 31_000
     with pytest.raises(StateError) as overpay:
-        host_ops.record_payout(conn, rid(statement), actor=ACTOR,
-                               amount_cents=31_001,
-                               paid_on=date(2027, 1, 10),
-                               method="bank_transfer")
+        host_ops.record_payout(conn, rid(statement), actor=ACTOR, amount_cents=31_001,
+                               paid_on=date(2027, 1, 10), method="bank_transfer")
     assert overpay.value.code == "payout_exceeds_owed"
     with pytest.raises(ValidationError) as method:
         host_ops.record_payout(conn, rid(statement), actor=ACTOR,
@@ -168,8 +165,7 @@ def test_reverse_payout_reopens(conn: sqlite3.Connection, network: dict[str, Rec
     statement = _issued(conn, network)
     payout = host_ops.record_payout(conn, rid(statement), actor=ACTOR,
                                     amount_cents=95,
-                                    paid_on=date(2027, 1, 10),
-                                    method="bank_transfer")
+                                    paid_on=date(2027, 1, 10), method="bank_transfer")
     assert status_of(conn, "host_statement", rid(statement)) == "paid"
     reversed_payout = host_ops.reverse_payout(
         conn, rid(payout), actor=ACTOR, reason="wrong account")
