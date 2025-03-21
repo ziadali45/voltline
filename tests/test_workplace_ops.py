@@ -17,8 +17,7 @@ from voltline.store import Record, rid
 def _scheme(conn: sqlite3.Connection, network: dict[str, Record],
             **kw: object) -> Record:
     scheme_values: dict[str, object] = {
-        "actor": ACTOR, "site_id": rid(network["site"]),
-        "employer_name": "Harbour Logistics",
+        "actor": ACTOR, "site_id": rid(network["site"]), "employer_name": "Harbour Logistics",
         "monthly_allowance_mwh": 30_000_000,
         "overage_cents_per_kwh": 50, "starts_on": date(2026, 12, 1),
         **kw}
@@ -32,8 +31,7 @@ def _enrolled(conn: sqlite3.Connection, network: dict[str, Record],
               scheme: Record | None = None) -> Record:
     scheme = scheme or _scheme(conn, network)
     enrolment = workplace_ops.enrol_employee(
-        conn, rid(scheme), actor=ACTOR,
-        customer_id=rid(network["customer"]), employee_ref="EMP-42",
+        conn, rid(scheme), actor=ACTOR, customer_id=rid(network["customer"]), employee_ref="EMP-42",
         enrolled_on=date(2026, 12, 1))
     return workplace_ops.set_enrolment_status(
         conn, rid(enrolment), actor=ACTOR, status="active")
@@ -47,8 +45,7 @@ def _period(conn: sqlite3.Connection, enrolment: Record) -> Record:
 
 def test_scheme_lifecycle(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     scheme = workplace_ops.create_scheme(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        employer_name="Harbour Logistics",
+        conn, actor=ACTOR, site_id=rid(network["site"]), employer_name="Harbour Logistics",
         monthly_allowance_mwh=30_000_000, starts_on=date(2026, 12, 1))
     assert scheme["status"] == "draft"
     with pytest.raises(StateError, match="enrol into"):
@@ -115,8 +112,7 @@ def test_period_overlap_under(conn: sqlite3.Connection, network: dict[str, Recor
     period = _period(conn, enrolment)
     with pytest.raises(StateError) as overlap:
         workplace_ops.open_period(
-            conn, rid(enrolment), actor=ACTOR,
-            period_start=date(2026, 12, 15),
+            conn, rid(enrolment), actor=ACTOR, period_start=date(2026, 12, 15),
             period_end=date(2027, 1, 14))
     assert overlap.value.code == "period_overlap"
     completed_session(conn, network, day=10)
