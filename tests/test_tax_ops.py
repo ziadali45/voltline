@@ -85,12 +85,10 @@ def test_rate_by_supply_date(conn: sqlite3.Connection) -> None:
     first = _rate(conn, jurisdiction, ends_on=date(2026, 12, 31))
     _rate(conn, jurisdiction, rate_bps=1500, starts_on=date(2027, 1, 1))
     december = tax_ops.rate_for(
-        conn, rid(jurisdiction), category="standard",
-        on=date(2026, 12, 15))
+        conn, rid(jurisdiction), category="standard", on=date(2026, 12, 15))
     assert december["rate_bps"] == 1400
     january = tax_ops.rate_for(
-        conn, rid(jurisdiction), category="standard",
-        on=date(2027, 1, 15))
+        conn, rid(jurisdiction), category="standard", on=date(2027, 1, 15))
     assert january["rate_bps"] == 1500
     ended = tax_ops.end_rate(
         conn, rid(first), actor=ACTOR, ends_on=date(2026, 12, 31))
@@ -105,8 +103,7 @@ def test_compute_tax(conn: sqlite3.Connection) -> None:
     jurisdiction = _jurisdiction(conn)
     _rate(conn, jurisdiction)
     computed = tax_ops.compute_tax(
-        conn, rid(jurisdiction), category="standard",
-        on=date(2026, 12, 10), taxable_cents=10_000)
+        conn, rid(jurisdiction), category="standard", on=date(2026, 12, 10), taxable_cents=10_000)
     assert computed["tax_cents"] == 1400
     assert computed["gross_cents"] == 11_400
     with pytest.raises(ValidationError) as negative:
@@ -147,13 +144,11 @@ def _draft(conn: sqlite3.Connection, network: dict[str, Record]) -> Record:
 def test_file_pay_amend(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     filing = _draft(conn, network)
     with pytest.raises(ValidationError) as early:
-        tax_ops.file_filing(conn, rid(filing), actor=ACTOR,
-                            filing_reference="EG-2026-12",
+        tax_ops.file_filing(conn, rid(filing), actor=ACTOR, filing_reference="EG-2026-12",
                             filed_on=date(2026, 12, 15))
     assert early.value.code == "filed_before_period_end"
     filed = tax_ops.file_filing(conn, rid(filing), actor=ACTOR,
-                                filing_reference="EG-2026-12",
-                                filed_on=date(2027, 1, 20))
+                                filing_reference="EG-2026-12", filed_on=date(2027, 1, 20))
     assert filed["status"] == "filed"
     with pytest.raises(StateError) as amount:
         tax_ops.pay_filing(conn, rid(filing), actor=ACTOR,
@@ -179,8 +174,7 @@ def test_summary_due_report(conn: sqlite3.Connection, network: dict[str, Record]
     filing = tax_ops.prepare_filing(
         conn, rid(jurisdiction), actor=ACTOR,
         period_start=date(2026, 12, 1), period_end=date(2026, 12, 31))
-    tax_ops.file_filing(conn, rid(filing), actor=ACTOR,
-                        filing_reference="EG-2026-12",
+    tax_ops.file_filing(conn, rid(filing), actor=ACTOR, filing_reference="EG-2026-12",
                         filed_on=date(2027, 1, 20))
     summary = tax_ops.jurisdiction_summary(
         conn, rid(jurisdiction), date(2027, 1, 25))

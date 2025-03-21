@@ -18,8 +18,7 @@ OCCURRED = datetime(2027, 3, 10, 14, 0, tzinfo=UTC)
 
 def _report(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     return safety_ops.report_incident(conn, **{
-        "actor": ACTOR, "site_id": rid(network["site"]),
-        "kind": "arc_flash", "severity": "major",
+        "actor": ACTOR, "site_id": rid(network["site"]), "kind": "arc_flash", "severity": "major",
         "occurred_at": OCCURRED,
         "description": "Arc flash while resetting cabinet breaker",
         "reported_by": "Sam Field",
@@ -30,10 +29,8 @@ def _report(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) 
 def _investigated(conn: sqlite3.Connection,
                   network: dict[str, Record]) -> Record:
     incident = _report(conn, network)["incident"]
-    safety_ops.notify_regulator(conn, rid(incident), actor=ACTOR,
-                                at=OCCURRED + timedelta(hours=20))
-    safety_ops.start_investigation(conn, rid(incident), actor=ACTOR,
-                                   investigator="Priya Nair")
+    safety_ops.notify_regulator(conn, rid(incident), actor=ACTOR, at=OCCURRED + timedelta(hours=20))
+    safety_ops.start_investigation(conn, rid(incident), actor=ACTOR, investigator="Priya Nair")
     safety_ops.record_root_cause(
         conn, rid(incident), actor=ACTOR,
         root_cause="Breaker reset procedure skipped the discharge wait")
@@ -47,8 +44,7 @@ def test_major_incident_sets_notification_clock(
     assert result["notification_required"] is True
     assert result["notify_by"] == "2027-03-13T14:00:00Z"
     minor = _report(conn, network, kind="near_miss", severity="minor",
-                    immediate_action=None,
-                    description="Cable trip hazard spotted on walkway")
+                    immediate_action=None, description="Cable trip hazard spotted on walkway")
     assert minor["notification_required"] is False
     assert minor["notify_by"] is None
     with pytest.raises(ValidationError) as bare:
@@ -72,8 +68,7 @@ def test_notification_lateness_measured(
                                     at=OCCURRED + timedelta(hours=81))
     assert again.value.code == "already_notified"
     minor = _report(conn, network, kind="slip_trip", severity="minor",
-                    immediate_action=None,
-                    description="Slip on wet paint, no injury")["incident"]
+                    immediate_action=None, description="Slip on wet paint, no injury")["incident"]
     with pytest.raises(StateError) as needless:
         safety_ops.notify_regulator(conn, rid(minor), actor=ACTOR, at=OCCURRED)
     assert needless.value.code == "notification_not_required"
@@ -84,15 +79,13 @@ def test_investigation_separation_for_major(
 ) -> None:
     incident = _report(conn, network)["incident"]
     with pytest.raises(StateError) as conflict:
-        safety_ops.start_investigation(conn, rid(incident), actor=ACTOR,
-                                       investigator="Sam Field")
+        safety_ops.start_investigation(conn, rid(incident), actor=ACTOR, investigator="Sam Field")
     assert conflict.value.code == "investigator_conflict"
     investigating = safety_ops.start_investigation(
         conn, rid(incident), actor=ACTOR, investigator="Priya Nair")
     assert investigating["status"] == "investigating"
     with pytest.raises(StateError) as premature_close:
-        safety_ops.close_incident(conn, rid(incident), actor=ACTOR,
-                                  closed_on=date(2027, 3, 20))
+        safety_ops.close_incident(conn, rid(incident), actor=ACTOR, closed_on=date(2027, 3, 20))
     assert premature_close.value.code == "incident_not_closable"
 
 
@@ -101,38 +94,31 @@ def test_actions_gate_closure_and_self_verification(
 ) -> None:
     incident = _investigated(conn, network)
     with pytest.raises(StateError) as no_actions:
-        safety_ops.close_incident(conn, rid(incident), actor=ACTOR,
-                                  closed_on=date(2027, 4, 1))
+        safety_ops.close_incident(conn, rid(incident), actor=ACTOR, closed_on=date(2027, 4, 1))
     assert no_actions.value.code == "no_corrective_actions"
     retrain = safety_ops.add_action(
-        conn, rid(incident), actor=ACTOR,
-        action="Retrain all technicians on discharge wait",
+        conn, rid(incident), actor=ACTOR, action="Retrain all technicians on discharge wait",
         owner="Jo Hands", due_on=date(2027, 4, 15))
     signage = safety_ops.add_action(
-        conn, rid(incident), actor=ACTOR,
-        action="Fit discharge warning placards to cabinets",
+        conn, rid(incident), actor=ACTOR, action="Fit discharge warning placards to cabinets",
         owner="Sam Field", due_on=date(2027, 4, 1))
     with pytest.raises(StateError) as unverified:
-        safety_ops.close_incident(conn, rid(incident), actor=ACTOR,
-                                  closed_on=date(2027, 4, 2))
+        safety_ops.close_incident(conn, rid(incident), actor=ACTOR, closed_on=date(2027, 4, 2))
     assert unverified.value.code == "actions_unverified"
     safety_ops.complete_action(conn, rid(retrain), actor=ACTOR,
                                done_on=date(2027, 4, 10),
                                evidence="Training register signed by 14 staff")
     with pytest.raises(StateError) as selfish:
-        safety_ops.verify_action(conn, rid(retrain), actor=ACTOR,
-                                 verified_by="Jo Hands",
+        safety_ops.verify_action(conn, rid(retrain), actor=ACTOR, verified_by="Jo Hands",
                                  verified_on=date(2027, 4, 11))
     assert selfish.value.code == "self_verification"
-    safety_ops.verify_action(conn, rid(retrain), actor=ACTOR,
-                             verified_by="Priya Nair",
+    safety_ops.verify_action(conn, rid(retrain), actor=ACTOR, verified_by="Priya Nair",
                              verified_on=date(2027, 4, 11))
     safety_ops.complete_action(conn, rid(signage), actor=ACTOR,
                                done_on=date(2027, 3, 30),
                                evidence="Photos of placards on 6 cabinets")
     safety_ops.verify_action(conn, rid(signage), actor=ACTOR,
-                             verified_by="Priya Nair",
-                             verified_on=date(2027, 3, 31))
+                             verified_by="Priya Nair", verified_on=date(2027, 3, 31))
     closed = safety_ops.close_incident(conn, rid(incident), actor=ACTOR,
                                        closed_on=date(2027, 4, 12))
     assert closed["status"] == "closed"
@@ -142,11 +128,9 @@ def test_overdue_sweep_and_summary_ages(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     incident = _investigated(conn, network)
-    safety_ops.add_action(conn, rid(incident), actor=ACTOR,
-                          action="Replace cabinet interlock",
+    safety_ops.add_action(conn, rid(incident), actor=ACTOR, action="Replace cabinet interlock",
                           owner="Jo Hands", due_on=date(2027, 3, 25))
-    safety_ops.add_action(conn, rid(incident), actor=ACTOR,
-                          action="Audit similar cabinets",
+    safety_ops.add_action(conn, rid(incident), actor=ACTOR, action="Audit similar cabinets",
                           owner="Sam Field", due_on=date(2027, 5, 1))
     swept = safety_ops.sweep_overdue_actions(conn, actor=ACTOR,
                                              today=date(2027, 4, 4))
@@ -162,8 +146,7 @@ def test_safety_report_counts_late_notifications(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     incident = _report(conn, network)["incident"]
-    safety_ops.notify_regulator(conn, rid(incident), actor=ACTOR,
-                                at=OCCURRED + timedelta(hours=90))
+    safety_ops.notify_regulator(conn, rid(incident), actor=ACTOR, at=OCCURRED + timedelta(hours=90))
     _report(conn, network, kind="near_miss", severity="minor",
             immediate_action=None, description="Loose cable cover")
     report = safety_ops.safety_report(conn, date(2027, 3, 1), date(2027, 3, 31))
@@ -222,42 +205,32 @@ def test_safety_guard_paths(
     assert wrong_site.value.code == "point_not_at_site"
     incident = _report(conn, network)["incident"]
     with pytest.raises(StateError) as cause_early:
-        safety_ops.record_root_cause(conn, rid(incident), actor=ACTOR,
-                                     root_cause="Too soon")
+        safety_ops.record_root_cause(conn, rid(incident), actor=ACTOR, root_cause="Too soon")
     assert cause_early.value.code == "incident_not_investigating"
     with pytest.raises(StateError) as action_early:
-        safety_ops.add_action(conn, rid(incident), actor=ACTOR,
-                              action="Fix it", owner="Jo Hands",
+        safety_ops.add_action(conn, rid(incident), actor=ACTOR, action="Fix it", owner="Jo Hands",
                               due_on=date(2027, 4, 1))
     assert action_early.value.code == "incident_not_open_for_actions"
-    safety_ops.start_investigation(conn, rid(incident), actor=ACTOR,
-                                   investigator="Priya Nair")
+    safety_ops.start_investigation(conn, rid(incident), actor=ACTOR, investigator="Priya Nair")
     with pytest.raises(StateError) as reinvestigate:
-        safety_ops.start_investigation(conn, rid(incident), actor=ACTOR,
-                                       investigator="Priya Nair")
+        safety_ops.start_investigation(conn, rid(incident), actor=ACTOR, investigator="Priya Nair")
     assert reinvestigate.value.code == "incident_not_reported"
-    safety_ops.record_root_cause(conn, rid(incident), actor=ACTOR,
-                                 root_cause="Procedure gap")
+    safety_ops.record_root_cause(conn, rid(incident), actor=ACTOR, root_cause="Procedure gap")
     action = safety_ops.add_action(conn, rid(incident), actor=ACTOR,
                                    action="Rewrite procedure",
                                    owner="Jo Hands", due_on=date(2027, 4, 1))
     with pytest.raises(StateError) as verify_early:
-        safety_ops.verify_action(conn, rid(action), actor=ACTOR,
-                                 verified_by="Priya Nair",
+        safety_ops.verify_action(conn, rid(action), actor=ACTOR, verified_by="Priya Nair",
                                  verified_on=date(2027, 3, 20))
     assert verify_early.value.code == "action_not_done"
-    safety_ops.complete_action(conn, rid(action), actor=ACTOR,
-                               done_on=date(2027, 3, 25),
+    safety_ops.complete_action(conn, rid(action), actor=ACTOR, done_on=date(2027, 3, 25),
                                evidence="New procedure published")
     with pytest.raises(StateError) as recomplete:
-        safety_ops.complete_action(conn, rid(action), actor=ACTOR,
-                                   done_on=date(2027, 3, 26),
+        safety_ops.complete_action(conn, rid(action), actor=ACTOR, done_on=date(2027, 3, 26),
                                    evidence="again")
     assert recomplete.value.code == "action_not_open"
-    safety_ops.verify_action(conn, rid(action), actor=ACTOR,
-                             verified_by="Priya Nair",
+    safety_ops.verify_action(conn, rid(action), actor=ACTOR, verified_by="Priya Nair",
                              verified_on=date(2027, 3, 27))
     with pytest.raises(StateError) as unnotified:
-        safety_ops.close_incident(conn, rid(incident), actor=ACTOR,
-                                  closed_on=date(2027, 3, 28))
+        safety_ops.close_incident(conn, rid(incident), actor=ACTOR, closed_on=date(2027, 3, 28))
     assert unnotified.value.code == "notification_missing"

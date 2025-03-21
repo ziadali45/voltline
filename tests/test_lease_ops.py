@@ -155,8 +155,7 @@ def test_break_notice_window_arithmetic(conn: sqlite3.Connection, network: dict[
         lease_ops.serve_notice(conn, rid(lease), actor=ACTOR,
                                served_on=date(2028, 11, 1), use_break=True)
     assert too_late.value.code == "notice_too_late"
-    served = lease_ops.serve_notice(conn, rid(lease), actor=ACTOR,
-                                    served_on=date(2028, 9, 15),
+    served = lease_ops.serve_notice(conn, rid(lease), actor=ACTOR, served_on=date(2028, 9, 15),
                                     use_break=True)
     assert served["ends_on"] == "2029-01-01"
     assert served["notice_deadline"] == "2028-10-03"
@@ -227,15 +226,13 @@ def test_lease_review_and_notice_guards(conn: sqlite3.Connection, network: dict[
     with pytest.raises(StateError) as review_draft:
         lease_ops.record_rent_review(
             conn, rid(draft), actor=ACTOR, kind="index",
-            effective_on=date(2028, 1, 1), new_rent_cents=130_000,
-            basis="CPI")
+            effective_on=date(2028, 1, 1), new_rent_cents=130_000, basis="CPI")
     assert review_draft.value.code == "lease_not_live"
     lease = _active(conn, network)
     with pytest.raises(ValidationError) as kind:
         lease_ops.record_rent_review(
             conn, rid(lease), actor=ACTOR, kind="guesswork",
-            effective_on=date(2028, 1, 1), new_rent_cents=130_000,
-            basis="CPI")
+            effective_on=date(2028, 1, 1), new_rent_cents=130_000, basis="CPI")
     assert kind.value.code == "bad_review_kind"
     with pytest.raises(ValidationError) as negative:
         lease_ops.record_rent_review(
@@ -250,8 +247,7 @@ def test_lease_review_and_notice_guards(conn: sqlite3.Connection, network: dict[
     assert outside.value.code == "review_outside_term"
     first = _payments(conn, rid(lease))[0]
     with pytest.raises(ValidationError) as early_pay:
-        lease_ops.pay_rent(conn, int(first["id"]), actor=ACTOR,
-                           paid_on=date(2026, 12, 15),
+        lease_ops.pay_rent(conn, int(first["id"]), actor=ACTOR, paid_on=date(2026, 12, 15),
                            payment_reference="BANK-EARLY")
     assert early_pay.value.code == "paid_before_period"
     lease_ops.pay_rent(conn, int(first["id"]), actor=ACTOR,
@@ -260,12 +256,10 @@ def test_lease_review_and_notice_guards(conn: sqlite3.Connection, network: dict[
         lease_ops.waive_rent(conn, int(first["id"]), actor=ACTOR,
                              reason="goodwill")
     assert waive_paid.value.code == "rent_not_due"
-    served = lease_ops.serve_notice(conn, rid(lease), actor=ACTOR,
-                                    served_on=date(2031, 9, 1))
+    served = lease_ops.serve_notice(conn, rid(lease), actor=ACTOR, served_on=date(2031, 9, 1))
     assert served["ends_on"] == "2032-01-01"
     with pytest.raises(StateError) as reserve:
-        lease_ops.serve_notice(conn, rid(lease), actor=ACTOR,
-                               served_on=date(2031, 9, 2))
+        lease_ops.serve_notice(conn, rid(lease), actor=ACTOR, served_on=date(2031, 9, 2))
     assert reserve.value.code == "lease_not_active"
 
 
