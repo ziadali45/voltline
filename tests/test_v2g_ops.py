@@ -15,8 +15,7 @@ from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
 
-def _enrolled(conn: sqlite3.Connection, network: dict[str, Record],
-              **kw: object) -> Record:
+def _enrolled(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     vehicle = make(conn, "vehicle",
                    customer_id=rid(network["customer"]))
     enrolment_values: dict[str, object] = {
@@ -27,8 +26,7 @@ def _enrolled(conn: sqlite3.Connection, network: dict[str, Record],
     return v2g_ops.enrol_vehicle(conn, **enrolment_values)  # type: ignore[arg-type]
 
 
-def _active(conn: sqlite3.Connection, network: dict[str, Record],
-            **kw: object) -> Record:
+def _active(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     enrolment = _enrolled(conn, network, **kw)
     return v2g_ops.activate_enrolment(conn, rid(enrolment), actor=ACTOR)
 
@@ -36,8 +34,7 @@ def _active(conn: sqlite3.Connection, network: dict[str, Record],
 def _dispatch(conn: sqlite3.Connection, enrolment: Record,
               hour: int = 18) -> Record:
     return v2g_ops.schedule_dispatch(
-        conn, rid(enrolment), actor=ACTOR,
-        starts_at=datetime(2026, 12, 10, hour, 0, tzinfo=UTC),
+        conn, rid(enrolment), actor=ACTOR, starts_at=datetime(2026, 12, 10, hour, 0, tzinfo=UTC),
         ends_at=datetime(2026, 12, 10, hour + 2, 0, tzinfo=UTC),
         target_kw=7)
 
@@ -52,16 +49,14 @@ def test_enrolment_guards(conn: sqlite3.Connection, network: dict[str, Record]) 
     with pytest.raises(StateError) as duplicate:
         v2g_ops.enrol_vehicle(
             conn, actor=ACTOR, customer_id=rid(network["customer"]),
-            vehicle_id=vehicle_id, min_soc_percent=40,
-            max_discharge_kw=10, price_cents_per_kwh=30,
+            vehicle_id=vehicle_id, min_soc_percent=40, max_discharge_kw=10, price_cents_per_kwh=30,
             enrolled_on=date(2026, 12, 2))
     assert duplicate.value.code == "vehicle_already_enrolled"
     other_vehicle_owner = make(conn, "customer")
     with pytest.raises(StateError) as owner:
         v2g_ops.enrol_vehicle(
             conn, actor=ACTOR, customer_id=rid(other_vehicle_owner),
-            vehicle_id=vehicle_id, min_soc_percent=40,
-            max_discharge_kw=10, price_cents_per_kwh=30,
+            vehicle_id=vehicle_id, min_soc_percent=40, max_discharge_kw=10, price_cents_per_kwh=30,
             enrolled_on=date(2026, 12, 2))
     assert owner.value.code == "vehicle_not_owned"
 
@@ -76,8 +71,7 @@ def test_pause_withdraw(conn: sqlite3.Connection, network: dict[str, Record]) ->
         _dispatch(conn, enrolment, hour=20)
     v2g_ops.activate_enrolment(conn, rid(enrolment), actor=ACTOR)
     withdrawn = v2g_ops.withdraw_enrolment(
-        conn, rid(enrolment), actor=ACTOR,
-        withdrawn_on=date(2026, 12, 20))
+        conn, rid(enrolment), actor=ACTOR, withdrawn_on=date(2026, 12, 20))
     assert withdrawn["status"] == "withdrawn"
     row = conn.execute("SELECT status FROM v2g_dispatches WHERE id = ?",
                        (rid(dispatch),)).fetchone()
@@ -88,8 +82,7 @@ def test_schedule_limits(conn: sqlite3.Connection, network: dict[str, Record]) -
     enrolment = _active(conn, network)
     with pytest.raises(StateError) as cap:
         v2g_ops.schedule_dispatch(
-            conn, rid(enrolment), actor=ACTOR,
-            starts_at=datetime(2026, 12, 10, 18, 0, tzinfo=UTC),
+            conn, rid(enrolment), actor=ACTOR, starts_at=datetime(2026, 12, 10, 18, 0, tzinfo=UTC),
             ends_at=datetime(2026, 12, 10, 20, 0, tzinfo=UTC),
             target_kw=11)
     assert cap.value.code == "target_above_cap"
@@ -103,11 +96,9 @@ def test_soc_floor(conn: sqlite3.Connection, network: dict[str, Record]) -> None
     enrolment = _active(conn, network)
     dispatch = _dispatch(conn, enrolment)
     with pytest.raises(StateError) as at_floor:
-        v2g_ops.start_dispatch(conn, rid(dispatch), actor=ACTOR,
-                               start_soc_percent=40)
+        v2g_ops.start_dispatch(conn, rid(dispatch), actor=ACTOR, start_soc_percent=40)
     assert at_floor.value.code == "soc_at_floor"
-    v2g_ops.start_dispatch(conn, rid(dispatch), actor=ACTOR,
-                           start_soc_percent=80)
+    v2g_ops.start_dispatch(conn, rid(dispatch), actor=ACTOR, start_soc_percent=80)
     with pytest.raises(StateError) as below:
         v2g_ops.complete_dispatch(
             conn, rid(dispatch), actor=ACTOR, end_soc_percent=35,
@@ -123,8 +114,7 @@ def test_soc_floor(conn: sqlite3.Connection, network: dict[str, Record]) -> None
 def _completed(conn: sqlite3.Connection, network: dict[str, Record]) -> Record:
     enrolment = _active(conn, network)
     dispatch = _dispatch(conn, enrolment)
-    v2g_ops.start_dispatch(conn, rid(dispatch), actor=ACTOR,
-                           start_soc_percent=80)
+    v2g_ops.start_dispatch(conn, rid(dispatch), actor=ACTOR, start_soc_percent=80)
     return v2g_ops.complete_dispatch(
         conn, rid(dispatch), actor=ACTOR, end_soc_percent=55,
         discharged_mwh=10_000_000, completed_on=date(2026, 12, 10))
@@ -165,8 +155,7 @@ def test_fail_cancel_void(conn: sqlite3.Connection, network: dict[str, Record]) 
 def test_summary_upcoming_report(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     enrolment = _active(conn, network)
     dispatch = _dispatch(conn, enrolment)
-    v2g_ops.start_dispatch(conn, rid(dispatch), actor=ACTOR,
-                           start_soc_percent=80)
+    v2g_ops.start_dispatch(conn, rid(dispatch), actor=ACTOR, start_soc_percent=80)
     v2g_ops.complete_dispatch(
         conn, rid(dispatch), actor=ACTOR, end_soc_percent=55,
         discharged_mwh=10_000_000, completed_on=date(2026, 12, 10))
