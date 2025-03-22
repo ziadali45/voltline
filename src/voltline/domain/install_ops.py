@@ -69,8 +69,7 @@ def record_survey(conn: sqlite3.Connection, survey_id: int, *,
                             code="blank_findings")
     with transaction(conn):
         survey = load(conn, "installation_survey", survey_id)
-        require_status(survey, "installation_survey", ("booked",),
-                       "record")
+        require_status(survey, "installation_survey", ("booked",), "record")
         failure = None
         if supply_type == "looped_service":
             failure = "looped service needs network operator unlooping"
@@ -90,10 +89,8 @@ def cancel_survey(conn: sqlite3.Connection, survey_id: int, *,
     """Cancel a booked survey that has not happened yet."""
     with transaction(conn):
         survey = load(conn, "installation_survey", survey_id)
-        require_status(survey, "installation_survey", ("booked",),
-                       "cancel")
-        return apply(conn, "installation_survey", survey_id, actor,
-                     status="cancelled")
+        require_status(survey, "installation_survey", ("booked",), "cancel")
+        return apply(conn, "installation_survey", survey_id, actor, status="cancelled")
 
 
 def draft_quote(conn: sqlite3.Connection, survey_id: int, *, actor: str,
@@ -126,8 +123,7 @@ def draft_quote(conn: sqlite3.Connection, survey_id: int, *, actor: str,
                       labour_cents=labour_cents,
                       materials_cents=materials_cents,
                       grant_cents=grant_cents, total_cents=total,
-                      issued_on=issued_on.isoformat(),
-                      expires_on=expires_on.isoformat())
+                      issued_on=issued_on.isoformat(), expires_on=expires_on.isoformat())
 
 
 def send_quote(conn: sqlite3.Connection, quote_id: int, *,
@@ -136,8 +132,7 @@ def send_quote(conn: sqlite3.Connection, quote_id: int, *,
     with transaction(conn):
         quote = load(conn, "installation_quote", quote_id)
         require_status(quote, "installation_quote", ("draft",), "send")
-        return apply(conn, "installation_quote", quote_id, actor,
-                     status="sent")
+        return apply(conn, "installation_quote", quote_id, actor, status="sent")
 
 
 def accept_quote(conn: sqlite3.Connection, quote_id: int, *, actor: str,
@@ -150,8 +145,7 @@ def accept_quote(conn: sqlite3.Connection, quote_id: int, *, actor: str,
             raise StateError(f"quote {quote_id} expired on "
                              f"{quote['expires_on']}",
                              code="quote_expired")
-        return apply(conn, "installation_quote", quote_id, actor,
-                     status="accepted",
+        return apply(conn, "installation_quote", quote_id, actor, status="accepted",
                      accepted_on=accepted_on.isoformat())
 
 
@@ -161,8 +155,7 @@ def decline_quote(conn: sqlite3.Connection, quote_id: int, *,
     with transaction(conn):
         quote = load(conn, "installation_quote", quote_id)
         require_status(quote, "installation_quote", ("sent",), "decline")
-        return apply(conn, "installation_quote", quote_id, actor,
-                     status="declined")
+        return apply(conn, "installation_quote", quote_id, actor, status="declined")
 
 
 def sweep_quotes(conn: sqlite3.Connection, *, actor: str,
@@ -171,8 +164,7 @@ def sweep_quotes(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         rows = conn.execute(
             "SELECT id FROM installation_quotes WHERE status = 'sent'"
-            " AND expires_on < ? ORDER BY id",
-            (today.isoformat(),)).fetchall()
+            " AND expires_on < ? ORDER BY id", (today.isoformat(),)).fetchall()
         for row in rows:
             apply(conn, "installation_quote", int(row["id"]), actor,
                   status="expired")
@@ -215,8 +207,7 @@ def complete_visit(conn: sqlite3.Connection, visit_id: int, *,
                         code="blank_outcome")
     with transaction(conn):
         visit = load(conn, "installation_visit", visit_id)
-        require_status(visit, "installation_visit", ("scheduled",),
-                       "complete")
+        require_status(visit, "installation_visit", ("scheduled",), "complete")
         if visit["kind"] == "install" and not (charger_serial or "").strip():
             raise ValidationError("an install records the charger serial",
                                   code="blank_charger_serial")
@@ -236,8 +227,7 @@ def fail_visit(conn: sqlite3.Connection, visit_id: int, *, actor: str,
                            code="blank_visit_failure")
     with transaction(conn):
         visit = load(conn, "installation_visit", visit_id)
-        require_status(visit, "installation_visit", ("scheduled",),
-                       "fail")
+        require_status(visit, "installation_visit", ("scheduled",), "fail")
         return apply(conn, "installation_visit", visit_id, actor,
                      status="failed", failure_reason=grounds)
 
@@ -247,10 +237,8 @@ def cancel_visit(conn: sqlite3.Connection, visit_id: int, *,
     """Cancel a scheduled visit before the engineer travels."""
     with transaction(conn):
         visit = load(conn, "installation_visit", visit_id)
-        require_status(visit, "installation_visit", ("scheduled",),
-                       "cancel")
-        return apply(conn, "installation_visit", visit_id, actor,
-                     status="cancelled")
+        require_status(visit, "installation_visit", ("scheduled",), "cancel")
+        return apply(conn, "installation_visit", visit_id, actor, status="cancelled")
 
 
 def customer_installations(conn: sqlite3.Connection, customer_id: int,
@@ -270,14 +258,11 @@ def customer_installations(conn: sqlite3.Connection, customer_id: int,
         " JOIN installation_quotes q ON q.id = v.installation_quote_id"
         " JOIN installation_surveys s ON s.id = q.installation_survey_id"
         " WHERE s.customer_id = ?", (customer_id,)).fetchall()
-    return {"customer_id": customer_id, "today": today.isoformat(),
-            "surveys": len(surveys),
+    return {"customer_id": customer_id, "today": today.isoformat(), "surveys": len(surveys),
             "surveys_by_status": count_by(row["status"] for row in surveys),
-            "quotes": len(quotes),
-            "quotes_by_status": count_by(row["status"] for row in quotes),
+            "quotes": len(quotes), "quotes_by_status": count_by(row["status"] for row in quotes),
             "accepted_cents": sum(int(row["total_cents"]) for row in quotes
-                                  if row["status"] == "accepted"),
-            "visits": len(visits),
+                                  if row["status"] == "accepted"), "visits": len(visits),
             "visits_by_status": count_by(row["status"] for row in visits),
             "survey_ids": survey_ids}
 
@@ -313,8 +298,7 @@ def install_report(conn: sqlite3.Connection, start: date,
         (start.isoformat(), end.isoformat())).fetchall()
     quotes = conn.execute(
         "SELECT status, total_cents FROM installation_quotes"
-        " WHERE issued_on >= ? AND issued_on <= ?",
-        (start.isoformat(), end.isoformat())).fetchall()
+        " WHERE issued_on >= ? AND issued_on <= ?", (start.isoformat(), end.isoformat())).fetchall()
     visits = conn.execute(
         "SELECT status, kind FROM installation_visits"
         " WHERE visit_on >= ? AND visit_on <= ?",
@@ -329,11 +313,9 @@ def install_report(conn: sqlite3.Connection, start: date,
     return {"period": period, "surveys": len(surveys),
             "survey_pass_permille": permille_of(passed, decided_surveys)
             if decided_surveys else None,
-            "quotes": len(quotes),
-            "quote_conversion_permille": permille_of(accepted,
+            "quotes": len(quotes), "quote_conversion_permille": permille_of(accepted,
                                                      decided_quotes)
             if decided_quotes else None,
             "accepted_cents": sum(int(row["total_cents"]) for row in quotes
-                                  if row["status"] == "accepted"),
-            "visits": len(visits),
+                                  if row["status"] == "accepted"), "visits": len(visits),
             "visits_by_status": count_by(row["status"] for row in visits)}

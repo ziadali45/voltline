@@ -42,13 +42,11 @@ def _country(value: str) -> str:
 def register_factor(conn: sqlite3.Connection, *, actor: str,
                     country_code: str, source: str,
                     grams_co2e_per_kwh: int, starts_on: date,
-                    ends_on: date | None = None,
-                    reference: str | None = None) -> Record:
+                    ends_on: date | None = None, reference: str | None = None) -> Record:
     """Register a dated emission factor; windows never overlap."""
     country = _country(country_code)
     if source not in FACTOR_SOURCES:
-        raise ValidationError(f"unknown factor source {source!r}",
-                              code="bad_factor_source")
+        raise ValidationError(f"unknown factor source {source!r}", code="bad_factor_source")
     if not 0 <= grams_co2e_per_kwh <= 5000:
         raise ValidationError("grams per kWh sits outside 0..5000",
                               code="bad_factor_grams")
@@ -70,8 +68,7 @@ def register_factor(conn: sqlite3.Connection, *, actor: str,
                       country_code=country, source=source, status="active",
                       grams_co2e_per_kwh=grams_co2e_per_kwh,
                       starts_on=starts_on.isoformat(),
-                      ends_on=ends_on.isoformat() if ends_on else None,
-                      reference=reference)
+                      ends_on=ends_on.isoformat() if ends_on else None, reference=reference)
 
 
 def end_factor(conn: sqlite3.Connection, factor_id: int, *, actor: str,
@@ -92,8 +89,7 @@ def factor_for(conn: sqlite3.Connection, *, country_code: str,
     """The factor in force for a country and source on a date."""
     country = _country(country_code)
     if source not in FACTOR_SOURCES:
-        raise ValidationError(f"unknown factor source {source!r}",
-                              code="bad_factor_source")
+        raise ValidationError(f"unknown factor source {source!r}", code="bad_factor_source")
     row = conn.execute(
         "SELECT id, grams_co2e_per_kwh, starts_on, ends_on, reference"
         " FROM emission_factors WHERE country_code = ? AND source = ?"
@@ -156,14 +152,12 @@ def period_emissions(conn: sqlite3.Connection, *, country_code: str,
     country = _country(country_code)
     factor = factor_for(conn, country_code=country, source=source, on=start)
     row = conn.execute(
-        "SELECT COUNT(*) AS sessions,"
-        " COALESCE(SUM(s.energy_mwh), 0) AS energy"
+        "SELECT COUNT(*) AS sessions," " COALESCE(SUM(s.energy_mwh), 0) AS energy"
         " FROM sessions s JOIN connectors c ON c.id = s.connector_id"
         " JOIN charge_points cp ON cp.id = c.charge_point_id"
         " JOIN sites site ON site.id = cp.site_id"
         " WHERE site.country_code = ? AND s.status = 'completed'"
-        " AND substr(s.started_at, 1, 10) >= ?"
-        " AND substr(s.started_at, 1, 10) <= ?",
+        " AND substr(s.started_at, 1, 10) >= ?" " AND substr(s.started_at, 1, 10) <= ?",
         (country, start.isoformat(), end.isoformat())).fetchone()
     energy = int(row["energy"])
     grams = _grams(energy, as_int(factor, "grams_co2e_per_kwh"))
@@ -227,8 +221,7 @@ def set_project_status(conn: sqlite3.Connection, project_id: int, *,
         if current == "closed":
             raise StateError(f"project {project_id} is closed",
                              code="project_closed")
-        return apply(conn, "offset_project", project_id, actor,
-                     status=status)
+        return apply(conn, "offset_project", project_id, actor, status=status)
 
 
 def purchase_offsets(conn: sqlite3.Connection, project_id: int, *,
@@ -239,8 +232,7 @@ def purchase_offsets(conn: sqlite3.Connection, project_id: int, *,
                               code="bad_purchase_kg")
     with transaction(conn):
         project = load(conn, "offset_project", project_id)
-        require_status(project, "offset_project", ("verified",),
-                       "purchase from")
+        require_status(project, "offset_project", ("verified",), "purchase from")
         return apply(conn, "offset_project", project_id, actor,
                      purchased_kg=as_int(project, "purchased_kg") + kg_co2e)
 
@@ -259,8 +251,7 @@ def retire_offsets(conn: sqlite3.Connection, project_id: int, *,
                               code="bad_retirement_kg")
     with transaction(conn):
         project = load(conn, "offset_project", project_id)
-        require_status(project, "offset_project", ("verified",),
-                       "retire from")
+        require_status(project, "offset_project", ("verified",), "retire from")
         available = (as_int(project, "purchased_kg")
                      - as_int(project, "retired_kg"))
         if kg_co2e > available:
@@ -289,8 +280,7 @@ def reverse_retirement(conn: sqlite3.Connection, retirement_id: int, *,
                        "reverse")
         project_id = as_int(retirement, "offset_project_id")
         project = load(conn, "offset_project", project_id)
-        apply(conn, "offset_project", project_id, actor,
-              retired_kg=(as_int(project, "retired_kg")
+        apply(conn, "offset_project", project_id, actor, retired_kg=(as_int(project, "retired_kg")
                           - as_int(retirement, "kg_co2e")))
         return apply(conn, "offset_retirement", retirement_id, actor,
                      status="reversed", reversal_reason=grounds)
