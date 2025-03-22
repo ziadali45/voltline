@@ -86,8 +86,7 @@ def add_rate(conn: sqlite3.Connection, jurisdiction_id: int, *,
              legal_reference: str | None = None) -> Record:
     """Add a dated category rate; windows for a category never overlap."""
     if category not in TAX_CATEGORIES:
-        raise ValidationError(f"unknown tax category {category!r}",
-                              code="bad_tax_category")
+        raise ValidationError(f"unknown tax category {category!r}", code="bad_tax_category")
     if not 0 <= rate_bps <= 10_000:
         raise ValidationError(f"rate {rate_bps} bps sits outside 0..10000",
                               code="bad_rate_bps")
@@ -95,8 +94,7 @@ def add_rate(conn: sqlite3.Connection, jurisdiction_id: int, *,
         raise ValidationError(f"a {category} category carries no rate",
                               code="category_rate_mismatch")
     if ends_on is not None and ends_on < starts_on:
-        raise ValidationError("a rate cannot end before it starts",
-                              code="rate_ends_before_start")
+        raise ValidationError("a rate cannot end before it starts", code="rate_ends_before_start")
     with transaction(conn):
         load(conn, "tax_jurisdiction", jurisdiction_id)
         overlap = conn.execute(
@@ -135,22 +133,19 @@ def rate_for(conn: sqlite3.Connection, jurisdiction_id: int, *,
              category: str, on: date) -> Record:
     """The rate in force for a category on a date, or a refusal."""
     if category not in TAX_CATEGORIES:
-        raise ValidationError(f"unknown tax category {category!r}",
-                              code="bad_tax_category")
+        raise ValidationError(f"unknown tax category {category!r}", code="bad_tax_category")
     jurisdiction = load(conn, "tax_jurisdiction", jurisdiction_id)
     row = conn.execute(
         "SELECT id, rate_bps, starts_on, ends_on, legal_reference"
         " FROM tax_rates WHERE tax_jurisdiction_id = ? AND category = ?"
         " AND starts_on <= ? AND (ends_on IS NULL OR ends_on >= ?)"
-        " ORDER BY starts_on DESC LIMIT 1",
-        (jurisdiction_id, category, on.isoformat(),
+        " ORDER BY starts_on DESC LIMIT 1", (jurisdiction_id, category, on.isoformat(),
          on.isoformat())).fetchone()
     if row is None:
         raise StateError(f"no {category} rate in "
                          f"{jurisdiction['code']} on {on}",
                          code="rate_not_in_force")
-    return {"jurisdiction_id": jurisdiction_id,
-            "jurisdiction_code": as_str(jurisdiction, "code"),
+    return {"jurisdiction_id": jurisdiction_id, "jurisdiction_code": as_str(jurisdiction, "code"),
             "category": category, "on": on.isoformat(),
             "rate_id": int(row["id"]), "rate_bps": int(row["rate_bps"]),
             "starts_on": str(row["starts_on"]), "ends_on": row["ends_on"],
@@ -180,8 +175,7 @@ def prepare_filing(conn: sqlite3.Connection, jurisdiction_id: int, *,
                        "prepare filings for")
         overlap = conn.execute(
             "SELECT id FROM tax_filings WHERE tax_jurisdiction_id = ?"
-            " AND period_start <= ? AND period_end >= ?",
-            (jurisdiction_id, period_end.isoformat(),
+            " AND period_start <= ? AND period_end >= ?", (jurisdiction_id, period_end.isoformat(),
              period_start.isoformat())).fetchone()
         if overlap is not None:
             raise StateError(f"filing {overlap['id']} already covers part "
@@ -194,16 +188,14 @@ def prepare_filing(conn: sqlite3.Connection, jurisdiction_id: int, *,
             " JOIN charge_points cp ON cp.id = c.charge_point_id"
             " JOIN sites site ON site.id = cp.site_id"
             " WHERE site.country_code = ? AND s.status = 'completed'"
-            " AND substr(s.started_at, 1, 10) >= ?"
-            " AND substr(s.started_at, 1, 10) <= ?",
+            " AND substr(s.started_at, 1, 10) >= ?" " AND substr(s.started_at, 1, 10) <= ?",
             (as_str(jurisdiction, "country_code"),
              period_start.isoformat(), period_end.isoformat())).fetchone()
         due = period_end + timedelta(
             days=as_int(jurisdiction, "filing_due_days"))
         return insert(conn, "tax_filing", actor,
                       tax_jurisdiction_id=jurisdiction_id, status="draft",
-                      period_start=period_start.isoformat(),
-                      period_end=period_end.isoformat(),
+                      period_start=period_start.isoformat(), period_end=period_end.isoformat(),
                       session_count=int(charged["sessions"]),
                       taxable_cents=int(charged["taxable"]),
                       tax_cents=int(charged["tax"]), due_on=due.isoformat())
@@ -264,8 +256,7 @@ def jurisdiction_summary(conn: sqlite3.Connection, jurisdiction_id: int, today: 
     filings = conn.execute(
         "SELECT status, tax_cents, due_on FROM tax_filings"
         " WHERE tax_jurisdiction_id = ?", (jurisdiction_id,)).fetchall()
-    return {"jurisdiction_id": jurisdiction_id,
-            "code": as_str(jurisdiction, "code"),
+    return {"jurisdiction_id": jurisdiction_id, "code": as_str(jurisdiction, "code"),
             "country_code": as_str(jurisdiction, "country_code"),
             "filing_frequency": as_str(jurisdiction, "filing_frequency"),
             "today": today.isoformat(),
@@ -278,8 +269,7 @@ def jurisdiction_summary(conn: sqlite3.Connection, jurisdiction_id: int, today: 
                 if row["status"] == "filed"),
             "overdue_filings": sum(
                 1 for row in filings if row["status"] in ("draft", "filed")
-                and row["due_on"] is not None
-                and str(row["due_on"]) < today.isoformat())}
+                and row["due_on"] is not None and str(row["due_on"]) < today.isoformat())}
 
 
 def filings_due(conn: sqlite3.Connection, today: date, *,
@@ -295,8 +285,7 @@ def filings_due(conn: sqlite3.Connection, today: date, *,
     due = [{"filing_id": int(row["id"]), "jurisdiction": row["code"],
             "status": str(row["status"]), "due_on": str(row["due_on"]),
             "tax_cents": int(row["tax_cents"]),
-            "overdue": str(row["due_on"]) < today.isoformat()}
-           for row in rows]
+            "overdue": str(row["due_on"]) < today.isoformat()} for row in rows]
     return {**horizon_window(today, within_days), "due": due, "due_count": len(due),
             "tax_cents": sum(entry["tax_cents"] for entry in due)}
 
