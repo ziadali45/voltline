@@ -73,8 +73,7 @@ def register_method(conn: sqlite3.Connection, *, actor: str, customer_id: int,
             raise StateError(f"customer {customer_id} is closed; no new payment "
                              "methods", code="customer_closed")
         refuse_if_exists(
-            conn,
-            "SELECT id FROM payment_method_records WHERE token_reference = ?",
+            conn, "SELECT id FROM payment_method_records WHERE token_reference = ?",
             (token_reference,), "token already stored as method {id}",
             code="token_taken")
         candidate: Record = {"expiry_month": expiry_month,
@@ -150,8 +149,7 @@ def expiring_methods(conn: sqlite3.Connection, today: date, *,
         month_end = date(year + (month == 12), month % 12 + 1, 1) \
             - timedelta(days=1)
         if today <= month_end <= card_horizon:
-            expiring.append({
-                "method_id": int(row["id"]),
+            expiring.append({ "method_id": int(row["id"]),
                 "customer_id": int(row["customer_id"]),
                 "kind": str(row["kind"]), "brand": row["brand"],
                 "last4": str(row["last4"]),
@@ -312,8 +310,7 @@ def attempt_collection(conn: sqlite3.Connection, item_id: int, *, actor: str,
                     "attempts": attempts,
                     "run_status": as_str(refreshed, "status")}
         next_retry = on + timedelta(days=_RETRY_BACKOFF_DAYS[attempts - 1])
-        apply(conn, "billing_run_item", item_id, actor,
-              status="retry_scheduled", attempts=attempts,
+        apply(conn, "billing_run_item", item_id, actor, status="retry_scheduled", attempts=attempts,
               next_retry_on=next_retry.isoformat(),
               failure_reason=failure_reason)
         refreshed = _refresh_run(conn, run_id, actor, on)
@@ -327,22 +324,18 @@ def due_retries(conn: sqlite3.Connection, today: date) -> Record:
     rows = conn.execute(
         "SELECT bri.id, bri.billing_run_id, bri.invoice_id, bri.amount_cents,"
         " bri.attempts, bri.next_retry_on, bri.failure_reason"
-        " FROM billing_run_items bri JOIN billing_runs br"
-        " ON br.id = bri.billing_run_id"
+        " FROM billing_run_items bri JOIN billing_runs br" " ON br.id = bri.billing_run_id"
         " WHERE bri.status = 'retry_scheduled' AND bri.next_retry_on <= ?"
         " AND br.status = 'collecting' ORDER BY bri.next_retry_on, bri.id",
         (today.isoformat(),)).fetchall()
     items: list[Record] = [{
         "item_id": int(row["id"]), "run_id": int(row["billing_run_id"]),
-        "invoice_id": int(row["invoice_id"]),
-        "amount_cents": int(row["amount_cents"]),
-        "attempts": int(row["attempts"]),
-        "next_retry_on": str(row["next_retry_on"]),
+        "invoice_id": int(row["invoice_id"]), "amount_cents": int(row["amount_cents"]),
+        "attempts": int(row["attempts"]), "next_retry_on": str(row["next_retry_on"]),
         "failure_reason": row["failure_reason"]} for row in rows]
     return {"today": today.isoformat(), "due_retries": items,
             "due_count": len(items),
-            "amount_at_risk_cents": sum(
-                as_int(item, "amount_cents") for item in items)}
+            "amount_at_risk_cents": sum( as_int(item, "amount_cents") for item in items)}
 
 
 def billing_run_summary(conn: sqlite3.Connection, run_id: int) -> Record:
@@ -361,15 +354,12 @@ def billing_run_summary(conn: sqlite3.Connection, run_id: int) -> Record:
             collected_value += int(row["amount_cents"])
         items.append({"item_id": int(row["id"]),
                       "invoice_id": int(row["invoice_id"]),
-                      "amount_cents": int(row["amount_cents"]),
-                      "status": str(row["status"]),
-                      "attempts": int(row["attempts"]),
-                      "failure_reason": row["failure_reason"]})
+                      "amount_cents": int(row["amount_cents"]), "status": str(row["status"]),
+                      "attempts": int(row["attempts"]), "failure_reason": row["failure_reason"]})
     return {"run": run, "items": items, "by_status": by_status,
             "due_value_cents": due_value,
             "collected_value_cents": collected_value,
-            "collection_permille": permille_of(collected_value, due_value)
-            if due_value else None}
+            "collection_permille": permille_of(collected_value, due_value) if due_value else None}
 
 
 def collection_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -382,14 +372,12 @@ def collection_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
     failures = conn.execute(
         "SELECT bri.failure_reason, COUNT(*) AS n FROM billing_run_items bri"
         " JOIN billing_runs br ON br.id = bri.billing_run_id"
-        " WHERE br.period_start >= ? AND br.period_start <= ?"
-        " AND bri.failure_reason IS NOT NULL"
+        " WHERE br.period_start >= ? AND br.period_start <= ?" " AND bri.failure_reason IS NOT NULL"
         " GROUP BY bri.failure_reason ORDER BY n DESC",
         (start.isoformat(), end.isoformat())).fetchall()
     items = conn.execute(
         "SELECT bri.status, COALESCE(SUM(bri.amount_cents), 0) AS value"
-        " FROM billing_run_items bri JOIN billing_runs br"
-        " ON br.id = bri.billing_run_id"
+        " FROM billing_run_items bri JOIN billing_runs br" " ON br.id = bri.billing_run_id"
         " WHERE br.period_start >= ? AND br.period_start <= ?"
         " GROUP BY bri.status", (start.isoformat(), end.isoformat())).fetchall()
     due_value = sum(int(row["value"]) for row in items)
@@ -401,7 +389,6 @@ def collection_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
             "collected_cents": sum(int(row["collected_cents"]) for row in runs),
             "collected_count": sum(int(row["collected_count"]) for row in runs),
             "exhausted_count": sum(int(row["failed_count"]) for row in runs),
-            "collection_permille": permille_of(collected_value, due_value)
-            if due_value else None,
+            "collection_permille": permille_of(collected_value, due_value) if due_value else None,
             "failure_reasons": {str(row["failure_reason"]): int(row["n"])
                                 for row in failures}}

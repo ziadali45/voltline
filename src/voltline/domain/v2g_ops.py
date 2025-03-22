@@ -56,8 +56,7 @@ def enrol_vehicle(conn: sqlite3.Connection, *, actor: str,
                              code="vehicle_not_owned")
         live = conn.execute(
             "SELECT id FROM v2g_enrolments WHERE vehicle_id = ?"
-            " AND status IN ('pending', 'active', 'paused')",
-            (vehicle_id,)).fetchone()
+            " AND status IN ('pending', 'active', 'paused')", (vehicle_id,)).fetchone()
         if live is not None:
             raise StateError(f"vehicle {vehicle_id} already has enrolment "
                              f"{live['id']}", code="vehicle_already_enrolled")
@@ -76,8 +75,7 @@ def activate_enrolment(conn: sqlite3.Connection, enrolment_id: int, *,
         enrolment = load(conn, "v2g_enrolment", enrolment_id)
         require_status(enrolment, "v2g_enrolment", ("pending", "paused"),
                        "activate")
-        return apply(conn, "v2g_enrolment", enrolment_id, actor,
-                     status="active", pause_reason=None)
+        return apply(conn, "v2g_enrolment", enrolment_id, actor, status="active", pause_reason=None)
 
 
 def pause_enrolment(conn: sqlite3.Connection, enrolment_id: int, *,
@@ -103,8 +101,7 @@ def withdraw_enrolment(conn: sqlite3.Connection, enrolment_id: int, *,
             "UPDATE v2g_dispatches SET status = 'cancelled'"
             " WHERE v2g_enrolment_id = ? AND status = 'scheduled'",
             (enrolment_id,))
-        return apply(conn, "v2g_enrolment", enrolment_id, actor,
-                     status="withdrawn",
+        return apply(conn, "v2g_enrolment", enrolment_id, actor, status="withdrawn",
                      withdrawn_on=withdrawn_on.isoformat())
 
 
@@ -129,8 +126,7 @@ def schedule_dispatch(conn: sqlite3.Connection, enrolment_id: int, *,
         clash = conn.execute(
             "SELECT id FROM v2g_dispatches WHERE v2g_enrolment_id = ?"
             " AND status IN ('scheduled', 'discharging')"
-            " AND starts_at < ? AND ends_at > ?",
-            (enrolment_id, format_ts(ends_at),
+            " AND starts_at < ? AND ends_at > ?", (enrolment_id, format_ts(ends_at),
              format_ts(starts_at))).fetchone()
         if clash is not None:
             raise StateError(f"dispatch {clash['id']} overlaps this window",
@@ -146,20 +142,17 @@ def start_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
                    actor: str, start_soc_percent: int) -> Record:
     """Begin discharging, recording the starting state of charge."""
     if not 0 <= start_soc_percent <= 100:
-        raise ValidationError("state of charge sits outside 0..100",
-                              code="bad_soc")
+        raise ValidationError("state of charge sits outside 0..100", code="bad_soc")
     with transaction(conn):
         dispatch = load(conn, "v2g_dispatch", dispatch_id)
         require_status(dispatch, "v2g_dispatch", ("scheduled",), "start")
-        enrolment = load(conn, "v2g_enrolment",
-                         as_int(dispatch, "v2g_enrolment_id"))
+        enrolment = load(conn, "v2g_enrolment", as_int(dispatch, "v2g_enrolment_id"))
         floor = as_int(enrolment, "min_soc_percent")
         if start_soc_percent <= floor:
             raise StateError(f"starting SoC {start_soc_percent}% is at or "
                              f"below the {floor}% floor",
                              code="soc_at_floor")
-        return apply(conn, "v2g_dispatch", dispatch_id, actor,
-                     status="discharging",
+        return apply(conn, "v2g_dispatch", dispatch_id, actor, status="discharging",
                      start_soc_percent=start_soc_percent)
 
 
@@ -168,8 +161,7 @@ def complete_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
                       discharged_mwh: int, completed_on: date) -> Record:
     """Complete a dispatch and accrue the driver's earning."""
     if not 0 <= end_soc_percent <= 100:
-        raise ValidationError("state of charge sits outside 0..100",
-                              code="bad_soc")
+        raise ValidationError("state of charge sits outside 0..100", code="bad_soc")
     if discharged_mwh < 0:
         raise ValidationError("discharged energy must not be negative",
                               code="bad_discharged_energy")
@@ -177,8 +169,7 @@ def complete_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
         dispatch = load(conn, "v2g_dispatch", dispatch_id)
         require_status(dispatch, "v2g_dispatch", ("discharging",),
                        "complete")
-        enrolment = load(conn, "v2g_enrolment",
-                         as_int(dispatch, "v2g_enrolment_id"))
+        enrolment = load(conn, "v2g_enrolment", as_int(dispatch, "v2g_enrolment_id"))
         floor = as_int(enrolment, "min_soc_percent")
         if end_soc_percent < floor:
             raise StateError(f"ending SoC {end_soc_percent}% crosses the "
@@ -191,8 +182,7 @@ def complete_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
             discharged_mwh * as_int(enrolment, "price_cents_per_kwh"),
             1_000_000)
         completed = apply(conn, "v2g_dispatch", dispatch_id, actor,
-                          status="completed",
-                          end_soc_percent=end_soc_percent,
+                          status="completed", end_soc_percent=end_soc_percent,
                           discharged_mwh=discharged_mwh)
         earning = insert(conn, "v2g_earning", actor,
                          v2g_dispatch_id=dispatch_id,
@@ -222,8 +212,7 @@ def cancel_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
     with transaction(conn):
         dispatch = load(conn, "v2g_dispatch", dispatch_id)
         require_status(dispatch, "v2g_dispatch", ("scheduled",), "cancel")
-        return apply(conn, "v2g_dispatch", dispatch_id, actor,
-                     status="cancelled")
+        return apply(conn, "v2g_dispatch", dispatch_id, actor, status="cancelled")
 
 
 def pay_earnings(conn: sqlite3.Connection, customer_id: int, *,
@@ -244,8 +233,7 @@ def pay_earnings(conn: sqlite3.Connection, customer_id: int, *,
                              "V2G earnings", code="nothing_to_pay")
         for row in rows:
             apply(conn, "v2g_earning", int(row["id"]), actor,
-                  status="paid", paid_on=paid_on.isoformat(),
-                  payout_reference=reference)
+                  status="paid", paid_on=paid_on.isoformat(), payout_reference=reference)
         return {"customer_id": customer_id, "earnings_paid": len(rows),
                 "amount_cents": sum(int(row["amount_cents"]) for row in rows),
                 "paid_on": paid_on.isoformat(),
@@ -278,10 +266,8 @@ def enrolment_summary(conn: sqlite3.Connection, enrolment_id: int,
             "min_soc_percent": as_int(enrolment, "min_soc_percent"),
             "dispatches": len(dispatches),
             "by_status": count_by(row["status"] for row in dispatches),
-            "discharged_mwh": sum(int(row["discharged_mwh"])
-                                  for row in completed),
-            "accrued_cents": sum(int(row["amount_cents"])
-                                 for row in earnings
+            "discharged_mwh": sum(int(row["discharged_mwh"]) for row in completed),
+            "accrued_cents": sum(int(row["amount_cents"]) for row in earnings
                                  if row["status"] == "accrued"),
             "paid_cents": sum(int(row["amount_cents"]) for row in earnings
                               if row["status"] == "paid")}
@@ -300,8 +286,7 @@ def upcoming_dispatches(conn: sqlite3.Connection, today: date, *,
         (today.isoformat(), dispatch_horizon.isoformat())).fetchall()
     upcoming = [{"dispatch_id": int(row["id"]),
                  "starts_at": str(row["starts_at"]),
-                 "ends_at": str(row["ends_at"]),
-                 "target_kw": int(row["target_kw"]),
+                 "ends_at": str(row["ends_at"]), "target_kw": int(row["target_kw"]),
                  "customer_id": int(row["customer_id"]),
                  "vehicle_id": int(row["vehicle_id"])} for row in rows]
     return {**horizon_window(today, within_days), "upcoming": upcoming,
@@ -313,8 +298,7 @@ def v2g_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Dispatch reliability and earnings accrued in a period."""
     period = checked_period(start, end)
     dispatches = conn.execute(
-        "SELECT status, discharged_mwh FROM v2g_dispatches"
-        " WHERE substr(starts_at, 1, 10) >= ?"
+        "SELECT status, discharged_mwh FROM v2g_dispatches" " WHERE substr(starts_at, 1, 10) >= ?"
         " AND substr(starts_at, 1, 10) <= ?",
         (start.isoformat(), end.isoformat())).fetchall()
     earnings = conn.execute(
@@ -328,8 +312,6 @@ def v2g_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     return {"period": period, "dispatches": len(dispatches),
             "by_status": count_by(row["status"] for row in dispatches),
             "completion_permille": permille_of(completed, decided)
-            if decided else None,
-            "discharged_mwh": sum(int(row["discharged_mwh"])
+            if decided else None, "discharged_mwh": sum(int(row["discharged_mwh"])
                                   for row in dispatches),
-            "accrued_cents": sum(int(row["amount_cents"])
-                                 for row in earnings)}
+            "accrued_cents": sum(int(row["amount_cents"]) for row in earnings)}
