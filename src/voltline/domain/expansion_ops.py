@@ -77,8 +77,7 @@ def approve_project(conn: sqlite3.Connection, project_id: int, *, actor: str,
                              "not proposed", code="project_not_proposed")
         budget_total = conn.execute(
             "SELECT COALESCE(SUM(budgeted_cents), 0) AS n"
-            " FROM expansion_budget_lines WHERE expansion_project_id = ?",
-            (project_id,)).fetchone()
+            " FROM expansion_budget_lines WHERE expansion_project_id = ?", (project_id,)).fetchone()
         if int(budget_total["n"]) > as_int(project, "budget_cents"):
             raise StateError(
                 f"budget lines total {budget_total['n']} cents against a "
@@ -141,8 +140,7 @@ def complete_milestone(conn: sqlite3.Connection, milestone_id: int, *,
             raise StateError(f"{milestone['kind']} cannot complete before "
                              f"{names}", code="milestone_out_of_order")
         completed_milestone = apply(conn, "expansion_milestone", milestone_id, actor,
-                        status="done", done_on=done_on.isoformat(),
-                        blocked_reason=None)
+                        status="done", done_on=done_on.isoformat(), blocked_reason=None)
         project = load(conn, "expansion_project", project_id)
         if as_str(project, "status") == "approved":
             apply(conn, "expansion_project", project_id, actor,
@@ -182,8 +180,7 @@ def set_budget_line(conn: sqlite3.Connection, project_id: int, *, actor: str,
                              "its budget is closed", code="project_closed")
         existing = conn.execute(
             "SELECT * FROM expansion_budget_lines"
-            " WHERE expansion_project_id = ? AND category = ?",
-            (project_id, category)).fetchone()
+            " WHERE expansion_project_id = ? AND category = ?", (project_id, category)).fetchone()
         others = conn.execute(
             "SELECT COALESCE(SUM(budgeted_cents), 0) AS n"
             " FROM expansion_budget_lines WHERE expansion_project_id = ?"
@@ -211,8 +208,7 @@ def _budget_line(conn: sqlite3.Connection, project_id: int,
                  category: str) -> Record:
     row = conn.execute(
         "SELECT id FROM expansion_budget_lines"
-        " WHERE expansion_project_id = ? AND category = ?",
-        (project_id, category)).fetchone()
+        " WHERE expansion_project_id = ? AND category = ?", (project_id, category)).fetchone()
     if row is None:
         raise StateError(f"project {project_id} has no {category} budget line",
                          code="budget_line_missing")
@@ -251,8 +247,7 @@ def record_spend(conn: sqlite3.Connection, project_id: int, *, actor: str,
                 f"{category} spend would reach {spent} cents against "
                 f"{line['committed_cents']} committed; commit before "
                 "spending", code="spend_exceeds_commitment")
-        return apply(conn, "expansion_budget_line", as_int(line, "id"), actor,
-                     spent_cents=spent)
+        return apply(conn, "expansion_budget_line", as_int(line, "id"), actor, spent_cents=spent)
 
 
 def complete_project(conn: sqlite3.Connection, project_id: int, *,
@@ -278,8 +273,7 @@ def complete_project(conn: sqlite3.Connection, project_id: int, *,
         apply(conn, "site", as_int(site, "id"), actor,
               grid_capacity_kw=new_capacity)
         completed_project = apply(conn, "expansion_project", project_id, actor,
-                        status="completed",
-                        completed_on=completed_on.isoformat())
+                        status="completed", completed_on=completed_on.isoformat())
         return {"project": completed_project, "site_id": as_int(site, "id"),
                 "grid_capacity_kw": new_capacity,
                 "capacity_added_kw": as_int(project, "additional_capacity_kw")}
@@ -297,8 +291,7 @@ def cancel_project(conn: sqlite3.Connection, project_id: int, *, actor: str,
                              code="project_closed")
         spent = conn.execute(
             "SELECT COALESCE(SUM(spent_cents), 0) AS n"
-            " FROM expansion_budget_lines WHERE expansion_project_id = ?",
-            (project_id,)).fetchone()
+            " FROM expansion_budget_lines WHERE expansion_project_id = ?", (project_id,)).fetchone()
         if int(spent["n"]):
             raise StateError(f"project {project_id} has spent {spent['n']} "
                              "cents; spent projects close out, not cancel",
@@ -321,14 +314,10 @@ def project_summary(conn: sqlite3.Connection, project_id: int, today: date) -> R
     done = sum(1 for row in milestones if row["status"] == "done")
     return {"project": project,
             "milestones": [{"milestone_id": int(row["id"]),
-                            "kind": str(row["kind"]),
-                            "status": str(row["status"]),
-                            "due_on": str(row["due_on"]),
-                            "owner": str(row["owner"]),
-                            "days_overdue": max(
-                                0, (today - date.fromisoformat(
-                                    str(row["due_on"]))).days)
-                            if row["status"] != "done" else 0}
+                            "kind": str(row["kind"]), "status": str(row["status"]),
+                            "due_on": str(row["due_on"]), "owner": str(row["owner"]),
+                            "days_overdue": max( 0, (today - date.fromisoformat(
+                                    str(row["due_on"]))).days) if row["status"] != "done" else 0}
                            for row in milestones],
             "milestones_done_permille": permille_of(done, len(milestones))
             if milestones else None,
