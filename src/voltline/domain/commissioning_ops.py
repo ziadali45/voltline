@@ -52,8 +52,7 @@ def open_project(conn: sqlite3.Connection, *, actor: str, site_id: int,
                 raise StateError(f"charge point {charge_point_id} is not at site "
                                  f"{site_id}", code="charge_point_site")
         refuse_if_exists(
-            conn,
-            "SELECT id FROM commissioning_projects WHERE site_id = ?"
+            conn, "SELECT id FROM commissioning_projects WHERE site_id = ?"
             " AND charge_point_id IS ? AND status IN ('planned', 'in_progress',"
             " 'blocked')", (site_id, charge_point_id),
             "open commissioning project {id} already covers this scope",
@@ -112,8 +111,7 @@ def schedule_check(conn: sqlite3.Connection, project_id: int, *, actor: str,
 
 def record_check_result(conn: sqlite3.Connection, check_id: int, *, actor: str,
                         result: str, checker: str,
-                        at: datetime | None = None,
-                        measured_value: str | None = None,
+                        at: datetime | None = None, measured_value: str | None = None,
                         notes: str | None = None) -> Record:
     """Record a pending check's outcome with who measured what."""
     moment = resolve_moment(at)
@@ -328,8 +326,7 @@ def site_commissioning_history(conn: sqlite3.Connection,
             "project_id": int(row["id"]),
             "charge_point_id": row["charge_point_id"],
             "status": str(row["status"]), "contractor": str(row["contractor"]),
-            "planned_on": str(row["planned_on"]),
-            "accepted_on": row["accepted_on"],
+            "planned_on": str(row["planned_on"]), "accepted_on": row["accepted_on"],
             "required_satisfied": readiness["required_satisfied"],
             "failed_kinds": readiness["failed_kinds"]})
     return {"site_id": site_id, "site_status": as_str(commissioned_site, "status"),

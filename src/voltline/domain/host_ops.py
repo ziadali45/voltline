@@ -58,8 +58,7 @@ def draft_agreement(conn: sqlite3.Connection, *, actor: str, site_id: int,
                       host_email=host_email,
                       revenue_share_bps=revenue_share_bps,
                       minimum_monthly_cents=minimum_monthly_cents,
-                      starts_on=starts_on.isoformat(),
-                      ends_on=ends_on.isoformat(),
+                      starts_on=starts_on.isoformat(), ends_on=ends_on.isoformat(),
                       payment_terms_days=payment_terms_days)
 
 
@@ -72,8 +71,7 @@ def activate_agreement(conn: sqlite3.Connection, agreement_id: int, *, actor: st
         clash = conn.execute(
             "SELECT id FROM host_agreements WHERE site_id = ?"
             " AND status = 'active' AND id != ?"
-            " AND starts_on <= ? AND ends_on >= ?",
-            (as_int(agreement, "site_id"), agreement_id,
+            " AND starts_on <= ? AND ends_on >= ?", (as_int(agreement, "site_id"), agreement_id,
              as_str(agreement, "ends_on"),
              as_str(agreement, "starts_on"))).fetchone()
         if clash is not None:
@@ -91,8 +89,7 @@ def suspend_agreement(conn: sqlite3.Connection, agreement_id: int, *,
     with transaction(conn):
         agreement = load(conn, "host_agreement", agreement_id)
         require_status(agreement, "host_agreement", ("active",), "suspend")
-        return apply(conn, "host_agreement", agreement_id, actor,
-                     status="suspended")
+        return apply(conn, "host_agreement", agreement_id, actor, status="suspended")
 
 
 def end_agreement(conn: sqlite3.Connection, agreement_id: int, *,
@@ -129,21 +126,18 @@ def generate_statement(conn: sqlite3.Connection, agreement_id: int, *,
                 f"{agreement['ends_on']}", code="period_outside_agreement")
         overlap = conn.execute(
             "SELECT id FROM host_statements WHERE host_agreement_id = ?"
-            " AND period_start <= ? AND period_end >= ?",
-            (agreement_id, period_end.isoformat(),
+            " AND period_start <= ? AND period_end >= ?", (agreement_id, period_end.isoformat(),
              period_start.isoformat())).fetchone()
         if overlap is not None:
             raise StateError(f"statement {overlap['id']} already covers "
                              "part of this period",
                              code="statement_overlap")
         takings = conn.execute(
-            "SELECT COUNT(*) AS sessions,"
-            " COALESCE(SUM(s.amount_cents), 0) AS gross"
+            "SELECT COUNT(*) AS sessions," " COALESCE(SUM(s.amount_cents), 0) AS gross"
             " FROM sessions s JOIN connectors c ON c.id = s.connector_id"
             " JOIN charge_points cp ON cp.id = c.charge_point_id"
             " WHERE cp.site_id = ? AND s.status = 'completed'"
-            " AND substr(s.started_at, 1, 10) >= ?"
-            " AND substr(s.started_at, 1, 10) <= ?",
+            " AND substr(s.started_at, 1, 10) >= ?" " AND substr(s.started_at, 1, 10) <= ?",
             (as_int(agreement, "site_id"), period_start.isoformat(),
              period_end.isoformat())).fetchone()
         gross = int(takings["gross"])
@@ -154,8 +148,7 @@ def generate_statement(conn: sqlite3.Connection, agreement_id: int, *,
         topup = max(0, floor - share)
         return insert(conn, "host_statement", actor,
                       host_agreement_id=agreement_id, status="draft",
-                      period_start=period_start.isoformat(),
-                      period_end=period_end.isoformat(),
+                      period_start=period_start.isoformat(), period_end=period_end.isoformat(),
                       session_count=int(takings["sessions"]),
                       gross_cents=gross, share_cents=share,
                       minimum_topup_cents=topup,
@@ -218,8 +211,7 @@ def record_payout(conn: sqlite3.Connection, statement_id: int, *,
                              f"{statement_id}", code="payout_exceeds_owed")
         payout = insert(conn, "host_payout", actor,
                         host_statement_id=statement_id, status="recorded",
-                        amount_cents=amount_cents,
-                        paid_on=paid_on.isoformat(), method=method,
+                        amount_cents=amount_cents, paid_on=paid_on.isoformat(), method=method,
                         reference=reference)
         paid_total = as_int(statement, "paid_cents") + amount_cents
         apply(conn, "host_statement", statement_id, actor,
@@ -257,8 +249,7 @@ def host_summary(conn: sqlite3.Connection, agreement_id: int, today: date) -> Re
     owed = sum(int(row["total_cents"]) - int(row["paid_cents"])
                for row in rows if row["status"] in ("issued", "disputed"))
     overdue = sum(1 for row in rows if row["status"] == "issued"
-                  and row["due_on"] is not None
-                  and str(row["due_on"]) < today.isoformat())
+                  and row["due_on"] is not None and str(row["due_on"]) < today.isoformat())
     return {"agreement_id": agreement_id,
             "host_name": as_str(agreement, "host_name"),
             "site_id": as_int(agreement, "site_id"),
@@ -287,8 +278,7 @@ def statements_due(conn: sqlite3.Connection, today: date, *,
             "site_code": row["site_code"], "due_on": str(row["due_on"]),
             "outstanding_cents": int(row["total_cents"])
             - int(row["paid_cents"]),
-            "overdue": str(row["due_on"]) < today.isoformat()}
-           for row in rows]
+            "overdue": str(row["due_on"]) < today.isoformat()} for row in rows]
     return {**horizon_window(today, within_days), "due": due, "due_count": len(due),
             "outstanding_cents": sum(entry["outstanding_cents"]
                                      for entry in due)}
@@ -305,8 +295,7 @@ def host_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     total = sum(int(row["total_cents"]) for row in rows)
     return {"period": checked_period(start, end), "statements": len(rows),
             "by_status": count_by(row["status"] for row in rows),
-            "sessions": sum(int(row["session_count"]) for row in rows),
-            "gross_cents": gross,
+            "sessions": sum(int(row["session_count"]) for row in rows), "gross_cents": gross,
             "share_cents": sum(int(row["share_cents"]) for row in rows),
             "minimum_topup_cents": sum(int(row["minimum_topup_cents"])
                                        for row in rows),

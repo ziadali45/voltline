@@ -47,8 +47,7 @@ def announce_constraint(
         require_status(constrained_site, "site", ("planned", "active", "maintenance"),
                        "constrain")
         refuse_if_exists(
-            conn,
-            "SELECT id FROM grid_constraints WHERE site_id = ? AND kind = ?"
+            conn, "SELECT id FROM grid_constraints WHERE site_id = ? AND kind = ?"
             " AND status IN ('announced', 'active')"
             " AND starts_at < ? AND ends_at > ?",
             (site_id, kind, format_ts(ends_at), format_ts(starts_at)),
@@ -119,8 +118,7 @@ def offer_flexibility(
                        "offer flexibility from")
         if grid_constraint_id is not None:
             constraint = load(conn, "grid_constraint", grid_constraint_id)
-            require_status(constraint, "grid_constraint",
-                           ("announced", "active"), "offer against")
+            require_status(constraint, "grid_constraint", ("announced", "active"), "offer against")
             if as_int(constraint, "site_id") != site_id:
                 raise ConflictError(
                     "constraint belongs to a different site",
@@ -134,8 +132,7 @@ def offer_flexibility(
         return insert(conn, "flexibility_offer", actor, site_id=site_id,
             grid_constraint_id=grid_constraint_id, direction=direction,
             offered_kw=offered_kw, price_cents_per_kw=price_cents_per_kw,
-            starts_at=format_ts(starts_at), ends_at=format_ts(ends_at),
-            status="offered")
+            starts_at=format_ts(starts_at), ends_at=format_ts(ends_at), status="offered")
 
 
 def accept_offer(conn: sqlite3.Connection, offer_id: int, *, actor: str,
@@ -175,8 +172,7 @@ def dispatch_offer(conn: sqlite3.Connection, offer_id: int, *, actor: str,
                 f"offer {offer_id} window {offer['starts_at']}"
                 f"..{offer['ends_at']} does not include {stamp}",
                 code="offer_not_current")
-        return apply(conn, "flexibility_offer", offer_id, actor,
-                     status="dispatched")
+        return apply(conn, "flexibility_offer", offer_id, actor, status="dispatched")
 
 
 def settle_offer(conn: sqlite3.Connection, offer_id: int, *, actor: str,
@@ -205,8 +201,7 @@ def schedule_curtailment(
     _window(starts_at, ends_at, "curtailment")
     with transaction(conn):
         constraint = load(conn, "grid_constraint", grid_constraint_id)
-        require_status(constraint, "grid_constraint",
-                       ("announced", "active"), "curtail under")
+        require_status(constraint, "grid_constraint", ("announced", "active"), "curtail under")
         if target_kw <= 0 or target_kw > as_int(constraint, "limit_kw"):
             raise ValidationError(
                 f"target {target_kw} kW outside constraint limit"
@@ -235,8 +230,7 @@ def start_curtailment(conn: sqlite3.Connection, event_id: int, *,
                 f"curtailment {event_id} window {event['starts_at']}"
                 f"..{event['ends_at']} does not include {stamp}",
                 code="curtailment_not_current")
-        return apply(conn, "curtailment_event", event_id, actor,
-                     status="running")
+        return apply(conn, "curtailment_event", event_id, actor, status="running")
 
 
 def complete_curtailment(
@@ -271,8 +265,7 @@ def grid_summary(conn: sqlite3.Connection, site_id: int) -> Record:
     """Constraint, offer and curtailment totals for one site."""
     summarised_site = load(conn, "site", site_id)
     row = conn.execute(
-        "SELECT"
-        " (SELECT COUNT(*) FROM grid_constraints WHERE site_id = ?"
+        "SELECT" " (SELECT COUNT(*) FROM grid_constraints WHERE site_id = ?"
         "   AND status = 'active') AS active_constraints,"
         " (SELECT COALESCE(SUM(accepted_kw), 0) FROM flexibility_offers"
         "   WHERE site_id = ? AND status IN ('accepted', 'dispatched',"
@@ -289,8 +282,7 @@ def grid_summary(conn: sqlite3.Connection, site_id: int) -> Record:
         "   WHERE gc.site_id = ?) AS compensation_cents",
         (site_id,) * 5).fetchone()
     return {
-        "site_id": site_id,
-        "site_status": as_str(summarised_site, "status"),
+        "site_id": site_id, "site_status": as_str(summarised_site, "status"),
         "active_constraints": int(row["active_constraints"]),
         "accepted_kw": int(row["accepted_kw"]),
         "settled_cents": int(row["settled_cents"]),
