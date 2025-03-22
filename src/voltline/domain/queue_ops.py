@@ -62,13 +62,11 @@ def set_queue_policy(
             return insert(
                 conn, "queue_policy", actor, site_id=site_id, status=status,
                 offer_ttl_minutes=offer_ttl_minutes, max_waiting=max_waiting,
-                max_offers_per_entry=max_offers_per_entry,
-                priority_enabled=priority_enabled)
+                max_offers_per_entry=max_offers_per_entry, priority_enabled=priority_enabled)
         return apply(
             conn, "queue_policy", as_int(existing, "id"), actor, status=status,
             offer_ttl_minutes=offer_ttl_minutes, max_waiting=max_waiting,
-            max_offers_per_entry=max_offers_per_entry,
-            priority_enabled=priority_enabled)
+            max_offers_per_entry=max_offers_per_entry, priority_enabled=priority_enabled)
 
 
 def join_queue(
@@ -180,8 +178,7 @@ def offer_next(conn: sqlite3.Connection, *, actor: str, site_id: int,
             return {"site_id": site_id, "offered": False, "reason": "queue_empty"}
         connectors = _free_connectors(conn, site_id)
         if not connectors:
-            return {"site_id": site_id, "offered": False,
-                    "reason": "no_connector_available",
+            return {"site_id": site_id, "offered": False, "reason": "no_connector_available",
                     "waiting": len(waiting)}
         max_offers = _policy_value(
             policy, "max_offers_per_entry", _DEFAULT_MAX_OFFERS)
@@ -203,8 +200,7 @@ def offer_next(conn: sqlite3.Connection, *, actor: str, site_id: int,
                     queue_entry_id=as_int(entry, "id"),
                     connector_id=as_int(connector, "id"), status="pending",
                     offered_at=format_ts(offered_at), expires_at=format_ts(expires))
-                apply(conn, "queue_entry", as_int(entry, "id"), actor,
-                      status="offered",
+                apply(conn, "queue_entry", as_int(entry, "id"), actor, status="offered",
                       offered_count=as_int(entry, "offered_count") + 1,
                       last_offered_at=format_ts(offered_at))
                 apply(conn, "connector", as_int(connector, "id"), actor,
@@ -259,8 +255,7 @@ def respond_offer(conn: sqlite3.Connection, offer_id: int, *, actor: str,
         if accept:
             answered = apply(conn, "queue_offer", offer_id, actor,
                              status="accepted", responded_at=format_ts(responded_at))
-            apply(conn, "queue_entry", as_int(entry, "id"), actor,
-                  status="accepted")
+            apply(conn, "queue_entry", as_int(entry, "id"), actor, status="accepted")
             return {"offer": answered, "queue_entry_id": as_int(entry, "id"),
                     "entry_status": "accepted",
                     "connector_id": as_int(offer, "connector_id")}
@@ -314,8 +309,7 @@ def expire_offers(conn: sqlite3.Connection, *, actor: str, site_id: int,
 
 
 def cancel_entry(conn: sqlite3.Connection, entry_id: int, *, actor: str,
-                 at: datetime | None = None,
-                 reason: str | None = None) -> Record:
+                 at: datetime | None = None, reason: str | None = None) -> Record:
     """Cancel a waiting or offered entry, freeing any held connector."""
     cancelled_at = resolve_moment(at)
     with transaction(conn):
