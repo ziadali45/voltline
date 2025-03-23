@@ -83,8 +83,7 @@ def test_evidence_deadline_and_review_requires_evidence(
     assert evidence["kind"] == "session_log"
     with pytest.raises(StateError) as late:
         dispute_ops.submit_evidence(
-            conn, rid(dispute), actor=ACTOR, kind="receipt",
-            reference="s3://evidence/receipt.pdf",
+            conn, rid(dispute), actor=ACTOR, kind="receipt", reference="s3://evidence/receipt.pdf",
             submitted_at=T0 + timedelta(days=8))
     assert late.value.code == "evidence_deadline_passed"
     reviewed = dispute_ops.mark_under_review(conn, rid(dispute), actor=ACTOR)
