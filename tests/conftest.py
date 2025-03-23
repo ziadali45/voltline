@@ -104,8 +104,7 @@ def cli_completed_session(db_path: Path) -> None:
     """Seed one completed session through the CLI (ids 1/1/1 seeded)."""
     cli_ok(
         db_path, "session", "start", "--connector-id", "1", "--customer-id", "1",
-        "--tariff-id", "1", "--start-meter-mwh", "1000000",
-        "--at", "2026-12-10T10:00:00Z",
+        "--tariff-id", "1", "--start-meter-mwh", "1000000", "--at", "2026-12-10T10:00:00Z",
     )
     cli_ok(
         db_path, "session", "stop", "1", "--end-meter-mwh", "21000000",
@@ -141,8 +140,7 @@ def make(conn: object, entity: str, **overrides: object) -> Record:
                          "capacity_kwh": 500, "max_discharge_kw": 250,
                          "status": "online"},
         "storage_dispatch": {"direction": "discharge", "reason": "peak_shaving",
-                             "starts_at": "2026-12-10T17:00:00Z",
-                             "ends_at": "2026-12-10T19:00:00Z",
+                             "starts_at": "2026-12-10T17:00:00Z", "ends_at": "2026-12-10T19:00:00Z",
                              "planned_energy_mwh": 400_000_000},
         "renewable_certificate": {"source": "solar", "serial": f"CERT-{n}",
                                   "period_start": "2026-12-01",
@@ -184,16 +182,14 @@ def make(conn: object, entity: str, **overrides: object) -> Record:
         "access_attempt": {"attempted_at": "2026-12-02T09:00:00Z",
                            "outcome": "granted", "reason": "ok"},
         "grid_constraint": {"kind": "import_cap", "limit_kw": 200,
-                            "starts_at": "2026-12-10T17:00:00Z",
-                            "ends_at": "2026-12-10T20:00:00Z",
+                            "starts_at": "2026-12-10T17:00:00Z", "ends_at": "2026-12-10T20:00:00Z",
                             "source": "dso", "reference": f"GRID-{n}"},
         "flexibility_offer": {"direction": "reduce", "offered_kw": 100,
                               "price_cents_per_kw": 30,
                               "starts_at": "2026-12-10T17:00:00Z",
                               "ends_at": "2026-12-10T20:00:00Z"},
         "curtailment_event": {"starts_at": "2026-12-10T17:00:00Z",
-                              "ends_at": "2026-12-10T20:00:00Z",
-                              "target_kw": 100},
+                              "ends_at": "2026-12-10T20:00:00Z", "target_kw": 100},
         "spare_part": {"sku": f"PART-{n}", "name": f"Part {n}",
                        "category": "connector", "unit_cost_cents": 10_000,
                        "reorder_level": 2},
@@ -274,8 +270,7 @@ def completed_session(
     *,
     day: int = 10,
     end_meter: int = 21_000_000,
-    customer: Record | None = None,
-    partner: Record | None = None,
+    customer: Record | None = None, partner: Record | None = None,
     external_id: str | None = None,
 ) -> Record:
     """One completed 20 kWh session (950 cents on the default tariff).
@@ -288,24 +283,18 @@ def completed_session(
     ended = datetime(2026, 12, day, 11, 0, tzinfo=UTC)
     if partner is not None:
         session = roaming.authorize_roaming_session(
-            conn,  # type: ignore[arg-type]
-            actor=ACTOR,
+            conn, actor=ACTOR,  # type: ignore[arg-type]
             partner_id=rid(partner),
-            connector_id=rid(network["connector"]),
-            tariff_id=rid(network["tariff"]),
-            start_meter_mwh=1_000_000,
-            external_id=external_id or "EXT-SEED",
+            connector_id=rid(network["connector"]), tariff_id=rid(network["tariff"]),
+            start_meter_mwh=1_000_000, external_id=external_id or "EXT-SEED",
             started_at=started,
         )
     else:
         session = charging.start_session(
-            conn,  # type: ignore[arg-type]
-            actor=ACTOR,
-            connector_id=rid(network["connector"]),
-            tariff_id=rid(network["tariff"]),
+            conn, actor=ACTOR,  # type: ignore[arg-type]
+            connector_id=rid(network["connector"]), tariff_id=rid(network["tariff"]),
             customer_id=rid(customer or network["customer"]),
-            start_meter_mwh=1_000_000,
-            started_at=started,
+            start_meter_mwh=1_000_000, started_at=started,
         )
     return charging.stop_session(
         conn, rid(session), actor=ACTOR,  # type: ignore[arg-type]
@@ -318,8 +307,7 @@ def start_session(conn: object, network: dict[str, Record], **kw: object) -> Rec
     session_values: dict[str, object] = {
         "actor": ACTOR, "connector_id": rid(network["connector"]),
         "tariff_id": rid(network["tariff"]),
-        "customer_id": rid(network["customer"]),
-        "start_meter_mwh": 1_000_000,
+        "customer_id": rid(network["customer"]), "start_meter_mwh": 1_000_000,
         "started_at": datetime(2026, 12, 25, 10, 0, tzinfo=UTC),
     }
     session_values.update(kw)
@@ -414,8 +402,7 @@ def issued_key(conn: object, network: dict[str, Record], label: str, **kw: objec
 
 def scheduled_job(conn: object, network: dict[str, Record], title: str,
                   *, day: int = 11, estimated: int = 0,
-                  technician: str | None = None,
-                  fault: Record | None = None) -> Record:
+                  technician: str | None = None, fault: Record | None = None) -> Record:
     """A maintenance job on the seeded charge point in December."""
     return faults.schedule_maintenance(
         conn, actor=ACTOR,  # type: ignore[arg-type]
@@ -612,8 +599,7 @@ def target_on(conn: object, campaign: Record, charge_point: Record, **kw: object
 
 def reservation_on(conn: object, network: dict[str, Record], *,
                    day: int = 10, hour: int = 10, hours: int = 1,
-                   customer: Record | None = None,
-                   connector: Record | None = None,
+                   customer: Record | None = None, connector: Record | None = None,
                    status: str = "booked", hold_fee: int = 0,
                    minutes: int = 0) -> Record:
     """A December reservation row on the seeded plug."""

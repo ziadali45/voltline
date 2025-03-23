@@ -88,8 +88,7 @@ def test_complete_needs_load_bands(conn: sqlite3.Connection, network: dict[str, 
     _reading(conn, rid(calibration), 90, 10_000_000)
     with pytest.raises(StateError) as incomplete:
         calibration_ops.complete_calibration(
-            conn, rid(calibration), actor=ACTOR,
-            performed_on=date(2026, 12, 10))
+            conn, rid(calibration), actor=ACTOR, performed_on=date(2026, 12, 10))
     assert incomplete.value.code == "calibration_incomplete"
     assert "low" in incomplete.value.message
     assert status_of(conn, "meter_calibration", rid(calibration)) \
@@ -104,8 +103,7 @@ def test_passed_sets_due_date(conn: sqlite3.Connection, network: dict[str, Recor
     assert calibration["due_on"] == "2027-12-10"
     with pytest.raises(StateError, match="complete"):
         calibration_ops.complete_calibration(
-            conn, rid(calibration), actor=ACTOR,
-            performed_on=date(2026, 12, 11))
+            conn, rid(calibration), actor=ACTOR, performed_on=date(2026, 12, 11))
 
 
 def test_failed_no_due_date(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -121,8 +119,7 @@ def test_failed_no_due_date(conn: sqlite3.Connection, network: dict[str, Record]
     assert result["max_error_bps"] == 200 and result["readings"] == 3
     with pytest.raises(StateError, match="certify"):
         calibration_ops.issue_certificate(
-            conn, rid(calibration), actor=ACTOR,
-            certificate_number="CERT-FAIL", issuer="Lab",
+            conn, rid(calibration), actor=ACTOR, certificate_number="CERT-FAIL", issuer="Lab",
             issued_on=date(2026, 12, 11))
 
 
@@ -232,8 +229,7 @@ def test_calibration_report(conn: sqlite3.Connection, network: dict[str, Record]
 def test_calibration_cli_round_trip(db_path: Path,
                                     cli_network: dict[str, int]) -> None:
     scheduled = cli_json(db_path, "meter-calibration", "schedule",
-                         "--charge-point-id", "1",
-                         "--scheduled-on", "2026-12-10")
+                         "--charge-point-id", "1", "--scheduled-on", "2026-12-10")
     calibration_id = str(scheduled["id"])
     cli_json(db_path, "meter-calibration", "start", calibration_id)
     for load, indicated in ((10, "10050000"), (50, "9980000"),
