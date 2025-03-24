@@ -58,7 +58,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `account-hold`, `installation-survey`,
 `installation-quote`, `installation-visit`,
 `workplace-scheme`, `workplace-enrolment`, `allowance-period`,
-`voucher-batch`, `voucher`, `voucher-redemption`.
+`voucher-batch`, `voucher`, `voucher-redemption`,
+`payment-terminal`, `terminal-sale`, `terminal-settlement`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
