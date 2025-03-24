@@ -1,0 +1,118 @@
+"""Payment terminal operations: sales and daily settlement.
+
+A sale is recorded with the acquirer's answer; only approved
+sales settle. Closing a settlement day claims that day's
+unsettled approved sales in the same transaction that totals
+them, so a sale can never land in two batches or in none.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date
+
+from voltline.domain.common import (
+    apply,
+    as_int,
+    insert,
+    load,
+    require_positive_cents,
+    require_status,
+    require_text,
+)
+from voltline.errors import StateError, ValidationError
+from voltline.store import Record, transaction
+
+
+def register_terminal(conn: sqlite3.Connection, *, actor: str,
+                      site_id: int, serial: str, model: str,
+                      cert_expires_on: date, fee_bps: int = 150) -> Record:
+    """Register a payment terminal at a site."""
+    terminal_serial = require_text(serial, "a terminal carries its serial",
+                                   code="blank_serial")
+    terminal_model = require_text(model, "a terminal names its model",
+                                  code="blank_model")
+    if not 0 <= fee_bps <= 1000:
+        raise ValidationError("fee must be between 0 and 1000 bps",
+                              code="bad_fee_bps")
+    with transaction(conn):
+        terminal_site = load(conn, "site", site_id)
+        return insert(conn, "payment_terminal", actor,
+                      site_id=as_int(terminal_site, "id"),
+                      status="registered", serial=terminal_serial,
+                      model=terminal_model, fee_bps=fee_bps,
+                      cert_expires_on=cert_expires_on.isoformat())
+
+
+def set_terminal_status(conn: sqlite3.Connection, terminal_id: int, *,
+                        actor: str, status: str,
+                        reason: str | None = None,
+                        today: date | None = None) -> Record:
+    """Activate, suspend or retire a payment terminal."""
+    if status not in ("active", "suspended", "retired"):
+        raise ValidationError(f"cannot move a terminal to {status!r}",
+                              code="bad_terminal_status")
+    with transaction(conn):
+        terminal = load(conn, "payment_terminal", terminal_id)
+        current = require_status(terminal, "payment_terminal",
+                                 ("registered", "active", "suspended",
+                                  "retired"), "move")
+        if current == status:
+            raise StateError(f"terminal {terminal_id} is already {status}",
+                             code="terminal_unchanged")
+        if current == "retired":
+            raise StateError(f"terminal {terminal_id} is retired",
+                             code="terminal_retired")
+        if status == "active" and today is not None \
+                and today.isoformat() > str(terminal["cert_expires_on"]):
+            raise StateError("terminal certificate has expired",
+                             code="cert_expired")
+        terminal_values: dict[str, object] = {"status": status}
+        if status == "suspended":
+            terminal_values["suspend_reason"] = require_text(
+                reason or "", "suspending a terminal states why",
+                code="blank_suspend_reason")
+        if status == "active":
+            terminal_values["suspend_reason"] = None
+        return apply(conn, "payment_terminal", terminal_id, actor,
+                     **terminal_values)
+
+
+def record_sale(conn: sqlite3.Connection, terminal_id: int, *,
+                actor: str, amount_cents: int, card_last4: str,
+                sold_on: date, approved: bool = True,
+                auth_code: str | None = None,
+                decline_reason: str | None = None,
+                customer_id: int | None = None) -> Record:
+    """Record a card-present sale with the acquirer's answer."""
+    require_positive_cents(amount_cents, "sale amount")
+    if len(card_last4) != 4 or not card_last4.isdigit():
+        raise ValidationError("card_last4 must be four digits",
+                              code="bad_card_last4")
+    if approved and not (auth_code or "").strip():
+        raise ValidationError("an approved sale carries its auth code",
+                              code="blank_auth_code")
+    if not approved:
+        decline_reason = require_text(
+            decline_reason or "", "a declined sale states why",
+            code="blank_decline_reason")
+    with transaction(conn):
+        terminal = load(conn, "payment_terminal", terminal_id)
+        require_status(terminal, "payment_terminal", ("active",),
+                       "sell on")
+        if sold_on.isoformat() > str(terminal["cert_expires_on"]):
+            raise StateError("terminal certificate has expired",
+                             code="cert_expired")
+        buyer_id = None
+        if customer_id is not None:
+            buyer = load(conn, "customer", customer_id)
+            buyer_id = as_int(buyer, "id")
+        return insert(conn, "terminal_sale", actor,
+                      payment_terminal_id=terminal_id, customer_id=buyer_id,
+                      status="approved" if approved else "declined",
+                      amount_cents=amount_cents, card_last4=card_last4,
+                      auth_code=auth_code if approved else None,
+                      sold_on=sold_on.isoformat(),
+                      decline_reason=None if approved else decline_reason,
+                      refunded_cents=0)
+
