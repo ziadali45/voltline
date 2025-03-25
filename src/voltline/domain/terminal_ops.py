@@ -19,8 +19,10 @@ from voltline.domain.common import (
     require_positive_cents,
     require_status,
     require_text,
+    transition,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.money import round_ratio
 from voltline.store import Record, transaction
 
 
@@ -115,4 +117,60 @@ def record_sale(conn: sqlite3.Connection, terminal_id: int, *,
                       sold_on=sold_on.isoformat(),
                       decline_reason=None if approved else decline_reason,
                       refunded_cents=0)
+
+
+def refund_sale(conn: sqlite3.Connection, sale_id: int, *, actor: str,
+                amount_cents: int) -> Record:
+    """Refund part or all of an approved, unsettled sale."""
+    require_positive_cents(amount_cents, "refund")
+    with transaction(conn):
+        sale = load(conn, "terminal_sale", sale_id)
+        require_status(sale, "terminal_sale", ("approved",), "refund")
+        if sale["terminal_settlement_id"] is not None:
+            raise StateError(f"sale {sale_id} is already settled",
+                             code="sale_settled")
+        refunded = as_int(sale, "refunded_cents") + amount_cents
+        if refunded > as_int(sale, "amount_cents"):
+            raise ValidationError("refund exceeds the sale amount",
+                                  code="refund_exceeds_sale")
+        return apply(conn, "terminal_sale", sale_id, actor,
+                     refunded_cents=refunded,
+                     status="refunded"
+                     if refunded == as_int(sale, "amount_cents")
+                     else "approved")
+
+
+def close_settlement(conn: sqlite3.Connection, terminal_id: int, *,
+                     actor: str, settlement_day: date) -> Record:
+    """Close one terminal day, claiming its unsettled approved sales."""
+    with transaction(conn):
+        terminal = load(conn, "payment_terminal", terminal_id)
+        sales = conn.execute(
+            "SELECT id, amount_cents, refunded_cents FROM terminal_sales"
+            " WHERE payment_terminal_id = ? AND sold_on = ?"
+            " AND status IN ('approved', 'refunded')"
+            " AND terminal_settlement_id IS NULL ORDER BY id",
+            (terminal_id, settlement_day.isoformat())).fetchall()
+        gross = sum(int(row["amount_cents"]) for row in sales)
+        refunds = sum(int(row["refunded_cents"]) for row in sales)
+        fee = round_ratio((gross - refunds) * as_int(terminal, "fee_bps"),
+                          10_000)
+        settlement = insert(conn, "terminal_settlement", actor,
+                            payment_terminal_id=terminal_id, status="closed",
+                            settlement_day=settlement_day.isoformat(),
+                            sale_count=len(sales), gross_cents=gross,
+                            refund_cents=refunds, fee_cents=fee,
+                            net_cents=gross - refunds - fee)
+        for row in sales:
+            apply(conn, "terminal_sale", int(row["id"]), actor,
+                  terminal_settlement_id=as_int(settlement, "id"))
+        return settlement
+
+
+def pay_settlement(conn: sqlite3.Connection, settlement_id: int, *,
+                   actor: str, paid_on: date) -> Record:
+    """Mark a closed settlement paid out to the operator."""
+    return transition(conn, "terminal_settlement", settlement_id,
+                      actor=actor, allowed=("closed",), target="paid",
+                      verb="pay", paid_on=paid_on.isoformat())
 
