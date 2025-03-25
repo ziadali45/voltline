@@ -14,8 +14,13 @@ from datetime import date
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
+    count_by,
+    horizon_after,
+    horizon_window,
     insert,
     load,
+    permille_of,
     require_positive_cents,
     require_status,
     require_text,
@@ -174,3 +179,65 @@ def pay_settlement(conn: sqlite3.Connection, settlement_id: int, *,
                       actor=actor, allowed=("closed",), target="paid",
                       verb="pay", paid_on=paid_on.isoformat())
 
+
+def terminal_summary(conn: sqlite3.Connection, terminal_id: int) -> Record:
+    """One terminal: sales, declines, refunds and settlement net."""
+    terminal = load(conn, "payment_terminal", terminal_id)
+    sales = conn.execute(
+        "SELECT status, amount_cents, refunded_cents FROM terminal_sales"
+        " WHERE payment_terminal_id = ?", (terminal_id,)).fetchall()
+    settlements = conn.execute(
+        "SELECT status, net_cents FROM terminal_settlements"
+        " WHERE payment_terminal_id = ?", (terminal_id,)).fetchall()
+    approved = [row for row in sales if row["status"] != "declined"]
+    return {"terminal_id": terminal_id, "serial": terminal["serial"],
+            "status": terminal["status"], "sales": len(sales),
+            "sales_by_status": count_by(row["status"] for row in sales),
+            "gross_cents": sum(int(row["amount_cents"]) for row in approved),
+            "refund_cents": sum(int(row["refunded_cents"]) for row in sales),
+            "decline_permille": permille_of(
+                len(sales) - len(approved), len(sales)) if sales else None,
+            "settlements": len(settlements),
+            "settled_net_cents": sum(int(row["net_cents"])
+                                     for row in settlements)}
+
+
+def certs_expiring(conn: sqlite3.Connection, today: date, *,
+                   within_days: int = 60) -> Record:
+    """Live terminals whose certificate expires in the horizon."""
+    cert_horizon = horizon_after(today, within_days)
+    rows = conn.execute(
+        "SELECT id, serial, cert_expires_on FROM payment_terminals"
+        " WHERE status != 'retired' AND cert_expires_on <= ?"
+        " ORDER BY cert_expires_on, id",
+        (cert_horizon.isoformat(),)).fetchall()
+    expiring = [{"terminal_id": int(row["id"]),
+                 "serial": str(row["serial"]),
+                 "cert_expires_on": str(row["cert_expires_on"]),
+                 "overdue": str(row["cert_expires_on"]) < today.isoformat()}
+                for row in rows]
+    return {**horizon_window(today, within_days), "expiring": expiring,
+            "terminal_count": len(expiring)}
+
+
+def terminal_report(conn: sqlite3.Connection, start: date,
+                    end: date) -> Record:
+    """Terminal sales and settlement net for a period."""
+    period = checked_period(start, end)
+    sales = conn.execute(
+        "SELECT status, amount_cents, refunded_cents FROM terminal_sales"
+        " WHERE sold_on >= ? AND sold_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    settlements = conn.execute(
+        "SELECT status, gross_cents, fee_cents, net_cents"
+        " FROM terminal_settlements"
+        " WHERE settlement_day >= ? AND settlement_day <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    approved = [row for row in sales if row["status"] != "declined"]
+    return {"period": period, "sales": len(sales),
+            "sales_by_status": count_by(row["status"] for row in sales),
+            "gross_cents": sum(int(row["amount_cents"]) for row in approved),
+            "refund_cents": sum(int(row["refunded_cents"]) for row in sales),
+            "settlements": len(settlements),
+            "fee_cents": sum(int(row["fee_cents"]) for row in settlements),
+            "net_cents": sum(int(row["net_cents"]) for row in settlements)}
