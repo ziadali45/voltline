@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR
+from conftest import ACTOR, cli_json
 from voltline.domain import terminal_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -85,3 +86,42 @@ def test_refund_then_settlement_net(conn: sqlite3.Connection, network: dict[str,
         conn, rid(settlement), actor=ACTOR, paid_on=date(2026, 12, 12))
     assert paid["status"] == "paid"
 
+
+def test_cert_expiry_and_report(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    terminal = _terminal(conn, network,
+                         cert_expires_on=date(2026, 12, 20))
+    _sale(conn, terminal, 10000)
+    with pytest.raises(StateError) as expired:
+        terminal_ops.record_sale(
+            conn, rid(terminal), actor=ACTOR, amount_cents=100,
+            card_last4="4242", sold_on=date(2026, 12, 21),
+            auth_code="LATE1")
+    assert expired.value.code == "cert_expired"
+    soon = terminal_ops.certs_expiring(
+        conn, date(2026, 12, 1), within_days=60)
+    assert soon["terminal_count"] == 1
+    terminal_ops.close_settlement(
+        conn, rid(terminal), actor=ACTOR, settlement_day=SOLD)
+    report = terminal_ops.terminal_report(
+        conn, date(2026, 12, 1), date(2026, 12, 31))
+    assert report["gross_cents"] == 10000
+    assert report["net_cents"] == 9850
+
+
+def test_terminal_cli(db_path: Path, cli_network: dict[str, int]) -> None:
+    terminal = cli_json(
+        db_path, "payment-terminal", "register", "--site-id", "1",
+        "--serial", "TERM-001", "--model", "PayPoint X2",
+        "--cert-expires-on", "2027-06-30", "--fee-bps", "150")
+    terminal_id = str(terminal["id"])
+    cli_json(db_path, "payment-terminal", "set-status", terminal_id,
+             "--status", "active", "--today", "2026-12-01")
+    sale = cli_json(
+        db_path, "payment-terminal", "sell", terminal_id,
+        "--amount-cents", "10000", "--card-last4", "4242",
+        "--sold-on", "2026-12-10", "--auth-code", "AUTH42")
+    assert sale["status"] == "approved"
+    settlement = cli_json(
+        db_path, "payment-terminal", "settle", terminal_id,
+        "--settlement-day", "2026-12-10")
+    assert settlement["net_cents"] == 9850
