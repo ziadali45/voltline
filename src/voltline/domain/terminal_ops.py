@@ -53,8 +53,7 @@ def register_terminal(conn: sqlite3.Connection, *, actor: str,
 
 def set_terminal_status(conn: sqlite3.Connection, terminal_id: int, *,
                         actor: str, status: str,
-                        reason: str | None = None,
-                        today: date | None = None) -> Record:
+                        reason: str | None = None, today: date | None = None) -> Record:
     """Activate, suspend or retire a payment terminal."""
     if status not in ("active", "suspended", "retired"):
         raise ValidationError(f"cannot move a terminal to {status!r}",
@@ -72,8 +71,7 @@ def set_terminal_status(conn: sqlite3.Connection, terminal_id: int, *,
                              code="terminal_retired")
         if status == "active" and today is not None \
                 and today.isoformat() > str(terminal["cert_expires_on"]):
-            raise StateError("terminal certificate has expired",
-                             code="cert_expired")
+            raise StateError("terminal certificate has expired", code="cert_expired")
         terminal_values: dict[str, object] = {"status": status}
         if status == "suspended":
             terminal_values["suspend_reason"] = require_text(
@@ -108,8 +106,7 @@ def record_sale(conn: sqlite3.Connection, terminal_id: int, *,
         require_status(terminal, "payment_terminal", ("active",),
                        "sell on")
         if sold_on.isoformat() > str(terminal["cert_expires_on"]):
-            raise StateError("terminal certificate has expired",
-                             code="cert_expired")
+            raise StateError("terminal certificate has expired", code="cert_expired")
         buyer_id = None
         if customer_id is not None:
             buyer = load(conn, "customer", customer_id)
@@ -197,8 +194,7 @@ def terminal_summary(conn: sqlite3.Connection, terminal_id: int) -> Record:
             "refund_cents": sum(int(row["refunded_cents"]) for row in sales),
             "decline_permille": permille_of(
                 len(sales) - len(approved), len(sales)) if sales else None,
-            "settlements": len(settlements),
-            "settled_net_cents": sum(int(row["net_cents"])
+            "settlements": len(settlements), "settled_net_cents": sum(int(row["net_cents"])
                                      for row in settlements)}
 
 

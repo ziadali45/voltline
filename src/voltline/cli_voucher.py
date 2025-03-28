@@ -20,21 +20,18 @@ VOUCHER_VERBS: tuple[Verb, ...] = (
          voucher_ops.create_batch, args=(
              arg("--name", required=True),
              arg("--face-cents", int, required=True),
-             arg("--quantity", int, required=True),
-             arg("--valid-from", date_arg, required=True),
+             arg("--quantity", int, required=True), arg("--valid-from", date_arg, required=True),
              arg("--valid-until", date_arg, required=True))),
     Verb("voucher-batch", "set-status", "activate or close a batch",
          voucher_ops.set_batch_status, with_id=True, args=(
              arg("--status", required=True, choices=("active", "closed")),)),
     Verb("voucher-batch", "issue", "issue one voucher from a batch",
          voucher_ops.issue_voucher, with_id=True, args=(
-             arg("--code", required=True),
-             arg("--issued-on", date_arg, required=True),
+             arg("--code", required=True), arg("--issued-on", date_arg, required=True),
              CUSTOMER_ID_ARG)),
     Verb("voucher", "redeem", "spend part or all of a voucher",
          voucher_ops.redeem_voucher, with_id=True, args=(
-             AMOUNT_CENTS_ARG,
-             arg("--redeemed-on", date_arg, required=True),
+             AMOUNT_CENTS_ARG, arg("--redeemed-on", date_arg, required=True),
              arg("--invoice-id", int))),
     reason_verb("voucher-redemption", "reverse",
                 "reverse a redemption and restore the balance",
