@@ -42,13 +42,11 @@ def test_sale_answers_and_guards(conn: sqlite3.Connection, network: dict[str, Re
     assert approved["status"] == "approved"
     declined = terminal_ops.record_sale(
         conn, rid(terminal), actor=ACTOR, amount_cents=5000,
-        card_last4="4242", sold_on=SOLD, approved=False,
-        decline_reason="insufficient funds")
+        card_last4="4242", sold_on=SOLD, approved=False, decline_reason="insufficient funds")
     assert declined["status"] == "declined"
     with pytest.raises(ValidationError) as auth:
         terminal_ops.record_sale(
-            conn, rid(terminal), actor=ACTOR, amount_cents=100,
-            card_last4="4242", sold_on=SOLD)
+            conn, rid(terminal), actor=ACTOR, amount_cents=100, card_last4="4242", sold_on=SOLD)
     assert auth.value.code == "blank_auth_code"
     with pytest.raises(ValidationError) as card:
         terminal_ops.record_sale(
@@ -66,8 +64,7 @@ def test_refund_then_settlement_net(conn: sqlite3.Connection, network: dict[str,
     _sale(conn, terminal, 20000)
     terminal_ops.record_sale(
         conn, rid(terminal), actor=ACTOR, amount_cents=7000,
-        card_last4="4242", sold_on=SOLD, approved=False,
-        decline_reason="card blocked")
+        card_last4="4242", sold_on=SOLD, approved=False, decline_reason="card blocked")
     part_refunded = terminal_ops.refund_sale(
         conn, rid(first), actor=ACTOR, amount_cents=2500)
     assert part_refunded["status"] == "approved"

@@ -167,8 +167,7 @@ def expire_vouchers(conn: sqlite3.Connection, *, actor: str,
         rows = conn.execute(
             "SELECT id, balance_cents FROM vouchers"
             " WHERE status IN ('issued', 'part_spent')"
-            " AND expires_on < ? ORDER BY id",
-            (today.isoformat(),)).fetchall()
+            " AND expires_on < ? ORDER BY id", (today.isoformat(),)).fetchall()
         for row in rows:
             apply(conn, "voucher", int(row["id"]), actor,
                   status="expired", balance_cents=0)
@@ -208,13 +207,10 @@ def vouchers_expiring(conn: sqlite3.Connection, today: date, *,
     rows = conn.execute(
         "SELECT id, code, expires_on, balance_cents FROM vouchers"
         " WHERE status IN ('issued', 'part_spent') AND expires_on <= ?"
-        " ORDER BY expires_on, id",
-        (expiry_horizon.isoformat(),)).fetchall()
+        " ORDER BY expires_on, id", (expiry_horizon.isoformat(),)).fetchall()
     expiring = [{"voucher_id": int(row["id"]), "code": str(row["code"]),
-                 "expires_on": str(row["expires_on"]),
-                 "balance_cents": int(row["balance_cents"]),
-                 "overdue": str(row["expires_on"]) < today.isoformat()}
-                for row in rows]
+                 "expires_on": str(row["expires_on"]), "balance_cents": int(row["balance_cents"]),
+                 "overdue": str(row["expires_on"]) < today.isoformat()} for row in rows]
     return {**horizon_window(today, within_days), "expiring": expiring,
             "voucher_count": len(expiring),
             "balance_at_risk_cents": sum(int(row["balance_cents"])
