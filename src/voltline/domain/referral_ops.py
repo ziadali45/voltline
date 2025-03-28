@@ -162,10 +162,8 @@ def check_qualification(conn: sqlite3.Connection, referral_id: int, *,
             checked_referral = apply(conn, "referral", referral_id, actor,
                             status="expired", sessions_counted=counted)
             return {"referral": checked_referral, "sessions_counted": counted,
-                    "sessions_needed": needed, "qualified": False,
-                    "expired": True}
-        checked_referral = apply(conn, "referral", referral_id, actor,
-                        sessions_counted=counted)
+                    "sessions_needed": needed, "qualified": False, "expired": True}
+        checked_referral = apply(conn, "referral", referral_id, actor, sessions_counted=counted)
         return {"referral": checked_referral, "sessions_counted": counted,
                 "sessions_needed": needed, "qualified": False,
                 "sessions_remaining": needed - counted}
@@ -189,8 +187,7 @@ def pay_rewards(conn: sqlite3.Connection, referral_id: int, *, actor: str,
                  as_int(code, "referee_reward_cents"))):
             rewarded_customer = load(conn, "customer", customer_id)
             new_balance = as_int(rewarded_customer, "balance_cents") - reward
-            apply(conn, "customer", customer_id, actor,
-                  balance_cents=new_balance)
+            apply(conn, "customer", customer_id, actor, balance_cents=new_balance)
             balances[f"{side}_balance_cents"] = new_balance
         paid_referral = apply(
             conn, "referral", referral_id, actor, status="rewarded",
@@ -231,8 +228,7 @@ def expire_referrals(conn: sqlite3.Connection, *, actor: str, today: date) -> Re
             counted = _qualifying_sessions(conn, referral)
             if counted >= as_int(code, "qualifying_sessions"):
                 apply(conn, "referral", int(row["id"]), actor,
-                      status="qualified", sessions_counted=counted,
-                      qualified_on=today.isoformat())
+                      status="qualified", sessions_counted=counted, qualified_on=today.isoformat())
             else:
                 apply(conn, "referral", int(row["id"]), actor,
                       status="expired", sessions_counted=counted)
@@ -269,8 +265,7 @@ def customer_referrals(conn: sqlite3.Connection, customer_id: int) -> Record:
 def referral_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Funnel and reward spend for referrals redeemed in a period."""
     rows = conn.execute(
-        "SELECT status, COUNT(*) AS n,"
-        " COALESCE(SUM(referrer_paid_cents), 0) AS referrer_paid,"
+        "SELECT status, COUNT(*) AS n," " COALESCE(SUM(referrer_paid_cents), 0) AS referrer_paid,"
         " COALESCE(SUM(referee_paid_cents), 0) AS referee_paid"
         " FROM referrals WHERE redeemed_on >= ? AND redeemed_on <= ?"
         " GROUP BY status", (start.isoformat(), end.isoformat())).fetchall()

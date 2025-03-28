@@ -68,8 +68,7 @@ def quote_policy(conn: sqlite3.Connection, *, actor: str, insurer: str,
         return insert(conn, "insurance_policy", actor, site_id=site_id,
                       insurer=insurer, policy_number=policy_number,
                       cover_kind=cover_kind, status="quoted",
-                      starts_on=starts_on.isoformat(),
-                      ends_on=ends_on.isoformat(),
+                      starts_on=starts_on.isoformat(), ends_on=ends_on.isoformat(),
                       sum_insured_cents=sum_insured_cents,
                       excess_cents=excess_cents,
                       annual_premium_cents=annual_premium_cents, broker=broker)
@@ -103,8 +102,7 @@ def activate_policy(conn: sqlite3.Connection, policy_id: int, *,
 def pay_premium(conn: sqlite3.Connection, instalment_id: int, *, actor: str,
                 paid_on: date, payment_reference: str) -> Record:
     """Mark a premium instalment paid."""
-    payment_reference = require_text(payment_reference,
-                                     "premium payment needs its reference",
+    payment_reference = require_text(payment_reference, "premium payment needs its reference",
                                      code="blank_payment_reference")
     with transaction(conn):
         instalment = load(conn, "premium_instalment", instalment_id)
@@ -133,8 +131,7 @@ def sweep_premiums(conn: sqlite3.Connection, *, actor: str, today: date) -> Reco
             " FROM premium_instalments WHERE status = 'overdue'"
             " GROUP BY insurance_policy_id HAVING n >= 2").fetchall()
         for row in behind:
-            policy = load(conn, "insurance_policy",
-                          int(row["insurance_policy_id"]))
+            policy = load(conn, "insurance_policy", int(row["insurance_policy_id"]))
             if as_str(policy, "status") == "active":
                 apply(conn, "insurance_policy", as_int(policy, "id"), actor,
                       status="lapsed")
@@ -208,8 +205,7 @@ def assess_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str,
         if as_str(claim, "status") not in ("reported", "assessing"):
             raise StateError(f"claim {claim_id} is {claim['status']}; only "
                              "open claims are assessed", code="claim_not_open")
-        policy = load(conn, "insurance_policy",
-                      as_int(claim, "insurance_policy_id"))
+        policy = load(conn, "insurance_policy", as_int(claim, "insurance_policy_id"))
         already_settled = conn.execute(
             "SELECT COALESCE(SUM(settled_cents), 0) AS n FROM insurance_claims"
             " WHERE insurance_policy_id = ? AND status = 'settled'",
@@ -221,8 +217,7 @@ def assess_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str,
                 f"approval {approved_cents} exceeds remaining cover "
                 f"{headroom} cents (sum insured less settled claims and "
                 "excess)", code="approval_exceeds_cover")
-        return apply(conn, "insurance_claim", claim_id, actor,
-                     status="approved", assessor=assessor,
+        return apply(conn, "insurance_claim", claim_id, actor, status="approved", assessor=assessor,
                      approved_cents=approved_cents)
 
 
@@ -234,8 +229,7 @@ def settle_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str,
         if as_str(claim, "status") != "approved":
             raise StateError(f"claim {claim_id} is {claim['status']}; only "
                              "approved claims settle", code="claim_not_approved")
-        return apply(conn, "insurance_claim", claim_id, actor,
-                     status="settled",
+        return apply(conn, "insurance_claim", claim_id, actor, status="settled",
                      settled_cents=as_int(claim, "approved_cents"),
                      settled_on=settled_on.isoformat())
 
