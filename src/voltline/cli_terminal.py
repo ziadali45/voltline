@@ -24,8 +24,7 @@ TERMINAL_VERBS: tuple[Verb, ...] = (
     Verb("payment-terminal", "set-status",
          "activate, suspend or retire a terminal",
          terminal_ops.set_terminal_status, with_id=True, args=(
-             arg("--status", required=True,
-                 choices=("active", "suspended", "retired")),
+             arg("--status", required=True, choices=("active", "suspended", "retired")),
              arg("--reason"), arg("--today", date_arg))),
     Verb("payment-terminal", "sell", "record a card-present sale",
          terminal_ops.record_sale, with_id=True, args=(
