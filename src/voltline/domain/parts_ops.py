@@ -70,8 +70,7 @@ def _stock_row(conn: sqlite3.Connection, spare_part_id: int,
 
 def _movement(conn: sqlite3.Connection, actor: str, stock: Record,
               kind: str, quantity: int, recorded_at: datetime,
-              maintenance_job_id: int | None = None,
-              reason: str | None = None) -> None:
+              maintenance_job_id: int | None = None, reason: str | None = None) -> None:
     insert(conn, "part_movement", actor, part_stock_id=as_int(stock, "id"),
            maintenance_job_id=maintenance_job_id, kind=kind,
            quantity=quantity, recorded_at=format_ts(recorded_at),
@@ -207,8 +206,7 @@ def adjust_stock(
 def low_stock_report(conn: sqlite3.Connection,
                      site_id: int | None = None) -> Record:
     """Stock rows at or below reorder level, scarcest first."""
-    sql = (
-        "SELECT ps.id AS part_stock_id, sp.sku AS sku, sp.name AS name,"
+    sql = ( "SELECT ps.id AS part_stock_id, sp.sku AS sku, sp.name AS name,"
         " ps.site_id AS site_id, ps.on_hand AS on_hand,"
         " ps.reserved AS reserved, sp.reorder_level AS reorder_level,"
         " (ps.on_hand - ps.reserved) AS available"
@@ -229,8 +227,7 @@ def low_stock_report(conn: sqlite3.Connection,
 def stock_value_summary(conn: sqlite3.Connection,
                         site_id: int | None = None) -> Record:
     """Units, reserved units and stock value, optionally per site."""
-    sql = (
-        "SELECT COUNT(*) AS stock_lines,"
+    sql = ( "SELECT COUNT(*) AS stock_lines,"
         " COALESCE(SUM(ps.on_hand), 0) AS units_on_hand,"
         " COALESCE(SUM(ps.reserved), 0) AS units_reserved,"
         " COALESCE(SUM(ps.on_hand * sp.unit_cost_cents), 0) AS value_cents"
@@ -242,8 +239,7 @@ def stock_value_summary(conn: sqlite3.Connection,
         params = (as_int(valued_site, "id"),)
     row = conn.execute(sql, params).fetchone()
     return {
-        "site_id": site_id,
-        "stock_lines": int(row["stock_lines"]),
+        "site_id": site_id, "stock_lines": int(row["stock_lines"]),
         "units_on_hand": int(row["units_on_hand"]),
         "units_reserved": int(row["units_reserved"]),
         "units_available": int(row["units_on_hand"])
