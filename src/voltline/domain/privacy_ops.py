@@ -122,13 +122,11 @@ def consent_status(
     if effective == "granted" and row["expires_at"] is not None \
             and parse_ts(str(row["expires_at"])) <= status_at:
         effective = "expired"
-    return {"customer_id": customer_id, "purpose": purpose,
-            "effective_status": effective,
+    return {"customer_id": customer_id, "purpose": purpose, "effective_status": effective,
             "consent_record_id": int(row["id"]),
             "source": str(row["source"]),
             "granted_at": str(row["granted_at"]),
-            "expires_at": row["expires_at"],
-            "withdrawn_at": row["withdrawn_at"]}
+            "expires_at": row["expires_at"], "withdrawn_at": row["withdrawn_at"]}
 
 
 def consent_overview(
@@ -226,8 +224,7 @@ def request_identity(
 
 
 def extend_request_deadline(
-    conn: sqlite3.Connection, request_id: int, *, actor: str, reason: str,
-    today: date,
+    conn: sqlite3.Connection, request_id: int, *, actor: str, reason: str, today: date,
 ) -> Record:
     """Extend the deadline once, by sixty days, before it lapses.
 
@@ -261,8 +258,7 @@ def extend_request_deadline(
 
 def _anonymise_customer(conn: sqlite3.Connection, customer_id: int,
                         actor: str) -> None:
-    apply(conn, "customer", customer_id, actor,
-          name=f"Erased customer {customer_id}",
+    apply(conn, "customer", customer_id, actor, name=f"Erased customer {customer_id}",
           email=f"erased-{customer_id}@invalid.example",
           phone=None, tax_id=None, status="closed")
     conn.execute(
@@ -354,16 +350,13 @@ def overdue_privacy_requests(conn: sqlite3.Connection, today: date) -> Record:
     due_soon: list[Record] = []
     for row in rows:
         due = date.fromisoformat(str(row["due_on"]))
-        entry: Record = {
-            "request_id": int(row["id"]), "customer_id": int(row["customer_id"]),
-            "kind": str(row["kind"]), "status": str(row["status"]),
-            "due_on": str(row["due_on"]),
+        entry: Record = { "request_id": int(row["id"]), "customer_id": int(row["customer_id"]),
+            "kind": str(row["kind"]), "status": str(row["status"]), "due_on": str(row["due_on"]),
             "deadline_extended": bool(row["deadline_extended"]),
             "days_overdue": max(0, (today - due).days),
             "awaiting_identity": row["status"] != "in_progress"}
         (overdue if due < today else due_soon).append(entry)
-    return {"today": today.isoformat(), "overdue": overdue,
-            "due_within_7_days": due_soon,
+    return {"today": today.isoformat(), "overdue": overdue, "due_within_7_days": due_soon,
             "overdue_count": len(overdue), "due_soon_count": len(due_soon)}
 
 
@@ -418,8 +411,7 @@ def customer_privacy_summary(
             "consents": consents,
             "requests": [{
                 "request_id": int(row["id"]), "kind": str(row["kind"]),
-                "status": str(row["status"]),
-                "received_at": str(row["received_at"]),
+                "status": str(row["status"]), "received_at": str(row["received_at"]),
                 "due_on": str(row["due_on"])} for row in requests],
             "open_requests": sum(
                 1 for row in requests if row["status"] in _OPEN_REQUEST),

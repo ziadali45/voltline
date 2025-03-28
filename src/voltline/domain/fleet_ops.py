@@ -126,8 +126,7 @@ def suspend_fleet_driver(conn: sqlite3.Connection, driver_id: int, *, actor: str
         require_status(driver, "fleet_driver", ("active",), "suspend")
         if _driver_open_assignment(conn, driver_id):
             raise ConflictError(
-                f"fleet driver {driver_id} still has a vehicle assigned",
-                code="driver_assigned")
+                f"fleet driver {driver_id} still has a vehicle assigned", code="driver_assigned")
         return apply(conn, "fleet_driver", driver_id, actor, status="suspended")
 
 
@@ -144,8 +143,7 @@ def mark_fleet_driver_left(conn: sqlite3.Connection, driver_id: int, *, actor: s
                        "mark left")
         if _driver_open_assignment(conn, driver_id):
             raise ConflictError(
-                f"fleet driver {driver_id} still has a vehicle assigned",
-                code="driver_assigned")
+                f"fleet driver {driver_id} still has a vehicle assigned", code="driver_assigned")
         return apply(conn, "fleet_driver", driver_id, actor, status="left")
 
 
@@ -209,14 +207,11 @@ def assign_fleet_vehicle(
                 f"vehicle {vehicle_id} does not belong to the fleet"
                 " account customer", code="vehicle_not_in_fleet")
         refuse_if_exists(
-            conn,
-            "SELECT id FROM fleet_assignments WHERE status = 'assigned'"
+            conn, "SELECT id FROM fleet_assignments WHERE status = 'assigned'"
             " AND (fleet_driver_id = ? OR vehicle_id = ?)"
             " AND starts_on <= COALESCE(?, '9999-12-31')"
-            " AND COALESCE(ends_on, '9999-12-31') >= ?",
-            (fleet_driver_id, vehicle_id,
-             ends_on.isoformat() if ends_on else None,
-             starts_on.isoformat()),
+            " AND COALESCE(ends_on, '9999-12-31') >= ?", (fleet_driver_id, vehicle_id,
+             ends_on.isoformat() if ends_on else None, starts_on.isoformat()),
             "assignment {id} already covers this driver or vehicle window",
             code="assignment_overlap", error=ConflictError)
         return insert(conn, "fleet_assignment", actor,
@@ -268,8 +263,7 @@ def fleet_summary(conn: sqlite3.Connection, account_id: int) -> Record:
     """Driver, custody and cap totals for one fleet account."""
     account = load(conn, "fleet_account", account_id)
     row = conn.execute(
-        "SELECT"
-        " (SELECT COUNT(*) FROM fleet_drivers WHERE fleet_account_id = ?"
+        "SELECT" " (SELECT COUNT(*) FROM fleet_drivers WHERE fleet_account_id = ?"
         "   AND status = 'active') AS active_drivers,"
         " (SELECT COUNT(*) FROM fleet_drivers WHERE fleet_account_id = ?"
         "   AND status = 'suspended') AS suspended_drivers,"
@@ -284,13 +278,11 @@ def fleet_summary(conn: sqlite3.Connection, account_id: int) -> Record:
         "   AS vehicles_out,"
         " (SELECT COUNT(*) FROM fleet_assignments fa"
         "   JOIN fleet_drivers fd ON fd.id = fa.fleet_driver_id"
-        "   WHERE fd.fleet_account_id = ? AND fa.status = 'returned')"
-        "   AS assignments_returned,"
+        "   WHERE fd.fleet_account_id = ? AND fa.status = 'returned')" "   AS assignments_returned,"
         " (SELECT COALESCE(SUM(fa.odometer_end_km - fa.odometer_start_km), 0)"
         "   FROM fleet_assignments fa"
         "   JOIN fleet_drivers fd ON fd.id = fa.fleet_driver_id"
-        "   WHERE fd.fleet_account_id = ? AND fa.status = 'returned')"
-        "   AS km_driven_total",
+        "   WHERE fd.fleet_account_id = ? AND fa.status = 'returned')" "   AS km_driven_total",
         (account_id,) * 7).fetchone()
     return {
         "fleet_account_id": account_id,
