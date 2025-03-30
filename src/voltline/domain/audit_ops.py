@@ -20,7 +20,7 @@ from voltline.domain.common import (
     require_text,
     transition,
 )
-from voltline.errors import ValidationError
+from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
 
 SEVERITIES = ("low", "medium", "high", "critical")
@@ -90,4 +90,84 @@ def add_action(conn: sqlite3.Connection, finding_id: int, *, actor: str,
             apply(conn, "audit_finding", finding_id, actor,
                   status="actioned")
         return action
+
+
+def complete_action(conn: sqlite3.Connection, action_id: int, *,
+                    actor: str, done_on: date,
+                    completion_note: str) -> Record:
+    """Mark a corrective action done with what was changed."""
+    note = require_text(completion_note, "completion says what changed",
+                        code="blank_completion_note")
+    return transition(conn, "audit_action", action_id, actor=actor,
+                      allowed=("open", "overdue"), target="done",
+                      verb="complete", done_on=done_on.isoformat(),
+                      completion_note=note)
+
+
+def verify_finding(conn: sqlite3.Connection, finding_id: int, *,
+                   actor: str) -> Record:
+    """Verify a finding once every action under it is done."""
+    with transaction(conn):
+        finding = load(conn, "audit_finding", finding_id)
+        require_status(finding, "audit_finding", ("actioned",), "verify")
+        unfinished = conn.execute(
+            "SELECT COUNT(*) AS n FROM audit_actions"
+            " WHERE audit_finding_id = ? AND status IN ('open', 'overdue')",
+            (finding_id,)).fetchone()
+        if int(unfinished["n"]):
+            raise StateError(
+                f"finding {finding_id} has {unfinished['n']} unfinished "
+                "actions", code="actions_unfinished")
+        done_actions = conn.execute(
+            "SELECT id FROM audit_actions WHERE audit_finding_id = ?"
+            " AND status = 'done' ORDER BY id", (finding_id,)).fetchall()
+        for row in done_actions:
+            apply(conn, "audit_action", int(row["id"]), actor,
+                  status="verified")
+        return apply(conn, "audit_finding", finding_id, actor,
+                     status="verified")
+
+
+def accept_finding(conn: sqlite3.Connection, finding_id: int, *,
+                   actor: str, reason: str) -> Record:
+    """Accept a finding's risk formally instead of fixing it."""
+    grounds = require_text(reason, "accepting a finding states why",
+                           code="blank_acceptance_reason")
+    return transition(conn, "audit_finding", finding_id, actor=actor,
+                      allowed=("open", "actioned"), target="accepted",
+                      verb="accept", acceptance_reason=grounds)
+
+
+def close_audit(conn: sqlite3.Connection, audit_id: int, *, actor: str,
+                closed_on: date, conclusion: str) -> Record:
+    """Close an audit whose findings are verified or accepted."""
+    audit_conclusion = require_text(conclusion, "closure states a "
+                                    "conclusion", code="blank_conclusion")
+    with transaction(conn):
+        audit = load(conn, "internal_audit", audit_id)
+        require_status(audit, "internal_audit", ("in_progress",), "close")
+        open_findings = conn.execute(
+            "SELECT COUNT(*) AS n FROM audit_findings"
+            " WHERE internal_audit_id = ?"
+            " AND status IN ('open', 'actioned')", (audit_id,)).fetchone()
+        if int(open_findings["n"]):
+            raise StateError(
+                f"audit {audit_id} has {open_findings['n']} open findings",
+                code="findings_open")
+        return apply(conn, "internal_audit", audit_id, actor,
+                     status="closed", closed_on=closed_on.isoformat(),
+                     conclusion=audit_conclusion)
+
+
+def sweep_overdue_actions(conn: sqlite3.Connection, *, actor: str,
+                          today: date) -> Record:
+    """Mark open corrective actions past their due date overdue."""
+    with transaction(conn):
+        rows = conn.execute(
+            "SELECT id FROM audit_actions WHERE status = 'open'"
+            " AND due_on < ? ORDER BY id", (today.isoformat(),)).fetchall()
+        for row in rows:
+            apply(conn, "audit_action", int(row["id"]), actor,
+                  status="overdue")
+        return {"today": today.isoformat(), "overdue": len(rows)}
 
