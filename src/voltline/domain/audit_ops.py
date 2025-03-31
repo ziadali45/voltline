@@ -14,8 +14,13 @@ from datetime import date
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
+    count_by,
+    horizon_after,
+    horizon_window,
     insert,
     load,
+    permille_of,
     require_status,
     require_text,
     transition,
@@ -171,3 +176,68 @@ def sweep_overdue_actions(conn: sqlite3.Connection, *, actor: str,
                   status="overdue")
         return {"today": today.isoformat(), "overdue": len(rows)}
 
+
+def audit_summary(conn: sqlite3.Connection, audit_id: int) -> Record:
+    """One audit: findings by severity and action completion."""
+    audit = load(conn, "internal_audit", audit_id)
+    findings = conn.execute(
+        "SELECT severity, status FROM audit_findings"
+        " WHERE internal_audit_id = ?", (audit_id,)).fetchall()
+    actions = conn.execute(
+        "SELECT a.status FROM audit_actions a"
+        " JOIN audit_findings f ON f.id = a.audit_finding_id"
+        " WHERE f.internal_audit_id = ?", (audit_id,)).fetchall()
+    finished = sum(1 for row in actions
+                   if row["status"] in ("done", "verified"))
+    return {"audit_id": audit_id, "scope": audit["scope"],
+            "status": audit["status"], "findings": len(findings),
+            "findings_by_severity": count_by(row["severity"]
+                                             for row in findings),
+            "findings_by_status": count_by(row["status"]
+                                           for row in findings),
+            "actions": len(actions),
+            "actions_by_status": count_by(row["status"] for row in actions),
+            "actions_done_permille": permille_of(finished, len(actions))
+            if actions else None}
+
+
+def actions_due(conn: sqlite3.Connection, today: date, *,
+                within_days: int = 14) -> Record:
+    """Open corrective actions due inside the horizon."""
+    action_horizon = horizon_after(today, within_days)
+    rows = conn.execute(
+        "SELECT a.id, a.owner, a.due_on, f.severity, f.title"
+        " FROM audit_actions a"
+        " JOIN audit_findings f ON f.id = a.audit_finding_id"
+        " WHERE a.status IN ('open', 'overdue') AND a.due_on <= ?"
+        " ORDER BY a.due_on, a.id",
+        (action_horizon.isoformat(),)).fetchall()
+    due = [{"action_id": int(row["id"]), "owner": str(row["owner"]),
+            "due_on": str(row["due_on"]),
+            "severity": str(row["severity"]), "title": str(row["title"]),
+            "overdue": str(row["due_on"]) < today.isoformat()}
+           for row in rows]
+    return {**horizon_window(today, within_days), "due": due,
+            "action_count": len(due)}
+
+
+def audit_report(conn: sqlite3.Connection, start: date,
+                 end: date) -> Record:
+    """Findings raised and audits closed in a period."""
+    period = checked_period(start, end)
+    findings = conn.execute(
+        "SELECT severity, status FROM audit_findings"
+        " WHERE raised_on >= ? AND raised_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    audits = conn.execute(
+        "SELECT status FROM internal_audits"
+        " WHERE planned_on >= ? AND planned_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    verified = sum(1 for row in findings if row["status"] == "verified")
+    return {"period": period, "audits": len(audits),
+            "audits_by_status": count_by(row["status"] for row in audits),
+            "findings": len(findings),
+            "findings_by_severity": count_by(row["severity"]
+                                             for row in findings),
+            "verified_permille": permille_of(verified, len(findings))
+            if findings else None}
