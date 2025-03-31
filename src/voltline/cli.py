@@ -16,6 +16,7 @@ import sys
 
 from voltline import __version__
 from voltline.cli_access import ACCESS_VERBS
+from voltline.cli_audit import AUDIT_VERBS
 from voltline.cli_billing_run import BILLING_RUN_VERBS
 from voltline.cli_calibration import CALIBRATION_VERBS
 from voltline.cli_carbon import CARBON_VERBS
@@ -106,6 +107,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     WORKPLACE_VERBS,
     VOUCHER_VERBS,
     TERMINAL_VERBS,
+    AUDIT_VERBS,
 )
 
 
