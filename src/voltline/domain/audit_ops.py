@@ -127,8 +127,7 @@ def verify_finding(conn: sqlite3.Connection, finding_id: int, *,
             "SELECT id FROM audit_actions WHERE audit_finding_id = ?"
             " AND status = 'done' ORDER BY id", (finding_id,)).fetchall()
         for row in done_actions:
-            apply(conn, "audit_action", int(row["id"]), actor,
-                  status="verified")
+            apply(conn, "audit_action", int(row["id"]), actor, status="verified")
         return apply(conn, "audit_finding", finding_id, actor,
                      status="verified")
 
@@ -172,8 +171,7 @@ def sweep_overdue_actions(conn: sqlite3.Connection, *, actor: str,
             "SELECT id FROM audit_actions WHERE status = 'open'"
             " AND due_on < ? ORDER BY id", (today.isoformat(),)).fetchall()
         for row in rows:
-            apply(conn, "audit_action", int(row["id"]), actor,
-                  status="overdue")
+            apply(conn, "audit_action", int(row["id"]), actor, status="overdue")
         return {"today": today.isoformat(), "overdue": len(rows)}
 
 
@@ -191,11 +189,9 @@ def audit_summary(conn: sqlite3.Connection, audit_id: int) -> Record:
                    if row["status"] in ("done", "verified"))
     return {"audit_id": audit_id, "scope": audit["scope"],
             "status": audit["status"], "findings": len(findings),
-            "findings_by_severity": count_by(row["severity"]
-                                             for row in findings),
+            "findings_by_severity": count_by(row["severity"] for row in findings),
             "findings_by_status": count_by(row["status"]
-                                           for row in findings),
-            "actions": len(actions),
+                                           for row in findings), "actions": len(actions),
             "actions_by_status": count_by(row["status"] for row in actions),
             "actions_done_permille": permille_of(finished, len(actions))
             if actions else None}
@@ -226,8 +222,7 @@ def audit_report(conn: sqlite3.Connection, start: date,
     """Findings raised and audits closed in a period."""
     period = checked_period(start, end)
     findings = conn.execute(
-        "SELECT severity, status FROM audit_findings"
-        " WHERE raised_on >= ? AND raised_on <= ?",
+        "SELECT severity, status FROM audit_findings" " WHERE raised_on >= ? AND raised_on <= ?",
         (start.isoformat(), end.isoformat())).fetchall()
     audits = conn.execute(
         "SELECT status FROM internal_audits"
@@ -237,7 +232,6 @@ def audit_report(conn: sqlite3.Connection, start: date,
     return {"period": period, "audits": len(audits),
             "audits_by_status": count_by(row["status"] for row in audits),
             "findings": len(findings),
-            "findings_by_severity": count_by(row["severity"]
-                                             for row in findings),
+            "findings_by_severity": count_by(row["severity"] for row in findings),
             "verified_permille": permille_of(verified, len(findings))
             if findings else None}

@@ -40,8 +40,7 @@ _DEFAULT_EVIDENCE_DAYS = 7
 def _processed_refunds(conn: sqlite3.Connection, payment_id: int) -> int:
     row = conn.execute(
         "SELECT COALESCE(SUM(amount_cents), 0) AS total FROM refunds"
-        " WHERE payment_id = ? AND status = 'processed'",
-        (payment_id,)).fetchone()
+        " WHERE payment_id = ? AND status = 'processed'", (payment_id,)).fetchone()
     return int(row["total"])
 
 
@@ -144,8 +143,7 @@ def mark_under_review(conn: sqlite3.Connection, dispute_id: int, *, actor: str) 
             raise StateError(
                 f"dispute {dispute_id} has no evidence to review",
                 code="dispute_without_evidence")
-        return apply(conn, "payment_dispute", dispute_id, actor,
-                     status="under_review")
+        return apply(conn, "payment_dispute", dispute_id, actor, status="under_review")
 
 
 def _claw_back(conn: sqlite3.Connection, actor: str, dispute: Record) -> None:
@@ -181,8 +179,7 @@ def _claw_back(conn: sqlite3.Connection, actor: str, dispute: Record) -> None:
 
 
 def accept_dispute(conn: sqlite3.Connection, dispute_id: int, *, actor: str,
-                   at: datetime | None = None,
-                   outcome_reason: str | None = None) -> Record:
+                   at: datetime | None = None, outcome_reason: str | None = None) -> Record:
     """Accept the chargeback without contesting it; money claws back."""
     accepted_at = resolve_moment(at)
     with transaction(conn):
@@ -242,10 +239,8 @@ def dispute_deadlines(conn: sqlite3.Connection, at: datetime | None = None,
         due = parse_ts(str(row["evidence_due_at"]))
         deadlines.append({
             "dispute_id": int(row["id"]), "payment_id": int(row["payment_id"]),
-            "customer_id": int(row["customer_id"]),
-            "amount_cents": int(row["amount_cents"]),
-            "status": str(row["status"]),
-            "evidence_due_at": str(row["evidence_due_at"]),
+            "customer_id": int(row["customer_id"]), "amount_cents": int(row["amount_cents"]),
+            "status": str(row["status"]), "evidence_due_at": str(row["evidence_due_at"]),
             "evidence_items": int(row["evidence_items"]),
             "overdue": due < deadline_at,
             "hours_remaining": int((due - deadline_at).total_seconds() // 3600)})
@@ -266,8 +261,7 @@ def dispute_report(conn: sqlite3.Connection, start: date,
     """
     bounds = period_bounds(start, end)
     rows = conn.execute(
-        "SELECT status, COUNT(*) AS cases,"
-        " COALESCE(SUM(amount_cents), 0) AS amount,"
+        "SELECT status, COUNT(*) AS cases," " COALESCE(SUM(amount_cents), 0) AS amount,"
         " COALESCE(SUM(fee_cents), 0) AS fees"
         " FROM payment_disputes"
         " WHERE opened_at >= ? AND opened_at < ? GROUP BY status",
@@ -290,8 +284,7 @@ def dispute_report(conn: sqlite3.Connection, start: date,
             "opened_cases": sum(as_int(entry, "cases")
                                 for entry in by_status.values()),
             "open_amount_cents": sum(amount(status)
-                                     for status in _OPEN_STATUSES),
-            "decided_cases": decided,
+                                     for status in _OPEN_STATUSES), "decided_cases": decided,
             "win_permille": (permille_of(cases("won"), decided)
                              if decided else None)}
 
@@ -306,8 +299,7 @@ def customer_dispute_history(conn: sqlite3.Connection,
     """
     disputing_customer = load(conn, "customer", customer_id)
     rows = conn.execute(
-        "SELECT status, COUNT(*) AS cases,"
-        " COALESCE(SUM(amount_cents), 0) AS amount"
+        "SELECT status, COUNT(*) AS cases," " COALESCE(SUM(amount_cents), 0) AS amount"
         " FROM payment_disputes WHERE customer_id = ? GROUP BY status",
         (as_int(disputing_customer, "id"),)).fetchall()
     by_status = {str(row["status"]): {"cases": int(row["cases"]),
@@ -320,5 +312,4 @@ def customer_dispute_history(conn: sqlite3.Connection,
             "open_cases": open_cases, "lost_cases": lost_cases,
             "open_amount_cents": sum(
                 by_status.get(status, {"amount_cents": 0})["amount_cents"]
-                for status in _OPEN_STATUSES),
-            "repeat_risk": lost_cases >= 2 or open_cases >= 3}
+                for status in _OPEN_STATUSES), "repeat_risk": lost_cases >= 2 or open_cases >= 3}

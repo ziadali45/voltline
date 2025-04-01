@@ -279,10 +279,8 @@ def band_report(conn: sqlite3.Connection, sql: str,
                 params: tuple[object, ...] = (), *, rows_key: str,
                 key: str, labels: tuple[str, ...],
                 ints: tuple[str, ...], texts: tuple[str, ...] = (),
-                derived: tuple[Derived, ...] = (),
-                totals: tuple[str, ...] = (),
-                period: tuple[date, date] | None = None,
-                today: date | None = None,
+                derived: tuple[Derived, ...] = (), totals: tuple[str, ...] = (),
+                period: tuple[date, date] | None = None, today: date | None = None,
                 drop: tuple[str, ...] = ()) -> Record:
     """One band/status report: query, seed labels, derive, total.
 
@@ -301,10 +299,8 @@ def band_report(conn: sqlite3.Connection, sql: str,
 def label_report(conn: sqlite3.Connection, sql: str,
                  params: tuple[object, ...] = (), *, rows_key: str,
                  ints: tuple[str, ...], strs: tuple[str, ...],
-                 derived: tuple[Derived, ...] = (),
-                 totals: tuple[str, ...] = (),
-                 period: tuple[date, date] | None = None,
-                 today: date | None = None,
+                 derived: tuple[Derived, ...] = (), totals: tuple[str, ...] = (),
+                 period: tuple[date, date] | None = None, today: date | None = None,
                  drop: tuple[str, ...] = ()) -> Record:
     """One free-label report: query, type rows, derive, total."""
     source = conn.execute(sql, params).fetchall()
@@ -317,8 +313,7 @@ def period_bands(conn: sqlite3.Connection, sql: str, start: date,
                        end: date, *, rows_key: str, key: str,
                        labels: tuple[str, ...], ints: tuple[str, ...],
                        texts: tuple[str, ...] = (),
-                       derived: tuple[Derived, ...] = (),
-                       totals: tuple[str, ...] = (),
+                       derived: tuple[Derived, ...] = (), totals: tuple[str, ...] = (),
                        drop: tuple[str, ...] = ()) -> Record:
     """A band report over a period: bounds bound, period echoed.
 
@@ -336,8 +331,7 @@ def period_bands(conn: sqlite3.Connection, sql: str, start: date,
 def period_labels(conn: sqlite3.Connection, sql: str, start: date,
                         end: date, *, rows_key: str, ints: tuple[str, ...],
                         strs: tuple[str, ...],
-                        derived: tuple[Derived, ...] = (),
-                        totals: tuple[str, ...] = (),
+                        derived: tuple[Derived, ...] = (), totals: tuple[str, ...] = (),
                         drop: tuple[str, ...] = ()) -> Record:
     """A free-label report over a period; see period_bands."""
     return label_report(conn, sql, period_bounds(start, end), rows_key=rows_key,
