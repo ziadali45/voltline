@@ -33,8 +33,7 @@ _NOTIFY_HOURS = {"critical": 24, "major": 72, "moderate": 168, "minor": None}
 def report_incident(conn: sqlite3.Connection, *, actor: str, site_id: int,
                     kind: str, severity: str, occurred_at: datetime,
                     description: str, reported_by: str,
-                    charge_point_id: int | None = None,
-                    injured_party: str | None = None,
+                    charge_point_id: int | None = None, injured_party: str | None = None,
                     immediate_action: str | None = None, at: datetime | None = None) -> Record:
     """Report an incident; the notification deadline derives from severity."""
     description = require_text(description, "an incident needs its account",
@@ -245,8 +244,7 @@ def incident_summary(conn: sqlite3.Connection, incident_id: int, today: date) ->
             "actions": [{"action_id": int(row["id"]),
                          "action": str(row["action"]),
                          "owner": str(row["owner"]),
-                         "status": str(row["status"]),
-                         "due_on": str(row["due_on"]),
+                         "status": str(row["status"]), "due_on": str(row["due_on"]),
                          "days_overdue": max(
                              0, (today - date.fromisoformat(
                                  str(row["due_on"]))).days)
