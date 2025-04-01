@@ -194,8 +194,7 @@ def _audit(
 ) -> None:
     conn.execute(
         "INSERT INTO audit_log (recorded_at, actor, action, entity, entity_id,"
-        " before_json, after_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (
+        " before_json, after_json) VALUES (?, ?, ?, ?, ?, ?, ?)", (
             format_ts(now_utc()),
             actor,
             action,
@@ -252,8 +251,7 @@ def create_record(
     values: dict[str, object],
     *,
     actor: str,
-    allow_protected: bool = False,
-    allow_hidden: bool = False,
+    allow_protected: bool = False, allow_hidden: bool = False,
 ) -> Record:
     """Insert one validated record and its audit row atomically."""
     actor = require_actor(actor)
@@ -288,8 +286,7 @@ def update_record(
     values: dict[str, object],
     *,
     actor: str,
-    allow_protected: bool = False,
-    allow_hidden: bool = False,
+    allow_protected: bool = False, allow_hidden: bool = False,
 ) -> Record:
     """Apply a partial update; protected fields need the domain layer."""
     actor = require_actor(actor)
