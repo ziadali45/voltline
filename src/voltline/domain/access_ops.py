@@ -119,12 +119,10 @@ def grant_site_access(
         require_status(granted_site, "site", ("planned", "active", "maintenance"),
                        "grant access to")
         refuse_if_exists(
-            conn,
-            "SELECT id FROM access_grants WHERE access_credential_id = ?"
+            conn, "SELECT id FROM access_grants WHERE access_credential_id = ?"
             " AND site_id = ? AND status IN ('granted', 'suspended')"
             " AND starts_on <= COALESCE(?, '9999-12-31')"
-            " AND COALESCE(ends_on, '9999-12-31') >= ?",
-            (access_credential_id, site_id,
+            " AND COALESCE(ends_on, '9999-12-31') >= ?", (access_credential_id, site_id,
              ends_on.isoformat() if ends_on else None,
              starts_on.isoformat()),
             "grant {id} already covers this credential at this site",
@@ -132,8 +130,7 @@ def grant_site_access(
         return insert(conn, "access_grant", actor,
             access_credential_id=access_credential_id, site_id=site_id,
             status="granted", starts_on=starts_on.isoformat(),
-            ends_on=ends_on.isoformat() if ends_on else None,
-            granted_by=granted_by)
+            ends_on=ends_on.isoformat() if ends_on else None, granted_by=granted_by)
 
 
 def suspend_access_grant(conn: sqlite3.Connection, grant_id: int, *, actor: str) -> Record:
@@ -192,8 +189,7 @@ def authorize_access(
                 outcome, reason = "granted", "ok"
         return insert(conn, "access_attempt", actor,
             access_credential_id=access_credential_id,
-            charge_point_id=charge_point_id,
-            attempted_at=format_ts(attempted_at), outcome=outcome,
+            charge_point_id=charge_point_id, attempted_at=format_ts(attempted_at), outcome=outcome,
             reason=reason)
 
 
@@ -202,13 +198,10 @@ def credential_summary(conn: sqlite3.Connection,
     """Grant coverage and attempt history for one credential."""
     credential = load(conn, "access_credential", credential_id)
     row = conn.execute(
-        "SELECT"
-        " (SELECT COUNT(*) FROM access_grants"
-        "   WHERE access_credential_id = ? AND status = 'granted')"
-        "   AS live_grants,"
+        "SELECT" " (SELECT COUNT(*) FROM access_grants"
+        "   WHERE access_credential_id = ? AND status = 'granted')" "   AS live_grants,"
         " (SELECT COUNT(DISTINCT site_id) FROM access_grants"
-        "   WHERE access_credential_id = ? AND status = 'granted')"
-        "   AS granted_sites,"
+        "   WHERE access_credential_id = ? AND status = 'granted')" "   AS granted_sites,"
         " (SELECT COUNT(*) FROM access_attempts"
         "   WHERE access_credential_id = ? AND outcome = 'granted')"
         "   AS granted_attempts,"

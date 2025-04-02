@@ -41,8 +41,7 @@ _UNIT_COMMANDS = ("reset", "clear_cache", "change_availability")
 
 def queue_command(conn: sqlite3.Connection, *, actor: str,
                   charge_point_id: int, kind: str,
-                  connector_id: int | None = None,
-                  payload_summary: str | None = None,
+                  connector_id: int | None = None, payload_summary: str | None = None,
                   timeout_seconds: int = 120, at: datetime | None = None) -> Record:
     """Queue a remote command for a charge point."""
     if kind not in COMMAND_KINDS:
@@ -313,8 +312,7 @@ def set_configuration(conn: sqlite3.Connection, *, actor: str,
         load(conn, "charge_point", charge_point_id)
         pending = conn.execute(
             "SELECT id FROM charger_configurations"
-            " WHERE charge_point_id = ? AND config_key = ?"
-            " AND status = 'pending'",
+            " WHERE charge_point_id = ? AND config_key = ?" " AND status = 'pending'",
             (charge_point_id, config_key)).fetchall()
         for stale in pending:
             apply(conn, "charger_configuration", int(stale["id"]), actor,
@@ -368,8 +366,7 @@ def current_configuration(conn: sqlite3.Connection,
             else pending_values
         target[str(config_row["config_key"])] = str(
             config_row["requested_value"])
-    return {"charge_point_id": charge_point_id,
-            "serial": as_opt_str(unit, "serial"),
+    return {"charge_point_id": charge_point_id, "serial": as_opt_str(unit, "serial"),
             "applied": applied_values, "pending": pending_values,
             "managed_keys": sorted([*_INTEGER_KEYS, *_BOOLEAN_KEYS])}
 
