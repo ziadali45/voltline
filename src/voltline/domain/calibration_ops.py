@@ -58,8 +58,7 @@ def schedule_calibration(conn: sqlite3.Connection, *, actor: str,
                              code="unit_decommissioned")
         open_row = conn.execute(
             "SELECT id FROM meter_calibrations WHERE charge_point_id = ?"
-            " AND status IN ('scheduled', 'in_progress')",
-            (charge_point_id,)).fetchone()
+            " AND status IN ('scheduled', 'in_progress')", (charge_point_id,)).fetchone()
         if open_row is not None:
             raise StateError(f"calibration {open_row['id']} is already open "
                              f"for charge point {charge_point_id}",
@@ -85,8 +84,7 @@ def start_calibration(conn: sqlite3.Connection, calibration_id: int, *,
             start_values["technician"] = require_text(
                 technician, "a calibration names its technician",
                 code="blank_technician")
-        return apply(conn, "meter_calibration", calibration_id, actor,
-                     **start_values)
+        return apply(conn, "meter_calibration", calibration_id, actor, **start_values)
 
 
 def record_reading(conn: sqlite3.Connection, calibration_id: int, *,
@@ -102,8 +100,7 @@ def record_reading(conn: sqlite3.Connection, calibration_id: int, *,
                               code="bad_reading_energy")
     with transaction(conn):
         calibration = load(conn, "meter_calibration", calibration_id)
-        require_status(calibration, "meter_calibration", ("in_progress",),
-                       "record readings for")
+        require_status(calibration, "meter_calibration", ("in_progress",), "record readings for")
         duplicate = conn.execute(
             "SELECT id FROM calibration_readings"
             " WHERE meter_calibration_id = ? AND load_percent = ?",
@@ -128,8 +125,7 @@ def complete_calibration(conn: sqlite3.Connection, calibration_id: int, *,
     """Verdict a calibration from its readings across load bands."""
     with transaction(conn):
         calibration = load(conn, "meter_calibration", calibration_id)
-        require_status(calibration, "meter_calibration", ("in_progress",),
-                       "complete")
+        require_status(calibration, "meter_calibration", ("in_progress",), "complete")
         readings = conn.execute(
             "SELECT load_percent, error_bps, within_tolerance"
             " FROM calibration_readings WHERE meter_calibration_id = ?"
@@ -275,16 +271,14 @@ def calibrations_due(conn: sqlite3.Connection, today: date, *,
         "SELECT mc.charge_point_id, mc.due_on, mc.max_error_bps, cp.serial,"
         " s.code AS site_code FROM meter_calibrations mc"
         " JOIN charge_points cp ON cp.id = mc.charge_point_id"
-        " JOIN sites s ON s.id = cp.site_id"
-        " WHERE mc.status = 'passed' AND mc.due_on <= ?"
+        " JOIN sites s ON s.id = cp.site_id" " WHERE mc.status = 'passed' AND mc.due_on <= ?"
         " AND mc.id = (SELECT MAX(id) FROM meter_calibrations"
         "              WHERE charge_point_id = mc.charge_point_id"
         "              AND status = 'passed')"
         " ORDER BY mc.due_on, mc.charge_point_id",
         (calibration_horizon.isoformat(),)).fetchall()
     due = [{"charge_point_id": int(row["charge_point_id"]),
-            "serial": row["serial"], "site_code": row["site_code"],
-            "due_on": str(row["due_on"]),
+            "serial": row["serial"], "site_code": row["site_code"], "due_on": str(row["due_on"]),
             "days_until_due": (date.fromisoformat(str(row["due_on"]))
                                - today).days,
             "max_error_bps": int(row["max_error_bps"])} for row in rows]
@@ -307,10 +301,8 @@ def calibration_report(conn: sqlite3.Connection, start: date,
         "SELECT status FROM calibration_certificates"
         " WHERE issued_on >= ? AND issued_on <= ?",
         (start.isoformat(), end.isoformat())).fetchall()
-    return {"period": checked_period(start, end),
-            "calibrations": len(rows),
-            "by_status": count_by(row["status"] for row in rows),
-            "pass_permille": permille_of(
+    return {"period": checked_period(start, end), "calibrations": len(rows),
+            "by_status": count_by(row["status"] for row in rows), "pass_permille": permille_of(
                 sum(1 for row in verdicts if row["status"] == "passed"),
                 len(verdicts)),
             "average_max_error_bps": (sum(errors) // len(errors)
