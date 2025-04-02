@@ -59,12 +59,10 @@ def start_session(
     connector_id: int,
     tariff_id: int,
     start_meter_mwh: int,
-    customer_id: int | None = None,
-    vehicle_id: int | None = None,
+    customer_id: int | None = None, vehicle_id: int | None = None,
     roaming_partner_id: int | None = None,
     reservation_id: int | None = None,
-    external_id: str | None = None,
-    started_at: datetime | None = None,
+    external_id: str | None = None, started_at: datetime | None = None,
 ) -> Record:
     if customer_id is None and roaming_partner_id is None:
         raise ValidationError(
@@ -155,10 +153,8 @@ def stop_session(
             )
         energy_mwh = end_meter_mwh - start_meter
         price = quote(
-            conn,
-            as_int(stopping_session, "tariff_id"),
-            energy_mwh=energy_mwh,
-            idle_minutes=idle_minutes,
+            conn, as_int(stopping_session, "tariff_id"),
+            energy_mwh=energy_mwh, idle_minutes=idle_minutes,
             started_at=started,
         )
         stopped_session = apply(conn, "session", session_id, actor,

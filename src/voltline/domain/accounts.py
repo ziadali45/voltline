@@ -27,8 +27,7 @@ KEY_PREFIX = "vlk_"
 def set_customer_status(
     conn: sqlite3.Connection, customer_id: int, target: str, *, actor: str
 ) -> Record:
-    allowed = {
-        "suspended": ("active",),
+    allowed = { "suspended": ("active",),
         "active": ("suspended",),
         "closed": ("active", "suspended"),
     }
@@ -59,8 +58,7 @@ def issue_api_key(
     *,
     actor: str,
     label: str,
-    customer_id: int | None = None,
-    scopes: tuple[str, ...] = ("read",),
+    customer_id: int | None = None, scopes: tuple[str, ...] = ("read",),
     expires_at: datetime | None = None,
 ) -> Record:
     unknown = [scope for scope in scopes if scope not in API_KEY_SCOPES]
@@ -112,13 +110,11 @@ def verify_api_key(
         return {
             "valid": False,
             "reason": "missing_scope",
-            "api_key_id": row["id"],
-            "scopes": scopes,
+            "api_key_id": row["id"], "scopes": scopes,
         }
     return {
         "valid": True,
-        "api_key_id": row["id"],
-        "customer_id": row["customer_id"],
+        "api_key_id": row["id"], "customer_id": row["customer_id"],
         "label": row["label"],
         "scopes": scopes,
     }
