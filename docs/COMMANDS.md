@@ -60,7 +60,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `workplace-scheme`, `workplace-enrolment`, `allowance-period`,
 `voucher-batch`, `voucher`, `voucher-redemption`,
 `payment-terminal`, `terminal-sale`, `terminal-settlement`,
-`internal-audit`, `audit-finding`, `audit-action`.
+`internal-audit`, `audit-finding`, `audit-action`,
+`fixed-asset`, `depreciation-run`, `asset-disposal`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
