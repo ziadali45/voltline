@@ -102,8 +102,7 @@ def record_payment(
     amount_cents: int,
     method: str,
     invoice_id: int | None = None,
-    reference: str | None = None,
-    received_at: datetime | None = None,
+    reference: str | None = None, received_at: datetime | None = None,
 ) -> Record:
     """Record money received; allocates to an invoice and cuts the balance."""
     common.require_positive_cents(amount_cents, "payment amount")
@@ -169,8 +168,7 @@ def customer_statement(conn: sqlite3.Connection, customer_id: int) -> Record:
     """Balance, open invoices and recent activity totals for one customer."""
     statement_customer = load(conn, "customer", customer_id)
     row = conn.execute(
-        "SELECT"
-        " (SELECT COUNT(*) FROM sessions WHERE customer_id = ?"
+        "SELECT" " (SELECT COUNT(*) FROM sessions WHERE customer_id = ?"
         "   AND status = 'completed') AS sessions,"
         " (SELECT COALESCE(SUM(energy_mwh), 0) FROM sessions"
         "   WHERE customer_id = ? AND status = 'completed') AS energy,"
@@ -187,7 +185,6 @@ def customer_statement(conn: sqlite3.Connection, customer_id: int) -> Record:
         "balance_cents": as_int(statement_customer, "balance_cents"),
         "credit_limit_cents": as_int(statement_customer, "credit_limit_cents"),
         "completed_sessions": int(row["sessions"]),
-        "energy_mwh": int(row["energy"]),
-        "outstanding_cents": int(row["outstanding"]),
+        "energy_mwh": int(row["energy"]), "outstanding_cents": int(row["outstanding"]),
         "overdue_invoices": int(row["overdue"]),
     }

@@ -67,8 +67,7 @@ def assign_case(conn: sqlite3.Connection, case_id: int, *, actor: str,
                             code="blank_assignee")
     with transaction(conn):
         case = load(conn, "fraud_case", case_id)
-        require_status(case, "fraud_case", ("open", "investigating"),
-                       "assign")
+        require_status(case, "fraud_case", ("open", "investigating"), "assign")
         return apply(conn, "fraud_case", case_id, actor,
                      status="investigating", assigned_to=assignee)
 
@@ -100,8 +99,7 @@ def add_signal(conn: sqlite3.Connection, case_id: int, *, actor: str,
                           code="blank_signal_detail")
     with transaction(conn):
         case = load(conn, "fraud_case", case_id)
-        require_status(case, "fraud_case", ("open", "investigating"),
-                       "add signals to")
+        require_status(case, "fraud_case", ("open", "investigating"), "add signals to")
         signal = insert(conn, "fraud_signal", actor,
                         fraud_case_id=case_id, kind=kind, source=source,
                         score=score, observed_at=format_ts(observed_at),
@@ -137,8 +135,7 @@ def close_case(conn: sqlite3.Connection, case_id: int, *, actor: str,
                         code="blank_outcome_note")
     with transaction(conn):
         case = load(conn, "fraud_case", case_id)
-        require_status(case, "fraud_case", ("open", "investigating"),
-                       "close")
+        require_status(case, "fraud_case", ("open", "investigating"), "close")
         if closed_on.isoformat() < str(case["opened_on"]):
             raise ValidationError("a case cannot close before it opened",
                                   code="closed_before_opened")
@@ -233,8 +230,7 @@ def customer_risk(conn: sqlite3.Connection, customer_id: int,
             "cases": len(cases),
             "by_status": count_by(row["status"] for row in cases),
             "live_risk_score": max((int(row["risk_score"]) for row in live),
-                                   default=0),
-            "exposure_cents": sum(int(row["exposure_cents"])
+                                   default=0), "exposure_cents": sum(int(row["exposure_cents"])
                                   for row in live),
             "active_holds": [str(row["kind"]) for row in holds
                              if row["status"] == "active"],
@@ -251,8 +247,7 @@ def holds_expiring(conn: sqlite3.Connection, today: date, *,
         " ORDER BY expires_on, id",
         (hold_horizon.isoformat(),)).fetchall()
     expiring = [{"hold_id": int(row["id"]),
-                 "customer_id": int(row["customer_id"]),
-                 "kind": str(row["kind"]),
+                 "customer_id": int(row["customer_id"]), "kind": str(row["kind"]),
                  "expires_on": str(row["expires_on"]),
                  "overdue": str(row["expires_on"]) < today.isoformat()}
                 for row in rows]
@@ -278,8 +273,7 @@ def fraud_report(conn: sqlite3.Connection, start: date,
             "by_status": count_by(row["status"] for row in cases),
             "confirmed_permille": permille_of(confirmed, len(closed))
             if closed else None,
-            "exposure_cents": sum(int(row["exposure_cents"])
-                                  for row in cases),
+            "exposure_cents": sum(int(row["exposure_cents"]) for row in cases),
             "signals": len(signals),
             "signals_by_kind": count_by(row["kind"] for row in signals),
             "signals_by_source": count_by(row["source"]
