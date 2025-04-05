@@ -146,8 +146,7 @@ def schedule_maintenance(
     title: str,
     scheduled_for: date,
     fault_id: int | None = None,
-    technician: str | None = None,
-    estimated_cost_cents: int = 0,
+    technician: str | None = None, estimated_cost_cents: int = 0,
 ) -> Record:
     if estimated_cost_cents < 0:
         raise ValidationError("estimate must not be negative", code="negative_cost")

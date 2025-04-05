@@ -85,8 +85,7 @@ def post_depreciation(conn: sqlite3.Connection, asset_id: int, *,
                               code="bad_period_month")
     with transaction(conn):
         asset = load(conn, "fixed_asset", asset_id)
-        require_status(asset, "fixed_asset", ("in_service", "impaired"),
-                       "depreciate")
+        require_status(asset, "fixed_asset", ("in_service", "impaired"), "depreciate")
         if period_month.isoformat() < str(asset["in_service_on"])[:8] + "01":
             raise ValidationError("cannot depreciate before in-service",
                                   code="before_in_service")
@@ -114,8 +113,7 @@ def impair_asset(conn: sqlite3.Connection, asset_id: int, *, actor: str,
     require_positive_cents(write_down_cents, "write-down")
     with transaction(conn):
         asset = load(conn, "fixed_asset", asset_id)
-        require_status(asset, "fixed_asset", ("in_service", "impaired"),
-                       "impair")
+        require_status(asset, "fixed_asset", ("in_service", "impaired"), "impair")
         floor = as_int(asset, "residual_cents")
         if _book_value(asset) - write_down_cents < floor:
             raise ValidationError("write-down would breach residual value",
@@ -135,8 +133,7 @@ def dispose_asset(conn: sqlite3.Connection, asset_id: int, *,
                               code="bad_proceeds")
     with transaction(conn):
         asset = load(conn, "fixed_asset", asset_id)
-        require_status(asset, "fixed_asset", ("in_service", "impaired"),
-                       "dispose")
+        require_status(asset, "fixed_asset", ("in_service", "impaired"), "dispose")
         book = _book_value(asset)
         disposal = insert(conn, "asset_disposal", actor,
                           fixed_asset_id=asset_id, status="recorded",

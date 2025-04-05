@@ -73,16 +73,14 @@ def decommission_storage_unit(conn: sqlite3.Connection, unit_id: int, *, actor: 
     """Decommission a drained unit; stored energy must go somewhere first."""
     with transaction(conn):
         unit = load(conn, "storage_unit", unit_id)
-        require_status(unit, "storage_unit",
-                       ("commissioning", "online", "offline"),
+        require_status(unit, "storage_unit", ("commissioning", "online", "offline"),
                        "decommission storage")
         charge_pct = as_int(unit, "state_of_charge_pct")
         if charge_pct > 5:
             raise ConflictError(
                 f"unit {unit_id} still holds {charge_pct}% charge;"
                 " discharge before decommissioning", code="storage_not_drained")
-        return apply(conn, "storage_unit", unit_id, actor,
-                     status="decommissioned")
+        return apply(conn, "storage_unit", unit_id, actor, status="decommissioned")
 
 
 def set_state_of_charge(conn: sqlite3.Connection, unit_id: int, *, actor: str,
@@ -98,11 +96,9 @@ def set_state_of_charge(conn: sqlite3.Connection, unit_id: int, *, actor: str,
             code="bad_state_of_charge")
     with transaction(conn):
         unit = load(conn, "storage_unit", unit_id)
-        require_status(unit, "storage_unit",
-                       ("commissioning", "online", "offline"),
+        require_status(unit, "storage_unit", ("commissioning", "online", "offline"),
                        "measure state of charge on")
-        return apply(conn, "storage_unit", unit_id, actor,
-                     state_of_charge_pct=state_of_charge_pct)
+        return apply(conn, "storage_unit", unit_id, actor, state_of_charge_pct=state_of_charge_pct)
 
 
 def schedule_dispatch(conn: sqlite3.Connection, *, actor: str,
@@ -134,8 +130,7 @@ def schedule_dispatch(conn: sqlite3.Connection, *, actor: str,
         overlap = conn.execute(
             "SELECT id FROM storage_dispatches WHERE storage_unit_id = ?"
             " AND status IN ('scheduled', 'running')"
-            " AND starts_at < ? AND ends_at > ?",
-            (storage_unit_id, format_ts(ends_at),
+            " AND starts_at < ? AND ends_at > ?", (storage_unit_id, format_ts(ends_at),
              format_ts(starts_at))).fetchone()
         if overlap is not None:
             raise ConflictError(
@@ -151,14 +146,12 @@ def schedule_dispatch(conn: sqlite3.Connection, *, actor: str,
 
 def start_dispatch(conn: sqlite3.Connection, dispatch_id: int, *, actor: str) -> Record:
     return transition(conn, "storage_dispatch", dispatch_id, target="running",
-                      actor=actor, allowed=("scheduled",),
-                      verb="start dispatch")
+                      actor=actor, allowed=("scheduled",), verb="start dispatch")
 
 
 def cancel_dispatch(conn: sqlite3.Connection, dispatch_id: int, *, actor: str) -> Record:
     return transition(conn, "storage_dispatch", dispatch_id, target="cancelled",
-                      actor=actor, allowed=("scheduled",),
-                      verb="cancel dispatch")
+                      actor=actor, allowed=("scheduled",), verb="cancel dispatch")
 
 
 def complete_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
