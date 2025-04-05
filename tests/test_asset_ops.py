@@ -33,14 +33,11 @@ def test_straight_line_and_final_plug(conn: sqlite3.Connection) -> None:
     short = _asset(conn, asset_tag="CHG-002", cost_cents=10000,
                    residual_cents=0, life_months=3)
     charges = [asset_ops.post_depreciation(
-        conn, rid(short), actor=ACTOR,
-        period_month=date(2026, month, 1))["charge_cents"]
+        conn, rid(short), actor=ACTOR, period_month=date(2026, month, 1))["charge_cents"]
         for month in (12,)]
-    charges.append(asset_ops.post_depreciation(
-        conn, rid(short), actor=ACTOR,
+    charges.append(asset_ops.post_depreciation( conn, rid(short), actor=ACTOR,
         period_month=date(2027, 1, 1))["charge_cents"])
-    charges.append(asset_ops.post_depreciation(
-        conn, rid(short), actor=ACTOR,
+    charges.append(asset_ops.post_depreciation( conn, rid(short), actor=ACTOR,
         period_month=date(2027, 2, 1))["charge_cents"])
     assert charges == [3333, 3333, 3334]
     summary = asset_ops.asset_summary(conn, rid(short))
