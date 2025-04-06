@@ -61,7 +61,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `voucher-batch`, `voucher`, `voucher-redemption`,
 `payment-terminal`, `terminal-sale`, `terminal-settlement`,
 `internal-audit`, `audit-finding`, `audit-action`,
-`fixed-asset`, `depreciation-run`, `asset-disposal`.
+`fixed-asset`, `depreciation-run`, `asset-disposal`,
+`grant-programme`, `grant-claim`, `grant-tranche`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
