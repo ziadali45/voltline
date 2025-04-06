@@ -18,7 +18,7 @@ schema (DDL, identifier barrier)   validation (spec-driven)
 
 ## Specs are the one home for record shape
 
-Each of the 124 entities is declared once as an `Entity` of `Field`s
+Each of the 127 entities is declared once as an `Entity` of `Field`s
 (kind, required, default, choices, bounds, references, hidden,
 protected, unique, indexed). Everything else derives from that
 declaration: SQLite DDL with database-level foreign keys and CHECK
