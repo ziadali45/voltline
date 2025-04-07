@@ -14,8 +14,13 @@ from datetime import date
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
+    count_by,
+    horizon_after,
+    horizon_window,
     insert,
     load,
+    permille_of,
     require_positive_cents,
     require_status,
     require_text,
@@ -114,3 +119,108 @@ def reject_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str,
                       allowed=("submitted",), target="rejected",
                       verb="reject", rejection_reason=grounds)
 
+
+def add_tranche(conn: sqlite3.Connection, claim_id: int, *, actor: str,
+                milestone: str, share_bps: int, due_on: date) -> Record:
+    """Schedule a milestone tranche of an approved claim."""
+    tranche_milestone = require_text(milestone,
+                                     "a tranche names its milestone",
+                                     code="blank_milestone")
+    if not 1 <= share_bps <= 10000:
+        raise ValidationError("tranche share must be 1..10000 bps",
+                              code="bad_tranche_share")
+    with transaction(conn):
+        claim = load(conn, "grant_claim", claim_id)
+        require_status(claim, "grant_claim", ("approved",),
+                       "schedule tranches for")
+        existing = conn.execute(
+            "SELECT COALESCE(SUM(share_bps), 0) AS bps FROM grant_tranches"
+            " WHERE grant_claim_id = ? AND status != 'cancelled'",
+            (claim_id,)).fetchone()
+        if int(existing["bps"]) + share_bps > 10000:
+            raise ValidationError("tranches would exceed the grant",
+                                  code="tranches_exceed_grant")
+        amount = round_ratio(as_int(claim, "grant_cents") * share_bps,
+                             10_000)
+        return insert(conn, "grant_tranche", actor,
+                      grant_claim_id=claim_id, status="pending",
+                      milestone=tranche_milestone, share_bps=share_bps,
+                      amount_cents=amount, due_on=due_on.isoformat())
+
+
+def release_tranche(conn: sqlite3.Connection, tranche_id: int, *,
+                    actor: str, released_on: date) -> Record:
+    """Release a tranche, paying its slice of the grant."""
+    with transaction(conn):
+        tranche = load(conn, "grant_tranche", tranche_id)
+        require_status(tranche, "grant_tranche", ("pending",), "release")
+        claim = load(conn, "grant_claim", as_int(tranche, "grant_claim_id"))
+        paid = as_int(claim, "paid_cents") \
+            + as_int(tranche, "amount_cents")
+        if paid > as_int(claim, "grant_cents"):
+            raise StateError("tranches would overpay the grant",
+                             code="grant_overpaid")
+        apply(conn, "grant_claim", as_int(claim, "id"), actor,
+              paid_cents=paid,
+              status="paid" if paid == as_int(claim, "grant_cents")
+              else "approved")
+        return apply(conn, "grant_tranche", tranche_id, actor,
+                     status="released",
+                     released_on=released_on.isoformat())
+
+
+def programme_summary(conn: sqlite3.Connection,
+                      programme_id: int) -> Record:
+    """One programme: budget committed, paid and remaining."""
+    programme = load(conn, "grant_programme", programme_id)
+    claims = conn.execute(
+        "SELECT status, grant_cents, paid_cents FROM grant_claims"
+        " WHERE grant_programme_id = ?", (programme_id,)).fetchall()
+    budget = as_int(programme, "budget_cents")
+    committed = as_int(programme, "committed_cents")
+    return {"programme_id": programme_id, "name": programme["name"],
+            "status": programme["status"], "budget_cents": budget,
+            "committed_cents": committed,
+            "remaining_cents": budget - committed,
+            "committed_permille": permille_of(committed, budget),
+            "claims": len(claims),
+            "claims_by_status": count_by(row["status"] for row in claims),
+            "paid_cents": sum(int(row["paid_cents"]) for row in claims)}
+
+
+def tranches_due(conn: sqlite3.Connection, today: date, *,
+                 within_days: int = 30) -> Record:
+    """Pending tranches due inside the horizon."""
+    tranche_horizon = horizon_after(today, within_days)
+    rows = conn.execute(
+        "SELECT id, milestone, amount_cents, due_on FROM grant_tranches"
+        " WHERE status = 'pending' AND due_on <= ? ORDER BY due_on, id",
+        (tranche_horizon.isoformat(),)).fetchall()
+    due = [{"tranche_id": int(row["id"]),
+            "milestone": str(row["milestone"]),
+            "amount_cents": int(row["amount_cents"]),
+            "due_on": str(row["due_on"]),
+            "overdue": str(row["due_on"]) < today.isoformat()}
+           for row in rows]
+    return {**horizon_window(today, within_days), "due": due,
+            "tranche_count": len(due),
+            "amount_cents": sum(int(row["amount_cents"]) for row in rows)}
+
+
+def grant_report(conn: sqlite3.Connection, start: date,
+                 end: date) -> Record:
+    """Claims submitted and grants committed in a period."""
+    period = checked_period(start, end)
+    claims = conn.execute(
+        "SELECT status, eligible_cents, grant_cents, paid_cents"
+        " FROM grant_claims WHERE submitted_on >= ?"
+        " AND submitted_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    eligible = sum(int(row["eligible_cents"]) for row in claims)
+    granted = sum(int(row["grant_cents"]) for row in claims)
+    return {"period": period, "claims": len(claims),
+            "claims_by_status": count_by(row["status"] for row in claims),
+            "eligible_cents": eligible, "grant_cents": granted,
+            "paid_cents": sum(int(row["paid_cents"]) for row in claims),
+            "grant_permille": permille_of(granted, eligible)
+            if eligible else None}
