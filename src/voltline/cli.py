@@ -31,6 +31,7 @@ from voltline.cli_experiment import EXPERIMENT_VERBS
 from voltline.cli_finance import FINANCE_VERBS
 from voltline.cli_fleet import FLEET_VERBS
 from voltline.cli_fraud import FRAUD_VERBS
+from voltline.cli_grant import GRANT_VERBS
 from voltline.cli_grid import GRID_VERBS
 from voltline.cli_host import HOST_VERBS
 from voltline.cli_insights import INSIGHT_VERBS
@@ -110,6 +111,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     TERMINAL_VERBS,
     AUDIT_VERBS,
     ASSET_VERBS,
+    GRANT_VERBS,
 )
 
 
