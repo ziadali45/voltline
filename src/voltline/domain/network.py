@@ -26,8 +26,7 @@ def record_heartbeat(
     charge_point_id: int,
     *,
     actor: str,
-    moment: datetime | None = None,
-    firmware_version: str | None = None,
+    moment: datetime | None = None, firmware_version: str | None = None,
 ) -> Record:
     moment = resolve_moment(moment)
     with transaction(conn):
@@ -50,8 +49,7 @@ def sweep_stale_charge_points(
     conn: sqlite3.Connection,
     *,
     actor: str,
-    moment: datetime | None = None,
-    stale_minutes: int = DEFAULT_STALE_MINUTES,
+    moment: datetime | None = None, stale_minutes: int = DEFAULT_STALE_MINUTES,
 ) -> Record:
     """Take online charge points with a stale heartbeat offline."""
     if stale_minutes < 1:
@@ -62,8 +60,7 @@ def sweep_stale_charge_points(
         rows = conn.execute(
             "SELECT id FROM charge_points WHERE status = 'online'"
             " AND (last_heartbeat_at IS NULL OR last_heartbeat_at < ?)"
-            " ORDER BY id",
-            (cutoff,),
+            " ORDER BY id", (cutoff,),
         ).fetchall()
         for row in rows:
             apply(conn, "charge_point", as_int(row, "id"), actor, status="offline")
@@ -81,8 +78,7 @@ def site_availability(conn: sqlite3.Connection, site_id: int) -> Record:
         "SELECT c.status AS status, c.standard AS standard,"
         " COUNT(*) AS connectors, COALESCE(SUM(c.max_power_kw), 0) AS power_kw"
         " FROM connectors c"
-        " JOIN charge_points cp ON cp.id = c.charge_point_id"
-        " WHERE cp.site_id = ?"
+        " JOIN charge_points cp ON cp.id = c.charge_point_id" " WHERE cp.site_id = ?"
         " GROUP BY c.status, c.standard ORDER BY c.status, c.standard",
         (site_id,),
     ).fetchall()
@@ -96,8 +92,7 @@ def site_availability(conn: sqlite3.Connection, site_id: int) -> Record:
     )
     installed_kw = sum(as_int(row, "power_kw") for row in breakdown)
     return {
-        "site_id": site_id,
-        "site_code": availability_site["code"],
+        "site_id": site_id, "site_code": availability_site["code"],
         "connectors": total,
         "available_connectors": available,
         "available_kw": available_kw,
@@ -133,8 +128,7 @@ def capacity_plan(
     projected = installed + additional_connectors * connector_kw
     headroom = grid - installed
     return {
-        "site_id": site_id,
-        "grid_capacity_kw": grid,
+        "site_id": site_id, "grid_capacity_kw": grid,
         "installed_kw": installed,
         "installed_connectors": availability["connectors"],
         "proposed_connectors": additional_connectors,

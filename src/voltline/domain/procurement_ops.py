@@ -243,8 +243,7 @@ def order_summary(conn: sqlite3.Connection, order_id: int) -> Record:
     return {"order": summary_order, "lines": lines,
             "order_status": as_str(summary_order, "status"),
             "ordered_total_cents": as_int(summary_order, "total_cents"),
-            "received_value_cents": received_value,
-            "outstanding_value_cents": outstanding_value,
+            "received_value_cents": received_value, "outstanding_value_cents": outstanding_value,
             "fill_permille": permille_of(units_received, units_ordered)
             if lines else None}
 
@@ -295,8 +294,7 @@ def overdue_orders(conn: sqlite3.Connection, today: date) -> Record:
         summary = order_summary(conn, int(row["id"]))
         late.append({"order_id": int(row["id"]),
                      "order_number": str(row["order_number"]),
-                     "supplier": str(row["supplier"]),
-                     "status": str(row["status"]),
+                     "supplier": str(row["supplier"]), "status": str(row["status"]),
                      "expected_on": str(row["expected_on"]),
                      "days_late": (today - date.fromisoformat(
                          str(row["expected_on"]))).days,

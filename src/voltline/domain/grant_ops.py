@@ -110,8 +110,7 @@ def approve_claim(conn: sqlite3.Connection, claim_id: int, *,
                      status="approved", grant_cents=grant)
 
 
-def reject_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str,
-                 reason: str) -> Record:
+def reject_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str, reason: str) -> Record:
     """Reject a submitted claim with grounds."""
     grounds = require_text(reason, "rejecting a claim states why",
                            code="blank_rejection_reason")
@@ -165,8 +164,7 @@ def release_tranche(conn: sqlite3.Connection, tranche_id: int, *,
               status="paid" if paid == as_int(claim, "grant_cents")
               else "approved")
         return apply(conn, "grant_tranche", tranche_id, actor,
-                     status="released",
-                     released_on=released_on.isoformat())
+                     status="released", released_on=released_on.isoformat())
 
 
 def programme_summary(conn: sqlite3.Connection,
@@ -199,11 +197,9 @@ def tranches_due(conn: sqlite3.Connection, today: date, *,
     due = [{"tranche_id": int(row["id"]),
             "milestone": str(row["milestone"]),
             "amount_cents": int(row["amount_cents"]),
-            "due_on": str(row["due_on"]),
-            "overdue": str(row["due_on"]) < today.isoformat()}
+            "due_on": str(row["due_on"]), "overdue": str(row["due_on"]) < today.isoformat()}
            for row in rows]
-    return {**horizon_window(today, within_days), "due": due,
-            "tranche_count": len(due),
+    return {**horizon_window(today, within_days), "due": due, "tranche_count": len(due),
             "amount_cents": sum(int(row["amount_cents"]) for row in rows)}
 
 
