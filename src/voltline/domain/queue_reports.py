@@ -24,8 +24,7 @@ _OPEN_ENTRY_STATUSES = ("waiting", "offered", "accepted")
 def _fulfilled_waits(conn: sqlite3.Connection, site_id: int,
                      bounds: tuple[str, str] | None = None) -> list[int]:
     sql = ("SELECT joined_at, closed_at FROM queue_entries"
-           " WHERE site_id = ? AND status = 'fulfilled'"
-           " AND closed_at IS NOT NULL")
+           " WHERE site_id = ? AND status = 'fulfilled'" " AND closed_at IS NOT NULL")
     params: tuple[object, ...] = (site_id,)
     if bounds is not None:
         sql += " AND closed_at >= ? AND closed_at < ?"
@@ -117,8 +116,7 @@ def site_queue_report(conn: sqlite3.Connection, site_id: int, at: datetime | Non
             "oldest_wait_minutes": oldest_wait,
             "offers_by_status": offers,
             "offer_acceptance_permille": acceptance,
-            "fulfilled": len(waits),
-            "median_wait_minutes": int(median(waits)) if waits else None}
+            "fulfilled": len(waits), "median_wait_minutes": int(median(waits)) if waits else None}
 
 
 def wait_time_report(conn: sqlite3.Connection, start: date, end: date,
@@ -129,8 +127,7 @@ def wait_time_report(conn: sqlite3.Connection, start: date, end: date,
     by_priority: dict[str, Record] = {}
     rows = conn.execute(
         "SELECT priority, joined_at, closed_at FROM queue_entries"
-        " WHERE site_id = ? AND status = 'fulfilled'"
-        " AND closed_at >= ? AND closed_at < ?",
+        " WHERE site_id = ? AND status = 'fulfilled'" " AND closed_at >= ? AND closed_at < ?",
         (site_id, *period_bounds(start, end))).fetchall()
     grouped: dict[str, list[int]] = {}
     for row in rows:
@@ -146,8 +143,7 @@ def wait_time_report(conn: sqlite3.Connection, start: date, end: date,
     p90 = waits[min(len(waits) - 1, (len(waits) * 9) // 10)] if waits else None
     return {"site_id": site_id,
             "period": [start.isoformat(), end.isoformat()],
-            "fulfilled": len(waits),
-            "median_wait_minutes": int(median(waits)) if waits else None,
+            "fulfilled": len(waits), "median_wait_minutes": int(median(waits)) if waits else None,
             "p90_wait_minutes": p90,
             "longest_wait_minutes": waits[-1] if waits else None,
             "by_priority": by_priority}
