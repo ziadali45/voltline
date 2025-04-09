@@ -54,8 +54,7 @@ def roaming_summary(
 ) -> list[Record]:
     return period_rows(conn, """SELECT rp.id AS partner_id, rp.code AS partner_code,
                rp.name AS partner_name,
-               COUNT(s.id) AS sessions,
-               COALESCE(SUM(s.energy_mwh), 0) AS energy_mwh,
+               COUNT(s.id) AS sessions, COALESCE(SUM(s.energy_mwh), 0) AS energy_mwh,
                COALESCE(SUM(s.amount_cents), 0) AS gross_cents
         FROM roaming_partners rp
         LEFT JOIN sessions s ON s.roaming_partner_id = rp.id
