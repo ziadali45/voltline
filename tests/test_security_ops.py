@@ -32,16 +32,13 @@ def test_sla_due_and_rollout(conn: sqlite3.Connection, network: dict[str, Record
         released_on=date(2026, 12, 5))
     deployment = security_ops.schedule_deployment(
         conn, rid(patch), actor=ACTOR,
-        charge_point_id=rid(network["charge_point"]),
-        scheduled_on=date(2026, 12, 6))
+        charge_point_id=rid(network["charge_point"]), scheduled_on=date(2026, 12, 6))
     failed = security_ops.complete_deployment(
-        conn, rid(deployment), actor=ACTOR,
-        deployed_on=date(2026, 12, 6), success=False,
+        conn, rid(deployment), actor=ACTOR, deployed_on=date(2026, 12, 6), success=False,
         failure_reason="unit offline")
     assert failed["status"] == "failed"
     security_ops.complete_deployment(
-        conn, rid(deployment), actor=ACTOR,
-        deployed_on=date(2026, 12, 7))
+        conn, rid(deployment), actor=ACTOR, deployed_on=date(2026, 12, 7))
     verified = security_ops.verify_deployment(
         conn, rid(deployment), actor=ACTOR)
     assert verified["status"] == "verified"

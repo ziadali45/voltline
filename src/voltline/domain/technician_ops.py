@@ -317,8 +317,7 @@ def technician_summary(conn: sqlite3.Connection, technician_id: int, today: date
                 "certification_id": int(row["id"]), "kind": str(row["kind"]),
                 "status": str(row["status"]),
                 "issued_on": str(row["issued_on"]),
-                "expires_on": str(row["expires_on"]),
-                "covers_today": row["status"] == "valid"
+                "expires_on": str(row["expires_on"]), "covers_today": row["status"] == "valid"
                 and str(row["issued_on"]) <= today.isoformat()
                 <= str(row["expires_on"])} for row in certifications],
             "shifts_by_status": by_status,
