@@ -37,8 +37,7 @@ def record_vulnerability(conn: sqlite3.Connection, *, actor: str,
                          disclosed_on: date) -> Record:
     """Record a disclosed vulnerability with its SLA due date."""
     if severity not in SLA_DAYS:
-        raise ValidationError(f"unknown severity {severity!r}",
-                              code="bad_severity")
+        raise ValidationError(f"unknown severity {severity!r}", code="bad_severity")
     if not 0 <= cvss_x10 <= 100:
         raise ValidationError("cvss_x10 must be 0..100",
                               code="bad_cvss")
@@ -101,8 +100,7 @@ def schedule_deployment(conn: sqlite3.Connection, patch_id: int, *,
         return insert(conn, "patch_deployment", actor,
                       patch_release_id=patch_id,
                       charge_point_id=as_int(unit, "id"),
-                      status="pending",
-                      scheduled_on=scheduled_on.isoformat())
+                      status="pending", scheduled_on=scheduled_on.isoformat())
 
 
 def complete_deployment(conn: sqlite3.Connection, deployment_id: int, *,
@@ -120,8 +118,7 @@ def complete_deployment(conn: sqlite3.Connection, deployment_id: int, *,
                            "a failed deployment states why",
                            code="blank_failure_reason")
     return transition(conn, "patch_deployment", deployment_id,
-                      actor=actor, allowed=("pending", "failed"),
-                      target="failed", verb="deploy",
+                      actor=actor, allowed=("pending", "failed"), target="failed", verb="deploy",
                       failure_reason=grounds)
 
 
@@ -156,8 +153,7 @@ def vuln_summary(conn: sqlite3.Connection, vuln_id: int,
             "due_on": vuln["due_on"],
             "overdue": vuln["status"] in ("open", "mitigated")
             and str(vuln["due_on"]) < today.isoformat(),
-            "deployments": len(deployments),
-            "deployments_by_status": count_by(row["status"]
+            "deployments": len(deployments), "deployments_by_status": count_by(row["status"]
                                               for row in deployments),
             "verified_permille": permille_of(verified, len(deployments))
             if deployments else None}
@@ -175,11 +171,9 @@ def vulns_due(conn: sqlite3.Connection, today: date, *,
     due = [{"vuln_id": int(row["id"]), "cve_id": str(row["cve_id"]),
             "severity": str(row["severity"]),
             "cvss_x10": int(row["cvss_x10"]),
-            "due_on": str(row["due_on"]),
-            "overdue": str(row["due_on"]) < today.isoformat()}
+            "due_on": str(row["due_on"]), "overdue": str(row["due_on"]) < today.isoformat()}
            for row in rows]
-    return {**horizon_window(today, within_days), "due": due,
-            "vuln_count": len(due)}
+    return {**horizon_window(today, within_days), "due": due, "vuln_count": len(due)}
 
 
 def security_report(conn: sqlite3.Connection, start: date,
@@ -200,6 +194,5 @@ def security_report(conn: sqlite3.Connection, start: date,
             "by_status": count_by(row["status"] for row in vulns),
             "fixed_permille": permille_of(fixed, len(vulns))
             if vulns else None,
-            "deployments": len(deployments),
-            "deployments_by_status": count_by(row["status"]
+            "deployments": len(deployments), "deployments_by_status": count_by(row["status"]
                                               for row in deployments)}
