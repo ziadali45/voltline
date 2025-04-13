@@ -92,8 +92,7 @@ def add_message(
                               code="internal_author")
     with transaction(conn):
         ticket = load(conn, "support_ticket", ticket_id)
-        require_status(ticket, "support_ticket",
-                       (*_OPEN_STATUSES, "resolved"), "add a message to")
+        require_status(ticket, "support_ticket", (*_OPEN_STATUSES, "resolved"), "add a message to")
         message = insert(
             conn, "ticket_message", actor, support_ticket_id=ticket_id,
             author_kind=author_kind, body=body.strip(), internal=internal,
@@ -117,8 +116,7 @@ def assign_ticket(conn: sqlite3.Connection, ticket_id: int, *, actor: str,
     with transaction(conn):
         ticket = load(conn, "support_ticket", ticket_id)
         require_status(ticket, "support_ticket", _OPEN_STATUSES, "assign")
-        return apply(conn, "support_ticket", ticket_id, actor,
-                     assignee=assignee.strip())
+        return apply(conn, "support_ticket", ticket_id, actor, assignee=assignee.strip())
 
 
 def transition_ticket(conn: sqlite3.Connection, ticket_id: int, *,
@@ -130,8 +128,7 @@ def transition_ticket(conn: sqlite3.Connection, ticket_id: int, *,
     customer and back. Resolution and closing have their own
     verbs because they carry data this move does not.
     """
-    allowed = {
-        "triaged": ("open",),
+    allowed = { "triaged": ("open",),
         "in_progress": ("triaged", "waiting_customer"),
         "waiting_customer": ("in_progress",),
     }
@@ -153,8 +150,7 @@ def resolve_ticket(conn: sqlite3.Connection, ticket_id: int, *, actor: str,
     resolution = require_text(resolution, 'resolution must not be blank', code='blank_resolution')
     with transaction(conn):
         ticket = load(conn, "support_ticket", ticket_id)
-        require_status(ticket, "support_ticket",
-                       ("triaged", "in_progress", "waiting_customer"),
+        require_status(ticket, "support_ticket", ("triaged", "in_progress", "waiting_customer"),
                        "resolve")
         resolved = apply(
             conn, "support_ticket", ticket_id, actor, status="resolved",

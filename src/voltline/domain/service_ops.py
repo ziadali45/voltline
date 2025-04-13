@@ -50,8 +50,7 @@ def open_service_contract(
                        ("planned", "active", "maintenance"),
                        "contract service for")
         refuse_if_exists(
-            conn,
-            "SELECT id FROM service_contracts WHERE site_id = ? AND vendor = ?"
+            conn, "SELECT id FROM service_contracts WHERE site_id = ? AND vendor = ?"
             " AND status IN ('draft', 'active', 'suspended')",
             (site_id, vendor),
             f"site {site_id} already has a live {vendor} contract {{id}}",
@@ -121,12 +120,10 @@ def sweep_expired_contracts(conn: sqlite3.Connection, *, actor: str, today: date
             if int(row["auto_renew"]):
                 rolled = date.fromisoformat(str(row["ends_on"])) \
                     + timedelta(days=365)
-                apply(conn, "service_contract", contract_id, actor,
-                      ends_on=rolled.isoformat())
+                apply(conn, "service_contract", contract_id, actor, ends_on=rolled.isoformat())
                 renewed += 1
             else:
-                apply(conn, "service_contract", contract_id, actor,
-                      status="expired")
+                apply(conn, "service_contract", contract_id, actor, status="expired")
                 expired += 1
     return {"today": today.isoformat(), "expired": expired,
             "renewed": renewed, "examined": len(rows)}
@@ -146,8 +143,7 @@ def schedule_inspection(conn: sqlite3.Connection, *, actor: str,
                        "inspect")
         pending = conn.execute(
             "SELECT id FROM inspections WHERE charge_point_id = ? AND kind = ?"
-            " AND status IN ('scheduled', 'in_progress')",
-            (charge_point_id, kind)).fetchone()
+            " AND status IN ('scheduled', 'in_progress')", (charge_point_id, kind)).fetchone()
         if pending is not None:
             raise ConflictError(
                 f"{kind} inspection {int(pending['id'])} already open for"
@@ -313,7 +309,6 @@ def warranty_claim_aging(conn: sqlite3.Connection, today: date) -> Record:
         ints=("claims", "filed", "under_review", "approved", "amount_cents",
               "vendors", "charge_points"),
         derived=(("amount_share_permille", "share", "amount_cents",
-                  "amount_cents"),
-                 ("average_claim_milli_cents", "avg_milli", "amount_cents",
+                  "amount_cents"), ("average_claim_milli_cents", "avg_milli", "amount_cents",
                   "claims")),
         totals=("claims", "amount_cents"), today=today)

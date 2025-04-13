@@ -62,15 +62,13 @@ def draft_contract(conn: sqlite3.Connection, *, actor: str, site_id: int,
     with transaction(conn):
         supply_site = load(conn, "site", site_id)
         refuse_if_exists(
-            conn,
-            "SELECT id FROM supply_contracts WHERE contract_number = ?",
+            conn, "SELECT id FROM supply_contracts WHERE contract_number = ?",
             (contract_number,),
             f"contract number {contract_number} already exists as contract "
             "{id}", code="contract_taken")
         return insert(conn, "supply_contract", actor, site_id=as_int(supply_site, "id"),
                       supplier=supplier, contract_number=contract_number,
-                      status="draft", starts_on=starts_on.isoformat(),
-                      ends_on=ends_on.isoformat(),
+                      status="draft", starts_on=starts_on.isoformat(), ends_on=ends_on.isoformat(),
                       unit_rate_cents_per_kwh=unit_rate_cents_per_kwh,
                       standing_charge_cents_per_day=standing_charge_cents_per_day,
                       contracted_capacity_kw=contracted_capacity_kw,
@@ -159,8 +157,7 @@ def record_bill(conn: sqlite3.Connection, contract_id: int, *, actor: str,
                                        period_start, period_end)
         return insert(conn, "supply_bill", actor, supply_contract_id=contract_id,
                       bill_reference=bill_reference,
-                      period_start=period_start.isoformat(),
-                      period_end=period_end.isoformat(),
+                      period_start=period_start.isoformat(), period_end=period_end.isoformat(),
                       metered_energy_mwh=metered_energy_mwh,
                       billed_energy_mwh=billed_energy_mwh,
                       billed_amount_cents=billed_amount_cents,
@@ -275,8 +272,7 @@ def apply_indexation(conn: sqlite3.Connection, contract_id: int, *, actor: str,
         new_rate = round_ratio(old_rate * (10_000 + applied), 10_000)
         change = insert(conn, "rate_change", actor,
                         supply_contract_id=contract_id,
-                        effective_on=effective_on.isoformat(),
-                        index_change_bps=index_change_bps,
+                        effective_on=effective_on.isoformat(), index_change_bps=index_change_bps,
                         applied_change_bps=applied,
                         old_rate_cents_per_kwh=old_rate,
                         new_rate_cents_per_kwh=new_rate,
