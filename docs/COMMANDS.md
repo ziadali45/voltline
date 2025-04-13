@@ -63,7 +63,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `internal-audit`, `audit-finding`, `audit-action`,
 `fixed-asset`, `depreciation-run`, `asset-disposal`,
 `grant-programme`, `grant-claim`, `grant-tranche`,
-`vulnerability`, `patch-release`, `patch-deployment`.
+`vulnerability`, `patch-release`, `patch-deployment`,
+`upkeep-plan`, `upkeep-visit`, `upkeep-issue`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
