@@ -54,6 +54,7 @@ from voltline.cli_support import SUPPORT_VERBS
 from voltline.cli_tax import TAX_VERBS
 from voltline.cli_technician import TECHNICIAN_VERBS
 from voltline.cli_terminal import TERMINAL_VERBS
+from voltline.cli_upkeep import UPKEEP_VERBS
 from voltline.cli_v2g import V2G_VERBS
 from voltline.cli_voucher import VOUCHER_VERBS
 from voltline.cli_webhook import WEBHOOK_VERBS
@@ -114,6 +115,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     ASSET_VERBS,
     GRANT_VERBS,
     SECURITY_VERBS,
+    UPKEEP_VERBS,
 )
 
 
