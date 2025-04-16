@@ -62,8 +62,7 @@ def test_factor_succession(conn: sqlite3.Connection) -> None:
         conn, rid(first), actor=ACTOR, ends_on=date(2026, 12, 31))
     assert ended["status"] == "ended"
     january = carbon_ops.factor_for(
-        conn, country_code="EG", source="grid_average",
-        on=date(2027, 2, 1))
+        conn, country_code="EG", source="grid_average", on=date(2027, 2, 1))
     assert january["grams_co2e_per_kwh"] == 420
     with pytest.raises(StateError, match="end"):
         carbon_ops.end_factor(conn, rid(first), actor=ACTOR,
@@ -128,8 +127,7 @@ def test_project_lifecycle(conn: sqlite3.Connection) -> None:
 
 def test_retire_and_reverse(conn: sqlite3.Connection) -> None:
     project = _verified(conn)
-    carbon_ops.purchase_offsets(conn, rid(project), actor=ACTOR,
-                                kg_co2e=5000)
+    carbon_ops.purchase_offsets(conn, rid(project), actor=ACTOR, kg_co2e=5000)
     with pytest.raises(StateError) as short:
         carbon_ops.retire_offsets(
             conn, rid(project), actor=ACTOR,
@@ -157,8 +155,7 @@ def test_retire_and_reverse(conn: sqlite3.Connection) -> None:
 
 def test_carbon_report(conn: sqlite3.Connection) -> None:
     project = _verified(conn)
-    carbon_ops.purchase_offsets(conn, rid(project), actor=ACTOR,
-                                kg_co2e=5000)
+    carbon_ops.purchase_offsets(conn, rid(project), actor=ACTOR, kg_co2e=5000)
     carbon_ops.retire_offsets(
         conn, rid(project), actor=ACTOR,
         period_start=date(2026, 12, 1), period_end=date(2026, 12, 31),
