@@ -106,17 +106,13 @@ def test_stop_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> No
     session = start_session(conn, network)
     session_id = rid(session)
     with pytest.raises(ValidationError):
-        charging.stop_session(conn, session_id, actor=ACTOR,
-                              end_meter_mwh=999_999, ended_at=T1)
+        charging.stop_session(conn, session_id, actor=ACTOR, end_meter_mwh=999_999, ended_at=T1)
     with pytest.raises(ValidationError):
-        charging.stop_session(conn, session_id, actor=ACTOR,
-                              end_meter_mwh=2_000_000,
+        charging.stop_session(conn, session_id, actor=ACTOR, end_meter_mwh=2_000_000,
                               ended_at=datetime(2026, 12, 25, 9, 0, tzinfo=UTC))
-    charging.stop_session(conn, session_id, actor=ACTOR,
-                          end_meter_mwh=2_000_000, ended_at=T1)
+    charging.stop_session(conn, session_id, actor=ACTOR, end_meter_mwh=2_000_000, ended_at=T1)
     with pytest.raises(StateError):
-        charging.stop_session(conn, session_id, actor=ACTOR,
-                              end_meter_mwh=3_000_000, ended_at=T1)
+        charging.stop_session(conn, session_id, actor=ACTOR, end_meter_mwh=3_000_000, ended_at=T1)
 
 
 def test_meter_readings_monotonic(
@@ -127,8 +123,7 @@ def test_meter_readings_monotonic(
     charging.record_meter_reading(conn, session_id, actor=ACTOR,
                                   meter_mwh=5_000_000, power_kw_milli=100_000)
     with pytest.raises(ValidationError):
-        charging.record_meter_reading(conn, session_id, actor=ACTOR,
-                                      meter_mwh=4_000_000)
+        charging.record_meter_reading(conn, session_id, actor=ACTOR, meter_mwh=4_000_000)
     energy = charging.session_energy_so_far(conn, session_id)
     assert energy["energy_mwh"] == 4_000_000
     assert energy["readings"] == 1

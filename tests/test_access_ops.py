@@ -46,8 +46,7 @@ def test_credential_issue_and_block_cycle(conn: sqlite3.Connection,
            expires_on="2027-06-30", label="Ada depot card")
     blocked = access_ops.block_credential(conn, rid(card), actor=ACTOR)
     expect(blocked, status="blocked")
-    denied = _attempt(conn, network, card,
-                      datetime(2026, 12, 2, 9, tzinfo=UTC))
+    denied = _attempt(conn, network, card, datetime(2026, 12, 2, 9, tzinfo=UTC))
     expect(denied, outcome="denied", reason="blocked")
     back = access_ops.unblock_credential(conn, rid(card), actor=ACTOR,
                                          today=date(2026, 12, 3))
@@ -115,8 +114,7 @@ def test_revoke_cascades_grants_and_summary(conn: sqlite3.Connection,
     expect(revoked, status="revoked", grants_revoked=2)
     after = access_ops.credential_summary(conn, rid(card))
     expect(after, status="revoked", live_grants=0, granted_attempts=2)
-    denied = _attempt(conn, network, card,
-                      datetime(2026, 12, 5, 9, tzinfo=UTC))
+    denied = _attempt(conn, network, card, datetime(2026, 12, 5, 9, tzinfo=UTC))
     expect(denied, outcome="denied", reason="revoked")
 
 
