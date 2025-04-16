@@ -60,8 +60,7 @@ def test_concurrent_booking_exactly_one_wins(tmp_path: Path) -> None:
             except ConflictError:
                 results.append("conflict")
 
-    threads = [
-        threading.Thread(target=book, args=(seed["customer"],)),
+    threads = [ threading.Thread(target=book, args=(seed["customer"],)),
         threading.Thread(target=book, args=(seed["other"],)),
     ]
     for thread in threads:
@@ -94,8 +93,7 @@ def test_concurrent_session_start_exactly_one_wins(tmp_path: Path) -> None:
             except (StateError, ConflictError):
                 results.append("refused")
 
-    threads = [
-        threading.Thread(target=start, args=(seed["customer"],)),
+    threads = [ threading.Thread(target=start, args=(seed["customer"],)),
         threading.Thread(target=start, args=(seed["other"],)),
     ]
     for thread in threads:

@@ -46,8 +46,7 @@ def test_queue_validation(conn: sqlite3.Connection, network: dict[str, Record]) 
                       serial="CP-ELSEWHERE")
     with pytest.raises(ValidationError) as elsewhere:
         _queued(conn, network, "unlock_connector",
-                connector_id=rid(network["connector"]),
-                charge_point_id=rid(other_unit))
+                connector_id=rid(network["connector"]), charge_point_id=rid(other_unit))
     assert elsewhere.value.code == "connector_elsewhere"
 
 
@@ -71,8 +70,7 @@ def test_dispatch_needs_online(conn: sqlite3.Connection, network: dict[str, Reco
     conn.execute("UPDATE charge_points SET status = 'offline' WHERE id = ?",
                  (rid(network["charge_point"]),))
     with pytest.raises(StateError) as offline:
-        connectivity_ops.dispatch_command(conn, rid(command), actor=ACTOR,
-                                          at=at(10, 9, 2))
+        connectivity_ops.dispatch_command(conn, rid(command), actor=ACTOR, at=at(10, 9, 2))
     assert offline.value.code == "unit_not_online"
     assert status_of(conn, "remote_command", rid(command)) == "queued"
     conn.execute("UPDATE charge_points SET status = 'online' WHERE id = ?",
@@ -82,22 +80,19 @@ def test_dispatch_needs_online(conn: sqlite3.Connection, network: dict[str, Reco
     assert sent["status"] == "sent" and sent["attempts"] == 1
     assert sent["sent_at"] == "2026-12-10T09:03:00Z"
     with pytest.raises(StateError):
-        connectivity_ops.dispatch_command(conn, rid(command), actor=ACTOR,
-                                          at=at(10, 9, 4))
+        connectivity_ops.dispatch_command(conn, rid(command), actor=ACTOR, at=at(10, 9, 4))
 
 
 def test_reset_ack_offline_latency(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     command = _queued(conn, network, "reset")
-    connectivity_ops.dispatch_command(conn, rid(command), actor=ACTOR,
-                                      at=at(10, 9, 1))
+    connectivity_ops.dispatch_command(conn, rid(command), actor=ACTOR, at=at(10, 9, 1))
     answered = connectivity_ops.acknowledge_command(
         conn, rid(command), actor=ACTOR, accepted=True,
         detail="resetting", at=at(10, 9, 1) + timedelta(milliseconds=2500))
     assert answered["status"] == "acknowledged"
     assert answered["latency_ms"] == 2500
     assert answered["result_detail"] == "resetting"
-    assert status_of(conn, "charge_point",
-                     rid(network["charge_point"])) == "offline"
+    assert status_of(conn, "charge_point", rid(network["charge_point"])) == "offline"
 
 
 def test_rejected_ack_keeps_online(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -106,8 +101,7 @@ def test_rejected_ack_keeps_online(conn: sqlite3.Connection, network: dict[str, 
         conn, rid(command), actor=ACTOR, accepted=False,
         detail="cache busy", at=at(10, 9, 2))
     assert refused["status"] == "rejected"
-    assert status_of(conn, "charge_point",
-                     rid(network["charge_point"])) == "online"
+    assert status_of(conn, "charge_point", rid(network["charge_point"])) == "online"
     with pytest.raises(StateError):
         connectivity_ops.acknowledge_command(
             conn, rid(command), actor=ACTOR, accepted=True, at=at(10, 9, 3))
@@ -125,16 +119,14 @@ def test_cancel_records_grounds(conn: sqlite3.Connection, network: dict[str, Rec
     command = _queued(conn, network, "unlock_connector",
                       connector_id=rid(network["connector"]))
     with pytest.raises(ValidationError) as blank:
-        connectivity_ops.cancel_command(conn, rid(command), actor=ACTOR,
-                                        reason="  ")
+        connectivity_ops.cancel_command(conn, rid(command), actor=ACTOR, reason="  ")
     assert blank.value.code == "blank_cancel_reason"
     cancelled_command = connectivity_ops.cancel_command(
         conn, rid(command), actor=ACTOR, reason="driver returned")
     assert cancelled_command["status"] == "cancelled"
     assert cancelled_command["result_detail"] == "driver returned"
     with pytest.raises(StateError):
-        connectivity_ops.cancel_command(conn, rid(command), actor=ACTOR,
-                                        reason="again")
+        connectivity_ops.cancel_command(conn, rid(command), actor=ACTOR, reason="again")
 
 
 def test_timeout_sweep(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -142,8 +134,7 @@ def test_timeout_sweep(conn: sqlite3.Connection, network: dict[str, Record]) -> 
     stale = _queued(conn, network, "change_availability",
                     timeout_seconds=60, at=at(10, 8, 0))
     fresh = _queued(conn, network, "remote_start",
-                    connector_id=rid(network["connector"]),
-                    timeout_seconds=3600, at=at(10, 9, 30))
+                    connector_id=rid(network["connector"]), timeout_seconds=3600, at=at(10, 9, 30))
     swept = connectivity_ops.timeout_commands(conn, actor=ACTOR,
                                               at=at(10, 9, 10))
     assert swept["timed_out"] == [rid(sent), rid(stale)]
@@ -188,16 +179,14 @@ def test_outage_escalation_hour(conn: sqlite3.Connection, network: dict[str, Rec
     detected = connectivity_ops.detect_outages(conn, actor=ACTOR, at=at(10, 9))
     outage_id = detected["outages_opened"][0]  # type: ignore[index]
     with pytest.raises(StateError) as young:
-        connectivity_ops.escalate_outage(conn, outage_id, actor=ACTOR,
-                                         at=at(10, 9, 30))
+        connectivity_ops.escalate_outage(conn, outage_id, actor=ACTOR, at=at(10, 9, 30))
     assert young.value.code == "outage_too_young"
     escalated = connectivity_ops.escalate_outage(conn, outage_id, actor=ACTOR,
                                                  at=at(10, 10, 1))
     assert escalated["status"] == "escalated"
     assert escalated["escalated_at"] == "2026-12-10T10:01:00Z"
     with pytest.raises(StateError, match="escalate"):
-        connectivity_ops.escalate_outage(conn, outage_id, actor=ACTOR,
-                                         at=at(10, 11))
+        connectivity_ops.escalate_outage(conn, outage_id, actor=ACTOR, at=at(10, 11))
 
 
 def test_restore_closes_outage(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -213,8 +202,7 @@ def test_restore_closes_outage(conn: sqlite3.Connection, network: dict[str, Reco
     assert closed["duration_seconds"] == 3 * 3600 + 1800
     assert status_of(conn, "charge_point", rid(silent)) == "online"
     with pytest.raises(StateError) as none_open:
-        connectivity_ops.restore_connectivity(conn, rid(silent), actor=ACTOR,
-                                              at=at(10, 13))
+        connectivity_ops.restore_connectivity(conn, rid(silent), actor=ACTOR, at=at(10, 13))
     assert none_open.value.code == "no_open_outage"
 
 

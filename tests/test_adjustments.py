@@ -58,10 +58,8 @@ def test_credit_note_refusals(conn: sqlite3.Connection, network: dict[str, Recor
         reason="duplicate_charge")
     adjustments.issue_credit_note(conn, rid(note), actor=ACTOR,
                                   issued_on=date(2026, 12, 20))
-    invoicing.record_payment(conn, actor=ACTOR,
-                             customer_id=rid(network["customer"]),
-                             amount_cents=950, method="card",
-                             invoice_id=rid(invoice))
+    invoicing.record_payment(conn, actor=ACTOR, customer_id=rid(network["customer"]),
+                             amount_cents=950, method="card", invoice_id=rid(invoice))
     with pytest.raises(StateError) as stale:
         adjustments.apply_credit_note(conn, rid(note), actor=ACTOR,
                                       applied_on=date(2026, 12, 21))
@@ -121,13 +119,11 @@ def test_refund_refusals(conn: sqlite3.Connection, network: dict[str, Record]) -
         invoicing.refund_payment(conn, rid(refusal_payment), actor=ACTOR)
     assert legacy.value.code == "payment_partly_refunded"
     rejected = adjustments.request_refund(
-        conn, actor=ACTOR, payment_id=rid(refusal_payment), amount_cents=100,
-        reference="RF-NO")
+        conn, actor=ACTOR, payment_id=rid(refusal_payment), amount_cents=100, reference="RF-NO")
     outcome = adjustments.reject_refund(conn, rid(rejected), actor=ACTOR)
     expect(outcome, status="rejected", amount_cents=100, reference="RF-NO")
     failing = adjustments.request_refund(
-        conn, actor=ACTOR, payment_id=rid(refusal_payment), amount_cents=100,
-        reference="RF-FAIL")
+        conn, actor=ACTOR, payment_id=rid(refusal_payment), amount_cents=100, reference="RF-FAIL")
     adjustments.approve_refund(conn, rid(failing), actor=ACTOR)
     failed = adjustments.fail_refund(conn, rid(failing), actor=ACTOR)
     expect(failed, status="failed", reference="RF-FAIL")
@@ -158,8 +154,7 @@ def test_dunning_paid_closure(conn: sqlite3.Connection, network: dict[str, Recor
     expect(broken, today="2027-01-30", total=1, amount_cents=950)
     assert broken["broken_promises"][0]["days_late"] == 5
     assert broken["broken_promises"][0]["case_id"] == rid(case)
-    invoicing.record_payment(conn, actor=ACTOR,
-                             customer_id=rid(network["customer"]),
+    invoicing.record_payment(conn, actor=ACTOR, customer_id=rid(network["customer"]),
                              amount_cents=950, method="bank_transfer",
                              invoice_id=rid(invoice), reference="PAY-DUN-1")
     closed = adjustments.close_dunning_case(
