@@ -56,8 +56,7 @@ def create_plan(conn: sqlite3.Connection, *, actor: str, site_id: int,
                       contractor=plan_contractor,
                       frequency_days=frequency_days,
                       visit_fee_cents=visit_fee_cents,
-                      starts_on=starts_on.isoformat(),
-                      next_due_on=starts_on.isoformat())
+                      starts_on=starts_on.isoformat(), next_due_on=starts_on.isoformat())
 
 
 def set_plan_status(conn: sqlite3.Connection, plan_id: int, *,
@@ -99,8 +98,7 @@ def complete_visit(conn: sqlite3.Connection, visit_id: int, *,
         require_status(visit, "upkeep_visit", ("scheduled",), "complete")
         plan = load(conn, "upkeep_plan", as_int(visit, "upkeep_plan_id"))
         return apply(conn, "upkeep_visit", visit_id, actor,
-                     status="completed",
-                     completed_on=completed_on.isoformat(), score=score,
+                     status="completed", completed_on=completed_on.isoformat(), score=score,
                      fee_cents=as_int(plan, "visit_fee_cents"),
                      notes=notes)
 
@@ -174,8 +172,7 @@ def plan_summary(conn: sqlite3.Connection, plan_id: int) -> Record:
                                if row["status"] == "open")}
 
 
-def visits_due(conn: sqlite3.Connection, today: date, *,
-               within_days: int = 7) -> Record:
+def visits_due(conn: sqlite3.Connection, today: date, *, within_days: int = 7) -> Record:
     """Scheduled visits due inside the horizon."""
     visit_horizon = horizon_after(today, within_days)
     rows = conn.execute(
@@ -189,8 +186,7 @@ def visits_due(conn: sqlite3.Connection, today: date, *,
             "contractor": str(row["contractor"]),
             "overdue": str(row["scheduled_on"]) < today.isoformat()}
            for row in rows]
-    return {**horizon_window(today, within_days), "due": due,
-            "visit_count": len(due)}
+    return {**horizon_window(today, within_days), "due": due, "visit_count": len(due)}
 
 
 def upkeep_report(conn: sqlite3.Connection, start: date,

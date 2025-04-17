@@ -29,8 +29,7 @@ def _sent_order(conn: sqlite3.Connection, number: str = "PO-1001") -> tuple[Reco
     plugs = procurement_ops.add_order_line(
         conn, rid(order), actor=ACTOR, sku="PLUG-T2",
         description="Type 2 plug", quantity=4, unit_price_cents=30_000)
-    procurement_ops.approve_order(conn, rid(order), actor=ACTOR,
-                                  approver="Mina (finance)")
+    procurement_ops.approve_order(conn, rid(order), actor=ACTOR, approver="Mina (finance)")
     procurement_ops.send_order(conn, rid(order), actor=ACTOR)
     return order, cables, plugs
 
@@ -110,8 +109,7 @@ def test_full_receipt_completes_the_order(conn: sqlite3.Connection) -> None:
     order, cables, plugs = _sent_order(conn, "PO-FULL")
     procurement_ops.receive_goods(
         conn, rid(cables), actor=ACTOR, accepted_quantity=10,
-        received_on=date(2027, 4, 15), receiver="Warehouse Sam",
-        delivery_note="DN-8001")
+        received_on=date(2027, 4, 15), receiver="Warehouse Sam", delivery_note="DN-8001")
     final = procurement_ops.receive_goods(
         conn, rid(plugs), actor=ACTOR, accepted_quantity=4,
         received_on=date(2027, 4, 16), receiver="Warehouse Sam",
@@ -148,8 +146,7 @@ def test_three_way_match_verdicts(conn: sqlite3.Connection) -> None:
     order, cables, _plugs = _sent_order(conn, "PO-MATCH")
     procurement_ops.receive_goods(
         conn, rid(cables), actor=ACTOR, accepted_quantity=10,
-        received_on=date(2027, 4, 15), receiver="Warehouse Sam",
-        delivery_note="DN-9001")
+        received_on=date(2027, 4, 15), receiver="Warehouse Sam", delivery_note="DN-9001")
     exact = procurement_ops.three_way_match(
         conn, rid(order), invoice_amount_cents=120_000,
         invoice_reference="INV-CP-331")
@@ -171,8 +168,7 @@ def test_overdue_orders_rank_by_lateness(conn: sqlite3.Connection) -> None:
     late, cables, _plugs = _sent_order(conn, "PO-LATE")
     procurement_ops.receive_goods(
         conn, rid(cables), actor=ACTOR, accepted_quantity=10,
-        received_on=date(2027, 4, 15), receiver="Warehouse Sam",
-        delivery_note="DN-9100")
+        received_on=date(2027, 4, 15), receiver="Warehouse Sam", delivery_note="DN-9100")
     _sent_order(conn, "PO-LATER")
     on_time = procurement_ops.overdue_orders(conn, date(2027, 4, 20))
     assert on_time["overdue_count"] == 0
@@ -193,8 +189,7 @@ def test_procurement_report_by_supplier(conn: sqlite3.Connection) -> None:
     procurement_ops.receive_goods(
         conn, rid(cables), actor=ACTOR, accepted_quantity=8,
         rejected_quantity=2, rejection_reason="crushed connector housings",
-        received_on=date(2027, 4, 15), receiver="Warehouse Sam",
-        delivery_note="DN-9200")
+        received_on=date(2027, 4, 15), receiver="Warehouse Sam", delivery_note="DN-9200")
     _draft(conn, "PO-DRAFT-ONLY", supplier="PlugWorks Ltd")
     report = procurement_ops.procurement_report(
         conn, date(2027, 4, 1), date(2027, 4, 30))
@@ -240,11 +235,9 @@ def test_order_input_guards(conn: sqlite3.Connection) -> None:
     procurement_ops.add_order_line(
         conn, rid(order), actor=ACTOR, sku="X-1", description="part",
         quantity=2, unit_price_cents=500)
-    procurement_ops.approve_order(conn, rid(order), actor=ACTOR,
-                                  approver="Mina (finance)")
+    procurement_ops.approve_order(conn, rid(order), actor=ACTOR, approver="Mina (finance)")
     with pytest.raises(StateError) as reapprove:
-        procurement_ops.approve_order(conn, rid(order), actor=ACTOR,
-                                      approver="Mina (finance)")
+        procurement_ops.approve_order(conn, rid(order), actor=ACTOR, approver="Mina (finance)")
     assert reapprove.value.code == "order_not_draft"
     procurement_ops.send_order(conn, rid(order), actor=ACTOR)
     line = conn.execute(
@@ -253,14 +246,12 @@ def test_order_input_guards(conn: sqlite3.Connection) -> None:
     with pytest.raises(ValidationError) as negative:
         procurement_ops.receive_goods(
             conn, int(line["id"]), actor=ACTOR, accepted_quantity=-1,
-            received_on=date(2027, 4, 15), receiver="Sam",
-            delivery_note="DN-1")
+            received_on=date(2027, 4, 15), receiver="Sam", delivery_note="DN-1")
     assert negative.value.code == "bad_quantity"
     with pytest.raises(ValidationError) as nothing:
         procurement_ops.receive_goods(
             conn, int(line["id"]), actor=ACTOR, accepted_quantity=0,
-            received_on=date(2027, 4, 15), receiver="Sam",
-            delivery_note="DN-1")
+            received_on=date(2027, 4, 15), receiver="Sam", delivery_note="DN-1")
     assert nothing.value.code == "empty_receipt"
     with pytest.raises(ValidationError) as unexplained:
         procurement_ops.receive_goods(
