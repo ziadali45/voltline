@@ -85,8 +85,7 @@ def test_return_adjust_and_discontinue(conn: sqlite3.Connection,
         conn, actor=ACTOR, part_stock_id=rid(stock), quantity=1,
         recorded_at=WHEN, reason="job needed one fewer")
     expect(returned, on_hand=3, reserved=2)
-    parts_ops.issue_parts(conn, actor=ACTOR, part_stock_id=rid(stock),
-                          quantity=2, recorded_at=WHEN)
+    parts_ops.issue_parts(conn, actor=ACTOR, part_stock_id=rid(stock), quantity=2, recorded_at=WHEN)
     gone = parts_ops.discontinue_spare_part(conn, rid(part), actor=ACTOR)
     expect(gone, status="discontinued")
     with pytest.raises(StateError):
@@ -140,8 +139,7 @@ def test_movement_history_totals_and_kind_filter(
     stock = _stock(conn, network, part, quantity=6)
     parts_ops.reserve_parts(conn, actor=ACTOR, part_stock_id=rid(stock),
                             quantity=4, recorded_at=WHEN)
-    parts_ops.issue_parts(conn, actor=ACTOR, part_stock_id=rid(stock),
-                          quantity=3, recorded_at=WHEN)
+    parts_ops.issue_parts(conn, actor=ACTOR, part_stock_id=rid(stock), quantity=3, recorded_at=WHEN)
     parts_ops.return_parts(conn, actor=ACTOR, part_stock_id=rid(stock),
                            quantity=1, recorded_at=WHEN,
                            reason="unused on site")
