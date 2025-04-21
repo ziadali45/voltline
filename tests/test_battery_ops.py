@@ -37,8 +37,7 @@ def test_health_tests_grade_and_supersede(conn: sqlite3.Connection) -> None:
     assert summary["tests"] == 2
     with pytest.raises(ValidationError) as regressed:
         battery_ops.record_health_test(
-            conn, rid(passport), actor=ACTOR,
-            tested_on=date(2027, 1, 1), soh_permille=730,
+            conn, rid(passport), actor=ACTOR, tested_on=date(2027, 1, 1), soh_permille=730,
             cycle_count=1100, tester="Depot lab")
     assert regressed.value.code == "cycles_regressed"
     assert first["id"] != second["id"]
@@ -52,8 +51,7 @@ def test_repurpose_destination_floor(conn: sqlite3.Connection) -> None:
     battery_ops.remove_battery(conn, rid(passport), actor=ACTOR)
     with pytest.raises(StateError) as floor:
         battery_ops.repurpose_battery(
-            conn, rid(passport), actor=ACTOR,
-            destination="second_vehicle", recipient="City fleet",
+            conn, rid(passport), actor=ACTOR, destination="second_vehicle", recipient="City fleet",
             assigned_on=date(2026, 12, 5))
     assert floor.value.code == "health_below_destination_floor"
     assignment = battery_ops.repurpose_battery(
@@ -61,8 +59,7 @@ def test_repurpose_destination_floor(conn: sqlite3.Connection) -> None:
         destination="stationary_storage", recipient="Depot storage",
         assigned_on=date(2026, 12, 5))
     completed = battery_ops.complete_repurpose(
-        conn, rid(assignment), actor=ACTOR,
-        completed_on=date(2026, 12, 20))
+        conn, rid(assignment), actor=ACTOR, completed_on=date(2026, 12, 20))
     assert completed["status"] == "completed"
     fleet = battery_ops.fleet_health(conn)
     assert fleet["by_grade"] == {"C": 1}

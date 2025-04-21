@@ -64,28 +64,22 @@ def test_authorize_guards(
     partner = make(conn, "roaming_partner")
     with pytest.raises(ValidationError):
         roaming.authorize_roaming_session(
-            conn, actor=ACTOR, partner_id=rid(partner),
-            connector_id=rid(network["connector"]),
-            tariff_id=rid(network["tariff"]), start_meter_mwh=0,
-            external_id="  ",
+            conn, actor=ACTOR, partner_id=rid(partner), connector_id=rid(network["connector"]),
+            tariff_id=rid(network["tariff"]), start_meter_mwh=0, external_id="  ",
         )
     completed_session(conn, network, partner=partner, external_id="EXT-3")
     with pytest.raises(ConflictError) as excinfo:
         roaming.authorize_roaming_session(
-            conn, actor=ACTOR, partner_id=rid(partner),
-            connector_id=rid(network["connector"]),
-            tariff_id=rid(network["tariff"]), start_meter_mwh=0,
-            external_id="EXT-3",
+            conn, actor=ACTOR, partner_id=rid(partner), connector_id=rid(network["connector"]),
+            tariff_id=rid(network["tariff"]), start_meter_mwh=0, external_id="EXT-3",
         )
     assert excinfo.value.code == "duplicate_external_id"
     update_record(conn, get_entity("roaming_partner"), rid(partner),
                   {"status": "suspended"}, actor=ACTOR)
     with pytest.raises(StateError):
         roaming.authorize_roaming_session(
-            conn, actor=ACTOR, partner_id=rid(partner),
-            connector_id=rid(network["connector"]),
-            tariff_id=rid(network["tariff"]), start_meter_mwh=0,
-            external_id="EXT-4",
+            conn, actor=ACTOR, partner_id=rid(partner), connector_id=rid(network["connector"]),
+            tariff_id=rid(network["tariff"]), start_meter_mwh=0, external_id="EXT-4",
         )
 
 
@@ -96,8 +90,7 @@ def test_preview_excludes_other_periods_and_customers(
     completed_session(conn, network, partner=partner, external_id="EXT-5")
     # A direct customer session in the same period must not count.
     session = charging.start_session(
-        conn, actor=ACTOR, connector_id=rid(network["connector"]),
-        tariff_id=rid(network["tariff"]),
+        conn, actor=ACTOR, connector_id=rid(network["connector"]), tariff_id=rid(network["tariff"]),
         customer_id=rid(network["customer"]), start_meter_mwh=0, started_at=T0,
     )
     charging.stop_session(conn, rid(session), actor=ACTOR,
