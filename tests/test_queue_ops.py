@@ -28,8 +28,7 @@ def _join(conn: sqlite3.Connection, network: dict[str, Record],
 def _offer(conn: sqlite3.Connection, network: dict[str, Record],
            minutes: int = 5) -> Record:
     return queue_ops.offer_next(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        at=T0 + timedelta(minutes=minutes))
+        conn, actor=ACTOR, site_id=rid(network["site"]), at=T0 + timedelta(minutes=minutes))
 
 
 def test_join_refuses_duplicate_suspended_and_wrong_vehicle(
@@ -161,16 +160,14 @@ def test_expire_sweep_requeues_then_closes_and_late_answer_refused(
     assert late.value.code == "offer_expired"
 
     swept = queue_ops.expire_offers(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        at=T0 + timedelta(minutes=6))
+        conn, actor=ACTOR, site_id=rid(network["site"]), at=T0 + timedelta(minutes=6))
     assert swept["requeued_entry_ids"] == [entry["id"]]
     assert swept["closed_entry_ids"] == []
     assert status_of(conn, "connector", rid(network["connector"])) == "available"
 
     _offer(conn, network, minutes=7)
     swept_again = queue_ops.expire_offers(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        at=T0 + timedelta(minutes=13))
+        conn, actor=ACTOR, site_id=rid(network["site"]), at=T0 + timedelta(minutes=13))
     assert swept_again["closed_entry_ids"] == [entry["id"]]
     assert status_of(conn, "queue_entry", rid(entry)) == "expired"
 
