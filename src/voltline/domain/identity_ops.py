@@ -13,8 +13,13 @@ from datetime import date, timedelta
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
+    count_by,
+    horizon_after,
+    horizon_window,
     insert,
     load,
+    permille_of,
     require_status,
     require_text,
 )
@@ -110,3 +115,70 @@ def review_check(conn: sqlite3.Connection, check_id: int, *, actor: str,
                   status="rejected", rejection_reason=notes)
         return review
 
+
+def sweep_expired_checks(conn: sqlite3.Connection, *, actor: str,
+                         today: date) -> Record:
+    """Expire approved checks past their validity."""
+    with transaction(conn):
+        rows = conn.execute(
+            "SELECT id FROM identity_checks WHERE status = 'approved'"
+            " AND expires_on < ? ORDER BY id",
+            (today.isoformat(),)).fetchall()
+        for row in rows:
+            apply(conn, "identity_check", int(row["id"]), actor,
+                  status="expired")
+        return {"today": today.isoformat(), "expired": len(rows)}
+
+
+def customer_verification(conn: sqlite3.Connection, customer_id: int,
+                          today: date) -> Record:
+    """Whether a customer is currently identity-verified."""
+    verified_customer = load(conn, "customer", customer_id)
+    checks = conn.execute(
+        "SELECT status, expires_on, submitted_on FROM identity_checks"
+        " WHERE customer_id = ? ORDER BY id",
+        (as_int(verified_customer, "id"),)).fetchall()
+    live = [row for row in checks if row["status"] == "approved"
+            and str(row["expires_on"]) >= today.isoformat()]
+    return {"customer_id": customer_id, "verified": bool(live),
+            "expires_on": str(live[-1]["expires_on"]) if live else None,
+            "checks": len(checks),
+            "checks_by_status": count_by(row["status"] for row in checks)}
+
+
+def checks_expiring(conn: sqlite3.Connection, today: date, *,
+                    within_days: int = 30) -> Record:
+    """Approved checks expiring inside the horizon."""
+    check_horizon = horizon_after(today, within_days)
+    rows = conn.execute(
+        "SELECT id, customer_id, expires_on FROM identity_checks"
+        " WHERE status = 'approved' AND expires_on <= ?"
+        " ORDER BY expires_on, id",
+        (check_horizon.isoformat(),)).fetchall()
+    expiring = [{"check_id": int(row["id"]),
+                 "customer_id": int(row["customer_id"]),
+                 "expires_on": str(row["expires_on"]),
+                 "overdue": str(row["expires_on"]) < today.isoformat()}
+                for row in rows]
+    return {**horizon_window(today, within_days), "expiring": expiring,
+            "check_count": len(expiring)}
+
+
+def identity_report(conn: sqlite3.Connection, start: date,
+                    end: date) -> Record:
+    """Identity checks submitted and approval rate in a period."""
+    period = checked_period(start, end)
+    checks = conn.execute(
+        "SELECT status, document_kind FROM identity_checks"
+        " WHERE submitted_on >= ? AND submitted_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    decided = [row for row in checks
+               if row["status"] in ("approved", "rejected", "expired")]
+    approved = [row for row in checks
+                if row["status"] in ("approved", "expired")]
+    return {"period": period, "checks": len(checks),
+            "by_status": count_by(row["status"] for row in checks),
+            "by_document_kind": count_by(row["document_kind"]
+                                         for row in checks),
+            "approval_permille": permille_of(len(approved), len(decided))
+            if decided else None}
