@@ -17,15 +17,13 @@ CONNECTIVITY_VERBS: tuple[Verb, ...] = (
     Verb("remote-command", "queue", "queue a command for a charge point",
          connectivity_ops.queue_command, args=(
              CHARGE_POINT_ID_ARG, arg("--kind", required=True, choices=COMMAND_KINDS),
-             arg("--connector-id", int),
-             arg("--payload-summary"),
+             arg("--connector-id", int), arg("--payload-summary"),
              arg("--timeout-seconds", int, default=120)), at=True, at_param="at"),
     Verb("remote-command", "dispatch", "send a queued command to its unit",
          connectivity_ops.dispatch_command, with_id=True, at=True, at_param="at"),
     Verb("remote-command", "acknowledge", "record the charger's answer",
          connectivity_ops.acknowledge_command, with_id=True, args=(
-             arg("--accepted", bool_arg, required=True),
-             arg("--detail")), at=True, at_param="at"),
+             arg("--accepted", bool_arg, required=True), arg("--detail")), at=True, at_param="at"),
     reason_verb("remote-command", "cancel",
                 "cancel an unanswered command with grounds",
                 connectivity_ops.cancel_command),
@@ -52,8 +50,7 @@ CONNECTIVITY_VERBS: tuple[Verb, ...] = (
     Verb("charger-configuration", "confirm",
          "record whether the charger applied a value",
          connectivity_ops.confirm_configuration, with_id=True, args=(
-             arg("--accepted", bool_arg, required=True),
-             arg("--reason")), at=True, at_param="at"),
+             arg("--accepted", bool_arg, required=True), arg("--reason")), at=True, at_param="at"),
     Verb("charge-point", "configuration",
          "applied and pending values for one charge point",
          connectivity_ops.current_configuration, with_id=True,

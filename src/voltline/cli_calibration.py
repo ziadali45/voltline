@@ -39,8 +39,7 @@ CALIBRATION_VERBS: tuple[Verb, ...] = (
          "issue the certificate a passed calibration earned",
          calibration_ops.issue_certificate, with_id=True, args=(
              arg("--certificate-number", required=True),
-             arg("--issuer", required=True),
-             arg("--issued-on", date_arg, required=True))),
+             arg("--issuer", required=True), arg("--issued-on", date_arg, required=True))),
     reason_verb("calibration-certificate", "revoke",
                 "revoke a certificate with grounds recorded",
                 calibration_ops.revoke_certificate),

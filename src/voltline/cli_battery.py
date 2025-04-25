@@ -8,8 +8,7 @@ from voltline.domain import battery_ops
 BATTERY_VERBS: tuple[Verb, ...] = (
     Verb("battery-passport", "register", "register a battery passport",
          battery_ops.register_passport, args=(
-             arg("--serial", required=True),
-             arg("--chemistry", required=True,
+             arg("--serial", required=True), arg("--chemistry", required=True,
                  choices=("nmc", "lfp", "nca", "lto")),
              arg("--capacity-mwh", int, required=True),
              arg("--manufactured-on", date_arg, required=True),

@@ -36,8 +36,7 @@ CARBON_VERBS: tuple[Verb, ...] = (
          carbon_ops.register_project, args=(
              arg("--name", required=True), arg("--registry", required=True),
              arg("--project-type", required=True, choices=PROJECT_TYPES),
-             arg("--country-code", required=True),
-             arg("--vintage-year", int, required=True),
+             arg("--country-code", required=True), arg("--vintage-year", int, required=True),
              arg("--price-cents-per-tonne", int, default=0))),
     Verb("offset-project", "verify", "verify a proposed offset project",
          carbon_ops.verify_project, with_id=True,
@@ -53,8 +52,7 @@ CARBON_VERBS: tuple[Verb, ...] = (
     Verb("offset-project", "retire", "retire kilograms for a period",
          carbon_ops.retire_offsets, with_id=True, args=(
              arg("--period-start", date_arg, required=True),
-             arg("--period-end", date_arg, required=True),
-             arg("--kg-co2e", int, required=True),
+             arg("--period-end", date_arg, required=True), arg("--kg-co2e", int, required=True),
              arg("--retired-on", date_arg, required=True),
              arg("--beneficiary", required=True),
              arg("--certificate-ref"))),
