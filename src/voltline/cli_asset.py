@@ -9,8 +9,7 @@ ASSET_VERBS: tuple[Verb, ...] = (
     Verb("fixed-asset", "register", "capitalise a fixed asset",
          asset_ops.register_asset, args=(
              arg("--asset-tag", required=True),
-             arg("--description", required=True),
-             arg("--cost-cents", int, required=True),
+             arg("--description", required=True), arg("--cost-cents", int, required=True),
              arg("--life-months", int, required=True),
              arg("--in-service-on", date_arg, required=True),
              arg("--residual-cents", int, default=0),

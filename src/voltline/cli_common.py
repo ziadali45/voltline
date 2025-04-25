@@ -132,8 +132,7 @@ def arg(flag: str, type_: Callable[[str], object] | None = None, **kw: object) -
 
 # Shared insight argument shapes, declared once for both verb tables.
 PERIOD_ARGS = (arg("--from", date_arg, required=True, dest="period_start",
-                   positional=True),
-               arg("--to", date_arg, required=True, dest="period_end",
+                   positional=True), arg("--to", date_arg, required=True, dest="period_end",
                    positional=True))
 LIMIT_ARGS = (arg("--limit", int, default=20),)
 TODAY_ARGS = (arg("--today", date_arg, required=True, positional=True),)
@@ -206,8 +205,7 @@ def period_limit_verb(group: str, name: str, help_text: str,
                       limit_help: str | None = None) -> Verb:
     """A period report verb bounded by --limit (top-N read models)."""
     return period_verb(
-        group, name, help_text, func,
-        extra=(arg("--limit", int, default=limit, help=limit_help),))
+        group, name, help_text, func, extra=(arg("--limit", int, default=limit, help=limit_help),))
 
 
 def record_verb(group: str, name: str, help_text: str,
@@ -219,8 +217,7 @@ def record_verb(group: str, name: str, help_text: str,
 def limit_verb(group: str, name: str, help_text: str,
                func: Callable[..., object], *, with_id: bool = False) -> Verb:
     """A read-only list verb bounded by the shared --limit argument."""
-    return Verb(group, name, help_text, func, with_id=with_id,
-                actor=False, args=LIMIT_ARGS)
+    return Verb(group, name, help_text, func, with_id=with_id, actor=False, args=LIMIT_ARGS)
 
 
 def today_verb(group: str, name: str, help_text: str,
@@ -232,8 +229,7 @@ def today_verb(group: str, name: str, help_text: str,
 
 
 def sweep_verb(group: str, name: str, help_text: str,
-               func: Callable[..., object], *,
-               extra: tuple[Arg, ...] = ()) -> Verb:
+               func: Callable[..., object], *, extra: tuple[Arg, ...] = ()) -> Verb:
     """A mutating date sweep: actor required, --today positional.
 
     Expiry and overdue sweeps share this shape and differ from
@@ -256,8 +252,7 @@ def today_limit_verb(group: str, name: str, help_text: str,
                      limit_help: str | None = None) -> Verb:
     """A today-anchored report verb bounded by --limit."""
     return today_verb(
-        group, name, help_text, func,
-        extra=(arg("--limit", int, default=limit, help=limit_help),))
+        group, name, help_text, func, extra=(arg("--limit", int, default=limit, help=limit_help),))
 
 
 ReportFunction = Callable[..., object]
