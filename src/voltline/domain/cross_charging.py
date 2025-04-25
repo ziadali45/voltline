@@ -54,8 +54,7 @@ def vehicle_make_sessions(conn: sqlite3.Connection, start: date, end: date) -> R
         "ms.vehicle_id WHERE ms.status = 'completed' AND ms.ended_at >= ? AND ms.ended_at < "
         "? GROUP BY make ORDER BY sessions DESC, make",
         start, end, rows_key="makes", strs=("make", ), totals=("energy_mwh",
-        "sessions"), ints=("sessions", "energy_mwh", "amount_cents",
-        "customers", "vehicles"),
+        "sessions"), ints=("sessions", "energy_mwh", "amount_cents", "customers", "vehicles"),
         derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE))
 
 
@@ -153,7 +152,6 @@ def vehicle_battery_session_energy(conn: sqlite3.Connection, start: date, end: d
         "battery_band",
         start, end, rows_key="bands", key="battery_band", labels=("no_vehicle",
         "unknown", "under_40", "40_to_69", "70_to_99", "100_plus"), totals=("energy_mwh",
-        "sessions"), ints=("sessions", "energy_mwh", "amount_cents",
-        "vehicles"),
+        "sessions"), ints=("sessions", "energy_mwh", "amount_cents", "vehicles"),
         derived=(SESSION_ENERGY_AVERAGE,
         ("energy_share_permille", "share", "energy_mwh", "energy_mwh")))

@@ -74,8 +74,7 @@ def session_duration_band_meter_readings(
         "meter_span_mwh"),
         derived=(("readings_per_session_milli", "avg_milli", "readings", "sessions"),
         ("powered_reading_permille", "permille", "readings_with_power", "readings"),
-        SESSION_SHARE), totals=("sessions",
-        "readings", "readings_with_power"))
+        SESSION_SHARE), totals=("sessions", "readings", "readings_with_power"))
 
 
 def connector_power_band_meter_readings(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -180,5 +179,4 @@ def vehicle_battery_band_meter_readings(conn: sqlite3.Connection, start: date, e
         "readings_with_power", "vehicles", "customers", "max_power_kw_milli", "meter_span_mwh"),
         derived=(("readings_per_session_milli", "avg_milli", "readings", "sessions"),
         ("powered_reading_permille", "permille", "readings_with_power", "readings"),
-        SESSION_SHARE), totals=("sessions",
-        "readings", "vehicles"))
+        SESSION_SHARE), totals=("sessions", "readings", "vehicles"))
