@@ -33,8 +33,7 @@ BILLING_RUN_VERBS: tuple[Verb, ...] = (
          "active cards expiring soon, defaults first",
          billing_run_ops.expiring_methods, actor=False, args=(
              arg("--today", date_arg, required=True, positional=True),
-             arg("--within-days", int, default=60))),
-    Verb("billing-run", "draft",
+             arg("--within-days", int, default=60))), Verb("billing-run", "draft",
          "snapshot invoices due in a period plus arrears as items",
          billing_run_ops.create_billing_run, args=(
              arg("--period-start", date_arg, required=True),
