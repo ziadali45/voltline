@@ -159,8 +159,7 @@ def refund_audit(conn: sqlite3.Connection, refund_start: date,
         method_entry["refunded_cents"] = (
             as_int(method_entry, "refunded_cents") + int(row["amount_cents"]))
         customer_entry = by_customer.setdefault(int(row["customer_id"]), {
-            "customer_id": row["customer_id"], "customer_name": row["customer_name"],
-            "refunds": 0,
+            "customer_id": row["customer_id"], "customer_name": row["customer_name"], "refunds": 0,
             "refunded_cents": 0})
         bump(customer_entry, "refunds")
         customer_entry["refunded_cents"] = (

@@ -44,8 +44,7 @@ def session_start_hour_band_customers(conn: sqlite3.Connection, start: date, end
         start, end, rows_key="bands", key="hour_band", labels=DAY_PARTS,
         ints=("sessions", "energy_mwh", "amount_cents", "tax_cents", "idle_minutes",
         "customers", "connectors", "vehicles"),
-        derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE,
-        SESSIONS_PER_CUSTOMER),
+        derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE, SESSIONS_PER_CUSTOMER),
         totals=("sessions", "energy_mwh", "amount_cents"))
 
 
@@ -115,8 +114,7 @@ def connector_status_sessions(conn: sqlite3.Connection, start: date, end: date) 
         "cns.customer_id) AS customers FROM connectors cnc LEFT JOIN sessions cns ON "
         "cns.connector_id = cnc.id AND cns.status = 'completed' AND cns.ended_at >= ? AND "
         "cns.ended_at < ? GROUP BY connector_status ORDER BY connectors DESC, "
-        "connector_status",
-        start, end, rows_key="statuses", key="connector_status",
+        "connector_status", start, end, rows_key="statuses", key="connector_status",
         labels=CONNECTOR_STATUSES, ints=("connectors", "charge_points", "sessions",
         "energy_mwh", "amount_cents", "idle_minutes", "customers"),
         derived=(("sessions_per_connector_milli", "avg_milli", "sessions", "connectors"),
@@ -142,8 +140,7 @@ def customer_joined_month_sessions(conn: sqlite3.Connection, start: date, end: d
         "BY customers DESC, joined_month",
         start, end, rows_key="months", strs=("joined_month", ),
         ints=("customers", "sessions", "energy_mwh", "amount_cents", "idle_minutes",
-        "connectors", "tariffs"),
-        derived=(SESSIONS_PER_CUSTOMER, SESSION_AMOUNT_AVERAGE,
+        "connectors", "tariffs"), derived=(SESSIONS_PER_CUSTOMER, SESSION_AMOUNT_AVERAGE,
         ("energy_per_customer_milli_mwh", "avg_milli", "energy_mwh", "customers")),
         totals=("customers", "sessions", "energy_mwh", "amount_cents"))
 

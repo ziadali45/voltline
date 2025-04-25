@@ -168,7 +168,6 @@ def site_country_reservations(conn: sqlite3.Connection, start: date, end: date) 
         "BY sites DESC, country_code",
         start, end, rows_key="countries", strs=("country_code", ), ints=("sites",
         "connectors", "reservations", "completed", "booked", "no_show", "cancelled",
-        "hold_fees_cents", "customers"),
-        derived=(NO_SHOW_RATE, RESERVATION_COMPLETION,
+        "hold_fees_cents", "customers"), derived=(NO_SHOW_RATE, RESERVATION_COMPLETION,
         ("reservations_per_site_milli", "avg_milli", "reservations", "sites")), totals=("sites",
         "reservations", "hold_fees_cents"))
