@@ -173,8 +173,7 @@ def customer_balance_band_invoices(conn: sqlite3.Connection, start: date, end: d
         "10) GROUP BY balance_band ORDER BY customers DESC, balance_band",
         start, end, rows_key="bands", key="balance_band", labels=BALANCE_BANDS,
         ints=("customers", "invoices", "issued", "paid_invoices", "total_cents", "paid_cents",
-        "outstanding_cents"),
-        derived=(COLLECTION_RATE,
+        "outstanding_cents"), derived=(COLLECTION_RATE,
         ("average_invoice_milli_cents", "avg_milli", "total_cents", "invoices"),
         ("outstanding_share_permille", "permille", "outstanding_cents", "total_cents")),
         totals=("customers", "invoices", "total_cents", "paid_cents"))
