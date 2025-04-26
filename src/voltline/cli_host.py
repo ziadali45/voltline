@@ -31,8 +31,7 @@ HOST_VERBS: tuple[Verb, ...] = (
                 host_ops.suspend_agreement),
     Verb("host-agreement", "end", "end a host agreement early",
          host_ops.end_agreement, with_id=True, args=(
-             arg("--ended-on", date_arg, required=True),
-             arg("--reason", required=True))),
+             arg("--ended-on", date_arg, required=True), arg("--reason", required=True))),
     Verb("host-agreement", "generate-statement",
          "compute a period statement from completed sessions",
          host_ops.generate_statement, with_id=True, args=(
@@ -48,11 +47,9 @@ HOST_VERBS: tuple[Verb, ...] = (
          host_ops.resolve_statement_dispute, with_id=True),
     Verb("host-statement", "pay", "pay part or all of a statement",
          host_ops.record_payout, with_id=True, args=(
-             arg("--amount-cents", int, required=True),
-             arg("--paid-on", date_arg, required=True),
+             arg("--amount-cents", int, required=True), arg("--paid-on", date_arg, required=True),
              arg("--method", required=True, choices=PAYOUT_METHODS),
-             arg("--reference"))),
-    reason_verb("host-payout", "reverse",
+             arg("--reference"))), reason_verb("host-payout", "reverse",
                 "reverse a payout with grounds recorded",
                 host_ops.reverse_payout),
     today_verb("host-agreement", "summary",
