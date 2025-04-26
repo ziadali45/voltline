@@ -17,8 +17,7 @@ GRANT_VERBS: tuple[Verb, ...] = (
     Verb("grant-programme", "open-programme", "create a grant programme",
          grant_ops.create_programme, args=(
              arg("--name", required=True), arg("--funder", required=True),
-             arg("--budget-cents", int, required=True),
-             arg("--share-bps", int, required=True),
+             arg("--budget-cents", int, required=True), arg("--share-bps", int, required=True),
              arg("--cap-cents", int, required=True),
              arg("--opens-on", date_arg, required=True),
              arg("--closes-on", date_arg, required=True))),
@@ -28,8 +27,7 @@ GRANT_VERBS: tuple[Verb, ...] = (
     Verb("grant-programme", "claim", "submit a claim for a site",
          grant_ops.submit_claim, with_id=True, args=(
              SITE_ID_ARG, arg("--eligible-cents", int, required=True),
-             arg("--submitted-on", date_arg, required=True))),
-    Verb("grant-claim", "approve",
+             arg("--submitted-on", date_arg, required=True))), Verb("grant-claim", "approve",
          "approve a claim against the programme budget",
          grant_ops.approve_claim, with_id=True),
     reason_verb("grant-claim", "reject", "reject a claim with grounds",
@@ -37,8 +35,7 @@ GRANT_VERBS: tuple[Verb, ...] = (
     Verb("grant-claim", "add-tranche", "schedule a milestone tranche",
          grant_ops.add_tranche, with_id=True, args=(
              arg("--milestone", required=True),
-             arg("--share-bps", int, required=True),
-             arg("--due-on", date_arg, required=True))),
+             arg("--share-bps", int, required=True), arg("--due-on", date_arg, required=True))),
     Verb("grant-tranche", "release", "release a tranche payment",
          grant_ops.release_tranche, with_id=True, args=(
              arg("--released-on", date_arg, required=True),)),
@@ -47,8 +44,7 @@ GRANT_VERBS: tuple[Verb, ...] = (
          grant_ops.programme_summary, with_id=True, actor=False),
     today_verb("grant-tranche", "due", "tranches due in the horizon",
                grant_ops.tranches_due,
-               extra=(arg("--within-days", int, default=30),)),
-    period_verb("grant-claim", "report",
+               extra=(arg("--within-days", int, default=30),)), period_verb("grant-claim", "report",
                 "claims and grants committed in a period",
                 grant_ops.grant_report),
 )

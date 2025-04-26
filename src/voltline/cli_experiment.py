@@ -20,8 +20,7 @@ EXPERIMENT_VERBS: tuple[Verb, ...] = (
          experiment_ops.pause_experiment, with_id=True),
     Verb("pricing-experiment", "resume", "resume a paused experiment",
          experiment_ops.resume_experiment, with_id=True,
-         args=(arg("--today", date_arg, required=True),)),
-    Verb("pricing-experiment", "assign",
+         args=(arg("--today", date_arg, required=True),)), Verb("pricing-experiment", "assign",
          "assign a customer to their deterministic variant",
          experiment_ops.assign_customer, with_id=True, args=(
              CUSTOMER_ID_ARG, arg("--on", date_arg, required=True))),
@@ -38,8 +37,7 @@ EXPERIMENT_VERBS: tuple[Verb, ...] = (
              arg("--decision", required=True,
                  choices=("adopt", "reject", "inconclusive")),
              arg("--summary", required=True),
-             arg("--on", date_arg, required=True))),
-    period_verb("pricing-experiment", "report",
+             arg("--on", date_arg, required=True))), period_verb("pricing-experiment", "report",
                 "experiments starting in a period, by status and decision",
                 experiment_ops.experiment_report),
 )

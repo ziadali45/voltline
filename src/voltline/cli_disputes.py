@@ -26,13 +26,11 @@ DISPUTE_VERBS: tuple[Verb, ...] = (
     Verb("payment-dispute", "accept",
          "accept the chargeback; amount and fee claw back",
          dispute_ops.accept_dispute, with_id=True, args=(
-             AT_ARG, arg("--outcome-reason"))),
-    Verb("payment-dispute", "resolve",
+             AT_ARG, arg("--outcome-reason"))), Verb("payment-dispute", "resolve",
          "record the processor decision: won or lost",
          dispute_ops.resolve_dispute, with_id=True, args=(
              arg("--outcome", required=True, choices=("won", "lost")),
-             AT_ARG, arg("--outcome-reason"))),
-    Verb("payment-dispute", "deadlines",
+             AT_ARG, arg("--outcome-reason"))), Verb("payment-dispute", "deadlines",
          "open disputes with evidence due soon or overdue",
          dispute_ops.dispute_deadlines, actor=False, args=(
              AT_ARG, arg("--within-days", int, default=3))),

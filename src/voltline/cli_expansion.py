@@ -21,8 +21,7 @@ EXPANSION_VERBS: tuple[Verb, ...] = (
              SITE_ID_ARG, arg("--name", required=True),
              arg("--additional-charge-points", int, required=True),
              arg("--additional-capacity-kw", int, required=True),
-             arg("--budget-cents", int, required=True),
-             arg("--target-on", date_arg, required=True),
+             arg("--budget-cents", int, required=True), arg("--target-on", date_arg, required=True),
              arg("--business-case", required=True))),
     Verb("expansion-project", "approve", "approve a proposed project",
          expansion_ops.approve_project, with_id=True, args=(
@@ -45,18 +44,15 @@ EXPANSION_VERBS: tuple[Verb, ...] = (
          expansion_ops.set_budget_line, with_id=True, args=(
              arg("--category", required=True, choices=BUDGET_CATEGORIES),
              arg("--budgeted-cents", int, required=True),
-             arg("--notes"))),
-    Verb("expansion-project", "commit-spend",
+             arg("--notes"))), Verb("expansion-project", "commit-spend",
          "commit spend against a category budget",
          expansion_ops.commit_spend, with_id=True, args=(
              arg("--category", required=True, choices=BUDGET_CATEGORIES),
-             arg("--amount-cents", int, required=True))),
-    Verb("expansion-project", "record-spend",
+             arg("--amount-cents", int, required=True))), Verb("expansion-project", "record-spend",
          "record actual spend within commitment",
          expansion_ops.record_spend, with_id=True, args=(
              arg("--category", required=True, choices=BUDGET_CATEGORIES),
-             arg("--amount-cents", int, required=True))),
-    Verb("expansion-project", "complete",
+             arg("--amount-cents", int, required=True))), Verb("expansion-project", "complete",
          "complete the project and raise site grid capacity",
          expansion_ops.complete_project, with_id=True,
          args=(arg("--completed-on", date_arg, required=True),)),
