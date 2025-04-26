@@ -35,8 +35,7 @@ FLEET_VERBS: tuple[Verb, ...] = (
          fleet_ops.mark_fleet_driver_left, with_id=True),
     Verb("fleet-driver", "spend-check", "check a charge against the monthly cap",
          fleet_ops.driver_spend_check, with_id=True, actor=False, args=(
-             arg("--amount-cents", int, required=True),
-             arg("--spent-cents", int, required=True))),
+             arg("--amount-cents", int, required=True), arg("--spent-cents", int, required=True))),
     Verb("fleet-assignment", "assign", "assign a vehicle to a fleet driver",
          fleet_ops.assign_fleet_vehicle, args=(
              arg("--fleet-driver-id", int, required=True),

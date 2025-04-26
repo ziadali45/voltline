@@ -45,8 +45,7 @@ _SETTLEMENT_VERBS = (
              arg("--due-days", int, default=30))),
     *(Verb("settlement", verb, f"mark a settlement {target}",
            roaming.set_settlement_status, with_id=True,
-           fixed_positional=(target,))
-      for verb, target in (("issue", "issued"), ("pay", "paid"),
+           fixed_positional=(target,)) for verb, target in (("issue", "issued"), ("pay", "paid"),
                            ("dispute", "disputed"), ("cancel", "cancelled"))),
     Verb("roaming-partner", "authorize", "authorise a roaming session",
          roaming.authorize_roaming_session, with_id=True,
@@ -126,8 +125,7 @@ _ACCESS_VERBS = (
                  help="the secret, or - to read it from stdin"),
              arg("--scope", param=""))),
     Verb("api-key", "revoke", "revoke a key", accounts.revoke_api_key,
-         with_id=True),
-    Verb("api-key", "expire-sweep", "expire keys past their expiry",
+         with_id=True), Verb("api-key", "expire-sweep", "expire keys past their expiry",
          accounts.expire_api_keys, at=True, at_param="moment"),
     Verb("firmware-campaign", "enrol", "enrol a charge point",
          campaigns.enrol_charge_point, with_id=True, args=(
@@ -139,8 +137,7 @@ _ACCESS_VERBS = (
     Verb("campaign-target", "report", "report a target outcome",
          campaigns.report_target, with_id=True, args=(
              arg("--outcome", required=True, choices=("updated", "failed"),
-                 positional=True),)),
-    Verb("notification", "queue", "queue a customer notification",
+                 positional=True),)), Verb("notification", "queue", "queue a customer notification",
          campaigns.queue_notification, args=(
              CUSTOMER_ID_ARG, arg("--channel", required=True, choices=("email", "sms", "push")),
              arg("--template", required=True), arg("--payload-summary"))),

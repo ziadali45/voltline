@@ -15,8 +15,7 @@ GRID_VERBS: tuple[Verb, ...] = (
          grid_ops.announce_constraint, args=(
              SITE_ID_ARG, arg("--kind", required=True, choices=CONSTRAINT_KINDS),
              arg("--limit-kw", int, required=True),
-             arg("--starts-at", ts_arg, required=True),
-             arg("--ends-at", ts_arg, required=True),
+             arg("--starts-at", ts_arg, required=True), arg("--ends-at", ts_arg, required=True),
              arg("--source", required=True, choices=CONSTRAINT_SOURCES),
              arg("--reference"))),
     Verb("grid-constraint", "activate", "activate a constraint in its window",
@@ -35,8 +34,7 @@ GRID_VERBS: tuple[Verb, ...] = (
              SITE_ID_ARG, arg("--direction", required=True, choices=OFFER_DIRECTIONS),
              arg("--offered-kw", int, required=True),
              arg("--price-cents-per-kw", int, required=True),
-             arg("--starts-at", ts_arg, required=True),
-             arg("--ends-at", ts_arg, required=True),
+             arg("--starts-at", ts_arg, required=True), arg("--ends-at", ts_arg, required=True),
              arg("--grid-constraint-id", int))),
     Verb("flexibility-offer", "accept", "accept part or all of an offer",
          grid_ops.accept_offer, with_id=True, args=(
@@ -54,8 +52,7 @@ GRID_VERBS: tuple[Verb, ...] = (
     Verb("curtailment-event", "schedule", "schedule curtailment under a constraint",
          grid_ops.schedule_curtailment, args=(
              arg("--grid-constraint-id", int, required=True),
-             arg("--starts-at", ts_arg, required=True),
-             arg("--ends-at", ts_arg, required=True),
+             arg("--starts-at", ts_arg, required=True), arg("--ends-at", ts_arg, required=True),
              arg("--target-kw", int, required=True), arg("--notes"))),
     Verb("curtailment-event", "start", "start a scheduled curtailment in window",
          grid_ops.start_curtailment, with_id=True, args=(
