@@ -15,8 +15,7 @@ PROCUREMENT_VERBS: tuple[Verb, ...] = (
     Verb("purchase-order", "add-line", "add a line to a draft order",
          procurement_ops.add_order_line, with_id=True, args=(
              arg("--sku", required=True), arg("--description", required=True),
-             arg("--quantity", int, required=True),
-             arg("--unit-price-cents", int, required=True))),
+             arg("--quantity", int, required=True), arg("--unit-price-cents", int, required=True))),
     Verb("purchase-order", "approve", "approve a drafted order",
          procurement_ops.approve_order, with_id=True,
          args=(arg("--approver", required=True),)),

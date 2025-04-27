@@ -52,8 +52,7 @@ SUPPLY_VERBS: tuple[Verb, ...] = (
          "move the unit rate by an index change, capped by contract",
          supply_ops.apply_indexation, with_id=True, args=(
              arg("--index-change-bps", int, required=True),
-             arg("--effective-on", date_arg, required=True),
-             arg("--index-reference"))),
+             arg("--effective-on", date_arg, required=True), arg("--index-reference"))),
     Verb("supply-contract", "terminate",
          "terminate live terms respecting the notice period",
          supply_ops.terminate_contract, with_id=True, args=(

@@ -16,21 +16,18 @@ SECURITY_VERBS: tuple[Verb, ...] = (
     Verb("vulnerability", "record", "record a disclosed vulnerability",
          security_ops.record_vulnerability, args=(
              arg("--cve-id", required=True),
-             arg("--title", required=True),
-             arg("--severity", required=True,
+             arg("--title", required=True), arg("--severity", required=True,
                  choices=("low", "medium", "high", "critical")),
              arg("--cvss-x10", int, required=True),
              arg("--affected-model", required=True),
              arg("--disclosed-on", date_arg, required=True))),
     Verb("vulnerability", "set-status", "mitigate or accept a vulnerability",
          security_ops.set_vuln_status, with_id=True, args=(
-             arg("--status", required=True,
-                 choices=("mitigated", "accepted")), arg("--reason"))),
+             arg("--status", required=True, choices=("mitigated", "accepted")), arg("--reason"))),
     Verb("vulnerability", "release-patch", "release a fixing patch",
          security_ops.release_patch, with_id=True, args=(
              arg("--version", required=True),
-             arg("--released-on", date_arg, required=True),
-             arg("--notes"))),
+             arg("--released-on", date_arg, required=True), arg("--notes"))),
     Verb("patch-release", "schedule", "schedule a patch deployment",
          security_ops.schedule_deployment, with_id=True, args=(
              arg("--charge-point-id", int, required=True),
