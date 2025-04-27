@@ -51,8 +51,7 @@ QUEUE_VERBS: tuple[Verb, ...] = (
          args=(AT_ARG,)),
     Verb("queue-entry", "report", "queue depth, age and offer outcomes at a site",
          queue_reports.site_queue_report, actor=False, args=(
-             SITE_ID_ARG, AT_ARG)),
-    period_verb("queue-entry", "wait-times",
+             SITE_ID_ARG, AT_ARG)), period_verb("queue-entry", "wait-times",
                 "fulfilled wait distribution at a site in a period",
                 queue_reports.wait_time_report,
                 extra=(SITE_ID_ARG,)),
