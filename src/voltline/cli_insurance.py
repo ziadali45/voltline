@@ -32,8 +32,7 @@ INSURANCE_VERBS: tuple[Verb, ...] = (
          args=(arg("--instalments", int, default=12),)),
     Verb("premium-instalment", "pay", "mark a premium instalment paid",
          insurance_ops.pay_premium, with_id=True, args=(
-             arg("--paid-on", date_arg, required=True),
-             arg("--payment-reference", required=True))),
+             arg("--paid-on", date_arg, required=True), arg("--payment-reference", required=True))),
     sweep_verb("premium-instalment", "sweep",
          "flag overdue premiums and lapse policies behind",
          insurance_ops.sweep_premiums),
@@ -45,10 +44,8 @@ INSURANCE_VERBS: tuple[Verb, ...] = (
          insurance_ops.report_claim, with_id=True, args=(
              arg("--incident-on", date_arg, required=True),
              arg("--reported-on", date_arg, required=True),
-             arg("--description", required=True),
-             arg("--claimed-cents", int, required=True),
-             arg("--site-id", int))),
-    Verb("insurance-claim", "assess",
+             arg("--description", required=True), arg("--claimed-cents", int, required=True),
+             arg("--site-id", int))), Verb("insurance-claim", "assess",
          "assess a claim within remaining cover",
          insurance_ops.assess_claim, with_id=True, args=(
              arg("--assessor", required=True),
@@ -65,8 +62,7 @@ INSURANCE_VERBS: tuple[Verb, ...] = (
          "active policies ending soon with claims history",
          insurance_ops.renewals_due, actor=False, args=(
              arg("--today", date_arg, required=True, positional=True),
-             arg("--within-days", int, default=60))),
-    period_verb("insurance-claim", "report",
+             arg("--within-days", int, default=60))), period_verb("insurance-claim", "report",
                 "premium, claims and loss ratio for a period",
                 insurance_ops.insurance_report),
 )

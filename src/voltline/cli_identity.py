@@ -17,8 +17,7 @@ from voltline.domain import identity_ops
 IDENTITY_VERBS: tuple[Verb, ...] = (
     Verb("identity-check", "submit", "submit an identity check",
          identity_ops.submit_check, args=(
-             CUSTOMER_ID_ARG,
-             arg("--document-kind", required=True,
+             CUSTOMER_ID_ARG, arg("--document-kind", required=True,
                  choices=("passport", "driving_licence", "national_id")),
              arg("--document-ref", required=True),
              arg("--submitted-on", date_arg, required=True))),
@@ -31,8 +30,7 @@ IDENTITY_VERBS: tuple[Verb, ...] = (
          identity_ops.review_check, with_id=True, args=(
              arg("--reviewer", required=True),
              arg("--reviewed-on", date_arg, required=True),
-             arg("--approved", bool_arg, default=True),
-             arg("--notes"))),
+             arg("--approved", bool_arg, default=True), arg("--notes"))),
     sweep_verb("identity-check", "sweep-expired",
                "expire approved checks past validity",
                identity_ops.sweep_expired_checks),
