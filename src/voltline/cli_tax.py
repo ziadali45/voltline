@@ -20,8 +20,7 @@ TAX_VERBS: tuple[Verb, ...] = (
     Verb("tax-jurisdiction", "register", "register a tax jurisdiction",
          tax_ops.register_jurisdiction, args=(
              arg("--code", required=True), arg("--name", required=True),
-             arg("--country-code", required=True),
-             arg("--filing-frequency", required=True,
+             arg("--country-code", required=True), arg("--filing-frequency", required=True,
                  choices=FILING_FREQUENCIES),
              arg("--filing-due-days", int, default=30),
              arg("--registration-number"))),
@@ -38,15 +37,11 @@ TAX_VERBS: tuple[Verb, ...] = (
          with_id=True, args=(arg("--ends-on", date_arg, required=True),)),
     Verb("tax-jurisdiction", "rate-for",
          "rate in force for a category on a date", tax_ops.rate_for,
-         with_id=True, actor=False, args=(
-             arg("--category", required=True, choices=TAX_CATEGORIES),
-             arg("--on", date_arg, required=True))),
-    Verb("tax-jurisdiction", "compute",
+         with_id=True, actor=False, args=( arg("--category", required=True, choices=TAX_CATEGORIES),
+             arg("--on", date_arg, required=True))), Verb("tax-jurisdiction", "compute",
          "tax on an amount at the supply-date rate", tax_ops.compute_tax,
-         with_id=True, actor=False, args=(
-             arg("--category", required=True, choices=TAX_CATEGORIES),
-             arg("--on", date_arg, required=True),
-             arg("--taxable-cents", int, required=True))),
+         with_id=True, actor=False, args=( arg("--category", required=True, choices=TAX_CATEGORIES),
+             arg("--on", date_arg, required=True), arg("--taxable-cents", int, required=True))),
     Verb("tax-jurisdiction", "prepare-filing",
          "aggregate charged session tax for a period",
          tax_ops.prepare_filing, with_id=True, args=(
@@ -68,8 +63,7 @@ TAX_VERBS: tuple[Verb, ...] = (
                tax_ops.jurisdiction_summary, with_id=True),
     today_verb("tax-filing", "due", "filings due soon or overdue",
                tax_ops.filings_due,
-               extra=(arg("--within-days", int, default=30),)),
-    period_verb("tax-filing", "report",
+               extra=(arg("--within-days", int, default=30),)), period_verb("tax-filing", "report",
                 "filed tax burden for periods ending in range",
                 tax_ops.tax_report),
 )
