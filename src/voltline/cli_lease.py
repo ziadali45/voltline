@@ -42,8 +42,7 @@ LEASE_VERBS: tuple[Verb, ...] = (
              arg("--basis", required=True))),
     Verb("lease-payment", "pay", "mark a rent instalment paid",
          lease_ops.pay_rent, with_id=True, args=(
-             arg("--paid-on", date_arg, required=True),
-             arg("--payment-reference", required=True))),
+             arg("--paid-on", date_arg, required=True), arg("--payment-reference", required=True))),
     reason_verb("lease-payment", "waive", "waive due rent with grounds recorded",
          lease_ops.waive_rent),
     sweep_verb("lease-payment", "sweep-late", "flag due rent past its due date",
@@ -55,8 +54,7 @@ LEASE_VERBS: tuple[Verb, ...] = (
              arg("--use-break", bool_arg))),
     Verb("site-lease", "end", "close a lease once rent is settled",
          lease_ops.end_lease, with_id=True, args=(
-             arg("--ended-on", date_arg, required=True),
-             REASON_ARG)),
+             arg("--ended-on", date_arg, required=True), REASON_ARG)),
     today_verb("site-lease", "summary",
          "rent position, next instalment and break countdown",
          lease_ops.lease_summary, with_id=True),
