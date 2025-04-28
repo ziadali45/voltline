@@ -30,8 +30,7 @@ TERMINAL_VERBS: tuple[Verb, ...] = (
          terminal_ops.record_sale, with_id=True, args=(
              AMOUNT_CENTS_ARG, arg("--card-last4", required=True),
              arg("--sold-on", date_arg, required=True),
-             arg("--approved", bool_arg, default=True),
-             arg("--auth-code"), arg("--decline-reason"),
+             arg("--approved", bool_arg, default=True), arg("--auth-code"), arg("--decline-reason"),
              arg("--customer-id", int))),
     Verb("terminal-sale", "refund", "refund part or all of a sale",
          terminal_ops.refund_sale, with_id=True,

@@ -41,8 +41,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
              arg("--reference"))),
     Verb("service-contract", "activate", "activate a current draft contract",
          service_ops.activate_service_contract, with_id=True, args=(
-             TODAY_DATE_ARG,)),
-    Verb("service-contract", "suspend", "suspend an active contract",
+             TODAY_DATE_ARG,)), Verb("service-contract", "suspend", "suspend an active contract",
          service_ops.suspend_service_contract, with_id=True),
     Verb("service-contract", "resume", "resume a suspended contract",
          service_ops.resume_service_contract, with_id=True),
@@ -56,14 +55,12 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
          service_ops.schedule_inspection, args=(
              arg("--charge-point-id", int, required=True),
              arg("--kind", required=True, choices=INSPECTION_KINDS),
-             arg("--scheduled-for", date_arg, required=True),
-             arg("--inspector"))),
+             arg("--scheduled-for", date_arg, required=True), arg("--inspector"))),
     Verb("inspection", "start", "start a scheduled inspection",
          service_ops.start_inspection, with_id=True),
     Verb("inspection", "complete", "score an inspection; score decides pass/fail",
          service_ops.complete_inspection, with_id=True, args=(
-             arg("--score", int, required=True),
-             arg("--completed-on", date_arg, required=True),
+             arg("--score", int, required=True), arg("--completed-on", date_arg, required=True),
              arg("--findings"))),
     Verb("inspection", "waive", "waive a scheduled inspection with a reason",
          service_ops.waive_inspection, with_id=True, args=(
@@ -74,8 +71,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
              arg("--limit", int, default=50))),
     Verb("warranty-claim", "file", "file a warranty claim for a charge point",
          service_ops.file_warranty_claim, args=(
-             arg("--charge-point-id", int, required=True),
-             arg("--vendor", required=True),
+             arg("--charge-point-id", int, required=True), arg("--vendor", required=True),
              arg("--claimed-on", date_arg, required=True),
              AMOUNT_CENTS_ARG, arg("--fault-id", int), arg("--reference"))),
     Verb("warranty-claim", "review", "mark a filed claim under review",
@@ -112,8 +108,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
              arg("--storage-unit-id", int, required=True),
              arg("--direction", required=True, choices=DISPATCH_DIRECTIONS),
              arg("--reason", required=True, choices=DISPATCH_REASONS),
-             arg("--starts-at", ts_arg, required=True),
-             arg("--ends-at", ts_arg, required=True),
+             arg("--starts-at", ts_arg, required=True), arg("--ends-at", ts_arg, required=True),
              arg("--planned-energy-mwh", int, required=True))),
     Verb("storage-dispatch", "start", "start a scheduled dispatch",
          energy_ops.start_dispatch, with_id=True),
@@ -129,8 +124,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
     Verb("renewable-certificate", "register", "register an issued certificate",
          energy_ops.register_certificate, args=(
              SITE_ID_ARG, arg("--source", required=True, choices=CERTIFICATE_SOURCES),
-             arg("--serial", required=True),
-             arg("--period-start", date_arg, required=True),
+             arg("--serial", required=True), arg("--period-start", date_arg, required=True),
              arg("--period-end", date_arg, required=True),
              arg("--energy-mwh", int, required=True), arg("--registry"))),
     Verb("renewable-certificate", "retire", "retire a certificate against sales",
@@ -142,8 +136,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
     Verb("renewable-certificate", "sweep-expired",
          "expire certificates a full period past their end",
          energy_ops.sweep_expired_certificates, args=(
-             TODAY_DATE_ARG,)),
-    Verb("renewable-certificate", "coverage",
+             TODAY_DATE_ARG,)), Verb("renewable-certificate", "coverage",
          "retired certificate energy against site sales",
          energy_ops.certificate_coverage, actor=False, args=(
              arg("--site-id", int, required=True, positional=True),
