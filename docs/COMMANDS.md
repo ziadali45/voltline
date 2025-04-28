@@ -66,7 +66,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `vulnerability`, `patch-release`, `patch-deployment`,
 `upkeep-plan`, `upkeep-visit`, `upkeep-issue`,
 `battery-passport`, `battery-health-test`, `battery-repurpose`,
-`identity-check`, `identity-document`, `verification-review`.
+`identity-check`, `identity-document`, `verification-review`,
+`tender`, `tender-bid`, `tender-award`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
