@@ -22,8 +22,7 @@ UPKEEP_VERBS: tuple[Verb, ...] = (
              arg("--starts-on", date_arg, required=True))),
     Verb("upkeep-plan", "set-status", "pause, resume or end a plan",
          upkeep_ops.set_plan_status, with_id=True, args=(
-             arg("--status", required=True,
-                 choices=("active", "paused", "ended")),)),
+             arg("--status", required=True, choices=("active", "paused", "ended")),)),
     Verb("upkeep-plan", "schedule", "schedule the next upkeep visit",
          upkeep_ops.schedule_visit, with_id=True),
     Verb("upkeep-visit", "complete", "complete a visit with its score",
@@ -35,8 +34,7 @@ UPKEEP_VERBS: tuple[Verb, ...] = (
                upkeep_ops.sweep_missed_visits),
     Verb("upkeep-visit", "raise-issue", "raise an issue from a visit",
          upkeep_ops.raise_issue, with_id=True, args=(
-             arg("--description", required=True),
-             arg("--raised-on", date_arg, required=True))),
+             arg("--description", required=True), arg("--raised-on", date_arg, required=True))),
     Verb("upkeep-issue", "resolve", "resolve an upkeep issue",
          upkeep_ops.resolve_issue, with_id=True, args=(
              arg("--resolved-on", date_arg, required=True),
