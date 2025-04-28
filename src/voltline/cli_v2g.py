@@ -32,8 +32,7 @@ V2G_VERBS: tuple[Verb, ...] = (
          args=(arg("--withdrawn-on", date_arg, required=True),)),
     Verb("v2g-enrolment", "schedule", "schedule a discharge window",
          v2g_ops.schedule_dispatch, with_id=True, args=(
-             arg("--starts-at", ts_arg, required=True),
-             arg("--ends-at", ts_arg, required=True),
+             arg("--starts-at", ts_arg, required=True), arg("--ends-at", ts_arg, required=True),
              arg("--target-kw", int, required=True))),
     Verb("v2g-dispatch", "start", "begin discharging a dispatch",
          v2g_ops.start_dispatch, with_id=True,
@@ -52,8 +51,7 @@ V2G_VERBS: tuple[Verb, ...] = (
     Verb("customer", "pay-v2g-earnings",
          "pay all accrued V2G earnings for a customer",
          v2g_ops.pay_earnings, with_id=True, args=(
-             arg("--paid-on", date_arg, required=True),
-             arg("--payout-reference", required=True))),
+             arg("--paid-on", date_arg, required=True), arg("--payout-reference", required=True))),
     Verb("v2g-earning", "void", "void an accrued V2G earning",
          v2g_ops.void_earning, with_id=True),
     today_verb("v2g-enrolment", "summary",
@@ -62,8 +60,7 @@ V2G_VERBS: tuple[Verb, ...] = (
     today_verb("v2g-dispatch", "upcoming",
                "scheduled dispatches inside the horizon",
                v2g_ops.upcoming_dispatches,
-               extra=(arg("--within-days", int, default=7),)),
-    period_verb("v2g-dispatch", "report",
+               extra=(arg("--within-days", int, default=7),)), period_verb("v2g-dispatch", "report",
                 "dispatch reliability and earnings in a period",
                 v2g_ops.v2g_report),
 )
