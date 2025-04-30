@@ -13,8 +13,13 @@ from datetime import date
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
+    count_by,
+    horizon_after,
+    horizon_window,
     insert,
     load,
+    permille_of,
     require_positive_cents,
     require_status,
     require_text,
@@ -115,3 +120,95 @@ def score_bids(conn: sqlite3.Connection, tender_id: int, *, actor: str,
         return {"tender_id": tender_id, "scored": scored,
                 "leading_bid_id": best["bid_id"]}
 
+
+def award_tender(conn: sqlite3.Connection, tender_id: int, *,
+                 actor: str, bid_id: int, awarded_on: date) -> Record:
+    """Award a tender to one scored bid, rejecting the rest."""
+    with transaction(conn):
+        tender = load(conn, "tender", tender_id)
+        require_status(tender, "tender", ("evaluating",), "award")
+        bid = load(conn, "tender_bid", bid_id)
+        if as_int(bid, "tender_id") != tender_id:
+            raise ValidationError("bid belongs to another tender",
+                                  code="bid_tender_mismatch")
+        require_status(bid, "tender_bid", ("shortlisted",), "award")
+        others = conn.execute(
+            "SELECT id FROM tender_bids WHERE tender_id = ? AND id != ?"
+            " AND status IN ('submitted', 'shortlisted') ORDER BY id",
+            (tender_id, bid_id)).fetchall()
+        for row in others:
+            apply(conn, "tender_bid", int(row["id"]), actor,
+                  status="rejected")
+        apply(conn, "tender_bid", bid_id, actor, status="won")
+        apply(conn, "tender", tender_id, actor, status="awarded")
+        return insert(conn, "tender_award", actor, tender_id=tender_id,
+                      tender_bid_id=bid_id, status="awarded",
+                      awarded_on=awarded_on.isoformat(),
+                      amount_cents=as_int(bid, "amount_cents"),
+                      saving_cents=as_int(tender, "budget_cents")
+                      - as_int(bid, "amount_cents"))
+
+
+def sign_award(conn: sqlite3.Connection, award_id: int, *, actor: str) -> Record:
+    """Mark a tender award signed."""
+    return transition(conn, "tender_award", award_id, actor=actor,
+                      allowed=("awarded",), target="signed", verb="sign")
+
+
+def tender_summary(conn: sqlite3.Connection, tender_id: int) -> Record:
+    """One tender: bids, spread against budget and the winner."""
+    tender = load(conn, "tender", tender_id)
+    bids = conn.execute(
+        "SELECT status, amount_cents, total_score_x100, supplier"
+        " FROM tender_bids WHERE tender_id = ?", (tender_id,)).fetchall()
+    amounts = [int(row["amount_cents"]) for row in bids]
+    winner = [row for row in bids if row["status"] == "won"]
+    return {"tender_id": tender_id, "title": tender["title"],
+            "status": tender["status"],
+            "budget_cents": as_int(tender, "budget_cents"),
+            "bids": len(bids),
+            "bids_by_status": count_by(row["status"] for row in bids),
+            "lowest_cents": min(amounts) if amounts else None,
+            "highest_cents": max(amounts) if amounts else None,
+            "winner": str(winner[0]["supplier"]) if winner else None}
+
+
+def tenders_closing(conn: sqlite3.Connection, today: date, *,
+                    within_days: int = 14) -> Record:
+    """Open tenders whose deadline falls in the horizon."""
+    tender_horizon = horizon_after(today, within_days)
+    rows = conn.execute(
+        "SELECT id, title, deadline_on FROM tenders WHERE status = 'open'"
+        " AND deadline_on <= ? ORDER BY deadline_on, id",
+        (tender_horizon.isoformat(),)).fetchall()
+    closing = [{"tender_id": int(row["id"]),
+                "title": str(row["title"]),
+                "deadline_on": str(row["deadline_on"]),
+                "overdue": str(row["deadline_on"]) < today.isoformat()}
+               for row in rows]
+    return {**horizon_window(today, within_days), "closing": closing,
+            "tender_count": len(closing)}
+
+
+def tender_report(conn: sqlite3.Connection, start: date,
+                  end: date) -> Record:
+    """Tenders opened and awards made in a period."""
+    period = checked_period(start, end)
+    tenders = conn.execute(
+        "SELECT status, budget_cents FROM tenders"
+        " WHERE opens_on >= ? AND opens_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    awards = conn.execute(
+        "SELECT amount_cents, saving_cents FROM tender_awards"
+        " WHERE awarded_on >= ? AND awarded_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    budget = sum(int(row["budget_cents"]) for row in tenders)
+    saving = sum(int(row["saving_cents"]) for row in awards)
+    return {"period": period, "tenders": len(tenders),
+            "tenders_by_status": count_by(row["status"] for row in tenders),
+            "budget_cents": budget, "awards": len(awards),
+            "awarded_cents": sum(int(row["amount_cents"])
+                                 for row in awards),
+            "saving_cents": saving,
+            "saving_permille": permille_of(saving, budget)
+            if budget else None}
