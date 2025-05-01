@@ -18,8 +18,9 @@ from datetime import datetime, timedelta
 
 from voltline.domain.common import apply, as_int, as_str, insert, load, require_status
 from voltline.errors import ConflictError, StateError, ValidationError
+from voltline.specs import get_entity
 from voltline.specs_queue import QUEUE_PRIORITIES
-from voltline.store import Record, transaction
+from voltline.store import Record, transaction, visible_record
 from voltline.timeutil import format_ts, parse_ts, resolve_moment
 
 _PRIORITY_RANK = {name: rank for rank, name in enumerate(QUEUE_PRIORITIES)}
@@ -132,10 +133,11 @@ def join_queue(
 def waiting_entries(conn: sqlite3.Connection, site_id: int,
                      priority_enabled: bool) -> list[Record]:
     rows = conn.execute(
-        "SELECT id, priority, joined_at FROM queue_entries"
+        "SELECT * FROM queue_entries"
         " WHERE site_id = ? AND status = 'waiting'",
         (site_id,)).fetchall()
-    entries = [load(conn, "queue_entry", int(row["id"])) for row in rows]
+    entry_entity = get_entity("queue_entry")
+    entries = [visible_record(entry_entity, row) for row in rows]
 
     def order(entry: Record) -> tuple[int, str, int]:
         rank = _PRIORITY_RANK[as_str(entry, "priority")] if priority_enabled else 0
@@ -146,14 +148,15 @@ def waiting_entries(conn: sqlite3.Connection, site_id: int,
 
 def _free_connectors(conn: sqlite3.Connection, site_id: int) -> list[Record]:
     rows = conn.execute(
-        "SELECT c.id FROM connectors c"
+        "SELECT c.* FROM connectors c"
         " JOIN charge_points cp ON cp.id = c.charge_point_id"
         " WHERE cp.site_id = ? AND c.status = 'available'"
         " AND cp.status = 'online'"
         " AND NOT EXISTS (SELECT 1 FROM queue_offers o"
         "                 WHERE o.connector_id = c.id AND o.status = 'pending')"
         " ORDER BY c.max_power_kw DESC, c.id", (site_id,)).fetchall()
-    return [load(conn, "connector", int(row["id"])) for row in rows]
+    connector_entity = get_entity("connector")
+    return [visible_record(connector_entity, row) for row in rows]
 
 
 def offer_next(conn: sqlite3.Connection, *, actor: str, site_id: int,
