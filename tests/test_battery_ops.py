@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, cli_json, make
 from voltline.domain import battery_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -82,3 +82,36 @@ def test_battery_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     assert summary["grade"] == "C"
     fleet = cli_json(db_path, "battery-passport", "fleet-health")
     assert fleet["mean_soh_permille"] == 740
+
+
+def test_battery_guards_and_grades(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    assert [battery_ops.health_grade(v) for v in (950, 850, 750, 650)] == [
+        "A", "B", "C", "D"]
+    with pytest.raises(ValidationError) as chemistry:
+        _passport(conn, chemistry="lead_acid")
+    assert chemistry.value.code == "bad_chemistry"
+    with pytest.raises(ValidationError) as capacity:
+        _passport(conn, capacity_mwh=0)
+    assert capacity.value.code == "bad_capacity"
+    car = make(conn, "vehicle", customer_id=rid(network["customer"]))
+    passport = _passport(conn, vehicle_id=rid(car))
+    with pytest.raises(ValidationError) as soh:
+        battery_ops.record_health_test(
+            conn, rid(passport), actor=ACTOR, tested_on=date(2026, 12, 1),
+            soh_permille=1001, cycle_count=1, tester="Lab")
+    assert soh.value.code == "bad_soh"
+    with pytest.raises(ValidationError) as cycles:
+        battery_ops.record_health_test(
+            conn, rid(passport), actor=ACTOR, tested_on=date(2026, 12, 1),
+            soh_permille=900, cycle_count=-1, tester="Lab")
+    assert cycles.value.code == "bad_cycle_count"
+    battery_ops.remove_battery(conn, rid(passport), actor=ACTOR)
+    with pytest.raises(ValidationError) as destination:
+        battery_ops.repurpose_battery(
+            conn, rid(passport), actor=ACTOR, destination="landfill",
+            recipient="Tip", assigned_on=date(2026, 12, 5))
+    assert destination.value.code == "bad_destination"
+    recycled = battery_ops.repurpose_battery(
+        conn, rid(passport), actor=ACTOR, destination="recycling",
+        recipient="MetalCo", assigned_on=date(2026, 12, 5))
+    assert recycled["destination"] == "recycling"
