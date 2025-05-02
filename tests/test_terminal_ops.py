@@ -122,3 +122,29 @@ def test_terminal_cli(db_path: Path, cli_network: dict[str, int]) -> None:
         db_path, "payment-terminal", "settle", terminal_id,
         "--settlement-day", "2026-12-10")
     assert settlement["net_cents"] == 9850
+
+
+def test_terminal_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    with pytest.raises(ValidationError) as fee:
+        _terminal(conn, network, fee_bps=1001)
+    assert fee.value.code == "bad_fee_bps"
+    terminal = _terminal(conn, network)
+    with pytest.raises(ValidationError) as status:
+        terminal_ops.set_terminal_status(
+            conn, rid(terminal), actor=ACTOR, status="registered")
+    assert status.value.code == "bad_terminal_status"
+    with pytest.raises(StateError) as unchanged:
+        terminal_ops.set_terminal_status(
+            conn, rid(terminal), actor=ACTOR, status="active")
+    assert unchanged.value.code == "terminal_unchanged"
+    suspended = terminal_ops.set_terminal_status(
+        conn, rid(terminal), actor=ACTOR, status="suspended",
+        reason="acquirer review")
+    assert suspended["status"] == "suspended"
+    retired = terminal_ops.set_terminal_status(
+        conn, rid(terminal), actor=ACTOR, status="retired")
+    assert retired["status"] == "retired"
+    with pytest.raises(StateError) as gone:
+        terminal_ops.set_terminal_status(
+            conn, rid(terminal), actor=ACTOR, status="active")
+    assert gone.value.code == "terminal_retired"

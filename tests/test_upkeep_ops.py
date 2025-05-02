@@ -10,7 +10,7 @@ import pytest
 
 from conftest import ACTOR, cli_json
 from voltline.domain import upkeep_ops
-from voltline.errors import StateError
+from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
 
 
@@ -76,3 +76,35 @@ def test_upkeep_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     assert completed["fee_cents"] == 4500
     summary = cli_json(db_path, "upkeep-plan", "summary", plan_id)
     assert summary["completion_permille"] == 1000
+
+
+def test_upkeep_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    with pytest.raises(ValidationError) as frequency:
+        upkeep_ops.create_plan(
+            conn, actor=ACTOR, site_id=rid(network["site"]),
+            contractor="CleanCo", frequency_days=91, visit_fee_cents=1,
+            starts_on=date(2026, 12, 1))
+    assert frequency.value.code == "bad_frequency"
+    with pytest.raises(ValidationError) as fee:
+        upkeep_ops.create_plan(
+            conn, actor=ACTOR, site_id=rid(network["site"]),
+            contractor="CleanCo", frequency_days=7, visit_fee_cents=-1,
+            starts_on=date(2026, 12, 1))
+    assert fee.value.code == "bad_visit_fee"
+    plan = _plan(conn, network)
+    with pytest.raises(ValidationError) as status:
+        upkeep_ops.set_plan_status(
+            conn, rid(plan), actor=ACTOR, status="archived")
+    assert status.value.code == "bad_plan_status"
+    paused = upkeep_ops.set_plan_status(
+        conn, rid(plan), actor=ACTOR, status="paused")
+    assert paused["status"] == "paused"
+    resumed = upkeep_ops.set_plan_status(
+        conn, rid(plan), actor=ACTOR, status="active")
+    assert resumed["status"] == "active"
+    visit = upkeep_ops.schedule_visit(conn, rid(plan), actor=ACTOR)
+    with pytest.raises(ValidationError) as score:
+        upkeep_ops.complete_visit(
+            conn, rid(visit), actor=ACTOR,
+            completed_on=date(2026, 12, 1), score=101)
+    assert score.value.code == "bad_score"
