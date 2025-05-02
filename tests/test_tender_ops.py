@@ -10,7 +10,7 @@ import pytest
 
 from conftest import ACTOR, cli_json
 from voltline.domain import tender_ops
-from voltline.errors import ValidationError
+from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
 
 
@@ -79,3 +79,31 @@ def test_tender_cli(db_path: Path, cli_network: dict[str, int]) -> None:
         db_path, "tender", "award", tender_id,
         "--bid-id", str(bid["id"]), "--awarded-on", "2027-01-05")
     assert award["saving_cents"] == 400000
+
+
+def test_tender_guards_and_closing(conn: sqlite3.Connection) -> None:
+    with pytest.raises(ValidationError) as window:
+        tender_ops.create_tender(
+            conn, actor=ACTOR, title="Late", budget_cents=100,
+            opens_on=date(2026, 12, 20), deadline_on=date(2026, 12, 1))
+    assert window.value.code == "deadline_before_open"
+    with pytest.raises(ValidationError) as weight:
+        tender_ops.create_tender(
+            conn, actor=ACTOR, title="Weighted", budget_cents=100,
+            opens_on=date(2026, 12, 1), deadline_on=date(2026, 12, 20),
+            quality_weight_bps=10001)
+    assert weight.value.code == "bad_quality_weight"
+    tender = _tender(conn)
+    with pytest.raises(ValidationError) as status:
+        tender_ops.set_tender_status(
+            conn, rid(tender), actor=ACTOR, status="awarded")
+    assert status.value.code == "bad_tender_status"
+    closing = tender_ops.tenders_closing(
+        conn, date(2026, 12, 10), within_days=14)
+    assert closing["tender_count"] == 1
+    tender_ops.set_tender_status(
+        conn, rid(tender), actor=ACTOR, status="evaluating")
+    with pytest.raises(StateError) as no_bids:
+        tender_ops.score_bids(conn, rid(tender), actor=ACTOR,
+                              quality_scores={})
+    assert no_bids.value.code == "no_bids"
