@@ -125,3 +125,25 @@ def test_voucher_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     assert redemption["amount_cents"] == 2000
     summary = cli_json(db_path, "voucher-batch", "summary", batch_id)
     assert summary["outstanding_cents"] == 3000
+
+
+def test_voucher_guards(conn: sqlite3.Connection) -> None:
+    with pytest.raises(ValidationError) as quantity:
+        _batch(conn, quantity=0)
+    assert quantity.value.code == "bad_quantity"
+    with pytest.raises(ValidationError) as validity:
+        _batch(conn, valid_until=date(2026, 11, 30))
+    assert validity.value.code == "validity_inverted"
+    batch = _batch(conn)
+    with pytest.raises(ValidationError) as status:
+        voucher_ops.set_batch_status(
+            conn, rid(batch), actor=ACTOR, status="draft")
+    assert status.value.code == "bad_batch_status"
+    with pytest.raises(ValidationError) as outside:
+        voucher_ops.issue_voucher(
+            conn, rid(batch), actor=ACTOR, code="LATE-1",
+            issued_on=date(2027, 4, 1))
+    assert outside.value.code == "issue_outside_validity"
+    closed = voucher_ops.set_batch_status(
+        conn, rid(batch), actor=ACTOR, status="closed")
+    assert closed["status"] == "closed"

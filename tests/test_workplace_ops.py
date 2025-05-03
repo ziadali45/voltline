@@ -165,3 +165,31 @@ def test_workplace_cli(db_path: Path, cli_network: dict[str, int]) -> None:
         db_path, "allowance-period", "preview", str(period["id"]))
     assert preview["allowance_mwh"] == 30_000_000
     assert preview["used_mwh"] == 0
+
+
+def test_workplace_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    with pytest.raises(ValidationError) as allowance:
+        _scheme(conn, network, monthly_allowance_mwh=0)
+    assert allowance.value.code == "bad_allowance"
+    with pytest.raises(ValidationError) as overage:
+        _scheme(conn, network, overage_cents_per_kwh=-1)
+    assert overage.value.code == "bad_overage_price"
+    with pytest.raises(ValidationError) as window:
+        _scheme(conn, network, ends_on=date(2026, 11, 30))
+    assert window.value.code == "scheme_ends_before_start"
+    scheme = _scheme(conn, network)
+    with pytest.raises(ValidationError) as status:
+        workplace_ops.set_scheme_status(
+            conn, rid(scheme), actor=ACTOR, status="draft")
+    assert status.value.code == "bad_scheme_status"
+    with pytest.raises(StateError) as unchanged:
+        workplace_ops.set_scheme_status(
+            conn, rid(scheme), actor=ACTOR, status="active")
+    assert unchanged.value.code == "scheme_unchanged"
+    ended = workplace_ops.set_scheme_status(
+        conn, rid(scheme), actor=ACTOR, status="ended")
+    assert ended["status"] == "ended"
+    with pytest.raises(StateError) as gone:
+        workplace_ops.set_scheme_status(
+            conn, rid(scheme), actor=ACTOR, status="active")
+    assert gone.value.code == "scheme_ended"
