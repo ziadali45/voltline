@@ -10,7 +10,7 @@ import pytest
 
 from conftest import ACTOR, cli_json
 from voltline.domain import identity_ops
-from voltline.errors import StateError
+from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
 
 
@@ -82,3 +82,22 @@ def test_identity_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     view = cli_json(
         db_path, "customer", "verification", "1", "--today", "2027-06-01")
     assert view["verified"] is True
+
+
+def test_identity_guards_and_expiring(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    with pytest.raises(ValidationError) as kind:
+        identity_ops.submit_check(
+            conn, actor=ACTOR, customer_id=rid(network["customer"]),
+            document_kind="library_card", document_ref="L-1",
+            submitted_on=date(2026, 12, 1))
+    assert kind.value.code == "bad_document_kind"
+    check = _check(conn, network)
+    identity_ops.attach_document(
+        conn, rid(check), actor=ACTOR, storage_ref="docs/dl.jpg",
+        checksum="abc", uploaded_on=date(2026, 12, 1))
+    identity_ops.review_check(
+        conn, rid(check), actor=ACTOR, reviewer="Mina",
+        reviewed_on=date(2026, 12, 2))
+    expiring = identity_ops.checks_expiring(
+        conn, date(2027, 11, 15), within_days=30)
+    assert expiring["check_count"] == 1
