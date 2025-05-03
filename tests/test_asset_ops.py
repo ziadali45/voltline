@@ -88,3 +88,26 @@ def test_asset_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     assert summary["book_value_cents"] == 110000
     register = cli_json(db_path, "fixed-asset", "register-summary")
     assert register["book_value_cents"] == 110000
+
+
+def test_asset_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    with pytest.raises(ValidationError) as life:
+        _asset(conn, life_months=0)
+    assert life.value.code == "bad_life_months"
+    with pytest.raises(ValidationError) as residual:
+        _asset(conn, residual_cents=120000)
+    assert residual.value.code == "bad_residual"
+    asset = _asset(conn, site_id=rid(network["site"]))
+    with pytest.raises(ValidationError) as month:
+        asset_ops.post_depreciation(
+            conn, rid(asset), actor=ACTOR, period_month=date(2026, 12, 2))
+    assert month.value.code == "bad_period_month"
+    with pytest.raises(ValidationError) as early:
+        asset_ops.post_depreciation(
+            conn, rid(asset), actor=ACTOR, period_month=date(2026, 11, 1))
+    assert early.value.code == "before_in_service"
+    with pytest.raises(ValidationError) as proceeds:
+        asset_ops.dispose_asset(
+            conn, rid(asset), actor=ACTOR, disposed_on=date(2027, 1, 1),
+            proceeds_cents=-1)
+    assert proceeds.value.code == "bad_proceeds"

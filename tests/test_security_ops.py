@@ -86,3 +86,24 @@ def test_security_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     verified = cli_json(
         db_path, "patch-deployment", "verify", str(deployment["id"]))
     assert verified["status"] == "verified"
+
+
+def test_security_guards(conn: sqlite3.Connection) -> None:
+    with pytest.raises(ValidationError) as severity:
+        _vuln(conn, severity="severe")
+    assert severity.value.code == "bad_severity"
+    with pytest.raises(ValidationError) as cvss:
+        _vuln(conn, cvss_x10=101)
+    assert cvss.value.code == "bad_cvss"
+    vuln = _vuln(conn)
+    with pytest.raises(ValidationError) as status:
+        security_ops.set_vuln_status(
+            conn, rid(vuln), actor=ACTOR, status="fixed")
+    assert status.value.code == "bad_vuln_status"
+    mitigated = security_ops.set_vuln_status(
+        conn, rid(vuln), actor=ACTOR, status="mitigated")
+    assert mitigated["status"] == "mitigated"
+    accepted = security_ops.set_vuln_status(
+        conn, rid(vuln), actor=ACTOR, status="accepted",
+        reason="isolated network segment")
+    assert accepted["status"] == "accepted"

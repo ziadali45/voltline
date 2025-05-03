@@ -104,3 +104,28 @@ def test_grant_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     summary = cli_json(
         db_path, "grant-programme", "summary", programme_id)
     assert summary["remaining_cents"] == 800000
+
+
+def test_grant_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    with pytest.raises(ValidationError) as share:
+        _programme(conn, share_bps=0)
+    assert share.value.code == "bad_share_bps"
+    with pytest.raises(ValidationError) as window:
+        _programme(conn, opens_on=date(2027, 7, 1),
+                   closes_on=date(2027, 6, 30))
+    assert window.value.code == "programme_window_inverted"
+    programme = _programme(conn)
+    with pytest.raises(ValidationError) as status:
+        grant_ops.set_programme_status(
+            conn, rid(programme), actor=ACTOR, status="draft")
+    assert status.value.code == "bad_programme_status"
+    claim = _claim(conn, network, programme, 500000)
+    rejected = grant_ops.reject_claim(
+        conn, rid(claim), actor=ACTOR, reason="ineligible costs")
+    assert rejected["status"] == "rejected"
+    with pytest.raises(ValidationError) as outside:
+        grant_ops.submit_claim(
+            conn, rid(programme), actor=ACTOR,
+            site_id=rid(network["site"]), eligible_cents=100,
+            submitted_on=date(2027, 7, 1))
+    assert outside.value.code == "claim_outside_window"
