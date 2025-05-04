@@ -189,3 +189,33 @@ def test_carbon_cli(db_path: Path, cli_network: dict[str, int]) -> None:
              "--kg-co2e", "5000")
     summary = cli_json(db_path, "offset-project", "summary", project_id)
     assert summary["available_kg"] == 5000
+
+
+def test_carbon_guards(conn: sqlite3.Connection) -> None:
+    with pytest.raises(ValidationError) as country:
+        _factor(conn, country_code="EGY")
+    assert country.value.code == "bad_country_code"
+    with pytest.raises(ValidationError) as grams:
+        _factor(conn, grams_co2e_per_kwh=5001)
+    assert grams.value.code == "bad_factor_grams"
+    with pytest.raises(ValidationError) as source:
+        carbon_ops.factor_for(conn, country_code="EG", source="guess",
+                              on=date(2026, 12, 1))
+    assert source.value.code == "bad_factor_source"
+    with pytest.raises(ValidationError) as project_type:
+        _project(conn, project_type="solar")
+    assert project_type.value.code == "bad_project_type"
+    with pytest.raises(ValidationError) as price:
+        _project(conn, price_cents_per_tonne=-1)
+    assert price.value.code == "bad_offset_price"
+    project = _verified(conn)
+    with pytest.raises(ValidationError) as purchase:
+        carbon_ops.purchase_offsets(conn, rid(project), actor=ACTOR,
+                                    kg_co2e=0)
+    assert purchase.value.code == "bad_purchase_kg"
+    with pytest.raises(ValidationError) as retire:
+        carbon_ops.retire_offsets(
+            conn, rid(project), actor=ACTOR, kg_co2e=0,
+            period_start=date(2026, 12, 1), period_end=date(2026, 12, 31),
+            retired_on=date(2027, 1, 5), beneficiary="Fleet")
+    assert retire.value.code == "bad_retirement_kg"
