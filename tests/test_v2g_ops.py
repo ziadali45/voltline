@@ -203,3 +203,32 @@ def test_v2g_cli(db_path: Path, cli_network: dict[str, int]) -> None:
         db_path, "customer", "pay-v2g-earnings", "1",
         "--paid-on", "2027-01-05", "--payout-reference", "V2G-1")
     assert payout["amount_cents"] == 300
+
+
+def test_v2g_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    with pytest.raises(ValidationError) as power:
+        _enrolled(conn, network, max_discharge_kw=0)
+    assert power.value.code == "bad_discharge_kw"
+    with pytest.raises(ValidationError) as price:
+        _enrolled(conn, network, price_cents_per_kwh=0)
+    assert price.value.code == "bad_v2g_price"
+    enrolment = _active(conn, network)
+    with pytest.raises(ValidationError) as window:
+        v2g_ops.schedule_dispatch(
+            conn, rid(enrolment), actor=ACTOR,
+            starts_at=datetime(2026, 12, 10, 19, 0, tzinfo=UTC),
+            ends_at=datetime(2026, 12, 10, 18, 0, tzinfo=UTC),
+            target_kw=5)
+    assert window.value.code == "bad_dispatch_window"
+    with pytest.raises(ValidationError) as target:
+        v2g_ops.schedule_dispatch(
+            conn, rid(enrolment), actor=ACTOR,
+            starts_at=datetime(2026, 12, 10, 18, 0, tzinfo=UTC),
+            ends_at=datetime(2026, 12, 10, 19, 0, tzinfo=UTC),
+            target_kw=0)
+    assert target.value.code == "bad_target_kw"
+    dispatch = _dispatch(conn, enrolment)
+    with pytest.raises(ValidationError) as soc:
+        v2g_ops.start_dispatch(
+            conn, rid(dispatch), actor=ACTOR, start_soc_percent=101)
+    assert soc.value.code == "bad_soc"
