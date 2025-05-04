@@ -170,3 +170,21 @@ def test_fraud_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     risk = cli_json(db_path, "customer", "fraud-risk", "1",
                     "--today", "2026-12-12")
     assert risk["live_risk_score"] == 300
+
+
+def test_fraud_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    with pytest.raises(ValidationError) as exposure:
+        _case(conn, network, exposure_cents=-1)
+    assert exposure.value.code == "bad_exposure"
+    case = _case(conn, network)
+    with pytest.raises(ValidationError) as source:
+        _signal(conn, case, source="rumour")
+    assert source.value.code == "bad_signal_source"
+    with pytest.raises(ValidationError) as score:
+        _signal(conn, case, score=1001)
+    assert score.value.code == "bad_signal_score"
+    with pytest.raises(ValidationError) as outcome:
+        fraud_ops.close_case(
+            conn, rid(case), actor=ACTOR, outcome="guilty",
+            outcome_note="sure", closed_on=date(2026, 12, 11))
+    assert outcome.value.code == "bad_outcome"
