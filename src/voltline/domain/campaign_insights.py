@@ -180,8 +180,7 @@ def campaign_readiness(conn: sqlite3.Connection, campaign_id: int,
                 "charge_point_status": row["charge_point_status"],
                 "classification": classification})
             site_entry = eligible_by_site.setdefault(int(row["site_id"]), {
-                "site_id": row["site_id"], "site_code": row["site_code"],
-                "candidates": 0})
+                "site_id": row["site_id"], "site_code": row["site_code"], "candidates": 0})
             bump(site_entry, "candidates")
     return {
         **_campaign_summary(cluster_campaign), "fleet": len(fleet),

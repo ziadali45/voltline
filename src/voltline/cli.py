@@ -16,17 +16,28 @@ import sys
 
 from voltline import __version__
 from voltline.cli_access import ACCESS_VERBS
+from voltline.cli_asset import ASSET_VERBS
+from voltline.cli_audit import AUDIT_VERBS
+from voltline.cli_battery import BATTERY_VERBS
 from voltline.cli_billing_run import BILLING_RUN_VERBS
+from voltline.cli_calibration import CALIBRATION_VERBS
+from voltline.cli_carbon import CARBON_VERBS
 from voltline.cli_commissioning import COMMISSIONING_VERBS
 from voltline.cli_common import Context, Handler, Verb, register_verbs
+from voltline.cli_connectivity import CONNECTIVITY_VERBS
 from voltline.cli_disputes import DISPUTE_VERBS
 from voltline.cli_entities import register_entity_commands
 from voltline.cli_expansion import EXPANSION_VERBS
 from voltline.cli_experiment import EXPERIMENT_VERBS
 from voltline.cli_finance import FINANCE_VERBS
 from voltline.cli_fleet import FLEET_VERBS
+from voltline.cli_fraud import FRAUD_VERBS
+from voltline.cli_grant import GRANT_VERBS
 from voltline.cli_grid import GRID_VERBS
+from voltline.cli_host import HOST_VERBS
+from voltline.cli_identity import IDENTITY_VERBS
 from voltline.cli_insights import INSIGHT_VERBS
+from voltline.cli_install import INSTALL_VERBS
 from voltline.cli_insurance import INSURANCE_VERBS
 from voltline.cli_lease import LEASE_VERBS
 from voltline.cli_ops import OPS_VERBS
@@ -37,12 +48,21 @@ from voltline.cli_procurement import PROCUREMENT_VERBS
 from voltline.cli_queue import QUEUE_VERBS
 from voltline.cli_referral import REFERRAL_VERBS
 from voltline.cli_safety import SAFETY_VERBS
+from voltline.cli_security import SECURITY_VERBS
 from voltline.cli_splits import CLI_SPLITS_VERBS
 from voltline.cli_subscription import SUBSCRIPTION_VERBS
 from voltline.cli_supply import SUPPLY_VERBS
 from voltline.cli_support import SUPPORT_VERBS
+from voltline.cli_tax import TAX_VERBS
 from voltline.cli_technician import TECHNICIAN_VERBS
+from voltline.cli_tender import TENDER_VERBS
+from voltline.cli_terminal import TERMINAL_VERBS
+from voltline.cli_upkeep import UPKEEP_VERBS
+from voltline.cli_v2g import V2G_VERBS
+from voltline.cli_voucher import VOUCHER_VERBS
+from voltline.cli_webhook import WEBHOOK_VERBS
 from voltline.cli_workflows import WORKFLOW_VERBS
+from voltline.cli_workplace import WORKPLACE_VERBS
 from voltline.errors import PartialError, VoltlineError
 from voltline.observability import (
     capture_exception,
@@ -82,6 +102,26 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     SAFETY_VERBS,
     EXPANSION_VERBS,
     INSURANCE_VERBS,
+    CONNECTIVITY_VERBS,
+    CALIBRATION_VERBS,
+    HOST_VERBS,
+    TAX_VERBS,
+    CARBON_VERBS,
+    V2G_VERBS,
+    WEBHOOK_VERBS,
+    FRAUD_VERBS,
+    INSTALL_VERBS,
+    WORKPLACE_VERBS,
+    VOUCHER_VERBS,
+    TERMINAL_VERBS,
+    AUDIT_VERBS,
+    ASSET_VERBS,
+    GRANT_VERBS,
+    SECURITY_VERBS,
+    UPKEEP_VERBS,
+    BATTERY_VERBS,
+    IDENTITY_VERBS,
+    TENDER_VERBS,
 )
 
 

@@ -74,8 +74,8 @@ def roll_out_campaign(conn: sqlite3.Connection, campaign_id: int, *, actor: str)
             )
         for row in targets:
             apply(conn, "campaign_target", int(row["id"]), actor, status="updating")
-        updated = apply(conn, "firmware_campaign", campaign_id, actor, status="rolling")
-    return {**updated, "targets_updating": len(targets)}
+        rolling_campaign = apply(conn, "firmware_campaign", campaign_id, actor, status="rolling")
+    return {**rolling_campaign, "targets_updating": len(targets)}
 
 
 def report_target(
@@ -93,7 +93,7 @@ def report_target(
         target = load(conn, "campaign_target", target_id)
         require_status(target, "campaign_target", ("updating", "pending"), "report")
         campaign = load(conn, "firmware_campaign", as_int(target, "campaign_id"))
-        updated = apply(conn, "campaign_target", target_id, actor,
+        reported_target = apply(conn, "campaign_target", target_id, actor,
             status=outcome, reported_at=format_ts(resolve_moment(moment)))
         if outcome == "updated":
             apply(conn, "charge_point", as_int(target, "charge_point_id"), actor,
@@ -106,7 +106,7 @@ def report_target(
         if int(remaining["n"]) == 0 and campaign["status"] == "rolling":
             apply(conn, "firmware_campaign", as_int(target, "campaign_id"), actor,
                 status="completed")
-    return updated
+    return reported_target
 
 
 def roll_back_campaign(conn: sqlite3.Connection, campaign_id: int, *, actor: str) -> Record:
@@ -125,8 +125,10 @@ def roll_back_campaign(conn: sqlite3.Connection, campaign_id: int, *, actor: str
             apply(conn, "charge_point", int(row["charge_point_id"]), actor,
                 firmware_version=row["previous_version"])
             apply(conn, "campaign_target", int(row["id"]), actor, status="rolled_back")
-        updated = apply(conn, "firmware_campaign", campaign_id, actor, status="rolled_back")
-    return {**updated, "targets_rolled_back": len(targets)}
+        rolled_back_campaign = apply(
+            conn, "firmware_campaign", campaign_id, actor,
+            status="rolled_back")
+    return {**rolled_back_campaign, "targets_rolled_back": len(targets)}
 
 
 def queue_notification(
@@ -139,9 +141,10 @@ def queue_notification(
     payload_summary: str | None = None,
 ) -> Record:
     with transaction(conn):
-        load(conn, "customer", customer_id)
+        notified_customer = load(conn, "customer", customer_id)
         return insert(conn, "notification", actor,
-            customer_id=customer_id, channel=channel, template=template, status="queued",
+            customer_id=as_int(notified_customer, "id"), channel=channel,
+            template=template, status="queued",
             payload_summary=payload_summary)
 
 

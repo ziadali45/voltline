@@ -17,8 +17,7 @@ T0 = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
 
 
 def _join(conn: sqlite3.Connection, network: dict[str, Record],
-          customer: Record | None = None, *, minutes: int = 0,
-          **kw: object) -> Record:
+          customer: Record | None = None, *, minutes: int = 0, **kw: object) -> Record:
     return queue_ops.join_queue(conn, **{
         "actor": ACTOR,
         "customer_id": rid(customer or network["customer"]),
@@ -29,8 +28,7 @@ def _join(conn: sqlite3.Connection, network: dict[str, Record],
 def _offer(conn: sqlite3.Connection, network: dict[str, Record],
            minutes: int = 5) -> Record:
     return queue_ops.offer_next(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        at=T0 + timedelta(minutes=minutes))
+        conn, actor=ACTOR, site_id=rid(network["site"]), at=T0 + timedelta(minutes=minutes))
 
 
 def test_join_refuses_duplicate_suspended_and_wrong_vehicle(
@@ -46,17 +44,17 @@ def test_join_refuses_duplicate_suspended_and_wrong_vehicle(
     with pytest.raises(StateError):
         _join(conn, network, suspended, minutes=2)
 
-    other = make(conn, "customer")
-    vehicle = make(conn, "vehicle", customer_id=rid(other))
+    queued_customer = make(conn, "customer")
+    vehicle = make(conn, "vehicle", customer_id=rid(queued_customer))
     with pytest.raises(StateError) as owner:
-        _join(conn, network, other, minutes=3,
+        _join(conn, network, queued_customer, minutes=3,
               vehicle_id=rid(make(conn, "vehicle",
                                   customer_id=rid(network["customer"]))))
     assert owner.value.code == "vehicle_owner"
-    chademo = make(conn, "vehicle", customer_id=rid(other),
+    chademo = make(conn, "vehicle", customer_id=rid(queued_customer),
                    connector_standard="chademo")
     with pytest.raises(StateError) as mismatch:
-        _join(conn, network, other, minutes=4, vehicle_id=rid(chademo))
+        _join(conn, network, queued_customer, minutes=4, vehicle_id=rid(chademo))
     assert mismatch.value.code == "plug_mismatch"
     assert vehicle["connector_standard"] == "ccs"
 
@@ -162,16 +160,14 @@ def test_expire_sweep_requeues_then_closes_and_late_answer_refused(
     assert late.value.code == "offer_expired"
 
     swept = queue_ops.expire_offers(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        at=T0 + timedelta(minutes=6))
+        conn, actor=ACTOR, site_id=rid(network["site"]), at=T0 + timedelta(minutes=6))
     assert swept["requeued_entry_ids"] == [entry["id"]]
     assert swept["closed_entry_ids"] == []
     assert status_of(conn, "connector", rid(network["connector"])) == "available"
 
     _offer(conn, network, minutes=7)
     swept_again = queue_ops.expire_offers(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        at=T0 + timedelta(minutes=13))
+        conn, actor=ACTOR, site_id=rid(network["site"]), at=T0 + timedelta(minutes=13))
     assert swept_again["closed_entry_ids"] == [entry["id"]]
     assert status_of(conn, "queue_entry", rid(entry)) == "expired"
 
@@ -200,11 +196,11 @@ def test_cancel_offered_entry_frees_connector(
 ) -> None:
     entry = _join(conn, network)
     _offer(conn, network)
-    cancelled = queue_ops.cancel_entry(
+    cancelled_entry = queue_ops.cancel_entry(
         conn, rid(entry), actor=ACTOR, at=T0 + timedelta(minutes=7),
         reason="changed plans")
-    assert cancelled["status"] == "cancelled"
-    assert cancelled["close_reason"] == "changed plans"
+    assert cancelled_entry["status"] == "cancelled"
+    assert cancelled_entry["close_reason"] == "changed plans"
     assert status_of(conn, "connector", rid(network["connector"])) == "available"
     with pytest.raises(StateError):
         queue_ops.cancel_entry(conn, rid(entry), actor=ACTOR)

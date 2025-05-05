@@ -20,8 +20,10 @@ from voltline.domain.common import (
     as_int,
     as_opt_int,
     as_str,
+    horizon_after,
     insert,
     load,
+    period_pair,
     permille_of,
     require_positive_cents,
     require_status,
@@ -38,8 +40,7 @@ _DEFAULT_EVIDENCE_DAYS = 7
 def _processed_refunds(conn: sqlite3.Connection, payment_id: int) -> int:
     row = conn.execute(
         "SELECT COALESCE(SUM(amount_cents), 0) AS total FROM refunds"
-        " WHERE payment_id = ? AND status = 'processed'",
-        (payment_id,)).fetchone()
+        " WHERE payment_id = ? AND status = 'processed'", (payment_id,)).fetchone()
     return int(row["total"])
 
 
@@ -125,8 +126,7 @@ def submit_evidence(
             submitted_at=format_ts(moment), note=note)
 
 
-def mark_under_review(conn: sqlite3.Connection, dispute_id: int, *,
-                      actor: str) -> Record:
+def mark_under_review(conn: sqlite3.Connection, dispute_id: int, *, actor: str) -> Record:
     """Send an opened dispute to the processor with its evidence.
 
     Review without evidence is a foregone loss, so at least one
@@ -143,8 +143,7 @@ def mark_under_review(conn: sqlite3.Connection, dispute_id: int, *,
             raise StateError(
                 f"dispute {dispute_id} has no evidence to review",
                 code="dispute_without_evidence")
-        return apply(conn, "payment_dispute", dispute_id, actor,
-                     status="under_review")
+        return apply(conn, "payment_dispute", dispute_id, actor, status="under_review")
 
 
 def _claw_back(conn: sqlite3.Connection, actor: str, dispute: Record) -> None:
@@ -157,9 +156,9 @@ def _claw_back(conn: sqlite3.Connection, actor: str, dispute: Record) -> None:
     amount = as_int(dispute, "amount_cents")
     fee = as_int(dispute, "fee_cents")
     customer_id = as_int(dispute, "customer_id")
-    customer = load(conn, "customer", customer_id)
+    clawback_customer = load(conn, "customer", customer_id)
     apply(conn, "customer", customer_id, actor,
-          balance_cents=as_int(customer, "balance_cents") + amount + fee)
+          balance_cents=as_int(clawback_customer, "balance_cents") + amount + fee)
     payment = load(conn, "payment", as_int(dispute, "payment_id"))
     invoice_id = as_opt_int(payment, "invoice_id")
     if invoice_id is not None:
@@ -180,16 +179,15 @@ def _claw_back(conn: sqlite3.Connection, actor: str, dispute: Record) -> None:
 
 
 def accept_dispute(conn: sqlite3.Connection, dispute_id: int, *, actor: str,
-                   at: datetime | None = None,
-                   outcome_reason: str | None = None) -> Record:
+                   at: datetime | None = None, outcome_reason: str | None = None) -> Record:
     """Accept the chargeback without contesting it; money claws back."""
-    moment = resolve_moment(at)
+    accepted_at = resolve_moment(at)
     with transaction(conn):
         dispute = load(conn, "payment_dispute", dispute_id)
         require_status(dispute, "payment_dispute", _OPEN_STATUSES, "accept")
         _claw_back(conn, actor, dispute)
         return apply(conn, "payment_dispute", dispute_id, actor,
-                     status="accepted", resolved_at=format_ts(moment),
+                     status="accepted", resolved_at=format_ts(accepted_at),
                      outcome_reason=outcome_reason or "accepted without contest")
 
 
@@ -204,7 +202,7 @@ def resolve_dispute(conn: sqlite3.Connection, dispute_id: int, *, actor: str,
     if outcome not in ("won", "lost"):
         raise ValidationError(f"dispute outcome must be won or lost, not"
                               f" {outcome!r}", code="bad_dispute_outcome")
-    moment = resolve_moment(at)
+    resolved_at = resolve_moment(at)
     with transaction(conn):
         dispute = load(conn, "payment_dispute", dispute_id)
         require_status(dispute, "payment_dispute", ("under_review",),
@@ -212,7 +210,7 @@ def resolve_dispute(conn: sqlite3.Connection, dispute_id: int, *, actor: str,
         if outcome == "lost":
             _claw_back(conn, actor, dispute)
         return apply(conn, "payment_dispute", dispute_id, actor,
-                     status=outcome, resolved_at=format_ts(moment),
+                     status=outcome, resolved_at=format_ts(resolved_at),
                      outcome_reason=outcome_reason)
 
 
@@ -224,11 +222,8 @@ def dispute_deadlines(conn: sqlite3.Connection, at: datetime | None = None,
     row carries its evidence count, because a case with nothing
     submitted needs work before one already bundled.
     """
-    if within_days < 0:
-        raise ValidationError("within_days must not be negative",
-                              code="bad_within_days")
-    moment = resolve_moment(at)
-    horizon = moment + timedelta(days=within_days)
+    deadline_at = resolve_moment(at)
+    horizon = horizon_after(deadline_at, within_days)
     rows = conn.execute(
         "SELECT d.id, d.payment_id, d.customer_id, d.amount_cents,"
         " d.evidence_due_at, d.status,"
@@ -244,14 +239,12 @@ def dispute_deadlines(conn: sqlite3.Connection, at: datetime | None = None,
         due = parse_ts(str(row["evidence_due_at"]))
         deadlines.append({
             "dispute_id": int(row["id"]), "payment_id": int(row["payment_id"]),
-            "customer_id": int(row["customer_id"]),
-            "amount_cents": int(row["amount_cents"]),
-            "status": str(row["status"]),
-            "evidence_due_at": str(row["evidence_due_at"]),
+            "customer_id": int(row["customer_id"]), "amount_cents": int(row["amount_cents"]),
+            "status": str(row["status"]), "evidence_due_at": str(row["evidence_due_at"]),
             "evidence_items": int(row["evidence_items"]),
-            "overdue": due < moment,
-            "hours_remaining": int((due - moment).total_seconds() // 3600)})
-    return {"at": format_ts(moment), "within_days": within_days,
+            "overdue": due < deadline_at,
+            "hours_remaining": int((due - deadline_at).total_seconds() // 3600)})
+    return {"at": format_ts(deadline_at), "within_days": within_days,
             "deadlines": deadlines,
             "overdue": sum(1 for item in deadlines if item["overdue"]),
             "amount_at_risk_cents": sum(
@@ -268,8 +261,7 @@ def dispute_report(conn: sqlite3.Connection, start: date,
     """
     bounds = period_bounds(start, end)
     rows = conn.execute(
-        "SELECT status, COUNT(*) AS cases,"
-        " COALESCE(SUM(amount_cents), 0) AS amount,"
+        "SELECT status, COUNT(*) AS cases," " COALESCE(SUM(amount_cents), 0) AS amount,"
         " COALESCE(SUM(fee_cents), 0) AS fees"
         " FROM payment_disputes"
         " WHERE opened_at >= ? AND opened_at < ? GROUP BY status",
@@ -288,13 +280,11 @@ def dispute_report(conn: sqlite3.Connection, start: date,
         return as_int(entry, "amount_cents") if entry is not None else 0
 
     decided = cases("won") + cases("lost")
-    return {"period": [start.isoformat(), end.isoformat()],
-            "by_status": by_status,
+    return {"period": period_pair(start, end), "by_status": by_status,
             "opened_cases": sum(as_int(entry, "cases")
                                 for entry in by_status.values()),
             "open_amount_cents": sum(amount(status)
-                                     for status in _OPEN_STATUSES),
-            "decided_cases": decided,
+                                     for status in _OPEN_STATUSES), "decided_cases": decided,
             "win_permille": (permille_of(cases("won"), decided)
                              if decided else None)}
 
@@ -307,12 +297,11 @@ def customer_dispute_history(conn: sqlite3.Connection,
     contests or three simultaneously open cases mark an account
     whose payments keep reversing.
     """
-    load(conn, "customer", customer_id)
+    disputing_customer = load(conn, "customer", customer_id)
     rows = conn.execute(
-        "SELECT status, COUNT(*) AS cases,"
-        " COALESCE(SUM(amount_cents), 0) AS amount"
+        "SELECT status, COUNT(*) AS cases," " COALESCE(SUM(amount_cents), 0) AS amount"
         " FROM payment_disputes WHERE customer_id = ? GROUP BY status",
-        (customer_id,)).fetchall()
+        (as_int(disputing_customer, "id"),)).fetchall()
     by_status = {str(row["status"]): {"cases": int(row["cases"]),
                                       "amount_cents": int(row["amount"])}
                  for row in rows}
@@ -323,5 +312,4 @@ def customer_dispute_history(conn: sqlite3.Connection,
             "open_cases": open_cases, "lost_cases": lost_cases,
             "open_amount_cents": sum(
                 by_status.get(status, {"amount_cents": 0})["amount_cents"]
-                for status in _OPEN_STATUSES),
-            "repeat_risk": lost_cases >= 2 or open_cases >= 3}
+                for status in _OPEN_STATUSES), "repeat_risk": lost_cases >= 2 or open_cases >= 3}

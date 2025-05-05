@@ -11,13 +11,16 @@ trusting the assessor's arithmetic.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, timedelta
+from datetime import date
 
 from voltline.domain.common import (
     apply,
     as_int,
     as_str,
+    checked_period,
     count_by,
+    horizon_after,
+    horizon_window,
     insert,
     load,
     permille_of,
@@ -27,7 +30,7 @@ from voltline.domain.common import (
 from voltline.errors import StateError, ValidationError
 from voltline.specs_insurance import COVER_KINDS
 from voltline.store import Record, transaction
-from voltline.timeutil import add_months, require_period
+from voltline.timeutil import add_months
 
 
 def quote_policy(conn: sqlite3.Connection, *, actor: str, insurer: str,
@@ -65,8 +68,7 @@ def quote_policy(conn: sqlite3.Connection, *, actor: str, insurer: str,
         return insert(conn, "insurance_policy", actor, site_id=site_id,
                       insurer=insurer, policy_number=policy_number,
                       cover_kind=cover_kind, status="quoted",
-                      starts_on=starts_on.isoformat(),
-                      ends_on=ends_on.isoformat(),
+                      starts_on=starts_on.isoformat(), ends_on=ends_on.isoformat(),
                       sum_insured_cents=sum_insured_cents,
                       excess_cents=excess_cents,
                       annual_premium_cents=annual_premium_cents, broker=broker)
@@ -91,8 +93,7 @@ def activate_policy(conn: sqlite3.Connection, policy_id: int, *,
                    insurance_policy_id=policy_id, status="due",
                    due_on=add_months(start, index).isoformat(),
                    amount_cents=base + (remainder if index == 0 else 0))
-        updated = apply(conn, "insurance_policy", policy_id, actor,
-                        status="active")
+        updated = apply(conn, "insurance_policy", policy_id, actor, status="active")
         return {"policy": updated, "instalments_created": instalments,
                 "first_instalment_cents": base + remainder,
                 "regular_instalment_cents": base}
@@ -101,8 +102,7 @@ def activate_policy(conn: sqlite3.Connection, policy_id: int, *,
 def pay_premium(conn: sqlite3.Connection, instalment_id: int, *, actor: str,
                 paid_on: date, payment_reference: str) -> Record:
     """Mark a premium instalment paid."""
-    payment_reference = require_text(payment_reference,
-                                     "premium payment needs its reference",
+    payment_reference = require_text(payment_reference, "premium payment needs its reference",
                                      code="blank_payment_reference")
     with transaction(conn):
         instalment = load(conn, "premium_instalment", instalment_id)
@@ -115,8 +115,7 @@ def pay_premium(conn: sqlite3.Connection, instalment_id: int, *, actor: str,
                      payment_reference=payment_reference)
 
 
-def sweep_premiums(conn: sqlite3.Connection, *, actor: str,
-                   today: date) -> Record:
+def sweep_premiums(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Flag overdue premiums and lapse policies two instalments behind."""
     with transaction(conn):
         overdue = conn.execute(
@@ -132,8 +131,7 @@ def sweep_premiums(conn: sqlite3.Connection, *, actor: str,
             " FROM premium_instalments WHERE status = 'overdue'"
             " GROUP BY insurance_policy_id HAVING n >= 2").fetchall()
         for row in behind:
-            policy = load(conn, "insurance_policy",
-                          int(row["insurance_policy_id"]))
+            policy = load(conn, "insurance_policy", int(row["insurance_policy_id"]))
             if as_str(policy, "status") == "active":
                 apply(conn, "insurance_policy", as_int(policy, "id"), actor,
                       status="lapsed")
@@ -142,8 +140,7 @@ def sweep_premiums(conn: sqlite3.Connection, *, actor: str,
                 "policies_lapsed": lapsed}
 
 
-def reinstate_policy(conn: sqlite3.Connection, policy_id: int, *,
-                     actor: str) -> Record:
+def reinstate_policy(conn: sqlite3.Connection, policy_id: int, *, actor: str) -> Record:
     """Reinstate a lapsed policy once overdue premiums are paid."""
     with transaction(conn):
         policy = load(conn, "insurance_policy", policy_id)
@@ -158,8 +155,7 @@ def reinstate_policy(conn: sqlite3.Connection, policy_id: int, *,
             raise StateError(f"policy {policy_id} still has {overdue['n']} "
                              "overdue instalment(s); pay them first",
                              code="premiums_overdue")
-        return apply(conn, "insurance_policy", policy_id, actor,
-                     status="active")
+        return apply(conn, "insurance_policy", policy_id, actor, status="active")
 
 
 def report_claim(conn: sqlite3.Connection, policy_id: int, *, actor: str,
@@ -209,8 +205,7 @@ def assess_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str,
         if as_str(claim, "status") not in ("reported", "assessing"):
             raise StateError(f"claim {claim_id} is {claim['status']}; only "
                              "open claims are assessed", code="claim_not_open")
-        policy = load(conn, "insurance_policy",
-                      as_int(claim, "insurance_policy_id"))
+        policy = load(conn, "insurance_policy", as_int(claim, "insurance_policy_id"))
         already_settled = conn.execute(
             "SELECT COALESCE(SUM(settled_cents), 0) AS n FROM insurance_claims"
             " WHERE insurance_policy_id = ? AND status = 'settled'",
@@ -222,8 +217,7 @@ def assess_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str,
                 f"approval {approved_cents} exceeds remaining cover "
                 f"{headroom} cents (sum insured less settled claims and "
                 "excess)", code="approval_exceeds_cover")
-        return apply(conn, "insurance_claim", claim_id, actor,
-                     status="approved", assessor=assessor,
+        return apply(conn, "insurance_claim", claim_id, actor, status="approved", assessor=assessor,
                      approved_cents=approved_cents)
 
 
@@ -235,8 +229,7 @@ def settle_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str,
         if as_str(claim, "status") != "approved":
             raise StateError(f"claim {claim_id} is {claim['status']}; only "
                              "approved claims settle", code="claim_not_approved")
-        return apply(conn, "insurance_claim", claim_id, actor,
-                     status="settled",
+        return apply(conn, "insurance_claim", claim_id, actor, status="settled",
                      settled_cents=as_int(claim, "approved_cents"),
                      settled_on=settled_on.isoformat())
 
@@ -255,8 +248,7 @@ def reject_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str,
                      status="rejected", rejected_reason=reason)
 
 
-def expire_policies(conn: sqlite3.Connection, *, actor: str,
-                    today: date) -> Record:
+def expire_policies(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Expire active policies whose term has ended."""
     with transaction(conn):
         rows = conn.execute(
@@ -272,16 +264,13 @@ def expire_policies(conn: sqlite3.Connection, *, actor: str,
 def renewals_due(conn: sqlite3.Connection, today: date, *,
                  within_days: int = 60) -> Record:
     """Active policies ending soon, with claims history attached."""
-    if within_days < 0:
-        raise ValidationError("within_days must not be negative",
-                              code="bad_within_days")
-    horizon = today + timedelta(days=within_days)
+    renewal_horizon = horizon_after(today, within_days)
     rows = conn.execute(
         "SELECT id, policy_number, insurer, cover_kind, ends_on,"
         " annual_premium_cents FROM insurance_policies"
         " WHERE status = 'active' AND ends_on >= ? AND ends_on <= ?"
         " ORDER BY ends_on, id",
-        (today.isoformat(), horizon.isoformat())).fetchall()
+        (today.isoformat(), renewal_horizon.isoformat())).fetchall()
     renewals: list[Record] = []
     for row in rows:
         claims = conn.execute(
@@ -299,13 +288,12 @@ def renewals_due(conn: sqlite3.Connection, today: date, *,
             "annual_premium_cents": int(row["annual_premium_cents"]),
             "claims_made": int(claims["n"]),
             "claims_settled_cents": int(claims["settled"])})
-    return {"today": today.isoformat(), "within_days": within_days,
-            "renewals": renewals, "renewal_count": len(renewals)}
+    return {**horizon_window(today, within_days), "renewals": renewals,
+            "renewal_count": len(renewals)}
 
 
 def insurance_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Premium, claims and loss ratio for incidents in a period."""
-    require_period(start, end)
     claims = conn.execute(
         "SELECT status, claimed_cents, settled_cents FROM insurance_claims"
         " WHERE incident_on >= ? AND incident_on <= ?",
@@ -320,8 +308,7 @@ def insurance_report(conn: sqlite3.Connection, start: date, end: date) -> Record
         " WHERE due_on >= ? AND due_on <= ?",
         (start.isoformat(), end.isoformat())).fetchone()
     premium_due = int(premiums["due"])
-    return {"period": [start.isoformat(), end.isoformat()],
-            "claims": len(claims), "by_status": by_status,
+    return {"period": checked_period(start, end), "claims": len(claims), "by_status": by_status,
             "claimed_cents": claimed, "settled_cents": settled,
             "premium_due_cents": premium_due,
             "premium_paid_cents": int(premiums["paid"]),

@@ -32,8 +32,7 @@ COMMISSIONING_PROJECT = entity(
 COMMISSIONING_CHECK = entity(
     "commissioning_check", "commissioning_checks",
     "One acceptance check attempt with its measured evidence.",
-    ref_to("commissioning_project"),
-    enum("kind", CHECK_KINDS, required=True, indexed=True),
+    ref_to("commissioning_project"), enum("kind", CHECK_KINDS, required=True, indexed=True),
     status(CHECK_STATUSES, "pending"),
     integer("attempt", required=True, minimum=1, protected=True),
     text("checker", max_length=120),

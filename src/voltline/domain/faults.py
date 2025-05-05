@@ -88,13 +88,13 @@ def _set_fault_status(
     with transaction(conn):
         fault = load(conn, "fault", fault_id)
         require_status(fault, "fault", allowed, f"mark {target}")
-        values: dict[str, object] = {"status": target}
+        fault_values: dict[str, object] = {"status": target}
         if target in {"resolved", "closed"} and fault.get("resolved_at") is None:
-            values["resolved_at"] = format_ts(resolve_moment(moment))
-        updated = apply(conn, "fault", fault_id, actor, **values)
+            fault_values["resolved_at"] = format_ts(resolve_moment(moment))
+        fault_after_transition = apply(conn, "fault", fault_id, actor, **fault_values)
         if target in {"resolved", "closed"}:
             _restore_equipment(conn, fault, actor=actor)
-    return updated
+    return fault_after_transition
 
 
 def _restore_equipment(conn: sqlite3.Connection, fault: Record, *, actor: str) -> None:
@@ -146,8 +146,7 @@ def schedule_maintenance(
     title: str,
     scheduled_for: date,
     fault_id: int | None = None,
-    technician: str | None = None,
-    estimated_cost_cents: int = 0,
+    technician: str | None = None, estimated_cost_cents: int = 0,
 ) -> Record:
     if estimated_cost_cents < 0:
         raise ValidationError("estimate must not be negative", code="negative_cost")
@@ -191,7 +190,7 @@ def complete_maintenance(
     with transaction(conn):
         job = load(conn, "maintenance_job", job_id)
         require_status(job, "maintenance_job", ("scheduled", "in_progress"), "complete")
-        updated = apply(conn, "maintenance_job", job_id, actor,
+        completed_job = apply(conn, "maintenance_job", job_id, actor,
             status="completed", actual_cost_cents=actual_cost_cents,
             completed_at=format_ts(resolve_moment(moment)))
         charge_point_id = as_int(job, "charge_point_id")
@@ -201,7 +200,7 @@ def complete_maintenance(
                 "faulted" if open_blocking_faults(conn, charge_point_id) else "online"
             )
             apply(conn, "charge_point", charge_point_id, actor, status=restored)
-    return updated
+    return completed_job
 
 
 def cancel_maintenance(conn: sqlite3.Connection, job_id: int, *, actor: str) -> Record:

@@ -1,0 +1,237 @@
+"""Internal audit operations: findings and corrective actions.
+
+A finding is verified only when every corrective action under
+it is done or verified; an audit closes only when no finding
+is open or merely actioned, so closure means the work landed
+or the risk was formally accepted.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date
+
+from voltline.domain.common import (
+    apply,
+    as_int,
+    checked_period,
+    count_by,
+    horizon_after,
+    horizon_window,
+    insert,
+    load,
+    permille_of,
+    require_status,
+    require_text,
+    transition,
+)
+from voltline.errors import StateError, ValidationError
+from voltline.store import Record, transaction
+
+SEVERITIES = ("low", "medium", "high", "critical")
+
+
+def plan_audit(conn: sqlite3.Connection, *, actor: str, site_id: int,
+               scope: str, lead_auditor: str, planned_on: date) -> Record:
+    """Plan an internal audit of one scope at a site."""
+    audit_scope = require_text(scope, "an audit names its scope",
+                               code="blank_scope")
+    auditor = require_text(lead_auditor, "an audit names its lead",
+                           code="blank_lead_auditor")
+    with transaction(conn):
+        audit_site = load(conn, "site", site_id)
+        return insert(conn, "internal_audit", actor,
+                      site_id=as_int(audit_site, "id"), status="planned",
+                      scope=audit_scope, lead_auditor=auditor,
+                      planned_on=planned_on.isoformat())
+
+
+def start_audit(conn: sqlite3.Connection, audit_id: int, *, actor: str,
+                started_on: date) -> Record:
+    """Start a planned audit."""
+    return transition(conn, "internal_audit", audit_id, actor=actor,
+                      allowed=("planned",), target="in_progress",
+                      verb="start", started_on=started_on.isoformat())
+
+
+def raise_finding(conn: sqlite3.Connection, audit_id: int, *, actor: str,
+                  severity: str, title: str, evidence: str,
+                  raised_on: date) -> Record:
+    """Raise a finding on an audit in progress."""
+    if severity not in SEVERITIES:
+        raise ValidationError(f"unknown severity {severity!r}",
+                              code="bad_severity")
+    finding_title = require_text(title, "a finding carries a title",
+                                 code="blank_finding_title")
+    finding_evidence = require_text(evidence, "a finding cites evidence",
+                                    code="blank_evidence")
+    with transaction(conn):
+        audit = load(conn, "internal_audit", audit_id)
+        require_status(audit, "internal_audit", ("in_progress",),
+                       "raise findings on")
+        return insert(conn, "audit_finding", actor,
+                      internal_audit_id=audit_id, status="open",
+                      severity=severity, title=finding_title,
+                      evidence=finding_evidence,
+                      raised_on=raised_on.isoformat())
+
+
+def add_action(conn: sqlite3.Connection, finding_id: int, *, actor: str,
+               description: str, owner: str, due_on: date) -> Record:
+    """Add an owned corrective action to an open finding."""
+    action_text = require_text(description, "an action says what is done",
+                               code="blank_action")
+    action_owner = require_text(owner, "an action names its owner",
+                                code="blank_action_owner")
+    with transaction(conn):
+        finding = load(conn, "audit_finding", finding_id)
+        require_status(finding, "audit_finding", ("open", "actioned"),
+                       "add actions to")
+        action = insert(conn, "audit_action", actor,
+                        audit_finding_id=finding_id, status="open",
+                        description=action_text, owner=action_owner,
+                        due_on=due_on.isoformat())
+        if finding["status"] == "open":
+            apply(conn, "audit_finding", finding_id, actor,
+                  status="actioned")
+        return action
+
+
+def complete_action(conn: sqlite3.Connection, action_id: int, *,
+                    actor: str, done_on: date,
+                    completion_note: str) -> Record:
+    """Mark a corrective action done with what was changed."""
+    note = require_text(completion_note, "completion says what changed",
+                        code="blank_completion_note")
+    return transition(conn, "audit_action", action_id, actor=actor,
+                      allowed=("open", "overdue"), target="done",
+                      verb="complete", done_on=done_on.isoformat(),
+                      completion_note=note)
+
+
+def verify_finding(conn: sqlite3.Connection, finding_id: int, *,
+                   actor: str) -> Record:
+    """Verify a finding once every action under it is done."""
+    with transaction(conn):
+        finding = load(conn, "audit_finding", finding_id)
+        require_status(finding, "audit_finding", ("actioned",), "verify")
+        unfinished = conn.execute(
+            "SELECT COUNT(*) AS n FROM audit_actions"
+            " WHERE audit_finding_id = ? AND status IN ('open', 'overdue')",
+            (finding_id,)).fetchone()
+        if int(unfinished["n"]):
+            raise StateError(
+                f"finding {finding_id} has {unfinished['n']} unfinished "
+                "actions", code="actions_unfinished")
+        done_actions = conn.execute(
+            "SELECT id FROM audit_actions WHERE audit_finding_id = ?"
+            " AND status = 'done' ORDER BY id", (finding_id,)).fetchall()
+        for row in done_actions:
+            apply(conn, "audit_action", int(row["id"]), actor, status="verified")
+        return apply(conn, "audit_finding", finding_id, actor,
+                     status="verified")
+
+
+def accept_finding(conn: sqlite3.Connection, finding_id: int, *,
+                   actor: str, reason: str) -> Record:
+    """Accept a finding's risk formally instead of fixing it."""
+    grounds = require_text(reason, "accepting a finding states why",
+                           code="blank_acceptance_reason")
+    return transition(conn, "audit_finding", finding_id, actor=actor,
+                      allowed=("open", "actioned"), target="accepted",
+                      verb="accept", acceptance_reason=grounds)
+
+
+def close_audit(conn: sqlite3.Connection, audit_id: int, *, actor: str,
+                closed_on: date, conclusion: str) -> Record:
+    """Close an audit whose findings are verified or accepted."""
+    audit_conclusion = require_text(conclusion, "closure states a "
+                                    "conclusion", code="blank_conclusion")
+    with transaction(conn):
+        audit = load(conn, "internal_audit", audit_id)
+        require_status(audit, "internal_audit", ("in_progress",), "close")
+        open_findings = conn.execute(
+            "SELECT COUNT(*) AS n FROM audit_findings"
+            " WHERE internal_audit_id = ?"
+            " AND status IN ('open', 'actioned')", (audit_id,)).fetchone()
+        if int(open_findings["n"]):
+            raise StateError(
+                f"audit {audit_id} has {open_findings['n']} open findings",
+                code="findings_open")
+        return apply(conn, "internal_audit", audit_id, actor,
+                     status="closed", closed_on=closed_on.isoformat(),
+                     conclusion=audit_conclusion)
+
+
+def sweep_overdue_actions(conn: sqlite3.Connection, *, actor: str,
+                          today: date) -> Record:
+    """Mark open corrective actions past their due date overdue."""
+    with transaction(conn):
+        rows = conn.execute(
+            "SELECT id FROM audit_actions WHERE status = 'open'"
+            " AND due_on < ? ORDER BY id", (today.isoformat(),)).fetchall()
+        for row in rows:
+            apply(conn, "audit_action", int(row["id"]), actor, status="overdue")
+        return {"today": today.isoformat(), "overdue": len(rows)}
+
+
+def audit_summary(conn: sqlite3.Connection, audit_id: int) -> Record:
+    """One audit: findings by severity and action completion."""
+    audit = load(conn, "internal_audit", audit_id)
+    findings = conn.execute(
+        "SELECT severity, status FROM audit_findings"
+        " WHERE internal_audit_id = ?", (audit_id,)).fetchall()
+    actions = conn.execute(
+        "SELECT a.status FROM audit_actions a"
+        " JOIN audit_findings f ON f.id = a.audit_finding_id"
+        " WHERE f.internal_audit_id = ?", (audit_id,)).fetchall()
+    finished = sum(1 for row in actions
+                   if row["status"] in ("done", "verified"))
+    return {"audit_id": audit_id, "scope": audit["scope"],
+            "status": audit["status"], "findings": len(findings),
+            "findings_by_severity": count_by(row["severity"] for row in findings),
+            "findings_by_status": count_by(row["status"]
+                                           for row in findings), "actions": len(actions),
+            "actions_by_status": count_by(row["status"] for row in actions),
+            "actions_done_permille": permille_of(finished, len(actions))
+            if actions else None}
+
+
+def actions_due(conn: sqlite3.Connection, today: date, *,
+                within_days: int = 14) -> Record:
+    """Open corrective actions due inside the horizon."""
+    action_horizon = horizon_after(today, within_days)
+    rows = conn.execute(
+        "SELECT a.id, a.owner, a.due_on, f.severity, f.title"
+        " FROM audit_actions a"
+        " JOIN audit_findings f ON f.id = a.audit_finding_id"
+        " WHERE a.status IN ('open', 'overdue') AND a.due_on <= ?"
+        " ORDER BY a.due_on, a.id",
+        (action_horizon.isoformat(),)).fetchall()
+    due = [{"action_id": int(row["id"]), "owner": str(row["owner"]),
+            "due_on": str(row["due_on"]),
+            "severity": str(row["severity"]), "title": str(row["title"]),
+            "overdue": str(row["due_on"]) < today.isoformat()}
+           for row in rows]
+    return {**horizon_window(today, within_days), "due": due,
+            "action_count": len(due)}
+
+
+def audit_report(conn: sqlite3.Connection, start: date,
+                 end: date) -> Record:
+    """Findings raised and audits closed in a period."""
+    period = checked_period(start, end)
+    findings = conn.execute(
+        "SELECT severity, status FROM audit_findings" " WHERE raised_on >= ? AND raised_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    audits = conn.execute(
+        "SELECT status FROM internal_audits"
+        " WHERE planned_on >= ? AND planned_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    verified = sum(1 for row in findings if row["status"] == "verified")
+    return {"period": period, "audits": len(audits),
+            "audits_by_status": count_by(row["status"] for row in audits),
+            "findings": len(findings),
+            "findings_by_severity": count_by(row["severity"] for row in findings),
+            "verified_permille": permille_of(verified, len(findings))
+            if findings else None}

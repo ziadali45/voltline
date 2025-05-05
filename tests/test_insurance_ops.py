@@ -14,8 +14,7 @@ from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
 
 
-def _policy(conn: sqlite3.Connection, network: dict[str, Record],
-            **kw: object) -> Record:
+def _policy(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     return insurance_ops.quote_policy(conn, **{
         "actor": ACTOR, "insurer": "Meridian Mutual",
         "policy_number": "POL-2027-01", "cover_kind": "property",
@@ -31,8 +30,7 @@ def _active(conn: sqlite3.Connection, network: dict[str, Record]) -> Record:
     return policy
 
 
-def test_premium_split_sums_exactly(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_premium_split_sums_exactly(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     policy = _policy(conn, network)
     result = insurance_ops.activate_policy(conn, rid(policy), actor=ACTOR)
@@ -48,8 +46,7 @@ def test_premium_split_sums_exactly(
     assert again.value.code == "policy_not_quoted"
 
 
-def test_quote_validation(conn: sqlite3.Connection,
-                          network: dict[str, Record]) -> None:
+def test_quote_validation(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     with pytest.raises(ValidationError) as excess:
         _policy(conn, network, excess_cents=50_000_000)
     assert excess.value.code == "excess_too_high"
@@ -63,8 +60,7 @@ def test_quote_validation(conn: sqlite3.Connection,
     assert term.value.code == "bad_policy_term"
 
 
-def test_lapse_and_reinstatement(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_lapse_and_reinstatement(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     policy = _active(conn, network)
     swept = insurance_ops.sweep_premiums(conn, actor=ACTOR,
@@ -85,8 +81,7 @@ def test_lapse_and_reinstatement(
     assert reinstated["status"] == "active"
 
 
-def test_claim_inside_term_and_cover_cap(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_claim_inside_term_and_cover_cap(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     policy = _active(conn, network)
     with pytest.raises(StateError) as outside:
@@ -101,8 +96,7 @@ def test_claim_inside_term_and_cover_cap(
         description="Cabinet fire damaged two charge points",
         claimed_cents=8_000_000)
     with pytest.raises(StateError) as over_cover:
-        insurance_ops.assess_claim(conn, rid(claim), actor=ACTOR,
-                                   assessor="Loss Adjusters Ltd",
+        insurance_ops.assess_claim(conn, rid(claim), actor=ACTOR, assessor="Loss Adjusters Ltd",
                                    approved_cents=49_950_000)
     assert over_cover.value.code == "approval_exceeds_cover"
     assessed = insurance_ops.assess_claim(
@@ -118,8 +112,7 @@ def test_claim_inside_term_and_cover_cap(
     assert decided.value.code == "claim_decided"
 
 
-def test_second_claim_headroom_shrinks(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_second_claim_headroom_shrinks(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     policy = _active(conn, network)
     first = insurance_ops.report_claim(
@@ -146,8 +139,7 @@ def test_second_claim_headroom_shrinks(
     assert approved["approved_cents"] == 9_900_000
 
 
-def test_renewals_and_expiry(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_renewals_and_expiry(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     policy = _active(conn, network)
     due = insurance_ops.renewals_due(conn, date(2027, 12, 1), within_days=60)
@@ -164,8 +156,7 @@ def test_renewals_and_expiry(
     assert status == "expired"
 
 
-def test_insurance_report_loss_ratio(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_insurance_report_loss_ratio(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     policy = _active(conn, network)
     claim = insurance_ops.report_claim(
@@ -174,13 +165,11 @@ def test_insurance_report_loss_ratio(
         claimed_cents=700_000)
     insurance_ops.assess_claim(conn, rid(claim), actor=ACTOR,
                                assessor="Adjusters", approved_cents=600_000)
-    insurance_ops.settle_claim(conn, rid(claim), actor=ACTOR,
-                               settled_on=date(2027, 7, 1))
+    insurance_ops.settle_claim(conn, rid(claim), actor=ACTOR, settled_on=date(2027, 7, 1))
     first = conn.execute(
         "SELECT id FROM premium_instalments ORDER BY due_on LIMIT 1"
     ).fetchone()
-    insurance_ops.pay_premium(conn, int(first["id"]), actor=ACTOR,
-                              paid_on=date(2027, 1, 2),
+    insurance_ops.pay_premium(conn, int(first["id"]), actor=ACTOR, paid_on=date(2027, 1, 2),
                               payment_reference="BANK-P1")
     report = insurance_ops.insurance_report(
         conn, date(2027, 1, 1), date(2027, 12, 31))
@@ -217,8 +206,7 @@ def test_insurance_cli_round_trip(db_path: Path) -> None:
     assert renewals["renewals"][0]["claims_settled_cents"] == 250_000
 
 
-def test_insurance_input_guards(
-    conn: sqlite3.Connection, network: dict[str, Record]
+def test_insurance_input_guards(conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     with pytest.raises(ValidationError) as kind:
         _policy(conn, network, cover_kind="weather")
@@ -234,21 +222,18 @@ def test_insurance_input_guards(
     with pytest.raises(StateError) as quoted_claim:
         insurance_ops.report_claim(
             conn, rid(policy), actor=ACTOR, incident_on=date(2027, 2, 1),
-            reported_on=date(2027, 2, 2), description="Fire",
-            claimed_cents=100_000)
+            reported_on=date(2027, 2, 2), description="Fire", claimed_cents=100_000)
     assert quoted_claim.value.code == "policy_not_in_force"
     insurance_ops.activate_policy(conn, rid(policy), actor=ACTOR)
     with pytest.raises(ValidationError) as claim_amount:
         insurance_ops.report_claim(
             conn, rid(policy), actor=ACTOR, incident_on=date(2027, 2, 1),
-            reported_on=date(2027, 2, 2), description="Fire",
-            claimed_cents=0)
+            reported_on=date(2027, 2, 2), description="Fire", claimed_cents=0)
     assert claim_amount.value.code == "bad_claim_amount"
     with pytest.raises(ValidationError) as time_travel:
         insurance_ops.report_claim(
             conn, rid(policy), actor=ACTOR, incident_on=date(2027, 2, 10),
-            reported_on=date(2027, 2, 2), description="Fire",
-            claimed_cents=100_000)
+            reported_on=date(2027, 2, 2), description="Fire", claimed_cents=100_000)
     assert time_travel.value.code == "reported_before_incident"
     claim = insurance_ops.report_claim(
         conn, rid(policy), actor=ACTOR, incident_on=date(2027, 2, 1),
@@ -259,8 +244,7 @@ def test_insurance_input_guards(
                                    assessor="Adjusters", approved_cents=-1)
     assert approved.value.code == "bad_claim_amount"
     with pytest.raises(StateError) as settle_early:
-        insurance_ops.settle_claim(conn, rid(claim), actor=ACTOR,
-                                   settled_on=date(2027, 3, 1))
+        insurance_ops.settle_claim(conn, rid(claim), actor=ACTOR, settled_on=date(2027, 3, 1))
     assert settle_early.value.code == "claim_not_approved"
     rejected = insurance_ops.reject_claim(
         conn, rid(claim), actor=ACTOR, reason="Wear and tear, not insured")
@@ -272,12 +256,10 @@ def test_insurance_input_guards(
     first = conn.execute(
         "SELECT id FROM premium_instalments ORDER BY due_on LIMIT 1"
     ).fetchone()
-    insurance_ops.pay_premium(conn, int(first["id"]), actor=ACTOR,
-                              paid_on=date(2027, 1, 2),
+    insurance_ops.pay_premium(conn, int(first["id"]), actor=ACTOR, paid_on=date(2027, 1, 2),
                               payment_reference="BANK-1")
     with pytest.raises(StateError) as repay:
-        insurance_ops.pay_premium(conn, int(first["id"]), actor=ACTOR,
-                                  paid_on=date(2027, 1, 3),
+        insurance_ops.pay_premium(conn, int(first["id"]), actor=ACTOR, paid_on=date(2027, 1, 3),
                                   payment_reference="BANK-2")
     assert repay.value.code == "premium_not_due"
     with pytest.raises(StateError) as not_lapsed:

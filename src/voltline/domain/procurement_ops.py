@@ -20,6 +20,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     as_str,
+    checked_period,
     count_by,
     insert,
     load,
@@ -29,7 +30,6 @@ from voltline.domain.common import (
 )
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
-from voltline.timeutil import require_period
 
 _SECOND_APPROVAL_CENTS = 500_000
 _RECEIVABLE = ("sent", "partially_received")
@@ -51,14 +51,16 @@ def create_order(conn: sqlite3.Connection, *, actor: str, supplier: str,
         raise ValidationError(f"currency {currency!r} must be a three-letter "
                               "upper-case code", code="bad_currency")
     with transaction(conn):
+        order_site_id = None
         if site_id is not None:
-            load(conn, "site", site_id)
+            order_site = load(conn, "site", site_id)
+            order_site_id = as_int(order_site, "id")
         refuse_if_exists(
             conn, "SELECT id FROM purchase_orders WHERE order_number = ?",
             (order_number,),
             f"order number {order_number} already exists as order {{id}}",
             code="order_number_taken")
-        return insert(conn, "purchase_order", actor, site_id=site_id,
+        return insert(conn, "purchase_order", actor, site_id=order_site_id,
                       supplier=supplier, order_number=order_number, status="draft",
                       ordered_on=ordered_on.isoformat(),
                       expected_on=expected_on.isoformat() if expected_on else None,
@@ -243,8 +245,7 @@ def order_summary(conn: sqlite3.Connection, order_id: int) -> Record:
     return {"order": summary_order, "lines": lines,
             "order_status": as_str(summary_order, "status"),
             "ordered_total_cents": as_int(summary_order, "total_cents"),
-            "received_value_cents": received_value,
-            "outstanding_value_cents": outstanding_value,
+            "received_value_cents": received_value, "outstanding_value_cents": outstanding_value,
             "fill_permille": permille_of(units_received, units_ordered)
             if lines else None}
 
@@ -295,8 +296,7 @@ def overdue_orders(conn: sqlite3.Connection, today: date) -> Record:
         summary = order_summary(conn, int(row["id"]))
         late.append({"order_id": int(row["id"]),
                      "order_number": str(row["order_number"]),
-                     "supplier": str(row["supplier"]),
-                     "status": str(row["status"]),
+                     "supplier": str(row["supplier"]), "status": str(row["status"]),
                      "expected_on": str(row["expected_on"]),
                      "days_late": (today - date.fromisoformat(
                          str(row["expected_on"]))).days,
@@ -310,7 +310,6 @@ def overdue_orders(conn: sqlite3.Connection, today: date) -> Record:
 
 def procurement_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Ordering and receiving performance for orders placed in a period."""
-    require_period(start, end)
     orders = conn.execute(
         "SELECT id, supplier, status, total_cents, ordered_on, expected_on"
         " FROM purchase_orders WHERE ordered_on >= ? AND ordered_on <= ?",
@@ -335,9 +334,8 @@ def procurement_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
         (start.isoformat(), end.isoformat())).fetchone()
     accepted_units = int(receipts["accepted"])
     rejected_units = int(receipts["rejected"])
-    return {"period": [start.isoformat(), end.isoformat()],
-            "orders_placed": len(orders), "by_status": by_status,
-            "by_supplier": by_supplier,
+    return {"period": checked_period(start, end), "orders_placed": len(orders),
+            "by_status": by_status, "by_supplier": by_supplier,
             "ordered_value_cents": ordered_value,
             "received_value_cents": received_value,
             "value_fill_permille": permille_of(received_value, ordered_value)

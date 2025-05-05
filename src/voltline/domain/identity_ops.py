@@ -1,0 +1,184 @@
+"""Identity verification operations: checks and single review.
+
+Approval requires at least one submitted document and sets a
+one-year expiry; the review row and the check status move in
+one transaction, and a check can be reviewed only once.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date, timedelta
+
+from voltline.domain.common import (
+    apply,
+    as_int,
+    checked_period,
+    count_by,
+    horizon_after,
+    horizon_window,
+    insert,
+    load,
+    permille_of,
+    require_status,
+    require_text,
+)
+from voltline.errors import StateError, ValidationError
+from voltline.store import Record, transaction
+
+DOCUMENT_KINDS = ("passport", "driving_licence", "national_id")
+VALIDITY_DAYS = 365
+
+
+def submit_check(conn: sqlite3.Connection, *, actor: str,
+                 customer_id: int, document_kind: str,
+                 document_ref: str, submitted_on: date) -> Record:
+    """Submit an identity check; one pending per customer."""
+    if document_kind not in DOCUMENT_KINDS:
+        raise ValidationError(f"unknown document kind {document_kind!r}",
+                              code="bad_document_kind")
+    check_ref = require_text(document_ref,
+                             "a check references its document",
+                             code="blank_document_ref")
+    with transaction(conn):
+        check_customer = load(conn, "customer", customer_id)
+        pending = conn.execute(
+            "SELECT id FROM identity_checks WHERE customer_id = ?"
+            " AND status = 'pending'",
+            (as_int(check_customer, "id"),)).fetchone()
+        if pending is not None:
+            raise StateError(f"customer {customer_id} already has pending "
+                             f"check {pending['id']}",
+                             code="check_pending")
+        return insert(conn, "identity_check", actor,
+                      customer_id=as_int(check_customer, "id"),
+                      status="pending", document_kind=document_kind,
+                      document_ref=check_ref,
+                      submitted_on=submitted_on.isoformat())
+
+
+def attach_document(conn: sqlite3.Connection, check_id: int, *,
+                    actor: str, storage_ref: str, checksum: str,
+                    uploaded_on: date) -> Record:
+    """Attach a document image reference to a pending check."""
+    document_storage = require_text(storage_ref,
+                                    "name where the document is stored",
+                                    code="blank_storage_ref")
+    document_checksum = require_text(checksum,
+                                     "a document carries its checksum",
+                                     code="blank_checksum")
+    with transaction(conn):
+        check = load(conn, "identity_check", check_id)
+        require_status(check, "identity_check", ("pending",),
+                       "attach documents to")
+        return insert(conn, "identity_document", actor,
+                      identity_check_id=check_id, status="submitted",
+                      storage_ref=document_storage,
+                      checksum=document_checksum,
+                      uploaded_on=uploaded_on.isoformat())
+
+
+def review_check(conn: sqlite3.Connection, check_id: int, *, actor: str,
+                 reviewer: str, reviewed_on: date, approved: bool = True,
+                 notes: str | None = None) -> Record:
+    """Review a pending check once, approving with an expiry."""
+    check_reviewer = require_text(reviewer, "a review names its reviewer",
+                                  code="blank_reviewer")
+    if not approved:
+        notes = require_text(notes or "",
+                             "rejecting a check states why",
+                             code="blank_rejection_reason")
+    with transaction(conn):
+        check = load(conn, "identity_check", check_id)
+        require_status(check, "identity_check", ("pending",), "review")
+        documents = conn.execute(
+            "SELECT id FROM identity_documents"
+            " WHERE identity_check_id = ? AND status = 'submitted'"
+            " ORDER BY id", (check_id,)).fetchall()
+        if approved and not documents:
+            raise StateError("cannot approve a check with no document",
+                             code="no_document")
+        review = insert(conn, "verification_review", actor,
+                        identity_check_id=check_id,
+                        status="approved" if approved else "rejected",
+                        reviewer=check_reviewer,
+                        reviewed_on=reviewed_on.isoformat(), notes=notes)
+        for row in documents:
+            apply(conn, "identity_document", int(row["id"]), actor,
+                  status="accepted" if approved else "rejected")
+        if approved:
+            expiry = reviewed_on + timedelta(days=VALIDITY_DAYS)
+            apply(conn, "identity_check", check_id, actor,
+                  status="approved", expires_on=expiry.isoformat())
+        else:
+            apply(conn, "identity_check", check_id, actor,
+                  status="rejected", rejection_reason=notes)
+        return review
+
+
+def sweep_expired_checks(conn: sqlite3.Connection, *, actor: str,
+                         today: date) -> Record:
+    """Expire approved checks past their validity."""
+    with transaction(conn):
+        rows = conn.execute(
+            "SELECT id FROM identity_checks WHERE status = 'approved'"
+            " AND expires_on < ? ORDER BY id",
+            (today.isoformat(),)).fetchall()
+        for row in rows:
+            apply(conn, "identity_check", int(row["id"]), actor,
+                  status="expired")
+        return {"today": today.isoformat(), "expired": len(rows)}
+
+
+def customer_verification(conn: sqlite3.Connection, customer_id: int,
+                          today: date) -> Record:
+    """Whether a customer is currently identity-verified."""
+    verified_customer = load(conn, "customer", customer_id)
+    checks = conn.execute(
+        "SELECT status, expires_on, submitted_on FROM identity_checks"
+        " WHERE customer_id = ? ORDER BY id",
+        (as_int(verified_customer, "id"),)).fetchall()
+    live = [row for row in checks if row["status"] == "approved"
+            and str(row["expires_on"]) >= today.isoformat()]
+    return {"customer_id": customer_id, "verified": bool(live),
+            "expires_on": str(live[-1]["expires_on"]) if live else None,
+            "checks": len(checks),
+            "checks_by_status": count_by(row["status"] for row in checks)}
+
+
+def checks_expiring(conn: sqlite3.Connection, today: date, *,
+                    within_days: int = 30) -> Record:
+    """Approved checks expiring inside the horizon."""
+    check_horizon = horizon_after(today, within_days)
+    rows = conn.execute(
+        "SELECT id, customer_id, expires_on FROM identity_checks"
+        " WHERE status = 'approved' AND expires_on <= ?"
+        " ORDER BY expires_on, id",
+        (check_horizon.isoformat(),)).fetchall()
+    expiring = [{"check_id": int(row["id"]),
+                 "customer_id": int(row["customer_id"]),
+                 "expires_on": str(row["expires_on"]),
+                 "overdue": str(row["expires_on"]) < today.isoformat()}
+                for row in rows]
+    return {**horizon_window(today, within_days), "expiring": expiring,
+            "check_count": len(expiring)}
+
+
+def identity_report(conn: sqlite3.Connection, start: date,
+                    end: date) -> Record:
+    """Identity checks submitted and approval rate in a period."""
+    period = checked_period(start, end)
+    checks = conn.execute(
+        "SELECT status, document_kind FROM identity_checks"
+        " WHERE submitted_on >= ? AND submitted_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchall()
+    decided = [row for row in checks
+               if row["status"] in ("approved", "rejected", "expired")]
+    approved = [row for row in checks
+                if row["status"] in ("approved", "expired")]
+    return {"period": period, "checks": len(checks),
+            "by_status": count_by(row["status"] for row in checks),
+            "by_document_kind": count_by(row["document_kind"]
+                                         for row in checks),
+            "approval_permille": permille_of(len(approved), len(decided))
+            if decided else None}

@@ -54,12 +54,9 @@ def authorize_roaming_session(
                 code="duplicate_external_id",
             )
         return start_session(
-            conn,
-            actor=actor,
-            connector_id=connector_id,
-            tariff_id=tariff_id,
-            start_meter_mwh=start_meter_mwh,
-            roaming_partner_id=partner_id,
+            conn, actor=actor,
+            connector_id=connector_id, tariff_id=tariff_id,
+            start_meter_mwh=start_meter_mwh, roaming_partner_id=partner_id,
             external_id=external_id,
             started_at=started_at,
         )
@@ -81,8 +78,7 @@ def settlement_preview(
     commission = bps_of(gross, as_int(partner, "commission_bps"))
     return {
         "roaming_partner_id": partner_id,
-        "period_start": period_start.isoformat(),
-        "period_end": period_end.isoformat(),
+        "period_start": period_start.isoformat(), "period_end": period_end.isoformat(),
         "session_count": int(row["n"]),
         "energy_mwh": int(row["energy"]),
         "gross_cents": gross,

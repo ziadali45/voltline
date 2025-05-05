@@ -18,6 +18,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     as_str,
+    checked_period,
     insert,
     load,
     permille_of,
@@ -27,7 +28,7 @@ from voltline.domain.common import (
 from voltline.errors import StateError, ValidationError
 from voltline.money import round_ratio
 from voltline.store import Record, transaction
-from voltline.timeutil import add_months, require_period
+from voltline.timeutil import add_months
 
 _FREQUENCY_MONTHS = {"monthly": 1, "quarterly": 3, "annual": 12}
 
@@ -58,13 +59,13 @@ def draft_lease(conn: sqlite3.Connection, *, actor: str, site_id: int,
         raise ValidationError(f"break date {break_on} sits outside the term "
                               f"{starts_on}..{ends_on}", code="bad_break_date")
     with transaction(conn):
-        load(conn, "site", site_id)
+        leased_site = load(conn, "site", site_id)
         refuse_if_exists(
             conn, "SELECT id FROM site_leases WHERE lease_reference = ?",
             (lease_reference,),
             f"lease reference {lease_reference} already exists as lease {{id}}",
             code="lease_taken")
-        return insert(conn, "site_lease", actor, site_id=site_id,
+        return insert(conn, "site_lease", actor, site_id=as_int(leased_site, "id"),
                       landlord=landlord, lease_reference=lease_reference,
                       status="draft", starts_on=starts_on.isoformat(),
                       ends_on=ends_on.isoformat(), rent_cents=rent_cents,
@@ -102,8 +103,7 @@ def _schedule(conn: sqlite3.Connection, lease: Record, actor: str) -> int:
     return created
 
 
-def activate_lease(conn: sqlite3.Connection, lease_id: int, *,
-                   actor: str) -> Record:
+def activate_lease(conn: sqlite3.Connection, lease_id: int, *, actor: str) -> Record:
     """Activate a drafted lease and generate its rent schedule."""
     with transaction(conn):
         lease = load(conn, "site_lease", lease_id)
@@ -206,8 +206,7 @@ def waive_rent(conn: sqlite3.Connection, payment_id: int, *, actor: str,
                      waived_reason=reason)
 
 
-def sweep_late_rent(conn: sqlite3.Connection, *, actor: str,
-                    today: date) -> Record:
+def sweep_late_rent(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Flag due instalments past their due date as late."""
     with transaction(conn):
         rows = conn.execute(
@@ -272,8 +271,7 @@ def end_lease(conn: sqlite3.Connection, lease_id: int, *, actor: str,
                      ended_on=ended_on.isoformat(), end_reason=reason)
 
 
-def lease_summary(conn: sqlite3.Connection, lease_id: int,
-                  today: date) -> Record:
+def lease_summary(conn: sqlite3.Connection, lease_id: int, today: date) -> Record:
     """One lease: rent position, next instalment, break countdown."""
     lease = load(conn, "site_lease", lease_id)
     totals = conn.execute(
@@ -309,7 +307,6 @@ def lease_summary(conn: sqlite3.Connection, lease_id: int,
 
 def lease_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Rent committed, paid and late across leases in a period."""
-    require_period(start, end)
     payments = conn.execute(
         "SELECT lp.status, lp.amount_cents, sl.landlord FROM lease_payments lp"
         " JOIN site_leases sl ON sl.id = lp.site_lease_id"
@@ -329,7 +326,7 @@ def lease_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " WHERE status = 'active' AND break_on IS NOT NULL"
         " AND break_on >= ? AND break_on <= ? ORDER BY break_on",
         (start.isoformat(), end.isoformat())).fetchall()
-    return {"period": [start.isoformat(), end.isoformat()],
+    return {"period": checked_period(start, end),
             "instalments_due": len(payments), "by_status": by_status,
             "rent_by_landlord_cents": by_landlord,
             "breaks_in_period": [{

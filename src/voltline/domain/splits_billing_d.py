@@ -4,9 +4,7 @@ from __future__ import annotations
 
 from voltline.domain.split import period_split, today_split
 
-invoice_customer_status_split = period_split(
-    "invoice",
-    "customer_status",
+invoice_customer_status_split = period_split( "invoice", "customer_status",
     ("joined", "customer", "status"),
     "Invoice records by customer status in a period.",
 )

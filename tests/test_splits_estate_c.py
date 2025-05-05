@@ -13,8 +13,7 @@ def test_cmpkb26_max_power_kw_band(conn: sqlite3.Connection, network: dict[str, 
     make_many(conn, 'connector',
         {'max_power_kw': 22, 'status': 'available'},
         {'max_power_kw': 30, 'status': 'charging'},
-        {'max_power_kw': 380, 'status': 'available'},
-        charge_point_id=rid(network['charge_point']))
+        {'max_power_kw': 380, 'status': 'available'}, charge_point_id=rid(network['charge_point']))
     report = splits_estate_c.connector_max_power_kw_band_split(conn)
     expect_rows(report, "connector_max_power_kw_band_rows", "max_power_kw_band",
         {

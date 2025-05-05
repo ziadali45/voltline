@@ -20,6 +20,7 @@ from voltline.domain.common import (
     as_int,
     as_opt_int,
     as_str,
+    checked_period,
     count_by,
     insert,
     load,
@@ -30,7 +31,7 @@ from voltline.domain.common import (
 from voltline.errors import StateError, ValidationError
 from voltline.specs_commissioning import CHECK_KINDS, REQUIRED_CHECK_KINDS
 from voltline.store import Record, transaction
-from voltline.timeutil import format_ts, require_period, resolve_moment
+from voltline.timeutil import format_ts, resolve_moment
 
 _WAIVABLE = ("network", "signage")
 _OPEN_PROJECT = ("planned", "in_progress", "blocked")
@@ -44,15 +45,14 @@ def open_project(conn: sqlite3.Connection, *, actor: str, site_id: int,
     contractor = require_text(contractor, "a commissioning project needs its "
                               "contractor named", code="blank_contractor")
     with transaction(conn):
-        load(conn, "site", site_id)
+        project_site = load(conn, "site", site_id)
         if charge_point_id is not None:
             point = load(conn, "charge_point", charge_point_id)
-            if as_int(point, "site_id") != site_id:
+            if as_int(point, "site_id") != as_int(project_site, "id"):
                 raise StateError(f"charge point {charge_point_id} is not at site "
                                  f"{site_id}", code="charge_point_site")
         refuse_if_exists(
-            conn,
-            "SELECT id FROM commissioning_projects WHERE site_id = ?"
+            conn, "SELECT id FROM commissioning_projects WHERE site_id = ?"
             " AND charge_point_id IS ? AND status IN ('planned', 'in_progress',"
             " 'blocked')", (site_id, charge_point_id),
             "open commissioning project {id} already covers this scope",
@@ -111,8 +111,7 @@ def schedule_check(conn: sqlite3.Connection, project_id: int, *, actor: str,
 
 def record_check_result(conn: sqlite3.Connection, check_id: int, *, actor: str,
                         result: str, checker: str,
-                        at: datetime | None = None,
-                        measured_value: str | None = None,
+                        at: datetime | None = None, measured_value: str | None = None,
                         notes: str | None = None) -> Record:
     """Record a pending check's outcome with who measured what."""
     moment = resolve_moment(at)
@@ -226,8 +225,7 @@ def block_project(conn: sqlite3.Connection, project_id: int, *, actor: str,
                      status="blocked", blocked_reason=reason)
 
 
-def unblock_project(conn: sqlite3.Connection, project_id: int, *,
-                    actor: str) -> Record:
+def unblock_project(conn: sqlite3.Connection, project_id: int, *, actor: str) -> Record:
     """Return a blocked project to in-progress work."""
     with transaction(conn):
         project = _project(conn, project_id)
@@ -282,7 +280,6 @@ def overdue_projects(conn: sqlite3.Connection, today: date, *,
 def commissioning_report(conn: sqlite3.Connection, start: date,
                          end: date) -> Record:
     """Acceptance throughput and first-time pass rate in a period."""
-    require_period(start, end)
     projects = conn.execute(
         "SELECT status, planned_on, accepted_on FROM commissioning_projects"
         " WHERE planned_on >= ? AND planned_on <= ?",
@@ -305,7 +302,7 @@ def commissioning_report(conn: sqlite3.Connection, start: date,
     for row in checks:
         tally = by_kind.setdefault(str(row["kind"]), {})
         tally[str(row["status"])] = tally.get(str(row["status"]), 0) + 1
-    return {"period": [start.isoformat(), end.isoformat()],
+    return {"period": checked_period(start, end),
             "projects_planned": len(projects), "by_status": by_status,
             "checks_recorded": len(checks), "by_kind": by_kind,
             "first_time_pass_permille": permille_of(first_passed, len(first_attempts))
@@ -317,7 +314,7 @@ def commissioning_report(conn: sqlite3.Connection, start: date,
 def site_commissioning_history(conn: sqlite3.Connection,
                                site_id: int) -> Record:
     """Every acceptance project a site has been through, newest first."""
-    site = load(conn, "site", site_id)
+    commissioned_site = load(conn, "site", site_id)
     rows = conn.execute(
         "SELECT id, charge_point_id, status, contractor, planned_on, accepted_on"
         " FROM commissioning_projects WHERE site_id = ? ORDER BY id DESC",
@@ -329,11 +326,10 @@ def site_commissioning_history(conn: sqlite3.Connection,
             "project_id": int(row["id"]),
             "charge_point_id": row["charge_point_id"],
             "status": str(row["status"]), "contractor": str(row["contractor"]),
-            "planned_on": str(row["planned_on"]),
-            "accepted_on": row["accepted_on"],
+            "planned_on": str(row["planned_on"]), "accepted_on": row["accepted_on"],
             "required_satisfied": readiness["required_satisfied"],
             "failed_kinds": readiness["failed_kinds"]})
-    return {"site_id": site_id, "site_status": as_str(site, "status"),
+    return {"site_id": site_id, "site_status": as_str(commissioned_site, "status"),
             "projects": history, "total_projects": len(history),
             "accepted_projects": sum(1 for p in history
                                      if p["status"] == "accepted")}

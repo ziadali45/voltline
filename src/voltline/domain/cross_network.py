@@ -6,6 +6,8 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import (
+    SESSION_AMOUNT_AVERAGE,
+    SESSION_SHARE,
     band_report,
     period_bands,
     period_labels,
@@ -57,8 +59,7 @@ def site_country_charging(conn: sqlite3.Connection, start: date, end: date) -> R
         "DESC, country_code",
         start, end, rows_key="countries", strs=("country_code", ), ints=("sites",
         "sessions", "energy_mwh", "amount_cents", "customers"),
-        derived=(("session_share_permille", "share", "sessions", "sessions"),
-        ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions")),
+        derived=(SESSION_SHARE, SESSION_AMOUNT_AVERAGE),
         totals=("energy_mwh", "amount_cents", "sessions"))
 
 

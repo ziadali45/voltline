@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import CUSTOMER_ID_ARG, TODAY_DATE_ARG, Verb, arg, date_arg
+from voltline.cli_common import CUSTOMER_ID_ARG, STARTS_ON_ARG, TODAY_DATE_ARG, Verb, arg, date_arg
 from voltline.domain import fleet_ops
 from voltline.specs_fleet import BILLING_MODES, LICENCE_CLASSES
 
 FLEET_VERBS: tuple[Verb, ...] = (
     Verb("fleet-account", "open", "open a fleet billing account",
          fleet_ops.open_fleet_account, args=(
-             CUSTOMER_ID_ARG,
-             arg("--code", required=True), arg("--name", required=True),
+             CUSTOMER_ID_ARG, arg("--code", required=True), arg("--name", required=True),
              arg("--billing-mode", required=True, choices=BILLING_MODES),
              arg("--credit-limit-cents", int, required=True),
              arg("--cost-centre"))),
@@ -36,14 +35,12 @@ FLEET_VERBS: tuple[Verb, ...] = (
          fleet_ops.mark_fleet_driver_left, with_id=True),
     Verb("fleet-driver", "spend-check", "check a charge against the monthly cap",
          fleet_ops.driver_spend_check, with_id=True, actor=False, args=(
-             arg("--amount-cents", int, required=True),
-             arg("--spent-cents", int, required=True))),
+             arg("--amount-cents", int, required=True), arg("--spent-cents", int, required=True))),
     Verb("fleet-assignment", "assign", "assign a vehicle to a fleet driver",
          fleet_ops.assign_fleet_vehicle, args=(
              arg("--fleet-driver-id", int, required=True),
              arg("--vehicle-id", int, required=True),
-             arg("--starts-on", date_arg, required=True),
-             arg("--ends-on", date_arg),
+             STARTS_ON_ARG, arg("--ends-on", date_arg),
              arg("--odometer-start-km", int, default=0), arg("--purpose"))),
     Verb("fleet-assignment", "return", "hand an assigned vehicle back",
          fleet_ops.return_fleet_vehicle, with_id=True, args=(

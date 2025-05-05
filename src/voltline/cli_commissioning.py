@@ -2,15 +2,7 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import (
-    AT_ARG,
-    REASON_ARG,
-    SITE_ID_ARG,
-    Verb,
-    arg,
-    date_arg,
-    period_verb,
-)
+from voltline.cli_common import AT_ARG, SITE_ID_ARG, Verb, arg, date_arg, period_verb, reason_verb
 from voltline.domain import commissioning_ops
 from voltline.specs_commissioning import CHECK_KINDS
 
@@ -35,14 +27,12 @@ COMMISSIONING_VERBS: tuple[Verb, ...] = (
          "accept a ready project and bring its site live",
          commissioning_ops.accept_project, with_id=True,
          args=(arg("--on", date_arg, required=True),)),
-    Verb("commissioning-project", "block", "block on a named dependency",
-         commissioning_ops.block_project, with_id=True,
-         args=(REASON_ARG,)),
+    reason_verb("commissioning-project", "block", "block on a named dependency",
+         commissioning_ops.block_project),
     Verb("commissioning-project", "unblock", "return a blocked project to work",
          commissioning_ops.unblock_project, with_id=True),
-    Verb("commissioning-project", "reject", "reject acceptance with its grounds",
-         commissioning_ops.reject_project, with_id=True,
-         args=(REASON_ARG,)),
+    reason_verb("commissioning-project", "reject", "reject acceptance with its grounds",
+         commissioning_ops.reject_project),
     Verb("commissioning-project", "overdue",
          "open projects past planned date plus grace",
          commissioning_ops.overdue_projects, actor=False, args=(

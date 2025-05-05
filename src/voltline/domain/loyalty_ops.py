@@ -43,10 +43,10 @@ def award_points(
             f"points cannot expire on {expiry} before earning on {on}",
             code="expiry_before_earn")
     with transaction(conn):
-        load(conn, "customer", customer_id)
+        awarded_customer = load(conn, "customer", customer_id)
         if session_id is not None:
             session = load(conn, "session", session_id)
-            if session["customer_id"] not in (None, customer_id):
+            if session["customer_id"] not in (None, as_int(awarded_customer, "id")):
                 raise StateError(
                     f"session {session_id} belongs to another customer",
                     code="session_customer")
@@ -96,8 +96,8 @@ def redeem_points(
         raise ValidationError("redeemed points must be positive", code="bad_points")
     reason = require_text(reason, 'a redemption needs its reason', code='blank_reason')
     with transaction(conn):
-        load(conn, "customer", customer_id)
-        _consume_buckets(conn, customer_id, points, actor)
+        redeeming_customer = load(conn, "customer", customer_id)
+        _consume_buckets(conn, as_int(redeeming_customer, "id"), points, actor)
         return insert(
             conn, "points_entry", actor, customer_id=customer_id, kind="redeem",
             points=-points, remaining_points=0,
@@ -119,9 +119,9 @@ def adjust_points(
         raise ValidationError("a zero adjustment records nothing", code="bad_points")
     reason = require_text(reason, 'an adjustment needs its reason', code='blank_reason')
     with transaction(conn):
-        load(conn, "customer", customer_id)
+        adjusted_customer = load(conn, "customer", customer_id)
         if delta < 0:
-            _consume_buckets(conn, customer_id, -delta, actor)
+            _consume_buckets(conn, as_int(adjusted_customer, "id"), -delta, actor)
         return insert(
             conn, "points_entry", actor, customer_id=customer_id, kind="adjust",
             points=delta, remaining_points=max(0, delta),
@@ -159,8 +159,8 @@ def customer_loyalty(
     conn: sqlite3.Connection, customer_id: int, today: date,
 ) -> Record:
     """One customer's points balance, tier and near-term expiry."""
-    load(conn, "customer", customer_id)
-    balance = _points_balance(conn, customer_id)
+    loyal_customer = load(conn, "customer", customer_id)
+    balance = _points_balance(conn, as_int(loyal_customer, "id"))
     earned_row = conn.execute(
         "SELECT COALESCE(SUM(points), 0) AS n FROM points_entries"
         " WHERE customer_id = ? AND kind = 'earn'", (customer_id,)).fetchone()

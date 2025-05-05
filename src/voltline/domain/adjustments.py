@@ -29,8 +29,7 @@ from voltline.timeutil import format_ts, now_utc
 
 def draft_credit_note(conn: sqlite3.Connection, *, actor: str,
                       invoice_id: int, amount_cents: int, reason: str,
-                      reference: str | None = None,
-                      notes: str | None = None) -> Record:
+                      reference: str | None = None, notes: str | None = None) -> Record:
     """Draft a credit against an issued or overdue invoice.
 
     The customer is taken from the invoice, never from the caller, so
@@ -115,8 +114,7 @@ def _processed_refund_total(conn: sqlite3.Connection, payment_id: int) -> int:
 
 def request_refund(conn: sqlite3.Connection, *, actor: str, payment_id: int,
                    amount_cents: int, method: str = "original",
-                   reference: str | None = None,
-                   reason: str | None = None,
+                   reference: str | None = None, reason: str | None = None,
                    requested_at: datetime | None = None) -> Record:
     """Request a full or partial refund against a completed payment.
 
@@ -243,8 +241,7 @@ def open_dunning_case(conn: sqlite3.Connection, *, actor: str,
             notes=notes)
 
 
-def escalate_dunning_case(conn: sqlite3.Connection, case_id: int, *,
-                          actor: str) -> Record:
+def escalate_dunning_case(conn: sqlite3.Connection, case_id: int, *, actor: str) -> Record:
     """Move a case one stage up; legal is the last stage, not a loop."""
     with transaction(conn):
         case = load(conn, "dunning_case", case_id)
