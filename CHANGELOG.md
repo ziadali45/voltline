@@ -5,6 +5,31 @@ Keep a Changelog; versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-26
+
+### Added
+
+- Charger connectivity (remote commands, outages, managed
+  configuration), meter calibration with certificates, site-host
+  revenue share, tax jurisdictions/rates/filings, carbon factors
+  and offset retirements, vehicle-to-grid enrolment and dispatch,
+  webhook subscriptions and deliveries, fraud cases/signals/holds,
+  home installation surveys/quotes/visits, workplace charging
+  schemes and allowances, vouchers, payment terminals and
+  settlement, internal audits, fixed assets and depreciation,
+  grant programmes/claims/tranches, vulnerability and patch
+  tracking, site upkeep, battery passports, identity verification,
+  and procurement tenders with weighted bid scoring. Each family
+  is entity specs plus lifecycle operations with typed refusals,
+  reports and CLI verbs through the shared verb tables.
+
+### Fixed
+
+- Queue waiting entries and free connectors load in one query
+  each instead of one load per row.
+- Procurement orders without a site no longer fail on the
+  optional site reference.
+
 ## [0.6.0] - 2026-12-26
 
 ### Added
