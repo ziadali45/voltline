@@ -23,7 +23,10 @@ from voltline.domain.common import (
     as_int,
     as_opt_int,
     as_str,
+    checked_period,
     count_by,
+    horizon_after,
+    horizon_window,
     insert,
     load,
     permille_of,
@@ -32,7 +35,7 @@ from voltline.domain.common import (
 )
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
-from voltline.timeutil import UTC, require_period
+from voltline.timeutil import UTC
 
 _RETRY_BACKOFF_DAYS = (1, 3, 7)
 _GATEWAY_METHOD = {"card": "card", "bank_account": "bank_transfer",
@@ -65,13 +68,12 @@ def register_method(conn: sqlite3.Connection, *, actor: str, customer_id: int,
     if expiry_month is not None and not 1 <= expiry_month <= 12:
         raise ValidationError("expiry_month must be 1..12", code="bad_expiry")
     with transaction(conn):
-        customer = load(conn, "customer", customer_id)
-        if as_str(customer, "status") == "closed":
+        method_customer = load(conn, "customer", customer_id)
+        if as_str(method_customer, "status") == "closed":
             raise StateError(f"customer {customer_id} is closed; no new payment "
                              "methods", code="customer_closed")
         refuse_if_exists(
-            conn,
-            "SELECT id FROM payment_method_records WHERE token_reference = ?",
+            conn, "SELECT id FROM payment_method_records WHERE token_reference = ?",
             (token_reference,), "token already stored as method {id}",
             code="token_taken")
         candidate: Record = {"expiry_month": expiry_month,
@@ -95,8 +97,7 @@ def register_method(conn: sqlite3.Connection, *, actor: str, customer_id: int,
                       status="active", is_default=becomes_default)
 
 
-def set_default_method(conn: sqlite3.Connection, method_id: int, *,
-                       actor: str) -> Record:
+def set_default_method(conn: sqlite3.Connection, method_id: int, *, actor: str) -> Record:
     """Make one active method the customer's collection default."""
     with transaction(conn):
         method = load(conn, "payment_method_record", method_id)
@@ -110,8 +111,7 @@ def set_default_method(conn: sqlite3.Connection, method_id: int, *,
                      is_default=True)
 
 
-def revoke_method(conn: sqlite3.Connection, method_id: int, *,
-                  actor: str) -> Record:
+def revoke_method(conn: sqlite3.Connection, method_id: int, *, actor: str) -> Record:
     """Revoke a stored method, promoting the next active one to default."""
     with transaction(conn):
         method = load(conn, "payment_method_record", method_id)
@@ -137,10 +137,7 @@ def revoke_method(conn: sqlite3.Connection, method_id: int, *,
 def expiring_methods(conn: sqlite3.Connection, today: date, *,
                      within_days: int = 60) -> Record:
     """Active cards expiring soon, default methods first."""
-    if within_days < 0:
-        raise ValidationError("within_days must not be negative",
-                              code="bad_within_days")
-    horizon = today + timedelta(days=within_days)
+    card_horizon = horizon_after(today, within_days)
     rows = conn.execute(
         "SELECT id, customer_id, kind, brand, last4, expiry_month, expiry_year,"
         " is_default FROM payment_method_records WHERE status = 'active'"
@@ -151,16 +148,15 @@ def expiring_methods(conn: sqlite3.Connection, today: date, *,
         year, month = int(row["expiry_year"]), int(row["expiry_month"])
         month_end = date(year + (month == 12), month % 12 + 1, 1) \
             - timedelta(days=1)
-        if today <= month_end <= horizon:
-            expiring.append({
-                "method_id": int(row["id"]),
+        if today <= month_end <= card_horizon:
+            expiring.append({ "method_id": int(row["id"]),
                 "customer_id": int(row["customer_id"]),
                 "kind": str(row["kind"]), "brand": row["brand"],
                 "last4": str(row["last4"]),
                 "expires_end_of": month_end.isoformat(),
                 "is_default": bool(row["is_default"])})
-    return {"today": today.isoformat(), "within_days": within_days,
-            "methods": expiring, "expiring_count": len(expiring),
+    return {**horizon_window(today, within_days), "methods": expiring,
+            "expiring_count": len(expiring),
             "defaults_expiring": sum(1 for m in expiring if m["is_default"])}
 
 
@@ -209,8 +205,7 @@ def create_billing_run(conn: sqlite3.Connection, *, actor: str,
 
 
 
-def start_billing_run(conn: sqlite3.Connection, run_id: int, *,
-                      actor: str) -> Record:
+def start_billing_run(conn: sqlite3.Connection, run_id: int, *, actor: str) -> Record:
     """Open a drafted run for collection attempts."""
     with transaction(conn):
         run = load(conn, "billing_run", run_id)
@@ -228,14 +223,14 @@ def _refresh_run(conn: sqlite3.Connection, run_id: int, actor: str,
     collected = [row for row in items if row["status"] == "collected"]
     failed = [row for row in items if row["status"] == "exhausted"]
     finished = all(row["status"] in _TERMINAL_ITEM for row in items)
-    values: dict[str, object] = {
+    run_values: dict[str, object] = {
         "collected_count": len(collected),
         "collected_cents": sum(int(row["amount_cents"]) for row in collected),
         "failed_count": len(failed)}
     if finished:
-        values["status"] = "completed"
-        values["completed_on"] = on.isoformat()
-    return apply(conn, "billing_run", run_id, actor, **values)
+        run_values["status"] = "completed"
+        run_values["completed_on"] = on.isoformat()
+    return apply(conn, "billing_run", run_id, actor, **run_values)
 
 
 def attempt_collection(conn: sqlite3.Connection, item_id: int, *, actor: str,
@@ -315,8 +310,7 @@ def attempt_collection(conn: sqlite3.Connection, item_id: int, *, actor: str,
                     "attempts": attempts,
                     "run_status": as_str(refreshed, "status")}
         next_retry = on + timedelta(days=_RETRY_BACKOFF_DAYS[attempts - 1])
-        apply(conn, "billing_run_item", item_id, actor,
-              status="retry_scheduled", attempts=attempts,
+        apply(conn, "billing_run_item", item_id, actor, status="retry_scheduled", attempts=attempts,
               next_retry_on=next_retry.isoformat(),
               failure_reason=failure_reason)
         refreshed = _refresh_run(conn, run_id, actor, on)
@@ -330,22 +324,18 @@ def due_retries(conn: sqlite3.Connection, today: date) -> Record:
     rows = conn.execute(
         "SELECT bri.id, bri.billing_run_id, bri.invoice_id, bri.amount_cents,"
         " bri.attempts, bri.next_retry_on, bri.failure_reason"
-        " FROM billing_run_items bri JOIN billing_runs br"
-        " ON br.id = bri.billing_run_id"
+        " FROM billing_run_items bri JOIN billing_runs br" " ON br.id = bri.billing_run_id"
         " WHERE bri.status = 'retry_scheduled' AND bri.next_retry_on <= ?"
         " AND br.status = 'collecting' ORDER BY bri.next_retry_on, bri.id",
         (today.isoformat(),)).fetchall()
     items: list[Record] = [{
         "item_id": int(row["id"]), "run_id": int(row["billing_run_id"]),
-        "invoice_id": int(row["invoice_id"]),
-        "amount_cents": int(row["amount_cents"]),
-        "attempts": int(row["attempts"]),
-        "next_retry_on": str(row["next_retry_on"]),
+        "invoice_id": int(row["invoice_id"]), "amount_cents": int(row["amount_cents"]),
+        "attempts": int(row["attempts"]), "next_retry_on": str(row["next_retry_on"]),
         "failure_reason": row["failure_reason"]} for row in rows]
     return {"today": today.isoformat(), "due_retries": items,
             "due_count": len(items),
-            "amount_at_risk_cents": sum(
-                as_int(item, "amount_cents") for item in items)}
+            "amount_at_risk_cents": sum( as_int(item, "amount_cents") for item in items)}
 
 
 def billing_run_summary(conn: sqlite3.Connection, run_id: int) -> Record:
@@ -364,20 +354,16 @@ def billing_run_summary(conn: sqlite3.Connection, run_id: int) -> Record:
             collected_value += int(row["amount_cents"])
         items.append({"item_id": int(row["id"]),
                       "invoice_id": int(row["invoice_id"]),
-                      "amount_cents": int(row["amount_cents"]),
-                      "status": str(row["status"]),
-                      "attempts": int(row["attempts"]),
-                      "failure_reason": row["failure_reason"]})
+                      "amount_cents": int(row["amount_cents"]), "status": str(row["status"]),
+                      "attempts": int(row["attempts"]), "failure_reason": row["failure_reason"]})
     return {"run": run, "items": items, "by_status": by_status,
             "due_value_cents": due_value,
             "collected_value_cents": collected_value,
-            "collection_permille": permille_of(collected_value, due_value)
-            if due_value else None}
+            "collection_permille": permille_of(collected_value, due_value) if due_value else None}
 
 
 def collection_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Runs starting in a period: collection rate and failure reasons."""
-    require_period(start, end)
     runs = conn.execute(
         "SELECT id, status, collected_cents, collected_count, failed_count,"
         " items_total FROM billing_runs"
@@ -386,27 +372,23 @@ def collection_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
     failures = conn.execute(
         "SELECT bri.failure_reason, COUNT(*) AS n FROM billing_run_items bri"
         " JOIN billing_runs br ON br.id = bri.billing_run_id"
-        " WHERE br.period_start >= ? AND br.period_start <= ?"
-        " AND bri.failure_reason IS NOT NULL"
+        " WHERE br.period_start >= ? AND br.period_start <= ?" " AND bri.failure_reason IS NOT NULL"
         " GROUP BY bri.failure_reason ORDER BY n DESC",
         (start.isoformat(), end.isoformat())).fetchall()
     items = conn.execute(
         "SELECT bri.status, COALESCE(SUM(bri.amount_cents), 0) AS value"
-        " FROM billing_run_items bri JOIN billing_runs br"
-        " ON br.id = bri.billing_run_id"
+        " FROM billing_run_items bri JOIN billing_runs br" " ON br.id = bri.billing_run_id"
         " WHERE br.period_start >= ? AND br.period_start <= ?"
         " GROUP BY bri.status", (start.isoformat(), end.isoformat())).fetchall()
     due_value = sum(int(row["value"]) for row in items)
     collected_value = sum(int(row["value"]) for row in items
                           if row["status"] == "collected")
-    return {"period": [start.isoformat(), end.isoformat()],
-            "runs": len(runs),
+    return {"period": checked_period(start, end), "runs": len(runs),
             "completed_runs": sum(1 for row in runs if row["status"] == "completed"),
             "items": sum(int(row["items_total"]) for row in runs),
             "collected_cents": sum(int(row["collected_cents"]) for row in runs),
             "collected_count": sum(int(row["collected_count"]) for row in runs),
             "exhausted_count": sum(int(row["failed_count"]) for row in runs),
-            "collection_permille": permille_of(collected_value, due_value)
-            if due_value else None,
+            "collection_permille": permille_of(collected_value, due_value) if due_value else None,
             "failure_reasons": {str(row["failure_reason"]): int(row["n"])
                                 for row in failures}}

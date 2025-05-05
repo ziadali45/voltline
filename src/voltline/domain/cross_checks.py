@@ -8,6 +8,8 @@ from datetime import date
 from voltline.domain.common import (
     BALANCE_BANDS,
     CREDIT_BANDS,
+    NOTIFICATION_FAILURE_RATE,
+    NOTIFICATION_SENT_RATE,
     band_report,
     period_bands,
 )
@@ -58,8 +60,7 @@ def load_event_reason_site_country(conn: sqlite3.Connection, start: date, end: d
         "COUNT(DISTINCT lcs.country_code) AS countries, COALESCE(SUM(lcs.status = "
         "'active'), 0) AS active_site_events FROM load_events lcr JOIN sites lcs ON lcs.id "
         "= lcr.site_id WHERE lcr.starts_at >= ? AND lcr.starts_at < ? GROUP BY reason ORDER "
-        "BY events DESC, reason",
-        start, end, rows_key="reasons", key="reason", labels=LOAD_REASONS,
+        "BY events DESC, reason", start, end, rows_key="reasons", key="reason", labels=LOAD_REASONS,
         ints=("events", "completed", "active_events", "scheduled", "cap_kw_total",
         "duration_minutes", "sites", "countries", "active_site_events"),
         derived=(("average_duration_milli_minutes", "avg_milli", "duration_minutes", "events"),
@@ -87,8 +88,7 @@ def notification_customer_credit_band(conn: sqlite3.Connection) -> Record:
         rows_key="bands", key="credit_band", labels=CREDIT_BANDS, ints=("customers",
         "notifications", "sent", "failed", "queued", "channels", "templates"),
         derived=(("notifications_per_customer_milli", "avg_milli", "notifications", "customers"),
-        ("sent_permille", "permille", "sent", "notifications"),
-        ("failure_permille", "permille", "failed", "notifications")), totals=("customers",
+        NOTIFICATION_SENT_RATE, NOTIFICATION_FAILURE_RATE), totals=("customers",
         "notifications", "sent", "failed"))
 
 

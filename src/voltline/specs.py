@@ -13,16 +13,27 @@ from __future__ import annotations
 from voltline.spec import Entity
 from voltline.specs_access import ACCESS_ENTITIES
 from voltline.specs_adjustments import ADJUSTMENT_ENTITIES
+from voltline.specs_asset import ASSET_ENTITIES
+from voltline.specs_audit import AUDIT_ENTITIES
+from voltline.specs_battery import BATTERY_ENTITIES
 from voltline.specs_billing_run import BILLING_RUN_ENTITIES
+from voltline.specs_calibration import CALIBRATION_ENTITIES
+from voltline.specs_carbon import CARBON_ENTITIES
 from voltline.specs_charging import CHARGING_ENTITIES
 from voltline.specs_commissioning import COMMISSIONING_ENTITIES
+from voltline.specs_connectivity import CONNECTIVITY_ENTITIES
 from voltline.specs_disputes import DISPUTE_ENTITIES
 from voltline.specs_energy import ENERGY_ENTITIES
 from voltline.specs_expansion import EXPANSION_ENTITIES
 from voltline.specs_experiment import EXPERIMENT_ENTITIES
 from voltline.specs_finance import FINANCE_ENTITIES
 from voltline.specs_fleet import FLEET_ENTITIES
+from voltline.specs_fraud import FRAUD_ENTITIES
+from voltline.specs_grant import GRANT_ENTITIES
 from voltline.specs_grid import GRID_ENTITIES
+from voltline.specs_host import HOST_ENTITIES
+from voltline.specs_identity import IDENTITY_ENTITIES
+from voltline.specs_install import INSTALL_ENTITIES
 from voltline.specs_insurance import INSURANCE_ENTITIES
 from voltline.specs_lease import LEASE_ENTITIES
 from voltline.specs_network import NETWORK_ENTITIES
@@ -36,11 +47,20 @@ from voltline.specs_procurement import PROCUREMENT_ENTITIES
 from voltline.specs_queue import QUEUE_ENTITIES
 from voltline.specs_referral import REFERRAL_ENTITIES
 from voltline.specs_safety import SAFETY_ENTITIES
+from voltline.specs_security import SECURITY_ENTITIES
 from voltline.specs_service import SERVICE_ENTITIES
 from voltline.specs_subscription import SUBSCRIPTION_ENTITIES
 from voltline.specs_supply import SUPPLY_ENTITIES
 from voltline.specs_support import SUPPORT_ENTITIES
+from voltline.specs_tax import TAX_ENTITIES
 from voltline.specs_technician import TECHNICIAN_ENTITIES
+from voltline.specs_tender import TENDER_ENTITIES
+from voltline.specs_terminal import TERMINAL_ENTITIES
+from voltline.specs_upkeep import UPKEEP_ENTITIES
+from voltline.specs_v2g import V2G_ENTITIES
+from voltline.specs_voucher import VOUCHER_ENTITIES
+from voltline.specs_webhook import WEBHOOK_ENTITIES
+from voltline.specs_workplace import WORKPLACE_ENTITIES
 
 ENTITIES: tuple[Entity, ...] = (
     *NETWORK_ENTITIES,
@@ -73,6 +93,26 @@ ENTITIES: tuple[Entity, ...] = (
     *SAFETY_ENTITIES,
     *EXPANSION_ENTITIES,
     *INSURANCE_ENTITIES,
+    *CONNECTIVITY_ENTITIES,
+    *CALIBRATION_ENTITIES,
+    *HOST_ENTITIES,
+    *TAX_ENTITIES,
+    *CARBON_ENTITIES,
+    *V2G_ENTITIES,
+    *WEBHOOK_ENTITIES,
+    *FRAUD_ENTITIES,
+    *INSTALL_ENTITIES,
+    *WORKPLACE_ENTITIES,
+    *VOUCHER_ENTITIES,
+    *TERMINAL_ENTITIES,
+    *AUDIT_ENTITIES,
+    *ASSET_ENTITIES,
+    *GRANT_ENTITIES,
+    *SECURITY_ENTITIES,
+    *UPKEEP_ENTITIES,
+    *BATTERY_ENTITIES,
+    *IDENTITY_ENTITIES,
+    *TENDER_ENTITIES,
 )
 
 BY_NAME: dict[str, Entity] = {entity.name: entity for entity in ENTITIES}

@@ -60,9 +60,9 @@ def test_book_refuses_faulted_connector_and_suspended_customer(
 
 def test_cancel_frees_window(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     booking = book(conn, network, _at(10), _at(11))
-    cancelled = reservations.cancel_reservation(
+    cancelled_reservation = reservations.cancel_reservation(
         conn, rid(booking), actor=ACTOR)
-    assert cancelled["status"] == "cancelled"
+    assert cancelled_reservation["status"] == "cancelled"
     rebooked = book(conn, network, _at(10), _at(11))
     assert rebooked["status"] == "booked"
     with pytest.raises(StateError):

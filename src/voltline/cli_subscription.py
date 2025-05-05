@@ -2,7 +2,16 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import CUSTOMER_ID_ARG, REASON_ARG, Verb, arg, bool_arg, date_arg
+from voltline.cli_common import (
+    CUSTOMER_ID_ARG,
+    REASON_ARG,
+    STARTS_ON_ARG,
+    Verb,
+    arg,
+    bool_arg,
+    date_arg,
+    today_verb,
+)
 from voltline.domain import loyalty_ops, subscription_ops
 
 SUBSCRIPTION_VERBS: tuple[Verb, ...] = (
@@ -23,19 +32,15 @@ SUBSCRIPTION_VERBS: tuple[Verb, ...] = (
     Verb("customer-subscription", "subscribe",
          "enrol a customer on an active plan",
          subscription_ops.subscribe, args=(
-             CUSTOMER_ID_ARG,
-             arg("--plan-id", int, required=True),
-             arg("--starts-on", date_arg, required=True),
-             arg("--trial-days", int, default=0))),
+             CUSTOMER_ID_ARG, arg("--plan-id", int, required=True),
+             STARTS_ON_ARG, arg("--trial-days", int, default=0))),
     Verb("customer-subscription", "pause",
          "pause an enrolment, stopping its period clock",
          subscription_ops.pause_subscription, with_id=True,
-         args=(arg("--on", date_arg, required=True),)),
-    Verb("customer-subscription", "resume",
+         args=(arg("--on", date_arg, required=True),)), Verb("customer-subscription", "resume",
          "resume a paused enrolment with its period extended",
          subscription_ops.resume_subscription, with_id=True,
-         args=(arg("--on", date_arg, required=True),)),
-    Verb("customer-subscription", "cancel",
+         args=(arg("--on", date_arg, required=True),)), Verb("customer-subscription", "cancel",
          "cancel an enrolment now or at period end",
          subscription_ops.cancel_subscription, with_id=True, args=(
              arg("--at-period-end", bool_arg, default=False),)),
@@ -47,36 +52,26 @@ SUBSCRIPTION_VERBS: tuple[Verb, ...] = (
          "book energy against the period allowance",
          subscription_ops.record_usage, with_id=True, args=(
              arg("--energy-mwh", int, required=True),
-             arg("--on", date_arg, required=True))),
-    Verb("customer-subscription", "report",
+             arg("--on", date_arg, required=True))), today_verb("customer-subscription", "report",
          "enrolment statuses, recurring fees and allowance use",
-         subscription_ops.subscription_report, actor=False,
-         args=(arg("--today", date_arg, required=True, positional=True),)),
+         subscription_ops.subscription_report),
     Verb("points-entry", "award", "award loyalty points as a dated bucket",
          loyalty_ops.award_points, args=(
-             CUSTOMER_ID_ARG,
-             arg("--points", int, required=True),
-             REASON_ARG,
-             arg("--on", date_arg, required=True),
-             arg("--expires-on", date_arg),
+             CUSTOMER_ID_ARG, arg("--points", int, required=True), REASON_ARG,
+             arg("--on", date_arg, required=True), arg("--expires-on", date_arg),
              arg("--session-id", int), arg("--subscription-id", int))),
     Verb("points-entry", "redeem", "redeem points oldest-expiry first",
          loyalty_ops.redeem_points, args=(
-             CUSTOMER_ID_ARG,
-             arg("--points", int, required=True),
-             REASON_ARG,
+             CUSTOMER_ID_ARG, arg("--points", int, required=True), REASON_ARG,
              arg("--on", date_arg, required=True))),
     Verb("points-entry", "adjust", "correct a points balance by a signed delta",
          loyalty_ops.adjust_points, args=(
-             CUSTOMER_ID_ARG,
-             arg("--delta", int, required=True),
-             REASON_ARG,
-             arg("--on", date_arg, required=True))),
+             CUSTOMER_ID_ARG, arg("--delta", int, required=True),
+             REASON_ARG, arg("--on", date_arg, required=True))),
     Verb("points-entry", "expire-due",
          "zero point buckets past their last valid day",
          loyalty_ops.expire_points,
          args=(arg("--today", date_arg, required=True),)),
-    Verb("customer", "loyalty", "points balance, tier and near-term expiry",
-         loyalty_ops.customer_loyalty, actor=False, with_id=True,
-         args=(arg("--today", date_arg, required=True, positional=True),)),
+    today_verb("customer", "loyalty", "points balance, tier and near-term expiry",
+         loyalty_ops.customer_loyalty, with_id=True),
 )

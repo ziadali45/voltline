@@ -59,12 +59,10 @@ def start_session(
     connector_id: int,
     tariff_id: int,
     start_meter_mwh: int,
-    customer_id: int | None = None,
-    vehicle_id: int | None = None,
+    customer_id: int | None = None, vehicle_id: int | None = None,
     roaming_partner_id: int | None = None,
     reservation_id: int | None = None,
-    external_id: str | None = None,
-    started_at: datetime | None = None,
+    external_id: str | None = None, started_at: datetime | None = None,
 ) -> Record:
     if customer_id is None and roaming_partner_id is None:
         raise ValidationError(
@@ -155,13 +153,11 @@ def stop_session(
             )
         energy_mwh = end_meter_mwh - start_meter
         price = quote(
-            conn,
-            as_int(stopping_session, "tariff_id"),
-            energy_mwh=energy_mwh,
-            idle_minutes=idle_minutes,
+            conn, as_int(stopping_session, "tariff_id"),
+            energy_mwh=energy_mwh, idle_minutes=idle_minutes,
             started_at=started,
         )
-        updated = apply(conn, "session", session_id, actor,
+        stopped_session = apply(conn, "session", session_id, actor,
             status="completed", ended_at=format_ts(moment), end_meter_mwh=end_meter_mwh,
             energy_mwh=energy_mwh, amount_cents=price.total_cents, tax_cents=price.tax_cents,
             idle_minutes=idle_minutes)
@@ -169,13 +165,13 @@ def stop_session(
               actor, status="available")
         customer_id = as_opt_int(stopping_session, "customer_id")
         if customer_id is not None and price.total_cents:
-            customer = load(conn, "customer", customer_id)
+            session_customer = load(conn, "customer", customer_id)
             apply(conn, "customer", customer_id, actor,
-                balance_cents=as_int(customer, "balance_cents") + price.total_cents)
+                balance_cents=as_int(session_customer, "balance_cents") + price.total_cents)
         reservation_id = as_opt_int(stopping_session, "reservation_id")
         if reservation_id is not None:
             apply(conn, "reservation", reservation_id, actor, status="completed")
-    return {**updated, "price": price.as_dict()}
+    return {**stopped_session, "price": price.as_dict()}
 
 
 def _end_without_charge(
@@ -186,11 +182,11 @@ def _end_without_charge(
     with transaction(conn):
         ending_session = load(conn, "session", session_id)
         require_status(ending_session, "session", ("active",), verb)
-        updated = apply(conn, "session", session_id, actor,
+        ended_session = apply(conn, "session", session_id, actor,
             status=session_status, ended_at=format_ts(now_utc()))
         apply(conn, "connector", as_int(ending_session, "connector_id"),
               actor, status=connector_status)
-    return updated
+    return ended_session
 
 
 def cancel_session(conn: sqlite3.Connection, session_id: int, *, actor: str) -> Record:

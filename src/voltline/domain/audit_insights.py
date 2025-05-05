@@ -39,8 +39,7 @@ def actor_activity(conn: sqlite3.Connection, period_start: date,
     actor_bounds, actor_period = _audit_window(period_start, period_end)
     rows = conn.execute(
         "SELECT actor, COUNT(*) AS mutations,"
-        " COUNT(DISTINCT entity) AS entities,"
-        " COUNT(DISTINCT action) AS actions,"
+        " COUNT(DISTINCT entity) AS entities," " COUNT(DISTINCT action) AS actions,"
         " COUNT(DISTINCT entity_id) AS records,"
         " MIN(recorded_at) AS first_at, MAX(recorded_at) AS last_at"
         " FROM audit_log WHERE recorded_at >= ? AND recorded_at < ?"
@@ -74,8 +73,7 @@ def entity_activity(conn: sqlite3.Connection, period_start: date,
     entity_bounds, entity_period = _audit_window(period_start, period_end)
     rows = conn.execute(
         "SELECT entity, COUNT(*) AS mutations,"
-        " COUNT(DISTINCT actor) AS actors,"
-        " COUNT(DISTINCT entity_id) AS records,"
+        " COUNT(DISTINCT actor) AS actors," " COUNT(DISTINCT entity_id) AS records,"
         " MAX(recorded_at) AS last_at FROM audit_log"
         " WHERE recorded_at >= ? AND recorded_at < ?"
         " GROUP BY entity ORDER BY mutations DESC, entity", entity_bounds).fetchall()
@@ -95,8 +93,7 @@ def entity_activity(conn: sqlite3.Connection, period_start: date,
     return {
         "period": entity_period,
         "total_mutations": total, "distinct_entities": len(entities),
-        "entities": entities,
-        "hotspot": entities[0]["entity"] if entities else None,
+        "entities": entities, "hotspot": entities[0]["entity"] if entities else None,
         "hotspot_share_permille": (entities[0]["share_permille"]
                                    if entities else 0),
     }
@@ -113,8 +110,7 @@ def trail_check(conn: sqlite3.Connection, period_start: date,
     """
     trail_bounds, trail_period = _audit_window(period_start, period_end)
     row = conn.execute(
-        "SELECT COUNT(*) AS total,"
-        " COALESCE(SUM(entity_id IS NULL), 0) AS missing_entity_id,"
+        "SELECT COUNT(*) AS total," " COALESCE(SUM(entity_id IS NULL), 0) AS missing_entity_id,"
         " COALESCE(SUM(action NOT IN ('create', 'update', 'delete')), 0)"
         "   AS unknown_action,"
         " COALESCE(SUM(action = 'create' AND after_json IS NULL), 0)"
@@ -124,8 +120,7 @@ def trail_check(conn: sqlite3.Connection, period_start: date,
         "   AS update_without_payload,"
         " COALESCE(SUM(action = 'delete' AND before_json IS NULL), 0)"
         "   AS delete_without_before,"
-        " COUNT(DISTINCT actor) AS actors,"
-        " COUNT(DISTINCT entity) AS entities,"
+        " COUNT(DISTINCT actor) AS actors," " COUNT(DISTINCT entity) AS entities,"
         " MIN(recorded_at) AS first_at, MAX(recorded_at) AS last_at"
         " FROM audit_log WHERE recorded_at >= ? AND recorded_at < ?",
         trail_bounds).fetchone()

@@ -26,6 +26,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     as_str,
+    checked_period,
     count_by,
     insert,
     load,
@@ -36,7 +37,6 @@ from voltline.domain.common import (
 from voltline.errors import StateError, ValidationError
 from voltline.money import round_ratio
 from voltline.store import Record, transaction
-from voltline.timeutil import require_period
 
 _MIN_SAMPLE = 30
 
@@ -89,28 +89,23 @@ def start_experiment(conn: sqlite3.Connection, experiment_id: int, *,
     with transaction(conn):
         starting = _experiment(conn, experiment_id)
         if as_str(starting, "status") != "draft":
-            raise StateError(f"experiment {experiment_id} is "
-                             f"{starting['status']}, not a draft",
+            raise StateError(f"experiment {experiment_id} is " f"{starting['status']}, not a draft",
                              code="experiment_not_draft")
         if today.isoformat() > as_str(starting, "ends_on"):
             raise StateError(f"experiment window ended {starting['ends_on']}; "
                              "starting it now tests nothing",
                              code="experiment_window_passed")
-        return apply(conn, "pricing_experiment", experiment_id, actor,
-                     status="running")
+        return apply(conn, "pricing_experiment", experiment_id, actor, status="running")
 
 
-def pause_experiment(conn: sqlite3.Connection, experiment_id: int, *,
-                     actor: str) -> Record:
+def pause_experiment(conn: sqlite3.Connection, experiment_id: int, *, actor: str) -> Record:
     """Pause assignment; existing variants keep their prices."""
     with transaction(conn):
         running = _experiment(conn, experiment_id)
         if as_str(running, "status") != "running":
-            raise StateError(f"experiment {experiment_id} is "
-                             f"{running['status']}, not running",
+            raise StateError(f"experiment {experiment_id} is " f"{running['status']}, not running",
                              code="experiment_not_running")
-        return apply(conn, "pricing_experiment", experiment_id, actor,
-                     status="paused")
+        return apply(conn, "pricing_experiment", experiment_id, actor, status="paused")
 
 
 def resume_experiment(conn: sqlite3.Connection, experiment_id: int, *,
@@ -125,8 +120,7 @@ def resume_experiment(conn: sqlite3.Connection, experiment_id: int, *,
             raise StateError(f"experiment window ended {paused['ends_on']}; "
                              "conclude it with what it measured",
                              code="experiment_window_passed")
-        return apply(conn, "pricing_experiment", experiment_id, actor,
-                     status="running")
+        return apply(conn, "pricing_experiment", experiment_id, actor, status="running")
 
 
 def assign_customer(conn: sqlite3.Connection, experiment_id: int, *,
@@ -142,9 +136,9 @@ def assign_customer(conn: sqlite3.Connection, experiment_id: int, *,
                 <= as_str(experiment, "ends_on"):
             raise ValidationError(f"assignment date {on} sits outside the "
                                   "experiment window", code="assign_outside_window")
-        customer = load(conn, "customer", customer_id)
-        if as_str(customer, "status") != "active":
-            raise StateError(f"customer {customer_id} is {customer['status']} "
+        assigned_customer = load(conn, "customer", customer_id)
+        if as_str(assigned_customer, "status") != "active":
+            raise StateError(f"customer {customer_id} is {assigned_customer['status']} "
                              "and cannot join a price test",
                              code="customer_not_active")
         existing = conn.execute(
@@ -273,7 +267,6 @@ def conclude_experiment(conn: sqlite3.Connection, experiment_id: int, *,
 
 def experiment_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Experiments starting in a period: status, decisions, enrolment."""
-    require_period(start, end)
     rows = conn.execute(
         "SELECT pe.id, pe.name, pe.status, pe.decision,"
         " (SELECT COUNT(*) FROM experiment_assignments ea"
@@ -290,11 +283,9 @@ def experiment_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
                 by_decision.get(str(row["decision"]), 0) + 1
         experiments.append({"experiment_id": int(row["id"]),
                             "name": str(row["name"]),
-                            "status": str(row["status"]),
-                            "decision": row["decision"],
+                            "status": str(row["status"]), "decision": row["decision"],
                             "assigned_customers": int(row["assigned"])})
-    return {"period": [start.isoformat(), end.isoformat()],
-            "experiments": experiments, "by_status": by_status,
-            "by_decision": by_decision,
+    return {"period": checked_period(start, end), "experiments": experiments,
+            "by_status": by_status, "by_decision": by_decision,
             "total_assigned": sum(
                 as_int(e, "assigned_customers") for e in experiments)}

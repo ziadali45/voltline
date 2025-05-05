@@ -8,6 +8,9 @@ from datetime import date
 from voltline.domain.common import (
     CABLE_BANDS,
     GRID_BANDS,
+    SESSION_AMOUNT_AVERAGE,
+    SESSION_ENERGY_AVERAGE,
+    SESSION_SHARE,
     period_bands,
     period_labels,
 )
@@ -36,8 +39,7 @@ def site_timezone_sessions(conn: sqlite3.Connection, start: date, end: date) -> 
         start, end, rows_key="timezones", strs=("timezone", ), totals=("sites",
         "sessions", "energy_mwh", "amount_cents"), ints=("sites",
         "charge_points", "connectors", "sessions", "energy_mwh", "amount_cents", "idle_minutes",
-        "customers"), derived=(("session_share_permille", "share", "sessions", "sessions"),
-        ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions"),
+        "customers"), derived=(SESSION_SHARE, SESSION_AMOUNT_AVERAGE,
         ("sessions_per_site_milli", "avg_milli", "sessions", "sites")))
 
 
@@ -62,8 +64,7 @@ def charge_point_vendor_sessions(conn: sqlite3.Connection, start: date, end: dat
         totals=("charge_points", "sessions", "energy_mwh", "amount_cents"),
         ints=("charge_points", "connectors", "sites", "sessions", "energy_mwh", "amount_cents",
         "idle_minutes", "customers"),
-        derived=(("session_share_permille", "share", "sessions", "sessions"),
-        ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions"),
+        derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE,
         ("sessions_per_point_milli", "avg_milli", "sessions", "charge_points")))
 
 
@@ -90,8 +91,7 @@ def connector_cable_band_sessions(conn: sqlite3.Connection, start: date, end: da
         ints=("connectors", "charge_points", "sessions", "energy_mwh", "amount_cents",
         "idle_minutes", "customers"),
         derived=(("sessions_per_connector_milli", "avg_milli", "sessions", "connectors"),
-        ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions"),
-        ("session_share_permille", "share", "sessions", "sessions")))
+        SESSION_ENERGY_AVERAGE, SESSION_SHARE))
 
 
 def site_grid_band_faults(conn: sqlite3.Connection, start: date, end: date) -> Record:

@@ -36,10 +36,10 @@ def _seed_race(conn: sqlite3.Connection) -> dict[str, Record]:
                      label="A")
     tariff = make(conn, "tariff")
     customer = make(conn, "customer")
-    other = make(conn, "customer")
+    race_customer = make(conn, "customer")
     return {
         "site": site, "charge_point": charge_point, "connector": connector,
-        "tariff": tariff, "customer": customer, "other": other,
+        "tariff": tariff, "customer": customer, "other": race_customer,
     }
 
 
@@ -60,8 +60,7 @@ def test_concurrent_booking_exactly_one_wins(tmp_path: Path) -> None:
             except ConflictError:
                 results.append("conflict")
 
-    threads = [
-        threading.Thread(target=book, args=(seed["customer"],)),
+    threads = [ threading.Thread(target=book, args=(seed["customer"],)),
         threading.Thread(target=book, args=(seed["other"],)),
     ]
     for thread in threads:
@@ -94,8 +93,7 @@ def test_concurrent_session_start_exactly_one_wins(tmp_path: Path) -> None:
             except (StateError, ConflictError):
                 results.append("refused")
 
-    threads = [
-        threading.Thread(target=start, args=(seed["customer"],)),
+    threads = [ threading.Thread(target=start, args=(seed["customer"],)),
         threading.Thread(target=start, args=(seed["other"],)),
     ]
     for thread in threads:

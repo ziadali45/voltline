@@ -21,7 +21,10 @@ from voltline.domain.common import (
     apply,
     as_int,
     as_str,
+    checked_period,
     count_by,
+    horizon_after,
+    horizon_window,
     insert,
     load,
     permille_of,
@@ -31,7 +34,6 @@ from voltline.domain.common import (
 from voltline.errors import StateError, ValidationError
 from voltline.money import energy_charge_cents, round_ratio
 from voltline.store import Record, transaction
-from voltline.timeutil import require_period
 
 _TOLERANCE_FLOOR_CENTS = 100
 _TOLERANCE_BPS = 50
@@ -58,17 +60,15 @@ def draft_contract(conn: sqlite3.Connection, *, actor: str, site_id: int,
         raise ValidationError("contracted capacity must be positive kilowatts",
                               code="bad_capacity")
     with transaction(conn):
-        load(conn, "site", site_id)
+        supply_site = load(conn, "site", site_id)
         refuse_if_exists(
-            conn,
-            "SELECT id FROM supply_contracts WHERE contract_number = ?",
+            conn, "SELECT id FROM supply_contracts WHERE contract_number = ?",
             (contract_number,),
             f"contract number {contract_number} already exists as contract "
             "{id}", code="contract_taken")
-        return insert(conn, "supply_contract", actor, site_id=site_id,
+        return insert(conn, "supply_contract", actor, site_id=as_int(supply_site, "id"),
                       supplier=supplier, contract_number=contract_number,
-                      status="draft", starts_on=starts_on.isoformat(),
-                      ends_on=ends_on.isoformat(),
+                      status="draft", starts_on=starts_on.isoformat(), ends_on=ends_on.isoformat(),
                       unit_rate_cents_per_kwh=unit_rate_cents_per_kwh,
                       standing_charge_cents_per_day=standing_charge_cents_per_day,
                       contracted_capacity_kw=contracted_capacity_kw,
@@ -77,8 +77,7 @@ def draft_contract(conn: sqlite3.Connection, *, actor: str, site_id: int,
                       notice_days=notice_days)
 
 
-def activate_contract(conn: sqlite3.Connection, contract_id: int, *,
-                      actor: str) -> Record:
+def activate_contract(conn: sqlite3.Connection, contract_id: int, *, actor: str) -> Record:
     """Activate a draft unless another active contract covers the site then.
 
     Two live supply contracts for one site over the same days
@@ -158,8 +157,7 @@ def record_bill(conn: sqlite3.Connection, contract_id: int, *, actor: str,
                                        period_start, period_end)
         return insert(conn, "supply_bill", actor, supply_contract_id=contract_id,
                       bill_reference=bill_reference,
-                      period_start=period_start.isoformat(),
-                      period_end=period_end.isoformat(),
+                      period_start=period_start.isoformat(), period_end=period_end.isoformat(),
                       metered_energy_mwh=metered_energy_mwh,
                       billed_energy_mwh=billed_energy_mwh,
                       billed_amount_cents=billed_amount_cents,
@@ -274,8 +272,7 @@ def apply_indexation(conn: sqlite3.Connection, contract_id: int, *, actor: str,
         new_rate = round_ratio(old_rate * (10_000 + applied), 10_000)
         change = insert(conn, "rate_change", actor,
                         supply_contract_id=contract_id,
-                        effective_on=effective_on.isoformat(),
-                        index_change_bps=index_change_bps,
+                        effective_on=effective_on.isoformat(), index_change_bps=index_change_bps,
                         applied_change_bps=applied,
                         old_rate_cents_per_kwh=old_rate,
                         new_rate_cents_per_kwh=new_rate,
@@ -308,8 +305,7 @@ def terminate_contract(conn: sqlite3.Connection, contract_id: int, *,
                                  effective_on.isoformat()))
 
 
-def expire_contracts(conn: sqlite3.Connection, *, actor: str,
-                     today: date) -> Record:
+def expire_contracts(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Sweep active contracts whose term has ended to expired."""
     expired: list[int] = []
     with transaction(conn):
@@ -326,10 +322,7 @@ def expire_contracts(conn: sqlite3.Connection, *, actor: str,
 def expiring_contracts(conn: sqlite3.Connection, today: date, *,
                        within_days: int = 90) -> Record:
     """Active contracts ending soon, with disputed bills still open."""
-    if within_days < 0:
-        raise ValidationError("within_days must not be negative",
-                              code="bad_within_days")
-    horizon = today + timedelta(days=within_days)
+    contract_horizon = horizon_after(today, within_days)
     rows = conn.execute(
         "SELECT sc.id, sc.supplier, sc.contract_number, sc.ends_on,"
         " sc.unit_rate_cents_per_kwh, s.code AS site_code,"
@@ -339,7 +332,7 @@ def expiring_contracts(conn: sqlite3.Connection, today: date, *,
         " FROM supply_contracts sc JOIN sites s ON s.id = sc.site_id"
         " WHERE sc.status = 'active' AND sc.ends_on >= ? AND sc.ends_on <= ?"
         " ORDER BY sc.ends_on, sc.id",
-        (today.isoformat(), horizon.isoformat())).fetchall()
+        (today.isoformat(), contract_horizon.isoformat())).fetchall()
     contracts: list[Record] = [{
         "contract_id": int(row["id"]), "site_code": str(row["site_code"]),
         "supplier": str(row["supplier"]),
@@ -348,13 +341,12 @@ def expiring_contracts(conn: sqlite3.Connection, today: date, *,
         "days_left": (date.fromisoformat(str(row["ends_on"])) - today).days,
         "unit_rate_cents_per_kwh": int(row["unit_rate_cents_per_kwh"]),
         "disputed_bills": int(row["disputed_bills"])} for row in rows]
-    return {"today": today.isoformat(), "within_days": within_days,
-            "contracts": contracts, "expiring_count": len(contracts)}
+    return {**horizon_window(today, within_days), "contracts": contracts,
+            "expiring_count": len(contracts)}
 
 
 def supply_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Billed versus expected across bills whose period starts in window."""
-    require_period(start, end)
     rows = conn.execute(
         "SELECT sb.status, sb.billed_amount_cents, sb.expected_amount_cents,"
         " sb.variance_cents, sb.metered_energy_mwh, sb.billed_energy_mwh,"
@@ -377,8 +369,7 @@ def supply_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         expected += int(row["expected_amount_cents"])
         metered += int(row["metered_energy_mwh"])
         billed_energy += int(row["billed_energy_mwh"])
-    return {"period": [start.isoformat(), end.isoformat()],
-            "bills": len(rows), "by_status": by_status,
+    return {"period": checked_period(start, end), "bills": len(rows), "by_status": by_status,
             "by_supplier": by_supplier, "billed_cents": billed,
             "expected_cents": expected, "variance_cents": billed - expected,
             "variance_permille_of_expected": permille_of(

@@ -104,8 +104,7 @@ def retire_plan(conn: sqlite3.Connection, plan_id: int, *, actor: str) -> Record
         live = conn.execute(
             "SELECT COUNT(*) AS n FROM customer_subscriptions"
             " WHERE subscription_plan_id = ?"
-            " AND status IN ('trialing', 'active', 'paused')",
-            (plan_id,)).fetchone()
+            " AND status IN ('trialing', 'active', 'paused')", (plan_id,)).fetchone()
         if int(live["n"]):
             raise StateError(
                 f"plan {plan_id} still has {live['n']} live subscription(s)",
@@ -115,8 +114,8 @@ def retire_plan(conn: sqlite3.Connection, plan_id: int, *, actor: str) -> Record
 
 def _charge_fee(conn: sqlite3.Connection, customer_id: int, actor: str,
                 fee_cents: int) -> int:
-    customer = load(conn, "customer", customer_id)
-    balance = as_int(customer, "balance_cents") + fee_cents
+    fee_customer = load(conn, "customer", customer_id)
+    balance = as_int(fee_customer, "balance_cents") + fee_cents
     apply(conn, "customer", customer_id, actor, balance_cents=balance)
     return balance
 
@@ -134,10 +133,10 @@ def subscribe(
     if not 0 <= trial_days <= 90:
         raise ValidationError("trial_days must be between 0 and 90", code="bad_trial")
     with transaction(conn):
-        customer = load(conn, "customer", customer_id)
-        if as_str(customer, "status") != "active":
+        subscribing_customer = load(conn, "customer", customer_id)
+        if as_str(subscribing_customer, "status") != "active":
             raise StateError(
-                f"customer {customer_id} is {customer['status']} and cannot subscribe",
+                f"customer {customer_id} is {subscribing_customer['status']} and cannot subscribe",
                 code="customer_not_active")
         plan = load(conn, "subscription_plan", plan_id)
         if as_str(plan, "status") != "active":
@@ -146,8 +145,7 @@ def subscribe(
                 code="plan_not_active")
         live = conn.execute(
             "SELECT id FROM customer_subscriptions WHERE customer_id = ?"
-            " AND status IN ('trialing', 'active', 'paused')",
-            (customer_id,)).fetchone()
+            " AND status IN ('trialing', 'active', 'paused')", (customer_id,)).fetchone()
         if live is not None:
             raise StateError(
                 f"customer {customer_id} already has live subscription {live['id']}",
@@ -212,8 +210,7 @@ def resume_subscription(
 
 
 def cancel_subscription(
-    conn: sqlite3.Connection, subscription_id: int, *, actor: str,
-    at_period_end: bool = False,
+    conn: sqlite3.Connection, subscription_id: int, *, actor: str, at_period_end: bool = False,
 ) -> Record:
     """Cancel now, or flag cancellation for the renewal sweep."""
     with transaction(conn):
@@ -233,8 +230,7 @@ def cancel_subscription(
                      status="cancelled", cancel_at_period_end=False, paused_on=None)
 
 
-def _roll_period(conn: sqlite3.Connection, sub: Record, plan: Record,
-                 actor: str) -> Record:
+def _roll_period(conn: sqlite3.Connection, sub: Record, plan: Record, actor: str) -> Record:
     """Advance one period: fee, rollover of unused allowance, reset."""
     included = as_int(plan, "included_energy_mwh")
     unused = max(0, included + as_int(sub, "rolled_over_mwh")
@@ -307,8 +303,7 @@ def renew_due(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
 
 
 def record_usage(
-    conn: sqlite3.Connection, subscription_id: int, *, actor: str,
-    energy_mwh: int, on: date,
+    conn: sqlite3.Connection, subscription_id: int, *, actor: str, energy_mwh: int, on: date,
 ) -> Record:
     """Book charging energy against the period allowance.
 
@@ -342,8 +337,7 @@ def record_usage(
         charge = round_ratio(
             gross * (10_000 - as_int(plan, "discount_bps")), 10_000)
         updated = apply(
-            conn, "customer_subscription", subscription_id, actor,
-            period_usage_mwh=after,
+            conn, "customer_subscription", subscription_id, actor, period_usage_mwh=after,
             period_overage_cents=as_int(sub, "period_overage_cents") + charge)
         if charge:
             _charge_fee(conn, as_int(sub, "customer_id"), actor, charge)

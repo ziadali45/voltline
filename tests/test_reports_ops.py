@@ -23,8 +23,7 @@ def test_fault_summary_mttr(
         reported_at=datetime(2026, 12, 10, 10, 0, tzinfo=UTC),
     )
     faults.resolve_fault(
-        conn, rid(first), actor=ACTOR,
-        moment=datetime(2026, 12, 10, 12, 0, tzinfo=UTC),
+        conn, rid(first), actor=ACTOR, moment=datetime(2026, 12, 10, 12, 0, tzinfo=UTC),
     )
     faults.open_fault(conn, actor=ACTOR, charge_point_id=mttr_cp_id, code="B",
                       severity="high")
@@ -104,8 +103,7 @@ def test_reservation_outcomes_and_settlement_totals(
 ) -> None:
     reservations.book_reservation(
         conn, actor=ACTOR, connector_id=rid(network["connector"]),
-        customer_id=rid(network["customer"]),
-        starts_at=datetime(2026, 12, 20, 10, tzinfo=UTC),
+        customer_id=rid(network["customer"]), starts_at=datetime(2026, 12, 20, 10, tzinfo=UTC),
         ends_at=datetime(2026, 12, 20, 11, tzinfo=UTC),
         hold_fee_cents=300,
     )

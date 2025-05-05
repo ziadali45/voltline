@@ -17,15 +17,13 @@ from voltline.store import Record, get_record, rid
 T0 = datetime(2027, 2, 1, 10, 0, tzinfo=UTC)
 
 
-def _grant(conn: sqlite3.Connection, network: dict[str, Record],
-           **kw: object) -> Record:
+def _grant(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     return privacy_ops.record_consent(conn, **{
         "actor": ACTOR, "customer_id": rid(network["customer"]),
         "purpose": "marketing", "source": "app", "at": T0, **kw})  # type: ignore[arg-type]
 
 
-def _open(conn: sqlite3.Connection, network: dict[str, Record],
-          **kw: object) -> Record:
+def _open(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     return privacy_ops.open_privacy_request(conn, **{
         "actor": ACTOR, "customer_id": rid(network["customer"]),
         "kind": "access", "at": T0, **kw})  # type: ignore[arg-type]
@@ -55,12 +53,10 @@ def test_expiry_judged_at_read_time_without_a_sweep(
     _grant(conn, network, purpose="location_history",
            expires_at=T0 + timedelta(days=30))
     before = privacy_ops.consent_status(
-        conn, rid(network["customer"]), "location_history",
-        T0 + timedelta(days=29))
+        conn, rid(network["customer"]), "location_history", T0 + timedelta(days=29))
     assert before["effective_status"] == "granted"
     after = privacy_ops.consent_status(
-        conn, rid(network["customer"]), "location_history",
-        T0 + timedelta(days=31))
+        conn, rid(network["customer"]), "location_history", T0 + timedelta(days=31))
     assert after["effective_status"] == "expired"
     overview = privacy_ops.consent_overview(conn, T0 + timedelta(days=31))
     assert overview["by_purpose"]["location_history"]["expired"] == 1
@@ -116,14 +112,12 @@ def test_identity_gate_blocks_completion(
     assert unverified.value.code == "not_in_progress"
     privacy_ops.request_identity(conn, rid(request), actor=ACTOR)
     verified = privacy_ops.verify_request_identity(
-        conn, rid(request), actor=ACTOR, method="document",
-        at=T0 + timedelta(days=4))
+        conn, rid(request), actor=ACTOR, method="document", at=T0 + timedelta(days=4))
     assert verified["status"] == "in_progress"
     assert verified["identity_method"] == "document"
     with pytest.raises(ValidationError) as no_export:
         privacy_ops.complete_privacy_request(
-            conn, rid(request), actor=ACTOR, summary="export sent",
-            at=T0 + timedelta(days=5))
+            conn, rid(request), actor=ACTOR, summary="export sent", at=T0 + timedelta(days=5))
     assert no_export.value.code == "missing_export_reference"
     done = privacy_ops.complete_privacy_request(
         conn, rid(request), actor=ACTOR, summary="export sent",
@@ -138,8 +132,7 @@ def test_extension_once_and_never_after_the_due_date(
 ) -> None:
     request = _open(conn, network, kind="portability")
     extended = privacy_ops.extend_request_deadline(
-        conn, rid(request), actor=ACTOR,
-        reason="five years of roaming records to assemble",
+        conn, rid(request), actor=ACTOR, reason="five years of roaming records to assemble",
         today=date(2027, 2, 20))
     assert extended["due_on"] == "2027-05-02"
     assert extended["deadline_extended"] == 1
@@ -209,8 +202,7 @@ def test_rejection_records_the_exemption(
         privacy_ops.reject_privacy_request(
             conn, rid(request), actor=ACTOR, reason="  ", at=T0)
     rejected = privacy_ops.reject_privacy_request(
-        conn, rid(request), actor=ACTOR,
-        reason="tax records must be retained for seven years",
+        conn, rid(request), actor=ACTOR, reason="tax records must be retained for seven years",
         at=T0 + timedelta(days=3))
     assert rejected["status"] == "rejected"
     assert "tax records" in str(rejected["rejection_reason"])
@@ -306,21 +298,17 @@ def test_privacy_guard_paths(
     request = _open(conn, network)
     with pytest.raises(ValidationError) as verify_early:
         privacy_ops.verify_request_identity(
-            conn, rid(request), actor=ACTOR, method="document",
-            at=T0 - timedelta(days=1))
+            conn, rid(request), actor=ACTOR, method="document", at=T0 - timedelta(days=1))
     assert verify_early.value.code == "verify_before_receipt"
     privacy_ops.verify_request_identity(
-        conn, rid(request), actor=ACTOR, method="document",
-        at=T0 + timedelta(days=1))
+        conn, rid(request), actor=ACTOR, method="document", at=T0 + timedelta(days=1))
     with pytest.raises(StateError) as verify_twice:
         privacy_ops.verify_request_identity(
-            conn, rid(request), actor=ACTOR, method="document",
-            at=T0 + timedelta(days=2))
+            conn, rid(request), actor=ACTOR, method="document", at=T0 + timedelta(days=2))
     assert verify_twice.value.code == "verify_too_late"
     with pytest.raises(ValidationError) as missing_export:
         privacy_ops.complete_privacy_request(
-            conn, rid(request), actor=ACTOR,
-            summary="Export prepared", at=T0 + timedelta(days=5))
+            conn, rid(request), actor=ACTOR, summary="Export prepared", at=T0 + timedelta(days=5))
     assert missing_export.value.code == "missing_export_reference"
     completed = privacy_ops.complete_privacy_request(
         conn, rid(request), actor=ACTOR, summary="Export delivered",

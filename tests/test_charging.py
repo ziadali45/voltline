@@ -79,8 +79,8 @@ def test_credit_limit_blocks_start(
 def test_vehicle_owner_and_plug_checks(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    other = make(conn, "customer")
-    vehicle = make(conn, "vehicle", customer_id=other["id"])
+    vehicle_owner = make(conn, "customer")
+    vehicle = make(conn, "vehicle", customer_id=vehicle_owner["id"])
     with pytest.raises(ConflictError) as excinfo:
         start_session(conn, network, vehicle_id=vehicle["id"])
     assert excinfo.value.code == "vehicle_owner"
@@ -106,17 +106,13 @@ def test_stop_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> No
     session = start_session(conn, network)
     session_id = rid(session)
     with pytest.raises(ValidationError):
-        charging.stop_session(conn, session_id, actor=ACTOR,
-                              end_meter_mwh=999_999, ended_at=T1)
+        charging.stop_session(conn, session_id, actor=ACTOR, end_meter_mwh=999_999, ended_at=T1)
     with pytest.raises(ValidationError):
-        charging.stop_session(conn, session_id, actor=ACTOR,
-                              end_meter_mwh=2_000_000,
+        charging.stop_session(conn, session_id, actor=ACTOR, end_meter_mwh=2_000_000,
                               ended_at=datetime(2026, 12, 25, 9, 0, tzinfo=UTC))
-    charging.stop_session(conn, session_id, actor=ACTOR,
-                          end_meter_mwh=2_000_000, ended_at=T1)
+    charging.stop_session(conn, session_id, actor=ACTOR, end_meter_mwh=2_000_000, ended_at=T1)
     with pytest.raises(StateError):
-        charging.stop_session(conn, session_id, actor=ACTOR,
-                              end_meter_mwh=3_000_000, ended_at=T1)
+        charging.stop_session(conn, session_id, actor=ACTOR, end_meter_mwh=3_000_000, ended_at=T1)
 
 
 def test_meter_readings_monotonic(
@@ -127,8 +123,7 @@ def test_meter_readings_monotonic(
     charging.record_meter_reading(conn, session_id, actor=ACTOR,
                                   meter_mwh=5_000_000, power_kw_milli=100_000)
     with pytest.raises(ValidationError):
-        charging.record_meter_reading(conn, session_id, actor=ACTOR,
-                                      meter_mwh=4_000_000)
+        charging.record_meter_reading(conn, session_id, actor=ACTOR, meter_mwh=4_000_000)
     energy = charging.session_energy_so_far(conn, session_id)
     assert energy["energy_mwh"] == 4_000_000
     assert energy["readings"] == 1
@@ -138,9 +133,9 @@ def test_cancel_and_fault_free_connector(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     session = start_session(conn, network)
-    cancelled = charging.cancel_session(conn, rid(session), actor=ACTOR)
-    assert cancelled["status"] == "cancelled"
-    assert cancelled["amount_cents"] == 0
+    cancelled_session = charging.cancel_session(conn, rid(session), actor=ACTOR)
+    assert cancelled_session["status"] == "cancelled"
+    assert cancelled_session["amount_cents"] == 0
     session2 = start_session(conn, network)
     faulted = charging.fault_session(conn, rid(session2), actor=ACTOR)
     assert faulted["status"] == "faulted"

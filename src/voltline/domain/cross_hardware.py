@@ -7,6 +7,9 @@ from datetime import date
 
 from voltline.domain.common import (
     CABLE_BANDS,
+    SESSION_AMOUNT_AVERAGE,
+    SESSION_SHARE,
+    SESSIONS_PER_CUSTOMER,
     band_report,
     period_bands,
     period_labels,
@@ -136,8 +139,7 @@ def charge_point_status_sessions(conn: sqlite3.Connection, start: date, end: dat
         labels=CHARGE_POINT_STATUSES, ints=("charge_points", "connectors", "sites", "sessions",
         "energy_mwh", "amount_cents", "customers"),
         derived=(("sessions_per_point_milli", "avg_milli", "sessions", "charge_points"),
-        ("session_share_permille", "share", "sessions", "sessions"),
-        ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions")),
+        SESSION_SHARE, SESSION_AMOUNT_AVERAGE),
         totals=("charge_points", "sessions", "energy_mwh", "amount_cents"))
 
 
@@ -160,6 +162,5 @@ def connector_standard_customers(conn: sqlite3.Connection, start: date, end: dat
         labels=CONNECTOR_STANDARDS, ints=("connectors", "charge_points", "sessions",
         "energy_mwh", "amount_cents", "idle_minutes", "customers"),
         derived=(("sessions_per_connector_milli", "avg_milli", "sessions", "connectors"),
-        ("sessions_per_customer_milli", "avg_milli", "sessions", "customers"),
-        ("session_share_permille", "share", "sessions", "sessions")), totals=("connectors",
+        SESSIONS_PER_CUSTOMER, SESSION_SHARE), totals=("connectors",
         "sessions", "energy_mwh", "amount_cents"))

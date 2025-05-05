@@ -57,8 +57,7 @@ def open_fleet_account(
             credit_limit_cents=credit_limit_cents, cost_centre=cost_centre)
 
 
-def suspend_fleet_account(conn: sqlite3.Connection, account_id: int,
-                          *, actor: str) -> Record:
+def suspend_fleet_account(conn: sqlite3.Connection, account_id: int, *, actor: str) -> Record:
     """Suspend an account with no vehicle currently assigned out."""
     with transaction(conn):
         account = load(conn, "fleet_account", account_id)
@@ -71,15 +70,13 @@ def suspend_fleet_account(conn: sqlite3.Connection, account_id: int,
                      status="suspended")
 
 
-def reactivate_fleet_account(conn: sqlite3.Connection, account_id: int,
-                             *, actor: str) -> Record:
+def reactivate_fleet_account(conn: sqlite3.Connection, account_id: int, *, actor: str) -> Record:
     return transition(conn, "fleet_account", account_id, actor=actor,
                       allowed=("suspended",), target="active",
                       verb="reactivate")
 
 
-def close_fleet_account(conn: sqlite3.Connection, account_id: int,
-                        *, actor: str) -> Record:
+def close_fleet_account(conn: sqlite3.Connection, account_id: int, *, actor: str) -> Record:
     """Close an account once no driver is active and no vehicle is out."""
     with transaction(conn):
         account = load(conn, "fleet_account", account_id)
@@ -122,27 +119,23 @@ def _driver_open_assignment(conn: sqlite3.Connection, driver_id: int) -> bool:
     return bool(int(row["n"]))
 
 
-def suspend_fleet_driver(conn: sqlite3.Connection, driver_id: int,
-                         *, actor: str) -> Record:
+def suspend_fleet_driver(conn: sqlite3.Connection, driver_id: int, *, actor: str) -> Record:
     """Suspend a driver who is not currently custodian of a vehicle."""
     with transaction(conn):
         driver = load(conn, "fleet_driver", driver_id)
         require_status(driver, "fleet_driver", ("active",), "suspend")
         if _driver_open_assignment(conn, driver_id):
             raise ConflictError(
-                f"fleet driver {driver_id} still has a vehicle assigned",
-                code="driver_assigned")
+                f"fleet driver {driver_id} still has a vehicle assigned", code="driver_assigned")
         return apply(conn, "fleet_driver", driver_id, actor, status="suspended")
 
 
-def reinstate_fleet_driver(conn: sqlite3.Connection, driver_id: int,
-                           *, actor: str) -> Record:
+def reinstate_fleet_driver(conn: sqlite3.Connection, driver_id: int, *, actor: str) -> Record:
     return transition(conn, "fleet_driver", driver_id, actor=actor,
                       allowed=("suspended",), target="active", verb="reinstate")
 
 
-def mark_fleet_driver_left(conn: sqlite3.Connection, driver_id: int,
-                           *, actor: str) -> Record:
+def mark_fleet_driver_left(conn: sqlite3.Connection, driver_id: int, *, actor: str) -> Record:
     """Record a driver leaving; custody must be handed back first."""
     with transaction(conn):
         driver = load(conn, "fleet_driver", driver_id)
@@ -150,8 +143,7 @@ def mark_fleet_driver_left(conn: sqlite3.Connection, driver_id: int,
                        "mark left")
         if _driver_open_assignment(conn, driver_id):
             raise ConflictError(
-                f"fleet driver {driver_id} still has a vehicle assigned",
-                code="driver_assigned")
+                f"fleet driver {driver_id} still has a vehicle assigned", code="driver_assigned")
         return apply(conn, "fleet_driver", driver_id, actor, status="left")
 
 
@@ -215,14 +207,11 @@ def assign_fleet_vehicle(
                 f"vehicle {vehicle_id} does not belong to the fleet"
                 " account customer", code="vehicle_not_in_fleet")
         refuse_if_exists(
-            conn,
-            "SELECT id FROM fleet_assignments WHERE status = 'assigned'"
+            conn, "SELECT id FROM fleet_assignments WHERE status = 'assigned'"
             " AND (fleet_driver_id = ? OR vehicle_id = ?)"
             " AND starts_on <= COALESCE(?, '9999-12-31')"
-            " AND COALESCE(ends_on, '9999-12-31') >= ?",
-            (fleet_driver_id, vehicle_id,
-             ends_on.isoformat() if ends_on else None,
-             starts_on.isoformat()),
+            " AND COALESCE(ends_on, '9999-12-31') >= ?", (fleet_driver_id, vehicle_id,
+             ends_on.isoformat() if ends_on else None, starts_on.isoformat()),
             "assignment {id} already covers this driver or vehicle window",
             code="assignment_overlap", error=ConflictError)
         return insert(conn, "fleet_assignment", actor,
@@ -274,8 +263,7 @@ def fleet_summary(conn: sqlite3.Connection, account_id: int) -> Record:
     """Driver, custody and cap totals for one fleet account."""
     account = load(conn, "fleet_account", account_id)
     row = conn.execute(
-        "SELECT"
-        " (SELECT COUNT(*) FROM fleet_drivers WHERE fleet_account_id = ?"
+        "SELECT" " (SELECT COUNT(*) FROM fleet_drivers WHERE fleet_account_id = ?"
         "   AND status = 'active') AS active_drivers,"
         " (SELECT COUNT(*) FROM fleet_drivers WHERE fleet_account_id = ?"
         "   AND status = 'suspended') AS suspended_drivers,"
@@ -290,13 +278,11 @@ def fleet_summary(conn: sqlite3.Connection, account_id: int) -> Record:
         "   AS vehicles_out,"
         " (SELECT COUNT(*) FROM fleet_assignments fa"
         "   JOIN fleet_drivers fd ON fd.id = fa.fleet_driver_id"
-        "   WHERE fd.fleet_account_id = ? AND fa.status = 'returned')"
-        "   AS assignments_returned,"
+        "   WHERE fd.fleet_account_id = ? AND fa.status = 'returned')" "   AS assignments_returned,"
         " (SELECT COALESCE(SUM(fa.odometer_end_km - fa.odometer_start_km), 0)"
         "   FROM fleet_assignments fa"
         "   JOIN fleet_drivers fd ON fd.id = fa.fleet_driver_id"
-        "   WHERE fd.fleet_account_id = ? AND fa.status = 'returned')"
-        "   AS km_driven_total",
+        "   WHERE fd.fleet_account_id = ? AND fa.status = 'returned')" "   AS km_driven_total",
         (account_id,) * 7).fetchone()
     return {
         "fleet_account_id": account_id,

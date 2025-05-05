@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import CUSTOMER_ID_ARG, REASON_ARG, Verb, arg, date_arg, period_verb
+from voltline.cli_common import (
+    CUSTOMER_ID_ARG,
+    Verb,
+    arg,
+    date_arg,
+    period_verb,
+    reason_verb,
+    sweep_verb,
+)
 from voltline.domain import referral_ops
 
 REFERRAL_VERBS: tuple[Verb, ...] = (
     Verb("referral-code", "issue", "create a customer's referral code",
          referral_ops.create_code, args=(
-             CUSTOMER_ID_ARG,
-             arg("--code", required=True),
+             CUSTOMER_ID_ARG, arg("--code", required=True),
              arg("--referrer-reward-cents", int, required=True),
              arg("--referee-reward-cents", int, required=True),
              arg("--qualifying-sessions", int, default=1),
@@ -18,27 +25,23 @@ REFERRAL_VERBS: tuple[Verb, ...] = (
              arg("--expires-on", date_arg))),
     Verb("referral-code", "set-status", "pause, resume or retire a code",
          referral_ops.set_code_status, with_id=True, args=(
-             arg("--status", required=True,
-                 choices=("active", "paused", "retired")),)),
+             arg("--status", required=True, choices=("active", "paused", "retired")),)),
     Verb("referral", "redeem", "attribute a new customer to a code",
          referral_ops.redeem_code, args=(
              arg("--code", required=True),
              arg("--referee-id", int, required=True),
-             arg("--on", date_arg, required=True))),
-    Verb("referral", "check-qualification",
+             arg("--on", date_arg, required=True))), Verb("referral", "check-qualification",
          "recompute qualification from completed sessions",
          referral_ops.check_qualification, with_id=True,
          args=(arg("--today", date_arg, required=True),)),
     Verb("referral", "pay-rewards", "credit both rewards exactly once",
          referral_ops.pay_rewards, with_id=True,
          args=(arg("--on", date_arg, required=True),)),
-    Verb("referral", "reject", "reject a referral with grounds kept",
-         referral_ops.reject_referral, with_id=True,
-         args=(REASON_ARG,)),
-    Verb("referral", "expire-sweep",
+    reason_verb("referral", "reject", "reject a referral with grounds kept",
+         referral_ops.reject_referral),
+    sweep_verb("referral", "expire-sweep",
          "expire pending referrals past their window",
-         referral_ops.expire_referrals,
-         args=(arg("--today", date_arg, required=True, positional=True),)),
+         referral_ops.expire_referrals),
     Verb("customer", "referrals",
          "codes, referrals made and rewards for one customer",
          referral_ops.customer_referrals, actor=False, with_id=True),

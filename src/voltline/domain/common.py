@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterable
-from datetime import date
-from typing import cast
+from datetime import date, timedelta
+from typing import TypeVar, cast
 
 from voltline.errors import NegativeAnswerError, StateError, ValidationError
 from voltline.money import average_milli_or_zero, average_or_zero, round_ratio
 from voltline.specs import get_entity
 from voltline.store import Record, create_record, get_record, transaction, update_record
-from voltline.timeutil import period_bounds
+from voltline.timeutil import period_bounds, require_period
 
 # SQLite strftime('%w') numbers Sunday as 0; reports present Monday first.
 WEEKDAY_ORDER = ((1, "monday"), (2, "tuesday"), (3, "wednesday"),
@@ -139,6 +139,17 @@ def period_pair(period_start: date, period_end: date) -> list[str]:
     return [period_start.isoformat(), period_end.isoformat()]
 
 
+def checked_period(period_start: date, period_end: date) -> list[str]:
+    """Validate a report period and return its echo pair together.
+
+    Hand-written period reports guarded the window at the top and
+    rebuilt the echo at the return; deriving both from one call
+    means the echoed period is the validated one by construction.
+    """
+    require_period(period_start, period_end)
+    return period_pair(period_start, period_end)
+
+
 def count_by(values: Iterable[object],
              labels: tuple[str, ...] = ()) -> dict[str, int]:
     """Count values by label, seeding known labels at zero.
@@ -191,6 +202,33 @@ def totals_of(entries: Iterable[Record], fields: tuple[str, ...]) -> Record:
 # arithmetic in this one home instead of a copied loop per report.
 Derived = tuple[str, str, str, str]
 
+# Derived metrics dozens of reports share verbatim. Naming them
+# here means a field name or denominator cannot drift between
+# two reports that claim to show the same number; a report that
+# needs a different denominator declares its own tuple instead.
+SESSION_SHARE: Derived = ("session_share_permille", "share",
+                          "sessions", "sessions")
+SESSION_AMOUNT_AVERAGE: Derived = ("average_amount_milli_cents", "avg_milli",
+                                   "amount_cents", "sessions")
+SESSION_ENERGY_AVERAGE: Derived = ("average_energy_milli_mwh", "avg_milli",
+                                   "energy_mwh", "sessions")
+SESSIONS_PER_CUSTOMER: Derived = ("sessions_per_customer_milli", "avg_milli",
+                                  "sessions", "customers")
+NO_SHOW_RATE: Derived = ("no_show_permille", "permille",
+                         "no_show", "reservations")
+RESERVATION_COMPLETION: Derived = ("completion_permille", "permille",
+                                   "completed", "reservations")
+COLLECTION_RATE: Derived = ("collection_permille", "permille",
+                            "paid_cents", "total_cents")
+SEVERE_FAULT_RATE: Derived = ("severe_permille", "permille",
+                              "severe", "faults")
+OPEN_FAULT_RATE: Derived = ("open_permille", "permille",
+                            "open_faults", "faults")
+NOTIFICATION_SENT_RATE: Derived = ("sent_permille", "permille",
+                                   "sent", "notifications")
+NOTIFICATION_FAILURE_RATE: Derived = ("failure_permille", "permille",
+                                      "failed", "notifications")
+
 
 def _derive(rows: list[Record], derived: tuple[Derived, ...]) -> None:
     column_totals = {
@@ -241,10 +279,8 @@ def band_report(conn: sqlite3.Connection, sql: str,
                 params: tuple[object, ...] = (), *, rows_key: str,
                 key: str, labels: tuple[str, ...],
                 ints: tuple[str, ...], texts: tuple[str, ...] = (),
-                derived: tuple[Derived, ...] = (),
-                totals: tuple[str, ...] = (),
-                period: tuple[date, date] | None = None,
-                today: date | None = None,
+                derived: tuple[Derived, ...] = (), totals: tuple[str, ...] = (),
+                period: tuple[date, date] | None = None, today: date | None = None,
                 drop: tuple[str, ...] = ()) -> Record:
     """One band/status report: query, seed labels, derive, total.
 
@@ -263,10 +299,8 @@ def band_report(conn: sqlite3.Connection, sql: str,
 def label_report(conn: sqlite3.Connection, sql: str,
                  params: tuple[object, ...] = (), *, rows_key: str,
                  ints: tuple[str, ...], strs: tuple[str, ...],
-                 derived: tuple[Derived, ...] = (),
-                 totals: tuple[str, ...] = (),
-                 period: tuple[date, date] | None = None,
-                 today: date | None = None,
+                 derived: tuple[Derived, ...] = (), totals: tuple[str, ...] = (),
+                 period: tuple[date, date] | None = None, today: date | None = None,
                  drop: tuple[str, ...] = ()) -> Record:
     """One free-label report: query, type rows, derive, total."""
     source = conn.execute(sql, params).fetchall()
@@ -279,8 +313,7 @@ def period_bands(conn: sqlite3.Connection, sql: str, start: date,
                        end: date, *, rows_key: str, key: str,
                        labels: tuple[str, ...], ints: tuple[str, ...],
                        texts: tuple[str, ...] = (),
-                       derived: tuple[Derived, ...] = (),
-                       totals: tuple[str, ...] = (),
+                       derived: tuple[Derived, ...] = (), totals: tuple[str, ...] = (),
                        drop: tuple[str, ...] = ()) -> Record:
     """A band report over a period: bounds bound, period echoed.
 
@@ -298,8 +331,7 @@ def period_bands(conn: sqlite3.Connection, sql: str, start: date,
 def period_labels(conn: sqlite3.Connection, sql: str, start: date,
                         end: date, *, rows_key: str, ints: tuple[str, ...],
                         strs: tuple[str, ...],
-                        derived: tuple[Derived, ...] = (),
-                        totals: tuple[str, ...] = (),
+                        derived: tuple[Derived, ...] = (), totals: tuple[str, ...] = (),
                         drop: tuple[str, ...] = ()) -> Record:
     """A free-label report over a period; see period_bands."""
     return label_report(conn, sql, period_bounds(start, end), rows_key=rows_key,
@@ -312,6 +344,26 @@ def validate_limit(limit: int, maximum: int = 1000) -> None:
     if not 1 <= limit <= maximum:
         raise ValidationError(
             f"limit must be between 1 and {maximum}", code="bad_limit")
+
+
+_DateLike = TypeVar("_DateLike", bound=date)
+
+
+def horizon_after(start: _DateLike, within_days: int) -> _DateLike:
+    """The date ``within_days`` after ``start``, refusing negatives.
+
+    Due-soon listings all guard the window then add it; doing both
+    here keeps the refusal identical wherever a horizon is asked.
+    """
+    if within_days < 0:
+        raise ValidationError("within_days must not be negative",
+                              code="bad_within_days")
+    return start + timedelta(days=within_days)
+
+
+def horizon_window(today: date, within_days: int) -> dict[str, object]:
+    """The echo every due-soon listing opens with: day and window."""
+    return {"today": today.isoformat(), "within_days": within_days}
 
 
 def require_text(value: str, message: str, *, code: str) -> str:

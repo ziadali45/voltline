@@ -14,8 +14,7 @@ from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
 
-def _unit(conn: sqlite3.Connection, network: dict[str, Record],
-          **kw: object) -> Record:
+def _unit(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     return energy_ops.install_storage_unit(conn, **{
         "actor": ACTOR, "site_id": rid(network["site"]), "name": "Yard Battery",
         "chemistry": "lfp", "capacity_kwh": 500, "max_discharge_kw": 250, **kw})  # type: ignore[arg-type]

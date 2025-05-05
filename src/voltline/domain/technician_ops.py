@@ -16,8 +16,12 @@ from datetime import date, datetime, timedelta
 
 from voltline.domain.common import (
     apply,
+    as_int,
     as_str,
+    checked_period,
     count_by,
+    horizon_after,
+    horizon_window,
     insert,
     load,
     permille_of,
@@ -27,7 +31,7 @@ from voltline.domain.common import (
 from voltline.errors import StateError, ValidationError
 from voltline.specs_technician import CERTIFICATION_KINDS
 from voltline.store import Record, transaction
-from voltline.timeutil import format_ts, parse_ts, require_period, resolve_moment
+from voltline.timeutil import format_ts, parse_ts, resolve_moment
 
 
 def register_technician(conn: sqlite3.Connection, *, actor: str, name: str,
@@ -169,7 +173,7 @@ def schedule_shift(conn: sqlite3.Connection, *, actor: str, technician_id: int,
                               code="bad_certification_kind")
     with transaction(conn):
         technician = load(conn, "technician", technician_id)
-        load(conn, "site", site_id)
+        shift_site = load(conn, "site", site_id)
         if as_str(technician, "status") != "active":
             raise StateError(f"technician {technician_id} is "
                              f"{technician['status']} and cannot be rostered",
@@ -192,7 +196,7 @@ def schedule_shift(conn: sqlite3.Connection, *, actor: str, technician_id: int,
                 f"{starts_at.date()}..{ends_at.date()}",
                 code="certification_missing")
         return insert(conn, "shift_assignment", actor,
-                      technician_id=technician_id, site_id=site_id, role=role,
+                      technician_id=technician_id, site_id=as_int(shift_site, "id"), role=role,
                       status="scheduled", starts_at=format_ts(starts_at),
                       ends_at=format_ts(ends_at),
                       required_certification=required_certification,
@@ -210,10 +214,10 @@ def _close_shift(conn: sqlite3.Connection, shift_id: int, actor: str,
         if target == "completed" and moment < parse_ts(as_str(shift, "starts_at")):
             raise ValidationError("a shift cannot complete before it starts",
                                   code="complete_before_start")
-        values: dict[str, object] = {"status": target}
+        shift_values: dict[str, object] = {"status": target}
         if target == "completed":
-            values["completed_at"] = format_ts(moment)
-        return apply(conn, "shift_assignment", shift_id, actor, **values)
+            shift_values["completed_at"] = format_ts(moment)
+        return apply(conn, "shift_assignment", shift_id, actor, **shift_values)
 
 
 def complete_shift(conn: sqlite3.Connection, shift_id: int, *, actor: str,
@@ -222,14 +226,12 @@ def complete_shift(conn: sqlite3.Connection, shift_id: int, *, actor: str,
     return _close_shift(conn, shift_id, actor, "completed", at)
 
 
-def cancel_shift(conn: sqlite3.Connection, shift_id: int, *,
-                 actor: str) -> Record:
+def cancel_shift(conn: sqlite3.Connection, shift_id: int, *, actor: str) -> Record:
     """Cancel a scheduled shift, freeing the technician's window."""
     return _close_shift(conn, shift_id, actor, "cancelled", None)
 
 
-def mark_no_show(conn: sqlite3.Connection, shift_id: int, *,
-                 actor: str) -> Record:
+def mark_no_show(conn: sqlite3.Connection, shift_id: int, *, actor: str) -> Record:
     """Record a rostered technician not turning up."""
     return _close_shift(conn, shift_id, actor, "no_show", None)
 
@@ -237,17 +239,14 @@ def mark_no_show(conn: sqlite3.Connection, shift_id: int, *,
 def expiring_certifications(conn: sqlite3.Connection, today: date, *,
                             within_days: int = 60) -> Record:
     """Valid certifications expiring soon, with shifts they endanger."""
-    if within_days < 0:
-        raise ValidationError("within_days must not be negative",
-                              code="bad_within_days")
-    horizon = today + timedelta(days=within_days)
+    certification_horizon = horizon_after(today, within_days)
     rows = conn.execute(
         "SELECT tc.id, tc.technician_id, tc.kind, tc.expires_on, t.name"
         " FROM technician_certifications tc"
         " JOIN technicians t ON t.id = tc.technician_id"
         " WHERE tc.status = 'valid' AND tc.expires_on >= ? AND tc.expires_on <= ?"
         " ORDER BY tc.expires_on, tc.id",
-        (today.isoformat(), horizon.isoformat())).fetchall()
+        (today.isoformat(), certification_horizon.isoformat())).fetchall()
     expiring: list[Record] = []
     for row in rows:
         endangered = conn.execute(
@@ -263,15 +262,14 @@ def expiring_certifications(conn: sqlite3.Connection, today: date, *,
             "expires_on": str(row["expires_on"]),
             "days_left": (date.fromisoformat(str(row["expires_on"])) - today).days,
             "shifts_beyond_expiry": int(endangered["n"])})
-    return {"today": today.isoformat(), "within_days": within_days,
-            "certifications": expiring, "expiring_count": len(expiring)}
+    return {**horizon_window(today, within_days), "certifications": expiring,
+            "expiring_count": len(expiring)}
 
 
 def site_roster(conn: sqlite3.Connection, site_id: int, start: date,
                 end: date) -> Record:
     """Who is rostered at a site across a window, with lead coverage."""
-    require_period(start, end)
-    site = load(conn, "site", site_id)
+    rostered_site = load(conn, "site", site_id)
     rows = conn.execute(
         "SELECT sa.id, sa.technician_id, t.name, sa.role, sa.status,"
         " sa.starts_at, sa.ends_at, sa.required_certification"
@@ -290,15 +288,14 @@ def site_roster(conn: sqlite3.Connection, site_id: int, start: date,
     lead_days = {str(row["starts_at"])[:10] for row in rows
                  if row["role"] == "lead" and row["status"] != "no_show"}
     window_days = (end - start).days + 1
-    return {"site_id": site_id, "site_code": as_str(site, "code"),
-            "window": [start.isoformat(), end.isoformat()], "shifts": shifts,
+    return {"site_id": site_id, "site_code": as_str(rostered_site, "code"),
+            "window": checked_period(start, end), "shifts": shifts,
             "shift_count": len(shifts), "days_with_lead": len(lead_days),
             "window_days": window_days,
             "lead_coverage_permille": permille_of(len(lead_days), window_days)}
 
 
-def technician_summary(conn: sqlite3.Connection, technician_id: int,
-                       today: date) -> Record:
+def technician_summary(conn: sqlite3.Connection, technician_id: int, today: date) -> Record:
     """One technician: certifications held, shift record, next shift."""
     technician = load(conn, "technician", technician_id)
     certifications = conn.execute(
@@ -320,8 +317,7 @@ def technician_summary(conn: sqlite3.Connection, technician_id: int,
                 "certification_id": int(row["id"]), "kind": str(row["kind"]),
                 "status": str(row["status"]),
                 "issued_on": str(row["issued_on"]),
-                "expires_on": str(row["expires_on"]),
-                "covers_today": row["status"] == "valid"
+                "expires_on": str(row["expires_on"]), "covers_today": row["status"] == "valid"
                 and str(row["issued_on"]) <= today.isoformat()
                 <= str(row["expires_on"])} for row in certifications],
             "shifts_by_status": by_status,
@@ -337,7 +333,6 @@ def technician_summary(conn: sqlite3.Connection, technician_id: int,
 
 def coverage_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Roster health across sites: lead gaps, no-shows, role mix."""
-    require_period(start, end)
     rows = conn.execute(
         "SELECT sa.site_id, s.code AS site_code, sa.role, sa.status,"
         " substr(sa.starts_at, 1, 10) AS shift_day FROM shift_assignments sa"
@@ -357,8 +352,8 @@ def coverage_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     gaps = {code: sorted(days - lead_days.get(code, set()))
             for code, days in sorted(site_days.items())}
     decided = by_status.get("completed", 0) + by_status.get("no_show", 0)
-    return {"period": [start.isoformat(), end.isoformat()],
-            "shifts": len(rows), "by_role": by_role, "by_status": by_status,
+    return {"period": checked_period(start, end), "shifts": len(rows),
+            "by_role": by_role, "by_status": by_status,
             "site_days_rostered": sum(len(days) for days in site_days.values()),
             "site_days_without_lead": sum(len(days) for days in gaps.values()),
             "lead_gaps_by_site": {code: days for code, days in gaps.items() if days},
