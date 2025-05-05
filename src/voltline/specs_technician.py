@@ -22,8 +22,7 @@ SHIFT_STATUSES = ("scheduled", "completed", "cancelled", "no_show")
 TECHNICIAN = entity(
     "technician", "technicians",
     "A field technician who can be rostered to sites.",
-    ref_to("site", required=False),
-    text("name", required=True, max_length=160),
+    ref_to("site", required=False), text("name", required=True, max_length=160),
     text("employee_code", required=True, unique=True, max_length=40),
     status(TECHNICIAN_STATUSES, "active"),
     text("phone", max_length=40),
@@ -32,8 +31,7 @@ TECHNICIAN = entity(
 TECHNICIAN_CERTIFICATION = entity(
     "technician_certification", "technician_certifications",
     "One dated certification held by a technician.",
-    ref_to("technician"),
-    enum("kind", CERTIFICATION_KINDS, required=True, indexed=True),
+    ref_to("technician"), enum("kind", CERTIFICATION_KINDS, required=True, indexed=True),
     status(CERTIFICATION_STATUSES, "valid"),
     day("issued_on", required=True),
     day("expires_on", required=True, indexed=True),
@@ -44,8 +42,7 @@ TECHNICIAN_CERTIFICATION = entity(
 SHIFT_ASSIGNMENT = entity(
     "shift_assignment", "shift_assignments",
     "One technician rostered to one site for one window.",
-    ref_to("technician"),
-    ref_to("site"),
+    ref_to("technician"), ref_to("site"),
     enum("role", SHIFT_ROLES, required=True, indexed=True),
     status(SHIFT_STATUSES, "scheduled"),
     stamp("starts_at", required=True, indexed=True),

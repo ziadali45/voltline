@@ -7,6 +7,9 @@ from datetime import date
 from typing import cast
 
 from voltline.domain.common import (
+    SESSION_AMOUNT_AVERAGE,
+    SESSION_ENERGY_AVERAGE,
+    SESSION_SHARE,
     as_int,
     period_bands,
     period_labels,
@@ -32,8 +35,7 @@ def tariff_currency_sessions(conn: sqlite3.Connection, start: date, end: date) -
         start, end, rows_key="currencies", strs=("currency", ),
         totals=("energy_mwh", "sessions"), ints=("tariffs", "sessions",
         "energy_mwh", "amount_cents", "tax_cents"),
-        derived=(("session_share_permille", "share", "sessions", "sessions"),
-        ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions")))
+        derived=(SESSION_SHARE, SESSION_AMOUNT_AVERAGE))
 
 
 def vehicle_make_sessions(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -52,10 +54,8 @@ def vehicle_make_sessions(conn: sqlite3.Connection, start: date, end: date) -> R
         "ms.vehicle_id WHERE ms.status = 'completed' AND ms.ended_at >= ? AND ms.ended_at < "
         "? GROUP BY make ORDER BY sessions DESC, make",
         start, end, rows_key="makes", strs=("make", ), totals=("energy_mwh",
-        "sessions"), ints=("sessions", "energy_mwh", "amount_cents",
-        "customers", "vehicles"),
-        derived=(("session_share_permille", "share", "sessions", "sessions"),
-        ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions")))
+        "sessions"), ints=("sessions", "energy_mwh", "amount_cents", "customers", "vehicles"),
+        derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE))
 
 
 def connector_standard_meter_power(conn: sqlite3.Connection, start: date,
@@ -152,7 +152,6 @@ def vehicle_battery_session_energy(conn: sqlite3.Connection, start: date, end: d
         "battery_band",
         start, end, rows_key="bands", key="battery_band", labels=("no_vehicle",
         "unknown", "under_40", "40_to_69", "70_to_99", "100_plus"), totals=("energy_mwh",
-        "sessions"), ints=("sessions", "energy_mwh", "amount_cents",
-        "vehicles"),
-        derived=(("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions"),
+        "sessions"), ints=("sessions", "energy_mwh", "amount_cents", "vehicles"),
+        derived=(SESSION_ENERGY_AVERAGE,
         ("energy_share_permille", "share", "energy_mwh", "energy_mwh")))

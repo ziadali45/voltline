@@ -17,8 +17,7 @@ from voltline.store import Record, get_record, rid
 T0 = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
 
 
-def _open(conn: sqlite3.Connection, network: dict[str, Record],
-          **kw: object) -> Record:
+def _open(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     return support_ops.open_ticket(conn, **{
         "actor": ACTOR, "category": "cannot_charge",
         "subject": "Connector will not start", "opened_at": T0,

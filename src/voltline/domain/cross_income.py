@@ -9,6 +9,8 @@ from voltline.domain.common import (
     BALANCE_BANDS,
     CREDIT_BANDS,
     DUE_BANDS,
+    SESSION_AMOUNT_AVERAGE,
+    SESSION_SHARE,
     band_report,
     period_bands,
 )
@@ -145,9 +147,8 @@ def roaming_partner_status_sessions(conn: sqlite3.Connection, start: date, end: 
         start, end, rows_key="statuses", key="partner_status",
         labels=PARTNER_STATUSES, ints=("partners", "sessions", "energy_mwh", "amount_cents",
         "tax_cents", "connectors", "external_ids"),
-        derived=(("session_share_permille", "share", "sessions", "sessions"),
-        ("sessions_per_partner_milli", "avg_milli", "sessions", "partners"),
-        ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions")),
+        derived=(SESSION_SHARE, ("sessions_per_partner_milli", "avg_milli", "sessions", "partners"),
+        SESSION_AMOUNT_AVERAGE),
         totals=("partners", "sessions", "energy_mwh", "amount_cents"))
 
 

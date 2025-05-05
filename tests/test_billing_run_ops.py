@@ -67,9 +67,9 @@ def test_expiring_methods_defaults_first(
 ) -> None:
     customer_id = rid(network["customer"])
     _card(conn, customer_id, expiry_month=3, expiry_year=2027)
-    other = make(conn, "customer")
-    _card(conn, rid(other), vault_ref="tok_soon", expiry_month=2, expiry_year=2027)
-    _card(conn, rid(other), vault_ref="tok_far", expiry_month=1, expiry_year=2029,
+    second_customer = make(conn, "customer")
+    _card(conn, rid(second_customer), vault_ref="tok_soon", expiry_month=2, expiry_year=2027)
+    _card(conn, rid(second_customer), vault_ref="tok_far", expiry_month=1, expiry_year=2029,
           make_default=True)
     report = billing_run_ops.expiring_methods(conn, date(2027, 1, 15),
                                               within_days=90)
@@ -124,8 +124,7 @@ def test_successful_collection_pays_invoice_and_completes_run(
     balance_before = get_record(
         conn, get_entity("customer"), rid(network["customer"]))["balance_cents"]
     result = billing_run_ops.attempt_collection(
-        conn, int(item["item_id"]), actor=ACTOR, outcome="success",
-        on=date(2027, 1, 10))
+        conn, int(item["item_id"]), actor=ACTOR, outcome="success", on=date(2027, 1, 10))
     assert result["outcome"] == "collected"
     assert result["amount_cents"] == 950
     assert result["run_status"] == "completed"
@@ -218,8 +217,7 @@ def test_run_lifecycle_guards_and_collection_report(
             on=date(2027, 2, 1))
     assert bad_outcome.value.code == "bad_outcome"
     billing_run_ops.attempt_collection(
-        conn, int(item["item_id"]), actor=ACTOR, outcome="success",
-        on=date(2027, 2, 1))
+        conn, int(item["item_id"]), actor=ACTOR, outcome="success", on=date(2027, 2, 1))
     report = billing_run_ops.collection_report(conn, JAN[0], JAN[1])
     assert report["runs"] == 1
     assert report["completed_runs"] == 1

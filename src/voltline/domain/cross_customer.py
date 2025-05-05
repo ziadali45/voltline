@@ -7,6 +7,10 @@ from datetime import date
 
 from voltline.domain.common import (
     CREDIT_BANDS,
+    NO_SHOW_RATE,
+    NOTIFICATION_FAILURE_RATE,
+    NOTIFICATION_SENT_RATE,
+    SESSIONS_PER_CUSTOMER,
     band_report,
     period_bands,
 )
@@ -61,7 +65,7 @@ def customer_joined_cohort_sessions(conn: sqlite3.Connection, start: date, end: 
         ints=("customers", "sessions", "active_customers", "energy_mwh",
         "amount_cents"),
         derived=(("active_permille", "permille", "active_customers", "customers"),
-        ("sessions_per_customer_milli", "avg_milli", "sessions", "customers")))
+        SESSIONS_PER_CUSTOMER))
 
 
 def vehicle_standard_customer_status(conn: sqlite3.Connection) -> Record:
@@ -128,8 +132,7 @@ def notification_channel_customer_status(conn: sqlite3.Connection) -> Record:
         rows_key="channels", key="channel", labels=NOTIFICATION_CHANNELS, totals=("queued",
         "failed", "notifications"), ints=("notifications", "customers", "suspended_customers",
         "queued", "sent", "failed", "payload_known"),
-        derived=(("failure_permille", "permille", "failed", "notifications"),
-        ("sent_permille", "permille", "sent", "notifications")))
+        derived=(NOTIFICATION_FAILURE_RATE, NOTIFICATION_SENT_RATE))
 
 
 def customer_credit_band_reservations(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -152,5 +155,5 @@ def customer_credit_band_reservations(conn: sqlite3.Connection, start: date, end
         start, end, rows_key="bands", key="credit_band", labels=CREDIT_BANDS,
         totals=("no_show", "reservations"), ints=("customers",
         "reservations", "completed", "no_show", "cancelled", "hold_fees_cents"),
-        derived=(("no_show_permille", "permille", "no_show", "reservations"),
+        derived=(NO_SHOW_RATE,
         ("bookings_per_customer_milli", "avg_milli", "reservations", "customers")))

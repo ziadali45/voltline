@@ -21,8 +21,7 @@ PREMIUM_STATUSES = ("due", "paid", "overdue", "waived")
 INSURANCE_POLICY = entity(
     "insurance_policy", "insurance_policies",
     "An insurance policy covering sites or the network.",
-    ref_to("site", required=False),
-    text("insurer", required=True, max_length=200),
+    ref_to("site", required=False), text("insurer", required=True, max_length=200),
     text("policy_number", required=True, unique=True, max_length=80),
     enum("cover_kind", COVER_KINDS, required=True, indexed=True),
     status(POLICY_STATUSES, "quoted"),
@@ -38,8 +37,7 @@ INSURANCE_POLICY = entity(
 INSURANCE_CLAIM = entity(
     "insurance_claim", "insurance_claims",
     "One claim against an insurance policy.",
-    ref_to("insurance_policy"),
-    ref_to("site", required=False),
+    ref_to("insurance_policy"), ref_to("site", required=False),
     status(CLAIM_STATUSES, "reported"),
     day("incident_on", required=True, indexed=True),
     day("reported_on", required=True),
@@ -54,8 +52,7 @@ INSURANCE_CLAIM = entity(
 PREMIUM_INSTALMENT = entity(
     "premium_instalment", "premium_instalments",
     "One premium instalment due under a policy.",
-    ref_to("insurance_policy"),
-    status(PREMIUM_STATUSES, "due"),
+    ref_to("insurance_policy"), status(PREMIUM_STATUSES, "due"),
     day("due_on", required=True, indexed=True),
     cents("amount_cents", required=True, minimum=0),
     day("paid_on", protected=True),

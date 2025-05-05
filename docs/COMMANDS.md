@@ -47,7 +47,27 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `referral-code`, `referral`,
 `safety-incident`, `corrective-action`,
 `expansion-project`, `expansion-milestone`, `expansion-budget-line`,
-`insurance-policy`, `insurance-claim`, `premium-instalment`.
+`insurance-policy`, `insurance-claim`, `premium-instalment`,
+`remote-command`, `connectivity-outage`, `charger-configuration`,
+`meter-calibration`, `calibration-reading`, `calibration-certificate`,
+`host-agreement`, `host-statement`, `host-payout`,
+`tax-jurisdiction`, `tax-rate`, `tax-filing`, `emission-factor`,
+`offset-project`, `offset-retirement`, `v2g-enrolment`,
+`v2g-dispatch`, `v2g-earning`, `webhook-subscription`,
+`webhook-delivery`, `fraud-case`, `fraud-signal`,
+`account-hold`, `installation-survey`,
+`installation-quote`, `installation-visit`,
+`workplace-scheme`, `workplace-enrolment`, `allowance-period`,
+`voucher-batch`, `voucher`, `voucher-redemption`,
+`payment-terminal`, `terminal-sale`, `terminal-settlement`,
+`internal-audit`, `audit-finding`, `audit-action`,
+`fixed-asset`, `depreciation-run`, `asset-disposal`,
+`grant-programme`, `grant-claim`, `grant-tranche`,
+`vulnerability`, `patch-release`, `patch-deployment`,
+`upkeep-plan`, `upkeep-visit`, `upkeep-issue`,
+`battery-passport`, `battery-health-test`, `battery-repurpose`,
+`identity-check`, `identity-document`, `verification-review`,
+`tender`, `tender-bid`, `tender-award`.
 
 `list` accepts `--filter field=value` (repeatable), `--search TEXT`
 (substring over text fields, wildcards escaped), `--limit` (1–10000,
@@ -1211,3 +1231,62 @@ after the excess.
 - `voltline insurance-policy expire-sweep DATE`
 - `voltline insurance-policy renewals-due DATE [--within-days N]`
 - `voltline insurance-claim report --from DATE --to DATE`
+
+## Connectivity
+
+Remote commands are queued, dispatched to online units and
+acknowledged inside a timeout window; outages open when a
+heartbeat goes stale and close with a cause; configuration
+values are pending until the charger confirms them.
+
+- `voltline remote-command queue --charge-point-id ID --kind KIND [--connector-id ID] [--timeout-seconds N] [--at TS]`
+- `voltline remote-command dispatch ID [--at TS]`
+- `voltline remote-command acknowledge ID --accepted true|false [--detail TEXT] [--at TS]`
+- `voltline remote-command cancel ID --reason TEXT`
+- `voltline remote-command timeout-sweep [--at TS]`
+- `voltline connectivity-outage detect [--stale-minutes N] [--at TS]`
+- `voltline connectivity-outage escalate ID [--at TS]`
+- `voltline charge-point restore-connectivity ID [--cause CAUSE] [--at TS]`
+- `voltline charger-configuration set --charge-point-id ID --config-key KEY --value VALUE [--at TS]`
+- `voltline charger-configuration confirm ID --accepted true|false [--reason TEXT] [--at TS]`
+- `voltline charge-point configuration ID`
+- `voltline connectivity-outage open [--min-minutes N] [--at TS]`
+- `voltline remote-command report --from DATE --to DATE`
+
+## Calibration
+
+Meter calibrations evidence low, middle and high load points
+inside tolerance before a certificate issues to the next due
+date; missed schedules and expired certificates sweep daily.
+
+- `voltline meter-calibration schedule --charge-point-id ID --scheduled-on DATE [--tolerance-bps N] [--interval-months N]`
+- `voltline meter-calibration start ID [--technician NAME]`
+- `voltline meter-calibration record-reading ID --load-percent N --reference-mwh N --indicated-mwh N`
+- `voltline meter-calibration complete ID --performed-on DATE`
+- `voltline meter-calibration issue-certificate ID --certificate-number REF --issuer NAME --issued-on DATE`
+- `voltline calibration-certificate revoke ID --reason TEXT`
+- `voltline meter-calibration cancel ID --reason TEXT`
+- `voltline meter-calibration sweep --today DATE`
+- `voltline charge-point calibration-status ID --today DATE`
+- `voltline meter-calibration due --today DATE [--within-days N]`
+- `voltline meter-calibration report --from DATE --to DATE`
+
+## Site hosts
+
+Hosts earn a basis-point share of completed-session takings
+with a prorated monthly floor; statements issue on payment
+terms and settle through part-payouts that never overpay.
+
+- `voltline host-agreement draft --site-id ID --host-name NAME --revenue-share-bps N --starts-on DATE --ends-on DATE [--minimum-monthly-cents N]`
+- `voltline host-agreement activate ID`
+- `voltline host-agreement suspend ID --reason TEXT`
+- `voltline host-agreement end ID --ended-on DATE --reason TEXT`
+- `voltline host-agreement generate-statement ID --period-start DATE --period-end DATE`
+- `voltline host-statement issue ID`
+- `voltline host-statement dispute ID --reason TEXT`
+- `voltline host-statement resolve-dispute ID`
+- `voltline host-statement pay ID --amount-cents N --paid-on DATE --method METHOD [--reference REF]`
+- `voltline host-payout reverse ID --reason TEXT`
+- `voltline host-agreement summary ID --today DATE`
+- `voltline host-statement due --today DATE [--within-days N]`
+- `voltline host-statement report --from DATE --to DATE`

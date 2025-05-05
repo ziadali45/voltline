@@ -92,8 +92,7 @@ def _verify(_ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
 
 _PLATFORM_VERBS = (
     Verb("report", "run", "run a named report", handler=_run_report,
-         actor=False, args=(
-             arg("report_name", choices=REPORT_NAMES, param=""),
+         actor=False, args=( arg("report_name", choices=REPORT_NAMES, param=""),
              arg("--from", date_arg, dest="period_start", param=""),
              arg("--to", date_arg, dest="period_end", param=""),
              arg("--limit", int, default=10, param=""),
@@ -102,8 +101,7 @@ _PLATFORM_VERBS = (
     Verb("report", "list", "list report names", actor=False,
          handler=lambda _ctx, _args: ({"reports": list(REPORT_NAMES)}, 0)),
     Verb("transfer", "export", "export records to JSON", handler=_export,
-         actor=False, args=(
-             arg("path", param=""),
+         actor=False, args=( arg("path", param=""),
              arg("--entities", param="",
                  help="comma list of entity names (default: all)"))),
     Verb("transfer", "import", "import a transfer file", import_data,

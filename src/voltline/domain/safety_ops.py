@@ -12,11 +12,20 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from voltline.domain.common import apply, as_int, as_str, insert, load, permille_of, require_text
+from voltline.domain.common import (
+    apply,
+    as_int,
+    as_str,
+    checked_period,
+    insert,
+    load,
+    permille_of,
+    require_text,
+)
 from voltline.errors import StateError, ValidationError
 from voltline.specs_safety import INCIDENT_KINDS, SEVERITIES
 from voltline.store import Record, transaction
-from voltline.timeutil import format_ts, parse_ts, require_period, resolve_moment
+from voltline.timeutil import format_ts, parse_ts, resolve_moment
 
 _NOTIFY_HOURS = {"critical": 24, "major": 72, "moderate": 168, "minor": None}
 
@@ -24,10 +33,8 @@ _NOTIFY_HOURS = {"critical": 24, "major": 72, "moderate": 168, "minor": None}
 def report_incident(conn: sqlite3.Connection, *, actor: str, site_id: int,
                     kind: str, severity: str, occurred_at: datetime,
                     description: str, reported_by: str,
-                    charge_point_id: int | None = None,
-                    injured_party: str | None = None,
-                    immediate_action: str | None = None,
-                    at: datetime | None = None) -> Record:
+                    charge_point_id: int | None = None, injured_party: str | None = None,
+                    immediate_action: str | None = None, at: datetime | None = None) -> Record:
     """Report an incident; the notification deadline derives from severity."""
     description = require_text(description, "an incident needs its account",
                                code="blank_description")
@@ -39,18 +46,18 @@ def report_incident(conn: sqlite3.Connection, *, actor: str, site_id: int,
     if severity not in SEVERITIES:
         raise ValidationError(f"severity must be one of {SEVERITIES}, not "
                               f"{severity!r}", code="bad_severity")
-    moment = resolve_moment(at)
-    if occurred_at > moment:
+    reported_moment = resolve_moment(at)
+    if occurred_at > reported_moment:
         raise ValidationError("an incident cannot be reported before it "
                               "happens", code="incident_in_future")
     if severity in ("major", "critical") and not immediate_action:
         raise ValidationError(f"a {severity} incident records the immediate "
                               "action taken", code="missing_immediate_action")
     with transaction(conn):
-        load(conn, "site", site_id)
+        incident_site = load(conn, "site", site_id)
         if charge_point_id is not None:
             point = load(conn, "charge_point", charge_point_id)
-            if as_int(point, "site_id") != site_id:
+            if as_int(point, "site_id") != as_int(incident_site, "id"):
                 raise StateError(f"charge point {charge_point_id} is not at "
                                  f"site {site_id}", code="point_not_at_site")
         incident = insert(conn, "safety_incident", actor, site_id=site_id,
@@ -70,7 +77,7 @@ def report_incident(conn: sqlite3.Connection, *, actor: str, site_id: int,
 def notify_regulator(conn: sqlite3.Connection, incident_id: int, *,
                      actor: str, at: datetime | None = None) -> Record:
     """Record regulator notification, flagging a missed deadline."""
-    moment = resolve_moment(at)
+    notified_moment = resolve_moment(at)
     with transaction(conn):
         incident = load(conn, "safety_incident", incident_id)
         if incident["notified_at"] is not None:
@@ -85,10 +92,10 @@ def notify_regulator(conn: sqlite3.Connection, incident_id: int, *,
         deadline = parse_ts(as_str(incident, "occurred_at")) \
             + timedelta(hours=hours)
         updated = apply(conn, "safety_incident", incident_id, actor,
-                        notified_at=format_ts(moment))
+                        notified_at=format_ts(notified_moment))
         return {"incident": updated, "deadline": format_ts(deadline),
-                "on_time": moment <= deadline,
-                "hours_late": max(0, int((moment - deadline).total_seconds())
+                "on_time": notified_moment <= deadline,
+                "hours_late": max(0, int((notified_moment - deadline).total_seconds())
                                   // 3600)}
 
 
@@ -178,8 +185,7 @@ def verify_action(conn: sqlite3.Connection, action_id: int, *, actor: str,
                      verified_on=verified_on.isoformat())
 
 
-def sweep_overdue_actions(conn: sqlite3.Connection, *, actor: str,
-                          today: date) -> Record:
+def sweep_overdue_actions(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Flag open actions past their due date as overdue."""
     with transaction(conn):
         rows = conn.execute(
@@ -223,8 +229,7 @@ def close_incident(conn: sqlite3.Connection, incident_id: int, *,
                      status="closed", closed_on=closed_on.isoformat())
 
 
-def incident_summary(conn: sqlite3.Connection, incident_id: int,
-                     today: date) -> Record:
+def incident_summary(conn: sqlite3.Connection, incident_id: int, today: date) -> Record:
     """One incident: notification clock, actions and their ages."""
     incident = load(conn, "safety_incident", incident_id)
     actions = conn.execute(
@@ -239,8 +244,7 @@ def incident_summary(conn: sqlite3.Connection, incident_id: int,
             "actions": [{"action_id": int(row["id"]),
                          "action": str(row["action"]),
                          "owner": str(row["owner"]),
-                         "status": str(row["status"]),
-                         "due_on": str(row["due_on"]),
+                         "status": str(row["status"]), "due_on": str(row["due_on"]),
                          "days_overdue": max(
                              0, (today - date.fromisoformat(
                                  str(row["due_on"]))).days)
@@ -252,7 +256,6 @@ def incident_summary(conn: sqlite3.Connection, incident_id: int,
 
 def safety_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Incident rate, severity mix and action discipline in a period."""
-    require_period(start, end)
     incidents = conn.execute(
         "SELECT kind, severity, status, notified_at, occurred_at"
         " FROM safety_incidents WHERE substr(occurred_at, 1, 10) >= ?"
@@ -280,8 +283,7 @@ def safety_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (start.isoformat(), end.isoformat())).fetchall()
     action_counts = {str(row["status"]): int(row["n"]) for row in actions}
     total_actions = sum(action_counts.values())
-    return {"period": [start.isoformat(), end.isoformat()],
-            "incidents": len(incidents), "by_kind": by_kind,
+    return {"period": checked_period(start, end), "incidents": len(incidents), "by_kind": by_kind,
             "by_severity": by_severity, "by_status": by_status,
             "late_notifications": late_notifications,
             "actions_by_status": action_counts,

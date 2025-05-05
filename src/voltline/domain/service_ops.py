@@ -50,8 +50,7 @@ def open_service_contract(
                        ("planned", "active", "maintenance"),
                        "contract service for")
         refuse_if_exists(
-            conn,
-            "SELECT id FROM service_contracts WHERE site_id = ? AND vendor = ?"
+            conn, "SELECT id FROM service_contracts WHERE site_id = ? AND vendor = ?"
             " AND status IN ('draft', 'active', 'suspended')",
             (site_id, vendor),
             f"site {site_id} already has a live {vendor} contract {{id}}",
@@ -84,31 +83,26 @@ def activate_service_contract(conn: sqlite3.Connection, contract_id: int,
             raise ConflictError(
                 f"site already covered by active contract {int(live['id'])}",
                 code="contract_overlap")
-        return apply(conn, "service_contract", contract_id, actor,
-                     status="active")
+        return apply(conn, "service_contract", contract_id, actor, status="active")
 
 
-def suspend_service_contract(conn: sqlite3.Connection, contract_id: int,
-                             *, actor: str) -> Record:
+def suspend_service_contract(conn: sqlite3.Connection, contract_id: int, *, actor: str) -> Record:
     return transition(conn, "service_contract", contract_id, actor=actor, allowed=("active",),
                       target="suspended", verb="suspend")
 
 
-def resume_service_contract(conn: sqlite3.Connection, contract_id: int,
-                            *, actor: str) -> Record:
+def resume_service_contract(conn: sqlite3.Connection, contract_id: int, *, actor: str) -> Record:
     return transition(conn, "service_contract", contract_id, actor=actor,
                       allowed=("suspended",), target="active", verb="resume")
 
 
-def terminate_service_contract(conn: sqlite3.Connection, contract_id: int,
-                               *, actor: str) -> Record:
+def terminate_service_contract(conn: sqlite3.Connection, contract_id: int, *, actor: str) -> Record:
     return transition(conn, "service_contract", contract_id, actor=actor,
                       allowed=("draft", "active", "suspended"),
                       target="terminated", verb="terminate")
 
 
-def sweep_expired_contracts(conn: sqlite3.Connection, *, actor: str,
-                            today: date) -> Record:
+def sweep_expired_contracts(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Expire live contracts past their end date unless auto-renewing.
 
     Auto-renew contracts roll their end date forward a year instead:
@@ -126,12 +120,10 @@ def sweep_expired_contracts(conn: sqlite3.Connection, *, actor: str,
             if int(row["auto_renew"]):
                 rolled = date.fromisoformat(str(row["ends_on"])) \
                     + timedelta(days=365)
-                apply(conn, "service_contract", contract_id, actor,
-                      ends_on=rolled.isoformat())
+                apply(conn, "service_contract", contract_id, actor, ends_on=rolled.isoformat())
                 renewed += 1
             else:
-                apply(conn, "service_contract", contract_id, actor,
-                      status="expired")
+                apply(conn, "service_contract", contract_id, actor, status="expired")
                 expired += 1
     return {"today": today.isoformat(), "expired": expired,
             "renewed": renewed, "examined": len(rows)}
@@ -151,8 +143,7 @@ def schedule_inspection(conn: sqlite3.Connection, *, actor: str,
                        "inspect")
         pending = conn.execute(
             "SELECT id FROM inspections WHERE charge_point_id = ? AND kind = ?"
-            " AND status IN ('scheduled', 'in_progress')",
-            (charge_point_id, kind)).fetchone()
+            " AND status IN ('scheduled', 'in_progress')", (charge_point_id, kind)).fetchone()
         if pending is not None:
             raise ConflictError(
                 f"{kind} inspection {int(pending['id'])} already open for"
@@ -318,7 +309,6 @@ def warranty_claim_aging(conn: sqlite3.Connection, today: date) -> Record:
         ints=("claims", "filed", "under_review", "approved", "amount_cents",
               "vendors", "charge_points"),
         derived=(("amount_share_permille", "share", "amount_cents",
-                  "amount_cents"),
-                 ("average_claim_milli_cents", "avg_milli", "amount_cents",
+                  "amount_cents"), ("average_claim_milli_cents", "avg_milli", "amount_cents",
                   "claims")),
         totals=("claims", "amount_cents"), today=today)

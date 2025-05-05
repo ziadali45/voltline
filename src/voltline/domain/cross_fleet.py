@@ -7,6 +7,14 @@ from datetime import date
 
 from voltline.domain.common import (
     BALANCE_BANDS,
+    NO_SHOW_RATE,
+    NOTIFICATION_FAILURE_RATE,
+    NOTIFICATION_SENT_RATE,
+    RESERVATION_COMPLETION,
+    SESSION_AMOUNT_AVERAGE,
+    SESSION_ENERGY_AVERAGE,
+    SESSION_SHARE,
+    SESSIONS_PER_CUSTOMER,
     band_report,
     label_report,
     period_bands,
@@ -40,8 +48,7 @@ def customer_vehicle_count_band_sessions(
         start, end, rows_key="bands", key="vehicle_count_band",
         labels=("no_vehicle", "one_vehicle", "multi_vehicle"), ints=("customers", "sessions",
         "energy_mwh", "amount_cents", "idle_minutes", "connectors", "tariffs"),
-        derived=(("sessions_per_customer_milli", "avg_milli", "sessions", "customers"),
-        ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions"),
+        derived=(SESSIONS_PER_CUSTOMER, SESSION_AMOUNT_AVERAGE,
         ("energy_per_customer_milli_mwh", "avg_milli", "energy_mwh", "customers")),
         totals=("customers", "sessions", "energy_mwh", "amount_cents"))
 
@@ -66,10 +73,8 @@ def vehicle_standard_sessions(conn: sqlite3.Connection, start: date, end: date) 
         start, end, rows_key="standards", strs=("vehicle_standard", ),
         ints=("sessions", "energy_mwh", "amount_cents", "tax_cents", "idle_minutes", "vehicles",
         "customers", "connectors"),
-        derived=(("session_share_permille", "share", "sessions", "sessions"),
-        ("average_energy_milli_mwh", "avg_milli", "energy_mwh", "sessions"),
-        ("average_amount_milli_cents", "avg_milli", "amount_cents", "sessions")),
-        totals=("sessions", "energy_mwh", "amount_cents"))
+        derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE,
+        SESSION_AMOUNT_AVERAGE), totals=("sessions", "energy_mwh", "amount_cents"))
 
 
 def customer_status_reservations(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -91,8 +96,7 @@ def customer_status_reservations(conn: sqlite3.Connection, start: date, end: dat
         start, end, rows_key="statuses", key="customer_status",
         labels=CUSTOMER_STATUSES, ints=("customers", "reservations", "completed", "booked",
         "no_show", "cancelled", "hold_fees_cents", "connectors"),
-        derived=(("no_show_permille", "permille", "no_show", "reservations"),
-        ("completion_permille", "permille", "completed", "reservations"),
+        derived=(NO_SHOW_RATE, RESERVATION_COMPLETION,
         ("reservations_per_customer_milli", "avg_milli", "reservations", "customers")),
         totals=("customers", "reservations", "hold_fees_cents"))
 
@@ -116,8 +120,7 @@ def customer_balance_band_notifications(conn: sqlite3.Connection) -> Record:
         rows_key="bands", key="balance_band", labels=BALANCE_BANDS, ints=("customers",
         "notifications", "sent", "failed", "queued", "channels", "templates"),
         derived=(("notifications_per_customer_milli", "avg_milli", "notifications", "customers"),
-        ("sent_permille", "permille", "sent", "notifications"),
-        ("failure_permille", "permille", "failed", "notifications")), totals=("customers",
+        NOTIFICATION_SENT_RATE, NOTIFICATION_FAILURE_RATE), totals=("customers",
         "notifications", "sent", "failed"))
 
 
@@ -167,6 +170,5 @@ def customer_joined_year_notifications(conn: sqlite3.Connection) -> Record:
         rows_key="years", strs=("joined_year", ), ints=("customers", "notifications", "sent",
         "failed", "queued", "channels", "templates"),
         derived=(("notifications_per_customer_milli", "avg_milli", "notifications", "customers"),
-        ("sent_permille", "permille", "sent", "notifications"),
-        ("failure_permille", "permille", "failed", "notifications")), totals=("customers",
+        NOTIFICATION_SENT_RATE, NOTIFICATION_FAILURE_RATE), totals=("customers",
         "notifications", "sent", "failed"))

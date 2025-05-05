@@ -38,12 +38,10 @@ def revenue_by_site(
     conn: sqlite3.Connection, period_start: date, period_end: date
 ) -> list[Record]:
     return period_rows(conn, """SELECT si.id AS site_id, si.code AS site_code, si.name AS site_name,
-               COUNT(s.id) AS sessions,
-               COALESCE(SUM(s.energy_mwh), 0) AS energy_mwh,
+               COUNT(s.id) AS sessions, COALESCE(SUM(s.energy_mwh), 0) AS energy_mwh,
                COALESCE(SUM(s.amount_cents), 0) AS revenue_cents,
                COALESCE(SUM(s.tax_cents), 0) AS tax_cents
-        FROM sites si
-        LEFT JOIN charge_points cp ON cp.site_id = si.id
+        FROM sites si LEFT JOIN charge_points cp ON cp.site_id = si.id
         LEFT JOIN connectors c ON c.charge_point_id = cp.id
         LEFT JOIN sessions s ON s.connector_id = c.id
              AND s.status = 'completed' AND s.ended_at >= ? AND s.ended_at < ?
@@ -56,13 +54,11 @@ def revenue_by_tariff(
     conn: sqlite3.Connection, period_start: date, period_end: date
 ) -> list[Record]:
     return period_rows(conn, """SELECT t.id AS tariff_id, t.name AS tariff_name,
-               COUNT(s.id) AS sessions,
-               COALESCE(SUM(s.energy_mwh), 0) AS energy_mwh,
+               COUNT(s.id) AS sessions, COALESCE(SUM(s.energy_mwh), 0) AS energy_mwh,
                COALESCE(SUM(s.amount_cents), 0) AS revenue_cents
         FROM tariffs t
         LEFT JOIN sessions s ON s.tariff_id = t.id
-             AND s.status = 'completed' AND s.ended_at >= ? AND s.ended_at < ?
-        GROUP BY t.id, t.name
+             AND s.status = 'completed' AND s.ended_at >= ? AND s.ended_at < ? GROUP BY t.id, t.name
         ORDER BY revenue_cents DESC, t.id
         """, period_start, period_end)
 
@@ -72,8 +68,7 @@ def revenue_by_day(
 ) -> list[Record]:
     return period_rows(conn, """SELECT substr(ended_at, 1, 10) AS day, COUNT(*) AS sessions,
                SUM(energy_mwh) AS energy_mwh, SUM(amount_cents) AS revenue_cents
-        FROM sessions
-        WHERE status = 'completed' AND ended_at >= ? AND ended_at < ?
+        FROM sessions WHERE status = 'completed' AND ended_at >= ? AND ended_at < ?
         GROUP BY day ORDER BY day
         """, period_start, period_end)
 
@@ -99,13 +94,11 @@ def site_utilisation(
     period_minutes = (period_end - period_start).days * 24 * 60 + 24 * 60
     rows = period_rows(conn, """
         SELECT si.id AS site_id, si.code AS site_code,
-               COUNT(DISTINCT c.id) AS connectors,
-               COUNT(s.id) AS sessions,
+               COUNT(DISTINCT c.id) AS connectors, COUNT(s.id) AS sessions,
                COALESCE(SUM(CAST(ROUND((julianday(s.ended_at)
                     - julianday(s.started_at)) * 1440) AS INTEGER)), 0)
                     AS busy_minutes
-        FROM sites si
-        LEFT JOIN charge_points cp ON cp.site_id = si.id
+        FROM sites si LEFT JOIN charge_points cp ON cp.site_id = si.id
         LEFT JOIN connectors c ON c.charge_point_id = cp.id
         LEFT JOIN sessions s ON s.connector_id = c.id
              AND s.status = 'completed' AND s.ended_at >= ? AND s.ended_at < ?
@@ -131,25 +124,20 @@ def session_statistics(
                COALESCE(SUM(CAST(ROUND((julianday(ended_at)
                     - julianday(started_at)) * 1440) AS INTEGER)), 0)
                     AS duration_minutes
-        FROM sessions
-        WHERE status = 'completed' AND ended_at >= ? AND ended_at < ?
+        FROM sessions WHERE status = 'completed' AND ended_at >= ? AND ended_at < ?
         """, period_bounds(period_start, period_end))
     sessions = as_int(row, "sessions")
     return {
-        "period_start": period_start.isoformat(),
-        "period_end": period_end.isoformat(),
+        "period_start": period_start.isoformat(), "period_end": period_end.isoformat(),
         "sessions": sessions,
         "energy_mwh": as_int(row, "energy_mwh"),
         "revenue_cents": as_int(row, "revenue_cents"),
         "idle_minutes": as_int(row, "idle_minutes"),
         "max_energy_mwh": as_int(row, "max_energy_mwh"),
         "avg_energy_mwh_milli": average_milli(as_int(row, "energy_mwh"), sessions)
-        if sessions
-        else 0,
+        if sessions else 0,
         "avg_amount_cents_milli": average_milli(as_int(row, "revenue_cents"), sessions)
-        if sessions
-        else 0,
+        if sessions else 0,
         "avg_duration_minutes_milli": average_milli(as_int(row, "duration_minutes"), sessions)
-        if sessions
-        else 0,
+        if sessions else 0,
     }

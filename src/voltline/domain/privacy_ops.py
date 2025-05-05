@@ -26,6 +26,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     as_str,
+    checked_period,
     count_by,
     insert,
     load,
@@ -35,7 +36,7 @@ from voltline.domain.common import (
 from voltline.errors import StateError, ValidationError
 from voltline.specs_privacy import CONSENT_PURPOSES, REQUEST_KINDS
 from voltline.store import Record, transaction
-from voltline.timeutil import format_ts, parse_ts, require_period, resolve_moment
+from voltline.timeutil import format_ts, parse_ts, resolve_moment
 
 _RESPONSE_DAYS = 30
 _EXTENSION_DAYS = 60
@@ -48,16 +49,16 @@ def record_consent(
     expires_at: datetime | None = None, evidence: str | None = None,
 ) -> Record:
     """Grant consent for one purpose, superseding any live grant."""
-    moment = resolve_moment(at)
+    consented_at = resolve_moment(at)
     if purpose not in CONSENT_PURPOSES:
         raise ValidationError(f"unknown consent purpose {purpose!r}",
                               code="bad_purpose")
-    if expires_at is not None and expires_at <= moment:
+    if expires_at is not None and expires_at <= consented_at:
         raise ValidationError(
             "consent cannot expire before it is granted", code="expiry_before_grant")
     with transaction(conn):
-        customer = load(conn, "customer", customer_id)
-        if as_str(customer, "status") == "closed":
+        consenting_customer = load(conn, "customer", customer_id)
+        if as_str(consenting_customer, "status") == "closed":
             raise StateError(
                 f"customer {customer_id} is closed; consent needs a live account",
                 code="customer_closed")
@@ -68,7 +69,7 @@ def record_consent(
         return insert(
             conn, "consent_record", actor, customer_id=customer_id,
             purpose=purpose, status="granted", source=source,
-            granted_at=format_ts(moment),
+            granted_at=format_ts(consented_at),
             expires_at=format_ts(expires_at) if expires_at else None,
             evidence=evidence)
 
@@ -78,23 +79,23 @@ def withdraw_consent(
     at: datetime | None = None,
 ) -> Record:
     """Withdraw the live grant for a purpose, stamping when."""
-    moment = resolve_moment(at)
+    withdrawn_at = resolve_moment(at)
     with transaction(conn):
-        load(conn, "customer", customer_id)
+        withdrawing_customer = load(conn, "customer", customer_id)
         row = conn.execute(
             "SELECT id, granted_at FROM consent_records"
             " WHERE customer_id = ? AND purpose = ? AND status = 'granted'"
-            " ORDER BY id DESC LIMIT 1", (customer_id, purpose)).fetchone()
+            " ORDER BY id DESC LIMIT 1", (as_int(withdrawing_customer, "id"), purpose)).fetchone()
         if row is None:
             raise StateError(
                 f"customer {customer_id} has no live {purpose} consent to withdraw",
                 code="no_live_consent")
-        if moment < parse_ts(str(row["granted_at"])):
+        if withdrawn_at < parse_ts(str(row["granted_at"])):
             raise ValidationError(
                 "withdrawal cannot precede the grant it withdraws",
                 code="withdraw_before_grant")
         return apply(conn, "consent_record", int(row["id"]), actor,
-                     status="withdrawn", withdrawn_at=format_ts(moment))
+                     status="withdrawn", withdrawn_at=format_ts(withdrawn_at))
 
 
 def consent_status(
@@ -108,33 +109,31 @@ def consent_status(
     status still says granted, and the answer names the record
     it came from so an auditor can trace it.
     """
-    moment = resolve_moment(at)
-    load(conn, "customer", customer_id)
+    status_at = resolve_moment(at)
+    consent_customer = load(conn, "customer", customer_id)
     row = conn.execute(
         "SELECT id, status, source, granted_at, expires_at, withdrawn_at"
         " FROM consent_records WHERE customer_id = ? AND purpose = ?"
-        " ORDER BY id DESC LIMIT 1", (customer_id, purpose)).fetchone()
+        " ORDER BY id DESC LIMIT 1", (as_int(consent_customer, "id"), purpose)).fetchone()
     if row is None:
         return {"customer_id": customer_id, "purpose": purpose,
                 "effective_status": "never_asked", "consent_record_id": None}
     effective = str(row["status"])
     if effective == "granted" and row["expires_at"] is not None \
-            and parse_ts(str(row["expires_at"])) <= moment:
+            and parse_ts(str(row["expires_at"])) <= status_at:
         effective = "expired"
-    return {"customer_id": customer_id, "purpose": purpose,
-            "effective_status": effective,
+    return {"customer_id": customer_id, "purpose": purpose, "effective_status": effective,
             "consent_record_id": int(row["id"]),
             "source": str(row["source"]),
             "granted_at": str(row["granted_at"]),
-            "expires_at": row["expires_at"],
-            "withdrawn_at": row["withdrawn_at"]}
+            "expires_at": row["expires_at"], "withdrawn_at": row["withdrawn_at"]}
 
 
 def consent_overview(
     conn: sqlite3.Connection, at: datetime | None = None,
 ) -> Record:
     """Live consent counts per purpose, expiry judged at ``at``."""
-    moment = resolve_moment(at)
+    overview_at = resolve_moment(at)
     rows = conn.execute(
         "SELECT purpose, status, expires_at FROM consent_records"
         " WHERE id IN (SELECT MAX(id) FROM consent_records"
@@ -145,15 +144,15 @@ def consent_overview(
     for row in rows:
         state = str(row["status"])
         if state == "granted" and row["expires_at"] is not None \
-                and parse_ts(str(row["expires_at"])) <= moment:
+                and parse_ts(str(row["expires_at"])) <= overview_at:
             state = "expired"
         purposes[str(row["purpose"])][state] += 1
     expiring = conn.execute(
         "SELECT COUNT(*) AS n FROM consent_records"
         " WHERE status = 'granted' AND expires_at IS NOT NULL"
         " AND expires_at > ? AND expires_at <= ?",
-        (format_ts(moment), format_ts(moment + timedelta(days=30)))).fetchone()
-    return {"at": format_ts(moment), "by_purpose": purposes,
+        (format_ts(overview_at), format_ts(overview_at + timedelta(days=30)))).fetchone()
+    return {"at": format_ts(overview_at), "by_purpose": purposes,
             "granted_total": sum(p["granted"] for p in purposes.values()),
             "expiring_within_30_days": int(expiring["n"])}
 
@@ -168,24 +167,24 @@ def open_privacy_request(
     refuses: two clocks for one obligation invite answering the
     wrong one, so the existing request is named instead.
     """
-    moment = resolve_moment(at)
+    opened_at = resolve_moment(at)
     if kind not in REQUEST_KINDS:
         raise ValidationError(f"unknown privacy request kind {kind!r}",
                               code="bad_request_kind")
     with transaction(conn):
-        load(conn, "customer", customer_id)
+        privacy_customer = load(conn, "customer", customer_id)
         existing = conn.execute(
             "SELECT id FROM privacy_requests WHERE customer_id = ? AND kind = ?"
             " AND status IN ('received', 'identity_pending', 'in_progress')",
-            (customer_id, kind)).fetchone()
+            (as_int(privacy_customer, "id"), kind)).fetchone()
         if existing is not None:
             raise StateError(
                 f"customer {customer_id} already has open {kind} request "
                 f"{existing['id']}", code="request_already_open")
-        due = moment.date() + timedelta(days=_RESPONSE_DAYS)
+        due = opened_at.date() + timedelta(days=_RESPONSE_DAYS)
         return insert(
             conn, "privacy_request", actor, customer_id=customer_id, kind=kind,
-            status="received", received_at=format_ts(moment),
+            status="received", received_at=format_ts(opened_at),
             due_on=due.isoformat())
 
 
@@ -194,20 +193,20 @@ def verify_request_identity(
     at: datetime | None = None,
 ) -> Record:
     """Record identity proof; work cannot start without it."""
-    moment = resolve_moment(at)
+    verified_at = resolve_moment(at)
     with transaction(conn):
         request = load(conn, "privacy_request", request_id)
         if as_str(request, "status") not in ("received", "identity_pending"):
             raise StateError(
                 f"request {request_id} is {request['status']}; identity "
                 "verification belongs before work starts", code="verify_too_late")
-        if moment < parse_ts(as_str(request, "received_at")):
+        if verified_at < parse_ts(as_str(request, "received_at")):
             raise ValidationError(
                 "identity cannot be verified before the request arrives",
                 code="verify_before_receipt")
         return apply(
             conn, "privacy_request", request_id, actor, status="in_progress",
-            identity_method=method, identity_verified_at=format_ts(moment))
+            identity_method=method, identity_verified_at=format_ts(verified_at))
 
 
 def request_identity(
@@ -225,8 +224,7 @@ def request_identity(
 
 
 def extend_request_deadline(
-    conn: sqlite3.Connection, request_id: int, *, actor: str, reason: str,
-    today: date,
+    conn: sqlite3.Connection, request_id: int, *, actor: str, reason: str, today: date,
 ) -> Record:
     """Extend the deadline once, by sixty days, before it lapses.
 
@@ -260,8 +258,7 @@ def extend_request_deadline(
 
 def _anonymise_customer(conn: sqlite3.Connection, customer_id: int,
                         actor: str) -> None:
-    apply(conn, "customer", customer_id, actor,
-          name=f"Erased customer {customer_id}",
+    apply(conn, "customer", customer_id, actor, name=f"Erased customer {customer_id}",
           email=f"erased-{customer_id}@invalid.example",
           phone=None, tax_id=None, status="closed")
     conn.execute(
@@ -281,7 +278,7 @@ def complete_privacy_request(
     Access and portability completions must name the export they
     produced, so "sent" is traceable to an artefact.
     """
-    moment = resolve_moment(at)
+    completed_at = resolve_moment(at)
     summary = require_text(summary, 'completion needs an outcome summary', code='blank_summary')
     with transaction(conn):
         request = load(conn, "privacy_request", request_id)
@@ -296,11 +293,11 @@ def complete_privacy_request(
                 f"a {kind} completion must name its export reference",
                 code="missing_export_reference")
         if kind == "erasure":
-            customer = load(conn, "customer", customer_id)
-            if as_int(customer, "balance_cents") != 0:
+            requesting_customer = load(conn, "customer", customer_id)
+            if as_int(requesting_customer, "balance_cents") != 0:
                 raise StateError(
                     f"customer {customer_id} balance is "
-                    f"{customer['balance_cents']} cents; settle it before erasure",
+                    f"{requesting_customer['balance_cents']} cents; settle it before erasure",
                     code="erasure_balance_open")
             live_sub = conn.execute(
                 "SELECT id FROM customer_subscriptions WHERE customer_id = ?"
@@ -314,11 +311,11 @@ def complete_privacy_request(
             _anonymise_customer(conn, customer_id, actor)
         completed = apply(
             conn, "privacy_request", request_id, actor, status="completed",
-            completed_at=format_ts(moment), outcome_summary=summary.strip(),
+            completed_at=format_ts(completed_at), outcome_summary=summary.strip(),
             export_reference=export_reference)
         due = date.fromisoformat(as_str(request, "due_on"))
-        return {"request": completed, "met_deadline": moment.date() <= due,
-                "days_taken": (moment.date()
+        return {"request": completed, "met_deadline": completed_at.date() <= due,
+                "days_taken": (completed_at.date()
                                - parse_ts(as_str(request, "received_at")).date()).days}
 
 
@@ -327,7 +324,7 @@ def reject_privacy_request(
     at: datetime | None = None,
 ) -> Record:
     """Reject an open request with the exemption recorded."""
-    moment = resolve_moment(at)
+    rejected_at = resolve_moment(at)
     reason = require_text(
         reason, 'a rejection without its reason is not an answer', code='blank_rejection')
     with transaction(conn):
@@ -338,7 +335,7 @@ def reject_privacy_request(
                 code="request_closed")
         return apply(
             conn, "privacy_request", request_id, actor, status="rejected",
-            completed_at=format_ts(moment), rejection_reason=reason.strip())
+            completed_at=format_ts(rejected_at), rejection_reason=reason.strip())
 
 
 def overdue_privacy_requests(conn: sqlite3.Connection, today: date) -> Record:
@@ -353,22 +350,18 @@ def overdue_privacy_requests(conn: sqlite3.Connection, today: date) -> Record:
     due_soon: list[Record] = []
     for row in rows:
         due = date.fromisoformat(str(row["due_on"]))
-        entry: Record = {
-            "request_id": int(row["id"]), "customer_id": int(row["customer_id"]),
-            "kind": str(row["kind"]), "status": str(row["status"]),
-            "due_on": str(row["due_on"]),
+        entry: Record = { "request_id": int(row["id"]), "customer_id": int(row["customer_id"]),
+            "kind": str(row["kind"]), "status": str(row["status"]), "due_on": str(row["due_on"]),
             "deadline_extended": bool(row["deadline_extended"]),
             "days_overdue": max(0, (today - due).days),
             "awaiting_identity": row["status"] != "in_progress"}
         (overdue if due < today else due_soon).append(entry)
-    return {"today": today.isoformat(), "overdue": overdue,
-            "due_within_7_days": due_soon,
+    return {"today": today.isoformat(), "overdue": overdue, "due_within_7_days": due_soon,
             "overdue_count": len(overdue), "due_soon_count": len(due_soon)}
 
 
 def privacy_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Requests received in a period: kinds, outcomes, timeliness."""
-    require_period(start, end)
     rows = conn.execute(
         "SELECT kind, status, received_at, due_on, completed_at,"
         " deadline_extended FROM privacy_requests"
@@ -388,7 +381,7 @@ def privacy_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             on_time += done <= date.fromisoformat(str(row["due_on"]))
             durations.append(
                 (done - parse_ts(str(row["received_at"])).date()).days)
-    return {"period": [start.isoformat(), end.isoformat()],
+    return {"period": checked_period(start, end),
             "received": len(rows), "by_kind": by_kind, "by_status": by_status,
             "completed": completed, "extended": extended,
             "on_time_permille": permille_of(on_time, completed) if completed else None,
@@ -401,10 +394,10 @@ def customer_privacy_summary(
     at: datetime | None = None,
 ) -> Record:
     """Everything privacy-held about one customer, in one answer."""
-    moment = resolve_moment(at)
-    customer = load(conn, "customer", customer_id)
+    summary_at = resolve_moment(at)
+    summarised_customer = load(conn, "customer", customer_id)
     consents = {
-        purpose: consent_status(conn, customer_id, purpose, moment)[
+        purpose: consent_status(conn, customer_id, purpose, summary_at)[
             "effective_status"]
         for purpose in CONSENT_PURPOSES}
     requests = conn.execute(
@@ -414,12 +407,11 @@ def customer_privacy_summary(
         "SELECT COUNT(*) AS n FROM sessions WHERE customer_id = ?",
         (customer_id,)).fetchone()
     return {"customer_id": customer_id,
-            "customer_status": as_str(customer, "status"),
+            "customer_status": as_str(summarised_customer, "status"),
             "consents": consents,
             "requests": [{
                 "request_id": int(row["id"]), "kind": str(row["kind"]),
-                "status": str(row["status"]),
-                "received_at": str(row["received_at"]),
+                "status": str(row["status"]), "received_at": str(row["received_at"]),
                 "due_on": str(row["due_on"])} for row in requests],
             "open_requests": sum(
                 1 for row in requests if row["status"] in _OPEN_REQUEST),

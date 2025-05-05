@@ -23,8 +23,7 @@ MESSAGE_AUTHOR_KINDS = ("customer", "agent", "system")
 
 SUPPORT_TICKET = entity("support_ticket", "support_tickets",
     "One driver support case with an SLA deadline.",
-    ref_to("customer", required=False),
-    ref_to("site", required=False),
+    ref_to("customer", required=False), ref_to("site", required=False),
     ref_to("charge_point", required=False),
     enum("category", TICKET_CATEGORIES, required=True, indexed=True),
     enum("priority", TICKET_PRIORITIES, default="normal", indexed=True),

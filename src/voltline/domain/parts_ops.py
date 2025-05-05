@@ -42,8 +42,7 @@ def register_spare_part(
             supplier=supplier)
 
 
-def discontinue_spare_part(conn: sqlite3.Connection, part_id: int,
-                           *, actor: str) -> Record:
+def discontinue_spare_part(conn: sqlite3.Connection, part_id: int, *, actor: str) -> Record:
     """Discontinue a part once no site still holds reserved stock."""
     with transaction(conn):
         part = load(conn, "spare_part", part_id)
@@ -71,8 +70,7 @@ def _stock_row(conn: sqlite3.Connection, spare_part_id: int,
 
 def _movement(conn: sqlite3.Connection, actor: str, stock: Record,
               kind: str, quantity: int, recorded_at: datetime,
-              maintenance_job_id: int | None = None,
-              reason: str | None = None) -> None:
+              maintenance_job_id: int | None = None, reason: str | None = None) -> None:
     insert(conn, "part_movement", actor, part_stock_id=as_int(stock, "id"),
            maintenance_job_id=maintenance_job_id, kind=kind,
            quantity=quantity, recorded_at=format_ts(recorded_at),
@@ -91,19 +89,19 @@ def receive_parts(
     with transaction(conn):
         part = load(conn, "spare_part", spare_part_id)
         require_status(part, "spare_part", ("active",), "receive")
-        site = load(conn, "site", site_id)
-        require_status(site, "site", ("planned", "active", "maintenance"),
+        receiving_site = load(conn, "site", site_id)
+        require_status(receiving_site, "site", ("planned", "active", "maintenance"),
                        "receive parts at")
         stock = _stock_row(conn, spare_part_id, site_id)
         if stock is None:
             stock = insert(conn, "part_stock", actor,
                 spare_part_id=spare_part_id, site_id=site_id, on_hand=0,
                 reserved=0, bin_label=bin_label)
-        updated = apply(conn, "part_stock", as_int(stock, "id"), actor,
+        stock_after_receipt = apply(conn, "part_stock", as_int(stock, "id"), actor,
             on_hand=as_int(stock, "on_hand") + quantity,
             bin_label=bin_label or stock["bin_label"])
-        _movement(conn, actor, updated, "receipt", quantity, recorded_at)
-        return updated
+        _movement(conn, actor, stock_after_receipt, "receipt", quantity, recorded_at)
+        return stock_after_receipt
 
 
 def _available(stock: Record) -> int:
@@ -129,11 +127,11 @@ def reserve_parts(
             raise ConflictError(
                 f"only {_available(stock)} available to reserve"
                 f" from stock {part_stock_id}", code="insufficient_stock")
-        updated = apply(conn, "part_stock", part_stock_id, actor,
+        stock_after_reserve = apply(conn, "part_stock", part_stock_id, actor,
             reserved=as_int(stock, "reserved") + quantity)
-        _movement(conn, actor, updated, "reserve", quantity, recorded_at,
+        _movement(conn, actor, stock_after_reserve, "reserve", quantity, recorded_at,
                   maintenance_job_id=maintenance_job_id)
-        return updated
+        return stock_after_reserve
 
 
 def issue_parts(
@@ -152,12 +150,12 @@ def issue_parts(
                 f"only {stock['reserved']} reserved on stock"
                 f" {part_stock_id}; reserve before issuing",
                 code="not_reserved")
-        updated = apply(conn, "part_stock", part_stock_id, actor,
+        stock_after_issue = apply(conn, "part_stock", part_stock_id, actor,
             on_hand=as_int(stock, "on_hand") - quantity,
             reserved=as_int(stock, "reserved") - quantity)
-        _movement(conn, actor, updated, "issue", quantity, recorded_at,
+        _movement(conn, actor, stock_after_issue, "issue", quantity, recorded_at,
                   maintenance_job_id=maintenance_job_id)
-        return updated
+        return stock_after_issue
 
 
 def return_parts(
@@ -171,11 +169,11 @@ def return_parts(
     reason = require_text(reason, 'return reason must not be blank', code='blank_reason')
     with transaction(conn):
         stock = load(conn, "part_stock", part_stock_id)
-        updated = apply(conn, "part_stock", part_stock_id, actor,
+        stock_after_return = apply(conn, "part_stock", part_stock_id, actor,
             on_hand=as_int(stock, "on_hand") + quantity)
-        _movement(conn, actor, updated, "return", quantity, recorded_at,
+        _movement(conn, actor, stock_after_return, "return", quantity, recorded_at,
                   reason=reason)
-        return updated
+        return stock_after_return
 
 
 def adjust_stock(
@@ -198,18 +196,17 @@ def adjust_stock(
             raise ConflictError(
                 f"adjustment would leave {new_on_hand} on hand below"
                 f" {stock['reserved']} reserved", code="below_reserved")
-        updated = apply(conn, "part_stock", part_stock_id, actor,
+        stock_after_adjustment = apply(conn, "part_stock", part_stock_id, actor,
                         on_hand=new_on_hand)
-        _movement(conn, actor, updated, "adjustment", delta, recorded_at,
+        _movement(conn, actor, stock_after_adjustment, "adjustment", delta, recorded_at,
                   reason=reason)
-        return updated
+        return stock_after_adjustment
 
 
 def low_stock_report(conn: sqlite3.Connection,
                      site_id: int | None = None) -> Record:
     """Stock rows at or below reorder level, scarcest first."""
-    sql = (
-        "SELECT ps.id AS part_stock_id, sp.sku AS sku, sp.name AS name,"
+    sql = ( "SELECT ps.id AS part_stock_id, sp.sku AS sku, sp.name AS name,"
         " ps.site_id AS site_id, ps.on_hand AS on_hand,"
         " ps.reserved AS reserved, sp.reorder_level AS reorder_level,"
         " (ps.on_hand - ps.reserved) AS available"
@@ -218,9 +215,9 @@ def low_stock_report(conn: sqlite3.Connection,
         " AND (ps.on_hand - ps.reserved) <= sp.reorder_level")
     params: tuple[object, ...] = ()
     if site_id is not None:
-        load(conn, "site", site_id)
+        low_stock_site = load(conn, "site", site_id)
         sql += " AND ps.site_id = ?"
-        params = (site_id,)
+        params = (as_int(low_stock_site, "id"),)
     sql += " ORDER BY available, sp.sku"
     rows = [dict(row) for row in conn.execute(sql, params).fetchall()]
     return {"low_stock_rows": rows, "low_stock_lines": len(rows),
@@ -230,21 +227,19 @@ def low_stock_report(conn: sqlite3.Connection,
 def stock_value_summary(conn: sqlite3.Connection,
                         site_id: int | None = None) -> Record:
     """Units, reserved units and stock value, optionally per site."""
-    sql = (
-        "SELECT COUNT(*) AS stock_lines,"
+    sql = ( "SELECT COUNT(*) AS stock_lines,"
         " COALESCE(SUM(ps.on_hand), 0) AS units_on_hand,"
         " COALESCE(SUM(ps.reserved), 0) AS units_reserved,"
         " COALESCE(SUM(ps.on_hand * sp.unit_cost_cents), 0) AS value_cents"
         " FROM part_stocks ps JOIN spare_parts sp ON sp.id = ps.spare_part_id")
     params: tuple[object, ...] = ()
     if site_id is not None:
-        load(conn, "site", site_id)
+        valued_site = load(conn, "site", site_id)
         sql += " WHERE ps.site_id = ?"
-        params = (site_id,)
+        params = (as_int(valued_site, "id"),)
     row = conn.execute(sql, params).fetchone()
     return {
-        "site_id": site_id,
-        "stock_lines": int(row["stock_lines"]),
+        "site_id": site_id, "stock_lines": int(row["stock_lines"]),
         "units_on_hand": int(row["units_on_hand"]),
         "units_reserved": int(row["units_reserved"]),
         "units_available": int(row["units_on_hand"])

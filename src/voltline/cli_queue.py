@@ -19,16 +19,14 @@ from voltline.specs_queue import QUEUE_PRIORITIES
 QUEUE_VERBS: tuple[Verb, ...] = (
     Verb("queue-policy", "set", "set waiting-list bounds for a site",
          queue_ops.set_queue_policy, args=(
-             SITE_ID_ARG,
-             arg("--offer-ttl-minutes", int, default=10),
+             SITE_ID_ARG, arg("--offer-ttl-minutes", int, default=10),
              arg("--max-waiting", int, default=50),
              arg("--max-offers-per-entry", int, default=3),
              arg("--priority-enabled", bool_arg, default=True),
              arg("--status", choices=("active", "paused"), default="active"))),
     Verb("queue-entry", "join", "join a site's connector waiting list",
          queue_ops.join_queue, args=(
-             CUSTOMER_ID_ARG,
-             SITE_ID_ARG,
+             CUSTOMER_ID_ARG, SITE_ID_ARG,
              arg("--connector-standard", required=True,
                  choices=CONNECTOR_STANDARDS),
              arg("--joined-at", ts_arg, required=True),
@@ -53,8 +51,7 @@ QUEUE_VERBS: tuple[Verb, ...] = (
          args=(AT_ARG,)),
     Verb("queue-entry", "report", "queue depth, age and offer outcomes at a site",
          queue_reports.site_queue_report, actor=False, args=(
-             SITE_ID_ARG, AT_ARG)),
-    period_verb("queue-entry", "wait-times",
+             SITE_ID_ARG, AT_ARG)), period_verb("queue-entry", "wait-times",
                 "fulfilled wait distribution at a site in a period",
                 queue_reports.wait_time_report,
                 extra=(SITE_ID_ARG,)),

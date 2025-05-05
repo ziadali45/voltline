@@ -17,15 +17,13 @@ T0 = datetime(2027, 3, 1, 9, 0, tzinfo=UTC)
 REQUIRED = ("electrical", "earthing", "metering", "safety")
 
 
-def _project(conn: sqlite3.Connection, network: dict[str, Record],
-             **kw: object) -> Record:
+def _project(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     return commissioning_ops.open_project(conn, **{
         "actor": ACTOR, "site_id": rid(network["site"]),
         "contractor": "VoltBuild Ltd", "planned_on": date(2027, 3, 15), **kw})  # type: ignore[arg-type]
 
 
-def _pass(conn: sqlite3.Connection, project_id: int, kind: str,
-          **kw: object) -> Record:
+def _pass(conn: sqlite3.Connection, project_id: int, kind: str, **kw: object) -> Record:
     check = commissioning_ops.schedule_check(
         conn, project_id, actor=ACTOR, kind=kind)
     return commissioning_ops.record_check_result( conn, rid(check), **{
@@ -105,12 +103,10 @@ def test_safety_evidence_cannot_be_waived_but_signage_can(
         conn, rid(project), actor=ACTOR, kind="signage")
     with pytest.raises(ValidationError) as unjustified:
         commissioning_ops.record_check_result(
-            conn, rid(signage), actor=ACTOR, result="waived",
-            checker="Inspector Rao", at=T0)
+            conn, rid(signage), actor=ACTOR, result="waived", checker="Inspector Rao", at=T0)
     assert unjustified.value.code == "blank_waiver"
     waived = commissioning_ops.record_check_result(
-        conn, rid(signage), actor=ACTOR, result="waived",
-        checker="Inspector Rao", at=T0,
+        conn, rid(signage), actor=ACTOR, result="waived", checker="Inspector Rao", at=T0,
         notes="bay markings painted, signs due with resurfacing")
     assert waived["status"] == "waived"
     with pytest.raises(StateError) as recorded:
@@ -151,8 +147,7 @@ def test_blocked_project_cannot_accept_until_unblocked(
     project = _project(conn, network)
     _pass_required(conn, rid(project))
     blocked = commissioning_ops.block_project(
-        conn, rid(project), actor=ACTOR,
-        reason="grid operator has not energised the feeder")
+        conn, rid(project), actor=ACTOR, reason="grid operator has not energised the feeder")
     assert blocked["status"] == "blocked"
     with pytest.raises(StateError) as refused:
         commissioning_ops.accept_project(
@@ -170,8 +165,7 @@ def test_rejection_closes_project_and_frees_the_scope(
 ) -> None:
     project = _project(conn, network)
     rejected = commissioning_ops.reject_project(
-        conn, rid(project), actor=ACTOR,
-        reason="cable routes do not match the approved drawing")
+        conn, rid(project), actor=ACTOR, reason="cable routes do not match the approved drawing")
     assert rejected["status"] == "rejected"
     replacement = _project(conn, network, contractor="SecondCrew")
     assert replacement["contractor"] == "SecondCrew"
@@ -259,14 +253,12 @@ def test_commissioning_guard_paths(
 ) -> None:
     project = _project(conn, network)
     with pytest.raises(ValidationError) as kind:
-        commissioning_ops.schedule_check(conn, rid(project), actor=ACTOR,
-                                         kind="vibes")
+        commissioning_ops.schedule_check(conn, rid(project), actor=ACTOR, kind="vibes")
     assert kind.value.code == "bad_check_kind"
     check = commissioning_ops.schedule_check(conn, rid(project), actor=ACTOR,
                                              kind="electrical")
     with pytest.raises(StateError) as pending:
-        commissioning_ops.schedule_check(conn, rid(project), actor=ACTOR,
-                                         kind="electrical")
+        commissioning_ops.schedule_check(conn, rid(project), actor=ACTOR, kind="electrical")
     assert pending.value.code == "check_pending"
     with pytest.raises(ValidationError) as result:
         commissioning_ops.record_check_result(
@@ -284,12 +276,10 @@ def test_commissioning_guard_paths(
     assert commission_ops_result["status"] == "passed"
     with pytest.raises(StateError) as recorded:
         commissioning_ops.record_check_result(
-            conn, rid(check), actor=ACTOR, result="passed",
-            checker="Inspector Rao", at=T0)
+            conn, rid(check), actor=ACTOR, result="passed", checker="Inspector Rao", at=T0)
     assert recorded.value.code == "check_recorded"
     with pytest.raises(StateError) as passed:
-        commissioning_ops.schedule_check(conn, rid(project), actor=ACTOR,
-                                         kind="electrical")
+        commissioning_ops.schedule_check(conn, rid(project), actor=ACTOR, kind="electrical")
     assert passed.value.code == "check_already_passed"
     with pytest.raises(StateError) as not_blocked:
         commissioning_ops.unblock_project(conn, rid(project), actor=ACTOR)
@@ -301,8 +291,7 @@ def test_commissioning_guard_paths(
     commissioning_ops.reject_project(conn, rid(project), actor=ACTOR,
                                      reason="Evidence chain broken")
     with pytest.raises(StateError) as closed:
-        commissioning_ops.schedule_check(conn, rid(project), actor=ACTOR,
-                                         kind="earthing")
+        commissioning_ops.schedule_check(conn, rid(project), actor=ACTOR, kind="earthing")
     assert closed.value.code == "project_closed"
     with pytest.raises(StateError) as block_closed:
         commissioning_ops.block_project(conn, rid(project), actor=ACTOR,

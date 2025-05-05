@@ -22,8 +22,7 @@ ROAMING_PARTNER = entity("roaming_partner", "roaming_partners",
     domain_writes_only=False)
 
 FAULT = entity("fault", "faults", "A reported defect on a charge point or connector.",
-    ref_to("charge_point"),
-    ref_to("connector", required=False),
+    ref_to("charge_point"), ref_to("connector", required=False),
     text("code", required=True, max_length=64),
     enum("severity", FAULT_SEVERITIES, required=True, indexed=True),
     status(FAULT_STATUSES, "open"),
@@ -34,8 +33,7 @@ FAULT = entity("fault", "faults", "A reported defect on a charge point or connec
 
 MAINTENANCE_JOB = entity("maintenance_job", "maintenance_jobs",
     "Scheduled or corrective work on a charge point.",
-    ref_to("charge_point"),
-    ref_to("fault", required=False),
+    ref_to("charge_point"), ref_to("fault", required=False),
     text("title", required=True, max_length=200),
     status(JOB_STATUSES, "scheduled"),
     day("scheduled_for", required=True, indexed=True),

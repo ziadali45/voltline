@@ -7,7 +7,15 @@ import argparse
 import pytest
 
 from conftest import ACTOR
-from voltline.cli_common import Context, Verb, arg, register_verbs
+from voltline.cli_common import (
+    Context,
+    Verb,
+    arg,
+    reason_verb,
+    register_verbs,
+    sweep_verb,
+    today_verb,
+)
 from voltline.errors import MissingActorError
 
 
@@ -79,3 +87,42 @@ def test_unregistered_group_and_functionless_verb_fail_loudly() -> None:
         register_verbs(subparsers, (Verb("ghost", "do", "do", lambda _c: {}),))
     with pytest.raises(RuntimeError, match="no function"):
         _parser((Verb("thing", "do", "do"),))
+
+
+def test_sweep_reason_and_today_id_verb_shapes(conn: object) -> None:
+    seen: dict[str, object] = {}
+
+    def sweep(_conn: object, today: object, *, actor: str) -> dict[str, object]:
+        seen.update(swept_on=str(today), sweep_actor=actor)
+        return {"swept": True}
+
+    def reject(_conn: object, record_id: int, *, actor: str,
+               reason: str) -> dict[str, object]:
+        seen.update(rejected=record_id, grounds=reason, reject_actor=actor)
+        return {"rejected": record_id}
+
+    def summary(_conn: object, record_id: int,
+                today: object) -> dict[str, object]:
+        seen.update(summarised=record_id, as_of=str(today))
+        return {"id": record_id}
+
+    parser = _parser((
+        sweep_verb("thing", "sweep", "sweep things", sweep),
+        reason_verb("thing", "reject", "reject a thing", reject),
+        today_verb("thing", "summary", "summarise a thing", summary,
+                   with_id=True),
+    ))
+    assert _run(parser, conn, ["thing", "sweep", "--today", "2026-12-20"]) \
+        == ({"swept": True}, 0)
+    assert seen["swept_on"] == "2026-12-20" and seen["sweep_actor"] == ACTOR
+    with pytest.raises(MissingActorError):
+        _run(parser, conn, ["thing", "sweep", "--today", "2026-12-20"],
+             actor=None)
+    assert _run(parser, conn,
+                ["thing", "reject", "9", "--reason", "duplicate entry"]) \
+        == ({"rejected": 9}, 0)
+    assert seen["grounds"] == "duplicate entry"
+    assert _run(parser, conn,
+                ["thing", "summary", "4", "--today", "2026-12-21"],
+                actor=None) == ({"id": 4}, 0)
+    assert seen["as_of"] == "2026-12-21"

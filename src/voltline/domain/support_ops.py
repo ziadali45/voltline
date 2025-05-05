@@ -21,6 +21,7 @@ from voltline.domain.common import (
     as_str,
     insert,
     load,
+    period_pair,
     permille_of,
     require_status,
     require_text,
@@ -84,23 +85,22 @@ def add_message(
     progress. Internal notes do neither. Closed tickets accept
     no messages — reopening is the explicit path back.
     """
-    moment = resolve_moment(sent_at)
+    message_moment = resolve_moment(sent_at)
     body = require_text(body, 'message body must not be blank', code='blank_message')
     if internal and author_kind != "agent":
         raise ValidationError("only agent messages can be internal",
                               code="internal_author")
     with transaction(conn):
         ticket = load(conn, "support_ticket", ticket_id)
-        require_status(ticket, "support_ticket",
-                       (*_OPEN_STATUSES, "resolved"), "add a message to")
+        require_status(ticket, "support_ticket", (*_OPEN_STATUSES, "resolved"), "add a message to")
         message = insert(
             conn, "ticket_message", actor, support_ticket_id=ticket_id,
             author_kind=author_kind, body=body.strip(), internal=internal,
-            sent_at=format_ts(moment))
+            sent_at=format_ts(message_moment))
         updates: dict[str, object] = {}
         if author_kind == "agent" and not internal \
                 and ticket["first_response_at"] is None:
-            updates["first_response_at"] = format_ts(moment)
+            updates["first_response_at"] = format_ts(message_moment)
         if author_kind == "customer" \
                 and as_str(ticket, "status") == "waiting_customer":
             updates["status"] = "in_progress"
@@ -116,8 +116,7 @@ def assign_ticket(conn: sqlite3.Connection, ticket_id: int, *, actor: str,
     with transaction(conn):
         ticket = load(conn, "support_ticket", ticket_id)
         require_status(ticket, "support_ticket", _OPEN_STATUSES, "assign")
-        return apply(conn, "support_ticket", ticket_id, actor,
-                     assignee=assignee.strip())
+        return apply(conn, "support_ticket", ticket_id, actor, assignee=assignee.strip())
 
 
 def transition_ticket(conn: sqlite3.Connection, ticket_id: int, *,
@@ -129,8 +128,7 @@ def transition_ticket(conn: sqlite3.Connection, ticket_id: int, *,
     customer and back. Resolution and closing have their own
     verbs because they carry data this move does not.
     """
-    allowed = {
-        "triaged": ("open",),
+    allowed = { "triaged": ("open",),
         "in_progress": ("triaged", "waiting_customer"),
         "waiting_customer": ("in_progress",),
     }
@@ -148,25 +146,23 @@ def transition_ticket(conn: sqlite3.Connection, ticket_id: int, *,
 def resolve_ticket(conn: sqlite3.Connection, ticket_id: int, *, actor: str,
                    resolution: str, at: datetime | None = None) -> Record:
     """Resolve a ticket being worked, with the resolution recorded."""
-    moment = resolve_moment(at)
+    resolved_moment = resolve_moment(at)
     resolution = require_text(resolution, 'resolution must not be blank', code='blank_resolution')
     with transaction(conn):
         ticket = load(conn, "support_ticket", ticket_id)
-        require_status(ticket, "support_ticket",
-                       ("triaged", "in_progress", "waiting_customer"),
+        require_status(ticket, "support_ticket", ("triaged", "in_progress", "waiting_customer"),
                        "resolve")
         resolved = apply(
             conn, "support_ticket", ticket_id, actor, status="resolved",
-            resolved_at=format_ts(moment), resolution=resolution.strip())
+            resolved_at=format_ts(resolved_moment), resolution=resolution.strip())
         return {"ticket": resolved,
-                "sla_met": moment <= parse_ts(as_str(ticket, "sla_due_at")),
+                "sla_met": resolved_moment <= parse_ts(as_str(ticket, "sla_due_at")),
                 "resolution_minutes": int(
-                    (moment - parse_ts(as_str(ticket, "opened_at")))
+                    (resolved_moment - parse_ts(as_str(ticket, "opened_at")))
                     .total_seconds() // 60)}
 
 
-def close_ticket(conn: sqlite3.Connection, ticket_id: int, *,
-                 actor: str) -> Record:
+def close_ticket(conn: sqlite3.Connection, ticket_id: int, *, actor: str) -> Record:
     """Close a resolved ticket; its thread becomes read-only."""
     with transaction(conn):
         ticket = load(conn, "support_ticket", ticket_id)
@@ -182,12 +178,12 @@ def reopen_ticket(conn: sqlite3.Connection, ticket_id: int, *, actor: str,
     case failing again, not a fresh clock — and the resolution
     text is kept so responders see what was already tried.
     """
-    moment = resolve_moment(at)
+    reopened_moment = resolve_moment(at)
     with transaction(conn):
         ticket = load(conn, "support_ticket", ticket_id)
         require_status(ticket, "support_ticket", ("resolved",), "reopen")
         resolved_at = ticket["resolved_at"]
-        if resolved_at is None or moment - parse_ts(
+        if resolved_at is None or reopened_moment - parse_ts(
                 str(resolved_at)) > _REOPEN_WINDOW:
             raise StateError(
                 f"ticket {ticket_id} resolved more than seven days ago;"
@@ -207,8 +203,8 @@ def sla_report(conn: sqlite3.Connection, at: datetime | None = None,
     if due_within_hours < 0:
         raise ValidationError("due_within_hours must not be negative",
                               code="bad_due_within")
-    moment = resolve_moment(at)
-    horizon = moment + timedelta(hours=due_within_hours)
+    report_moment = resolve_moment(at)
+    horizon = report_moment + timedelta(hours=due_within_hours)
     rows = conn.execute(
         "SELECT id, priority, category, status, assignee, sla_due_at,"
         " first_response_at FROM support_tickets"
@@ -226,13 +222,13 @@ def sla_report(conn: sqlite3.Connection, at: datetime | None = None,
             "assignee": row["assignee"],
             "sla_due_at": str(row["sla_due_at"]),
             "awaiting_first_response": row["first_response_at"] is None,
-            "minutes_remaining": int((due - moment).total_seconds() // 60)}
-        (breached if due < moment else due_soon).append(entry)
+            "minutes_remaining": int((due - report_moment).total_seconds() // 60)}
+        (breached if due < report_moment else due_soon).append(entry)
     open_total = conn.execute(
         "SELECT COUNT(*) AS n FROM support_tickets"
         " WHERE status IN ('open', 'triaged', 'in_progress',"
         "                  'waiting_customer')").fetchone()
-    return {"at": format_ts(moment), "open_tickets": int(open_total["n"]),
+    return {"at": format_ts(report_moment), "open_tickets": int(open_total["n"]),
             "breached": breached, "due_soon": due_soon,
             "breached_count": len(breached), "due_soon_count": len(due_soon)}
 
@@ -267,8 +263,7 @@ def ticket_report(conn: sqlite3.Connection, start: date,
             resolutions.append(int((resolved - opened).total_seconds() // 60))
             sla_decided += 1
             sla_met += resolved <= parse_ts(str(row["sla_due_at"]))
-    return {"period": [start.isoformat(), end.isoformat()],
-            "opened": len(rows), "by_category": by_category,
+    return {"period": period_pair(start, end), "opened": len(rows), "by_category": by_category,
             "by_priority": by_priority, "by_status": by_status,
             "median_first_response_minutes": (
                 int(median(first_responses)) if first_responses else None),
@@ -281,12 +276,12 @@ def ticket_report(conn: sqlite3.Connection, start: date,
 def customer_ticket_history(conn: sqlite3.Connection,
                             customer_id: int) -> Record:
     """One customer's ticket record, open cases first."""
-    load(conn, "customer", customer_id)
+    ticket_customer = load(conn, "customer", customer_id)
     rows = conn.execute(
         "SELECT id, category, priority, status, subject, opened_at,"
         " sla_due_at FROM support_tickets WHERE customer_id = ?"
         " ORDER BY CASE WHEN status IN ('resolved', 'closed') THEN 1 ELSE 0 END,"
-        " opened_at DESC, id DESC", (customer_id,)).fetchall()
+        " opened_at DESC, id DESC", (as_int(ticket_customer, "id"),)).fetchall()
     tickets: list[Record] = [{
         "ticket_id": int(row["id"]), "category": str(row["category"]),
         "priority": str(row["priority"]), "status": str(row["status"]),

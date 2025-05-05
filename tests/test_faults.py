@@ -154,8 +154,8 @@ def test_maintenance_validation(
         conn, actor=ACTOR, charge_point_id=validation_cp_id, title="X",
         scheduled_for=date(2026, 12, 26),
     )
-    cancelled = faults.cancel_maintenance(conn, rid(job), actor=ACTOR)
-    assert cancelled["status"] == "cancelled"
+    cancelled_job = faults.cancel_maintenance(conn, rid(job), actor=ACTOR)
+    assert cancelled_job["status"] == "cancelled"
     with pytest.raises(ValidationError):
         faults.complete_maintenance(conn, rid(job), actor=ACTOR,
                                     actual_cost_cents=-5)
