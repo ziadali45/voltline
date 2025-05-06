@@ -66,6 +66,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `vulnerability`, `patch-release`, `patch-deployment`,
 `upkeep-plan`, `upkeep-visit`, `upkeep-issue`,
 `battery-passport`, `battery-health-test`, `battery-repurpose`,
+`parking-permit`, `parking-fine`, `bay-obstruction`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
