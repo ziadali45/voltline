@@ -10,7 +10,7 @@ that repeat-blocker enforcement relies on.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
 from voltline.domain.common import (
     apply,
@@ -18,6 +18,8 @@ from voltline.domain.common import (
     horizon_window,
     insert,
     load,
+    require_positive_cents,
+    require_status,
     require_text,
     transition,
 )
@@ -104,4 +106,87 @@ def permits_expiring(conn: sqlite3.Connection, today: date, *,
         (window["from"], window["to"])).fetchall()
     return {"permit_count": len(rows), **window,
             "permits": [dict(row) for row in rows]}
+
+
+
+def issue_fine(conn: sqlite3.Connection, *, actor: str, site_id: int,
+               plate: str, reason: str, amount_cents: int,
+               issued_on: date,
+               customer_id: int | None = None) -> Record:
+    """Fine a plate; a permit holder is never fined for no permit."""
+    if reason not in FINE_REASONS:
+        raise ValidationError(f"unknown fine reason {reason!r}",
+                              code="bad_fine_reason")
+    require_positive_cents(amount_cents, "fine amount")
+    fine_plate = _plate(plate)
+    with transaction(conn):
+        fine_site = load(conn, "site", site_id)
+        if reason == "no_permit":
+            permit = conn.execute(
+                "SELECT id FROM parking_permits WHERE site_id = ?"
+                " AND plate = ? AND status = 'active'"
+                " AND starts_on <= ? AND expires_on >= ?",
+                (site_id, fine_plate, issued_on.isoformat(),
+                 issued_on.isoformat())).fetchone()
+            if permit is not None:
+                raise StateError(
+                    f"plate {fine_plate} holds permit {permit['id']}",
+                    code="permit_holder")
+        fined_id = None
+        if customer_id is not None:
+            fined = load(conn, "customer", customer_id)
+            fined_id = as_int(fined, "id")
+        due = issued_on + timedelta(days=FINE_DUE_DAYS)
+        return insert(conn, "parking_fine", actor,
+                      site_id=as_int(fine_site, "id"),
+                      customer_id=fined_id, status="open",
+                      plate=fine_plate, reason=reason,
+                      amount_cents=amount_cents,
+                      issued_on=issued_on.isoformat(),
+                      due_on=due.isoformat())
+
+
+def pay_fine(conn: sqlite3.Connection, fine_id: int, *, actor: str,
+             paid_on: date) -> Record:
+    """Settle an open or escalated fine in full."""
+    with transaction(conn):
+        fine = load(conn, "parking_fine", fine_id)
+        require_status(fine, "parking_fine", ("open", "escalated"), "pay")
+        if paid_on.isoformat() < str(fine["issued_on"]):
+            raise ValidationError("a fine cannot be paid before issue",
+                                  code="paid_before_issued")
+        return apply(conn, "parking_fine", fine_id, actor, status="paid",
+                     paid_on=paid_on.isoformat())
+
+
+def appeal_fine(conn: sqlite3.Connection, fine_id: int, *, actor: str,
+                appeal_note: str) -> Record:
+    """Appeal an open fine, pausing escalation while reviewed."""
+    note = require_text(appeal_note, "an appeal states its grounds",
+                        code="blank_appeal_note")
+    return transition(conn, "parking_fine", fine_id, actor=actor,
+                      allowed=("open", "escalated"), target="appealed",
+                      verb="appeal", appeal_note=note)
+
+
+def decide_appeal(conn: sqlite3.Connection, fine_id: int, *,
+                  actor: str, upheld: bool) -> Record:
+    """Uphold an appeal by waiving, or reject it back to open."""
+    target = "waived" if upheld else "open"
+    return transition(conn, "parking_fine", fine_id, actor=actor,
+                      allowed=("appealed",), target=target,
+                      verb="decide the appeal on")
+
+
+def sweep_fines(conn: sqlite3.Connection, *, actor: str,
+                today: date) -> Record:
+    """Escalate open fines past their due date."""
+    with transaction(conn):
+        rows = conn.execute(
+            "SELECT id FROM parking_fines WHERE status = 'open'"
+            " AND due_on < ?", (today.isoformat(),)).fetchall()
+        for row in rows:
+            apply(conn, "parking_fine", row["id"], actor,
+                  status="escalated")
+        return {"escalated_count": len(rows), "today": today.isoformat()}
 
