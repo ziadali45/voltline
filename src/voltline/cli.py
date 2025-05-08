@@ -41,6 +41,7 @@ from voltline.cli_install import INSTALL_VERBS
 from voltline.cli_insurance import INSURANCE_VERBS
 from voltline.cli_lease import LEASE_VERBS
 from voltline.cli_ops import OPS_VERBS
+from voltline.cli_parking import PARKING_VERBS
 from voltline.cli_parts import PART_VERBS
 from voltline.cli_platform import register_platform_commands
 from voltline.cli_privacy import PRIVACY_VERBS
@@ -120,6 +121,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     SECURITY_VERBS,
     UPKEEP_VERBS,
     BATTERY_VERBS,
+    PARKING_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
