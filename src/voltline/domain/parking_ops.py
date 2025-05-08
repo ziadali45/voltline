@@ -15,6 +15,8 @@ from datetime import date, timedelta
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
+    count_by,
     horizon_window,
     insert,
     load,
@@ -190,3 +192,82 @@ def sweep_fines(conn: sqlite3.Connection, *, actor: str,
                   status="escalated")
         return {"escalated_count": len(rows), "today": today.isoformat()}
 
+
+
+def report_obstruction(conn: sqlite3.Connection, *, actor: str,
+                       site_id: int, plate: str, reporter: str,
+                       reported_on: date,
+                       charge_point_id: int | None = None) -> Record:
+    """Record a vehicle blocking a bay at a site."""
+    blocked_plate = _plate(plate)
+    named_reporter = require_text(reporter, "a report names its reporter",
+                                  code="blank_reporter")
+    with transaction(conn):
+        obstruction_site = load(conn, "site", site_id)
+        blocked_point_id = None
+        if charge_point_id is not None:
+            blocked_point = load(conn, "charge_point", charge_point_id)
+            blocked_point_id = as_int(blocked_point, "id")
+        return insert(conn, "bay_obstruction", actor,
+                      site_id=as_int(obstruction_site, "id"),
+                      charge_point_id=blocked_point_id,
+                      status="reported", plate=blocked_plate,
+                      reported_on=reported_on.isoformat(),
+                      reporter=named_reporter)
+
+
+def clear_obstruction(conn: sqlite3.Connection, obstruction_id: int, *,
+                      actor: str, cleared_on: date,
+                      towed: bool = False) -> Record:
+    """Clear a reported obstruction, by departure or by tow."""
+    with transaction(conn):
+        obstruction = load(conn, "bay_obstruction", obstruction_id)
+        require_status(obstruction, "bay_obstruction", ("reported",),
+                       "clear")
+        if cleared_on.isoformat() < str(obstruction["reported_on"]):
+            raise ValidationError(
+                "an obstruction cannot clear before it was reported",
+                code="cleared_before_reported")
+        return apply(conn, "bay_obstruction", obstruction_id, actor,
+                     status="towed" if towed else "cleared",
+                     cleared_on=cleared_on.isoformat())
+
+
+def repeat_blockers(conn: sqlite3.Connection, *, minimum: int = 2,
+                    ) -> Record:
+    """Plates reported blocking bays at least the minimum times."""
+    if minimum < 1:
+        raise ValidationError("the blocker threshold is at least one",
+                              code="bad_blocker_minimum")
+    rows = conn.execute(
+        "SELECT plate, COUNT(*) AS reports FROM bay_obstructions"
+        " GROUP BY plate HAVING reports >= ? ORDER BY reports DESC",
+        (minimum,)).fetchall()
+    return {"plate_count": len(rows), "minimum": minimum,
+            "plates": [dict(row) for row in rows]}
+
+
+def parking_report(conn: sqlite3.Connection, start: date,
+                   end: date) -> Record:
+    """Permits, fines and obstructions in a period."""
+    period = checked_period(start, end)
+    fines = conn.execute(
+        "SELECT status, reason, amount_cents FROM parking_fines"
+        " WHERE issued_on >= ? AND issued_on <= ?",
+        (period[0], period[1])).fetchall()
+    permits = conn.execute(
+        "SELECT COUNT(*) AS n, COALESCE(SUM(fee_cents), 0) AS fees"
+        " FROM parking_permits WHERE starts_on >= ? AND starts_on <= ?",
+        (period[0], period[1])).fetchone()
+    blocked = conn.execute(
+        "SELECT COUNT(*) AS n FROM bay_obstructions"
+        " WHERE reported_on >= ? AND reported_on <= ?",
+        (period[0], period[1])).fetchone()
+    return {"period": period, "fine_count": len(fines),
+            "fines_by_status": count_by(row["status"] for row in fines),
+            "fines_by_reason": count_by(row["reason"] for row in fines),
+            "fined_cents": sum(row["amount_cents"] for row in fines),
+            "paid_cents": sum(row["amount_cents"] for row in fines
+                              if row["status"] == "paid"),
+            "permit_count": permits["n"], "permit_fees_cents": permits["fees"],
+            "obstruction_count": blocked["n"]}
