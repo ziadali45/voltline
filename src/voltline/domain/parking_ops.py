@@ -17,6 +17,7 @@ from voltline.domain.common import (
     as_int,
     checked_period,
     count_by,
+    horizon_after,
     horizon_window,
     insert,
     load,
@@ -105,7 +106,8 @@ def permits_expiring(conn: sqlite3.Connection, today: date, *,
     rows = conn.execute(
         "SELECT * FROM parking_permits WHERE status = 'active'"
         " AND expires_on >= ? AND expires_on <= ? ORDER BY expires_on",
-        (window["from"], window["to"])).fetchall()
+        (today.isoformat(),
+         horizon_after(today, within_days).isoformat())).fetchall()
     return {"permit_count": len(rows), **window,
             "permits": [dict(row) for row in rows]}
 
