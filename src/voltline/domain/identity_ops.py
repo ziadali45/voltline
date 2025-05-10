@@ -167,7 +167,7 @@ def checks_expiring(conn: sqlite3.Connection, today: date, *,
 def identity_report(conn: sqlite3.Connection, start: date,
                     end: date) -> Record:
     """Identity checks submitted and approval rate in a period."""
-    period = checked_period(start, end)
+    identity_period = checked_period(start, end)
     checks = conn.execute(
         "SELECT status, document_kind FROM identity_checks"
         " WHERE submitted_on >= ? AND submitted_on <= ?",
@@ -176,7 +176,7 @@ def identity_report(conn: sqlite3.Connection, start: date,
                if row["status"] in ("approved", "rejected", "expired")]
     approved = [row for row in checks
                 if row["status"] in ("approved", "expired")]
-    return {"period": period, "checks": len(checks),
+    return {"period": identity_period, "checks": len(checks),
             "by_status": count_by(row["status"] for row in checks),
             "by_document_kind": count_by(row["document_kind"]
                                          for row in checks),

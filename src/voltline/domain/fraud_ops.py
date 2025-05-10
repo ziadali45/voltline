@@ -257,7 +257,7 @@ def holds_expiring(conn: sqlite3.Connection, today: date, *,
 def fraud_report(conn: sqlite3.Connection, start: date,
                  end: date) -> Record:
     """Case outcomes and signal mix for cases opened in range."""
-    period = checked_period(start, end)
+    fraud_period = checked_period(start, end)
     cases = conn.execute(
         "SELECT status, risk_score, exposure_cents FROM fraud_cases"
         " WHERE opened_on >= ? AND opened_on <= ?",
@@ -269,7 +269,7 @@ def fraud_report(conn: sqlite3.Connection, start: date,
         (start.isoformat(), end.isoformat())).fetchall()
     closed = [row for row in cases if row["status"] in OUTCOMES]
     confirmed = sum(1 for row in cases if row["status"] == "confirmed")
-    return {"period": period, "cases": len(cases),
+    return {"period": fraud_period, "cases": len(cases),
             "by_status": count_by(row["status"] for row in cases),
             "confirmed_permille": permille_of(confirmed, len(closed))
             if closed else None,

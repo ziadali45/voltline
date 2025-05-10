@@ -220,7 +220,7 @@ def actions_due(conn: sqlite3.Connection, today: date, *,
 def audit_report(conn: sqlite3.Connection, start: date,
                  end: date) -> Record:
     """Findings raised and audits closed in a period."""
-    period = checked_period(start, end)
+    audit_period = checked_period(start, end)
     findings = conn.execute(
         "SELECT severity, status FROM audit_findings" " WHERE raised_on >= ? AND raised_on <= ?",
         (start.isoformat(), end.isoformat())).fetchall()
@@ -229,7 +229,7 @@ def audit_report(conn: sqlite3.Connection, start: date,
         " WHERE planned_on >= ? AND planned_on <= ?",
         (start.isoformat(), end.isoformat())).fetchall()
     verified = sum(1 for row in findings if row["status"] == "verified")
-    return {"period": period, "audits": len(audits),
+    return {"period": audit_period, "audits": len(audits),
             "audits_by_status": count_by(row["status"] for row in audits),
             "findings": len(findings),
             "findings_by_severity": count_by(row["severity"] for row in findings),

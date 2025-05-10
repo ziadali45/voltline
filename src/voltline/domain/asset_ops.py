@@ -187,7 +187,7 @@ def register_summary(conn: sqlite3.Connection) -> Record:
 def asset_report(conn: sqlite3.Connection, start: date,
                  end: date) -> Record:
     """Depreciation posted and disposals recorded in a period."""
-    period = checked_period(start, end)
+    asset_period = checked_period(start, end)
     runs = conn.execute(
         "SELECT charge_cents FROM depreciation_runs"
         " WHERE period_month >= ? AND period_month <= ?",
@@ -196,7 +196,7 @@ def asset_report(conn: sqlite3.Connection, start: date,
         "SELECT proceeds_cents, gain_loss_cents FROM asset_disposals"
         " WHERE disposed_on >= ? AND disposed_on <= ?",
         (start.isoformat(), end.isoformat())).fetchall()
-    return {"period": period, "runs": len(runs),
+    return {"period": asset_period, "runs": len(runs),
             "charge_cents": sum(int(row["charge_cents"]) for row in runs),
             "disposals": len(disposals),
             "proceeds_cents": sum(int(row["proceeds_cents"])
