@@ -192,13 +192,13 @@ def visits_due(conn: sqlite3.Connection, today: date, *, within_days: int = 7) -
 def upkeep_report(conn: sqlite3.Connection, start: date,
                   end: date) -> Record:
     """Upkeep visits and fees in a period."""
-    period = checked_period(start, end)
+    upkeep_period = checked_period(start, end)
     visits = conn.execute(
         "SELECT status, fee_cents, score FROM upkeep_visits"
         " WHERE scheduled_on >= ? AND scheduled_on <= ?",
         (start.isoformat(), end.isoformat())).fetchall()
     completed = [row for row in visits if row["status"] == "completed"]
-    return {"period": period, "visits": len(visits),
+    return {"period": upkeep_period, "visits": len(visits),
             "visits_by_status": count_by(row["status"] for row in visits),
             "fees_cents": sum(int(row["fee_cents"]) for row in visits),
             "mean_score": sum(int(row["score"]) for row in completed)

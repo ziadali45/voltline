@@ -220,7 +220,7 @@ def vouchers_expiring(conn: sqlite3.Connection, today: date, *,
 def voucher_report(conn: sqlite3.Connection, start: date,
                    end: date) -> Record:
     """Redemptions applied and reversed in a period."""
-    period = checked_period(start, end)
+    voucher_period = checked_period(start, end)
     rows = conn.execute(
         "SELECT status, amount_cents FROM voucher_redemptions"
         " WHERE redeemed_on >= ? AND redeemed_on <= ?",
@@ -228,7 +228,7 @@ def voucher_report(conn: sqlite3.Connection, start: date,
     applied = [row for row in rows if row["status"] == "applied"]
     reversed_rows = [row for row in rows if row["status"] == "reversed"]
     applied_cents = sum(int(row["amount_cents"]) for row in applied)
-    return {"period": period, "redemptions": len(rows),
+    return {"period": voucher_period, "redemptions": len(rows),
             "applied": len(applied), "applied_cents": applied_cents,
             "reversed": len(reversed_rows),
             "reversed_cents": sum(int(row["amount_cents"])

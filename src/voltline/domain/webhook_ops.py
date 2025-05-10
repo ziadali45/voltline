@@ -244,7 +244,7 @@ def subscription_summary(conn: sqlite3.Connection,
 def webhook_report(conn: sqlite3.Connection, start: date,
                    end: date) -> Record:
     """Delivery health for payloads queued in a period."""
-    period = checked_period(start, end)
+    webhook_period = checked_period(start, end)
     rows = conn.execute(
         "SELECT status, event_type, attempts FROM webhook_deliveries"
         " WHERE queued_on >= ? AND queued_on <= ?",
@@ -254,7 +254,7 @@ def webhook_report(conn: sqlite3.Connection, start: date,
     delivered = sum(1 for row in rows if row["status"] == "delivered")
     decided = sum(1 for row in rows
                   if row["status"] in ("delivered", "exhausted"))
-    return {"period": period, "deliveries": len(rows),
+    return {"period": webhook_period, "deliveries": len(rows),
             "by_status": count_by(row["status"] for row in rows),
             "by_event": count_by(row["event_type"] for row in rows),
             "delivery_permille": permille_of(delivered, decided) if decided else None,
