@@ -193,7 +193,7 @@ def tenders_closing(conn: sqlite3.Connection, today: date, *,
 def tender_report(conn: sqlite3.Connection, start: date,
                   end: date) -> Record:
     """Tenders opened and awards made in a period."""
-    period = checked_period(start, end)
+    tender_period = checked_period(start, end)
     tenders = conn.execute(
         "SELECT status, budget_cents FROM tenders"
         " WHERE opens_on >= ? AND opens_on <= ?",
@@ -204,7 +204,7 @@ def tender_report(conn: sqlite3.Connection, start: date,
         (start.isoformat(), end.isoformat())).fetchall()
     budget = sum(int(row["budget_cents"]) for row in tenders)
     saving = sum(int(row["saving_cents"]) for row in awards)
-    return {"period": period, "tenders": len(tenders),
+    return {"period": tender_period, "tenders": len(tenders),
             "tenders_by_status": count_by(row["status"] for row in tenders),
             "budget_cents": budget, "awards": len(awards),
             "awarded_cents": sum(int(row["amount_cents"])
