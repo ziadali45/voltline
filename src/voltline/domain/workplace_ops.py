@@ -279,7 +279,7 @@ def periods_closing(conn: sqlite3.Connection, today: date, *,
 def workplace_report(conn: sqlite3.Connection, start: date,
                      end: date) -> Record:
     """Allowance use and overage for periods ending in range."""
-    period = checked_period(start, end)
+    workplace_period = checked_period(start, end)
     rows = conn.execute(
         "SELECT status, allowance_mwh, used_mwh, overage_mwh,"
         " overage_cents, session_count FROM allowance_periods"
@@ -289,7 +289,7 @@ def workplace_report(conn: sqlite3.Connection, start: date,
         "SELECT status FROM workplace_schemes").fetchall()
     allowance = sum(int(row["allowance_mwh"]) for row in rows)
     used = sum(int(row["used_mwh"]) for row in rows)
-    return {"period": period, "periods": len(rows),
+    return {"period": workplace_period, "periods": len(rows),
             "by_status": count_by(row["status"] for row in rows),
             "allowance_mwh": allowance, "used_mwh": used,
             "used_permille": permille_of(used, allowance)

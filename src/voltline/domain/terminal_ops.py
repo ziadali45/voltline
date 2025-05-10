@@ -219,7 +219,7 @@ def certs_expiring(conn: sqlite3.Connection, today: date, *,
 def terminal_report(conn: sqlite3.Connection, start: date,
                     end: date) -> Record:
     """Terminal sales and settlement net for a period."""
-    period = checked_period(start, end)
+    terminal_period = checked_period(start, end)
     sales = conn.execute(
         "SELECT status, amount_cents, refunded_cents FROM terminal_sales"
         " WHERE sold_on >= ? AND sold_on <= ?",
@@ -230,7 +230,7 @@ def terminal_report(conn: sqlite3.Connection, start: date,
         " WHERE settlement_day >= ? AND settlement_day <= ?",
         (start.isoformat(), end.isoformat())).fetchall()
     approved = [row for row in sales if row["status"] != "declined"]
-    return {"period": period, "sales": len(sales),
+    return {"period": terminal_period, "sales": len(sales),
             "sales_by_status": count_by(row["status"] for row in sales),
             "gross_cents": sum(int(row["amount_cents"]) for row in approved),
             "refund_cents": sum(int(row["refunded_cents"]) for row in sales),

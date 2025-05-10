@@ -296,7 +296,7 @@ def upcoming_dispatches(conn: sqlite3.Connection, today: date, *,
 
 def v2g_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Dispatch reliability and earnings accrued in a period."""
-    period = checked_period(start, end)
+    v2g_period = checked_period(start, end)
     dispatches = conn.execute(
         "SELECT status, discharged_mwh FROM v2g_dispatches" " WHERE substr(starts_at, 1, 10) >= ?"
         " AND substr(starts_at, 1, 10) <= ?",
@@ -309,7 +309,7 @@ def v2g_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                   if row["status"] in ("completed", "failed"))
     completed = sum(1 for row in dispatches
                     if row["status"] == "completed")
-    return {"period": period, "dispatches": len(dispatches),
+    return {"period": v2g_period, "dispatches": len(dispatches),
             "by_status": count_by(row["status"] for row in dispatches),
             "completion_permille": permille_of(completed, decided)
             if decided else None, "discharged_mwh": sum(int(row["discharged_mwh"])

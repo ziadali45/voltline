@@ -179,7 +179,7 @@ def vulns_due(conn: sqlite3.Connection, today: date, *,
 def security_report(conn: sqlite3.Connection, start: date,
                     end: date) -> Record:
     """Vulnerabilities disclosed and deployments in a period."""
-    period = checked_period(start, end)
+    security_period = checked_period(start, end)
     vulns = conn.execute(
         "SELECT severity, status FROM vulnerabilities"
         " WHERE disclosed_on >= ? AND disclosed_on <= ?",
@@ -189,7 +189,7 @@ def security_report(conn: sqlite3.Connection, start: date,
         " WHERE scheduled_on >= ? AND scheduled_on <= ?",
         (start.isoformat(), end.isoformat())).fetchall()
     fixed = sum(1 for row in vulns if row["status"] == "fixed")
-    return {"period": period, "vulnerabilities": len(vulns),
+    return {"period": security_period, "vulnerabilities": len(vulns),
             "by_severity": count_by(row["severity"] for row in vulns),
             "by_status": count_by(row["status"] for row in vulns),
             "fixed_permille": permille_of(fixed, len(vulns))
