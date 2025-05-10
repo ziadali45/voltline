@@ -190,7 +190,7 @@ def fleet_health(conn: sqlite3.Connection) -> Record:
 def battery_report(conn: sqlite3.Connection, start: date,
                    end: date) -> Record:
     """Health tests and repurposing assignments in a period."""
-    period = checked_period(start, end)
+    battery_period = checked_period(start, end)
     tests = conn.execute(
         "SELECT soh_permille FROM battery_health_tests"
         " WHERE tested_on >= ? AND tested_on <= ?",
@@ -201,7 +201,7 @@ def battery_report(conn: sqlite3.Connection, start: date,
         (start.isoformat(), end.isoformat())).fetchall()
     below_vehicle = sum(1 for row in tests
                         if int(row["soh_permille"]) < 800)
-    return {"period": period, "tests": len(tests),
+    return {"period": battery_period, "tests": len(tests),
             "below_vehicle_grade": below_vehicle,
             "below_vehicle_permille": permille_of(below_vehicle,
                                                   len(tests))

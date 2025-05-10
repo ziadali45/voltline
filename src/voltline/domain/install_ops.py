@@ -291,7 +291,7 @@ def visits_due(conn: sqlite3.Connection, today: date, *,
 def install_report(conn: sqlite3.Connection, start: date,
                    end: date) -> Record:
     """Survey pass rate and quote conversion for a period."""
-    period = checked_period(start, end)
+    install_period = checked_period(start, end)
     surveys = conn.execute(
         "SELECT status FROM installation_surveys"
         " WHERE survey_on >= ? AND survey_on <= ?",
@@ -310,7 +310,7 @@ def install_report(conn: sqlite3.Connection, start: date,
                          if row["status"] in ("accepted", "declined",
                                               "expired"))
     accepted = sum(1 for row in quotes if row["status"] == "accepted")
-    return {"period": period, "surveys": len(surveys),
+    return {"period": install_period, "surveys": len(surveys),
             "survey_pass_permille": permille_of(passed, decided_surveys)
             if decided_surveys else None,
             "quotes": len(quotes), "quote_conversion_permille": permille_of(accepted,

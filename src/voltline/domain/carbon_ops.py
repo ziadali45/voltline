@@ -148,7 +148,7 @@ def period_emissions(conn: sqlite3.Connection, *, country_code: str,
     Callers spanning a factor change split the period, which keeps
     the arithmetic auditable instead of blending rates silently.
     """
-    period = checked_period(start, end)
+    carbon_period = checked_period(start, end)
     country = _country(country_code)
     factor = factor_for(conn, country_code=country, source=source, on=start)
     row = conn.execute(
@@ -161,7 +161,7 @@ def period_emissions(conn: sqlite3.Connection, *, country_code: str,
         (country, start.isoformat(), end.isoformat())).fetchone()
     energy = int(row["energy"])
     grams = _grams(energy, as_int(factor, "grams_co2e_per_kwh"))
-    return {"period": period, "country_code": country, "source": source,
+    return {"period": carbon_period, "country_code": country, "source": source,
             "sessions": int(row["sessions"]), "energy_mwh": energy,
             "grams_co2e_per_kwh": factor["grams_co2e_per_kwh"],
             "grams_co2e": grams, "kg_co2e": round_ratio(grams, 1000)}
@@ -312,7 +312,7 @@ def project_summary(conn: sqlite3.Connection, project_id: int) -> Record:
 def carbon_report(conn: sqlite3.Connection, start: date,
                   end: date) -> Record:
     """Retirements and project balances for retirements in range."""
-    period = checked_period(start, end)
+    carbon_period = checked_period(start, end)
     rows = conn.execute(
         "SELECT r.status, r.kg_co2e, p.project_type"
         " FROM offset_retirements r"
@@ -323,7 +323,7 @@ def carbon_report(conn: sqlite3.Connection, start: date,
     projects = conn.execute(
         "SELECT status, purchased_kg, retired_kg FROM offset_projects"
     ).fetchall()
-    return {"period": period, "retirements": len(rows),
+    return {"period": carbon_period, "retirements": len(rows),
             "by_status": count_by(row["status"] for row in rows),
             "retired_kg": sum(int(row["kg_co2e"]) for row in recorded),
             "by_project_type": count_by(row["project_type"]
