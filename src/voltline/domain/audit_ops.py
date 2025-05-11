@@ -217,8 +217,7 @@ def actions_due(conn: sqlite3.Connection, today: date, *,
             "action_count": len(due)}
 
 
-def audit_report(conn: sqlite3.Connection, start: date,
-                 end: date) -> Record:
+def audit_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Findings raised and audits closed in a period."""
     audit_period = checked_period(start, end)
     findings = conn.execute(

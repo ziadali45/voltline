@@ -277,8 +277,7 @@ def overdue_projects(conn: sqlite3.Connection, today: date, *,
             "blocked_count": sum(1 for p in projects if p["status"] == "blocked")}
 
 
-def commissioning_report(conn: sqlite3.Connection, start: date,
-                         end: date) -> Record:
+def commissioning_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Acceptance throughput and first-time pass rate in a period."""
     projects = conn.execute(
         "SELECT status, planned_on, accepted_on FROM commissioning_projects"

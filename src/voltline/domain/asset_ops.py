@@ -184,8 +184,7 @@ def register_summary(conn: sqlite3.Connection) -> Record:
             if cost else None}
 
 
-def asset_report(conn: sqlite3.Connection, start: date,
-                 end: date) -> Record:
+def asset_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Depreciation posted and disposals recorded in a period."""
     asset_period = checked_period(start, end)
     runs = conn.execute(
