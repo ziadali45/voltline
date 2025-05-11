@@ -190,8 +190,7 @@ def tenders_closing(conn: sqlite3.Connection, today: date, *,
             "tender_count": len(closing)}
 
 
-def tender_report(conn: sqlite3.Connection, start: date,
-                  end: date) -> Record:
+def tender_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Tenders opened and awards made in a period."""
     tender_period = checked_period(start, end)
     tenders = conn.execute(

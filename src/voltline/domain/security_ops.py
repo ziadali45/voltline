@@ -176,8 +176,7 @@ def vulns_due(conn: sqlite3.Connection, today: date, *,
     return {**horizon_window(today, within_days), "due": due, "vuln_count": len(due)}
 
 
-def security_report(conn: sqlite3.Connection, start: date,
-                    end: date) -> Record:
+def security_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Vulnerabilities disclosed and deployments in a period."""
     security_period = checked_period(start, end)
     vulns = conn.execute(
