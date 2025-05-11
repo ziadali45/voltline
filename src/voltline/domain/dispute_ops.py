@@ -251,8 +251,7 @@ def dispute_deadlines(conn: sqlite3.Connection, at: datetime | None = None,
                 as_int(item, "amount_cents") for item in deadlines)}
 
 
-def dispute_report(conn: sqlite3.Connection, start: date,
-                   end: date) -> Record:
+def dispute_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Dispute outcomes for cases opened in a period.
 
     Win rate counts only decided contests (won against lost);

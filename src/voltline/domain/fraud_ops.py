@@ -254,8 +254,7 @@ def holds_expiring(conn: sqlite3.Connection, today: date, *,
     return {**horizon_window(today, within_days), "expiring": expiring, "hold_count": len(expiring)}
 
 
-def fraud_report(conn: sqlite3.Connection, start: date,
-                 end: date) -> Record:
+def fraud_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Case outcomes and signal mix for cases opened in range."""
     fraud_period = checked_period(start, end)
     cases = conn.execute(

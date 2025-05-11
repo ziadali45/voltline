@@ -287,8 +287,7 @@ def calibrations_due(conn: sqlite3.Connection, today: date, *,
                                    if entry["days_until_due"] < 0)}
 
 
-def calibration_report(conn: sqlite3.Connection, start: date,
-                       end: date) -> Record:
+def calibration_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Calibration verdicts and error burden for a period."""
     rows = conn.execute(
         "SELECT status, max_error_bps, tolerance_bps FROM meter_calibrations"

@@ -309,8 +309,7 @@ def project_summary(conn: sqlite3.Connection, project_id: int) -> Record:
                                       for row in retirements}}
 
 
-def carbon_report(conn: sqlite3.Connection, start: date,
-                  end: date) -> Record:
+def carbon_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Retirements and project balances for retirements in range."""
     carbon_period = checked_period(start, end)
     rows = conn.execute(
