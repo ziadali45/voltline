@@ -288,8 +288,7 @@ def visits_due(conn: sqlite3.Connection, today: date, *,
     return {**horizon_window(today, within_days), "due": due, "visit_count": len(due)}
 
 
-def install_report(conn: sqlite3.Connection, start: date,
-                   end: date) -> Record:
+def install_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Survey pass rate and quote conversion for a period."""
     install_period = checked_period(start, end)
     surveys = conn.execute(

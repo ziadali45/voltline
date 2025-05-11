@@ -216,8 +216,7 @@ def certs_expiring(conn: sqlite3.Connection, today: date, *,
             "terminal_count": len(expiring)}
 
 
-def terminal_report(conn: sqlite3.Connection, start: date,
-                    end: date) -> Record:
+def terminal_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Terminal sales and settlement net for a period."""
     terminal_period = checked_period(start, end)
     sales = conn.execute(

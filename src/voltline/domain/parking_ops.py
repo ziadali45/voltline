@@ -249,8 +249,7 @@ def repeat_blockers(conn: sqlite3.Connection, *, minimum: int = 2,
             "plates": [dict(row) for row in rows]}
 
 
-def parking_report(conn: sqlite3.Connection, start: date,
-                   end: date) -> Record:
+def parking_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Permits, fines and obstructions in a period."""
     parking_period = checked_period(start, end)
     fines = conn.execute(

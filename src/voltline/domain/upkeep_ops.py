@@ -189,8 +189,7 @@ def visits_due(conn: sqlite3.Connection, today: date, *, within_days: int = 7) -
     return {**horizon_window(today, within_days), "due": due, "visit_count": len(due)}
 
 
-def upkeep_report(conn: sqlite3.Connection, start: date,
-                  end: date) -> Record:
+def upkeep_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Upkeep visits and fees in a period."""
     upkeep_period = checked_period(start, end)
     visits = conn.execute(
