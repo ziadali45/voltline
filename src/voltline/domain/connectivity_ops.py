@@ -402,8 +402,7 @@ def open_outages(conn: sqlite3.Connection, *, at: datetime | None = None,
             "outages": outages, "open_count": len(outages)}
 
 
-def connectivity_report(conn: sqlite3.Connection, start: date,
-                        end: date) -> Record:
+def connectivity_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Command outcomes, acknowledgement latency and outage burden."""
     bounds = (f"{start.isoformat()}T00:00:00Z",
               f"{end.isoformat()}T23:59:59Z")

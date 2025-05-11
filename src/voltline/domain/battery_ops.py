@@ -187,8 +187,7 @@ def fleet_health(conn: sqlite3.Connection) -> Record:
                                 for row in passports)}
 
 
-def battery_report(conn: sqlite3.Connection, start: date,
-                   end: date) -> Record:
+def battery_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Health tests and repurposing assignments in a period."""
     battery_period = checked_period(start, end)
     tests = conn.execute(
