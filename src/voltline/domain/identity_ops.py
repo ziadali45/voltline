@@ -164,8 +164,7 @@ def checks_expiring(conn: sqlite3.Connection, today: date, *,
             "check_count": len(expiring)}
 
 
-def identity_report(conn: sqlite3.Connection, start: date,
-                    end: date) -> Record:
+def identity_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Identity checks submitted and approval rate in a period."""
     identity_period = checked_period(start, end)
     checks = conn.execute(

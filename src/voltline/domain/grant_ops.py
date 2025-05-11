@@ -203,8 +203,7 @@ def tranches_due(conn: sqlite3.Connection, today: date, *,
             "amount_cents": sum(int(row["amount_cents"]) for row in rows)}
 
 
-def grant_report(conn: sqlite3.Connection, start: date,
-                 end: date) -> Record:
+def grant_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Claims submitted and grants committed in a period."""
     grant_period = checked_period(start, end)
     claims = conn.execute(
