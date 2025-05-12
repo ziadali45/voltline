@@ -109,8 +109,7 @@ def complete_action(conn: sqlite3.Connection, action_id: int, *,
                       completion_note=note)
 
 
-def verify_finding(conn: sqlite3.Connection, finding_id: int, *,
-                   actor: str) -> Record:
+def verify_finding(conn: sqlite3.Connection, finding_id: int, *, actor: str) -> Record:
     """Verify a finding once every action under it is done."""
     with transaction(conn):
         finding = load(conn, "audit_finding", finding_id)

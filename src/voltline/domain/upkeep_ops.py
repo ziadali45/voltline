@@ -70,8 +70,7 @@ def set_plan_status(conn: sqlite3.Connection, plan_id: int, *,
                       allowed=allowed, target=status, verb="move")
 
 
-def schedule_visit(conn: sqlite3.Connection, plan_id: int, *,
-                   actor: str) -> Record:
+def schedule_visit(conn: sqlite3.Connection, plan_id: int, *, actor: str) -> Record:
     """Schedule the next visit and advance the cadence."""
     with transaction(conn):
         plan = load(conn, "upkeep_plan", plan_id)

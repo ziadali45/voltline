@@ -104,8 +104,7 @@ def record_health_test(conn: sqlite3.Connection, passport_id: int, *,
         return test
 
 
-def remove_battery(conn: sqlite3.Connection, passport_id: int, *,
-                   actor: str) -> Record:
+def remove_battery(conn: sqlite3.Connection, passport_id: int, *, actor: str) -> Record:
     """Remove a battery from its vehicle for assessment."""
     return transition(conn, "battery_passport", passport_id, actor=actor,
                       allowed=("in_vehicle",), target="removed",
