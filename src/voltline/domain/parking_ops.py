@@ -79,8 +79,7 @@ def issue_permit(conn: sqlite3.Connection, *, actor: str, site_id: int,
                       fee_cents=fee_cents)
 
 
-def revoke_permit(conn: sqlite3.Connection, permit_id: int, *,
-                  actor: str) -> Record:
+def revoke_permit(conn: sqlite3.Connection, permit_id: int, *, actor: str) -> Record:
     """Revoke a live permit with immediate effect."""
     return transition(conn, "parking_permit", permit_id, actor=actor,
                       allowed=("active",), target="revoked", verb="revoke")

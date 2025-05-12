@@ -122,8 +122,7 @@ def complete_deployment(conn: sqlite3.Connection, deployment_id: int, *,
                       failure_reason=grounds)
 
 
-def verify_deployment(conn: sqlite3.Connection, deployment_id: int, *,
-                      actor: str) -> Record:
+def verify_deployment(conn: sqlite3.Connection, deployment_id: int, *, actor: str) -> Record:
     """Verify a deployment and mark its vulnerability fixed."""
     with transaction(conn):
         deployment = load(conn, "patch_deployment", deployment_id)

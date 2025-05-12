@@ -84,8 +84,7 @@ def record_survey(conn: sqlite3.Connection, survey_id: int, *,
                      failure_reason=failure)
 
 
-def cancel_survey(conn: sqlite3.Connection, survey_id: int, *,
-                  actor: str) -> Record:
+def cancel_survey(conn: sqlite3.Connection, survey_id: int, *, actor: str) -> Record:
     """Cancel a booked survey that has not happened yet."""
     with transaction(conn):
         survey = load(conn, "installation_survey", survey_id)
@@ -126,8 +125,7 @@ def draft_quote(conn: sqlite3.Connection, survey_id: int, *, actor: str,
                       issued_on=issued_on.isoformat(), expires_on=expires_on.isoformat())
 
 
-def send_quote(conn: sqlite3.Connection, quote_id: int, *,
-               actor: str) -> Record:
+def send_quote(conn: sqlite3.Connection, quote_id: int, *, actor: str) -> Record:
     """Send a drafted quote to the customer."""
     with transaction(conn):
         quote = load(conn, "installation_quote", quote_id)
@@ -149,8 +147,7 @@ def accept_quote(conn: sqlite3.Connection, quote_id: int, *, actor: str,
                      accepted_on=accepted_on.isoformat())
 
 
-def decline_quote(conn: sqlite3.Connection, quote_id: int, *,
-                  actor: str) -> Record:
+def decline_quote(conn: sqlite3.Connection, quote_id: int, *, actor: str) -> Record:
     """Record the customer declining a sent quote."""
     with transaction(conn):
         quote = load(conn, "installation_quote", quote_id)
@@ -232,8 +229,7 @@ def fail_visit(conn: sqlite3.Connection, visit_id: int, *, actor: str,
                      status="failed", failure_reason=grounds)
 
 
-def cancel_visit(conn: sqlite3.Connection, visit_id: int, *,
-                 actor: str) -> Record:
+def cancel_visit(conn: sqlite3.Connection, visit_id: int, *, actor: str) -> Record:
     """Cancel a scheduled visit before the engineer travels."""
     with transaction(conn):
         visit = load(conn, "installation_visit", visit_id)
