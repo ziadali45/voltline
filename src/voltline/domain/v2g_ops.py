@@ -68,8 +68,7 @@ def enrol_vehicle(conn: sqlite3.Connection, *, actor: str,
                       enrolled_on=enrolled_on.isoformat())
 
 
-def activate_enrolment(conn: sqlite3.Connection, enrolment_id: int, *,
-                       actor: str) -> Record:
+def activate_enrolment(conn: sqlite3.Connection, enrolment_id: int, *, actor: str) -> Record:
     """Activate a pending or paused enrolment for dispatch."""
     with transaction(conn):
         enrolment = load(conn, "v2g_enrolment", enrolment_id)
@@ -206,8 +205,7 @@ def fail_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
                      status="failed", failure_reason=grounds)
 
 
-def cancel_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
-                    actor: str) -> Record:
+def cancel_dispatch(conn: sqlite3.Connection, dispatch_id: int, *, actor: str) -> Record:
     """Cancel a dispatch that has not started discharging."""
     with transaction(conn):
         dispatch = load(conn, "v2g_dispatch", dispatch_id)
@@ -240,8 +238,7 @@ def pay_earnings(conn: sqlite3.Connection, customer_id: int, *,
                 "payout_reference": reference}
 
 
-def void_earning(conn: sqlite3.Connection, earning_id: int, *,
-                 actor: str) -> Record:
+def void_earning(conn: sqlite3.Connection, earning_id: int, *, actor: str) -> Record:
     """Void an accrued earning, for example after a meter dispute."""
     with transaction(conn):
         earning = load(conn, "v2g_earning", earning_id)

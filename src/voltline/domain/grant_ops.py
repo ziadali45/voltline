@@ -89,8 +89,7 @@ def submit_claim(conn: sqlite3.Connection, programme_id: int, *,
                       submitted_on=submitted_on.isoformat())
 
 
-def approve_claim(conn: sqlite3.Connection, claim_id: int, *,
-                  actor: str) -> Record:
+def approve_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str) -> Record:
     """Approve a claim, committing its grant against the budget."""
     with transaction(conn):
         claim = load(conn, "grant_claim", claim_id)
