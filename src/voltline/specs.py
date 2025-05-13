@@ -50,6 +50,7 @@ from voltline.specs_referral import REFERRAL_ENTITIES
 from voltline.specs_safety import SAFETY_ENTITIES
 from voltline.specs_security import SECURITY_ENTITIES
 from voltline.specs_service import SERVICE_ENTITIES
+from voltline.specs_solar import SOLAR_ENTITIES
 from voltline.specs_subscription import SUBSCRIPTION_ENTITIES
 from voltline.specs_supply import SUPPLY_ENTITIES
 from voltline.specs_support import SUPPORT_ENTITIES
@@ -105,6 +106,7 @@ ENTITIES: tuple[Entity, ...] = (
     *INSTALL_ENTITIES,
     *WORKPLACE_ENTITIES,
     *PARKING_ENTITIES,
+    *SOLAR_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
