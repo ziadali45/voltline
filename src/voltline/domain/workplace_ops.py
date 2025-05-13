@@ -214,8 +214,7 @@ def preview_period(conn: sqlite3.Connection, period_id: int) -> Record:
             "used_permille": permille_of(used, allowance)}
 
 
-def close_period(conn: sqlite3.Connection, period_id: int, *,
-                 actor: str) -> Record:
+def close_period(conn: sqlite3.Connection, period_id: int, *, actor: str) -> Record:
     """Close an allowance month, freezing usage and overage."""
     with transaction(conn):
         period = load(conn, "allowance_period", period_id)
@@ -230,8 +229,7 @@ def close_period(conn: sqlite3.Connection, period_id: int, *,
                      session_count=sessions)
 
 
-def scheme_summary(conn: sqlite3.Connection, scheme_id: int,
-                   today: date) -> Record:
+def scheme_summary(conn: sqlite3.Connection, scheme_id: int, today: date) -> Record:
     """One scheme: enrolments, allowance use and overage owed."""
     scheme = load(conn, "workplace_scheme", scheme_id)
     enrolments = conn.execute(
@@ -276,8 +274,7 @@ def periods_closing(conn: sqlite3.Connection, today: date, *,
     return {**horizon_window(today, within_days), "closing": closing, "period_count": len(closing)}
 
 
-def workplace_report(conn: sqlite3.Connection, start: date,
-                     end: date) -> Record:
+def workplace_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Allowance use and overage for periods ending in range."""
     workplace_period = checked_period(start, end)
     rows = conn.execute(
