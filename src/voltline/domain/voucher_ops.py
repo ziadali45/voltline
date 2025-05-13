@@ -150,8 +150,7 @@ def reverse_redemption(conn: sqlite3.Connection, redemption_id: int, *,
                      status="reversed", reversal_reason=grounds)
 
 
-def void_voucher(conn: sqlite3.Connection, voucher_id: int, *,
-                 actor: str, reason: str) -> Record:
+def void_voucher(conn: sqlite3.Connection, voucher_id: int, *, actor: str, reason: str) -> Record:
     """Void an unspent or part-spent voucher with grounds."""
     grounds = require_text(reason, "voiding a voucher states why",
                            code="blank_void_reason")
@@ -160,8 +159,7 @@ def void_voucher(conn: sqlite3.Connection, voucher_id: int, *,
                       verb="void", void_reason=grounds, balance_cents=0)
 
 
-def expire_vouchers(conn: sqlite3.Connection, *, actor: str,
-                    today: date) -> Record:
+def expire_vouchers(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Expire live vouchers past their expiry, writing off balances."""
     with transaction(conn):
         rows = conn.execute(
@@ -217,8 +215,7 @@ def vouchers_expiring(conn: sqlite3.Connection, today: date, *,
                                          for row in rows)}
 
 
-def voucher_report(conn: sqlite3.Connection, start: date,
-                   end: date) -> Record:
+def voucher_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Redemptions applied and reversed in a period."""
     voucher_period = checked_period(start, end)
     rows = conn.execute(

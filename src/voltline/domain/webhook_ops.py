@@ -178,8 +178,7 @@ def record_attempt(conn: sqlite3.Connection, delivery_id: int, *,
         return updated_delivery
 
 
-def retry_delivery(conn: sqlite3.Connection, delivery_id: int, *,
-                   actor: str) -> Record:
+def retry_delivery(conn: sqlite3.Connection, delivery_id: int, *, actor: str) -> Record:
     """Requeue an exhausted delivery after the endpoint is fixed."""
     with transaction(conn):
         delivery = load(conn, "webhook_delivery", delivery_id)
@@ -241,8 +240,7 @@ def subscription_summary(conn: sqlite3.Connection,
             "last_delivered_at": subscription.get("last_delivered_at")}
 
 
-def webhook_report(conn: sqlite3.Connection, start: date,
-                   end: date) -> Record:
+def webhook_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Delivery health for payloads queued in a period."""
     webhook_period = checked_period(start, end)
     rows = conn.execute(

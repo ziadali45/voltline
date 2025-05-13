@@ -116,8 +116,7 @@ def review_check(conn: sqlite3.Connection, check_id: int, *, actor: str,
         return review
 
 
-def sweep_expired_checks(conn: sqlite3.Connection, *, actor: str,
-                         today: date) -> Record:
+def sweep_expired_checks(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Expire approved checks past their validity."""
     with transaction(conn):
         rows = conn.execute(
@@ -130,8 +129,7 @@ def sweep_expired_checks(conn: sqlite3.Connection, *, actor: str,
         return {"today": today.isoformat(), "expired": len(rows)}
 
 
-def customer_verification(conn: sqlite3.Connection, customer_id: int,
-                          today: date) -> Record:
+def customer_verification(conn: sqlite3.Connection, customer_id: int, today: date) -> Record:
     """Whether a customer is currently identity-verified."""
     verified_customer = load(conn, "customer", customer_id)
     checks = conn.execute(
