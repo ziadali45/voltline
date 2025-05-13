@@ -108,8 +108,7 @@ def add_signal(conn: sqlite3.Connection, case_id: int, *, actor: str,
         return {**signal, "case_risk_score": total}
 
 
-def dismiss_signal(conn: sqlite3.Connection, signal_id: int, *,
-                   actor: str, reason: str) -> Record:
+def dismiss_signal(conn: sqlite3.Connection, signal_id: int, *, actor: str, reason: str) -> Record:
     """Dismiss a signal as explained, and rescore its case."""
     grounds = require_text(reason, "dismissing a signal states why",
                            code="blank_dismissal")
@@ -194,8 +193,7 @@ def release_hold(conn: sqlite3.Connection, hold_id: int, *, actor: str,
                      release_reason=grounds)
 
 
-def sweep_holds(conn: sqlite3.Connection, *, actor: str,
-                today: date) -> Record:
+def sweep_holds(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Expire active holds whose expiry date has passed."""
     with transaction(conn):
         rows = conn.execute(
@@ -209,8 +207,7 @@ def sweep_holds(conn: sqlite3.Connection, *, actor: str,
                 "hold_ids": [int(row["id"]) for row in rows]}
 
 
-def customer_risk(conn: sqlite3.Connection, customer_id: int,
-                  today: date) -> Record:
+def customer_risk(conn: sqlite3.Connection, customer_id: int, today: date) -> Record:
     """One customer: live case score, holds and signal mix."""
     risk_customer = load(conn, "customer", customer_id)
     cases = conn.execute(
