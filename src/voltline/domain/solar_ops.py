@@ -14,8 +14,11 @@ from datetime import date
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
+    count_by,
     insert,
     load,
+    permille_of,
     require_status,
     require_text,
     transition,
@@ -105,3 +108,102 @@ def correct_reading(conn: sqlite3.Connection, reading_id: int, *,
                      status="corrected", generated_mwh=generated_mwh,
                      exported_mwh=exported_mwh,
                      self_consumed_mwh=generated_mwh - exported_mwh)
+
+
+def draft_settlement(conn: sqlite3.Connection, array_id: int, *,
+                     actor: str, period_start: date, period_end: date,
+                     rate_cents_per_kwh: int) -> Record:
+    """Price a period's exported energy for settlement."""
+    solar_span = checked_period(period_start, period_end)
+    if rate_cents_per_kwh < 0:
+        raise ValidationError("export rate must not be negative",
+                              code="bad_export_rate")
+    with transaction(conn):
+        load(conn, "solar_array", array_id)
+        row = conn.execute(
+            "SELECT COALESCE(SUM(exported_mwh), 0) AS exported,"
+            " COUNT(*) AS readings FROM generation_readings"
+            " WHERE solar_array_id = ? AND reading_on >= ?"
+            " AND reading_on <= ?",
+            (array_id, solar_span[0], solar_span[1])).fetchone()
+        if row["readings"] == 0:
+            raise StateError("no readings in the settlement period",
+                             code="no_readings")
+        exported = int(row["exported"])
+        amount = exported * rate_cents_per_kwh // 1_000_000
+        return insert(conn, "export_settlement", actor,
+                      solar_array_id=array_id, status="draft",
+                      period_start=solar_span[0],
+                      period_end=solar_span[1], exported_mwh=exported,
+                      rate_cents_per_kwh=rate_cents_per_kwh,
+                      amount_cents=amount)
+
+
+def issue_settlement(conn: sqlite3.Connection, settlement_id: int, *,
+                     actor: str) -> Record:
+    """Issue a drafted export settlement."""
+    return transition(conn, "export_settlement", settlement_id,
+                      actor=actor, allowed=("draft",), target="issued",
+                      verb="issue")
+
+
+def pay_settlement(conn: sqlite3.Connection, settlement_id: int, *,
+                   actor: str, paid_on: date) -> Record:
+    """Mark an issued settlement paid."""
+    with transaction(conn):
+        settlement = load(conn, "export_settlement", settlement_id)
+        require_status(settlement, "export_settlement", ("issued",),
+                       "pay")
+        return apply(conn, "export_settlement", settlement_id, actor,
+                     status="paid", paid_on=paid_on.isoformat())
+
+
+def dispute_settlement(conn: sqlite3.Connection, settlement_id: int, *,
+                       actor: str) -> Record:
+    """Dispute an issued settlement pending re-reading."""
+    return transition(conn, "export_settlement", settlement_id,
+                      actor=actor, allowed=("issued",),
+                      target="disputed", verb="dispute")
+
+
+def array_summary(conn: sqlite3.Connection, array_id: int) -> Record:
+    """Lifetime generation, export share and capacity factor inputs."""
+    array = load(conn, "solar_array", array_id)
+    row = conn.execute(
+        "SELECT COUNT(*) AS readings,"
+        " COALESCE(SUM(generated_mwh), 0) AS generated,"
+        " COALESCE(SUM(exported_mwh), 0) AS exported"
+        " FROM generation_readings WHERE solar_array_id = ?",
+        (array_id,)).fetchone()
+    generated = int(row["generated"])
+    exported = int(row["exported"])
+    return {"array_id": array_id, "status": array["status"],
+            "capacity_kw": array["capacity_kw"],
+            "reading_count": row["readings"],
+            "generated_mwh": generated, "exported_mwh": exported,
+            "self_consumed_mwh": generated - exported,
+            "export_permille": permille_of(exported, generated)}
+
+
+def solar_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Generation and settlements across arrays in a period."""
+    solar_period = checked_period(start, end)
+    readings = conn.execute(
+        "SELECT generated_mwh, exported_mwh FROM generation_readings"
+        " WHERE reading_on >= ? AND reading_on <= ?",
+        (solar_period[0], solar_period[1])).fetchall()
+    settlements = conn.execute(
+        "SELECT status, amount_cents FROM export_settlements"
+        " WHERE period_end >= ? AND period_end <= ?",
+        (solar_period[0], solar_period[1])).fetchall()
+    generated = sum(row["generated_mwh"] for row in readings)
+    exported = sum(row["exported_mwh"] for row in readings)
+    return {"period": solar_period, "reading_count": len(readings),
+            "generated_mwh": generated, "exported_mwh": exported,
+            "export_permille": permille_of(exported, generated),
+            "settlement_count": len(settlements),
+            "settlements_by_status": count_by(
+                row["status"] for row in settlements),
+            "settled_cents": sum(row["amount_cents"]
+                                 for row in settlements
+                                 if row["status"] == "paid")}
