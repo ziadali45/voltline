@@ -31,8 +31,7 @@ def _stock(conn: sqlite3.Connection, network: dict[str, Record],
         bin_label="A3")
 
 
-def test_receive_reserve_issue_cycle(conn: sqlite3.Connection,
-                                     network: dict[str, Record]) -> None:
+def test_receive_reserve_issue_cycle(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     part = _part(conn)
     expect(part, status="active", sku="CCS-PLUG-150",
            unit_cost_cents=18_500, reorder_level=2)
@@ -93,8 +92,7 @@ def test_return_adjust_and_discontinue(conn: sqlite3.Connection,
     assert status_of(conn, "spare_part", rid(part)) == "discontinued"
 
 
-def test_low_stock_and_value_reports(conn: sqlite3.Connection,
-                                     network: dict[str, Record]) -> None:
+def test_low_stock_and_value_reports(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     plug = _part(conn)
     cable = _part(conn, sku="CABLE-5M", name="Liquid cable 5 m",
                   category="cable", unit_cost_cents=42_000, reorder_level=3)
