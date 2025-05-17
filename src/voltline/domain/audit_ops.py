@@ -131,8 +131,7 @@ def verify_finding(conn: sqlite3.Connection, finding_id: int, *, actor: str) -> 
                      status="verified")
 
 
-def accept_finding(conn: sqlite3.Connection, finding_id: int, *,
-                   actor: str, reason: str) -> Record:
+def accept_finding(conn: sqlite3.Connection, finding_id: int, *, actor: str, reason: str) -> Record:
     """Accept a finding's risk formally instead of fixing it."""
     grounds = require_text(reason, "accepting a finding states why",
                            code="blank_acceptance_reason")
@@ -162,8 +161,7 @@ def close_audit(conn: sqlite3.Connection, audit_id: int, *, actor: str,
                      conclusion=audit_conclusion)
 
 
-def sweep_overdue_actions(conn: sqlite3.Connection, *, actor: str,
-                          today: date) -> Record:
+def sweep_overdue_actions(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Mark open corrective actions past their due date overdue."""
     with transaction(conn):
         rows = conn.execute(
