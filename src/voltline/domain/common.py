@@ -9,6 +9,7 @@ from typing import TypeVar, cast
 
 from voltline.errors import NegativeAnswerError, StateError, ValidationError
 from voltline.money import average_milli_or_zero, average_or_zero, round_ratio
+from voltline.queries import due_ids
 from voltline.specs import get_entity
 from voltline.store import Record, create_record, get_record, transaction, update_record
 from voltline.timeutil import period_bounds, require_period
@@ -488,3 +489,25 @@ def transition(conn: sqlite3.Connection, entity_name: str, record_id: int, *,
         current = load(conn, entity_name, record_id)
         require_status(current, entity_name, allowed, verb)
         return apply(conn, entity_name, record_id, actor, status=target, **values)
+
+
+def sweep_due(conn: sqlite3.Connection, entity_name: str, *, actor: str,
+              date_field: str, before: date,
+              from_statuses: tuple[str, ...], target: str) -> list[int]:
+    """Move every record past its date to ``target``; returns ids.
+
+    Date sweeps share this shape: select ids whose date field is
+    before the anchor in one query, then apply the status move to
+    each inside one transaction so audit stamps stay per record.
+    """
+    entity = get_entity(entity_name)
+    if entity.field(date_field) is None:
+        raise ValidationError(f"{entity_name} has no {date_field}",
+                              code="bad_sweep_field")
+    with transaction(conn):
+        ids = due_ids(conn, entity, date_field=date_field,
+                      before=before.isoformat(),
+                      from_statuses=from_statuses)
+        for record_id in ids:
+            apply(conn, entity_name, record_id, actor, status=target)
+        return ids
