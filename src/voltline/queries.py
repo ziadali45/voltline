@@ -136,3 +136,20 @@ def counts_by_entity(conn: sqlite3.Connection) -> dict[str, int]:
         for entity in ENTITIES
     )
     return {str(row[0]): int(row[1]) for row in conn.execute(union).fetchall()}
+
+
+def due_ids(conn: sqlite3.Connection, entity: Entity, *,
+            date_field: str, before: str,
+            from_statuses: tuple[str, ...]) -> list[int]:
+    """Ids in a status whose date field is before the anchor day.
+
+    Identifiers pass through the schema allowlist; the date and
+    statuses are bound parameters.
+    """
+    marks = ", ".join("?" for _ in from_statuses)
+    rows = conn.execute(
+        f"SELECT {ident('id')} FROM {ident(entity.table)}"
+        f" WHERE {ident('status')} IN ({marks})"
+        f" AND {ident(date_field)} < ? ORDER BY {ident('id')}",
+        (*from_statuses, before)).fetchall()
+    return [int(row["id"]) for row in rows]
