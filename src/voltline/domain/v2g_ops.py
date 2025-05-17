@@ -192,8 +192,7 @@ def complete_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
                 "amount_cents": amount}
 
 
-def fail_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
-                  actor: str, reason: str) -> Record:
+def fail_dispatch(conn: sqlite3.Connection, dispatch_id: int, *, actor: str, reason: str) -> Record:
     """Mark a scheduled or discharging dispatch failed, with grounds."""
     grounds = require_text(reason, "failing a dispatch states why",
                            code="blank_failure")
@@ -246,8 +245,7 @@ def void_earning(conn: sqlite3.Connection, earning_id: int, *, actor: str) -> Re
         return apply(conn, "v2g_earning", earning_id, actor, status="void")
 
 
-def enrolment_summary(conn: sqlite3.Connection, enrolment_id: int,
-                      today: date) -> Record:
+def enrolment_summary(conn: sqlite3.Connection, enrolment_id: int, today: date) -> Record:
     """One enrolment: dispatches, energy and earnings position."""
     enrolment = load(conn, "v2g_enrolment", enrolment_id)
     dispatches = conn.execute(
