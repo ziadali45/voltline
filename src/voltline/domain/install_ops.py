@@ -23,6 +23,7 @@ from voltline.domain.common import (
     permille_of,
     require_status,
     require_text,
+    sweep_due,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.specs_install import SUPPLY_TYPES, VISIT_KINDS
@@ -158,15 +159,11 @@ def decline_quote(conn: sqlite3.Connection, quote_id: int, *, actor: str) -> Rec
 def sweep_quotes(conn: sqlite3.Connection, *, actor: str,
                  today: date) -> Record:
     """Expire sent quotes whose expiry date has passed."""
-    with transaction(conn):
-        rows = conn.execute(
-            "SELECT id FROM installation_quotes WHERE status = 'sent'"
-            " AND expires_on < ? ORDER BY id", (today.isoformat(),)).fetchall()
-        for row in rows:
-            apply(conn, "installation_quote", int(row["id"]), actor,
-                  status="expired")
-        return {"today": today.isoformat(), "expired": len(rows),
-                "quote_ids": [int(row["id"]) for row in rows]}
+    ids = sweep_due(conn, "installation_quote", actor=actor,
+                    date_field="expires_on", before=today,
+                    from_statuses=("sent",), target="expired")
+    return {"today": today.isoformat(), "expired": len(ids),
+            "quote_ids": ids}
 
 
 def schedule_visit(conn: sqlite3.Connection, quote_id: int, *,

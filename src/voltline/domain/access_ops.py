@@ -20,6 +20,7 @@ from voltline.domain.common import (
     refuse_if_exists,
     require_status,
     require_text,
+    sweep_due,
     transition,
 )
 from voltline.errors import ConflictError, ValidationError
@@ -84,17 +85,11 @@ def revoke_credential(conn: sqlite3.Connection, credential_id: int, *, actor: st
 
 def sweep_expired_credentials(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Mark active or blocked credentials past expiry as expired."""
-    expired = 0
-    with transaction(conn):
-        rows = conn.execute(
-            "SELECT id FROM access_credentials"
-            " WHERE status IN ('active', 'blocked') AND expires_on < ?"
-            " ORDER BY expires_on, id", (today.isoformat(),)).fetchall()
-        for row in rows:
-            apply(conn, "access_credential", int(row["id"]), actor,
-                  status="expired")
-            expired += 1
-    return {"expired": expired, "today": today.isoformat()}
+    ids = sweep_due(conn, "access_credential", actor=actor,
+                    date_field="expires_on", before=today,
+                    from_statuses=("active", "blocked"),
+                    target="expired")
+    return {"expired": len(ids), "today": today.isoformat()}
 
 
 def grant_site_access(
