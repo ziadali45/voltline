@@ -24,6 +24,7 @@ from voltline.domain.common import (
     require_positive_cents,
     require_status,
     require_text,
+    sweep_due,
     transition,
 )
 from voltline.errors import StateError, ValidationError
@@ -88,14 +89,10 @@ def revoke_permit(conn: sqlite3.Connection, permit_id: int, *, actor: str) -> Re
 def sweep_permits(conn: sqlite3.Connection, *, actor: str,
                   today: date) -> Record:
     """Expire permits whose last day has passed."""
-    with transaction(conn):
-        rows = conn.execute(
-            "SELECT id FROM parking_permits WHERE status = 'active'"
-            " AND expires_on < ?", (today.isoformat(),)).fetchall()
-        for row in rows:
-            apply(conn, "parking_permit", row["id"], actor,
-                  status="expired")
-        return {"expired_count": len(rows), "today": today.isoformat()}
+    ids = sweep_due(conn, "parking_permit", actor=actor,
+                    date_field="expires_on", before=today,
+                    from_statuses=("active",), target="expired")
+    return {"expired_count": len(ids), "today": today.isoformat()}
 
 
 def permits_expiring(conn: sqlite3.Connection, today: date, *,
@@ -184,14 +181,10 @@ def decide_appeal(conn: sqlite3.Connection, fine_id: int, *,
 def sweep_fines(conn: sqlite3.Connection, *, actor: str,
                 today: date) -> Record:
     """Escalate open fines past their due date."""
-    with transaction(conn):
-        rows = conn.execute(
-            "SELECT id FROM parking_fines WHERE status = 'open'"
-            " AND due_on < ?", (today.isoformat(),)).fetchall()
-        for row in rows:
-            apply(conn, "parking_fine", row["id"], actor,
-                  status="escalated")
-        return {"escalated_count": len(rows), "today": today.isoformat()}
+    ids = sweep_due(conn, "parking_fine", actor=actor,
+                    date_field="due_on", before=today,
+                    from_statuses=("open",), target="escalated")
+    return {"escalated_count": len(ids), "today": today.isoformat()}
 
 
 

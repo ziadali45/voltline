@@ -22,6 +22,7 @@ from voltline.domain.common import (
     permille_of,
     require_status,
     require_text,
+    sweep_due,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
@@ -118,15 +119,10 @@ def review_check(conn: sqlite3.Connection, check_id: int, *, actor: str,
 
 def sweep_expired_checks(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Expire approved checks past their validity."""
-    with transaction(conn):
-        rows = conn.execute(
-            "SELECT id FROM identity_checks WHERE status = 'approved'"
-            " AND expires_on < ? ORDER BY id",
-            (today.isoformat(),)).fetchall()
-        for row in rows:
-            apply(conn, "identity_check", int(row["id"]), actor,
-                  status="expired")
-        return {"today": today.isoformat(), "expired": len(rows)}
+    ids = sweep_due(conn, "identity_check", actor=actor,
+                    date_field="expires_on", before=today,
+                    from_statuses=("approved",), target="expired")
+    return {"today": today.isoformat(), "expired": len(ids)}
 
 
 def customer_verification(conn: sqlite3.Connection, customer_id: int, today: date) -> Record:

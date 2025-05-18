@@ -24,6 +24,7 @@ from voltline.domain.common import (
     permille_of,
     require_status,
     require_text,
+    sweep_due,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.specs_fraud import HOLD_KINDS, SIGNAL_KINDS, SIGNAL_SOURCES
@@ -195,16 +196,11 @@ def release_hold(conn: sqlite3.Connection, hold_id: int, *, actor: str,
 
 def sweep_holds(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Expire active holds whose expiry date has passed."""
-    with transaction(conn):
-        rows = conn.execute(
-            "SELECT id FROM account_holds WHERE status = 'active'"
-            " AND expires_on < ? ORDER BY id",
-            (today.isoformat(),)).fetchall()
-        for row in rows:
-            apply(conn, "account_hold", int(row["id"]), actor,
-                  status="expired")
-        return {"today": today.isoformat(), "expired": len(rows),
-                "hold_ids": [int(row["id"]) for row in rows]}
+    ids = sweep_due(conn, "account_hold", actor=actor,
+                    date_field="expires_on", before=today,
+                    from_statuses=("active",), target="expired")
+    return {"today": today.isoformat(), "expired": len(ids),
+            "hold_ids": ids}
 
 
 def customer_risk(conn: sqlite3.Connection, customer_id: int, today: date) -> Record:
