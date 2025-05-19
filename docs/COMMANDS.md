@@ -68,6 +68,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `battery-passport`, `battery-health-test`, `battery-repurpose`,
 `parking-permit`, `parking-fine`, `bay-obstruction`,
 `solar-array`, `generation-reading`, `export-settlement`,
+`debt-case`, `repayment-plan`, `plan-instalment`,
+`collection-contact`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
