@@ -23,6 +23,7 @@ from voltline.domain.common import (
     permille_of,
     require_status,
     require_text,
+    sweep_due,
     transition,
 )
 from voltline.errors import StateError, ValidationError
@@ -105,15 +106,10 @@ def complete_visit(conn: sqlite3.Connection, visit_id: int, *,
 def sweep_missed_visits(conn: sqlite3.Connection, *, actor: str,
                         today: date) -> Record:
     """Mark scheduled visits past their day as missed."""
-    with transaction(conn):
-        rows = conn.execute(
-            "SELECT id FROM upkeep_visits WHERE status = 'scheduled'"
-            " AND scheduled_on < ? ORDER BY id",
-            (today.isoformat(),)).fetchall()
-        for row in rows:
-            apply(conn, "upkeep_visit", int(row["id"]), actor,
-                  status="missed")
-        return {"today": today.isoformat(), "missed": len(rows)}
+    ids = sweep_due(conn, "upkeep_visit", actor=actor,
+                    date_field="scheduled_on", before=today,
+                    from_statuses=("scheduled",), target="missed")
+    return {"today": today.isoformat(), "missed": len(ids)}
 
 
 def raise_issue(conn: sqlite3.Connection, visit_id: int, *, actor: str,
