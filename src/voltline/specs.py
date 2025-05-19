@@ -22,6 +22,7 @@ from voltline.specs_carbon import CARBON_ENTITIES
 from voltline.specs_charging import CHARGING_ENTITIES
 from voltline.specs_commissioning import COMMISSIONING_ENTITIES
 from voltline.specs_connectivity import CONNECTIVITY_ENTITIES
+from voltline.specs_debt import DEBT_ENTITIES
 from voltline.specs_disputes import DISPUTE_ENTITIES
 from voltline.specs_energy import ENERGY_ENTITIES
 from voltline.specs_expansion import EXPANSION_ENTITIES
@@ -107,6 +108,7 @@ ENTITIES: tuple[Entity, ...] = (
     *WORKPLACE_ENTITIES,
     *PARKING_ENTITIES,
     *SOLAR_ENTITIES,
+    *DEBT_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
