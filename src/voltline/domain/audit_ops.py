@@ -23,6 +23,7 @@ from voltline.domain.common import (
     permille_of,
     require_status,
     require_text,
+    sweep_due,
     transition,
 )
 from voltline.errors import StateError, ValidationError
@@ -163,13 +164,10 @@ def close_audit(conn: sqlite3.Connection, audit_id: int, *, actor: str,
 
 def sweep_overdue_actions(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Mark open corrective actions past their due date overdue."""
-    with transaction(conn):
-        rows = conn.execute(
-            "SELECT id FROM audit_actions WHERE status = 'open'"
-            " AND due_on < ? ORDER BY id", (today.isoformat(),)).fetchall()
-        for row in rows:
-            apply(conn, "audit_action", int(row["id"]), actor, status="overdue")
-        return {"today": today.isoformat(), "overdue": len(rows)}
+    ids = sweep_due(conn, "audit_action", actor=actor,
+                    date_field="due_on", before=today,
+                    from_statuses=("open",), target="overdue")
+    return {"today": today.isoformat(), "overdue": len(ids)}
 
 
 def audit_summary(conn: sqlite3.Connection, audit_id: int) -> Record:
