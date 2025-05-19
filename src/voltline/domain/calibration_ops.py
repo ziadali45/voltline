@@ -27,6 +27,7 @@ from voltline.domain.common import (
     permille_of,
     require_status,
     require_text,
+    sweep_due,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.money import round_ratio
@@ -216,18 +217,13 @@ def cancel_calibration(conn: sqlite3.Connection, calibration_id: int, *,
 def sweep_calibrations(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Mark unstarted calibrations missed and certificates expired."""
     with transaction(conn):
-        missed = conn.execute(
-            "SELECT id FROM meter_calibrations WHERE status = 'scheduled'"
-            " AND scheduled_on < ?", (today.isoformat(),)).fetchall()
-        for row in missed:
-            apply(conn, "meter_calibration", int(row["id"]), actor,
-                  status="missed")
-        expired = conn.execute(
-            "SELECT id FROM calibration_certificates WHERE status = 'issued'"
-            " AND expires_on < ?", (today.isoformat(),)).fetchall()
-        for row in expired:
-            apply(conn, "calibration_certificate", int(row["id"]), actor,
-                  status="expired")
+        missed = sweep_due(conn, "meter_calibration", actor=actor,
+                           date_field="scheduled_on", before=today,
+                           from_statuses=("scheduled",), target="missed")
+        expired = sweep_due(conn, "calibration_certificate",
+                            actor=actor, date_field="expires_on",
+                            before=today, from_statuses=("issued",),
+                            target="expired")
         return {"today": today.isoformat(), "marked_missed": len(missed),
                 "certificates_expired": len(expired)}
 
