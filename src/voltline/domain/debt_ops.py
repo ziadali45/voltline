@@ -79,3 +79,46 @@ def agree_plan(conn: sqlite3.Connection, case_id: int, *, actor: str,
         apply(conn, "debt_case", case_id, actor, status="plan_agreed")
         return plan
 
+
+
+def record_payment(conn: sqlite3.Connection, case_id: int, *,
+                   actor: str, amount_cents: int,
+                   paid_on: date) -> Record:
+    """Apply a payment to the earliest unpaid instalments."""
+    require_positive_cents(amount_cents, "payment")
+    with transaction(conn):
+        case = load(conn, "debt_case", case_id)
+        require_status(case, "debt_case", ("open", "plan_agreed"),
+                       "pay")
+        outstanding = (as_int(case, "balance_cents")
+                       - as_int(case, "recovered_cents"))
+        if amount_cents > outstanding:
+            raise ValidationError("payment exceeds the outstanding "
+                                  "balance", code="overpayment")
+        remaining = amount_cents
+        rows = conn.execute(
+            "SELECT i.id, i.amount_cents, i.paid_cents"
+            " FROM plan_instalments i"
+            " JOIN repayment_plans p ON p.id = i.repayment_plan_id"
+            " WHERE p.debt_case_id = ? AND i.status IN ('due', 'overdue')"
+            " ORDER BY i.due_on, i.sequence", (case_id,)).fetchall()
+        for row in rows:
+            if remaining == 0:
+                break
+            owed = int(row["amount_cents"]) - int(row["paid_cents"])
+            applied = min(owed, remaining)
+            paid_total = int(row["paid_cents"]) + applied
+            apply(conn, "plan_instalment", int(row["id"]), actor,
+                  paid_cents=paid_total,
+                  status="paid" if paid_total >= int(row["amount_cents"])
+                  else "due",
+                  paid_on=paid_on.isoformat()
+                  if paid_total >= int(row["amount_cents"]) else None)
+            remaining -= applied
+        recovered = as_int(case, "recovered_cents") + amount_cents
+        settled = recovered >= as_int(case, "balance_cents")
+        return apply(conn, "debt_case", case_id, actor,
+                     recovered_cents=recovered,
+                     status="settled" if settled else case["status"],
+                     closed_on=paid_on.isoformat() if settled else None)
+
