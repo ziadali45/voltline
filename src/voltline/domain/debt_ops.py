@@ -14,10 +14,16 @@ from datetime import date, timedelta
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
+    count_by,
     insert,
     load,
+    permille_of,
     require_positive_cents,
     require_status,
+    require_text,
+    sweep_due,
+    transition,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
@@ -122,3 +128,87 @@ def record_payment(conn: sqlite3.Connection, case_id: int, *,
                      status="settled" if settled else case["status"],
                      closed_on=paid_on.isoformat() if settled else None)
 
+
+
+def log_contact(conn: sqlite3.Connection, case_id: int, *, actor: str,
+                channel: str, outcome: str, contacted_on: date,
+                note: str | None = None) -> Record:
+    """Log one collection contact against a live case."""
+    if channel not in CONTACT_CHANNELS:
+        raise ValidationError(f"unknown contact channel {channel!r}",
+                              code="bad_contact_channel")
+    if outcome not in CONTACT_OUTCOMES:
+        raise ValidationError(f"unknown contact outcome {outcome!r}",
+                              code="bad_contact_outcome")
+    with transaction(conn):
+        case = load(conn, "debt_case", case_id)
+        require_status(case, "debt_case",
+                       ("open", "plan_agreed", "legal"), "contact")
+        return insert(conn, "collection_contact", actor,
+                      debt_case_id=case_id, status="logged",
+                      channel=channel, outcome=outcome,
+                      contacted_on=contacted_on.isoformat(), note=note)
+
+
+def sweep_instalments(conn: sqlite3.Connection, *, actor: str,
+                      today: date) -> Record:
+    """Mark due instalments past their day overdue; default plans."""
+    with transaction(conn):
+        ids = sweep_due(conn, "plan_instalment", actor=actor,
+                        date_field="due_on", before=today,
+                        from_statuses=("due",), target="overdue")
+        return {"today": today.isoformat(), "marked_overdue": len(ids)}
+
+
+def write_off(conn: sqlite3.Connection, case_id: int, *, actor: str,
+              reason: str, closed_on: date) -> Record:
+    """Write off a case with the reason kept on record."""
+    stated = require_text(reason, "a write-off states its reason",
+                          code="blank_write_off_reason")
+    with transaction(conn):
+        case = load(conn, "debt_case", case_id)
+        require_status(case, "debt_case", ("open", "plan_agreed",
+                                           "legal"), "write off")
+        return apply(conn, "debt_case", case_id, actor,
+                     status="written_off", closed_on=closed_on.isoformat(),
+                     write_off_reason=stated)
+
+
+def escalate_legal(conn: sqlite3.Connection, case_id: int, *,
+                   actor: str) -> Record:
+    """Escalate an open case to legal recovery."""
+    return transition(conn, "debt_case", case_id, actor=actor,
+                      allowed=("open", "plan_agreed"), target="legal",
+                      verb="escalate")
+
+
+def case_summary(conn: sqlite3.Connection, case_id: int) -> Record:
+    """Balance, recovery share and contact history of one case."""
+    case = load(conn, "debt_case", case_id)
+    contacts = conn.execute(
+        "SELECT outcome FROM collection_contacts WHERE debt_case_id = ?",
+        (case_id,)).fetchall()
+    balance = as_int(case, "balance_cents")
+    recovered = as_int(case, "recovered_cents")
+    return {"case_id": case_id, "status": case["status"],
+            "balance_cents": balance, "recovered_cents": recovered,
+            "outstanding_cents": balance - recovered,
+            "recovered_permille": permille_of(recovered, balance),
+            "contact_count": len(contacts),
+            "contacts_by_outcome": count_by(
+                row["outcome"] for row in contacts)}
+
+
+def debt_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Cases opened, recovery and write-offs in a period."""
+    debt_period = checked_period(start, end)
+    rows = conn.execute(
+        "SELECT status, balance_cents, recovered_cents FROM debt_cases"
+        " WHERE opened_on >= ? AND opened_on <= ?",
+        (debt_period[0], debt_period[1])).fetchall()
+    balance = sum(row["balance_cents"] for row in rows)
+    recovered = sum(row["recovered_cents"] for row in rows)
+    return {"period": debt_period, "case_count": len(rows),
+            "cases_by_status": count_by(row["status"] for row in rows),
+            "balance_cents": balance, "recovered_cents": recovered,
+            "recovered_permille": permille_of(recovered, balance)}
