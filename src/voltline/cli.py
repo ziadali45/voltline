@@ -25,6 +25,7 @@ from voltline.cli_carbon import CARBON_VERBS
 from voltline.cli_commissioning import COMMISSIONING_VERBS
 from voltline.cli_common import Context, Handler, Verb, register_verbs
 from voltline.cli_connectivity import CONNECTIVITY_VERBS
+from voltline.cli_debt import DEBT_VERBS
 from voltline.cli_disputes import DISPUTE_VERBS
 from voltline.cli_entities import register_entity_commands
 from voltline.cli_expansion import EXPANSION_VERBS
@@ -124,6 +125,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     BATTERY_VERBS,
     PARKING_VERBS,
     SOLAR_VERBS,
+    DEBT_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
