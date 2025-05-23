@@ -70,6 +70,8 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `solar-array`, `generation-reading`, `export-settlement`,
 `debt-case`, `repayment-plan`, `plan-instalment`,
 `collection-contact`,
+`training-course`, `course-session`, `training-enrolment`,
+`assessment-result`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
