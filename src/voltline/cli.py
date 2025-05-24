@@ -60,6 +60,7 @@ from voltline.cli_tax import TAX_VERBS
 from voltline.cli_technician import TECHNICIAN_VERBS
 from voltline.cli_tender import TENDER_VERBS
 from voltline.cli_terminal import TERMINAL_VERBS
+from voltline.cli_training import TRAINING_VERBS
 from voltline.cli_upkeep import UPKEEP_VERBS
 from voltline.cli_v2g import V2G_VERBS
 from voltline.cli_voucher import VOUCHER_VERBS
@@ -126,6 +127,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     PARKING_VERBS,
     SOLAR_VERBS,
     DEBT_VERBS,
+    TRAINING_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
