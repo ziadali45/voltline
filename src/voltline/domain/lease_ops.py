@@ -24,6 +24,7 @@ from voltline.domain.common import (
     permille_of,
     refuse_if_exists,
     require_text,
+    sweep_due,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.money import round_ratio
@@ -208,13 +209,10 @@ def waive_rent(conn: sqlite3.Connection, payment_id: int, *, actor: str,
 
 def sweep_late_rent(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Flag due instalments past their due date as late."""
-    with transaction(conn):
-        rows = conn.execute(
-            "SELECT id FROM lease_payments WHERE status = 'due' AND due_on < ?",
-            (today.isoformat(),)).fetchall()
-        for row in rows:
-            apply(conn, "lease_payment", int(row["id"]), actor, status="late")
-        return {"today": today.isoformat(), "marked_late": len(rows)}
+    ids = sweep_due(conn, "lease_payment", actor=actor,
+                    date_field="due_on", before=today,
+                    from_statuses=("due",), target="late")
+    return {"today": today.isoformat(), "marked_late": len(ids)}
 
 
 def serve_notice(conn: sqlite3.Connection, lease_id: int, *, actor: str,

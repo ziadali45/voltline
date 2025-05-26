@@ -19,6 +19,7 @@ from voltline.domain.common import (
     load,
     require_status,
     require_text,
+    sweep_due,
     transition,
 )
 from voltline.errors import ConflictError, ValidationError
@@ -257,18 +258,12 @@ def sweep_expired_certificates(conn: sqlite3.Connection, *, actor: str, today: d
     arrears), so only certificates still issued a full period later
     are swept: period_end more than 90 days before today.
     """
-    cert_cutoff = (today - timedelta(days=90)).isoformat()
-    certs_expired = 0
-    with transaction(conn):
-        stale_certs = conn.execute(
-            "SELECT id FROM renewable_certificates WHERE status = 'issued'"
-            " AND period_end < ? ORDER BY id", (cert_cutoff,)).fetchall()
-        for stale_cert in stale_certs:
-            apply(conn, "renewable_certificate", int(stale_cert["id"]), actor,
-                  status="expired")
-            certs_expired += 1
-    return {"today": today.isoformat(), "expired": certs_expired,
-            "cutoff_period_end": cert_cutoff}
+    cert_cutoff = today - timedelta(days=90)
+    ids = sweep_due(conn, "renewable_certificate", actor=actor,
+                    date_field="period_end", before=cert_cutoff,
+                    from_statuses=("issued",), target="expired")
+    return {"today": today.isoformat(), "expired": len(ids),
+            "cutoff_period_end": cert_cutoff.isoformat()}
 
 
 def certificate_coverage(conn: sqlite3.Connection, site_id: int, period_start: date,
