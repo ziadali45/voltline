@@ -26,6 +26,7 @@ from voltline.domain.common import (
     permille_of,
     refuse_if_exists,
     require_text,
+    sweep_due,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.specs_insurance import COVER_KINDS
@@ -118,13 +119,9 @@ def pay_premium(conn: sqlite3.Connection, instalment_id: int, *, actor: str,
 def sweep_premiums(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Flag overdue premiums and lapse policies two instalments behind."""
     with transaction(conn):
-        overdue = conn.execute(
-            "SELECT id, insurance_policy_id FROM premium_instalments"
-            " WHERE status = 'due' AND due_on < ?",
-            (today.isoformat(),)).fetchall()
-        for row in overdue:
-            apply(conn, "premium_instalment", int(row["id"]), actor,
-                  status="overdue")
+        overdue = sweep_due(conn, "premium_instalment", actor=actor,
+                            date_field="due_on", before=today,
+                            from_statuses=("due",), target="overdue")
         lapsed: list[int] = []
         behind = conn.execute(
             "SELECT insurance_policy_id, COUNT(*) AS n"
