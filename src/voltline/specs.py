@@ -37,6 +37,7 @@ from voltline.specs_identity import IDENTITY_ENTITIES
 from voltline.specs_install import INSTALL_ENTITIES
 from voltline.specs_insurance import INSURANCE_ENTITIES
 from voltline.specs_lease import LEASE_ENTITIES
+from voltline.specs_legal import LEGAL_ENTITIES
 from voltline.specs_network import NETWORK_ENTITIES
 from voltline.specs_operations import OPERATIONS_ENTITIES
 from voltline.specs_parking import PARKING_ENTITIES
@@ -111,6 +112,7 @@ ENTITIES: tuple[Entity, ...] = (
     *SOLAR_ENTITIES,
     *DEBT_ENTITIES,
     *TRAINING_ENTITIES,
+    *LEGAL_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
