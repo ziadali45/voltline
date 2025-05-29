@@ -13,10 +13,13 @@ from datetime import date
 from voltline.domain.common import (
     apply,
     as_int,
+    horizon_after,
+    horizon_window,
     insert,
     load,
     require_status,
     require_text,
+    sweep_due,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
@@ -108,3 +111,50 @@ def add_deadline(conn: sqlite3.Connection, matter_id: int, *,
                       legal_matter_id=matter_id, status="pending",
                       kind=kind, description=stated,
                       due_on=due_on.isoformat())
+
+
+def meet_deadline(conn: sqlite3.Connection, deadline_id: int, *,
+                  actor: str, met_on: date) -> Record:
+    """Mark a pending deadline met."""
+    with transaction(conn):
+        deadline = load(conn, "court_deadline", deadline_id)
+        require_status(deadline, "court_deadline", ("pending",), "meet")
+        return apply(conn, "court_deadline", deadline_id, actor,
+                     status="met", met_on=met_on.isoformat())
+
+
+def extend_deadline(conn: sqlite3.Connection, deadline_id: int, *,
+                    actor: str, due_on: date) -> Record:
+    """Extend a pending deadline to a later date."""
+    with transaction(conn):
+        deadline = load(conn, "court_deadline", deadline_id)
+        require_status(deadline, "court_deadline", ("pending",),
+                       "extend")
+        if due_on.isoformat() <= str(deadline["due_on"]):
+            raise ValidationError("an extension moves the date later",
+                                  code="extension_not_later")
+        return apply(conn, "court_deadline", deadline_id, actor,
+                     status="extended", due_on=due_on.isoformat())
+
+
+def sweep_deadlines(conn: sqlite3.Connection, *, actor: str,
+                    today: date) -> Record:
+    """Mark pending deadlines past their day missed."""
+    ids = sweep_due(conn, "court_deadline", actor=actor,
+                    date_field="due_on", before=today,
+                    from_statuses=("pending",), target="missed")
+    return {"today": today.isoformat(), "marked_missed": len(ids)}
+
+
+def deadlines_due(conn: sqlite3.Connection, today: date, *,
+                  within_days: int = 14) -> Record:
+    """Pending deadlines inside the horizon."""
+    window = horizon_window(today, within_days)
+    rows = conn.execute(
+        "SELECT * FROM court_deadlines WHERE status = 'pending'"
+        " AND due_on >= ? AND due_on <= ? ORDER BY due_on",
+        (today.isoformat(),
+         horizon_after(today, within_days).isoformat())).fetchall()
+    return {"deadline_count": len(rows), **window,
+            "deadlines": [dict(row) for row in rows]}
+
