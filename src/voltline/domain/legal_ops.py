@@ -13,10 +13,14 @@ from datetime import date
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
+    count_by,
     horizon_after,
     horizon_window,
     insert,
     load,
+    permille_of,
+    require_positive_cents,
     require_status,
     require_text,
     sweep_due,
@@ -158,3 +162,72 @@ def deadlines_due(conn: sqlite3.Connection, today: date, *,
     return {"deadline_count": len(rows), **window,
             "deadlines": [dict(row) for row in rows]}
 
+
+
+def agree_settlement(conn: sqlite3.Connection, matter_id: int, *,
+                     actor: str, amount_cents: int, agreed_on: date,
+                     due_on: date) -> Record:
+    """Agree settlement terms on a live matter."""
+    require_positive_cents(amount_cents, "settlement amount")
+    if due_on < agreed_on:
+        raise ValidationError("settlement cannot be due before agreed",
+                              code="settlement_due_before_agreed")
+    with transaction(conn):
+        matter = load(conn, "legal_matter", matter_id)
+        require_status(matter, "legal_matter",
+                       ("open", "negotiating", "litigation"),
+                       "settle")
+        settlement = insert(conn, "settlement_agreement", actor,
+                            legal_matter_id=matter_id, status="agreed",
+                            amount_cents=amount_cents,
+                            agreed_on=agreed_on.isoformat(),
+                            due_on=due_on.isoformat())
+        apply(conn, "legal_matter", matter_id, actor,
+              status="settled")
+        return settlement
+
+
+def pay_settlement(conn: sqlite3.Connection, settlement_id: int, *,
+                   actor: str, amount_cents: int) -> Record:
+    """Pay toward a settlement; completion closes the matter."""
+    require_positive_cents(amount_cents, "settlement payment")
+    with transaction(conn):
+        settlement = load(conn, "settlement_agreement", settlement_id)
+        require_status(settlement, "settlement_agreement",
+                       ("agreed", "performing"), "pay")
+        paid = as_int(settlement, "paid_cents") + amount_cents
+        if paid > as_int(settlement, "amount_cents"):
+            raise ValidationError("payment exceeds the settlement",
+                                  code="settlement_overpayment")
+        complete = paid == as_int(settlement, "amount_cents")
+        result = apply(conn, "settlement_agreement", settlement_id,
+                       actor, paid_cents=paid,
+                       status="completed" if complete else "performing")
+        if complete:
+            apply(conn, "legal_matter",
+                  as_int(settlement, "legal_matter_id"), actor,
+                  status="closed")
+        return result
+
+
+def legal_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Matters, exposure and settlements in a period."""
+    legal_period = checked_period(start, end)
+    matters = conn.execute(
+        "SELECT status, matter_type, exposure_cents FROM legal_matters"
+        " WHERE opened_on >= ? AND opened_on <= ?",
+        (legal_period[0], legal_period[1])).fetchall()
+    settlements = conn.execute(
+        "SELECT status, amount_cents, paid_cents"
+        " FROM settlement_agreements WHERE agreed_on >= ?"
+        " AND agreed_on <= ?",
+        (legal_period[0], legal_period[1])).fetchall()
+    agreed = sum(row["amount_cents"] for row in settlements)
+    paid = sum(row["paid_cents"] for row in settlements)
+    return {"period": legal_period, "matter_count": len(matters),
+            "matters_by_status": count_by(
+                row["status"] for row in matters),
+            "exposure_cents": sum(row["exposure_cents"]
+                                  for row in matters),
+            "settlement_count": len(settlements),
+            "settled_permille": permille_of(paid, agreed)}
