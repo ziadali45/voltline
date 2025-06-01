@@ -26,6 +26,7 @@ from voltline.specs_debt import DEBT_ENTITIES
 from voltline.specs_disputes import DISPUTE_ENTITIES
 from voltline.specs_energy import ENERGY_ENTITIES
 from voltline.specs_expansion import EXPANSION_ENTITIES
+from voltline.specs_expense import EXPENSE_ENTITIES
 from voltline.specs_experiment import EXPERIMENT_ENTITIES
 from voltline.specs_finance import FINANCE_ENTITIES
 from voltline.specs_fleet import FLEET_ENTITIES
@@ -113,6 +114,7 @@ ENTITIES: tuple[Entity, ...] = (
     *DEBT_ENTITIES,
     *TRAINING_ENTITIES,
     *LEGAL_ENTITIES,
+    *EXPENSE_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
