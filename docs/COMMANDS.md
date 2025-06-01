@@ -73,6 +73,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `training-course`, `course-session`, `training-enrolment`,
 `assessment-result`,
 `legal-matter`, `court-deadline`, `settlement-agreement`,
+`expense-claim`, `expense-item`, `travel-booking`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
