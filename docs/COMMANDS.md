@@ -74,6 +74,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `assessment-result`,
 `legal-matter`, `court-deadline`, `settlement-agreement`,
 `expense-claim`, `expense-item`, `travel-booking`,
+`survey-campaign`, `survey-response`, `survey-followup`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
