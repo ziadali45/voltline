@@ -11,9 +11,13 @@ import sqlite3
 from datetime import date, timedelta
 
 from voltline.domain.common import (
+    apply,
     as_int,
+    checked_period,
+    count_by,
     insert,
     load,
+    permille_of,
     require_status,
     require_text,
     transition,
@@ -97,3 +101,77 @@ def record_response(conn: sqlite3.Connection, campaign_id: int, *,
                    due_on=(responded_on
                            + timedelta(days=3)).isoformat())
         return response
+
+
+def resolve_followup(conn: sqlite3.Connection, followup_id: int, *,
+                     actor: str, resolved_on: date,
+                     resolution_note: str) -> Record:
+    """Resolve a detractor follow-up and its response."""
+    note = require_text(resolution_note,
+                        "resolution states what happened",
+                        code="blank_resolution_note")
+    with transaction(conn):
+        followup = load(conn, "survey_followup", followup_id)
+        require_status(followup, "survey_followup",
+                       ("open", "contacted"), "resolve")
+        result = apply(conn, "survey_followup", followup_id, actor,
+                       status="resolved",
+                       resolved_on=resolved_on.isoformat(),
+                       resolution_note=note)
+        apply(conn, "survey_response",
+              as_int(followup, "survey_response_id"), actor,
+              status="resolved")
+        return result
+
+
+def mark_contacted(conn: sqlite3.Connection, followup_id: int, *,
+                   actor: str) -> Record:
+    """Mark a follow-up contacted, awaiting outcome."""
+    return transition(conn, "survey_followup", followup_id,
+                      actor=actor, allowed=("open",),
+                      target="contacted", verb="mark contacted")
+
+
+def campaign_summary(conn: sqlite3.Connection,
+                     campaign_id: int) -> Record:
+    """Response count, mean score and NPS for one campaign."""
+    campaign = load(conn, "survey_campaign", campaign_id)
+    rows = conn.execute(
+        "SELECT score FROM survey_responses"
+        " WHERE survey_campaign_id = ?", (campaign_id,)).fetchall()
+    scores = [int(row["score"]) for row in rows]
+    promoters = sum(1 for score in scores if score >= PROMOTER_MIN)
+    detractors = sum(1 for score in scores if score <= DETRACTOR_MAX)
+    total = len(scores)
+    nps = round((promoters - detractors) * 100 / total) if total else 0
+    return {"campaign_id": campaign_id, "status": campaign["status"],
+            "response_count": total,
+            "target_responses": campaign["target_responses"],
+            "target_permille": permille_of(
+                total, as_int(campaign, "target_responses")),
+            "mean_score_x10": round(sum(scores) * 10 / total)
+            if total else 0,
+            "promoters": promoters, "detractors": detractors,
+            "nps": nps}
+
+
+def survey_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Responses and follow-up state in a period."""
+    survey_period = checked_period(start, end)
+    responses = conn.execute(
+        "SELECT status, score FROM survey_responses"
+        " WHERE responded_on >= ? AND responded_on <= ?",
+        (survey_period[0], survey_period[1])).fetchall()
+    followups = conn.execute(
+        "SELECT status FROM survey_followups WHERE due_on >= ?"
+        " AND due_on <= ?",
+        (survey_period[0], survey_period[1])).fetchall()
+    scores = [int(row["score"]) for row in responses]
+    return {"period": survey_period,
+            "response_count": len(responses),
+            "responses_by_status": count_by(
+                row["status"] for row in responses),
+            "mean_score_x10": round(sum(scores) * 10 / len(scores))
+            if scores else 0,
+            "followups_by_status": count_by(
+                row["status"] for row in followups)}
