@@ -11,6 +11,8 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import (
+    checked_period,
+    count_by,
     insert,
     load,
     require_text,
@@ -89,3 +91,78 @@ def void_observation(conn: sqlite3.Connection, observation_id: int, *,
     return transition(conn, "price_observation", observation_id,
                       actor=actor, allowed=("recorded",),
                       target="void", verb="void")
+
+
+def open_survey(conn: sqlite3.Connection, *, actor: str, region: str,
+                starts_on: date, ends_on: date, owner: str) -> Record:
+    """Open a market survey sweep for a region."""
+    if ends_on < starts_on:
+        raise ValidationError("a survey cannot end before it starts",
+                              code="survey_ends_before_start")
+    survey_region = require_text(region, "a survey names its region",
+                                 code="blank_region")
+    survey_owner = require_text(owner, "a survey names its owner",
+                                code="blank_survey_owner")
+    with transaction(conn):
+        return insert(conn, "market_survey", actor, status="open",
+                      region=survey_region,
+                      starts_on=starts_on.isoformat(),
+                      ends_on=ends_on.isoformat(), owner=survey_owner)
+
+
+def close_survey(conn: sqlite3.Connection, survey_id: int, *,
+                 actor: str) -> Record:
+    """Close a market survey."""
+    return transition(conn, "market_survey", survey_id, actor=actor,
+                      allowed=("open",), target="closed",
+                      verb="close")
+
+
+def market_position(conn: sqlite3.Connection, *, region: str,
+                    reference_cents_per_kwh: int,
+                    since: date) -> Record:
+    """Rival price spread in a region against a reference price."""
+    if reference_cents_per_kwh < 0:
+        raise ValidationError("reference price must not be negative",
+                              code="bad_reference_price")
+    rows = conn.execute(
+        "SELECT o.price_cents_per_kwh AS price FROM price_observations o"
+        " JOIN competitors c ON c.id = o.competitor_id"
+        " WHERE c.region = ? AND o.status = 'recorded'"
+        " AND o.observed_on >= ? ORDER BY price",
+        (region, since.isoformat())).fetchall()
+    prices = [int(row["price"]) for row in rows]
+    if not prices:
+        return {"region": region, "observation_count": 0,
+                "reference_cents_per_kwh": reference_cents_per_kwh}
+    cheaper = sum(1 for price in prices
+                  if price < reference_cents_per_kwh)
+    median = prices[len(prices) // 2] if len(prices) % 2 else \
+        (prices[len(prices) // 2 - 1] + prices[len(prices) // 2]) // 2
+    return {"region": region, "observation_count": len(prices),
+            "cheapest_cents_per_kwh": prices[0],
+            "dearest_cents_per_kwh": prices[-1],
+            "median_cents_per_kwh": median,
+            "reference_cents_per_kwh": reference_cents_per_kwh,
+            "cheaper_rivals": cheaper,
+            "reference_percentile": round(
+                cheaper * 100 / len(prices))}
+
+
+def competitor_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Observations by source and region in a period."""
+    market_period = checked_period(start, end)
+    rows = conn.execute(
+        "SELECT o.source AS source, c.region AS region,"
+        " o.price_cents_per_kwh AS price FROM price_observations o"
+        " JOIN competitors c ON c.id = o.competitor_id"
+        " WHERE o.status = 'recorded' AND o.observed_on >= ?"
+        " AND o.observed_on <= ?",
+        (market_period[0], market_period[1])).fetchall()
+    prices = [int(row["price"]) for row in rows]
+    return {"period": market_period,
+            "observation_count": len(rows),
+            "by_source": count_by(row["source"] for row in rows),
+            "by_region": count_by(row["region"] for row in rows),
+            "mean_price_cents_per_kwh": round(
+                sum(prices) / len(prices)) if prices else 0}
