@@ -12,8 +12,13 @@ from datetime import date
 
 from voltline.domain.common import (
     apply,
+    as_int,
+    checked_period,
+    count_by,
     insert,
     load,
+    permille_of,
+    require_positive_cents,
     require_status,
     require_text,
     transition,
@@ -99,3 +104,96 @@ def complete_check(conn: sqlite3.Connection, item_id: int, *,
                      status="passed" if passed else "failed",
                      completed_on=completed_on.isoformat(),
                      finding=stated)
+
+
+def make_offer(conn: sqlite3.Connection, parcel_id: int, *,
+               actor: str, offer_cents: int, expires_on: date,
+               conditions: str | None = None) -> Record:
+    """Draft an acquisition offer on a parcel."""
+    require_positive_cents(offer_cents, "offer amount")
+    with transaction(conn):
+        parcel = load(conn, "land_parcel", parcel_id)
+        require_status(parcel, "land_parcel",
+                       ("evaluating", "offered"), "offer on")
+        return insert(conn, "acquisition_offer", actor,
+                      land_parcel_id=parcel_id, status="draft",
+                      offer_cents=offer_cents,
+                      expires_on=expires_on.isoformat(),
+                      conditions=conditions)
+
+
+def submit_offer(conn: sqlite3.Connection, offer_id: int, *,
+                 actor: str, submitted_on: date) -> Record:
+    """Submit a drafted offer before it expires."""
+    with transaction(conn):
+        offer = load(conn, "acquisition_offer", offer_id)
+        require_status(offer, "acquisition_offer", ("draft",),
+                       "submit")
+        if submitted_on.isoformat() > str(offer["expires_on"]):
+            raise ValidationError("offer has already expired",
+                                  code="offer_expired")
+        result = apply(conn, "acquisition_offer", offer_id, actor,
+                       status="submitted",
+                       submitted_on=submitted_on.isoformat())
+        apply(conn, "land_parcel", as_int(offer, "land_parcel_id"),
+              actor, status="offered")
+        return result
+
+
+def decide_offer(conn: sqlite3.Connection, offer_id: int, *,
+                 actor: str, accepted: bool) -> Record:
+    """Record the seller's decision on a submitted offer."""
+    return transition(conn, "acquisition_offer", offer_id, actor=actor,
+                      allowed=("submitted",),
+                      target="accepted" if accepted else "declined",
+                      verb="decide")
+
+
+def acquire_parcel(conn: sqlite3.Connection, parcel_id: int, *,
+                   actor: str) -> Record:
+    """Acquire a parcel once checks pass and an offer is accepted."""
+    with transaction(conn):
+        parcel = load(conn, "land_parcel", parcel_id)
+        require_status(parcel, "land_parcel", ("offered",), "acquire")
+        checks = conn.execute(
+            "SELECT status FROM due_diligence_items"
+            " WHERE land_parcel_id = ?", (parcel_id,)).fetchall()
+        if not checks:
+            raise StateError("no due diligence recorded",
+                             code="no_diligence")
+        blocking = [row for row in checks
+                    if row["status"] not in ("passed", "waived")]
+        if blocking:
+            raise StateError(
+                f"{len(blocking)} checks have not passed",
+                code="diligence_incomplete")
+        accepted = conn.execute(
+            "SELECT id FROM acquisition_offers"
+            " WHERE land_parcel_id = ? AND status = 'accepted'",
+            (parcel_id,)).fetchone()
+        if accepted is None:
+            raise StateError("no accepted offer on this parcel",
+                             code="no_accepted_offer")
+        return apply(conn, "land_parcel", parcel_id, actor,
+                     status="acquired")
+
+
+def land_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Parcels, checks and offers in a period."""
+    land_period = checked_period(start, end)
+    parcels = conn.execute(
+        "SELECT status, region, asking_cents FROM land_parcels"
+        " WHERE identified_on >= ? AND identified_on <= ?",
+        (land_period[0], land_period[1])).fetchall()
+    checks = conn.execute(
+        "SELECT status FROM due_diligence_items WHERE due_on >= ?"
+        " AND due_on <= ?",
+        (land_period[0], land_period[1])).fetchall()
+    passed = sum(1 for row in checks if row["status"] == "passed")
+    return {"period": land_period, "parcel_count": len(parcels),
+            "parcels_by_status": count_by(
+                row["status"] for row in parcels),
+            "parcels_by_region": count_by(
+                row["region"] for row in parcels),
+            "check_count": len(checks),
+            "checks_passed_permille": permille_of(passed, len(checks))}
