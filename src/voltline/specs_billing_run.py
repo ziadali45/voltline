@@ -35,8 +35,7 @@ PAYMENT_METHOD_RECORD = entity(
 BILLING_RUN = entity(
     "billing_run", "billing_runs",
     "One collection sweep over invoices due in a period, arrears included.",
-    day("period_start", required=True, indexed=True),
-    day("period_end", required=True),
+    day("period_start", required=True, indexed=True), day("period_end", required=True),
     status(RUN_STATUSES, "draft"),
     day("completed_on", protected=True),
     integer("items_total", default=0, minimum=0, protected=True),

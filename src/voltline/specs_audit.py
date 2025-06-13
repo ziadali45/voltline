@@ -29,19 +29,15 @@ AUDIT_FINDING = entity(
     "One finding from an audit, with its severity.",
     ref_to("internal_audit"), status(FINDING_STATUSES, "open"),
     enum("severity", SEVERITIES, required=True, indexed=True),
-    text("title", required=True, max_length=200),
-    text("evidence", required=True, max_length=1000),
-    day("raised_on", required=True),
-    text("acceptance_reason", max_length=500, protected=True))
+    text("title", required=True, max_length=200), text("evidence", required=True, max_length=1000),
+    day("raised_on", required=True), text("acceptance_reason", max_length=500, protected=True))
 
 AUDIT_ACTION = entity(
     "audit_action", "audit_actions",
     "A corrective action owned by one person with a due date.",
     ref_to("audit_finding"), status(ACTION_STATUSES, "open"),
     text("description", required=True, max_length=500),
-    text("owner", required=True, max_length=120),
-    day("due_on", required=True, indexed=True),
-    day("done_on", protected=True),
-    text("completion_note", max_length=500, protected=True))
+    text("owner", required=True, max_length=120), day("due_on", required=True, indexed=True),
+    day("done_on", protected=True), text("completion_note", max_length=500, protected=True))
 
 AUDIT_ENTITIES = (INTERNAL_AUDIT, AUDIT_FINDING, AUDIT_ACTION)
