@@ -30,8 +30,7 @@ METER_READING = entity("meter_reading", "meter_readings",
 
 RESERVATION = entity("reservation", "reservations", "A booked connector window for a customer.",
     ref_to("connector"), ref_to("customer"),
-    stamp("starts_at", required=True, indexed=True),
-    stamp("ends_at", required=True),
+    stamp("starts_at", required=True, indexed=True), stamp("ends_at", required=True),
     status(RESERVATION_STATUSES, "booked"),
     cents("hold_fee_cents", default=0, minimum=0),
     ref_to("session", required=False))
