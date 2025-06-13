@@ -20,12 +20,9 @@ CHECK_STATUSES = ("pending", "passed", "failed", "waived")
 COMMISSIONING_PROJECT = entity(
     "commissioning_project", "commissioning_projects",
     "Acceptance of a site or charge point into live service.",
-    ref_to("site"), ref_to("charge_point", required=False),
-    status(PROJECT_STATUSES, "planned"),
-    text("contractor", required=True, max_length=160),
-    text("grid_connection_ref", max_length=80),
-    day("planned_on", required=True, indexed=True),
-    day("accepted_on", protected=True),
+    ref_to("site"), ref_to("charge_point", required=False), status(PROJECT_STATUSES, "planned"),
+    text("contractor", required=True, max_length=160), text("grid_connection_ref", max_length=80),
+    day("planned_on", required=True, indexed=True), day("accepted_on", protected=True),
     text("blocked_reason", max_length=500, protected=True),
     text("rejection_reason", max_length=500, protected=True))
 

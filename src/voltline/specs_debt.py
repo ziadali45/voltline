@@ -15,8 +15,7 @@ CASE_STATUSES = ("open", "plan_agreed", "settled", "written_off",
 PLAN_STATUSES = ("active", "completed", "defaulted", "cancelled")
 INSTALMENT_STATUSES = ("due", "paid", "overdue", "waived")
 CONTACT_CHANNELS = ("email", "phone", "letter", "sms", "visit")
-CONTACT_OUTCOMES = ("no_answer", "promised", "disputed", "paid",
-                    "vulnerable", "wrong_party")
+CONTACT_OUTCOMES = ("no_answer", "promised", "disputed", "paid", "vulnerable", "wrong_party")
 
 DEBT_CASE = entity(
     "debt_case", "debt_cases",
@@ -24,8 +23,7 @@ DEBT_CASE = entity(
     ref_to("customer"), status(CASE_STATUSES, "open"),
     cents("balance_cents", required=True, minimum=1),
     cents("recovered_cents", default=0, minimum=0, protected=True),
-    day("opened_on", required=True, indexed=True),
-    day("closed_on", protected=True),
+    day("opened_on", required=True, indexed=True), day("closed_on", protected=True),
     text("write_off_reason", max_length=300, protected=True))
 
 REPAYMENT_PLAN = entity(
@@ -43,8 +41,7 @@ PLAN_INSTALMENT = entity(
     integer("sequence", required=True, minimum=1),
     cents("amount_cents", required=True, minimum=1),
     cents("paid_cents", default=0, minimum=0, protected=True),
-    day("due_on", required=True, indexed=True),
-    day("paid_on", protected=True))
+    day("due_on", required=True, indexed=True), day("paid_on", protected=True))
 
 COLLECTION_CONTACT = entity(
     "collection_contact", "collection_contacts",
