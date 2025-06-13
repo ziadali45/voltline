@@ -26,20 +26,17 @@ EMISSION_FACTOR = entity(
     enum("source", FACTOR_SOURCES, required=True, indexed=True),
     status(FACTOR_STATUSES, "active"),
     integer("grams_co2e_per_kwh", required=True, minimum=0, maximum=5000),
-    day("starts_on", required=True, indexed=True),
-    day("ends_on", indexed=True),
+    day("starts_on", required=True, indexed=True), day("ends_on", indexed=True),
     text("reference", max_length=200))
 
 OFFSET_PROJECT = entity(
     "offset_project", "offset_projects",
     "A verified offset project holding purchased kilograms of CO2e.",
-    text("name", required=True, max_length=200),
-    text("registry", required=True, max_length=120),
+    text("name", required=True, max_length=200), text("registry", required=True, max_length=120),
     enum("project_type", PROJECT_TYPES, required=True, indexed=True),
     text("country_code", required=True, max_length=2),
     integer("vintage_year", required=True, minimum=2000, maximum=2100),
-    status(PROJECT_STATUSES, "proposed"),
-    cents("price_cents_per_tonne", default=0, minimum=0),
+    status(PROJECT_STATUSES, "proposed"), cents("price_cents_per_tonne", default=0, minimum=0),
     integer("purchased_kg", default=0, minimum=0, protected=True),
     integer("retired_kg", default=0, minimum=0, protected=True),
     text("verification_ref", max_length=200, protected=True))
