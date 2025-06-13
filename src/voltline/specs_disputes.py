@@ -29,8 +29,7 @@ PAYMENT_DISPUTE = entity("payment_dispute", "payment_disputes",
     cents("fee_cents", default=0, minimum=0, protected=True),
     stamp("opened_at", required=True, indexed=True),
     stamp("evidence_due_at", required=True, indexed=True),
-    stamp("resolved_at", protected=True),
-    text("processor_reference", unique=True, max_length=128),
+    stamp("resolved_at", protected=True), text("processor_reference", unique=True, max_length=128),
     text("outcome_reason", max_length=500))
 
 DISPUTE_EVIDENCE = entity("dispute_evidence", "dispute_evidence",
