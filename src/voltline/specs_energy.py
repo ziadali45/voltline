@@ -25,8 +25,7 @@ STORAGE_UNIT = entity("storage_unit", "storage_units",
     integer("max_discharge_kw", required=True, minimum=1, maximum=100_000),
     status(STORAGE_STATUSES, "commissioning"),
     integer("state_of_charge_pct", default=50, minimum=0, maximum=100,
-            protected=True),
-    day("installed_on"), text("serial", unique=True, max_length=64))
+            protected=True), day("installed_on"), text("serial", unique=True, max_length=64))
 
 STORAGE_DISPATCH = entity("storage_dispatch", "storage_dispatches",
     "One planned charge or discharge window for a storage unit.",
