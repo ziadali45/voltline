@@ -77,6 +77,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `survey-campaign`, `survey-response`, `survey-followup`,
 `competitor`, `price-observation`, `market-survey`,
 `land-parcel`, `acquisition-offer`, `due-diligence-item`,
+`site-sign`, `sign-inspection`, `sign-remediation`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
