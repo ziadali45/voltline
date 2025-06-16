@@ -55,6 +55,7 @@ from voltline.cli_queue import QUEUE_VERBS
 from voltline.cli_referral import REFERRAL_VERBS
 from voltline.cli_safety import SAFETY_VERBS
 from voltline.cli_security import SECURITY_VERBS
+from voltline.cli_signage import SIGNAGE_VERBS
 from voltline.cli_solar import SOLAR_VERBS
 from voltline.cli_splits import CLI_SPLITS_VERBS
 from voltline.cli_subscription import SUBSCRIPTION_VERBS
@@ -138,6 +139,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     SURVEY_VERBS,
     COMPETITOR_VERBS,
     LAND_VERBS,
+    SIGNAGE_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
