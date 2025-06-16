@@ -13,8 +13,12 @@ from datetime import date, timedelta
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
+    horizon_after,
+    horizon_window,
     insert,
     load,
+    permille_of,
     require_status,
     require_text,
 )
@@ -103,3 +107,36 @@ def complete_remediation(conn: sqlite3.Connection,
         apply(conn, "site_sign", as_int(inspection, "site_sign_id"),
               actor, status="installed")
         return result
+
+
+def signs_due_inspection(conn: sqlite3.Connection, today: date, *,
+                         within_days: int = 30,
+                         interval_days: int = 180) -> Record:
+    """Installed signs whose inspection interval has elapsed."""
+    window = horizon_window(today, within_days)
+    cutoff = horizon_after(today, within_days) - timedelta(
+        days=interval_days)
+    rows = conn.execute(
+        "SELECT * FROM site_signs WHERE status = 'installed'"
+        " AND (last_inspected_on IS NULL OR last_inspected_on <= ?)"
+        " ORDER BY id", (cutoff.isoformat(),)).fetchall()
+    return {"sign_count": len(rows), **window,
+            "signs": [dict(row) for row in rows]}
+
+
+def signage_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Inspections, pass rate and remediation in a period."""
+    signage_period = checked_period(start, end)
+    inspections = conn.execute(
+        "SELECT status, score FROM sign_inspections"
+        " WHERE inspected_on >= ? AND inspected_on <= ?",
+        (signage_period[0], signage_period[1])).fetchall()
+    passed = sum(1 for row in inspections
+                 if row["status"] == "passed")
+    return {"period": signage_period,
+            "inspection_count": len(inspections),
+            "passed_count": passed,
+            "pass_permille": permille_of(passed, len(inspections)),
+            "mean_score": round(
+                sum(int(row["score"]) for row in inspections)
+                / len(inspections)) if inspections else 0}
