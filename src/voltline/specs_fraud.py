@@ -28,10 +28,8 @@ FRAUD_CASE = entity(
     integer("risk_score", default=0, minimum=0, maximum=1000,
             protected=True),
     cents("exposure_cents", default=0, minimum=0, protected=True),
-    day("opened_on", required=True, indexed=True),
-    day("closed_on", protected=True),
-    text("outcome_note", max_length=1000, protected=True),
-    text("assigned_to", max_length=120))
+    day("opened_on", required=True, indexed=True), day("closed_on", protected=True),
+    text("outcome_note", max_length=1000, protected=True), text("assigned_to", max_length=120))
 
 FRAUD_SIGNAL = entity(
     "fraud_signal", "fraud_signals",
@@ -52,8 +50,7 @@ ACCOUNT_HOLD = entity(
     status(HOLD_STATUSES, "active"),
     text("reason", required=True, max_length=500),
     day("placed_on", required=True, indexed=True),
-    day("expires_on", required=True, indexed=True),
-    day("released_on", protected=True),
+    day("expires_on", required=True, indexed=True), day("released_on", protected=True),
     text("release_reason", max_length=500, protected=True))
 
 FRAUD_ENTITIES = (FRAUD_CASE, FRAUD_SIGNAL, ACCOUNT_HOLD)
