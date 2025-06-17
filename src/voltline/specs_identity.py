@@ -39,8 +39,7 @@ VERIFICATION_REVIEW = entity(
     ref_to("identity_check", ), status(REVIEW_OUTCOMES, "approved"),
     text("reviewer", required=True, max_length=120),
     day("reviewed_on", required=True, indexed=True),
-    text("notes", max_length=1000),
-    unique_together=(("identity_check_id",),))
+    text("notes", max_length=1000), unique_together=(("identity_check_id",),))
 
 IDENTITY_ENTITIES = (IDENTITY_CHECK, IDENTITY_DOCUMENT,
                      VERIFICATION_REVIEW)

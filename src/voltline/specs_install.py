@@ -48,8 +48,7 @@ INSTALLATION_QUOTE = entity(
     cents("materials_cents", default=0, minimum=0),
     cents("grant_cents", default=0, minimum=0),
     cents("total_cents", default=0, minimum=0, protected=True),
-    day("issued_on", required=True, indexed=True),
-    day("expires_on", required=True, indexed=True),
+    day("issued_on", required=True, indexed=True), day("expires_on", required=True, indexed=True),
     day("accepted_on", protected=True))
 
 INSTALLATION_VISIT = entity(
