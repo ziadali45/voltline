@@ -69,6 +69,7 @@ from voltline.specs_training import TRAINING_ENTITIES
 from voltline.specs_upkeep import UPKEEP_ENTITIES
 from voltline.specs_v2g import V2G_ENTITIES
 from voltline.specs_voucher import VOUCHER_ENTITIES
+from voltline.specs_waste import WASTE_ENTITIES
 from voltline.specs_webhook import WEBHOOK_ENTITIES
 from voltline.specs_workplace import WORKPLACE_ENTITIES
 
@@ -123,6 +124,7 @@ ENTITIES: tuple[Entity, ...] = (
     *COMPETITOR_ENTITIES,
     *LAND_ENTITIES,
     *SIGNAGE_ENTITIES,
+    *WASTE_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
