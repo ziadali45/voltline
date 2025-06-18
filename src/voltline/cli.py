@@ -70,6 +70,7 @@ from voltline.cli_training import TRAINING_VERBS
 from voltline.cli_upkeep import UPKEEP_VERBS
 from voltline.cli_v2g import V2G_VERBS
 from voltline.cli_voucher import VOUCHER_VERBS
+from voltline.cli_waste import WASTE_VERBS
 from voltline.cli_webhook import WEBHOOK_VERBS
 from voltline.cli_workflows import WORKFLOW_VERBS
 from voltline.cli_workplace import WORKPLACE_VERBS
@@ -140,6 +141,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     COMPETITOR_VERBS,
     LAND_VERBS,
     SIGNAGE_VERBS,
+    WASTE_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
