@@ -70,6 +70,7 @@ from voltline.specs_upkeep import UPKEEP_ENTITIES
 from voltline.specs_v2g import V2G_ENTITIES
 from voltline.specs_voucher import VOUCHER_ENTITIES
 from voltline.specs_waste import WASTE_ENTITIES
+from voltline.specs_weather import WEATHER_ENTITIES
 from voltline.specs_webhook import WEBHOOK_ENTITIES
 from voltline.specs_workplace import WORKPLACE_ENTITIES
 
@@ -125,6 +126,7 @@ ENTITIES: tuple[Entity, ...] = (
     *LAND_ENTITIES,
     *SIGNAGE_ENTITIES,
     *WASTE_ENTITIES,
+    *WEATHER_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
