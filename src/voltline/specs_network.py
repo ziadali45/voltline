@@ -11,15 +11,13 @@ CONNECTOR_STANDARDS = ("ccs", "chademo", "type2", "type1", "nacs", "gbt")
 
 SITE = entity("site", "sites", "A physical charging location with a grid connection.",
     text("name", required=True, max_length=160),
-    text("code", required=True, unique=True, max_length=32),
-    text("address", max_length=300),
+    text("code", required=True, unique=True, max_length=32), text("address", max_length=300),
     text("city", max_length=120, indexed=True),
     text("country_code", max_length=2),
     text("timezone", default="UTC", max_length=64),
     status(SITE_STATUSES, "planned"),
     kw("grid_capacity_kw", required=True, minimum=1, maximum=100_000),
-    text("contact_email", max_length=254),
-    text("notes", max_length=1000),
+    text("contact_email", max_length=254), text("notes", max_length=1000),
     domain_writes_only=False)
 
 CHARGE_POINT = entity("charge_point", "charge_points", "A charging station installed at a site.",
@@ -28,8 +26,7 @@ CHARGE_POINT = entity("charge_point", "charge_points", "A charging station insta
     text("model", max_length=120),
     text("firmware_version", max_length=64),
     status(CHARGE_POINT_STATUSES, "offline"),
-    kw("max_power_kw", required=True, minimum=1, maximum=2000),
-    day("installed_on"),
+    kw("max_power_kw", required=True, minimum=1, maximum=2000), day("installed_on"),
     stamp("last_heartbeat_at"),
     domain_writes_only=False)
 
