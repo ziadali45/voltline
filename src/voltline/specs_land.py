@@ -33,17 +33,14 @@ ACQUISITION_OFFER = entity(
     ref_to("land_parcel"), status(OFFER_STATUSES, "draft"),
     cents("offer_cents", required=True, minimum=1),
     day("submitted_on", protected=True),
-    day("expires_on", required=True, indexed=True),
-    text("conditions", max_length=500))
+    day("expires_on", required=True, indexed=True), text("conditions", max_length=500))
 
 DUE_DILIGENCE_ITEM = entity(
     "due_diligence_item", "due_diligence_items",
     "One check that must pass before acquisition.",
     ref_to("land_parcel"), status(CHECK_STATUSES, "pending"),
     enum("kind", CHECK_KINDS, required=True, indexed=True),
-    text("owner", required=True, max_length=120),
-    day("due_on", required=True, indexed=True),
-    day("completed_on", protected=True),
-    text("finding", max_length=500, protected=True))
+    text("owner", required=True, max_length=120), day("due_on", required=True, indexed=True),
+    day("completed_on", protected=True), text("finding", max_length=500, protected=True))
 
 LAND_ENTITIES = (LAND_PARCEL, ACQUISITION_OFFER, DUE_DILIGENCE_ITEM)

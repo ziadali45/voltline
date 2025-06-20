@@ -11,11 +11,9 @@ from voltline.spec import cents, day, entity, enum, ref_to, status, text
 
 MATTER_STATUSES = ("open", "negotiating", "litigation", "settled",
                    "closed")
-MATTER_TYPES = ("contract", "employment", "property", "regulatory",
-                "debt_recovery", "injury")
+MATTER_TYPES = ("contract", "employment", "property", "regulatory", "debt_recovery", "injury")
 DEADLINE_STATUSES = ("pending", "met", "missed", "extended")
-DEADLINE_KINDS = ("filing", "hearing", "disclosure", "payment",
-                  "appeal")
+DEADLINE_KINDS = ("filing", "hearing", "disclosure", "payment", "appeal")
 SETTLEMENT_STATUSES = ("draft", "agreed", "performing", "completed",
                        "breached")
 
@@ -36,8 +34,7 @@ COURT_DEADLINE = entity(
     "A dated obligation on a legal matter.",
     ref_to("legal_matter"), status(DEADLINE_STATUSES, "pending"),
     enum("kind", DEADLINE_KINDS, required=True, indexed=True),
-    text("description", required=True, max_length=300),
-    day("due_on", required=True, indexed=True),
+    text("description", required=True, max_length=300), day("due_on", required=True, indexed=True),
     day("met_on", protected=True))
 
 SETTLEMENT_AGREEMENT = entity(
@@ -45,8 +42,7 @@ SETTLEMENT_AGREEMENT = entity(
     "Agreed terms closing a legal matter for a sum.",
     ref_to("legal_matter"), status(SETTLEMENT_STATUSES, "draft"),
     cents("amount_cents", required=True, minimum=1),
-    cents("paid_cents", default=0, minimum=0, protected=True),
-    day("agreed_on", required=True),
+    cents("paid_cents", default=0, minimum=0, protected=True), day("agreed_on", required=True),
     day("due_on", required=True, indexed=True))
 
 LEGAL_ENTITIES = (LEGAL_MATTER, COURT_DEADLINE, SETTLEMENT_AGREEMENT)
