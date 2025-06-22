@@ -10,13 +10,17 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import (
+    apply,
     as_int,
+    checked_period,
+    count_by,
     insert,
     load,
+    require_status,
     require_text,
     sweep_due,
 )
-from voltline.errors import ValidationError
+from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
 
 ALERT_KINDS = ("heat", "storm", "flood", "snow", "high_wind", "fog")
@@ -76,3 +80,68 @@ def approve_plan(conn: sqlite3.Connection, *, actor: str, site_id: int,
                       derate_percent=derate_percent,
                       reviewed_on=reviewed_on.isoformat())
 
+
+
+def close_site(conn: sqlite3.Connection, *, actor: str, site_id: int,
+               reason: str, closed_on: date,
+               weather_alert_id: int | None = None) -> Record:
+    """Close a site; one open closure at a time."""
+    closure_reason = require_text(reason, "a closure states its reason",
+                                  code="blank_closure_reason")
+    with transaction(conn):
+        closure_site = load(conn, "site", site_id)
+        open_closure = conn.execute(
+            "SELECT id FROM site_closures WHERE site_id = ?"
+            " AND status = 'closed'", (site_id,)).fetchone()
+        if open_closure is not None:
+            raise StateError(f"site already closed by closure "
+                             f"{open_closure['id']}",
+                             code="site_already_closed")
+        linked_alert_id = None
+        if weather_alert_id is not None:
+            linked = load(conn, "weather_alert", weather_alert_id)
+            linked_alert_id = as_int(linked, "id")
+        return insert(conn, "site_closure", actor,
+                      site_id=as_int(closure_site, "id"),
+                      weather_alert_id=linked_alert_id,
+                      status="closed", reason=closure_reason,
+                      closed_on=closed_on.isoformat())
+
+
+def reopen_site(conn: sqlite3.Connection, closure_id: int, *,
+                actor: str, reopened_on: date) -> Record:
+    """Reopen a closed site, stamping downtime."""
+    with transaction(conn):
+        closure = load(conn, "site_closure", closure_id)
+        require_status(closure, "site_closure", ("closed",), "reopen")
+        if reopened_on.isoformat() < str(closure["closed_on"]):
+            raise ValidationError("reopening cannot precede closure",
+                                  code="reopened_before_closed")
+        return apply(conn, "site_closure", closure_id, actor,
+                     status="reopened",
+                     reopened_on=reopened_on.isoformat())
+
+
+def weather_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Alerts and closure downtime in a period."""
+    weather_period = checked_period(start, end)
+    alerts = conn.execute(
+        "SELECT kind, severity FROM weather_alerts"
+        " WHERE starts_on >= ? AND starts_on <= ?",
+        (weather_period[0], weather_period[1])).fetchall()
+    closures = conn.execute(
+        "SELECT closed_on, reopened_on FROM site_closures"
+        " WHERE closed_on >= ? AND closed_on <= ?",
+        (weather_period[0], weather_period[1])).fetchall()
+    downtime = 0
+    for row in closures:
+        if row["reopened_on"]:
+            downtime += (date.fromisoformat(str(row["reopened_on"]))
+                         - date.fromisoformat(
+                             str(row["closed_on"]))).days
+    return {"period": weather_period, "alert_count": len(alerts),
+            "alerts_by_kind": count_by(row["kind"] for row in alerts),
+            "alerts_by_severity": count_by(
+                row["severity"] for row in alerts),
+            "closure_count": len(closures),
+            "downtime_days": downtime}
