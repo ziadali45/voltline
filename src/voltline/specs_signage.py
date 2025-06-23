@@ -10,8 +10,7 @@ from __future__ import annotations
 from voltline.spec import day, entity, enum, integer, ref_to, status, text
 
 SIGN_STATUSES = ("planned", "installed", "damaged", "removed")
-SIGN_KINDS = ("totem", "bay_marking", "directional", "tariff_board",
-              "safety")
+SIGN_KINDS = ("totem", "bay_marking", "directional", "tariff_board", "safety")
 INSPECTION_STATUSES = ("passed", "failed")
 REMEDIATION_STATUSES = ("open", "done", "cancelled")
 
@@ -30,15 +29,13 @@ SIGN_INSPECTION = entity(
     ref_to("site_sign"), status(INSPECTION_STATUSES, "passed"),
     day("inspected_on", required=True, indexed=True),
     text("inspector", required=True, max_length=120),
-    integer("score", required=True, minimum=0, maximum=100),
-    text("defects", max_length=500))
+    integer("score", required=True, minimum=0, maximum=100), text("defects", max_length=500))
 
 SIGN_REMEDIATION = entity(
     "sign_remediation", "sign_remediations",
     "Work to fix a failed sign inspection.",
     ref_to("sign_inspection"), status(REMEDIATION_STATUSES, "open"),
-    text("description", required=True, max_length=500),
-    day("due_on", required=True, indexed=True),
+    text("description", required=True, max_length=500), day("due_on", required=True, indexed=True),
     day("done_on", protected=True))
 
 SIGNAGE_ENTITIES = (SITE_SIGN, SIGN_INSPECTION, SIGN_REMEDIATION)
