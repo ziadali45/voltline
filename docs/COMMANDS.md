@@ -80,6 +80,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `site-sign`, `sign-inspection`, `sign-remediation`,
 `waste-contract`, `waste-collection`,
 `weather-alert`, `contingency-plan`, `site-closure`,
+`rental-vehicle`, `rental-booking`, `rental-damage`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
