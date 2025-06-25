@@ -13,6 +13,8 @@ from datetime import date
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
+    count_by,
     insert,
     load,
     require_positive_cents,
@@ -118,3 +120,60 @@ def return_vehicle(conn: sqlite3.Connection, booking_id: int, *,
         apply(conn, "rental_vehicle", as_int(vehicle, "id"), actor,
               status="available", odometer_km=odometer_km)
         return result
+
+
+def report_damage(conn: sqlite3.Connection, booking_id: int, *,
+                  actor: str, description: str, repair_cents: int,
+                  reported_on: date) -> Record:
+    """Report damage on a returned booking."""
+    require_positive_cents(repair_cents, "repair cost")
+    stated = require_text(description, "damage states what broke",
+                          code="blank_damage")
+    with transaction(conn):
+        booking = load(conn, "rental_booking", booking_id)
+        require_status(booking, "rental_booking", ("returned",),
+                       "report damage on")
+        return insert(conn, "rental_damage", actor,
+                      rental_booking_id=booking_id,
+                      status="reported", description=stated,
+                      repair_cents=repair_cents,
+                      reported_on=reported_on.isoformat())
+
+
+def charge_damage(conn: sqlite3.Connection, damage_id: int, *,
+                  actor: str) -> Record:
+    """Charge reported damage to the booking total."""
+    with transaction(conn):
+        damage = load(conn, "rental_damage", damage_id)
+        require_status(damage, "rental_damage", ("reported",),
+                       "charge")
+        booking = load(conn, "rental_booking",
+                       as_int(damage, "rental_booking_id"))
+        result = apply(conn, "rental_damage", damage_id, actor,
+                       status="charged")
+        apply(conn, "rental_booking", as_int(booking, "id"), actor,
+              charge_cents=(as_int(booking, "charge_cents")
+                            + as_int(damage, "repair_cents")))
+        return result
+
+
+def rental_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Bookings, charges and damage in a period."""
+    rental_period = checked_period(start, end)
+    bookings = conn.execute(
+        "SELECT status, charge_cents FROM rental_bookings"
+        " WHERE starts_on >= ? AND starts_on <= ?",
+        (rental_period[0], rental_period[1])).fetchall()
+    damages = conn.execute(
+        "SELECT status, repair_cents FROM rental_damages"
+        " WHERE reported_on >= ? AND reported_on <= ?",
+        (rental_period[0], rental_period[1])).fetchall()
+    return {"period": rental_period,
+            "booking_count": len(bookings),
+            "bookings_by_status": count_by(
+                row["status"] for row in bookings),
+            "charged_cents": sum(int(row["charge_cents"] or 0)
+                                 for row in bookings),
+            "damage_count": len(damages),
+            "damage_cents": sum(int(row["repair_cents"])
+                                for row in damages)}
