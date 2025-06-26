@@ -44,8 +44,7 @@ TAX_RATE = entity(
     ref_to("tax_jurisdiction"), status(RATE_STATUSES, "active"),
     enum("category", TAX_CATEGORIES, required=True, indexed=True),
     integer("rate_bps", required=True, minimum=0, maximum=10000),
-    day("starts_on", required=True, indexed=True),
-    day("ends_on", indexed=True),
+    day("starts_on", required=True, indexed=True), day("ends_on", indexed=True),
     text("legal_reference", max_length=200))
 
 TAX_FILING = entity(
@@ -55,12 +54,10 @@ TAX_FILING = entity(
     day("period_start", required=True, indexed=True), day("period_end", required=True),
     integer("session_count", default=0, minimum=0, protected=True),
     cents("taxable_cents", default=0, minimum=0, protected=True),
-    cents("tax_cents", default=0, minimum=0, protected=True),
-    day("due_on", protected=True),
+    cents("tax_cents", default=0, minimum=0, protected=True), day("due_on", protected=True),
     day("filed_on", protected=True),
     text("filing_reference", max_length=120, protected=True),
-    day("paid_on", protected=True),
-    text("amendment_reason", max_length=500, protected=True),
+    day("paid_on", protected=True), text("amendment_reason", max_length=500, protected=True),
     unique_together=(("tax_jurisdiction_id", "period_start", "period_end"),))
 
 TAX_ENTITIES = (TAX_JURISDICTION, TAX_RATE, TAX_FILING)

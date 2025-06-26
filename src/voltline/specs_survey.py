@@ -37,9 +37,7 @@ SURVEY_FOLLOWUP = entity(
     "survey_followup", "survey_followups",
     "A task to contact a detractor from a response.",
     ref_to("survey_response"), status(FOLLOWUP_STATUSES, "open"),
-    text("owner", required=True, max_length=120),
-    day("due_on", required=True, indexed=True),
-    day("resolved_on", protected=True),
-    text("resolution_note", max_length=500, protected=True))
+    text("owner", required=True, max_length=120), day("due_on", required=True, indexed=True),
+    day("resolved_on", protected=True), text("resolution_note", max_length=500, protected=True))
 
 SURVEY_ENTITIES = (SURVEY_CAMPAIGN, SURVEY_RESPONSE, SURVEY_FOLLOWUP)
