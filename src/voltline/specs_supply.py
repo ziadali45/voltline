@@ -43,8 +43,7 @@ SUPPLY_BILL = entity(
     cents("variance_cents", default=0, protected=True),
     status(BILL_STATUSES, "received"),
     day("due_on", indexed=True),
-    text("dispute_reason", max_length=500, protected=True),
-    day("paid_on", protected=True))
+    text("dispute_reason", max_length=500, protected=True), day("paid_on", protected=True))
 
 RATE_CHANGE = entity(
     "rate_change", "rate_changes",
