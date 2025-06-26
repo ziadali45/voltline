@@ -38,10 +38,8 @@ EXPORT_SETTLEMENT = entity(
     "A month's exported energy priced for payment.",
     ref_to("solar_array"), status(SETTLEMENT_STATUSES, "draft"),
     day("period_start", required=True), day("period_end", required=True,
-                                            indexed=True),
-    mwh("exported_mwh", protected=True),
-    cents("rate_cents_per_kwh", required=True, minimum=0),
-    cents("amount_cents", protected=True),
+                                            indexed=True), mwh("exported_mwh", protected=True),
+    cents("rate_cents_per_kwh", required=True, minimum=0), cents("amount_cents", protected=True),
     day("paid_on", protected=True))
 
 SOLAR_ENTITIES = (SOLAR_ARRAY, GENERATION_READING, EXPORT_SETTLEMENT)
