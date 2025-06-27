@@ -81,6 +81,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `waste-contract`, `waste-collection`,
 `weather-alert`, `contingency-plan`, `site-closure`,
 `rental-vehicle`, `rental-booking`, `rental-damage`,
+`document-record`, `document-version`, `retention-policy`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
