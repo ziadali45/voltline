@@ -13,12 +13,17 @@ from datetime import date
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
+    count_by,
+    horizon_after,
+    horizon_window,
     insert,
     load,
     require_status,
     require_text,
+    transition,
 )
-from voltline.errors import ValidationError
+from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
 
 DOCUMENT_KINDS = ("policy", "procedure", "contract", "certificate",
@@ -91,3 +96,59 @@ def approve_version(conn: sqlite3.Connection, version_id: int, *,
               current_version=as_int(version, "version"))
         return result
 
+
+
+def archive_document(conn: sqlite3.Connection, document_id: int, *,
+                     actor: str) -> Record:
+    """Archive a document out of the live register."""
+    return transition(conn, "document_record", document_id,
+                      actor=actor, allowed=("draft", "current"),
+                      target="archived", verb="archive")
+
+
+def set_retention(conn: sqlite3.Connection, *, actor: str, kind: str,
+                  keep_years: int, disposal: str) -> Record:
+    """Set the retention policy for a document class."""
+    if kind not in DOCUMENT_KINDS:
+        raise ValidationError(f"unknown document kind {kind!r}",
+                              code="bad_document_kind")
+    if keep_years < 1:
+        raise ValidationError("retention is at least a year",
+                              code="bad_keep_years")
+    disposal_route = require_text(disposal,
+                                  "a policy states disposal",
+                                  code="blank_disposal")
+    with transaction(conn):
+        clash = conn.execute(
+            "SELECT id FROM retention_policies WHERE kind = ?"
+            " AND status = 'active'", (kind,)).fetchone()
+        if clash is not None:
+            raise StateError(f"{kind} already has a retention policy",
+                             code="policy_exists")
+        return insert(conn, "retention_policy", actor, status="active",
+                      kind=kind, keep_years=keep_years,
+                      disposal=disposal_route)
+
+
+def reviews_due(conn: sqlite3.Connection, today: date, *,
+                within_days: int = 30) -> Record:
+    """Current documents whose review falls in the horizon."""
+    window = horizon_window(today, within_days)
+    rows = conn.execute(
+        "SELECT * FROM document_records WHERE status = 'current'"
+        " AND review_due_on <= ? ORDER BY review_due_on",
+        (horizon_after(today, within_days).isoformat(),)).fetchall()
+    return {"document_count": len(rows), **window,
+            "documents": [dict(row) for row in rows]}
+
+
+def document_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Documents by kind and status with review load."""
+    document_period = checked_period(start, end)
+    rows = conn.execute(
+        "SELECT kind, status FROM document_records"
+        " WHERE review_due_on >= ? AND review_due_on <= ?",
+        (document_period[0], document_period[1])).fetchall()
+    return {"period": document_period, "document_count": len(rows),
+            "by_kind": count_by(row["kind"] for row in rows),
+            "by_status": count_by(row["status"] for row in rows)}
