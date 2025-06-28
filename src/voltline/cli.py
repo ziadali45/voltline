@@ -28,6 +28,7 @@ from voltline.cli_competitor import COMPETITOR_VERBS
 from voltline.cli_connectivity import CONNECTIVITY_VERBS
 from voltline.cli_debt import DEBT_VERBS
 from voltline.cli_disputes import DISPUTE_VERBS
+from voltline.cli_document import DOCUMENT_VERBS
 from voltline.cli_entities import register_entity_commands
 from voltline.cli_expansion import EXPANSION_VERBS
 from voltline.cli_expense import EXPENSE_VERBS
@@ -146,6 +147,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     WASTE_VERBS,
     WEATHER_VERBS,
     RENTAL_VERBS,
+    DOCUMENT_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
