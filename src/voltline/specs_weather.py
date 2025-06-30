@@ -21,8 +21,7 @@ WEATHER_ALERT = entity(
     enum("kind", ALERT_KINDS, required=True, indexed=True),
     enum("severity", SEVERITIES, required=True, indexed=True),
     text("region", required=True, max_length=120, indexed=True),
-    day("starts_on", required=True), day("ends_on", required=True,
-                                         indexed=True),
+    day("starts_on", required=True), day("ends_on", required=True, indexed=True),
     text("guidance", max_length=500))
 
 CONTINGENCY_PLAN = entity(
@@ -39,8 +38,7 @@ SITE_CLOSURE = entity(
     "A weather closure of a site with its reopening.",
     ref_to("site"), ref_to("weather_alert", required=False),
     status(CLOSURE_STATUSES, "closed"),
-    text("reason", required=True, max_length=500),
-    day("closed_on", required=True, indexed=True),
+    text("reason", required=True, max_length=500), day("closed_on", required=True, indexed=True),
     day("reopened_on", protected=True))
 
 WEATHER_ENTITIES = (WEATHER_ALERT, CONTINGENCY_PLAN, SITE_CLOSURE)

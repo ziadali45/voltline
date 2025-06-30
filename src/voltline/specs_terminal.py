@@ -47,7 +47,6 @@ TERMINAL_SETTLEMENT = entity(
     cents("refund_cents", default=0, minimum=0, protected=True),
     cents("fee_cents", default=0, minimum=0, protected=True),
     cents("net_cents", default=0, minimum=0, protected=True),
-    day("paid_on", protected=True),
-    unique_together=(("payment_terminal_id", "settlement_day"),))
+    day("paid_on", protected=True), unique_together=(("payment_terminal_id", "settlement_day"),))
 
 TERMINAL_ENTITIES = (PAYMENT_TERMINAL, TERMINAL_SALE, TERMINAL_SETTLEMENT)
