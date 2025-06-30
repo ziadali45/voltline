@@ -10,8 +10,7 @@ from __future__ import annotations
 from voltline.spec import cents, day, entity, enum, integer, ref_to, status, text
 
 CONTRACT_STATUSES = ("active", "suspended", "ended")
-WASTE_STREAMS = ("general", "recycling", "hazardous", "food",
-                 "electrical")
+WASTE_STREAMS = ("general", "recycling", "hazardous", "food", "electrical")
 COLLECTION_STATUSES = ("scheduled", "collected", "missed", "cancelled")
 
 WASTE_CONTRACT = entity(
@@ -29,8 +28,7 @@ WASTE_COLLECTION = entity(
     "One scheduled or completed waste collection.",
     ref_to("waste_contract"), status(COLLECTION_STATUSES, "scheduled"),
     enum("stream", WASTE_STREAMS, required=True, indexed=True),
-    day("scheduled_on", required=True, indexed=True),
-    day("collected_on", protected=True),
+    day("scheduled_on", required=True, indexed=True), day("collected_on", protected=True),
     integer("weight_kg", default=0, minimum=0, protected=True))
 
 WASTE_ENTITIES = (WASTE_CONTRACT, WASTE_COLLECTION)
