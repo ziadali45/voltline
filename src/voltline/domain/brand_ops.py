@@ -1,0 +1,115 @@
+"""Brand operations: marks, domains and licences.
+
+Renewals extend expiry from the current expiry date, not the
+payment date, so early renewal never shortens protection.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date, timedelta
+
+from voltline.domain.common import (
+    apply,
+    insert,
+    load,
+    require_status,
+    require_text,
+    transition,
+)
+from voltline.errors import StateError, ValidationError
+from voltline.store import Record, transaction
+
+
+def file_trademark(conn: sqlite3.Connection, *, actor: str, mark: str,
+                   jurisdiction: str, classes: str, filed_on: date,
+                   expires_on: date) -> Record:
+    """File a trade mark application."""
+    if expires_on < filed_on:
+        raise ValidationError("a mark cannot expire before filing",
+                              code="mark_expires_before_filed")
+    mark_text = require_text(mark, "a mark states its text",
+                             code="blank_mark")
+    mark_jurisdiction = require_text(
+        jurisdiction, "a mark names its jurisdiction",
+        code="blank_jurisdiction")
+    mark_classes = require_text(classes, "a mark lists its classes",
+                                code="blank_classes")
+    with transaction(conn):
+        return insert(conn, "trademark", actor, status="pending",
+                      mark=mark_text, jurisdiction=mark_jurisdiction,
+                      classes=mark_classes,
+                      filed_on=filed_on.isoformat(),
+                      expires_on=expires_on.isoformat())
+
+
+def register_mark(conn: sqlite3.Connection, mark_id: int, *,
+                  actor: str) -> Record:
+    """Mark an application registered."""
+    return transition(conn, "trademark", mark_id, actor=actor,
+                      allowed=("pending", "opposed"),
+                      target="registered", verb="register")
+
+
+def renew_mark(conn: sqlite3.Connection, mark_id: int, *,
+               actor: str, years: int = 10) -> Record:
+    """Renew a registered mark from its current expiry."""
+    if years < 1:
+        raise ValidationError("renewal is at least a year",
+                              code="bad_renewal_years")
+    with transaction(conn):
+        mark = load(conn, "trademark", mark_id)
+        require_status(mark, "trademark", ("registered",), "renew")
+        expiry = date.fromisoformat(str(mark["expires_on"]))
+        return apply(conn, "trademark", mark_id, actor,
+                     expires_on=(expiry + timedelta(
+                         days=365 * years)).isoformat())
+
+
+def register_domain(conn: sqlite3.Connection, *, actor: str,
+                    domain: str, registrar: str,
+                    registered_on: date, expires_on: date,
+                    renewal_cents: int = 0) -> Record:
+    """Record a domain registration."""
+    if expires_on < registered_on:
+        raise ValidationError("a domain cannot expire before "
+                              "registration",
+                              code="domain_expires_before_registered")
+    domain_name = require_text(domain, "a registration names its "
+                               "domain", code="blank_domain").lower()
+    if "." not in domain_name:
+        raise ValidationError("a domain contains a dot",
+                              code="bad_domain")
+    domain_registrar = require_text(
+        registrar, "a registration names its registrar",
+        code="blank_registrar")
+    with transaction(conn):
+        clash = conn.execute(
+            "SELECT id FROM domain_registrations WHERE domain = ?",
+            (domain_name,)).fetchone()
+        if clash is not None:
+            raise StateError(f"domain {domain_name} already held",
+                             code="domain_held")
+        return insert(conn, "domain_registration", actor,
+                      status="active", domain=domain_name,
+                      registrar=domain_registrar,
+                      registered_on=registered_on.isoformat(),
+                      expires_on=expires_on.isoformat(),
+                      renewal_cents=renewal_cents)
+
+
+def renew_domain(conn: sqlite3.Connection, domain_id: int, *,
+                 actor: str, years: int = 1) -> Record:
+    """Renew a domain from its current expiry."""
+    if years < 1:
+        raise ValidationError("renewal is at least a year",
+                              code="bad_renewal_years")
+    with transaction(conn):
+        domain = load(conn, "domain_registration", domain_id)
+        require_status(domain, "domain_registration",
+                       ("active", "expiring"), "renew")
+        expiry = date.fromisoformat(str(domain["expires_on"]))
+        return apply(conn, "domain_registration", domain_id, actor,
+                     status="active",
+                     expires_on=(expiry + timedelta(
+                         days=365 * years)).isoformat())
