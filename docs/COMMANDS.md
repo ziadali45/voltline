@@ -83,6 +83,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `rental-vehicle`, `rental-booking`, `rental-damage`,
 `document-record`, `document-version`, `retention-policy`,
 `trademark`, `domain-registration`, `licence-agreement`,
+`emergency-drill`, `drill-finding`, `evacuation-plan`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
