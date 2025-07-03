@@ -60,15 +60,13 @@ def renew_mark(conn: sqlite3.Connection, mark_id: int, *,
                actor: str, years: int = 10) -> Record:
     """Renew a registered mark from its current expiry."""
     if years < 1:
-        raise ValidationError("renewal is at least a year",
-                              code="bad_renewal_years")
+        raise ValidationError("renewal is at least a year", code="bad_renewal_years")
     with transaction(conn):
         mark = load(conn, "trademark", mark_id)
         require_status(mark, "trademark", ("registered",), "renew")
         expiry = date.fromisoformat(str(mark["expires_on"]))
         return apply(conn, "trademark", mark_id, actor,
-                     expires_on=(expiry + timedelta(
-                         days=365 * years)).isoformat())
+                     expires_on=(expiry + timedelta( days=365 * years)).isoformat())
 
 
 def register_domain(conn: sqlite3.Connection, *, actor: str,
@@ -99,24 +97,21 @@ def register_domain(conn: sqlite3.Connection, *, actor: str,
                       status="active", domain=domain_name,
                       registrar=domain_registrar,
                       registered_on=registered_on.isoformat(),
-                      expires_on=expires_on.isoformat(),
-                      renewal_cents=renewal_cents)
+                      expires_on=expires_on.isoformat(), renewal_cents=renewal_cents)
 
 
 def renew_domain(conn: sqlite3.Connection, domain_id: int, *,
                  actor: str, years: int = 1) -> Record:
     """Renew a domain from its current expiry."""
     if years < 1:
-        raise ValidationError("renewal is at least a year",
-                              code="bad_renewal_years")
+        raise ValidationError("renewal is at least a year", code="bad_renewal_years")
     with transaction(conn):
         domain = load(conn, "domain_registration", domain_id)
         require_status(domain, "domain_registration",
                        ("active", "expiring"), "renew")
         expiry = date.fromisoformat(str(domain["expires_on"]))
         return apply(conn, "domain_registration", domain_id, actor,
-                     status="active",
-                     expires_on=(expiry + timedelta(
+                     status="active", expires_on=(expiry + timedelta(
                          days=365 * years)).isoformat())
 
 
@@ -142,8 +137,7 @@ def licence_brand(conn: sqlite3.Connection, *, actor: str,
                       trademark_id=linked_mark_id, status="draft",
                       licensee=named_licensee,
                       royalty_bps=royalty_bps,
-                      starts_on=starts_on.isoformat(),
-                      ends_on=ends_on.isoformat())
+                      starts_on=starts_on.isoformat(), ends_on=ends_on.isoformat())
 
 
 def activate_licence(conn: sqlite3.Connection, licence_id: int, *,
@@ -154,19 +148,16 @@ def activate_licence(conn: sqlite3.Connection, licence_id: int, *,
                       target="active", verb="activate")
 
 
-def renewals_due(conn: sqlite3.Connection, today: date, *,
-                 within_days: int = 90) -> Record:
+def renewals_due(conn: sqlite3.Connection, today: date, *, within_days: int = 90) -> Record:
     """Marks and domains expiring inside the horizon."""
     window = horizon_window(today, within_days)
     horizon = horizon_after(today, within_days).isoformat()
     marks = conn.execute(
         "SELECT * FROM trademarks WHERE status = 'registered'"
-        " AND expires_on <= ? ORDER BY expires_on",
-        (horizon,)).fetchall()
+        " AND expires_on <= ? ORDER BY expires_on", (horizon,)).fetchall()
     domains = conn.execute(
         "SELECT * FROM domain_registrations WHERE status = 'active'"
-        " AND expires_on <= ? ORDER BY expires_on",
-        (horizon,)).fetchall()
+        " AND expires_on <= ? ORDER BY expires_on", (horizon,)).fetchall()
     return {"mark_count": len(marks), "domain_count": len(domains),
             **window, "marks": [dict(row) for row in marks],
             "domains": [dict(row) for row in domains]}
@@ -177,12 +168,10 @@ def brand_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     brand_period = checked_period(start, end)
     marks = conn.execute(
         "SELECT status, jurisdiction FROM trademarks"
-        " WHERE expires_on >= ? AND expires_on <= ?",
-        (brand_period[0], brand_period[1])).fetchall()
+        " WHERE expires_on >= ? AND expires_on <= ?", (brand_period[0], brand_period[1])).fetchall()
     domains = conn.execute(
         "SELECT status, renewal_cents FROM domain_registrations"
-        " WHERE expires_on >= ? AND expires_on <= ?",
-        (brand_period[0], brand_period[1])).fetchall()
+        " WHERE expires_on >= ? AND expires_on <= ?", (brand_period[0], brand_period[1])).fetchall()
     return {"period": brand_period, "mark_count": len(marks),
             "marks_by_jurisdiction": count_by(
                 row["jurisdiction"] for row in marks),

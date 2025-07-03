@@ -288,8 +288,7 @@ def commissioning_report(conn: sqlite3.Connection, start: date, end: date) -> Re
     for row in projects:
         if row["accepted_on"]:
             late_days.append(max(0, (date.fromisoformat(str(row["accepted_on"]))
-                                     - date.fromisoformat(
-                                         str(row["planned_on"]))).days))
+                                     - date.fromisoformat( str(row["planned_on"]))).days))
     checks = conn.execute(
         "SELECT kind, status, attempt FROM commissioning_checks"
         " WHERE checked_at >= ? AND checked_at < ?",
