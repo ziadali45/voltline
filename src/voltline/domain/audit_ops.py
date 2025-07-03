@@ -60,8 +60,7 @@ def raise_finding(conn: sqlite3.Connection, audit_id: int, *, actor: str,
                   raised_on: date) -> Record:
     """Raise a finding on an audit in progress."""
     if severity not in SEVERITIES:
-        raise ValidationError(f"unknown severity {severity!r}",
-                              code="bad_severity")
+        raise ValidationError(f"unknown severity {severity!r}", code="bad_severity")
     finding_title = require_text(title, "a finding carries a title",
                                  code="blank_finding_title")
     finding_evidence = require_text(evidence, "a finding cites evidence",
@@ -165,8 +164,7 @@ def close_audit(conn: sqlite3.Connection, audit_id: int, *, actor: str,
 def sweep_overdue_actions(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Mark open corrective actions past their due date overdue."""
     ids = sweep_due(conn, "audit_action", actor=actor,
-                    date_field="due_on", before=today,
-                    from_statuses=("open",), target="overdue")
+                    date_field="due_on", before=today, from_statuses=("open",), target="overdue")
     return {"today": today.isoformat(), "overdue": len(ids)}
 
 
