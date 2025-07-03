@@ -86,8 +86,7 @@ def revoke_credential(conn: sqlite3.Connection, credential_id: int, *, actor: st
 def sweep_expired_credentials(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Mark active or blocked credentials past expiry as expired."""
     ids = sweep_due(conn, "access_credential", actor=actor,
-                    date_field="expires_on", before=today,
-                    from_statuses=("active", "blocked"),
+                    date_field="expires_on", before=today, from_statuses=("active", "blocked"),
                     target="expired")
     return {"expired": len(ids), "today": today.isoformat()}
 

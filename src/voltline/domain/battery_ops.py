@@ -51,8 +51,7 @@ def register_passport(conn: sqlite3.Connection, *, actor: str,
         raise ValidationError(f"unknown chemistry {chemistry!r}",
                               code="bad_chemistry")
     if capacity_mwh < 1:
-        raise ValidationError("capacity must be positive",
-                              code="bad_capacity")
+        raise ValidationError("capacity must be positive", code="bad_capacity")
     battery_serial = require_text(serial, "a battery carries its serial",
                                   code="blank_battery_serial")
     with transaction(conn):

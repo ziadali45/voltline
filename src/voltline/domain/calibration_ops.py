@@ -294,8 +294,7 @@ def calibration_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
               if row["max_error_bps"] is not None]
     certificates = conn.execute(
         "SELECT status FROM calibration_certificates"
-        " WHERE issued_on >= ? AND issued_on <= ?",
-        (start.isoformat(), end.isoformat())).fetchall()
+        " WHERE issued_on >= ? AND issued_on <= ?", (start.isoformat(), end.isoformat())).fetchall()
     return {"period": checked_period(start, end), "calibrations": len(rows),
             "by_status": count_by(row["status"] for row in rows), "pass_permille": permille_of(
                 sum(1 for row in verdicts if row["status"] == "passed"),
