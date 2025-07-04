@@ -30,6 +30,7 @@ from voltline.cli_connectivity import CONNECTIVITY_VERBS
 from voltline.cli_debt import DEBT_VERBS
 from voltline.cli_disputes import DISPUTE_VERBS
 from voltline.cli_document import DOCUMENT_VERBS
+from voltline.cli_drill import DRILL_VERBS
 from voltline.cli_entities import register_entity_commands
 from voltline.cli_expansion import EXPANSION_VERBS
 from voltline.cli_expense import EXPENSE_VERBS
@@ -150,6 +151,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     RENTAL_VERBS,
     DOCUMENT_VERBS,
     BRAND_VERBS,
+    DRILL_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
