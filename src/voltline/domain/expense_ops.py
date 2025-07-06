@@ -59,8 +59,7 @@ def add_item(conn: sqlite3.Connection, claim_id: int, *, actor: str,
         code="blank_item_description")
     with transaction(conn):
         claim = load(conn, "expense_claim", claim_id)
-        require_status(claim, "expense_claim", ("draft",),
-                       "add items to")
+        require_status(claim, "expense_claim", ("draft",), "add items to")
         if not str(claim["period_start"]) <= spent_on.isoformat() \
                 <= str(claim["period_end"]):
             raise ValidationError("item date is outside the claim "
@@ -69,8 +68,7 @@ def add_item(conn: sqlite3.Connection, claim_id: int, *, actor: str,
                       expense_claim_id=claim_id, status="claimed",
                       category=category,
                       description=item_description,
-                      amount_cents=amount_cents,
-                      spent_on=spent_on.isoformat(),
+                      amount_cents=amount_cents, spent_on=spent_on.isoformat(),
                       receipt_ref=receipt_ref)
         apply(conn, "expense_claim", claim_id, actor,
               total_cents=as_int(claim, "total_cents") + amount_cents)
@@ -85,8 +83,7 @@ def void_item(conn: sqlite3.Connection, item_id: int, *,
         require_status(item, "expense_item", ("claimed",), "void")
         claim = load(conn, "expense_claim",
                      as_int(item, "expense_claim_id"))
-        require_status(claim, "expense_claim", ("draft",),
-                       "void items on")
+        require_status(claim, "expense_claim", ("draft",), "void items on")
         result = apply(conn, "expense_item", item_id, actor,
                        status="void")
         apply(conn, "expense_claim", as_int(claim, "id"), actor,
@@ -115,8 +112,7 @@ def submit_claim(conn: sqlite3.Connection, claim_id: int, *,
             raise StateError(
                 f"{len(missing)} items over the receipt threshold "
                 "lack receipts", code="receipt_missing")
-        return apply(conn, "expense_claim", claim_id, actor,
-                     status="submitted",
+        return apply(conn, "expense_claim", claim_id, actor, status="submitted",
                      submitted_on=submitted_on.isoformat())
 
 
@@ -132,8 +128,7 @@ def approve_claim(conn: sqlite3.Connection, claim_id: int, *,
         if named_approver == str(claim["claimant"]):
             raise StateError("a claimant cannot approve their own "
                              "claim", code="self_approval")
-        return apply(conn, "expense_claim", claim_id, actor,
-                     status="approved")
+        return apply(conn, "expense_claim", claim_id, actor, status="approved")
 
 
 def reject_claim(conn: sqlite3.Connection, claim_id: int, *,
@@ -187,8 +182,7 @@ def book_travel(conn: sqlite3.Connection, *, actor: str, kind: str,
                       traveller=named_traveller,
                       reference=booking_reference,
                       cost_cents=cost_cents,
-                      starts_on=starts_on.isoformat(),
-                      ends_on=ends_on.isoformat())
+                      starts_on=starts_on.isoformat(), ends_on=ends_on.isoformat())
 
 
 def cancel_booking(conn: sqlite3.Connection, booking_id: int, *,
