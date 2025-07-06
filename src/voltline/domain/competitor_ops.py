@@ -79,8 +79,7 @@ def observe_price(conn: sqlite3.Connection, competitor_id: int, *,
         return insert(conn, "price_observation", actor,
                       competitor_id=competitor_id, status="recorded",
                       source=source, connector_class=observed_class,
-                      price_cents_per_kwh=price_cents_per_kwh,
-                      session_fee_cents=session_fee_cents,
+                      price_cents_per_kwh=price_cents_per_kwh, session_fee_cents=session_fee_cents,
                       observed_on=observed_on.isoformat(),
                       location=location)
 
