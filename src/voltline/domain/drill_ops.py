@@ -51,8 +51,7 @@ def hold_drill(conn: sqlite3.Connection, drill_id: int, *,
         raise ValidationError("evacuation time must be positive",
                               code="bad_evacuation_minutes")
     if not 0 <= score <= 100:
-        raise ValidationError("score sits outside 0..100",
-                              code="bad_drill_score")
+        raise ValidationError("score sits outside 0..100", code="bad_drill_score")
     with transaction(conn):
         drill = load(conn, "emergency_drill", drill_id)
         require_status(drill, "emergency_drill", ("scheduled",),
@@ -109,8 +108,7 @@ def approve_plan(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         plan_site = load(conn, "site", site_id)
         return insert(conn, "evacuation_plan", actor,
-                      site_id=as_int(plan_site, "id"),
-                      status="approved", assembly_point=point,
+                      site_id=as_int(plan_site, "id"), status="approved", assembly_point=point,
                       warden=named_warden,
                       reviewed_on=reviewed_on.isoformat(),
                       review_due_on=review_due_on.isoformat())
@@ -125,14 +123,12 @@ def drill_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (drill_period[0], drill_period[1])).fetchall()
     findings = conn.execute(
         "SELECT status FROM drill_findings WHERE due_on >= ?"
-        " AND due_on <= ?",
-        (drill_period[0], drill_period[1])).fetchall()
+        " AND due_on <= ?", (drill_period[0], drill_period[1])).fetchall()
     scores = [int(row["score"] or 0) for row in drills]
     return {"period": drill_period, "drill_count": len(drills),
             "drills_by_kind": count_by(row["kind"] for row in drills),
             "participants": sum(int(row["participants"])
                                 for row in drills),
             "mean_score": round(sum(scores) / len(scores))
-            if scores else 0,
-            "findings_by_status": count_by(
+            if scores else 0, "findings_by_status": count_by(
                 row["status"] for row in findings)}

@@ -61,8 +61,7 @@ def agree_plan(conn: sqlite3.Connection, case_id: int, *, actor: str,
     with transaction(conn):
         case = load(conn, "debt_case", case_id)
         require_status(case, "debt_case", ("open",), "agree a plan for")
-        outstanding = (as_int(case, "balance_cents")
-                       - as_int(case, "recovered_cents"))
+        outstanding = (as_int(case, "balance_cents") - as_int(case, "recovered_cents"))
         each = outstanding // instalment_count
         if each < 1:
             raise ValidationError("instalments would be under a cent",
@@ -71,8 +70,7 @@ def agree_plan(conn: sqlite3.Connection, case_id: int, *, actor: str,
                       debt_case_id=case_id, status="active",
                       instalment_count=instalment_count,
                       instalment_cents=each,
-                      starts_on=starts_on.isoformat(),
-                      ends_on=(starts_on + timedelta(
+                      starts_on=starts_on.isoformat(), ends_on=(starts_on + timedelta(
                           days=30 * (instalment_count - 1))).isoformat())
         for sequence in range(1, instalment_count + 1):
             amount = each if sequence < instalment_count else \
@@ -96,8 +94,7 @@ def record_payment(conn: sqlite3.Connection, case_id: int, *,
         case = load(conn, "debt_case", case_id)
         require_status(case, "debt_case", ("open", "plan_agreed"),
                        "pay")
-        outstanding = (as_int(case, "balance_cents")
-                       - as_int(case, "recovered_cents"))
+        outstanding = (as_int(case, "balance_cents") - as_int(case, "recovered_cents"))
         if amount_cents > outstanding:
             raise ValidationError("payment exceeds the outstanding "
                                   "balance", code="overpayment")
@@ -115,16 +112,14 @@ def record_payment(conn: sqlite3.Connection, case_id: int, *,
             applied = min(owed, remaining)
             paid_total = int(row["paid_cents"]) + applied
             apply(conn, "plan_instalment", int(row["id"]), actor,
-                  paid_cents=paid_total,
-                  status="paid" if paid_total >= int(row["amount_cents"])
+                  paid_cents=paid_total, status="paid" if paid_total >= int(row["amount_cents"])
                   else "due",
                   paid_on=paid_on.isoformat()
                   if paid_total >= int(row["amount_cents"]) else None)
             remaining -= applied
         recovered = as_int(case, "recovered_cents") + amount_cents
         settled = recovered >= as_int(case, "balance_cents")
-        return apply(conn, "debt_case", case_id, actor,
-                     recovered_cents=recovered,
+        return apply(conn, "debt_case", case_id, actor, recovered_cents=recovered,
                      status="settled" if settled else case["status"],
                      closed_on=paid_on.isoformat() if settled else None)
 
@@ -155,8 +150,7 @@ def sweep_instalments(conn: sqlite3.Connection, *, actor: str,
     """Mark due instalments past their day overdue; default plans."""
     with transaction(conn):
         ids = sweep_due(conn, "plan_instalment", actor=actor,
-                        date_field="due_on", before=today,
-                        from_statuses=("due",), target="overdue")
+                        date_field="due_on", before=today, from_statuses=("due",), target="overdue")
         return {"today": today.isoformat(), "marked_overdue": len(ids)}
 
 
@@ -204,8 +198,7 @@ def debt_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     debt_period = checked_period(start, end)
     rows = conn.execute(
         "SELECT status, balance_cents, recovered_cents FROM debt_cases"
-        " WHERE opened_on >= ? AND opened_on <= ?",
-        (debt_period[0], debt_period[1])).fetchall()
+        " WHERE opened_on >= ? AND opened_on <= ?", (debt_period[0], debt_period[1])).fetchall()
     balance = sum(row["balance_cents"] for row in rows)
     recovered = sum(row["recovered_cents"] for row in rows)
     return {"period": debt_period, "case_count": len(rows),

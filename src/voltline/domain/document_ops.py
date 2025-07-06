@@ -26,8 +26,7 @@ from voltline.domain.common import (
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
 
-DOCUMENT_KINDS = ("policy", "procedure", "contract", "certificate",
-                  "manual", "record")
+DOCUMENT_KINDS = ("policy", "procedure", "contract", "certificate", "manual", "record")
 
 
 def register_document(conn: sqlite3.Connection, *, actor: str,
@@ -35,8 +34,7 @@ def register_document(conn: sqlite3.Connection, *, actor: str,
                       review_due_on: date) -> Record:
     """Register a controlled document."""
     if kind not in DOCUMENT_KINDS:
-        raise ValidationError(f"unknown document kind {kind!r}",
-                              code="bad_document_kind")
+        raise ValidationError(f"unknown document kind {kind!r}", code="bad_document_kind")
     document_title = require_text(title, "a document carries its title",
                                   code="blank_document_title")
     document_owner = require_text(owner, "a document names its owner",
@@ -110,8 +108,7 @@ def set_retention(conn: sqlite3.Connection, *, actor: str, kind: str,
                   keep_years: int, disposal: str) -> Record:
     """Set the retention policy for a document class."""
     if kind not in DOCUMENT_KINDS:
-        raise ValidationError(f"unknown document kind {kind!r}",
-                              code="bad_document_kind")
+        raise ValidationError(f"unknown document kind {kind!r}", code="bad_document_kind")
     if keep_years < 1:
         raise ValidationError("retention is at least a year",
                               code="bad_keep_years")
