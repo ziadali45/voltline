@@ -162,8 +162,7 @@ def sweep_quotes(conn: sqlite3.Connection, *, actor: str,
     ids = sweep_due(conn, "installation_quote", actor=actor,
                     date_field="expires_on", before=today,
                     from_statuses=("sent",), target="expired")
-    return {"today": today.isoformat(), "expired": len(ids),
-            "quote_ids": ids}
+    return {"today": today.isoformat(), "expired": len(ids), "quote_ids": ids}
 
 
 def schedule_visit(conn: sqlite3.Connection, quote_id: int, *,
@@ -192,8 +191,7 @@ def schedule_visit(conn: sqlite3.Connection, quote_id: int, *,
                       engineer=engineer)
 
 
-def complete_visit(conn: sqlite3.Connection, visit_id: int, *,
-                   actor: str, outcome_note: str,
+def complete_visit(conn: sqlite3.Connection, visit_id: int, *, actor: str, outcome_note: str,
                    charger_serial: str | None = None,
                    commissioned_kw: int | None = None) -> Record:
     """Complete a visit; installs record serial and power."""
@@ -256,8 +254,7 @@ def customer_installations(conn: sqlite3.Connection, customer_id: int,
             "quotes": len(quotes), "quotes_by_status": count_by(row["status"] for row in quotes),
             "accepted_cents": sum(int(row["total_cents"]) for row in quotes
                                   if row["status"] == "accepted"), "visits": len(visits),
-            "visits_by_status": count_by(row["status"] for row in visits),
-            "survey_ids": survey_ids}
+            "visits_by_status": count_by(row["status"] for row in visits), "survey_ids": survey_ids}
 
 
 def visits_due(conn: sqlite3.Connection, today: date, *,

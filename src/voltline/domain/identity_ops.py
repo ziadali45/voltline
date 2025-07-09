@@ -147,13 +147,10 @@ def checks_expiring(conn: sqlite3.Connection, today: date, *,
     rows = conn.execute(
         "SELECT id, customer_id, expires_on FROM identity_checks"
         " WHERE status = 'approved' AND expires_on <= ?"
-        " ORDER BY expires_on, id",
-        (check_horizon.isoformat(),)).fetchall()
+        " ORDER BY expires_on, id", (check_horizon.isoformat(),)).fetchall()
     expiring = [{"check_id": int(row["id"]),
-                 "customer_id": int(row["customer_id"]),
-                 "expires_on": str(row["expires_on"]),
-                 "overdue": str(row["expires_on"]) < today.isoformat()}
-                for row in rows]
+                 "customer_id": int(row["customer_id"]), "expires_on": str(row["expires_on"]),
+                 "overdue": str(row["expires_on"]) < today.isoformat()} for row in rows]
     return {**horizon_window(today, within_days), "expiring": expiring,
             "check_count": len(expiring)}
 
