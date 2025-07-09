@@ -36,14 +36,12 @@ OUTCOMES = ("confirmed", "cleared", "inconclusive")
 
 def open_case(conn: sqlite3.Connection, *, actor: str, customer_id: int,
               summary: str, opened_on: date,
-              exposure_cents: int = 0,
-              assigned_to: str | None = None) -> Record:
+              exposure_cents: int = 0, assigned_to: str | None = None) -> Record:
     """Open a fraud case for a customer with no live case."""
     summary = require_text(summary, "a fraud case states its summary",
                            code="blank_case_summary")
     if exposure_cents < 0:
-        raise ValidationError("exposure must not be negative",
-                              code="bad_exposure")
+        raise ValidationError("exposure must not be negative", code="bad_exposure")
     with transaction(conn):
         case_customer = load(conn, "customer", customer_id)
         live = conn.execute(
@@ -56,8 +54,7 @@ def open_case(conn: sqlite3.Connection, *, actor: str, customer_id: int,
                              code="case_already_open")
         return insert(conn, "fraud_case", actor, customer_id=customer_id,
                       status="open", summary=summary, risk_score=0,
-                      exposure_cents=exposure_cents,
-                      opened_on=opened_on.isoformat(),
+                      exposure_cents=exposure_cents, opened_on=opened_on.isoformat(),
                       assigned_to=assigned_to)
 
 
@@ -199,8 +196,7 @@ def sweep_holds(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     ids = sweep_due(conn, "account_hold", actor=actor,
                     date_field="expires_on", before=today,
                     from_statuses=("active",), target="expired")
-    return {"today": today.isoformat(), "expired": len(ids),
-            "hold_ids": ids}
+    return {"today": today.isoformat(), "expired": len(ids), "hold_ids": ids}
 
 
 def customer_risk(conn: sqlite3.Connection, customer_id: int, today: date) -> Record:
@@ -237,13 +233,11 @@ def holds_expiring(conn: sqlite3.Connection, today: date, *,
     rows = conn.execute(
         "SELECT id, customer_id, kind, expires_on FROM account_holds"
         " WHERE status = 'active' AND expires_on <= ?"
-        " ORDER BY expires_on, id",
-        (hold_horizon.isoformat(),)).fetchall()
+        " ORDER BY expires_on, id", (hold_horizon.isoformat(),)).fetchall()
     expiring = [{"hold_id": int(row["id"]),
                  "customer_id": int(row["customer_id"]), "kind": str(row["kind"]),
                  "expires_on": str(row["expires_on"]),
-                 "overdue": str(row["expires_on"]) < today.isoformat()}
-                for row in rows]
+                 "overdue": str(row["expires_on"]) < today.isoformat()} for row in rows]
     return {**horizon_window(today, within_days), "expiring": expiring, "hold_count": len(expiring)}
 
 
@@ -252,8 +246,7 @@ def fraud_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     fraud_period = checked_period(start, end)
     cases = conn.execute(
         "SELECT status, risk_score, exposure_cents FROM fraud_cases"
-        " WHERE opened_on >= ? AND opened_on <= ?",
-        (start.isoformat(), end.isoformat())).fetchall()
+        " WHERE opened_on >= ? AND opened_on <= ?", (start.isoformat(), end.isoformat())).fetchall()
     signals = conn.execute(
         "SELECT s.kind, s.source FROM fraud_signals s"
         " JOIN fraud_cases c ON c.id = s.fraud_case_id"

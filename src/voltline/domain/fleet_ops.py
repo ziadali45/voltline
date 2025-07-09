@@ -193,8 +193,7 @@ def assign_fleet_vehicle(
             f"assignment ends {ends_on} before it starts {starts_on}",
             code="assignment_window")
     if odometer_start_km < 0:
-        raise ValidationError("odometer must not be negative",
-                              code="negative_odometer")
+        raise ValidationError("odometer must not be negative", code="negative_odometer")
     with transaction(conn):
         driver = load(conn, "fleet_driver", fleet_driver_id)
         require_status(driver, "fleet_driver", ("active",), "assign a vehicle to")
