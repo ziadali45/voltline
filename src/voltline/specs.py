@@ -35,6 +35,7 @@ from voltline.specs_expense import EXPENSE_ENTITIES
 from voltline.specs_experiment import EXPERIMENT_ENTITIES
 from voltline.specs_finance import FINANCE_ENTITIES
 from voltline.specs_fleet import FLEET_ENTITIES
+from voltline.specs_forecast import FORECAST_ENTITIES
 from voltline.specs_fraud import FRAUD_ENTITIES
 from voltline.specs_grant import GRANT_ENTITIES
 from voltline.specs_grid import GRID_ENTITIES
@@ -137,6 +138,7 @@ ENTITIES: tuple[Entity, ...] = (
     *BRAND_ENTITIES,
     *DRILL_ENTITIES,
     *COMMUNITY_ENTITIES,
+    *FORECAST_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
