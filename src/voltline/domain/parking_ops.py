@@ -75,8 +75,7 @@ def issue_permit(conn: sqlite3.Connection, *, actor: str, site_id: int,
                       site_id=as_int(permit_site, "id"),
                       customer_id=holder_id, status="active",
                       plate=permit_plate, permit_type=permit_type,
-                      starts_on=starts_on.isoformat(),
-                      expires_on=expires_on.isoformat(),
+                      starts_on=starts_on.isoformat(), expires_on=expires_on.isoformat(),
                       fee_cents=fee_cents)
 
 
@@ -141,8 +140,7 @@ def issue_fine(conn: sqlite3.Connection, *, actor: str, site_id: int,
                       site_id=as_int(fine_site, "id"),
                       customer_id=fined_id, status="open",
                       plate=fine_plate, reason=reason,
-                      amount_cents=amount_cents,
-                      issued_on=issued_on.isoformat(),
+                      amount_cents=amount_cents, issued_on=issued_on.isoformat(),
                       due_on=due.isoformat())
 
 
@@ -182,8 +180,7 @@ def sweep_fines(conn: sqlite3.Connection, *, actor: str,
                 today: date) -> Record:
     """Escalate open fines past their due date."""
     ids = sweep_due(conn, "parking_fine", actor=actor,
-                    date_field="due_on", before=today,
-                    from_statuses=("open",), target="escalated")
+                    date_field="due_on", before=today, from_statuses=("open",), target="escalated")
     return {"escalated_count": len(ids), "today": today.isoformat()}
 
 
@@ -206,8 +203,7 @@ def report_obstruction(conn: sqlite3.Connection, *, actor: str,
                       site_id=as_int(obstruction_site, "id"),
                       charge_point_id=blocked_point_id,
                       status="reported", plate=blocked_plate,
-                      reported_on=reported_on.isoformat(),
-                      reporter=named_reporter)
+                      reported_on=reported_on.isoformat(), reporter=named_reporter)
 
 
 def clear_obstruction(conn: sqlite3.Connection, obstruction_id: int, *,

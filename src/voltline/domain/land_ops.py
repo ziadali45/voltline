@@ -74,8 +74,7 @@ def add_check(conn: sqlite3.Connection, parcel_id: int, *,
                                code="blank_check_owner")
     with transaction(conn):
         parcel = load(conn, "land_parcel", parcel_id)
-        require_status(parcel, "land_parcel",
-                       ("identified", "evaluating", "offered"),
+        require_status(parcel, "land_parcel", ("identified", "evaluating", "offered"),
                        "add checks to")
         clash = conn.execute(
             "SELECT id FROM due_diligence_items"
@@ -101,8 +100,7 @@ def complete_check(conn: sqlite3.Connection, item_id: int, *,
         require_status(item, "due_diligence_item", ("pending",),
                        "complete")
         return apply(conn, "due_diligence_item", item_id, actor,
-                     status="passed" if passed else "failed",
-                     completed_on=completed_on.isoformat(),
+                     status="passed" if passed else "failed", completed_on=completed_on.isoformat(),
                      finding=stated)
 
 
@@ -113,13 +111,11 @@ def make_offer(conn: sqlite3.Connection, parcel_id: int, *,
     require_positive_cents(offer_cents, "offer amount")
     with transaction(conn):
         parcel = load(conn, "land_parcel", parcel_id)
-        require_status(parcel, "land_parcel",
-                       ("evaluating", "offered"), "offer on")
+        require_status(parcel, "land_parcel", ("evaluating", "offered"), "offer on")
         return insert(conn, "acquisition_offer", actor,
                       land_parcel_id=parcel_id, status="draft",
                       offer_cents=offer_cents,
-                      expires_on=expires_on.isoformat(),
-                      conditions=conditions)
+                      expires_on=expires_on.isoformat(), conditions=conditions)
 
 
 def submit_offer(conn: sqlite3.Connection, offer_id: int, *,
@@ -187,8 +183,7 @@ def land_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (land_period[0], land_period[1])).fetchall()
     checks = conn.execute(
         "SELECT status FROM due_diligence_items WHERE due_on >= ?"
-        " AND due_on <= ?",
-        (land_period[0], land_period[1])).fetchall()
+        " AND due_on <= ?", (land_period[0], land_period[1])).fetchall()
     passed = sum(1 for row in checks if row["status"] == "passed")
     return {"period": land_period, "parcel_count": len(parcels),
             "parcels_by_status": count_by(
