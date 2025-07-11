@@ -210,8 +210,7 @@ def waive_rent(conn: sqlite3.Connection, payment_id: int, *, actor: str,
 def sweep_late_rent(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Flag due instalments past their due date as late."""
     ids = sweep_due(conn, "lease_payment", actor=actor,
-                    date_field="due_on", before=today,
-                    from_statuses=("due",), target="late")
+                    date_field="due_on", before=today, from_statuses=("due",), target="late")
     return {"today": today.isoformat(), "marked_late": len(ids)}
 
 

@@ -37,8 +37,7 @@ DEADLINE_KINDS = ("filing", "hearing", "disclosure", "payment",
 def open_matter(conn: sqlite3.Connection, *, actor: str, title: str,
                 matter_type: str, counsel: str, opened_on: date,
                 exposure_cents: int = 0,
-                customer_id: int | None = None,
-                site_id: int | None = None) -> Record:
+                customer_id: int | None = None, site_id: int | None = None) -> Record:
     """Open a legal matter with named counsel."""
     if matter_type not in MATTER_TYPES:
         raise ValidationError(f"unknown matter type {matter_type!r}",
@@ -78,8 +77,7 @@ def set_matter_status(conn: sqlite3.Connection, matter_id: int, *,
                               code="bad_matter_status")
     with transaction(conn):
         matter = load(conn, "legal_matter", matter_id)
-        require_status(matter, "legal_matter",
-                       ("open", "negotiating", "litigation", "settled"),
+        require_status(matter, "legal_matter", ("open", "negotiating", "litigation", "settled"),
                        "move")
         if status in ("settled", "closed"):
             pending = conn.execute(
@@ -108,8 +106,7 @@ def add_deadline(conn: sqlite3.Connection, matter_id: int, *,
                           code="blank_deadline")
     with transaction(conn):
         matter = load(conn, "legal_matter", matter_id)
-        require_status(matter, "legal_matter",
-                       ("open", "negotiating", "litigation"),
+        require_status(matter, "legal_matter", ("open", "negotiating", "litigation"),
                        "add deadlines to")
         return insert(conn, "court_deadline", actor,
                       legal_matter_id=matter_id, status="pending",
@@ -145,8 +142,7 @@ def sweep_deadlines(conn: sqlite3.Connection, *, actor: str,
                     today: date) -> Record:
     """Mark pending deadlines past their day missed."""
     ids = sweep_due(conn, "court_deadline", actor=actor,
-                    date_field="due_on", before=today,
-                    from_statuses=("pending",), target="missed")
+                    date_field="due_on", before=today, from_statuses=("pending",), target="missed")
     return {"today": today.isoformat(), "marked_missed": len(ids)}
 
 
@@ -174,13 +170,11 @@ def agree_settlement(conn: sqlite3.Connection, matter_id: int, *,
                               code="settlement_due_before_agreed")
     with transaction(conn):
         matter = load(conn, "legal_matter", matter_id)
-        require_status(matter, "legal_matter",
-                       ("open", "negotiating", "litigation"),
+        require_status(matter, "legal_matter", ("open", "negotiating", "litigation"),
                        "settle")
         settlement = insert(conn, "settlement_agreement", actor,
                             legal_matter_id=matter_id, status="agreed",
-                            amount_cents=amount_cents,
-                            agreed_on=agreed_on.isoformat(),
+                            amount_cents=amount_cents, agreed_on=agreed_on.isoformat(),
                             due_on=due_on.isoformat())
         apply(conn, "legal_matter", matter_id, actor,
               status="settled")
@@ -229,5 +223,4 @@ def legal_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                 row["status"] for row in matters),
             "exposure_cents": sum(row["exposure_cents"]
                                   for row in matters),
-            "settlement_count": len(settlements),
-            "settled_permille": permille_of(paid, agreed)}
+            "settlement_count": len(settlements), "settled_permille": permille_of(paid, agreed)}

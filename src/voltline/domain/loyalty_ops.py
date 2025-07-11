@@ -88,8 +88,7 @@ def _consume_buckets(conn: sqlite3.Connection, customer_id: int,
 
 
 def redeem_points(
-    conn: sqlite3.Connection, *, actor: str, customer_id: int, points: int,
-    reason: str, on: date,
+    conn: sqlite3.Connection, *, actor: str, customer_id: int, points: int, reason: str, on: date,
 ) -> Record:
     """Redeem points oldest-expiry first, refusing an overdraft."""
     if points <= 0:
