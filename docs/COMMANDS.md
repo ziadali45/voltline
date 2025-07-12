@@ -86,6 +86,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `emergency-drill`, `drill-finding`, `evacuation-plan`,
 `community-event`, `sponsorship`, `stakeholder-meeting`,
 `demand-forecast`, `forecast-assumption`,
+`churn-risk`, `save-offer`, `winback-campaign`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
