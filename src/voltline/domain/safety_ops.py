@@ -189,8 +189,7 @@ def verify_action(conn: sqlite3.Connection, action_id: int, *, actor: str,
 def sweep_overdue_actions(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Flag open actions past their due date as overdue."""
     ids = sweep_due(conn, "corrective_action", actor=actor,
-                    date_field="due_on", before=today,
-                    from_statuses=("open",), target="overdue")
+                    date_field="due_on", before=today, from_statuses=("open",), target="overdue")
     return {"today": today.isoformat(), "marked_overdue": len(ids)}
 
 
