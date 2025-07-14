@@ -74,8 +74,7 @@ def make_offer(conn: sqlite3.Connection, risk_id: int, *,
                           days=valid_days)).isoformat())
 
 
-def decide_offer(conn: sqlite3.Connection, offer_id: int, *,
-                 actor: str, accepted: bool) -> Record:
+def decide_offer(conn: sqlite3.Connection, offer_id: int, *, actor: str, accepted: bool) -> Record:
     """Accept or decline a save offer; acceptance saves the risk."""
     with transaction(conn):
         offer = load(conn, "save_offer", offer_id)
@@ -108,8 +107,7 @@ def plan_winback(conn: sqlite3.Connection, *, actor: str, name: str,
     with transaction(conn):
         return insert(conn, "winback_campaign", actor,
                       status="planned", name=campaign_name,
-                      starts_on=starts_on.isoformat(),
-                      ends_on=ends_on.isoformat())
+                      starts_on=starts_on.isoformat(), ends_on=ends_on.isoformat())
 
 
 def record_winback(conn: sqlite3.Connection, campaign_id: int, *,
