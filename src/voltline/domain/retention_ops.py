@@ -13,11 +13,15 @@ from datetime import date, timedelta
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
+    count_by,
     insert,
     load,
+    permille_of,
     require_positive_cents,
     require_status,
     require_text,
+    sweep_due,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
@@ -82,3 +86,64 @@ def decide_offer(conn: sqlite3.Connection, offer_id: int, *,
             apply(conn, "churn_risk", as_int(offer, "churn_risk_id"),
                   actor, status="saved")
         return decided
+
+
+def expire_offers(conn: sqlite3.Connection, today: date, *,
+                  actor: str) -> Record:
+    """Expire save offers past their validity."""
+    ids = sweep_due(conn, "save_offer", actor=actor,
+                    date_field="expires_on", before=today,
+                    from_statuses=("offered",), target="expired")
+    return {"expired": len(ids), "today": today.isoformat()}
+
+
+def plan_winback(conn: sqlite3.Connection, *, actor: str, name: str,
+                 starts_on: date, ends_on: date) -> Record:
+    """Plan a win-back campaign for lapsed customers."""
+    if ends_on < starts_on:
+        raise ValidationError("a campaign cannot end before it starts",
+                              code="campaign_ends_before_start")
+    campaign_name = require_text(name, "a campaign carries its name",
+                                 code="blank_campaign_name")
+    with transaction(conn):
+        return insert(conn, "winback_campaign", actor,
+                      status="planned", name=campaign_name,
+                      starts_on=starts_on.isoformat(),
+                      ends_on=ends_on.isoformat())
+
+
+def record_winback(conn: sqlite3.Connection, campaign_id: int, *,
+                   actor: str, targeted: int,
+                   returned: int) -> Record:
+    """Record win-back targeting and returns, ending the campaign."""
+    if targeted < 0 or returned < 0 or returned > targeted:
+        raise ValidationError("returns cannot exceed targeted",
+                              code="bad_winback_counts")
+    with transaction(conn):
+        campaign = load(conn, "winback_campaign", campaign_id)
+        require_status(campaign, "winback_campaign",
+                       ("planned", "running"), "record")
+        return apply(conn, "winback_campaign", campaign_id, actor,
+                     status="ended", targeted=targeted,
+                     returned=returned)
+
+
+def retention_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Risk outcomes, offer acceptance and win-back returns."""
+    retention_period = checked_period(start, end)
+    risks = conn.execute(
+        "SELECT status FROM churn_risks WHERE flagged_on >= ?"
+        " AND flagged_on <= ?",
+        (retention_period[0], retention_period[1])).fetchall()
+    offers = conn.execute(
+        "SELECT status, discount_cents FROM save_offers"
+        " WHERE offered_on >= ? AND offered_on <= ?",
+        (retention_period[0], retention_period[1])).fetchall()
+    accepted = sum(1 for row in offers if row["status"] == "accepted")
+    return {"period": retention_period, "risk_count": len(risks),
+            "risks_by_status": count_by(row["status"] for row in risks),
+            "offer_count": len(offers),
+            "acceptance_permille": permille_of(accepted, len(offers)),
+            "discount_cents": sum(int(row["discount_cents"])
+                                  for row in offers
+                                  if row["status"] == "accepted")}

@@ -59,6 +59,7 @@ from voltline.cli_procurement import PROCUREMENT_VERBS
 from voltline.cli_queue import QUEUE_VERBS
 from voltline.cli_referral import REFERRAL_VERBS
 from voltline.cli_rental import RENTAL_VERBS
+from voltline.cli_retention import RETENTION_VERBS
 from voltline.cli_safety import SAFETY_VERBS
 from voltline.cli_security import SECURITY_VERBS
 from voltline.cli_signage import SIGNAGE_VERBS
@@ -156,6 +157,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     DRILL_VERBS,
     COMMUNITY_VERBS,
     FORECAST_VERBS,
+    RETENTION_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
