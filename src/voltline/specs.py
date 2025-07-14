@@ -26,6 +26,7 @@ from voltline.specs_community import COMMUNITY_ENTITIES
 from voltline.specs_competitor import COMPETITOR_ENTITIES
 from voltline.specs_connectivity import CONNECTIVITY_ENTITIES
 from voltline.specs_debt import DEBT_ENTITIES
+from voltline.specs_decommission import DECOMMISSION_ENTITIES
 from voltline.specs_disputes import DISPUTE_ENTITIES
 from voltline.specs_document import DOCUMENT_ENTITIES
 from voltline.specs_drill import DRILL_ENTITIES
@@ -141,6 +142,7 @@ ENTITIES: tuple[Entity, ...] = (
     *COMMUNITY_ENTITIES,
     *FORECAST_ENTITIES,
     *RETENTION_ENTITIES,
+    *DECOMMISSION_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
