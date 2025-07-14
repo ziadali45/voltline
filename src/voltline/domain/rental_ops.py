@@ -65,8 +65,7 @@ def book_vehicle(conn: sqlite3.Connection, vehicle_id: int, *,
             "SELECT id FROM rental_bookings"
             " WHERE rental_vehicle_id = ?"
             " AND status IN ('booked', 'active')"
-            " AND starts_on <= ? AND ends_on >= ?",
-            (vehicle_id, ends_on.isoformat(),
+            " AND starts_on <= ? AND ends_on >= ?", (vehicle_id, ends_on.isoformat(),
              starts_on.isoformat())).fetchone()
         if clash is not None:
             raise StateError(f"booking {clash['id']} overlaps",
@@ -75,8 +74,7 @@ def book_vehicle(conn: sqlite3.Connection, vehicle_id: int, *,
                       rental_vehicle_id=vehicle_id,
                       customer_id=as_int(hirer, "id"),
                       status="booked",
-                      starts_on=starts_on.isoformat(),
-                      ends_on=ends_on.isoformat())
+                      starts_on=starts_on.isoformat(), ends_on=ends_on.isoformat())
 
 
 def collect_vehicle(conn: sqlite3.Connection, booking_id: int, *,
@@ -86,8 +84,7 @@ def collect_vehicle(conn: sqlite3.Connection, booking_id: int, *,
         booking = load(conn, "rental_booking", booking_id)
         require_status(booking, "rental_booking", ("booked",),
                        "collect")
-        result = apply(conn, "rental_booking", booking_id, actor,
-                       status="active")
+        result = apply(conn, "rental_booking", booking_id, actor, status="active")
         apply(conn, "rental_vehicle",
               as_int(booking, "rental_vehicle_id"), actor,
               status="rented")
@@ -113,8 +110,7 @@ def return_vehicle(conn: sqlite3.Connection, booking_id: int, *,
         days = max(1, (returned_on - date.fromisoformat(
             str(booking["starts_on"]))).days + 1)
         charge = days * as_int(vehicle, "daily_rate_cents")
-        result = apply(conn, "rental_booking", booking_id, actor,
-                       status="returned",
+        result = apply(conn, "rental_booking", booking_id, actor, status="returned",
                        returned_on=returned_on.isoformat(),
                        charge_cents=charge)
         apply(conn, "rental_vehicle", as_int(vehicle, "id"), actor,
@@ -162,8 +158,7 @@ def rental_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     rental_period = checked_period(start, end)
     bookings = conn.execute(
         "SELECT status, charge_cents FROM rental_bookings"
-        " WHERE starts_on >= ? AND starts_on <= ?",
-        (rental_period[0], rental_period[1])).fetchall()
+        " WHERE starts_on >= ? AND starts_on <= ?", (rental_period[0], rental_period[1])).fetchall()
     damages = conn.execute(
         "SELECT status, repair_cents FROM rental_damages"
         " WHERE reported_on >= ? AND reported_on <= ?",
