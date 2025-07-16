@@ -29,6 +29,7 @@ from voltline.cli_community import COMMUNITY_VERBS
 from voltline.cli_competitor import COMPETITOR_VERBS
 from voltline.cli_connectivity import CONNECTIVITY_VERBS
 from voltline.cli_debt import DEBT_VERBS
+from voltline.cli_decommission import DECOMMISSION_VERBS
 from voltline.cli_disputes import DISPUTE_VERBS
 from voltline.cli_document import DOCUMENT_VERBS
 from voltline.cli_drill import DRILL_VERBS
@@ -158,6 +159,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     COMMUNITY_VERBS,
     FORECAST_VERBS,
     RETENTION_VERBS,
+    DECOMMISSION_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )

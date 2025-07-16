@@ -12,6 +12,8 @@ from datetime import date
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
+    count_by,
     insert,
     load,
     require_status,
@@ -85,3 +87,74 @@ def complete_removal(conn: sqlite3.Connection, removal_id: int, *,
                      status="disposed",
                      removed_on=removed_on.isoformat(),
                      proceeds_cents=proceeds_cents)
+
+
+def record_restoration(conn: sqlite3.Connection, project_id: int, *,
+                       actor: str, works: str, cost_cents: int,
+                       completed_on: date,
+                       inspector: str) -> Record:
+    """Record ground restoration and its cost against budget."""
+    if cost_cents < 0:
+        raise ValidationError("cost must not be negative",
+                              code="bad_restoration_cost")
+    stated_works = require_text(works, "restoration states its works",
+                                code="blank_works")
+    named_inspector = require_text(
+        inspector, "restoration names its inspector",
+        code="blank_inspector")
+    with transaction(conn):
+        project = load(conn, "decommission_project", project_id)
+        require_status(project, "decommission_project",
+                       ("in_progress", "restored"), "restore")
+        restoration = insert(
+            conn, "site_restoration", actor,
+            decommission_project_id=project_id, works=stated_works,
+            cost_cents=cost_cents,
+            completed_on=completed_on.isoformat(),
+            inspector=named_inspector)
+        apply(conn, "decommission_project", project_id, actor,
+              status="restored",
+              spent_cents=as_int(project, "spent_cents") + cost_cents)
+        return restoration
+
+
+def sign_off(conn: sqlite3.Connection, project_id: int, *,
+             actor: str, signed_off_on: date) -> Record:
+    """Sign off once removals are done and restoration recorded."""
+    with transaction(conn):
+        project = load(conn, "decommission_project", project_id)
+        require_status(project, "decommission_project", ("restored",),
+                       "sign off")
+        pending = conn.execute(
+            "SELECT COUNT(*) AS n FROM asset_removals"
+            " WHERE decommission_project_id = ?"
+            " AND status = 'pending'", (project_id,)).fetchone()["n"]
+        if pending:
+            raise StateError(f"{pending} removals still pending",
+                             code="removals_pending")
+        return apply(conn, "decommission_project", project_id, actor,
+                     status="signed_off",
+                     signed_off_on=signed_off_on.isoformat())
+
+
+def decommission_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Projects started, disposal routes and proceeds."""
+    project_period = checked_period(start, end)
+    projects = conn.execute(
+        "SELECT status, budget_cents, spent_cents"
+        " FROM decommission_projects WHERE starts_on >= ?"
+        " AND starts_on <= ?",
+        (project_period[0], project_period[1])).fetchall()
+    removals = conn.execute(
+        "SELECT disposal, proceeds_cents FROM asset_removals"
+        " WHERE removed_on >= ? AND removed_on <= ?",
+        (project_period[0], project_period[1])).fetchall()
+    return {"period": project_period, "project_count": len(projects),
+            "projects_by_status": count_by(
+                row["status"] for row in projects),
+            "spent_cents": sum(int(row["spent_cents"])
+                               for row in projects),
+            "removals_by_disposal": count_by(
+                row["disposal"] for row in removals),
+            "proceeds_cents": sum(int(row["proceeds_cents"])
+                                  for row in removals)}
