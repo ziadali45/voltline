@@ -37,8 +37,7 @@ def register_array(conn: sqlite3.Connection, *, actor: str, site_id: int,
         raise ValidationError(f"unknown mounting {mounting!r}",
                               code="bad_mounting")
     if capacity_kw < 1:
-        raise ValidationError("capacity must be positive",
-                              code="bad_capacity_kw")
+        raise ValidationError("capacity must be positive", code="bad_capacity_kw")
     if panel_count < 1:
         raise ValidationError("an array has at least one panel",
                               code="bad_panel_count")
@@ -91,8 +90,7 @@ def record_reading(conn: sqlite3.Connection, array_id: int, *,
                       solar_array_id=array_id, status="recorded",
                       reading_on=reading_on.isoformat(),
                       generated_mwh=generated_mwh,
-                      exported_mwh=exported_mwh,
-                      self_consumed_mwh=generated_mwh - exported_mwh)
+                      exported_mwh=exported_mwh, self_consumed_mwh=generated_mwh - exported_mwh)
 
 
 def correct_reading(conn: sqlite3.Connection, reading_id: int, *,
@@ -106,8 +104,7 @@ def correct_reading(conn: sqlite3.Connection, reading_id: int, *,
         load(conn, "generation_reading", reading_id)
         return apply(conn, "generation_reading", reading_id, actor,
                      status="corrected", generated_mwh=generated_mwh,
-                     exported_mwh=exported_mwh,
-                     self_consumed_mwh=generated_mwh - exported_mwh)
+                     exported_mwh=exported_mwh, self_consumed_mwh=generated_mwh - exported_mwh)
 
 
 def draft_settlement(conn: sqlite3.Connection, array_id: int, *,
@@ -161,8 +158,7 @@ def pay_settlement(conn: sqlite3.Connection, settlement_id: int, *,
 def dispute_settlement(conn: sqlite3.Connection, settlement_id: int, *,
                        actor: str) -> Record:
     """Dispute an issued settlement pending re-reading."""
-    return transition(conn, "export_settlement", settlement_id,
-                      actor=actor, allowed=("issued",),
+    return transition(conn, "export_settlement", settlement_id, actor=actor, allowed=("issued",),
                       target="disputed", verb="dispute")
 
 
@@ -194,8 +190,7 @@ def solar_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (solar_period[0], solar_period[1])).fetchall()
     settlements = conn.execute(
         "SELECT status, amount_cents FROM export_settlements"
-        " WHERE period_end >= ? AND period_end <= ?",
-        (solar_period[0], solar_period[1])).fetchall()
+        " WHERE period_end >= ? AND period_end <= ?", (solar_period[0], solar_period[1])).fetchall()
     generated = sum(row["generated_mwh"] for row in readings)
     exported = sum(row["exported_mwh"] for row in readings)
     return {"period": solar_period, "reading_count": len(readings),
