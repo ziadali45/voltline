@@ -88,6 +88,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `demand-forecast`, `forecast-assumption`,
 `churn-risk`, `save-offer`, `winback-campaign`,
 `decommission-project`, `asset-removal`, `site-restoration`,
+`accessibility-audit`, `access-barrier`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
