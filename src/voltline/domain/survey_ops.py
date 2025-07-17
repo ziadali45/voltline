@@ -49,8 +49,7 @@ def create_campaign(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         return insert(conn, "survey_campaign", actor, status="draft",
                       title=campaign_title, kind=kind,
-                      opens_on=opens_on.isoformat(),
-                      closes_on=closes_on.isoformat(),
+                      opens_on=opens_on.isoformat(), closes_on=closes_on.isoformat(),
                       target_responses=target_responses)
 
 
@@ -116,8 +115,7 @@ def resolve_followup(conn: sqlite3.Connection, followup_id: int, *,
                        ("open", "contacted"), "resolve")
         result = apply(conn, "survey_followup", followup_id, actor,
                        status="resolved",
-                       resolved_on=resolved_on.isoformat(),
-                       resolution_note=note)
+                       resolved_on=resolved_on.isoformat(), resolution_note=note)
         apply(conn, "survey_response",
               as_int(followup, "survey_response_id"), actor,
               status="resolved")

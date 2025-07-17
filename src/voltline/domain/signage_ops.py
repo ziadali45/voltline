@@ -63,8 +63,7 @@ def inspect_sign(conn: sqlite3.Connection, sign_id: int, *,
                  score: int, defects: str | None = None) -> Record:
     """Inspect a sign; failure opens remediation."""
     if not 0 <= score <= 100:
-        raise ValidationError("score sits outside 0..100",
-                              code="bad_sign_score")
+        raise ValidationError("score sits outside 0..100", code="bad_sign_score")
     named_inspector = require_text(
         inspector, "an inspection names its inspector",
         code="blank_inspector")
