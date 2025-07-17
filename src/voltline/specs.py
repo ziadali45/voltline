@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from voltline.spec import Entity
 from voltline.specs_access import ACCESS_ENTITIES
+from voltline.specs_accessibility import ACCESSIBILITY_ENTITIES
 from voltline.specs_adjustments import ADJUSTMENT_ENTITIES
 from voltline.specs_asset import ASSET_ENTITIES
 from voltline.specs_audit import AUDIT_ENTITIES
@@ -143,6 +144,7 @@ ENTITIES: tuple[Entity, ...] = (
     *FORECAST_ENTITIES,
     *RETENTION_ENTITIES,
     *DECOMMISSION_ENTITIES,
+    *ACCESSIBILITY_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
