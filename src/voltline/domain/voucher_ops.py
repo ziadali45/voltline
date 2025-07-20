@@ -118,8 +118,7 @@ def redeem_voucher(conn: sqlite3.Connection, voucher_id: int, *,
         redemption = insert(
             conn, "voucher_redemption", actor, voucher_id=voucher_id,
             invoice_id=settled_invoice, status="applied",
-            amount_cents=amount_cents,
-            redeemed_on=redeemed_on.isoformat())
+            amount_cents=amount_cents, redeemed_on=redeemed_on.isoformat())
         apply(conn, "voucher", voucher_id, actor,
               balance_cents=remaining,
               status="spent" if remaining == 0 else "part_spent")

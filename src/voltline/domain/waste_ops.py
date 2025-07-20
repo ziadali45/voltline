@@ -49,8 +49,7 @@ def create_contract(conn: sqlite3.Connection, *, actor: str,
                       site_id=as_int(contract_site, "id"),
                       status="active", contractor=named_contractor,
                       cadence_days=cadence_days, fee_cents=fee_cents,
-                      starts_on=starts_on.isoformat(),
-                      next_due_on=starts_on.isoformat())
+                      starts_on=starts_on.isoformat(), next_due_on=starts_on.isoformat())
 
 
 def schedule_collection(conn: sqlite3.Connection, contract_id: int, *,
