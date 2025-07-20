@@ -32,11 +32,9 @@ def issue_alert(conn: sqlite3.Connection, *, actor: str, kind: str,
                 ends_on: date, guidance: str | None = None) -> Record:
     """Issue a severe-weather alert for a region."""
     if kind not in ALERT_KINDS:
-        raise ValidationError(f"unknown alert kind {kind!r}",
-                              code="bad_alert_kind")
+        raise ValidationError(f"unknown alert kind {kind!r}", code="bad_alert_kind")
     if severity not in SEVERITIES:
-        raise ValidationError(f"unknown severity {severity!r}",
-                              code="bad_severity")
+        raise ValidationError(f"unknown severity {severity!r}", code="bad_severity")
     if ends_on < starts_on:
         raise ValidationError("an alert cannot end before it starts",
                               code="alert_ends_before_start")
@@ -64,8 +62,7 @@ def approve_plan(conn: sqlite3.Connection, *, actor: str, site_id: int,
                  derate_percent: int = 0) -> Record:
     """Record an approved contingency plan for a site."""
     if kind not in ALERT_KINDS:
-        raise ValidationError(f"unknown alert kind {kind!r}",
-                              code="bad_alert_kind")
+        raise ValidationError(f"unknown alert kind {kind!r}", code="bad_alert_kind")
     if not 0 <= derate_percent <= 100:
         raise ValidationError("derate sits outside 0..100",
                               code="bad_derate")

@@ -77,8 +77,7 @@ def submit_bid(conn: sqlite3.Connection, tender_id: int, *, actor: str,
                                   code="bid_after_deadline")
         return insert(conn, "tender_bid", actor, tender_id=tender_id,
                       status="submitted", supplier=bid_supplier,
-                      amount_cents=amount_cents,
-                      submitted_on=submitted_on.isoformat())
+                      amount_cents=amount_cents, submitted_on=submitted_on.isoformat())
 
 
 def score_bids(conn: sqlite3.Connection, tender_id: int, *, actor: str,
@@ -89,8 +88,7 @@ def score_bids(conn: sqlite3.Connection, tender_id: int, *, actor: str,
         require_status(tender, "tender", ("evaluating",), "score")
         bids = conn.execute(
             "SELECT id, amount_cents FROM tender_bids WHERE tender_id = ?"
-            " AND status IN ('submitted', 'shortlisted') ORDER BY id",
-            (tender_id,)).fetchall()
+            " AND status IN ('submitted', 'shortlisted') ORDER BY id", (tender_id,)).fetchall()
         if not bids:
             raise StateError(f"tender {tender_id} has no bids to score",
                              code="no_bids")
@@ -137,8 +135,7 @@ def award_tender(conn: sqlite3.Connection, tender_id: int, *,
             " AND status IN ('submitted', 'shortlisted') ORDER BY id",
             (tender_id, bid_id)).fetchall()
         for row in others:
-            apply(conn, "tender_bid", int(row["id"]), actor,
-                  status="rejected")
+            apply(conn, "tender_bid", int(row["id"]), actor, status="rejected")
         apply(conn, "tender_bid", bid_id, actor, status="won")
         apply(conn, "tender", tender_id, actor, status="awarded")
         return insert(conn, "tender_award", actor, tender_id=tender_id,
