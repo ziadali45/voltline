@@ -19,14 +19,11 @@ ACCESSIBILITY_VERBS: tuple[Verb, ...] = (
              arg("--scheduled-on", date_arg, required=True))),
     Verb("accessibility-audit", "complete", "complete an audit",
          accessibility_ops.complete_audit, with_id=True, args=(
-             arg("--completed-on", date_arg, required=True),
-             arg("--score", int, required=True))),
+             arg("--completed-on", date_arg, required=True), arg("--score", int, required=True))),
     Verb("accessibility-audit", "log-barrier", "log a barrier",
          accessibility_ops.log_barrier, with_id=True, args=(
-             arg("--severity", required=True,
-                 choices=("minor", "major", "blocking")),
-             arg("--description", required=True),
-             arg("--owner", required=True),
+             arg("--severity", required=True, choices=("minor", "major", "blocking")),
+             arg("--description", required=True), arg("--owner", required=True),
              arg("--due-on", date_arg, required=True))),
     Verb("access-barrier", "fix", "mark a barrier fixed",
          accessibility_ops.fix_barrier, with_id=True, args=(

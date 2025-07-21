@@ -23,16 +23,14 @@ BRAND_VERBS: tuple[Verb, ...] = (
              arg("--domain", required=True),
              arg("--registrar", required=True),
              arg("--registered-on", date_arg, required=True),
-             arg("--expires-on", date_arg, required=True),
-             arg("--renewal-cents", int, default=0))),
+             arg("--expires-on", date_arg, required=True), arg("--renewal-cents", int, default=0))),
     Verb("domain-registration", "renew", "renew a domain",
          brand_ops.renew_domain, with_id=True, args=(
              arg("--years", int, default=1),)),
     Verb("licence-agreement", "licence", "draft a licence",
          brand_ops.licence_brand, args=(
              arg("--licensee", required=True),
-             arg("--starts-on", date_arg, required=True),
-             arg("--ends-on", date_arg, required=True),
+             arg("--starts-on", date_arg, required=True), arg("--ends-on", date_arg, required=True),
              arg("--royalty-bps", int, default=0),
              arg("--trademark-id", int))),
     Verb("licence-agreement", "activate", "activate a licence",
