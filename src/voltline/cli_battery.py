@@ -27,8 +27,7 @@ BATTERY_VERBS: tuple[Verb, ...] = (
              arg("--destination", required=True,
                  choices=("stationary_storage", "second_vehicle",
                           "recycling")),
-             arg("--recipient", required=True),
-             arg("--assigned-on", date_arg, required=True))),
+             arg("--recipient", required=True), arg("--assigned-on", date_arg, required=True))),
     Verb("battery-repurpose", "complete", "complete a repurposing",
          battery_ops.complete_repurpose, with_id=True, args=(
              arg("--completed-on", date_arg, required=True),)),
