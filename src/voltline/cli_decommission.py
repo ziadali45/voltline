@@ -15,8 +15,7 @@ DECOMMISSION_VERBS: tuple[Verb, ...] = (
     Verb("decommission-project", "plan", "plan decommissioning",
          decommission_ops.plan_decommission, args=(
              SITE_ID_ARG, arg("--reason", required=True),
-             arg("--starts-on", date_arg, required=True),
-             arg("--budget-cents", int, default=0))),
+             arg("--starts-on", date_arg, required=True), arg("--budget-cents", int, default=0))),
     Verb("decommission-project", "add-removal", "schedule removal",
          decommission_ops.add_removal, with_id=True, args=(
              arg("--asset-label", required=True),
@@ -31,8 +30,7 @@ DECOMMISSION_VERBS: tuple[Verb, ...] = (
          decommission_ops.record_restoration, with_id=True, args=(
              arg("--works", required=True),
              arg("--cost-cents", int, required=True),
-             arg("--completed-on", date_arg, required=True),
-             arg("--inspector", required=True))),
+             arg("--completed-on", date_arg, required=True), arg("--inspector", required=True))),
     Verb("decommission-project", "sign-off", "sign off a project",
          decommission_ops.sign_off, with_id=True, args=(
              arg("--signed-off-on", date_arg, required=True),)),
