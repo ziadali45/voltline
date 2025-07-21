@@ -15,12 +15,10 @@ from voltline.domain import community_ops
 COMMUNITY_VERBS: tuple[Verb, ...] = (
     Verb("community-event", "plan", "plan an event",
          community_ops.plan_event, args=(
-             SITE_ID_ARG,
-             arg("--kind", required=True,
+             SITE_ID_ARG, arg("--kind", required=True,
                  choices=("open_day", "consultation", "school_visit",
                           "cleanup", "launch")),
-             arg("--title", required=True),
-             arg("--event-on", date_arg, required=True),
+             arg("--title", required=True), arg("--event-on", date_arg, required=True),
              arg("--cost-cents", int, default=0))),
     Verb("community-event", "hold", "record a held event",
          community_ops.hold_event, with_id=True, args=(
@@ -28,8 +26,7 @@ COMMUNITY_VERBS: tuple[Verb, ...] = (
     Verb("sponsorship", "propose", "propose sponsorship",
          community_ops.propose_sponsorship, args=(
              arg("--recipient", required=True),
-             arg("--amount-cents", int, required=True),
-             arg("--starts-on", date_arg, required=True),
+             arg("--amount-cents", int, required=True), arg("--starts-on", date_arg, required=True),
              arg("--ends-on", date_arg, required=True))),
     Verb("sponsorship", "decide", "approve or decline sponsorship",
          community_ops.decide_sponsorship, with_id=True, args=(

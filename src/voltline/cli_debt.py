@@ -15,8 +15,7 @@ from voltline.domain import debt_ops
 DEBT_VERBS: tuple[Verb, ...] = (
     Verb("debt-case", "open-case", "open a debt case",
          debt_ops.open_case, args=(
-             CUSTOMER_ID_ARG,
-             arg("--balance-cents", int, required=True),
+             CUSTOMER_ID_ARG, arg("--balance-cents", int, required=True),
              arg("--opened-on", date_arg, required=True))),
     Verb("debt-case", "agree-plan", "split the balance into instalments",
          debt_ops.agree_plan, with_id=True, args=(
@@ -24,14 +23,12 @@ DEBT_VERBS: tuple[Verb, ...] = (
              arg("--starts-on", date_arg, required=True))),
     Verb("debt-case", "record-payment", "apply a payment",
          debt_ops.record_payment, with_id=True, args=(
-             arg("--amount-cents", int, required=True),
-             arg("--paid-on", date_arg, required=True))),
+             arg("--amount-cents", int, required=True), arg("--paid-on", date_arg, required=True))),
     Verb("debt-case", "log-contact", "log a collection contact",
          debt_ops.log_contact, with_id=True, args=(
              arg("--channel", required=True,
                  choices=("email", "phone", "letter", "sms", "visit")),
-             arg("--outcome", required=True,
-                 choices=("no_answer", "promised", "disputed", "paid",
+             arg("--outcome", required=True, choices=("no_answer", "promised", "disputed", "paid",
                           "vulnerable", "wrong_party")),
              arg("--contacted-on", date_arg, required=True),
              arg("--note"))),
@@ -40,8 +37,7 @@ DEBT_VERBS: tuple[Verb, ...] = (
                debt_ops.sweep_instalments),
     Verb("debt-case", "write-off", "write off a case",
          debt_ops.write_off, with_id=True, args=(
-             arg("--reason", required=True),
-             arg("--closed-on", date_arg, required=True))),
+             arg("--reason", required=True), arg("--closed-on", date_arg, required=True))),
     Verb("debt-case", "escalate-legal", "escalate to legal recovery",
          debt_ops.escalate_legal, with_id=True),
     Verb("debt-case", "summary", "balance and recovery of one case",
