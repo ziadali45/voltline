@@ -18,8 +18,7 @@ DISPUTE_VERBS: tuple[Verb, ...] = (
          "add an evidence item before the deadline",
          dispute_ops.submit_evidence, with_id=True, args=(
              arg("--kind", required=True, choices=EVIDENCE_KINDS),
-             arg("--reference", required=True),
-             arg("--submitted-at", ts_arg), arg("--note"))),
+             arg("--reference", required=True), arg("--submitted-at", ts_arg), arg("--note"))),
     Verb("payment-dispute", "under-review",
          "send an opened dispute to the processor with its evidence",
          dispute_ops.mark_under_review, with_id=True),

@@ -8,16 +8,12 @@ from voltline.domain import document_ops
 DOCUMENT_VERBS: tuple[Verb, ...] = (
     Verb("document-record", "register", "register a document",
          document_ops.register_document, args=(
-             arg("--title", required=True),
-             arg("--kind", required=True,
-                 choices=("policy", "procedure", "contract",
-                          "certificate", "manual", "record")),
-             arg("--owner", required=True),
-             arg("--review-due-on", date_arg, required=True))),
+             arg("--title", required=True), arg("--kind", required=True,
+                 choices=("policy", "procedure", "contract", "certificate", "manual", "record")),
+             arg("--owner", required=True), arg("--review-due-on", date_arg, required=True))),
     Verb("document-record", "add-version", "add a draft version",
          document_ops.add_version, with_id=True, args=(
-             arg("--storage-ref", required=True),
-             arg("--checksum", required=True))),
+             arg("--storage-ref", required=True), arg("--checksum", required=True))),
     Verb("document-version", "approve", "approve a version",
          document_ops.approve_version, with_id=True, args=(
              arg("--approved-on", date_arg, required=True),)),
@@ -25,8 +21,7 @@ DOCUMENT_VERBS: tuple[Verb, ...] = (
          document_ops.archive_document, with_id=True),
     Verb("retention-policy", "set-policy", "set retention policy",
          document_ops.set_retention, args=(
-             arg("--kind", required=True,
-                 choices=("policy", "procedure", "contract",
+             arg("--kind", required=True, choices=("policy", "procedure", "contract",
                           "certificate", "manual", "record")),
              arg("--keep-years", int, required=True),
              arg("--disposal", required=True))),
