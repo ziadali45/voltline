@@ -14,8 +14,7 @@ from voltline.domain import forecast_ops
 FORECAST_VERBS: tuple[Verb, ...] = (
     Verb("demand-forecast", "draft", "draft a forecast",
          forecast_ops.draft_forecast, args=(
-             SITE_ID_ARG,
-             arg("--scenario", required=True,
+             SITE_ID_ARG, arg("--scenario", required=True,
                  choices=("base", "high", "low")),
              arg("--month", date_arg, required=True),
              arg("--forecast-sessions", int, required=True),
@@ -28,8 +27,7 @@ FORECAST_VERBS: tuple[Verb, ...] = (
              arg("--actual-kwh", int, required=True))),
     Verb("demand-forecast", "assume", "record an assumption",
          forecast_ops.add_assumption, with_id=True, args=(
-             arg("--description", required=True),
-             arg("--impact-permille", int, default=0))),
+             arg("--description", required=True), arg("--impact-permille", int, default=0))),
     Verb("demand-forecast", "error", "forecast error",
          forecast_ops.forecast_error, with_id=True),
     period_verb("demand-forecast", "report",
