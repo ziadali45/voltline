@@ -20,8 +20,7 @@ FRAUD_VERBS: tuple[Verb, ...] = (
     Verb("fraud-case", "open", "open a fraud case for a customer",
          fraud_ops.open_case, args=(
              CUSTOMER_ID_ARG, arg("--summary", required=True),
-             arg("--opened-on", date_arg, required=True),
-             arg("--exposure-cents", int, default=0),
+             arg("--opened-on", date_arg, required=True), arg("--exposure-cents", int, default=0),
              arg("--assigned-to"))),
     Verb("fraud-case", "assign", "assign a case to an investigator",
          fraud_ops.assign_case, with_id=True,
