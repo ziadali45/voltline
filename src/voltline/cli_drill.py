@@ -15,8 +15,7 @@ from voltline.domain import drill_ops
 DRILL_VERBS: tuple[Verb, ...] = (
     Verb("emergency-drill", "schedule", "schedule a drill",
          drill_ops.schedule_drill, args=(
-             SITE_ID_ARG,
-             arg("--kind", required=True,
+             SITE_ID_ARG, arg("--kind", required=True,
                  choices=("fire", "flood", "electrical", "security",
                           "medical")),
              arg("--scheduled-on", date_arg, required=True))),
@@ -28,8 +27,7 @@ DRILL_VERBS: tuple[Verb, ...] = (
              arg("--score", int, required=True))),
     Verb("emergency-drill", "raise-finding", "raise a finding",
          drill_ops.raise_finding, with_id=True, args=(
-             arg("--description", required=True),
-             arg("--owner", required=True),
+             arg("--description", required=True), arg("--owner", required=True),
              arg("--due-on", date_arg, required=True))),
     Verb("drill-finding", "close", "close a finding",
          drill_ops.close_finding, with_id=True, args=(
