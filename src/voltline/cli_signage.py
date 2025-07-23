@@ -15,8 +15,7 @@ from voltline.domain import signage_ops
 SIGNAGE_VERBS: tuple[Verb, ...] = (
     Verb("site-sign", "plan", "plan a sign",
          signage_ops.plan_sign, args=(
-             SITE_ID_ARG,
-             arg("--kind", required=True,
+             SITE_ID_ARG, arg("--kind", required=True,
                  choices=("totem", "bay_marking", "directional",
                           "tariff_board", "safety")),
              arg("--location", required=True))),
@@ -27,8 +26,7 @@ SIGNAGE_VERBS: tuple[Verb, ...] = (
          signage_ops.inspect_sign, with_id=True, args=(
              arg("--inspected-on", date_arg, required=True),
              arg("--inspector", required=True),
-             arg("--score", int, required=True),
-             arg("--defects"))),
+             arg("--score", int, required=True), arg("--defects"))),
     Verb("sign-remediation", "complete", "complete remediation",
          signage_ops.complete_remediation, with_id=True, args=(
              arg("--done-on", date_arg, required=True),)),

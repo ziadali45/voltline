@@ -31,8 +31,7 @@ RETENTION_VERBS: tuple[Verb, ...] = (
                retention_ops.expire_offers),
     Verb("winback-campaign", "plan", "plan a win-back",
          retention_ops.plan_winback, args=(
-             arg("--name", required=True),
-             arg("--starts-on", date_arg, required=True),
+             arg("--name", required=True), arg("--starts-on", date_arg, required=True),
              arg("--ends-on", date_arg, required=True))),
     Verb("winback-campaign", "record", "record win-back results",
          retention_ops.record_winback, with_id=True, args=(
