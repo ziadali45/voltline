@@ -17,12 +17,10 @@ from voltline.domain import parking_ops
 PARKING_VERBS: tuple[Verb, ...] = (
     Verb("parking-permit", "issue", "issue a parking permit",
          parking_ops.issue_permit, args=(
-             SITE_ID_ARG, arg("--plate", required=True),
-             arg("--permit-type", required=True,
+             SITE_ID_ARG, arg("--plate", required=True), arg("--permit-type", required=True,
                  choices=("resident", "staff", "visitor", "contractor")),
              arg("--starts-on", date_arg, required=True),
-             arg("--expires-on", date_arg, required=True),
-             arg("--fee-cents", int, default=0),
+             arg("--expires-on", date_arg, required=True), arg("--fee-cents", int, default=0),
              arg("--customer-id", int))),
     Verb("parking-permit", "revoke", "revoke a parking permit",
          parking_ops.revoke_permit, with_id=True),
@@ -35,14 +33,11 @@ PARKING_VERBS: tuple[Verb, ...] = (
                extra=(arg("--within-days", int, default=30),)),
     Verb("parking-fine", "issue", "fine a plate",
          parking_ops.issue_fine, args=(
-             SITE_ID_ARG, arg("--plate", required=True),
-             arg("--reason", required=True,
+             SITE_ID_ARG, arg("--plate", required=True), arg("--reason", required=True,
                  choices=("overstay", "not_charging", "no_permit",
                           "bay_blocked")),
-             arg("--amount-cents", int, required=True),
-             arg("--issued-on", date_arg, required=True),
-             arg("--customer-id", int))),
-    Verb("parking-fine", "pay", "settle a fine in full",
+             arg("--amount-cents", int, required=True), arg("--issued-on", date_arg, required=True),
+             arg("--customer-id", int))), Verb("parking-fine", "pay", "settle a fine in full",
          parking_ops.pay_fine, with_id=True, args=(
              arg("--paid-on", date_arg, required=True),)),
     Verb("parking-fine", "appeal", "appeal an open fine",
@@ -56,10 +51,8 @@ PARKING_VERBS: tuple[Verb, ...] = (
                parking_ops.sweep_fines),
     Verb("bay-obstruction", "report", "report a blocked bay",
          parking_ops.report_obstruction, args=(
-             SITE_ID_ARG, arg("--plate", required=True),
-             arg("--reporter", required=True),
-             arg("--reported-on", date_arg, required=True),
-             arg("--charge-point-id", int))),
+             SITE_ID_ARG, arg("--plate", required=True), arg("--reporter", required=True),
+             arg("--reported-on", date_arg, required=True), arg("--charge-point-id", int))),
     Verb("bay-obstruction", "clear", "clear a blocked bay",
          parking_ops.clear_obstruction, with_id=True, args=(
              arg("--cleared-on", date_arg, required=True),
