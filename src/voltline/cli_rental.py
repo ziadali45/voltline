@@ -16,8 +16,7 @@ RENTAL_VERBS: tuple[Verb, ...] = (
     Verb("rental-vehicle", "add-vehicle", "add a pool vehicle",
          rental_ops.add_vehicle, args=(
              SITE_ID_ARG, arg("--plate", required=True),
-             arg("--model", required=True),
-             arg("--daily-rate-cents", int, required=True))),
+             arg("--model", required=True), arg("--daily-rate-cents", int, required=True))),
     Verb("rental-vehicle", "book", "book a vehicle",
          rental_ops.book_vehicle, with_id=True, args=(
              CUSTOMER_ID_ARG,
