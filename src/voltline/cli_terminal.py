@@ -40,8 +40,7 @@ TERMINAL_VERBS: tuple[Verb, ...] = (
              arg("--settlement-day", date_arg, required=True),)),
     Verb("terminal-settlement", "pay", "mark a settlement paid out",
          terminal_ops.pay_settlement, with_id=True, args=(
-             arg("--paid-on", date_arg, required=True),)),
-    Verb("payment-terminal", "summary",
+             arg("--paid-on", date_arg, required=True),)), Verb("payment-terminal", "summary",
          "sales and settlement net for one terminal",
          terminal_ops.terminal_summary, with_id=True, actor=False),
     today_verb("payment-terminal", "certs-expiring",
