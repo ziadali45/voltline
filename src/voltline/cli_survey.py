@@ -8,8 +8,7 @@ from voltline.domain import survey_ops
 SURVEY_VERBS: tuple[Verb, ...] = (
     Verb("survey-campaign", "create-campaign", "create a campaign",
          survey_ops.create_campaign, args=(
-             arg("--title", required=True),
-             arg("--kind", required=True,
+             arg("--title", required=True), arg("--kind", required=True,
                  choices=("nps", "satisfaction", "post_install",
                           "churn")),
              arg("--opens-on", date_arg, required=True),
@@ -17,12 +16,10 @@ SURVEY_VERBS: tuple[Verb, ...] = (
              arg("--target-responses", int, default=100))),
     Verb("survey-campaign", "set-status", "open or close a campaign",
          survey_ops.set_campaign_status, with_id=True, args=(
-             arg("--status", required=True,
-                 choices=("open", "closed")),)),
+             arg("--status", required=True, choices=("open", "closed")),)),
     Verb("survey-campaign", "record-response", "record a response",
          survey_ops.record_response, with_id=True, args=(
-             arg("--score", int, required=True),
-             arg("--responded-on", date_arg, required=True),
+             arg("--score", int, required=True), arg("--responded-on", date_arg, required=True),
              arg("--comment"), arg("--customer-id", int),
              arg("--followup-owner", default="support"))),
     Verb("survey-followup", "resolve", "resolve a follow-up",
