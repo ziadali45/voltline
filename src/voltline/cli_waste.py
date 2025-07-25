@@ -17,8 +17,7 @@ WASTE_VERBS: tuple[Verb, ...] = (
          waste_ops.create_contract, args=(
              SITE_ID_ARG, arg("--contractor", required=True),
              arg("--cadence-days", int, required=True),
-             arg("--starts-on", date_arg, required=True),
-             arg("--fee-cents", int, default=0))),
+             arg("--starts-on", date_arg, required=True), arg("--fee-cents", int, default=0))),
     Verb("waste-contract", "schedule", "schedule a collection",
          waste_ops.schedule_collection, with_id=True, args=(
              arg("--stream", required=True,
