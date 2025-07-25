@@ -31,8 +31,7 @@ DOMAIN_REGISTRATION = entity(
     text("domain", required=True, max_length=253, unique=True),
     text("registrar", required=True, max_length=160),
     day("registered_on", required=True),
-    day("expires_on", required=True, indexed=True),
-    cents("renewal_cents", default=0, minimum=0))
+    day("expires_on", required=True, indexed=True), cents("renewal_cents", default=0, minimum=0))
 
 LICENCE_AGREEMENT = entity(
     "licence_agreement", "licence_agreements",
@@ -41,7 +40,6 @@ LICENCE_AGREEMENT = entity(
     status(LICENCE_STATUSES, "draft"),
     text("licensee", required=True, max_length=200),
     integer("royalty_bps", default=0, minimum=0, maximum=10000),
-    day("starts_on", required=True), day("ends_on", required=True,
-                                         indexed=True))
+    day("starts_on", required=True), day("ends_on", required=True, indexed=True))
 
 BRAND_ENTITIES = (TRADEMARK, DOMAIN_REGISTRATION, LICENCE_AGREEMENT)
