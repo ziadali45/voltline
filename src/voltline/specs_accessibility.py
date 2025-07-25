@@ -18,8 +18,7 @@ ACCESSIBILITY_AUDIT = entity(
     "An accessibility audit of a site.",
     ref_to("site"), status(AUDIT_STATUSES, "scheduled"),
     text("auditor", required=True, max_length=120),
-    day("scheduled_on", required=True, indexed=True),
-    day("completed_on", protected=True),
+    day("scheduled_on", required=True, indexed=True), day("completed_on", protected=True),
     integer("score", protected=True))
 
 ACCESS_BARRIER = entity(
@@ -28,8 +27,7 @@ ACCESS_BARRIER = entity(
     ref_to("accessibility_audit"), status(BARRIER_STATUSES, "open"),
     enum("severity", SEVERITIES, required=True, indexed=True),
     text("description", required=True, max_length=500),
-    text("owner", required=True, max_length=120),
-    day("due_on", required=True, indexed=True),
+    text("owner", required=True, max_length=120), day("due_on", required=True, indexed=True),
     day("fixed_on", protected=True))
 
 ACCESSIBILITY_ENTITIES = (ACCESSIBILITY_AUDIT, ACCESS_BARRIER)
