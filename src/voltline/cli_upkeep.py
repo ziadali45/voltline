@@ -37,8 +37,7 @@ UPKEEP_VERBS: tuple[Verb, ...] = (
              arg("--description", required=True), arg("--raised-on", date_arg, required=True))),
     Verb("upkeep-issue", "resolve", "resolve an upkeep issue",
          upkeep_ops.resolve_issue, with_id=True, args=(
-             arg("--resolved-on", date_arg, required=True),
-             arg("--resolution", required=True))),
+             arg("--resolved-on", date_arg, required=True), arg("--resolution", required=True))),
     Verb("upkeep-plan", "summary",
          "completion, mean score and open issues for a plan",
          upkeep_ops.plan_summary, with_id=True, actor=False),
