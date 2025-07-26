@@ -30,8 +30,7 @@ DRILL_FINDING = entity(
     "A lesson from a drill needing action.",
     ref_to("emergency_drill"), status(FINDING_STATUSES, "open"),
     text("description", required=True, max_length=500),
-    text("owner", required=True, max_length=120),
-    day("due_on", required=True, indexed=True),
+    text("owner", required=True, max_length=120), day("due_on", required=True, indexed=True),
     day("done_on", protected=True))
 
 EVACUATION_PLAN = entity(
