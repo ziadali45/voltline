@@ -19,8 +19,7 @@ COMMUNITY_EVENT = entity(
     "A community event at or for a site.",
     ref_to("site"), status(EVENT_STATUSES, "planned"),
     enum("kind", EVENT_KINDS, required=True, indexed=True),
-    text("title", required=True, max_length=200),
-    day("event_on", required=True, indexed=True),
+    text("title", required=True, max_length=200), day("event_on", required=True, indexed=True),
     integer("attendees", default=0, minimum=0, protected=True),
     cents("cost_cents", default=0, minimum=0))
 
@@ -30,8 +29,7 @@ SPONSORSHIP = entity(
     status(SPONSORSHIP_STATUSES, "proposed"),
     text("recipient", required=True, max_length=200),
     cents("amount_cents", required=True, minimum=1),
-    day("starts_on", required=True), day("ends_on", required=True,
-                                         indexed=True))
+    day("starts_on", required=True), day("ends_on", required=True, indexed=True))
 
 STAKEHOLDER_MEETING = entity(
     "stakeholder_meeting", "stakeholder_meetings",
