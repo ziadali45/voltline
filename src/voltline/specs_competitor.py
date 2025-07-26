@@ -37,8 +37,7 @@ MARKET_SURVEY = entity(
     "A dated sweep of competitor prices in a region.",
     status(SURVEY_STATUSES, "open"),
     text("region", required=True, max_length=120, indexed=True),
-    day("starts_on", required=True), day("ends_on", required=True,
-                                         indexed=True),
+    day("starts_on", required=True), day("ends_on", required=True, indexed=True),
     text("owner", required=True, max_length=120))
 
 COMPETITOR_ENTITIES = (COMPETITOR, PRICE_OBSERVATION, MARKET_SURVEY)
