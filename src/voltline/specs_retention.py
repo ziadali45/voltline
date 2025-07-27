@@ -19,8 +19,7 @@ CHURN_RISK = entity(
     "A customer flagged as likely to churn.",
     ref_to("customer"), status(RISK_STATUSES, "flagged"),
     integer("risk_score", required=True, minimum=0, maximum=1000,
-            indexed=True),
-    text("signal", required=True, max_length=300),
+            indexed=True), text("signal", required=True, max_length=300),
     day("flagged_on", required=True, indexed=True))
 
 SAVE_OFFER = entity(
