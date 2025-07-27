@@ -27,8 +27,7 @@ RENTAL_BOOKING = entity(
     "One hire of a courtesy vehicle.",
     ref_to("rental_vehicle"), ref_to("customer"),
     status(BOOKING_STATUSES, "booked"),
-    day("starts_on", required=True, indexed=True),
-    day("ends_on", required=True, indexed=True),
+    day("starts_on", required=True, indexed=True), day("ends_on", required=True, indexed=True),
     day("returned_on", protected=True),
     cents("charge_cents", protected=True))
 
