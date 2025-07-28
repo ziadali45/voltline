@@ -48,8 +48,7 @@ def file_trademark(conn: sqlite3.Connection, *, actor: str, mark: str,
                       expires_on=expires_on.isoformat())
 
 
-def register_mark(conn: sqlite3.Connection, mark_id: int, *,
-                  actor: str) -> Record:
+def register_mark(conn: sqlite3.Connection, mark_id: int, *, actor: str) -> Record:
     """Mark an application registered."""
     return transition(conn, "trademark", mark_id, actor=actor,
                       allowed=("pending", "opposed"),
@@ -140,8 +139,7 @@ def licence_brand(conn: sqlite3.Connection, *, actor: str,
                       starts_on=starts_on.isoformat(), ends_on=ends_on.isoformat())
 
 
-def activate_licence(conn: sqlite3.Connection, licence_id: int, *,
-                     actor: str) -> Record:
+def activate_licence(conn: sqlite3.Connection, licence_id: int, *, actor: str) -> Record:
     """Activate a drafted licence."""
     return transition(conn, "licence_agreement", licence_id,
                       actor=actor, allowed=("draft",),
