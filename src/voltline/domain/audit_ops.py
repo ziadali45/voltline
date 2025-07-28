@@ -190,8 +190,7 @@ def audit_summary(conn: sqlite3.Connection, audit_id: int) -> Record:
             if actions else None}
 
 
-def actions_due(conn: sqlite3.Connection, today: date, *,
-                within_days: int = 14) -> Record:
+def actions_due(conn: sqlite3.Connection, today: date, *, within_days: int = 14) -> Record:
     """Open corrective actions due inside the horizon."""
     action_horizon = horizon_after(today, within_days)
     rows = conn.execute(
