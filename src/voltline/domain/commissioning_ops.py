@@ -213,8 +213,7 @@ def accept_project(conn: sqlite3.Connection, project_id: int, *, actor: str,
                     as_str(project, "planned_on"))).days)}
 
 
-def block_project(conn: sqlite3.Connection, project_id: int, *, actor: str,
-                  reason: str) -> Record:
+def block_project(conn: sqlite3.Connection, project_id: int, *, actor: str, reason: str) -> Record:
     """Block an open project on a named external dependency."""
     reason = require_text(reason, "blocking needs the dependency named",
                           code="blank_block_reason")
@@ -236,8 +235,7 @@ def unblock_project(conn: sqlite3.Connection, project_id: int, *, actor: str) ->
                      status="in_progress", blocked_reason=None)
 
 
-def reject_project(conn: sqlite3.Connection, project_id: int, *, actor: str,
-                   reason: str) -> Record:
+def reject_project(conn: sqlite3.Connection, project_id: int, *, actor: str, reason: str) -> Record:
     """Reject acceptance outright; a new project starts the evidence again."""
     reason = require_text(reason, "rejection needs its grounds recorded",
                           code="blank_rejection")
