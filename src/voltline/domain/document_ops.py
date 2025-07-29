@@ -96,8 +96,7 @@ def approve_version(conn: sqlite3.Connection, version_id: int, *,
 
 
 
-def archive_document(conn: sqlite3.Connection, document_id: int, *,
-                     actor: str) -> Record:
+def archive_document(conn: sqlite3.Connection, document_id: int, *, actor: str) -> Record:
     """Archive a document out of the live register."""
     return transition(conn, "document_record", document_id,
                       actor=actor, allowed=("draft", "current"),
