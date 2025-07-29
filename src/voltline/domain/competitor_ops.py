@@ -48,8 +48,7 @@ def track_competitor(conn: sqlite3.Connection, *, actor: str,
                       site_count=site_count)
 
 
-def ignore_competitor(conn: sqlite3.Connection, competitor_id: int, *,
-                      actor: str) -> Record:
+def ignore_competitor(conn: sqlite3.Connection, competitor_id: int, *, actor: str) -> Record:
     """Stop tracking a rival."""
     return transition(conn, "competitor", competitor_id, actor=actor,
                       allowed=("tracked",), target="ignored",
@@ -84,8 +83,7 @@ def observe_price(conn: sqlite3.Connection, competitor_id: int, *,
                       location=location)
 
 
-def void_observation(conn: sqlite3.Connection, observation_id: int, *,
-                     actor: str) -> Record:
+def void_observation(conn: sqlite3.Connection, observation_id: int, *, actor: str) -> Record:
     """Void a mistaken price observation."""
     return transition(conn, "price_observation", observation_id,
                       actor=actor, allowed=("recorded",),
@@ -109,8 +107,7 @@ def open_survey(conn: sqlite3.Connection, *, actor: str, region: str,
                       ends_on=ends_on.isoformat(), owner=survey_owner)
 
 
-def close_survey(conn: sqlite3.Connection, survey_id: int, *,
-                 actor: str) -> Record:
+def close_survey(conn: sqlite3.Connection, survey_id: int, *, actor: str) -> Record:
     """Close a market survey."""
     return transition(conn, "market_survey", survey_id, actor=actor,
                       allowed=("open",), target="closed",

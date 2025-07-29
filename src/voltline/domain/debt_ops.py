@@ -145,8 +145,7 @@ def log_contact(conn: sqlite3.Connection, case_id: int, *, actor: str,
                       contacted_on=contacted_on.isoformat(), note=note)
 
 
-def sweep_instalments(conn: sqlite3.Connection, *, actor: str,
-                      today: date) -> Record:
+def sweep_instalments(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Mark due instalments past their day overdue; default plans."""
     with transaction(conn):
         ids = sweep_due(conn, "plan_instalment", actor=actor,
@@ -168,8 +167,7 @@ def write_off(conn: sqlite3.Connection, case_id: int, *, actor: str,
                      write_off_reason=stated)
 
 
-def escalate_legal(conn: sqlite3.Connection, case_id: int, *,
-                   actor: str) -> Record:
+def escalate_legal(conn: sqlite3.Connection, case_id: int, *, actor: str) -> Record:
     """Escalate an open case to legal recovery."""
     return transition(conn, "debt_case", case_id, actor=actor,
                       allowed=("open", "plan_agreed"), target="legal",
