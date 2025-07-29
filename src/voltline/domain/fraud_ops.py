@@ -226,8 +226,7 @@ def customer_risk(conn: sqlite3.Connection, customer_id: int, today: date) -> Re
             "signals_by_kind": count_by(row["kind"] for row in signals)}
 
 
-def holds_expiring(conn: sqlite3.Connection, today: date, *,
-                   within_days: int = 14) -> Record:
+def holds_expiring(conn: sqlite3.Connection, today: date, *, within_days: int = 14) -> Record:
     """Active holds expiring inside the horizon, soonest first."""
     hold_horizon = horizon_after(today, within_days)
     rows = conn.execute(
