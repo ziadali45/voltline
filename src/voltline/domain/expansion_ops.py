@@ -279,8 +279,7 @@ def complete_project(conn: sqlite3.Connection, project_id: int, *,
                 "capacity_added_kw": as_int(project, "additional_capacity_kw")}
 
 
-def cancel_project(conn: sqlite3.Connection, project_id: int, *, actor: str,
-                   reason: str) -> Record:
+def cancel_project(conn: sqlite3.Connection, project_id: int, *, actor: str, reason: str) -> Record:
     """Cancel a project, refusing once money is spent."""
     reason = require_text(reason, "cancelling a project states why",
                           code="blank_cancel_reason")

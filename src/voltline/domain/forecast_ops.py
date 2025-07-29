@@ -48,8 +48,7 @@ def draft_forecast(conn: sqlite3.Connection, *, actor: str,
                       forecast_kwh=forecast_kwh)
 
 
-def publish_forecast(conn: sqlite3.Connection, forecast_id: int, *,
-                     actor: str) -> Record:
+def publish_forecast(conn: sqlite3.Connection, forecast_id: int, *, actor: str) -> Record:
     """Publish a draft, superseding the previous published one."""
     with transaction(conn):
         forecast = load(conn, "demand_forecast", forecast_id)
