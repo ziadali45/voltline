@@ -33,8 +33,7 @@ RECEIPT_THRESHOLD_CENTS = 2500
 
 
 def create_claim(conn: sqlite3.Connection, *, actor: str,
-                 claimant: str, period_start: date,
-                 period_end: date) -> Record:
+                 claimant: str, period_start: date, period_end: date) -> Record:
     """Open a draft expense claim for a period."""
     claim_span = checked_period(period_start, period_end)
     named_claimant = require_text(claimant, "a claim names its claimant",
@@ -75,8 +74,7 @@ def add_item(conn: sqlite3.Connection, claim_id: int, *, actor: str,
         return item
 
 
-def void_item(conn: sqlite3.Connection, item_id: int, *,
-              actor: str) -> Record:
+def void_item(conn: sqlite3.Connection, item_id: int, *, actor: str) -> Record:
     """Void an item on a draft claim, reducing its total."""
     with transaction(conn):
         item = load(conn, "expense_item", item_id)
@@ -131,8 +129,7 @@ def approve_claim(conn: sqlite3.Connection, claim_id: int, *,
         return apply(conn, "expense_claim", claim_id, actor, status="approved")
 
 
-def reject_claim(conn: sqlite3.Connection, claim_id: int, *,
-                 actor: str, reason: str) -> Record:
+def reject_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str, reason: str) -> Record:
     """Reject a submitted claim with the reason kept."""
     stated = require_text(reason, "rejection states its reason",
                           code="blank_reject_reason")
@@ -185,8 +182,7 @@ def book_travel(conn: sqlite3.Connection, *, actor: str, kind: str,
                       starts_on=starts_on.isoformat(), ends_on=ends_on.isoformat())
 
 
-def cancel_booking(conn: sqlite3.Connection, booking_id: int, *,
-                   actor: str) -> Record:
+def cancel_booking(conn: sqlite3.Connection, booking_id: int, *, actor: str) -> Record:
     """Cancel a travel booking."""
     return transition(conn, "travel_booking", booking_id, actor=actor,
                       allowed=("booked",), target="cancelled",
