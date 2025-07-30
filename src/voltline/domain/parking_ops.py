@@ -85,8 +85,7 @@ def revoke_permit(conn: sqlite3.Connection, permit_id: int, *, actor: str) -> Re
                       allowed=("active",), target="revoked", verb="revoke")
 
 
-def sweep_permits(conn: sqlite3.Connection, *, actor: str,
-                  today: date) -> Record:
+def sweep_permits(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Expire permits whose last day has passed."""
     ids = sweep_due(conn, "parking_permit", actor=actor,
                     date_field="expires_on", before=today,
@@ -176,8 +175,7 @@ def decide_appeal(conn: sqlite3.Connection, fine_id: int, *,
                       verb="decide the appeal on")
 
 
-def sweep_fines(conn: sqlite3.Connection, *, actor: str,
-                today: date) -> Record:
+def sweep_fines(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Escalate open fines past their due date."""
     ids = sweep_due(conn, "parking_fine", actor=actor,
                     date_field="due_on", before=today, from_statuses=("open",), target="escalated")

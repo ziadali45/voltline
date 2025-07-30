@@ -138,16 +138,14 @@ def extend_deadline(conn: sqlite3.Connection, deadline_id: int, *,
                      status="extended", due_on=due_on.isoformat())
 
 
-def sweep_deadlines(conn: sqlite3.Connection, *, actor: str,
-                    today: date) -> Record:
+def sweep_deadlines(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Mark pending deadlines past their day missed."""
     ids = sweep_due(conn, "court_deadline", actor=actor,
                     date_field="due_on", before=today, from_statuses=("pending",), target="missed")
     return {"today": today.isoformat(), "marked_missed": len(ids)}
 
 
-def deadlines_due(conn: sqlite3.Connection, today: date, *,
-                  within_days: int = 14) -> Record:
+def deadlines_due(conn: sqlite3.Connection, today: date, *, within_days: int = 14) -> Record:
     """Pending deadlines inside the horizon."""
     window = horizon_window(today, within_days)
     rows = conn.execute(

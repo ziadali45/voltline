@@ -231,8 +231,7 @@ def settle_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str,
                      settled_on=settled_on.isoformat())
 
 
-def reject_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str,
-                 reason: str) -> Record:
+def reject_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str, reason: str) -> Record:
     """Reject an open claim with the grounds recorded."""
     reason = require_text(reason, "rejecting a claim states its grounds",
                           code="blank_rejection")

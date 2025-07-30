@@ -193,8 +193,7 @@ def pay_rent(conn: sqlite3.Connection, payment_id: int, *, actor: str,
                      payment_reference=payment_reference)
 
 
-def waive_rent(conn: sqlite3.Connection, payment_id: int, *, actor: str,
-               reason: str) -> Record:
+def waive_rent(conn: sqlite3.Connection, payment_id: int, *, actor: str, reason: str) -> Record:
     """Waive a due instalment with the landlord's grounds recorded."""
     reason = require_text(reason, "waiving rent needs its grounds",
                           code="blank_waiver")
