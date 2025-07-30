@@ -156,8 +156,7 @@ def decline_quote(conn: sqlite3.Connection, quote_id: int, *, actor: str) -> Rec
         return apply(conn, "installation_quote", quote_id, actor, status="declined")
 
 
-def sweep_quotes(conn: sqlite3.Connection, *, actor: str,
-                 today: date) -> Record:
+def sweep_quotes(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Expire sent quotes whose expiry date has passed."""
     ids = sweep_due(conn, "installation_quote", actor=actor,
                     date_field="expires_on", before=today,
@@ -212,8 +211,7 @@ def complete_visit(conn: sqlite3.Connection, visit_id: int, *, actor: str, outco
                      commissioned_kw=commissioned_kw)
 
 
-def fail_visit(conn: sqlite3.Connection, visit_id: int, *, actor: str,
-               reason: str) -> Record:
+def fail_visit(conn: sqlite3.Connection, visit_id: int, *, actor: str, reason: str) -> Record:
     """Fail a scheduled visit, with grounds for the rebook."""
     grounds = require_text(reason, "failing a visit states why",
                            code="blank_visit_failure")
@@ -232,8 +230,7 @@ def cancel_visit(conn: sqlite3.Connection, visit_id: int, *, actor: str) -> Reco
         return apply(conn, "installation_visit", visit_id, actor, status="cancelled")
 
 
-def customer_installations(conn: sqlite3.Connection, customer_id: int,
-                           today: date) -> Record:
+def customer_installations(conn: sqlite3.Connection, customer_id: int, today: date) -> Record:
     """One customer: surveys, quotes and visits in flight."""
     load(conn, "customer", customer_id)
     surveys = conn.execute(
@@ -257,8 +254,7 @@ def customer_installations(conn: sqlite3.Connection, customer_id: int,
             "visits_by_status": count_by(row["status"] for row in visits), "survey_ids": survey_ids}
 
 
-def visits_due(conn: sqlite3.Connection, today: date, *,
-               within_days: int = 14) -> Record:
+def visits_due(conn: sqlite3.Connection, today: date, *, within_days: int = 14) -> Record:
     """Scheduled visits inside the horizon, soonest first."""
     visit_horizon = horizon_after(today, within_days)
     rows = conn.execute(

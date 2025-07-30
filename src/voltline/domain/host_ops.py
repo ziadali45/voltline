@@ -110,8 +110,7 @@ def end_agreement(conn: sqlite3.Connection, agreement_id: int, *,
 
 
 def generate_statement(conn: sqlite3.Connection, agreement_id: int, *,
-                       actor: str, period_start: date,
-                       period_end: date) -> Record:
+                       actor: str, period_start: date, period_end: date) -> Record:
     """Compute one period's host share from completed sessions."""
     checked_period(period_start, period_end)
     with transaction(conn):
@@ -263,8 +262,7 @@ def host_summary(conn: sqlite3.Connection, agreement_id: int, today: date) -> Re
             "today": today.isoformat()}
 
 
-def statements_due(conn: sqlite3.Connection, today: date, *,
-                   within_days: int = 14) -> Record:
+def statements_due(conn: sqlite3.Connection, today: date, *, within_days: int = 14) -> Record:
     """Issued statements due soon or overdue, oldest due first."""
     statement_horizon = horizon_after(today, within_days)
     rows = conn.execute(

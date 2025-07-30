@@ -145,8 +145,7 @@ def decide_offer(conn: sqlite3.Connection, offer_id: int, *,
                       verb="decide")
 
 
-def acquire_parcel(conn: sqlite3.Connection, parcel_id: int, *,
-                   actor: str) -> Record:
+def acquire_parcel(conn: sqlite3.Connection, parcel_id: int, *, actor: str) -> Record:
     """Acquire a parcel once checks pass and an offer is accepted."""
     with transaction(conn):
         parcel = load(conn, "land_parcel", parcel_id)
