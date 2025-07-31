@@ -87,8 +87,7 @@ def decide_offer(conn: sqlite3.Connection, offer_id: int, *, actor: str, accepte
         return decided
 
 
-def expire_offers(conn: sqlite3.Connection, today: date, *,
-                  actor: str) -> Record:
+def expire_offers(conn: sqlite3.Connection, today: date, *, actor: str) -> Record:
     """Expire save offers past their validity."""
     ids = sweep_due(conn, "save_offer", actor=actor,
                     date_field="expires_on", before=today,

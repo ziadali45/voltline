@@ -77,8 +77,7 @@ def book_vehicle(conn: sqlite3.Connection, vehicle_id: int, *,
                       starts_on=starts_on.isoformat(), ends_on=ends_on.isoformat())
 
 
-def collect_vehicle(conn: sqlite3.Connection, booking_id: int, *,
-                    actor: str) -> Record:
+def collect_vehicle(conn: sqlite3.Connection, booking_id: int, *, actor: str) -> Record:
     """Hand the vehicle over, marking it rented."""
     with transaction(conn):
         booking = load(conn, "rental_booking", booking_id)
@@ -136,8 +135,7 @@ def report_damage(conn: sqlite3.Connection, booking_id: int, *,
                       reported_on=reported_on.isoformat())
 
 
-def charge_damage(conn: sqlite3.Connection, damage_id: int, *,
-                  actor: str) -> Record:
+def charge_damage(conn: sqlite3.Connection, damage_id: int, *, actor: str) -> Record:
     """Charge reported damage to the booking total."""
     with transaction(conn):
         damage = load(conn, "rental_damage", damage_id)
