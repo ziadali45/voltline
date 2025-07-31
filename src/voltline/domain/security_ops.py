@@ -137,8 +137,7 @@ def verify_deployment(conn: sqlite3.Connection, deployment_id: int, *, actor: st
         return verified
 
 
-def vuln_summary(conn: sqlite3.Connection, vuln_id: int,
-                 today: date) -> Record:
+def vuln_summary(conn: sqlite3.Connection, vuln_id: int, today: date) -> Record:
     """One vulnerability: SLA position and rollout progress."""
     vuln = load(conn, "vulnerability", vuln_id)
     deployments = conn.execute(
@@ -158,8 +157,7 @@ def vuln_summary(conn: sqlite3.Connection, vuln_id: int,
             if deployments else None}
 
 
-def vulns_due(conn: sqlite3.Connection, today: date, *,
-              within_days: int = 14) -> Record:
+def vulns_due(conn: sqlite3.Connection, today: date, *, within_days: int = 14) -> Record:
     """Open vulnerabilities due inside the horizon, worst first."""
     vuln_horizon = horizon_after(today, within_days)
     rows = conn.execute(
