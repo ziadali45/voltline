@@ -146,8 +146,7 @@ def send_order(conn: sqlite3.Connection, order_id: int, *, actor: str) -> Record
         return apply(conn, "purchase_order", order_id, actor, status="sent")
 
 
-def cancel_order(conn: sqlite3.Connection, order_id: int, *, actor: str,
-                 reason: str) -> Record:
+def cancel_order(conn: sqlite3.Connection, order_id: int, *, actor: str, reason: str) -> Record:
     """Cancel an order nothing has been received against."""
     reason = require_text(reason, "cancelling needs its reason recorded",
                           code="blank_cancel_reason")
