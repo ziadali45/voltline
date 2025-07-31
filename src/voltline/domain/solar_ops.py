@@ -52,8 +52,7 @@ def register_array(conn: sqlite3.Connection, *, actor: str, site_id: int,
                       installed_on=installed_on.isoformat())
 
 
-def set_array_status(conn: sqlite3.Connection, array_id: int, *,
-                     actor: str, status: str) -> Record:
+def set_array_status(conn: sqlite3.Connection, array_id: int, *, actor: str, status: str) -> Record:
     """Activate, degrade or decommission an array."""
     if status not in ("active", "degraded", "decommissioned"):
         raise ValidationError(f"cannot move an array to {status!r}",
@@ -136,8 +135,7 @@ def draft_settlement(conn: sqlite3.Connection, array_id: int, *,
                       amount_cents=amount)
 
 
-def issue_settlement(conn: sqlite3.Connection, settlement_id: int, *,
-                     actor: str) -> Record:
+def issue_settlement(conn: sqlite3.Connection, settlement_id: int, *, actor: str) -> Record:
     """Issue a drafted export settlement."""
     return transition(conn, "export_settlement", settlement_id,
                       actor=actor, allowed=("draft",), target="issued",
@@ -155,8 +153,7 @@ def pay_settlement(conn: sqlite3.Connection, settlement_id: int, *,
                      status="paid", paid_on=paid_on.isoformat())
 
 
-def dispute_settlement(conn: sqlite3.Connection, settlement_id: int, *,
-                       actor: str) -> Record:
+def dispute_settlement(conn: sqlite3.Connection, settlement_id: int, *, actor: str) -> Record:
     """Dispute an issued settlement pending re-reading."""
     return transition(conn, "export_settlement", settlement_id, actor=actor, allowed=("issued",),
                       target="disputed", verb="dispute")
