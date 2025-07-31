@@ -122,8 +122,7 @@ def resolve_followup(conn: sqlite3.Connection, followup_id: int, *,
         return result
 
 
-def mark_contacted(conn: sqlite3.Connection, followup_id: int, *,
-                   actor: str) -> Record:
+def mark_contacted(conn: sqlite3.Connection, followup_id: int, *, actor: str) -> Record:
     """Mark a follow-up contacted, awaiting outcome."""
     return transition(conn, "survey_followup", followup_id,
                       actor=actor, allowed=("open",),

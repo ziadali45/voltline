@@ -165,8 +165,7 @@ def compute_tax(conn: sqlite3.Connection, jurisdiction_id: int, *,
 
 
 def prepare_filing(conn: sqlite3.Connection, jurisdiction_id: int, *,
-                   actor: str, period_start: date,
-                   period_end: date) -> Record:
+                   actor: str, period_start: date, period_end: date) -> Record:
     """Aggregate charged tax on sessions in the jurisdiction."""
     checked_period(period_start, period_end)
     with transaction(conn):
@@ -233,8 +232,7 @@ def pay_filing(conn: sqlite3.Connection, filing_id: int, *, actor: str,
                      paid_on=paid_on.isoformat())
 
 
-def amend_filing(conn: sqlite3.Connection, filing_id: int, *, actor: str,
-                 reason: str) -> Record:
+def amend_filing(conn: sqlite3.Connection, filing_id: int, *, actor: str, reason: str) -> Record:
     """Mark a filed return amended, with the grounds recorded."""
     grounds = require_text(reason, "amending a return states why",
                            code="blank_amendment")
