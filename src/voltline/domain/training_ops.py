@@ -129,8 +129,7 @@ def mark_attendance(conn: sqlite3.Connection, enrolment_id: int, *,
                       verb="mark attendance for")
 
 
-def cancel_enrolment(conn: sqlite3.Connection, enrolment_id: int, *,
-                     actor: str) -> Record:
+def cancel_enrolment(conn: sqlite3.Connection, enrolment_id: int, *, actor: str) -> Record:
     """Cancel an enrolment, freeing the place."""
     return transition(conn, "training_enrolment", enrolment_id, actor=actor, allowed=("enrolled",),
                       target="cancelled", verb="cancel")

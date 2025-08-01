@@ -90,8 +90,7 @@ def record_collection(conn: sqlite3.Connection, collection_id: int, *,
                      weight_kg=weight_kg)
 
 
-def sweep_missed(conn: sqlite3.Connection, *, actor: str,
-                 today: date) -> Record:
+def sweep_missed(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Mark scheduled collections past their day missed."""
     ids = sweep_due(conn, "waste_collection", actor=actor,
                     date_field="scheduled_on", before=today,

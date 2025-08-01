@@ -266,8 +266,7 @@ def expiring_certifications(conn: sqlite3.Connection, today: date, *,
             "expiring_count": len(expiring)}
 
 
-def site_roster(conn: sqlite3.Connection, site_id: int, start: date,
-                end: date) -> Record:
+def site_roster(conn: sqlite3.Connection, site_id: int, start: date, end: date) -> Record:
     """Who is rostered at a site across a window, with lead coverage."""
     rostered_site = load(conn, "site", site_id)
     rows = conn.execute(

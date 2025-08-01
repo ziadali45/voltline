@@ -48,8 +48,7 @@ def issue_alert(conn: sqlite3.Connection, *, actor: str, kind: str,
                       ends_on=ends_on.isoformat(), guidance=guidance)
 
 
-def sweep_alerts(conn: sqlite3.Connection, *, actor: str,
-                 today: date) -> Record:
+def sweep_alerts(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Expire alerts whose end date has passed."""
     ids = sweep_due(conn, "weather_alert", actor=actor,
                     date_field="ends_on", before=today,
