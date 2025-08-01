@@ -63,8 +63,7 @@ def actor_activity(conn: sqlite3.Connection, period_start: date,
     }
 
 
-def entity_activity(conn: sqlite3.Connection, period_start: date,
-                    period_end: date) -> Record:
+def entity_activity(conn: sqlite3.Connection, period_start: date, period_end: date) -> Record:
     """Mutations per entity in a period, hottest first.
 
     Share is permille of all mutations in the period, so a single
@@ -99,8 +98,7 @@ def entity_activity(conn: sqlite3.Connection, period_start: date,
     }
 
 
-def trail_check(conn: sqlite3.Connection, period_start: date,
-                period_end: date) -> Record:
+def trail_check(conn: sqlite3.Connection, period_start: date, period_end: date) -> Record:
     """Structural soundness of the audit trail in a period.
 
     Every mutation the store writes has an entity id, a known action
