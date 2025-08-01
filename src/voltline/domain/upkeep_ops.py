@@ -60,8 +60,7 @@ def create_plan(conn: sqlite3.Connection, *, actor: str, site_id: int,
                       starts_on=starts_on.isoformat(), next_due_on=starts_on.isoformat())
 
 
-def set_plan_status(conn: sqlite3.Connection, plan_id: int, *,
-                    actor: str, status: str) -> Record:
+def set_plan_status(conn: sqlite3.Connection, plan_id: int, *, actor: str, status: str) -> Record:
     """Pause, resume or end an upkeep plan."""
     if status not in ("active", "paused", "ended"):
         raise ValidationError(f"cannot move a plan to {status!r}",
@@ -103,8 +102,7 @@ def complete_visit(conn: sqlite3.Connection, visit_id: int, *,
                      notes=notes)
 
 
-def sweep_missed_visits(conn: sqlite3.Connection, *, actor: str,
-                        today: date) -> Record:
+def sweep_missed_visits(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Mark scheduled visits past their day as missed."""
     ids = sweep_due(conn, "upkeep_visit", actor=actor,
                     date_field="scheduled_on", before=today,

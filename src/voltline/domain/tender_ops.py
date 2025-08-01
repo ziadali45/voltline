@@ -170,8 +170,7 @@ def tender_summary(conn: sqlite3.Connection, tender_id: int) -> Record:
             "winner": str(winner[0]["supplier"]) if winner else None}
 
 
-def tenders_closing(conn: sqlite3.Connection, today: date, *,
-                    within_days: int = 14) -> Record:
+def tenders_closing(conn: sqlite3.Connection, today: date, *, within_days: int = 14) -> Record:
     """Open tenders whose deadline falls in the horizon."""
     tender_horizon = horizon_after(today, within_days)
     rows = conn.execute(

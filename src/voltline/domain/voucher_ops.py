@@ -50,8 +50,7 @@ def create_batch(conn: sqlite3.Connection, *, actor: str, name: str,
                       valid_until=valid_until.isoformat(), issued_count=0)
 
 
-def set_batch_status(conn: sqlite3.Connection, batch_id: int, *,
-                     actor: str, status: str) -> Record:
+def set_batch_status(conn: sqlite3.Connection, batch_id: int, *, actor: str, status: str) -> Record:
     """Activate or close a voucher batch."""
     if status not in ("active", "closed"):
         raise ValidationError(f"cannot move a batch to {status!r}",
