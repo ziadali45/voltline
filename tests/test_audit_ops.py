@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import audit_ops
 from voltline.errors import StateError
 from voltline.store import Record, rid
@@ -78,7 +78,7 @@ def test_accept_overdue_and_summary(conn: sqlite3.Connection, network: dict[str,
     assert summary["findings_by_severity"] == {"critical": 1, "low": 1}
     assert summary["actions_done_permille"] == 0
     report = audit_ops.audit_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["findings"] == 2
     assert report["verified_permille"] == 0
 

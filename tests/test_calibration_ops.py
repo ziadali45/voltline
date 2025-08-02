@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json, make, status_of
+from conftest import ACTOR, DECEMBER, cli_json, make, status_of
 from voltline.domain import calibration_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -214,7 +214,7 @@ def test_calibration_report(conn: sqlite3.Connection, network: dict[str, Record]
     calibration_ops.complete_calibration(
         conn, rid(failed), actor=ACTOR, performed_on=date(2026, 12, 12))
     report = calibration_ops.calibration_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["calibrations"] == 2
     assert report["by_status"] == {"passed": 1, "failed": 1}
     assert report["pass_permille"] == 500

@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import community_ops
 from voltline.store import Record, rid
 
@@ -27,7 +27,7 @@ def test_event_and_sponsorship(conn: sqlite3.Connection, network: dict[str, Reco
         conn, rid(sponsorship), actor=ACTOR, approved=True)
     assert decided["status"] == "active"
     report = community_ops.community_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["attendees"] == 85
     assert report["sponsorship_cents"] == 50_000
 
