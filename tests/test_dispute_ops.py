@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json, issued_invoice, make, status_of
+from conftest import ACTOR, DECEMBER, cli_json, issued_invoice, make, status_of
 from voltline.domain import dispute_ops, invoicing
 from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.specs import get_entity
@@ -168,7 +168,7 @@ def test_deadlines_report_and_customer_history(
     assert overdue["overdue"] == 1
 
     report = dispute_ops.dispute_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["opened_cases"] == 1
     assert report["open_amount_cents"] == 950
     assert report["win_permille"] is None

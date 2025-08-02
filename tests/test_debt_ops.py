@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import debt_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -79,7 +79,7 @@ def test_contacts_and_write_off(conn: sqlite3.Connection, network: dict[str, Rec
         closed_on=date(2027, 3, 1))
     assert written["status"] == "written_off"
     report = debt_ops.debt_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["balance_cents"] == 10_000
 
 

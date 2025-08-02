@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, at, cli_json, make, status_of
+from conftest import ACTOR, DECEMBER, at, cli_json, make, status_of
 from voltline.domain import connectivity_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -298,7 +298,7 @@ def test_connectivity_report(conn: sqlite3.Connection, network: dict[str, Record
     connectivity_ops.restore_connectivity(conn, rid(silent), actor=ACTOR,
                                           cause="power", at=at(10, 10))
     report = connectivity_ops.connectivity_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["commands"] == 2
     assert report["commands_by_status"] == {"acknowledged": 1, "queued": 1}
     assert report["acknowledgement_permille"] == 500

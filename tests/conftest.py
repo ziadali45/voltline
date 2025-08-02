@@ -34,6 +34,7 @@ from voltline.store import Record, connect, create_record, get_record, initialis
 from voltline.timeutil import UTC
 
 ACTOR = "test-operator"
+DECEMBER = (date(2026, 12, 1), date(2026, 12, 31))
 _counter = itertools.count(1)
 
 
