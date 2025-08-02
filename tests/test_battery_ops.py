@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json, make
+from conftest import ACTOR, DECEMBER, cli_json, make
 from voltline.domain import battery_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -64,7 +64,7 @@ def test_repurpose_destination_floor(conn: sqlite3.Connection) -> None:
     fleet = battery_ops.fleet_health(conn)
     assert fleet["by_grade"] == {"C": 1}
     report = battery_ops.battery_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["below_vehicle_permille"] == 1000
 
 
