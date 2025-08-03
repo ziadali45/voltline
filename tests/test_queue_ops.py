@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json, make, status_of
+from conftest import ACTOR, DECEMBER, cli_json, make, status_of
 from voltline.domain import queue_ops, queue_reports
 from voltline.errors import ConflictError, StateError
 from voltline.store import Record, rid
@@ -233,7 +233,7 @@ def test_position_and_wait_time_reports_use_fulfilled_history(
         conn, rid(ahead), at=T0 + timedelta(minutes=30))["position"] == 1
 
     report = queue_reports.wait_time_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31), rid(network["site"]))
+        conn, *DECEMBER, rid(network["site"]))
     assert report["fulfilled"] == 1
     assert report["median_wait_minutes"] == 20
     assert report["p90_wait_minutes"] == 20
