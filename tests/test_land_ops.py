@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import land_ops
 from voltline.errors import StateError
 from voltline.store import Record, rid
@@ -44,7 +44,7 @@ def test_acquisition_gate(conn: sqlite3.Connection) -> None:
     acquired = land_ops.acquire_parcel(conn, rid(parcel), actor=ACTOR)
     assert acquired["status"] == "acquired"
     report = land_ops.land_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["checks_passed_permille"] == 1000
 
 
