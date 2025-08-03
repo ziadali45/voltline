@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import retention_ops
 from voltline.store import Record, rid
 
@@ -27,7 +27,7 @@ def test_offer_acceptance_saves(conn: sqlite3.Connection, network: dict[str, Rec
         (rid(risk),)).fetchone()["status"]
     assert status == "saved"
     report = retention_ops.retention_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["acceptance_permille"] == 1000
     assert report["discount_cents"] == 2000
 

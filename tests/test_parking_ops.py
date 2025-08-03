@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import parking_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -89,7 +89,7 @@ def test_obstructions_and_blockers(conn: sqlite3.Connection, network: dict[str, 
     assert blockers["plate_count"] == 1
     assert blockers["plates"][0]["reports"] == 2
     report = parking_ops.parking_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["obstruction_count"] == 2
 
 

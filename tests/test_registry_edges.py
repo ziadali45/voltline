@@ -8,6 +8,7 @@ from datetime import date
 import pytest
 
 import voltline.specs as specs_module
+from conftest import DECEMBER
 from voltline.domain.common import (
     as_opt_int,
     as_opt_str,
@@ -133,7 +134,7 @@ def test_band_and_label_report_runner(conn: sqlite3.Connection) -> None:
                  ("hits_per_miss", "avg", "hits", "misses"),
                  ("net", "diff", "hits", "misses")),
         totals=("hits", "misses"),
-        period=(date(2026, 12, 1), date(2026, 12, 31)))
+        period=DECEMBER)
     by_band = {row["band"]: row for row in report["bands"]}
     assert report["period"] == ["2026-12-01", "2026-12-31"]
     assert report["hits"] == 4 and report["misses"] == 4
