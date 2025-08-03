@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import identity_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -61,7 +61,7 @@ def test_rejection_and_report(conn: sqlite3.Connection, network: dict[str, Recor
         notes="Document image unreadable")
     assert review["status"] == "rejected"
     report = identity_ops.identity_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["approval_permille"] == 0
     assert report["by_document_kind"] == {"driving_licence": 1}
 

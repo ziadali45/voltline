@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json, completed_session, status_of
+from conftest import ACTOR, DECEMBER, cli_json, completed_session, status_of
 from voltline.domain import host_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -206,7 +206,7 @@ def test_host_summary_due_and_report(conn: sqlite3.Connection, network: dict[str
     assert due["due_count"] == 1 and due["outstanding_cents"] == 31_000
     entry = due["due"][0]  # type: ignore[index]
     assert entry["host_name"] == "Harbour Estates" and entry["overdue"] is False
-    report = host_ops.host_report(conn, date(2026, 12, 1), date(2026, 12, 31))
+    report = host_ops.host_report(conn, *DECEMBER)
     assert report["statements"] == 1 and report["gross_cents"] == 950
     assert report["total_cents"] == 31_000
     assert report["minimum_topup_cents"] == 31_000 - 95

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json, make
+from conftest import ACTOR, DECEMBER, cli_json, make
 from voltline.domain import fraud_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -143,7 +143,7 @@ def test_customer_risk_and_report(conn: sqlite3.Connection, network: dict[str, R
         conn, rid(case), actor=ACTOR, outcome="cleared",
         closed_on=date(2026, 12, 20), outcome_note="Legitimate fleet use")
     report = fraud_ops.fraud_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["cases"] == 1
     assert report["confirmed_permille"] == 0
     assert report["signals_by_source"] == {"rule_engine": 1}

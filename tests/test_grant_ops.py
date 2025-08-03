@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import grant_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -80,7 +80,7 @@ def test_tranches_release_to_paid(conn: sqlite3.Connection, network: dict[str, R
     summary = grant_ops.programme_summary(conn, rid(programme))
     assert summary["paid_cents"] == 200000
     report = grant_ops.grant_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["grant_permille"] == 400
 
 

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import install_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -167,7 +167,7 @@ def test_customer_view_due_report(conn: sqlite3.Connection, network: dict[str, R
     assert due["visit_count"] == 1
     assert due["due"][0]["address"] == "14 Palm Street"  # type: ignore[index]
     report = install_ops.install_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["survey_pass_permille"] == 1000
     assert report["quote_conversion_permille"] == 1000
 

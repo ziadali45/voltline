@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import expense_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -84,7 +84,7 @@ def test_expense_guards_and_booking(conn: sqlite3.Connection) -> None:
         conn, rid(booking), actor=ACTOR)
     assert cancelled["status"] == "cancelled"
     report = expense_ops.expense_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["claim_count"] == 1
 
 

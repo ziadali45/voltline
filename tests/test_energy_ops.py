@@ -7,7 +7,7 @@ from datetime import date, datetime
 
 import pytest
 
-from conftest import ACTOR, completed_session, expect, field_of, make, status_of
+from conftest import ACTOR, DECEMBER, completed_session, expect, field_of, make, status_of
 from voltline.domain import energy_ops
 from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, rid
@@ -151,7 +151,7 @@ def test_certificate_coverage(conn: sqlite3.Connection, network: dict[str, Recor
     expect(retired, status="retired", retired_on="2027-01-10",
            registry="Example Registry")
     coverage = energy_ops.certificate_coverage(
-        conn, rid(network["site"]), date(2026, 12, 1), date(2026, 12, 31))
+        conn, rid(network["site"]), *DECEMBER)
     expect(coverage, site_status="active", sold_energy_mwh=20_000_000,
            sessions=1, retired_energy_mwh=15_000_000, certificates=1,
            coverage_permille=750, shortfall_mwh=5_000_000)
