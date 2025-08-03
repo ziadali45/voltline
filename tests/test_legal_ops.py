@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import legal_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -61,7 +61,7 @@ def test_settlement_completes_matter(conn: sqlite3.Connection) -> None:
         conn, rid(settlement), actor=ACTOR, amount_cents=60_000)
     assert done["status"] == "completed"
     report = legal_ops.legal_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["settled_permille"] == 1000
 
 

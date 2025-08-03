@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import rental_ops
 from voltline.errors import StateError
 from voltline.store import Record, rid
@@ -38,7 +38,7 @@ def test_booking_charge_and_damage(conn: sqlite3.Connection, network: dict[str, 
         repair_cents=8000, reported_on=date(2026, 12, 12))
     rental_ops.charge_damage(conn, rid(damage), actor=ACTOR)
     report = rental_ops.rental_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["charged_cents"] == 23_000
 
 
