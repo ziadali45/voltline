@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json, make, status_of
+from conftest import ACTOR, DECEMBER, cli_json, make, status_of
 from voltline.domain import support_ops
 from voltline.errors import StateError, ValidationError
 from voltline.specs import get_entity
@@ -154,7 +154,7 @@ def test_ticket_report_and_customer_history(
         at=T0 + timedelta(hours=2))
     _open(conn, network, subject="App login loop", category="account")
     report = support_ops.ticket_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["opened"] == 2
     assert report["by_category"] == {"cannot_charge": 1, "account": 1}
     assert report["median_first_response_minutes"] == 30
