@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import weather_ops
 from voltline.errors import StateError
 from voltline.store import Record, rid
@@ -34,7 +34,7 @@ def test_closure_downtime(conn: sqlite3.Connection, network: dict[str, Record]) 
         conn, actor=ACTOR, today=date(2026, 12, 13))
     assert swept["expired"] == 1
     report = weather_ops.weather_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["downtime_days"] == 3
 
 
