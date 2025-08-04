@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import signage_ops
 from voltline.store import Record, rid
 
@@ -29,7 +29,7 @@ def test_failed_inspection(conn: sqlite3.Connection, network: dict[str, Record])
         done_on=date(2026, 12, 20))
     assert done["status"] == "done"
     report = signage_ops.signage_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["pass_permille"] == 0
 
 
