@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import survey_ops
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
@@ -57,7 +57,7 @@ def test_survey_guards(conn: sqlite3.Connection) -> None:
             responded_on=date(2027, 1, 5))
     assert window.value.code == "response_outside_window"
     report = survey_ops.survey_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["response_count"] == 0
 
 

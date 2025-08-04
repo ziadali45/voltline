@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import solar_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -70,7 +70,7 @@ def test_settlement_prices_export(conn: sqlite3.Connection, network: dict[str, R
         conn, rid(settlement), actor=ACTOR, paid_on=date(2027, 1, 15))
     assert paid["status"] == "paid"
     report = solar_ops.solar_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["settled_cents"] == 1200
     assert report["generated_mwh"] == 400_000_000
 
