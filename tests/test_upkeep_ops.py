@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import upkeep_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -58,7 +58,7 @@ def test_due_list_and_report(conn: sqlite3.Connection, network: dict[str, Record
     due = upkeep_ops.visits_due(conn, date(2026, 11, 30), within_days=7)
     assert due["visit_count"] == 1
     report = upkeep_ops.upkeep_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["visits"] == 1
     assert report["mean_score"] is None
 

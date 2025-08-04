@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import waste_ops
 from voltline.store import Record, rid
 
@@ -29,7 +29,7 @@ def test_recycling_rate(conn: sqlite3.Connection, network: dict[str, Record]) ->
         conn, rid(recycling), actor=ACTOR,
         collected_on=date(2026, 12, 8), weight_kg=100)
     report = waste_ops.waste_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+        conn, *DECEMBER)
     assert report["recycling_permille"] == 250
 
 
