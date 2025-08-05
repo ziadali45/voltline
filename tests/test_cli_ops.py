@@ -10,8 +10,7 @@ from conftest import cli_json, cli_ok, run_cli, run_json
 def _start(db_path: Path) -> dict[str, object]:
     return cli_json(
         db_path, "session", "start", "--connector-id", "1", "--customer-id", "1",
-        "--tariff-id", "1", "--start-meter-mwh", "1000000",
-        "--at", "2026-12-25T10:00:00Z",
+        "--tariff-id", "1", "--start-meter-mwh", "1000000", "--at", "2026-12-25T10:00:00Z",
     )
 
 
@@ -51,8 +50,7 @@ def test_reservation_book_conflict_checkin(
         "--customer-id", "1", "--starts-at", "2026-12-25T12:00:00Z",
         "--ends-at", "2026-12-25T13:00:00Z", "--hold-fee-cents", "200",
     )
-    code, _, err = run_cli(
-        db_path, "reservation", "book", "--connector-id", "1",
+    code, _, err = run_cli( db_path, "reservation", "book", "--connector-id", "1",
         "--customer-id", "1", "--starts-at", "2026-12-25T12:30:00Z",
         "--ends-at", "2026-12-25T13:30:00Z",
     )

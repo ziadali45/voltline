@@ -30,8 +30,7 @@ def test_renewals_extend_from_expiry(conn: sqlite3.Connection) -> None:
     with pytest.raises(StateError) as duplicate:
         brand_ops.register_domain(
             conn, actor=ACTOR, domain="voltline.example",
-            registrar="RegCo", registered_on=date(2026, 1, 1),
-            expires_on=date(2027, 1, 1))
+            registrar="RegCo", registered_on=date(2026, 1, 1), expires_on=date(2027, 1, 1))
     assert duplicate.value.code == "domain_held"
     due = brand_ops.renewals_due(conn, date(2026, 12, 1),
                                  within_days=90)
