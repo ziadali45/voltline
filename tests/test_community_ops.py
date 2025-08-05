@@ -13,8 +13,7 @@ from voltline.store import Record, rid
 
 def test_event_and_sponsorship(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     event = community_ops.plan_event(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        kind="open_day", title="Site open day",
+        conn, actor=ACTOR, site_id=rid(network["site"]), kind="open_day", title="Site open day",
         event_on=date(2026, 12, 12), cost_cents=20_000)
     held = community_ops.hold_event(
         conn, rid(event), actor=ACTOR, attendees=85)
