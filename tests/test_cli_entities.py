@@ -53,8 +53,7 @@ def test_text_output_and_search(db_path: Path, cli_network: dict[str, int]) -> N
 
 
 def test_missing_actor_is_exit_2(db_path: Path) -> None:
-    code, _, err = run_cli(
-        db_path, "site", "create", "--name", "X", "--code", "X1",
+    code, _, err = run_cli( db_path, "site", "create", "--name", "X", "--code", "X1",
         "--grid-capacity-kw", "10", actor=None,
     )
     assert code == 2
@@ -62,13 +61,11 @@ def test_missing_actor_is_exit_2(db_path: Path) -> None:
 
 
 def test_validation_errors_exit_2(db_path: Path) -> None:
-    code, _, err = run_cli(
-        db_path, "site", "create", "--name", "X", "--code", "X1",
+    code, _, err = run_cli( db_path, "site", "create", "--name", "X", "--code", "X1",
         "--grid-capacity-kw", "0",
     )
     assert code == 2 and "below_minimum" in err
-    code, _, err = run_cli(
-        db_path, "customer", "create", "--name", "A", "--email", "not-an-email")
+    code, _, err = run_cli( db_path, "customer", "create", "--name", "A", "--email", "not-an-email")
     assert code == 2 and "bad_email" in err
     code, _, _ = run_cli(db_path, "site", "create", "--name", "X")
     assert code == 2  # argparse: missing required flags are not required, domain says so
