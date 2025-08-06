@@ -41,8 +41,7 @@ def test_invoice_status_customer_balance(
     expect_rows(report, "statuses", "invoice_status", { "issued": {"invoices": 1,
             "total_cents": 950, "owing_customers": 1},
         "paid": {"invoices": 1, "paid_cents": 950, "collection_permille": 1000},
-        "draft": {"invoices": 1, "outstanding_cents": 950},
-        "overdue": {"invoices": 0},
+        "draft": {"invoices": 1, "outstanding_cents": 950}, "overdue": {"invoices": 0},
     }, invoices=3)
 
 
@@ -142,8 +141,7 @@ def test_roaming_partner_currency_sessions(
             settlement_currency="USD")
     completed_session(conn, network, day=13, partner=partcur_dollar, external_id="EXT-USD-1",
             end_meter=11_000_000)
-    make(conn, "roaming_partner", status="suspended", commission_bps=900,
-            settlement_currency="GBP")
+    make(conn, "roaming_partner", status="suspended", commission_bps=900, settlement_currency="GBP")
     report = cross_money.roaming_partner_currency_sessions(conn, *DEC)
     expect_rows(report, "currencies", "settlement_currency", { "EUR": {"partners": 1,
             "sessions": 1, "amount_cents": 950},
