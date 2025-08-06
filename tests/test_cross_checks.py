@@ -48,8 +48,7 @@ def test_load_event_reason_site_country(
     loadctry_site = make(conn, "site", city="Berlin", country_code="DE",
             timezone="Europe/Berlin", status="maintenance", grid_capacity_kw=700)
     make(conn, "load_event", site_id=rid(loadctry_site), starts_at="2026-12-12T08:00:00Z",
-            ends_at="2026-12-12T16:00:00Z", cap_kw=450, reason="grid_signal",
-            status="scheduled")
+            ends_at="2026-12-12T16:00:00Z", cap_kw=450, reason="grid_signal", status="scheduled")
     report = cross_checks.load_event_reason_site_country(conn, *DEC)
     expect_rows(report, "reasons", "reason", { "peak_shaving": {"events": 1,
             "duration_minutes": 120},
