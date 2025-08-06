@@ -18,14 +18,11 @@ from voltline.store import Record, rid
 
 
 def test_charge_point_heartbeat_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "charge_point", site_id=rid(network["site"]),
-         max_power_kw=50, status="online",
+    make(conn, "charge_point", site_id=rid(network["site"]), max_power_kw=50, status="online",
          last_heartbeat_at="2026-12-24T10:00:00Z")
-    make(conn, "charge_point", site_id=rid(network["site"]),
-         max_power_kw=22, status="faulted",
+    make(conn, "charge_point", site_id=rid(network["site"]), max_power_kw=22, status="faulted",
          last_heartbeat_at="2026-12-10T10:00:00Z")
-    make(conn, "charge_point", site_id=rid(network["site"]),
-         max_power_kw=22, status="offline",
+    make(conn, "charge_point", site_id=rid(network["site"]), max_power_kw=22, status="offline",
          last_heartbeat_at="2026-12-21T10:00:00Z")
     report = cross_estate.charge_point_heartbeat_bands(conn, date(2026, 12, 25))
     expect_rows(report, "bands", "heartbeat_band", { "never": {"charge_points": 1, "online": 1},

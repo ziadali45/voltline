@@ -87,8 +87,7 @@ def test_connector_status_sessions(
     connector_on(conn, network, label="O1", standard="type2", max_power_kw=22, status="offline")
     report = cross_demand.connector_status_sessions(conn, *DEC)
     expect_rows(report, "statuses", "connector_status", { "available": {"connectors": 1,
-            "sessions": 1},
-        "faulted": {"connectors": 1, "sessions": 1, "amount_cents": 950},
+            "sessions": 1}, "faulted": {"connectors": 1, "sessions": 1, "amount_cents": 950},
         "offline": {"connectors": 1, "sessions": 0},
         "charging": {"connectors": 0},
     }, sessions=2)

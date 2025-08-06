@@ -105,8 +105,7 @@ def test_customer_credit_band_reservations(
     make(conn, "customer", credit_limit_cents=0)
     report = cross_customer.customer_credit_band_reservations(conn, *DEC)
     expect_rows(report, "bands", "credit_band", { "200_plus": {"customers": 1, "completed": 1,
-            "hold_fees_cents": 500},
-        "50_to_199": {"no_show": 1, "no_show_permille": 1000},
+            "hold_fees_cents": 500}, "50_to_199": {"no_show": 1, "no_show_permille": 1000},
         "zero": {"customers": 1, "reservations": 0},
         "under_50": {"customers": 0},
     }, reservations=2)

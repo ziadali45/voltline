@@ -28,8 +28,7 @@ def test_tariff_currency_sessions(
     session_on(conn, network, day=12, end_meter=21_000_000, tariff_id=rid(eur))
     report = cross_charging.tariff_currency_sessions(conn, *DEC)
     expect_rows(report, "currencies", "currency", { "USD": {"tariffs": 1, "sessions": 1,
-            "amount_cents": 950},
-        "EUR": {
+            "amount_cents": 950}, "EUR": {
             "sessions": 1, "session_share_permille": 500, "average_amount_milli_cents": 950_000,
         },
     }, sessions=2, energy_mwh=40_000_000)
@@ -72,14 +71,12 @@ def test_reservation_hold_fee_sessions(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     paid_booking = seeded_booking(
-        conn, network, network["customer"],
-        at(10, 10),
+        conn, network, network["customer"], at(10, 10),
         at(10, 11),
         status="completed", hold_fee=500)
     session_on(conn, network, day=10, end_meter=21_000_000, reservation_id=rid(paid_booking))
     free_booking = seeded_booking(
-        conn, network, network["customer"],
-        at(12, 10),
+        conn, network, network["customer"], at(12, 10),
         at(12, 11), status="checked_in")
     start_session(conn, network, reservation_id=rid(free_booking),
                   started_at=at(12, 10))

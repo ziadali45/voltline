@@ -90,8 +90,7 @@ def test_site_country_faults(conn: sqlite3.Connection, network: dict[str, Record
     make(conn, "site", country_code="FR", timezone="Europe/Paris")
     report = cross_energy.site_country_faults(conn, *DEC)
     expect_rows(report, "countries", "country_code", { "unknown": {"sites": 1, "faults": 1,
-            "severe": 1, "open_faults": 1},
-        "DE": {"sites": 1, "faults": 1, "severe": 0},
+            "severe": 1, "open_faults": 1}, "DE": {"sites": 1, "faults": 1, "severe": 0},
         "FR": {"sites": 1, "faults": 0},
     }, faults=2)
 
@@ -105,8 +104,7 @@ def test_charge_point_age_band_faults(conn: sqlite3.Connection, network: dict[st
             installed_on="2026-06-01")
     report = cross_energy.charge_point_age_band_faults(conn, date(2026, 12, 20))
     expect_rows(report, "bands", "age_band", { "unknown": {"charge_points": 1, "faults": 1,
-            "severe": 1},
-        "over_3y": {"charge_points": 1, "faults": 1, "severe": 0},
+            "severe": 1}, "over_3y": {"charge_points": 1, "faults": 1, "severe": 0},
         "under_1y": {"charge_points": 1, "faults": 0},
         "1_to_3y": {"charge_points": 0},
     }, faults=2)

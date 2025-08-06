@@ -32,8 +32,7 @@ def test_customer_vehicle_count_band_sessions(
     nissan_leaf(conn, vehcnt_single)
     report = cross_fleet.customer_vehicle_count_band_sessions(conn, *DEC)
     expect_rows(report, "bands", "vehicle_count_band", { "no_vehicle": {"customers": 1,
-            "sessions": 1},
-        "multi_vehicle": {"customers": 1, "sessions": 1, "amount_cents": 950},
+            "sessions": 1}, "multi_vehicle": {"customers": 1, "sessions": 1, "amount_cents": 950},
         "one_vehicle": {"customers": 1, "sessions": 0},
     }, customers=3, sessions=2)
 

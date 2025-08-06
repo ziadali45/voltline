@@ -46,15 +46,13 @@ def test_competitor_guards(conn: sqlite3.Connection) -> None:
     with pytest.raises(ValidationError) as source:
         competitor_ops.observe_price(
             conn, rid(rival), actor=ACTOR, source="rumour",
-            connector_class="rapid", price_cents_per_kwh=40,
-            observed_on=date(2026, 12, 10))
+            connector_class="rapid", price_cents_per_kwh=40, observed_on=date(2026, 12, 10))
     assert source.value.code == "bad_observation_source"
     competitor_ops.ignore_competitor(conn, rid(rival), actor=ACTOR)
     with pytest.raises(StateError) as ignored:
         competitor_ops.observe_price(
             conn, rid(rival), actor=ACTOR, source="app",
-            connector_class="rapid", price_cents_per_kwh=40,
-            observed_on=date(2026, 12, 10))
+            connector_class="rapid", price_cents_per_kwh=40, observed_on=date(2026, 12, 10))
     assert ignored.value.code == "competitor_ignored"
 
 
