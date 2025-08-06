@@ -111,8 +111,7 @@ def test_roaming_partner_status_sessions(
     # Sold while active, terminated afterwards.
     conn.execute("UPDATE roaming_partners" " SET status = 'terminated' WHERE id = ?",
             (rid(partstat_gone),))
-    make(conn, "roaming_partner", status="suspended", commission_bps=900,
-            settlement_currency="GBP")
+    make(conn, "roaming_partner", status="suspended", commission_bps=900, settlement_currency="GBP")
     report = cross_income.roaming_partner_status_sessions(conn, *DEC)
     expect_rows(report, "statuses", "partner_status", { "active": {"partners": 1, "sessions": 1,
             "amount_cents": 950},

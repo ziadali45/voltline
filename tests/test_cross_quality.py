@@ -79,8 +79,7 @@ def test_campaign_status_version_targets(
     report = cross_quality.campaign_status_version_targets(conn, *DEC)
     expect_rows(report, "statuses", "campaign_status", { "draft": {"campaigns": 1, "targets": 2,
             "updated": 1, "failed": 1, "versions": 1},
-        "rolling": {"campaigns": 1, "targets": 1, "pending": 1},
-        "completed": {"campaigns": 0},
+        "rolling": {"campaigns": 1, "targets": 1, "pending": 1}, "completed": {"campaigns": 0},
     }, campaigns=2, targets=3)
 
 
@@ -123,8 +122,7 @@ def test_load_event_reason_duration(
         cap_kw=80, reason="emergency", status="active")
     loaddur2_site = make(conn, "site", status="maintenance", grid_capacity_kw=700, city="Hull")
     make(conn, "load_event", site_id=rid(loaddur2_site), starts_at="2026-12-12T08:00:00Z",
-            ends_at="2026-12-12T16:00:00Z", cap_kw=450, reason="grid_signal",
-            status="scheduled")
+            ends_at="2026-12-12T16:00:00Z", cap_kw=450, reason="grid_signal", status="scheduled")
     report = cross_quality.load_event_reason_duration(conn, *DEC)
     expect_rows(report, "reasons", "reason", { "peak_shaving": {"events": 1,
             "duration_minutes": 120, "cap_kw_total": 200},

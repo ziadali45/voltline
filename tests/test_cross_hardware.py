@@ -44,8 +44,7 @@ def test_connector_cable_band_faults(conn: sqlite3.Connection, network: dict[str
     connector_on(conn, network, label="S3", standard="type2", cable_length_m=3)
     report = cross_hardware.connector_cable_band_faults(conn, *DEC)
     expect_rows(report, "bands", "cable_band", { "unknown": {"connectors": 1, "faults": 1,
-            "severe": 1},
-        "10_plus_m": {"connectors": 1, "faults": 1, "severe": 0},
+            "severe": 1}, "10_plus_m": {"connectors": 1, "faults": 1, "severe": 0},
         "under_5m": {"connectors": 1, "faults": 0},
         "5_to_9m": {"connectors": 0},
     }, faults=2)
@@ -100,8 +99,7 @@ def test_charge_point_status_sessions(
             max_power_kw=22)
     report = cross_hardware.charge_point_status_sessions(conn, *DEC)
     expect_rows(report, "statuses", "charge_point_status", { "online": {"charge_points": 1,
-            "sessions": 1},
-        "faulted": {"charge_points": 1, "sessions": 1, "amount_cents": 950},
+            "sessions": 1}, "faulted": {"charge_points": 1, "sessions": 1, "amount_cents": 950},
         "offline": {"charge_points": 1, "sessions": 0},
         "maintenance": {"charge_points": 0},
     }, sessions=2)
@@ -113,8 +111,7 @@ def test_connector_standard_customers(
 ) -> None:
     stdcust_plug = type2_plug(conn, network)
     stdcust_driver = make(conn, "customer", email="zoe10@example.com")
-    session_on(conn, network, day=14,
-        connector_id=rid(stdcust_plug),
+    session_on(conn, network, day=14, connector_id=rid(stdcust_plug),
             customer_id=rid(stdcust_driver))
     connector_on(conn, network, label="CH1", standard="chademo", max_power_kw=50)
     report = cross_hardware.connector_standard_customers(conn, *DEC)

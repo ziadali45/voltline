@@ -31,8 +31,7 @@ def test_fault_severity_maintenance(conn: sqlite3.Connection, network: dict[str,
         technician="Ada", fault=sevjob_fault)
     faults.complete_maintenance(
         conn, rid(sevjob_job), actor=ACTOR,
-        actual_cost_cents=12_000,
-        moment=at(11, 15))
+        actual_cost_cents=12_000, moment=at(11, 15))
     seeded_fault(conn, rid(network["charge_point"]),
                  "E-LOW", "low",
                  at(12, 9))
@@ -57,8 +56,7 @@ def test_maintenance_technician_faults(
         technician="Ada", fault=techjob_fault)
     faults.complete_maintenance(
         conn, rid(techjob_ada), actor=ACTOR,
-        actual_cost_cents=12_000,
-        moment=at(10, 16))
+        actual_cost_cents=12_000, moment=at(10, 16))
     scheduled_job(conn, network, "Inspect cable", day=12, estimated=5_000, technician="Ben")
     techjob_idle = scheduled_job(conn, network, "Paint bay lines", day=13, estimated=3_000)
     faults.cancel_maintenance(
@@ -102,16 +100,14 @@ def test_campaign_status_targets(conn: sqlite3.Connection, network: dict[str, Re
     target_on(conn, campstat_draft, campstat_point, status="failed")
     campstat_rolling = make(
         conn, "firmware_campaign", name="Spring rollout",
-        target_version="2.1.0", status="rolling",
-        scheduled_for="2026-12-20")
+        target_version="2.1.0", status="rolling", scheduled_for="2026-12-20")
     target_on(conn, campstat_rolling, network["charge_point"], status="pending")
     report = cross_operations.campaign_status_targets(conn, *DEC)
     expect_rows(report, "statuses", "campaign_status", { "draft": {
             "campaigns": 1, "targets": 2, "updated": 1, "failed": 1, "updated_permille": 500,
             "failure_permille": 500,
         },
-        "rolling": {"campaigns": 1, "targets": 1, "pending": 1},
-        "completed": {"campaigns": 0},
+        "rolling": {"campaigns": 1, "targets": 1, "pending": 1}, "completed": {"campaigns": 0},
     }, campaigns=2, targets=3)
 
 

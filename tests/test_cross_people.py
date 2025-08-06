@@ -30,8 +30,7 @@ def test_vehicle_model_sessions(
         conn, network, vehicle_id=rid(modss_car),
         started_at=at(15, 10))
     charging.stop_session(conn, rid(modss_session),
-                          actor=ACTOR, end_meter_mwh=11_000_000,
-                          ended_at=at(15, 11))
+                          actor=ACTOR, end_meter_mwh=11_000_000, ended_at=at(15, 11))
     report = cross_people.vehicle_model_sessions(conn, *DEC)
     expect_rows(report, "models", "model", { "no_vehicle": {"sessions": 1, "vehicles": 0},
         "Model 3": {"sessions": 1, "energy_mwh": 10000000, "amount_cents": 500, "vehicles": 1},
@@ -50,8 +49,7 @@ def test_customer_email_domain_notifications(
          payload_summary="receipt 950")
     edom_bob = make(conn, "customer", email="bob@fleet.io")
     make(conn, "notification", customer_id=rid(edom_bob),
-         channel="sms", template="dunning", status="failed",
-         payload_summary="balance due")
+         channel="sms", template="dunning", status="failed", payload_summary="balance due")
     report = cross_people.customer_email_domain_notifications(conn)
     expect_rows(report, "domains", "email_domain", {
         "example.com": { "notifications": 2, "sent": 1, "queued": 1, "customers": 1,
@@ -89,15 +87,13 @@ def test_vehicle_charge_band_sessions(
         conn, network, vehicle_id=rid(vehchg_slow),
         started_at=at(16, 10))
     charging.stop_session(conn, rid(vehchg_slow_session),
-                          actor=ACTOR, end_meter_mwh=11_000_000,
-                          ended_at=at(16, 11))
+                          actor=ACTOR, end_meter_mwh=11_000_000, ended_at=at(16, 11))
     vehchg_fast = vehicle_for(conn, network, max_charge_kw=200, connector_standard="ccs")
     vehchg_fast_session = start_session(
         conn, network, vehicle_id=rid(vehchg_fast),
         started_at=at(17, 10))
     charging.stop_session(conn, rid(vehchg_fast_session),
-                          actor=ACTOR, end_meter_mwh=21_000_000,
-                          ended_at=at(17, 11))
+                          actor=ACTOR, end_meter_mwh=21_000_000, ended_at=at(17, 11))
     report = cross_people.vehicle_charge_band_sessions(conn, *DEC)
     expect_rows(report, "bands", "charge_band", { "no_vehicle": {"sessions": 1},
         "under_50kw": {"sessions": 1, "energy_mwh": 10000000, "amount_cents": 500},
@@ -117,8 +113,7 @@ def test_customer_joined_weekday_sessions(
     make(conn, "customer", joined_on="2026-12-12")
     report = cross_people.customer_joined_weekday_sessions(conn, *DEC)
     expect_rows(report, "weekdays", "joined_weekday", { "unknown": {"customers": 1,
-            "sessions": 1},
-        "monday": { "customers": 1, "sessions": 1, "amount_cents": 950,
+            "sessions": 1}, "monday": { "customers": 1, "sessions": 1, "amount_cents": 950,
             "sessions_per_customer_milli": 1000},
         "saturday": {"customers": 1, "sessions": 0},
         "friday": {"customers": 0},
@@ -131,13 +126,11 @@ def test_customer_credit_band_notifications(
     crednot_zero = make(conn, "customer",
                         credit_limit_cents=0)
     make(conn, "notification", customer_id=rid(crednot_zero),
-         channel="sms", template="dunning", status="failed",
-         payload_summary="balance due")
+         channel="sms", template="dunning", status="failed", payload_summary="balance due")
     make(conn, "customer", credit_limit_cents=10_000)
     report = cross_people.customer_credit_band_notifications(conn)
     expect_rows(report, "bands", "credit_band", { "200_plus": {"customers": 1,
             "notifications": 1, "sent": 1},
         "zero": {"customers": 1, "notifications": 1, "failed": 1, "failure_permille": 1000},
-        "50_to_199": {"customers": 1, "notifications": 0},
-        "under_50": {"customers": 0},
+        "50_to_199": {"customers": 1, "notifications": 0}, "under_50": {"customers": 0},
     }, notifications=2, hidden=("balance due",))

@@ -44,8 +44,7 @@ def test_connector_standard_faults(conn: sqlite3.Connection, network: dict[str, 
     seeded_fault(conn, rid(network["charge_point"]), "E-CP", "critical", at(12, 9))
     report = cross_grid.connector_standard_faults(conn, *DEC)
     expect_rows(report, "standards", "standard", { "ccs": {"connectors": 1, "faults": 1,
-            "severe": 1, "open_faults": 1},
-        "type2": {"connectors": 1, "faults": 1, "severe": 0},
+            "severe": 1, "open_faults": 1}, "type2": {"connectors": 1, "faults": 1, "severe": 0},
         "chademo": {"connectors": 0},
     }, faults=2, connectors=2)
 
@@ -62,8 +61,7 @@ def test_charge_point_model_sessions(
     make(conn, "charge_point", site_id=rid(network["site"]), vendor="ABB", model="Terra 360")
     report = cross_grid.charge_point_model_sessions(conn, *DEC)
     expect_rows(report, "models", "model", { "unknown_model": {"charge_points": 1,
-            "sessions": 1},
-        "Sicharge D": {"charge_points": 1, "sessions": 1, "amount_cents": 950},
+            "sessions": 1}, "Sicharge D": {"charge_points": 1, "sessions": 1, "amount_cents": 950},
         "Terra 360": {"charge_points": 1, "sessions": 0},
     }, sessions=2)
 
@@ -112,8 +110,7 @@ def test_connector_power_band_reservations(
         hold_fee=200)
     report = cross_grid.connector_power_band_reservations(conn, *DEC)
     expect_rows(report, "bands", "power_band", { "150_plus_kw": {"connectors": 1,
-            "reservations": 1, "completed": 1},
-        "22_to_49kw": {
+            "reservations": 1, "completed": 1}, "22_to_49kw": {
             "connectors": 1, "reservations": 1, "no_show": 1, "no_show_permille": 1000,
         },
         "under_22kw": {"connectors": 0},
