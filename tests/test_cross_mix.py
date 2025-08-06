@@ -31,8 +31,7 @@ def test_session_tariff_currency_customers(
     session_on(conn, network, day=12, tariff_id=rid(sesscur_euro))
     report = cross_mix.session_tariff_currency_customers(conn, *DEC)
     expect_rows(report, "currencies", "currency", { "USD": {"sessions": 1, "amount_cents": 950,
-            "customers": 1},
-        "EUR": {"sessions": 1, "energy_mwh": 10000000, "amount_cents": 500},
+            "customers": 1}, "EUR": {"sessions": 1, "energy_mwh": 10000000, "amount_cents": 500},
     }, sessions=2)
 
 

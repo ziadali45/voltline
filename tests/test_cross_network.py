@@ -49,17 +49,14 @@ def test_site_country_charging(conn: sqlite3.Connection, network: dict[str, Reco
                    label="EG1", standard="ccs", max_power_kw=150)
     eg_session = charging.start_session(
         conn, actor=ACTOR, connector_id=rid(eg_plug),
-        tariff_id=rid(network["tariff"]),
-        customer_id=rid(network["customer"]),
-        start_meter_mwh=1_000_000,
-        started_at=at(12, 10))
+        tariff_id=rid(network["tariff"]), customer_id=rid(network["customer"]),
+        start_meter_mwh=1_000_000, started_at=at(12, 10))
     charging.stop_session(
         conn, rid(eg_session), actor=ACTOR, end_meter_mwh=21_000_000,
         ended_at=at(12, 11))
     report = cross_network.site_country_charging(conn, *DEC)
     expect_rows(report, "countries", "country_code", { "unknown": {"sites": 1, "sessions": 1,
-            "amount_cents": 950},
-        "EG": {
+            "amount_cents": 950}, "EG": {
             "sessions": 1, "energy_mwh": 20_000_000, "session_share_permille": 500,
             "average_amount_milli_cents": 950_000,
         },
@@ -95,8 +92,7 @@ def test_site_status_open_faults(conn: sqlite3.Connection, network: dict[str, Re
             "severe_permille": 1000,
         },
         "maintenance": {"open_faults": 1, "severe_open": 0},
-        "planned": {"sites": 0},
-        "decommissioned": {"open_faults": 0},
+        "planned": {"sites": 0}, "decommissioned": {"open_faults": 0},
     }, open_faults=2, sites=2)
 
 
