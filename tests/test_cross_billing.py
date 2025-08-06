@@ -135,8 +135,7 @@ def test_customer_balance_band_invoices(
         conn, rid(balband_invoice), actor=ACTOR)
     invoicing.record_payment(
         conn, actor=ACTOR, customer_id=rid(balband_payer),
-        amount_cents=950, method="card",
-        invoice_id=rid(balband_invoice),
+        amount_cents=950, method="card", invoice_id=rid(balband_invoice),
         received_at=at(12, 12))
     report = cross_billing.customer_balance_band_invoices(conn, *DEC)
     expect_rows(report, "bands", "balance_band", { "settled": {
