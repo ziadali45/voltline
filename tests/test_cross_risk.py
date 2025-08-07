@@ -116,8 +116,7 @@ def test_campaign_target_version_outcomes(
     report = cross_risk.campaign_target_version_outcomes(conn, *DEC)
     expect_rows(report, "versions", "target_version", {
         "2.0.0": { "campaigns": 1, "targets": 2, "updated": 1, "failed": 1,
-            "failure_permille": 500},
-        "2.1.0": {"campaigns": 1, "targets": 1, "pending": 1},
+            "failure_permille": 500}, "2.1.0": {"campaigns": 1, "targets": 1, "pending": 1},
     }, campaigns=2, targets=3)
 
 

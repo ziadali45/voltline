@@ -14,10 +14,8 @@ from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
 
 
-def _case(conn: sqlite3.Connection, network: dict[str, Record],
-          **kw: object) -> Record:
-    case_values: dict[str, object] = {
-        "actor": ACTOR, "customer_id": rid(network["customer"]),
+def _case(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
+    case_values: dict[str, object] = { "actor": ACTOR, "customer_id": rid(network["customer"]),
         "balance_cents": 10_000, "opened_on": date(2026, 12, 1), **kw}
     return debt_ops.open_case(conn, **case_values)  # type: ignore[arg-type]
 
@@ -41,8 +39,7 @@ def test_plan_splits_balance(conn: sqlite3.Connection, network: dict[str, Record
 def test_payments_settle_and_close(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     case = _case(conn, network)
     debt_ops.agree_plan(
-        conn, rid(case), actor=ACTOR, instalment_count=2,
-        starts_on=date(2027, 1, 1))
+        conn, rid(case), actor=ACTOR, instalment_count=2, starts_on=date(2027, 1, 1))
     with pytest.raises(ValidationError) as over:
         debt_ops.record_payment(
             conn, rid(case), actor=ACTOR, amount_cents=10_001,
@@ -64,8 +61,7 @@ def test_payments_settle_and_close(conn: sqlite3.Connection, network: dict[str, 
 def test_contacts_and_write_off(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     case = _case(conn, network)
     debt_ops.agree_plan(
-        conn, rid(case), actor=ACTOR, instalment_count=2,
-        starts_on=date(2026, 12, 1))
+        conn, rid(case), actor=ACTOR, instalment_count=2, starts_on=date(2026, 12, 1))
     contact = debt_ops.log_contact(
         conn, rid(case), actor=ACTOR, channel="phone",
         outcome="promised", contacted_on=date(2026, 12, 5),

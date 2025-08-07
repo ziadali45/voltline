@@ -28,15 +28,13 @@ def test_sign_off_gate(conn: sqlite3.Connection, network: dict[str, Record]) -> 
         inspector="Surveyor")
     with pytest.raises(StateError) as pending:
         decommission_ops.sign_off(
-            conn, rid(project), actor=ACTOR,
-            signed_off_on=date(2026, 12, 16))
+            conn, rid(project), actor=ACTOR, signed_off_on=date(2026, 12, 16))
     assert pending.value.code == "removals_pending"
     decommission_ops.complete_removal(
         conn, rid(removal), actor=ACTOR,
         removed_on=date(2026, 12, 16), proceeds_cents=30_000)
     signed = decommission_ops.sign_off(
-        conn, rid(project), actor=ACTOR,
-        signed_off_on=date(2026, 12, 17))
+        conn, rid(project), actor=ACTOR, signed_off_on=date(2026, 12, 17))
     assert signed["status"] == "signed_off"
     assert signed["spent_cents"] == 120_000
 

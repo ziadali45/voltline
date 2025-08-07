@@ -27,8 +27,7 @@ def test_tariff_session_fee_band_sessions(
     make(conn, "tariff", status="draft", energy_rate_cents_per_kwh=40, session_fee_cents=25)
     report = cross_tariffs.tariff_session_fee_band_sessions(conn, *DEC)
     expect_rows(report, "bands", "fee_band", { "50_to_99": {"tariffs": 1, "sessions": 1,
-            "amount_cents": 950},
-        "no_fee": {"sessions": 1, "amount_cents": 1200},
+            "amount_cents": 950}, "no_fee": {"sessions": 1, "amount_cents": 1200},
         "100_plus": {"sessions": 1, "amount_cents": 750},
         "under_50": {"tariffs": 1, "sessions": 0},
     }, sessions=3, amount_cents=2900)
