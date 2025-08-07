@@ -30,8 +30,7 @@ def test_session_weekday_band_customers(
     completed_session(conn, network, day=14)
     report = cross_usage.session_weekday_band_customers(conn, *DEC)
     expect_rows(report, "weekdays", "weekday", { "thursday": {"sessions": 1,
-            "amount_cents": 950},
-        "saturday": {"sessions": 1, "energy_mwh": 10000000},
+            "amount_cents": 950}, "saturday": {"sessions": 1, "energy_mwh": 10000000},
         "monday": {"sessions": 1, "customers": 1},
         "friday": {"sessions": 0},
     }, sessions=3)
@@ -62,8 +61,7 @@ def test_site_city_faults(conn: sqlite3.Connection, network: dict[str, Record]) 
     make(conn, "charge_point", site_id=rid(cityflt_paris), vendor="ABB")
     report = cross_usage.site_city_faults(conn, *DEC)
     expect_rows(report, "cities", "city", { "unknown_city": {"sites": 1, "faults": 1,
-            "severe": 1},
-        "Berlin": {"sites": 1, "faults": 1, "severe": 0},
+            "severe": 1}, "Berlin": {"sites": 1, "faults": 1, "severe": 0},
         "Paris": {"sites": 1, "faults": 0},
     }, faults=2)
 
@@ -74,14 +72,12 @@ def test_connector_power_band_customers(
 ) -> None:
     pwcust_plug = type2_plug(conn, network)
     pwcust_driver = make(conn, "customer", email="zoe11@example.com")
-    session_on(conn, network, day=14,
-        connector_id=rid(pwcust_plug),
+    session_on(conn, network, day=14, connector_id=rid(pwcust_plug),
             customer_id=rid(pwcust_driver))
     connector_on(conn, network, label="S7", standard="type2", max_power_kw=7)
     report = cross_usage.connector_power_band_customers(conn, *DEC)
     expect_rows(report, "bands", "power_band", { "150_plus_kw": {"connectors": 1, "sessions": 1,
-            "customers": 1},
-        "22_to_49kw": {"connectors": 1, "sessions": 1, "customers": 1},
+            "customers": 1}, "22_to_49kw": {"connectors": 1, "sessions": 1, "customers": 1},
         "under_22kw": {"connectors": 1, "sessions": 0},
     }, sessions=2)
 

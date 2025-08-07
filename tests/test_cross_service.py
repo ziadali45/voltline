@@ -40,8 +40,7 @@ def test_maintenance_job_status_fault_severity(
     faults.cancel_maintenance(conn, rid(jobsev_idle), actor=ACTOR)
     report = cross_service.maintenance_job_status_fault_severity(conn, *DEC)
     expect_rows(report, "statuses", "job_status", { "completed": {"jobs": 1, "fault_linked": 1,
-            "severe_linked": 1, "actual_cents": 9000},
-        "scheduled": {"jobs": 1, "fault_linked": 0},
+            "severe_linked": 1, "actual_cents": 9000}, "scheduled": {"jobs": 1, "fault_linked": 0},
         "cancelled": {"jobs": 1, "fault_linked": 1, "severe_linked": 0},
         "in_progress": {"jobs": 0},
     }, jobs=3)
@@ -74,8 +73,7 @@ def test_campaign_scheduled_weekday_targets(
     report = cross_service.campaign_scheduled_weekday_targets(conn, *DEC)
     expect_rows(report, "weekdays", "scheduled_weekday", {
         "monday": { "campaigns": 1, "targets": 2, "updated": 1, "failed": 1,
-            "failure_permille": 500},
-        "sunday": {"campaigns": 1, "targets": 1, "pending": 1},
+            "failure_permille": 500}, "sunday": {"campaigns": 1, "targets": 1, "pending": 1},
         "friday": {"campaigns": 0},
     }, campaigns=2, targets=3)
 
