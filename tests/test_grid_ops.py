@@ -35,11 +35,9 @@ def test_constraint_window_and_overlap(conn: sqlite3.Connection,
                     ends_at=datetime(2026, 12, 10, 22, tzinfo=UTC))
     with pytest.raises(ConflictError, match="does not include"):
         grid_ops.activate_constraint(
-            conn, rid(cap), actor=ACTOR,
-            moment=datetime(2026, 12, 10, 16, tzinfo=UTC))
+            conn, rid(cap), actor=ACTOR, moment=datetime(2026, 12, 10, 16, tzinfo=UTC))
     active = grid_ops.activate_constraint(
-        conn, rid(cap), actor=ACTOR,
-        moment=datetime(2026, 12, 10, 17, 30, tzinfo=UTC))
+        conn, rid(cap), actor=ACTOR, moment=datetime(2026, 12, 10, 17, 30, tzinfo=UTC))
     expect(active, status="active")
     swept = grid_ops.sweep_expired_constraints(
         conn, actor=ACTOR, moment=datetime(2026, 12, 10, 20, tzinfo=UTC))
@@ -92,8 +90,7 @@ def test_curtailment_delivery_and_summary(conn: sqlite3.Connection,
                                           network: dict[str, Record]) -> None:
     cap = _constraint(conn, network)
     grid_ops.activate_constraint(
-        conn, rid(cap), actor=ACTOR,
-        moment=datetime(2026, 12, 10, 17, 5, tzinfo=UTC))
+        conn, rid(cap), actor=ACTOR, moment=datetime(2026, 12, 10, 17, 5, tzinfo=UTC))
     with pytest.raises(ValidationError, match="outside constraint limit"):
         grid_ops.schedule_curtailment(
             conn, actor=ACTOR, grid_constraint_id=rid(cap), starts_at=START,

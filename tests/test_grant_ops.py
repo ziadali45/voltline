@@ -30,8 +30,7 @@ def _programme(conn: sqlite3.Connection, **kw: object) -> Record:
 def _claim(conn: sqlite3.Connection, network: dict[str, Record],
            programme: Record, eligible: int = 1000000) -> Record:
     return grant_ops.submit_claim(
-        conn, rid(programme), actor=ACTOR,
-        site_id=rid(network["site"]), eligible_cents=eligible,
+        conn, rid(programme), actor=ACTOR, site_id=rid(network["site"]), eligible_cents=eligible,
         submitted_on=date(2026, 12, 10))
 
 
@@ -125,7 +124,6 @@ def test_grant_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> N
     assert rejected["status"] == "rejected"
     with pytest.raises(ValidationError) as outside:
         grant_ops.submit_claim(
-            conn, rid(programme), actor=ACTOR,
-            site_id=rid(network["site"]), eligible_cents=100,
+            conn, rid(programme), actor=ACTOR, site_id=rid(network["site"]), eligible_cents=100,
             submitted_on=date(2027, 7, 1))
     assert outside.value.code == "claim_outside_window"
