@@ -31,8 +31,7 @@ def test_cli_crash_maps_to_internal_error(
     args = parser.parse_args(["--db", str(db_path), "version"])
     args.handler = explode
     monkeypatch.setattr(
-        cli_module.argparse.ArgumentParser, "parse_args",
-        lambda _self, _argv=None: args,
+        cli_module.argparse.ArgumentParser, "parse_args", lambda _self, _argv=None: args,
     )
     code = cli_module.main(["--db", str(db_path), "version"])
     assert code == 2
@@ -50,8 +49,7 @@ def test_cli_debug_reraises(
     args = parser.parse_args(["--db", str(db_path), "version"])
     args.handler = explode
     monkeypatch.setattr(
-        cli_module.argparse.ArgumentParser, "parse_args",
-        lambda _self, _argv=None: args,
+        cli_module.argparse.ArgumentParser, "parse_args", lambda _self, _argv=None: args,
     )
     monkeypatch.setenv("VOLTLINE_DEBUG", "1")
     with pytest.raises(RuntimeError, match="boom"):
@@ -126,8 +124,7 @@ def test_bool_field_cli_roundtrip(db_path: Path) -> None:
     # No entity has a bool field yet; the flag machinery is exercised
     # through filter parsing errors instead of inventing a field.
     cli_ok(
-        db_path, "site", "create", "--name", "X", "--code", "X1",
-        "--grid-capacity-kw", "10",
+        db_path, "site", "create", "--name", "X", "--code", "X1", "--grid-capacity-kw", "10",
     )
     payload = cli_json(
         db_path, "site", "list", "--filter", "status=planned")

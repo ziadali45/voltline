@@ -33,8 +33,7 @@ def test_site_timezone_sessions(
         conn, network, connector_id=rid(sitzone_plug),
         started_at=at(12, 10))
     charging.stop_session(conn, rid(sitzone_session),
-                          actor=ACTOR, end_meter_mwh=21_000_000,
-                          ended_at=at(12, 11))
+                          actor=ACTOR, end_meter_mwh=21_000_000, ended_at=at(12, 11))
     report = cross_sites.site_timezone_sessions(conn, *DEC)
     expect_rows(report, "timezones", "timezone", { "UTC": {"sites": 1, "sessions": 1},
         "Europe/Berlin": { "sites": 1, "sessions": 1, "amount_cents": 950,
@@ -47,8 +46,7 @@ def test_charge_point_vendor_sessions(
     dec_session: Record,
 ) -> None:
     vendss_point = make(conn, "charge_point",
-                        site_id=rid(network["site"]),
-                        vendor="Siemens", model="Sicharge")
+                        site_id=rid(network["site"]), vendor="Siemens", model="Sicharge")
     vendss_plug = make(conn, "connector",
                        charge_point_id=rid(vendss_point),
                        label="S1", standard="ccs")
@@ -56,8 +54,7 @@ def test_charge_point_vendor_sessions(
         conn, network, connector_id=rid(vendss_plug),
         started_at=at(13, 10))
     charging.stop_session(conn, rid(vendss_session),
-                          actor=ACTOR, end_meter_mwh=11_000_000,
-                          ended_at=at(13, 11))
+                          actor=ACTOR, end_meter_mwh=11_000_000, ended_at=at(13, 11))
     report = cross_sites.charge_point_vendor_sessions(conn, *DEC)
     expect_rows(report, "vendors", "vendor", { "unknown_vendor": {"sessions": 1,
             "amount_cents": 950},
@@ -75,8 +72,7 @@ def test_connector_cable_band_sessions(
         conn, network, connector_id=rid(cabss_long),
         started_at=at(14, 10))
     charging.stop_session(conn, rid(cabss_session),
-                          actor=ACTOR, end_meter_mwh=21_000_000,
-                          ended_at=at(14, 11))
+                          actor=ACTOR, end_meter_mwh=21_000_000, ended_at=at(14, 11))
     connector_on(conn, network, label="S3", standard="type2", cable_length_m=3)
     report = cross_sites.connector_cable_band_sessions(conn, *DEC)
     expect_rows(report, "bands", "cable_band", { "unknown": {"connectors": 1, "sessions": 1},
@@ -110,12 +106,10 @@ def test_charge_point_firmware_faults(conn: sqlite3.Connection, network: dict[st
     seeded_fault(conn, rid(network["charge_point"]), "E-FW1",
                  "high", at(10, 8))
     fwflt_point = make(conn, "charge_point",
-                       site_id=rid(network["site"]),
-                       vendor="Siemens", firmware_version="2.1.0")
+                       site_id=rid(network["site"]), vendor="Siemens", firmware_version="2.1.0")
     seeded_fault(conn, rid(fwflt_point), "E-FW2", "low",
                  at(11, 8))
-    make(conn, "charge_point", site_id=rid(network["site"]),
-         vendor="ABB", firmware_version="2.1.0")
+    make(conn, "charge_point", site_id=rid(network["site"]), vendor="ABB", firmware_version="2.1.0")
     report = cross_sites.charge_point_firmware_faults(conn, *DEC)
     expect_rows(report, "versions", "firmware_version", { "1.0.0": {"charge_points": 1,
             "faults": 1, "severe": 1, "faults_per_point_milli": 1000},
@@ -128,8 +122,7 @@ def test_connector_status_reservations(
 ) -> None:
     cnres_faulted = make(
         conn, "connector",
-        charge_point_id=rid(network["charge_point"]),
-        label="F1", standard="ccs", status="faulted")
+        charge_point_id=rid(network["charge_point"]), label="F1", standard="ccs", status="faulted")
     reservation_on(conn, network, day=12, hours=0, minutes=30, connector=cnres_faulted,
         status="no_show", hold_fee=300)
     report = cross_sites.connector_status_reservations(conn, *DEC)

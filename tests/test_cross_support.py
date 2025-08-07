@@ -56,8 +56,7 @@ def test_maintenance_technician_status_faults(
     faults.cancel_maintenance(conn, rid(techstat_idle), actor=ACTOR)
     report = cross_support.maintenance_technician_status_faults(conn, *DEC)
     expect_rows(report, "technicians", "technician", { "Ada": {"jobs": 1, "completed": 1,
-            "severe_linked": 1, "actual_cents": 9000},
-        "Ben": {"jobs": 1, "scheduled": 1},
+            "severe_linked": 1, "actual_cents": 9000}, "Ben": {"jobs": 1, "scheduled": 1},
         "unassigned": {"jobs": 1, "cancelled": 1},
     }, jobs=3)
 
@@ -121,8 +120,7 @@ def test_load_event_site_status_reason(
         cap_kw=80, reason="emergency", status="active")
     loadstat_site = make(conn, "site", status="maintenance", grid_capacity_kw=700, city="Hull")
     make(conn, "load_event", site_id=rid(loadstat_site), starts_at="2026-12-12T08:00:00Z",
-            ends_at="2026-12-12T16:00:00Z", cap_kw=450, reason="grid_signal",
-            status="scheduled")
+            ends_at="2026-12-12T16:00:00Z", cap_kw=450, reason="grid_signal", status="scheduled")
     report = cross_support.load_event_site_status_reason(conn, *DEC)
     expect_rows(report, "statuses", "site_status", {
         "active": { "sites": 1, "events": 2, "cap_kw_total": 280, "peak_shaving_events": 1,
