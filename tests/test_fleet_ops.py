@@ -87,8 +87,7 @@ def test_vehicle_assignment_custody(conn: sqlite3.Connection, network: dict[str,
     ada = _driver(conn, account)
     ben = _driver(conn, account, code="DRV-BEN", name="Ben Ohm",
                   monthly_cap_cents=12_000)
-    van = make(conn, "vehicle", customer_id=rid(network["customer"]),
-               plate="VAN-441")
+    van = make(conn, "vehicle", customer_id=rid(network["customer"]), plate="VAN-441")
     assignment = fleet_ops.assign_fleet_vehicle(
         conn, actor=ACTOR, fleet_driver_id=rid(ada), vehicle_id=rid(van),
         starts_on=date(2026, 12, 1), ends_on=date(2026, 12, 20),
@@ -140,8 +139,7 @@ def test_fleet_summary_and_cli(conn: sqlite3.Connection,
     ada = _driver(conn, account)
     _driver(conn, account, code="DRV-BEN", name="Ben Ohm",
             monthly_cap_cents=12_000)
-    van = make(conn, "vehicle", customer_id=rid(network["customer"]),
-               plate="VAN-900")
+    van = make(conn, "vehicle", customer_id=rid(network["customer"]), plate="VAN-900")
     assignment = fleet_ops.assign_fleet_vehicle(
         conn, actor=ACTOR, fleet_driver_id=rid(ada), vehicle_id=rid(van),
         starts_on=date(2026, 12, 1), odometer_start_km=10_000)

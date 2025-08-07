@@ -13,13 +13,11 @@ from voltline.store import Record, rid
 
 def test_publish_supersedes_and_error(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     first = forecast_ops.draft_forecast(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        scenario="base", month=date(2026, 12, 15),
+        conn, actor=ACTOR, site_id=rid(network["site"]), scenario="base", month=date(2026, 12, 15),
         forecast_sessions=1000, forecast_kwh=20_000)
     forecast_ops.publish_forecast(conn, rid(first), actor=ACTOR)
     second = forecast_ops.draft_forecast(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        scenario="base", month=date(2026, 12, 1),
+        conn, actor=ACTOR, site_id=rid(network["site"]), scenario="base", month=date(2026, 12, 1),
         forecast_sessions=1100, forecast_kwh=22_000)
     forecast_ops.publish_forecast(conn, rid(second), actor=ACTOR)
     superseded = conn.execute(

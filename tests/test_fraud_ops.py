@@ -15,10 +15,8 @@ from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
 
-def _case(conn: sqlite3.Connection, network: dict[str, Record],
-          **kw: object) -> Record:
-    case_values: dict[str, object] = {
-        "actor": ACTOR, "customer_id": rid(network["customer"]),
+def _case(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
+    case_values: dict[str, object] = { "actor": ACTOR, "customer_id": rid(network["customer"]),
         "summary": "Card testing pattern on rapid sessions",
         "opened_on": date(2026, 12, 10), "exposure_cents": 25_000, **kw}
     return fraud_ops.open_case(conn, **case_values)  # type: ignore[arg-type]
@@ -77,8 +75,7 @@ def test_close_case(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
             closed_on=date(2026, 12, 1), outcome_note="too early")
     assert early.value.code == "closed_before_opened"
     closed = fraud_ops.close_case(
-        conn, rid(case), actor=ACTOR, outcome="confirmed",
-        closed_on=date(2026, 12, 20),
+        conn, rid(case), actor=ACTOR, outcome="confirmed", closed_on=date(2026, 12, 20),
         outcome_note="Stolen card confirmed by issuer")
     assert closed["status"] == "confirmed"
     with pytest.raises(StateError, match="add signals"):
