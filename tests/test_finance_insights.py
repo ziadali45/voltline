@@ -35,8 +35,7 @@ def _tariff_session(conn: sqlite3.Connection, network: dict[str, Record],
     started = charging.start_session(
         conn, actor=ACTOR, tariff_id=rid(tariff),
         connector_id=rid(network["connector"]), customer_id=rid(customer),
-        start_meter_mwh=1_000_000,
-        started_at=datetime(2026, 12, day, 10, 0, tzinfo=UTC))
+        start_meter_mwh=1_000_000, started_at=datetime(2026, 12, day, 10, 0, tzinfo=UTC))
     return charging.stop_session(
         conn, rid(started), actor=ACTOR, end_meter_mwh=21_000_000,
         ended_at=datetime(2026, 12, day, 11, 0, tzinfo=UTC))

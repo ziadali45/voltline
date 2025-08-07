@@ -98,8 +98,7 @@ def test_assignment_requires_running_experiment(
     experiment_ops.pause_experiment(conn, rid(running), actor=ACTOR)
     with pytest.raises(StateError):
         experiment_ops.assign_customer(
-            conn, rid(running), actor=ACTOR,
-            customer_id=rid(network["customer"]), on=START)
+            conn, rid(running), actor=ACTOR, customer_id=rid(network["customer"]), on=START)
     experiment_ops.resume_experiment(
         conn, rid(running), actor=ACTOR, today=date(2026, 12, 10))
     assigned = experiment_ops.assign_customer(
@@ -154,8 +153,7 @@ def test_small_sample_warning_is_named(
 ) -> None:
     experiment = _running(conn, "tiny-test")
     experiment_ops.assign_customer(
-        conn, rid(experiment), actor=ACTOR,
-        customer_id=rid(network["customer"]), on=START)
+        conn, rid(experiment), actor=ACTOR, customer_id=rid(network["customer"]), on=START)
     results = experiment_ops.experiment_results(conn, rid(experiment))
     assert len(results["warnings"]) == 2
     assert results["lift_permille"] is None
@@ -168,8 +166,7 @@ def test_conclude_records_decision_with_results(
 ) -> None:
     experiment = _running(conn, "decide-me")
     experiment_ops.assign_customer(
-        conn, rid(experiment), actor=ACTOR,
-        customer_id=rid(network["customer"]), on=START)
+        conn, rid(experiment), actor=ACTOR, customer_id=rid(network["customer"]), on=START)
     with pytest.raises(ValidationError) as decision:
         experiment_ops.conclude_experiment(
             conn, rid(experiment), actor=ACTOR, decision="ship-it",
@@ -195,8 +192,7 @@ def test_experiment_report_by_status_and_decision(
 ) -> None:
     running = _running(conn, "report-running")
     experiment_ops.assign_customer(
-        conn, rid(running), actor=ACTOR,
-        customer_id=rid(network["customer"]), on=START)
+        conn, rid(running), actor=ACTOR, customer_id=rid(network["customer"]), on=START)
     _experiment(conn, "report-draft")
     report = experiment_ops.experiment_report(conn, START, END)
     assert report["by_status"] == {"running": 1, "draft": 1}
