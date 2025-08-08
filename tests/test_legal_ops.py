@@ -31,8 +31,7 @@ def test_deadlines_gate_closure(conn: sqlite3.Connection) -> None:
         description="File defence", due_on=date(2026, 12, 20))
     with pytest.raises(StateError) as blocked:
         legal_ops.set_matter_status(
-            conn, rid(matter), actor=ACTOR, status="closed",
-            closed_on=date(2026, 12, 15))
+            conn, rid(matter), actor=ACTOR, status="closed", closed_on=date(2026, 12, 15))
     assert blocked.value.code == "pending_deadlines"
     due = legal_ops.deadlines_due(conn, date(2026, 12, 10),
                                   within_days=14)
@@ -40,8 +39,7 @@ def test_deadlines_gate_closure(conn: sqlite3.Connection) -> None:
     legal_ops.meet_deadline(
         conn, rid(deadline), actor=ACTOR, met_on=date(2026, 12, 18))
     closed = legal_ops.set_matter_status(
-        conn, rid(matter), actor=ACTOR, status="closed",
-        closed_on=date(2026, 12, 19))
+        conn, rid(matter), actor=ACTOR, status="closed", closed_on=date(2026, 12, 19))
     assert closed["status"] == "closed"
 
 

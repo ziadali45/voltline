@@ -19,19 +19,16 @@ def test_booking_charge_and_damage(conn: sqlite3.Connection, network: dict[str, 
         conn, actor=ACTOR, site_id=rid(network["site"]),
         plate="rent1", model="City EV", daily_rate_cents=5000)
     booking = rental_ops.book_vehicle(
-        conn, rid(vehicle), actor=ACTOR,
-        customer_id=rid(network["customer"]),
+        conn, rid(vehicle), actor=ACTOR, customer_id=rid(network["customer"]),
         starts_on=date(2026, 12, 10), ends_on=date(2026, 12, 12))
     with pytest.raises(StateError) as overlap:
         rental_ops.book_vehicle(
-            conn, rid(vehicle), actor=ACTOR,
-            customer_id=rid(network["customer"]),
+            conn, rid(vehicle), actor=ACTOR, customer_id=rid(network["customer"]),
             starts_on=date(2026, 12, 11), ends_on=date(2026, 12, 13))
     assert overlap.value.code == "booking_overlap"
     rental_ops.collect_vehicle(conn, rid(booking), actor=ACTOR)
     returned = rental_ops.return_vehicle(
-        conn, rid(booking), actor=ACTOR,
-        returned_on=date(2026, 12, 12), odometer_km=1200)
+        conn, rid(booking), actor=ACTOR, returned_on=date(2026, 12, 12), odometer_km=1200)
     assert returned["charge_cents"] == 15_000
     damage = rental_ops.report_damage(
         conn, rid(booking), actor=ACTOR, description="Scuffed bumper",

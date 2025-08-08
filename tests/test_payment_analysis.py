@@ -83,8 +83,7 @@ def test_payment_allocation_profile(network: dict[str, Record], conn: sqlite3.Co
     alloc_customer = rid(network["customer"])
     alloc_invoice = issued_invoice(conn, network, day=14)
     invoicing.record_payment(conn, actor=ACTOR, customer_id=alloc_customer,
-                             amount_cents=950, method="card",
-                             invoice_id=rid(alloc_invoice),
+                             amount_cents=950, method="card", invoice_id=rid(alloc_invoice),
                              received_at=datetime(2026, 12, 15, 9, tzinfo=UTC))
     invoicing.record_payment(conn, actor=ACTOR, method="wallet", amount_cents=250,
                              customer_id=alloc_customer,

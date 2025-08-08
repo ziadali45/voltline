@@ -77,8 +77,7 @@ def test_fine_shield_and_appeal(conn: sqlite3.Connection, network: dict[str, Rec
 def test_obstructions_and_blockers(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     for day in (10, 12):
         blocked = parking_ops.report_obstruction(
-            conn, actor=ACTOR, site_id=rid(network["site"]),
-            plate="block 1", reporter="Attendant",
+            conn, actor=ACTOR, site_id=rid(network["site"]), plate="block 1", reporter="Attendant",
             reported_on=date(2026, 12, day),
             charge_point_id=rid(network["charge_point"]))
         cleared = parking_ops.clear_obstruction(
@@ -97,8 +96,7 @@ def test_parking_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     db = db_path
     issued = cli_json(db, "parking-permit", "issue", "--site-id", str(cli_network["site"]),
                       "--plate", "cli 1", "--permit-type", "staff",
-                      "--starts-on", "2026-12-01",
-                      "--expires-on", "2027-05-31")
+                      "--starts-on", "2026-12-01", "--expires-on", "2027-05-31")
     assert issued["plate"] == "CLI1"
     fined = cli_json(db, "parking-fine", "issue", "--site-id", str(cli_network["site"]),
                      "--plate", "ZZZ2", "--reason", "not_charging",
