@@ -219,8 +219,7 @@ def test_host_cli_round_trip(db_path: Path, cli_network: dict[str, int]) -> None
     drafted = cli_json(db_path, "host-agreement", "draft", "--site-id", "1",
                        "--host-name", "Harbour Estates",
                        "--revenue-share-bps", "1000",
-                       "--starts-on", "2026-12-01",
-                       "--ends-on", "2027-11-30",
+                       "--starts-on", "2026-12-01", "--ends-on", "2027-11-30",
                        "--minimum-monthly-cents", "30000")
     agreement_id = str(drafted["id"])
     cli_json(db_path, "host-agreement", "activate", agreement_id)
