@@ -28,15 +28,13 @@ def test_approval_and_expiry(conn: sqlite3.Connection, network: dict[str, Record
     assert duplicate.value.code == "check_pending"
     with pytest.raises(StateError) as no_document:
         identity_ops.review_check(
-            conn, rid(check), actor=ACTOR, reviewer="Mina",
-            reviewed_on=date(2026, 12, 2))
+            conn, rid(check), actor=ACTOR, reviewer="Mina", reviewed_on=date(2026, 12, 2))
     assert no_document.value.code == "no_document"
     identity_ops.attach_document(
         conn, rid(check), actor=ACTOR, storage_ref="docs/dl-1234.jpg",
         checksum="abc123", uploaded_on=date(2026, 12, 1))
     review = identity_ops.review_check(
-        conn, rid(check), actor=ACTOR, reviewer="Mina",
-        reviewed_on=date(2026, 12, 2))
+        conn, rid(check), actor=ACTOR, reviewer="Mina", reviewed_on=date(2026, 12, 2))
     assert review["status"] == "approved"
     view = identity_ops.customer_verification(
         conn, rid(network["customer"]), date(2027, 6, 1))
@@ -96,8 +94,7 @@ def test_identity_guards_and_expiring(conn: sqlite3.Connection, network: dict[st
         conn, rid(check), actor=ACTOR, storage_ref="docs/dl.jpg",
         checksum="abc", uploaded_on=date(2026, 12, 1))
     identity_ops.review_check(
-        conn, rid(check), actor=ACTOR, reviewer="Mina",
-        reviewed_on=date(2026, 12, 2))
+        conn, rid(check), actor=ACTOR, reviewer="Mina", reviewed_on=date(2026, 12, 2))
     expiring = identity_ops.checks_expiring(
         conn, date(2027, 11, 15), within_days=30)
     assert expiring["check_count"] == 1
