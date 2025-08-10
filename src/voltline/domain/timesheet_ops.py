@@ -10,7 +10,13 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import (
+    apply,
+    as_int,
+    checked_period,
+    count_by,
     insert,
+    load,
+    require_status,
     require_text,
     transition,
 )
@@ -79,3 +85,91 @@ def request_overtime(conn: sqlite3.Connection, *, actor: str,
                       status="requested", staff_name=named_staff,
                       worked_on=worked_on.isoformat(),
                       minutes=minutes, reason=stated_reason)
+
+
+def decide_overtime(conn: sqlite3.Connection, request_id: int, *,
+                    actor: str, approved: bool) -> Record:
+    """Approve overtime, adding it to that week's timesheet."""
+    with transaction(conn):
+        request = load(conn, "overtime_request", request_id)
+        require_status(request, "overtime_request", ("requested",),
+                       "decide")
+        decided = apply(conn, "overtime_request", request_id, actor,
+                        status="approved" if approved else "declined")
+        if approved:
+            sheet = conn.execute(
+                "SELECT id, overtime_minutes FROM timesheets"
+                " WHERE staff_name = ? AND week_starting <= ?"
+                " ORDER BY week_starting DESC LIMIT 1",
+                (request["staff_name"],
+                 request["worked_on"])).fetchone()
+            if sheet is not None:
+                apply(conn, "timesheet", int(sheet["id"]), actor,
+                      overtime_minutes=int(sheet["overtime_minutes"])
+                      + as_int(request, "minutes"))
+        return decided
+
+
+def set_leave(conn: sqlite3.Connection, *, actor: str,
+              staff_name: str, kind: str, year: int,
+              entitlement_days: int) -> Record:
+    """Set a leave entitlement for a person and year."""
+    if kind not in LEAVE_KINDS:
+        raise ValidationError(f"unknown leave kind {kind!r}",
+                              code="bad_leave_kind")
+    if entitlement_days < 0:
+        raise ValidationError("entitlement must not be negative",
+                              code="bad_entitlement")
+    named_staff = require_text(staff_name,
+                               "leave names its staff member",
+                               code="blank_staff_name")
+    with transaction(conn):
+        clash = conn.execute(
+            "SELECT id FROM leave_balances WHERE staff_name = ?"
+            " AND kind = ? AND year = ?",
+            (named_staff, kind, year)).fetchone()
+        if clash is not None:
+            raise StateError("leave balance already set",
+                             code="leave_balance_exists")
+        return insert(conn, "leave_balance", actor,
+                      staff_name=named_staff, kind=kind, year=year,
+                      entitlement_days=entitlement_days)
+
+
+def take_leave(conn: sqlite3.Connection, balance_id: int, *,
+               actor: str, days: int) -> Record:
+    """Take leave against a balance, refusing over-entitlement."""
+    if days < 1:
+        raise ValidationError("leave is at least a day",
+                              code="bad_leave_days")
+    with transaction(conn):
+        balance = load(conn, "leave_balance", balance_id)
+        remaining = (as_int(balance, "entitlement_days")
+                     - as_int(balance, "taken_days"))
+        if days > remaining:
+            raise StateError(f"only {remaining} days remain",
+                             code="leave_exceeds_entitlement")
+        return apply(conn, "leave_balance", balance_id, actor,
+                     taken_days=as_int(balance, "taken_days") + days)
+
+
+def timesheet_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Hours and overtime approvals in a period."""
+    sheet_period = checked_period(start, end)
+    sheets = conn.execute(
+        "SELECT status, regular_minutes, overtime_minutes"
+        " FROM timesheets WHERE week_starting >= ?"
+        " AND week_starting <= ?",
+        (sheet_period[0], sheet_period[1])).fetchall()
+    overtime = conn.execute(
+        "SELECT status, minutes FROM overtime_requests"
+        " WHERE worked_on >= ? AND worked_on <= ?",
+        (sheet_period[0], sheet_period[1])).fetchall()
+    return {"period": sheet_period, "sheet_count": len(sheets),
+            "sheets_by_status": count_by(row["status"]
+                                         for row in sheets),
+            "regular_minutes": sum(int(row["regular_minutes"])
+                                   for row in sheets),
+            "overtime_minutes": sum(int(row["minutes"])
+                                    for row in overtime
+                                    if row["status"] == "approved")}
