@@ -31,8 +31,7 @@ def test_rab19_age_band(conn: sqlite3.Connection, network: dict[str, Record]) ->
 
 def test_mrmmb27_meter_mwh_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     mrmmb27_session = completed_session(conn, network, day=9)
-    make_many(conn, 'meter_reading',
-        {'meter_mwh': 1000000, 'recorded_at': '2026-12-10T10:00:00Z'},
+    make_many(conn, 'meter_reading', {'meter_mwh': 1000000, 'recorded_at': '2026-12-10T10:00:00Z'},
         {'meter_mwh': 2000000, 'recorded_at': '2026-12-11T11:00:00Z'},
         {'meter_mwh': 56000000, 'recorded_at': '2026-12-12T12:00:00Z'},
         {'meter_mwh': 56000000, 'recorded_at': '2026-11-15T10:00:00Z'},
@@ -61,8 +60,7 @@ def test_mrpkmb32_power_kw_milli_band(conn: sqlite3.Connection, network: dict[st
 
 def test_mrm18_month(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     mrm18_session = completed_session(conn, network, day=9)
-    make_many(conn, 'meter_reading',
-        {'recorded_at': '2026-12-13T10:00:00Z', 'meter_mwh': 5000005},
+    make_many(conn, 'meter_reading', {'recorded_at': '2026-12-13T10:00:00Z', 'meter_mwh': 5000005},
         {'recorded_at': '2026-12-14T11:00:00Z', 'meter_mwh': 10000010},
         {'recorded_at': '2026-11-13T12:00:00Z', 'meter_mwh': 250000015},
         session_id=rid(mrm18_session))
@@ -75,8 +73,7 @@ def test_mrm18_month(conn: sqlite3.Connection, network: dict[str, Record]) -> No
 
 def test_mrw20_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     mrw20_session = completed_session(conn, network, day=9)
-    make_many(conn, 'meter_reading',
-        {'recorded_at': '2026-12-07T10:00:00Z', 'meter_mwh': 5000005},
+    make_many(conn, 'meter_reading', {'recorded_at': '2026-12-07T10:00:00Z', 'meter_mwh': 5000005},
         {'recorded_at': '2026-12-14T11:00:00Z', 'meter_mwh': 10000010},
         {'recorded_at': '2026-12-11T12:00:00Z', 'meter_mwh': 250000015},
         {'recorded_at': '2026-11-18T10:00:00Z', 'meter_mwh': 250000015},
@@ -90,8 +87,7 @@ def test_mrw20_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> 
 
 def test_mrdp21_day_part(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     mrdp21_session = completed_session(conn, network, day=9)
-    make_many(conn, 'meter_reading',
-        {'recorded_at': '2026-12-11T09:00:00Z', 'meter_mwh': 3000006},
+    make_many(conn, 'meter_reading', {'recorded_at': '2026-12-11T09:00:00Z', 'meter_mwh': 3000006},
         {'recorded_at': '2026-12-11T10:00:00Z', 'meter_mwh': 6000012},
         {'recorded_at': '2026-12-11T17:00:00Z', 'meter_mwh': 150000018},
         {'recorded_at': '2026-11-16T10:00:00Z', 'meter_mwh': 150000018},
