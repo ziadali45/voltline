@@ -30,8 +30,7 @@ def test_ics22_customer_status(conn: sqlite3.Connection, network: dict[str, Reco
         records=3, total_tax_bps=3120, count=3, zero='closed')
 
 def test_im12_month(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'invoice',
-        {'period_start': '2026-12-10', 'status': 'draft', 'tax_bps': 0},
+    make_many(conn, 'invoice', {'period_start': '2026-12-10', 'status': 'draft', 'tax_bps': 0},
         {'period_start': '2026-12-11', 'status': 'issued', 'tax_bps': 500},
         {'period_start': '2026-11-10', 'status': 'draft', 'tax_bps': 2500},
         customer_id=rid(network['customer']), period_end='2026-12-31')
@@ -41,12 +40,10 @@ def test_im12_month(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
         '2026-12': {'records': 2, 'distinct_customers': 1, 'draft_records': 1,
             'issued_records': 1, 'total_tax_bps': 500},
         '2026-11': {'records': 1, 'distinct_customers': 1, 'draft_records': 1,
-            'issued_records': 0, 'total_tax_bps': 2500}},
-        records=3, total_tax_bps=3000, count=2)
+            'issued_records': 0, 'total_tax_bps': 2500}}, records=3, total_tax_bps=3000, count=2)
 
 def test_iw14_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'invoice',
-        {'period_start': '2026-12-07', 'status': 'draft', 'tax_bps': 0},
+    make_many(conn, 'invoice', {'period_start': '2026-12-07', 'status': 'draft', 'tax_bps': 0},
         {'period_start': '2026-12-14', 'status': 'issued', 'tax_bps': 500},
         {'period_start': '2026-12-11', 'status': 'draft', 'tax_bps': 2500},
         {'period_start': '2026-11-15', 'status': 'draft', 'tax_bps': 2500},
@@ -61,8 +58,7 @@ def test_iw14_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> N
         records=3, total_tax_bps=3000, count=7, zero='tuesday')
 
 def test_iab15_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'invoice',
-        {'period_start': '2026-12-28', 'status': 'draft', 'tax_bps': 0},
+    make_many(conn, 'invoice', {'period_start': '2026-12-28', 'status': 'draft', 'tax_bps': 0},
         {'period_start': '2026-12-27', 'status': 'issued', 'tax_bps': 500},
         {'period_start': '2026-11-20', 'status': 'draft', 'tax_bps': 2500},
         customer_id=rid(network['customer']), period_end='2026-12-31')

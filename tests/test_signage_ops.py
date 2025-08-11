@@ -13,8 +13,7 @@ from voltline.store import Record, rid
 
 def test_failed_inspection(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     sign = signage_ops.plan_sign(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        kind="totem", location="Entrance")
+        conn, actor=ACTOR, site_id=rid(network["site"]), kind="totem", location="Entrance")
     signage_ops.install_sign(
         conn, rid(sign), actor=ACTOR, installed_on=date(2026, 6, 1))
     inspection = signage_ops.inspect_sign(
