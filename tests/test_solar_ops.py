@@ -34,14 +34,12 @@ def test_readings_balance(conn: sqlite3.Connection, network: dict[str, Record]) 
     assert reading["self_consumed_mwh"] == 120_000_000
     with pytest.raises(ValidationError) as excess:
         solar_ops.record_reading(
-            conn, rid(array), actor=ACTOR,
-            reading_on=date(2026, 12, 11), generated_mwh=10,
+            conn, rid(array), actor=ACTOR, reading_on=date(2026, 12, 11), generated_mwh=10,
             exported_mwh=11)
     assert excess.value.code == "export_exceeds_generation"
     with pytest.raises(StateError) as duplicate:
         solar_ops.record_reading(
-            conn, rid(array), actor=ACTOR,
-            reading_on=date(2026, 12, 10), generated_mwh=1,
+            conn, rid(array), actor=ACTOR, reading_on=date(2026, 12, 10), generated_mwh=1,
             exported_mwh=0)
     assert duplicate.value.code == "reading_exists"
     corrected = solar_ops.correct_reading(
@@ -56,13 +54,11 @@ def test_settlement_prices_export(conn: sqlite3.Connection, network: dict[str, R
     array = _array(conn, network)
     for day in (10, 11):
         solar_ops.record_reading(
-            conn, rid(array), actor=ACTOR,
-            reading_on=date(2026, 12, day),
+            conn, rid(array), actor=ACTOR, reading_on=date(2026, 12, day),
             generated_mwh=200_000_000, exported_mwh=50_000_000)
     settlement = solar_ops.draft_settlement(
         conn, rid(array), actor=ACTOR,
-        period_start=date(2026, 12, 1), period_end=date(2026, 12, 31),
-        rate_cents_per_kwh=12)
+        period_start=date(2026, 12, 1), period_end=date(2026, 12, 31), rate_cents_per_kwh=12)
     assert settlement["exported_mwh"] == 100_000_000
     assert settlement["amount_cents"] == 1200
     solar_ops.issue_settlement(conn, rid(settlement), actor=ACTOR)
@@ -82,8 +78,7 @@ def test_solar_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> N
     array = _array(conn, network)
     with pytest.raises(StateError) as empty:
         solar_ops.draft_settlement(
-            conn, rid(array), actor=ACTOR,
-            period_start=date(2026, 12, 1),
+            conn, rid(array), actor=ACTOR, period_start=date(2026, 12, 1),
             period_end=date(2026, 12, 31), rate_cents_per_kwh=12)
     assert empty.value.code == "no_readings"
 
