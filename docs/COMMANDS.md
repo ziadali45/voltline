@@ -90,6 +90,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `decommission-project`, `asset-removal`, `site-restoration`,
 `accessibility-audit`, `access-barrier`,
 `timesheet`, `overtime-request`, `leave-balance`,
+`gift-card`, `card-load`, `card-redemption`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
