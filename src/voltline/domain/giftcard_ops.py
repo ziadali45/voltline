@@ -12,11 +12,15 @@ from datetime import date
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
+    count_by,
     insert,
     load,
     require_positive_cents,
     require_status,
     require_text,
+    sweep_due,
+    transition,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
@@ -95,3 +99,46 @@ def redeem_card(conn: sqlite3.Connection, card_id: int, *,
         return apply(conn, "gift_card", card_id, actor,
                      status="exhausted" if remaining == 0 else "active",
                      balance_cents=remaining)
+
+
+def freeze_card(conn: sqlite3.Connection, card_id: int, *,
+                actor: str) -> Record:
+    """Freeze a card against redemption."""
+    return transition(conn, "gift_card", card_id, actor=actor,
+                      allowed=("active",), target="frozen",
+                      verb="freeze")
+
+
+def expire_cards(conn: sqlite3.Connection, today: date, *,
+                 actor: str) -> Record:
+    """Expire cards past their expiry date."""
+    ids = sweep_due(conn, "gift_card", actor=actor,
+                    date_field="expires_on", before=today,
+                    from_statuses=("active", "exhausted", "frozen"),
+                    target="expired")
+    return {"expired": len(ids), "today": today.isoformat()}
+
+
+def giftcard_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Cards issued, loaded and redeemed in a period."""
+    card_period = checked_period(start, end)
+    cards = conn.execute(
+        "SELECT status, balance_cents FROM gift_cards"
+        " WHERE issued_on >= ? AND issued_on <= ?",
+        (card_period[0], card_period[1])).fetchall()
+    loads = conn.execute(
+        "SELECT amount_cents FROM card_loads WHERE loaded_on >= ?"
+        " AND loaded_on <= ? AND status = 'applied'",
+        (card_period[0], card_period[1])).fetchall()
+    redemptions = conn.execute(
+        "SELECT amount_cents FROM card_redemptions"
+        " WHERE redeemed_on >= ? AND redeemed_on <= ?",
+        (card_period[0], card_period[1])).fetchall()
+    return {"period": card_period, "card_count": len(cards),
+            "cards_by_status": count_by(row["status"] for row in cards),
+            "loaded_cents": sum(int(row["amount_cents"])
+                                for row in loads),
+            "redeemed_cents": sum(int(row["amount_cents"])
+                                  for row in redemptions),
+            "outstanding_cents": sum(int(row["balance_cents"])
+                                     for row in cards)}
