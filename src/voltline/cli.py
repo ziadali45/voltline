@@ -42,6 +42,7 @@ from voltline.cli_finance import FINANCE_VERBS
 from voltline.cli_fleet import FLEET_VERBS
 from voltline.cli_forecast import FORECAST_VERBS
 from voltline.cli_fraud import FRAUD_VERBS
+from voltline.cli_giftcard import GIFTCARD_VERBS
 from voltline.cli_grant import GRANT_VERBS
 from voltline.cli_grid import GRID_VERBS
 from voltline.cli_host import HOST_VERBS
@@ -164,6 +165,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     DECOMMISSION_VERBS,
     ACCESSIBILITY_VERBS,
     TIMESHEET_VERBS,
+    GIFTCARD_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
