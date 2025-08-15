@@ -76,8 +76,7 @@ def test_cpab20_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -
         records=3, total_max_power_kw=2028, count=4, zero='7_to_29d')
 
 def test_cs15_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'connector',
-        {'status': 'available', 'max_power_kw': 68},
+    make_many(conn, 'connector', {'status': 'available', 'max_power_kw': 68},
         {'status': 'charging', 'max_power_kw': 94},
         {'status': 'charging', 'max_power_kw': 1056}, charge_point_id=rid(network['charge_point']))
     report = splits_estate_b.connector_status_split(conn)
@@ -88,8 +87,7 @@ def test_cs15_status(conn: sqlite3.Connection, network: dict[str, Record]) -> No
         records=4, total_max_power_kw=1368, count=5, zero='reserved')
 
 def test_cs17_standard(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'connector',
-        {'standard': 'ccs', 'status': 'charging', 'max_power_kw': 110},
+    make_many(conn, 'connector', {'standard': 'ccs', 'status': 'charging', 'max_power_kw': 110},
         {'standard': 'chademo', 'status': 'available', 'max_power_kw': 150},
         {'standard': 'chademo', 'status': 'charging', 'max_power_kw': 1750},
         charge_point_id=rid(network['charge_point']))

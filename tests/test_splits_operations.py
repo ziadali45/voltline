@@ -39,8 +39,7 @@ def test_fs13_severity(conn: sqlite3.Connection, network: dict[str, Record]) -> 
         'low': {'records': 1, 'distinct_charge_points': 1, 'open_records': 0,
             'acknowledged_records': 1},
         'medium': {'records': 2, 'distinct_charge_points': 1, 'open_records': 1,
-            'acknowledged_records': 1}},
-        records=3, count=4, zero='high')
+            'acknowledged_records': 1}}, records=3, count=4, zero='high')
 
 def test_fs11_source(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     make(conn, "fault", source='telemetry', reported_at='2026-12-11T10:00:00Z',
@@ -60,8 +59,7 @@ def test_fs11_source(conn: sqlite3.Connection, network: dict[str, Record]) -> No
         'telemetry': {'records': 1, 'distinct_charge_points': 1, 'open_records': 0,
             'acknowledged_records': 1},
         'customer': {'records': 2, 'distinct_charge_points': 1, 'open_records': 1,
-            'acknowledged_records': 1}},
-        records=3, count=4, zero='operator')
+            'acknowledged_records': 1}}, records=3, count=4, zero='operator')
 
 def test_fcps24_charge_point_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     fcps24_cp_b = make(conn, 'charge_point', site_id=rid(network['site']), status='faulted',
@@ -80,8 +78,7 @@ def test_fcps24_charge_point_status(conn: sqlite3.Connection, network: dict[str,
         'online': {'records': 2, 'distinct_charge_points': 1, 'open_records': 1,
             'acknowledged_records': 1},
         'faulted': {'records': 1, 'distinct_charge_points': 1, 'open_records': 1,
-            'acknowledged_records': 0}},
-        records=3, count=5, zero='offline')
+            'acknowledged_records': 0}}, records=3, count=5, zero='offline')
 
 def test_fm10_month(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     make_many(conn, 'fault',
@@ -95,8 +92,7 @@ def test_fm10_month(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
         '2026-12': {'records': 2, 'distinct_charge_points': 1, 'open_records': 1,
             'acknowledged_records': 1},
         '2026-11': {'records': 1, 'distinct_charge_points': 1, 'open_records': 1,
-            'acknowledged_records': 0}},
-        records=3, count=2)
+            'acknowledged_records': 0}}, records=3, count=2)
 
 def test_fw12_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     make_many(conn, 'fault',
@@ -111,6 +107,5 @@ def test_fw12_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> N
         'monday': {'records': 2, 'distinct_charge_points': 1, 'open_records': 1,
             'acknowledged_records': 1},
         'friday': {'records': 1, 'distinct_charge_points': 1, 'open_records': 1,
-            'acknowledged_records': 0}},
-        records=3, count=7, zero='tuesday')
+            'acknowledged_records': 0}}, records=3, count=7, zero='tuesday')
 

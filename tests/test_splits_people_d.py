@@ -22,8 +22,7 @@ def test_akm12_month(conn: sqlite3.Connection, network: dict[str, Record]) -> No
         '2026-12': {'records': 2, 'distinct_customers': 1, 'active_records': 1,
             'revoked_records': 1},
         '2026-11': {'records': 1, 'distinct_customers': 1, 'active_records': 0,
-            'revoked_records': 1}},
-        records=3, count=2)
+            'revoked_records': 1}}, records=3, count=2)
 
 def test_akw14_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     make_many(conn, 'api_key',
@@ -38,8 +37,7 @@ def test_akw14_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> 
         'monday': {'records': 2, 'distinct_customers': 1, 'active_records': 1,
             'revoked_records': 1},
         'friday': {'records': 1, 'distinct_customers': 1, 'active_records': 0,
-            'revoked_records': 1}},
-        records=3, count=7, zero='tuesday')
+            'revoked_records': 1}}, records=3, count=7, zero='tuesday')
 
 def test_akdp15_day_part(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     make_many(conn, 'api_key',
@@ -54,8 +52,7 @@ def test_akdp15_day_part(conn: sqlite3.Connection, network: dict[str, Record]) -
         'morning': {'records': 2, 'distinct_customers': 1, 'active_records': 1,
             'revoked_records': 1},
         'afternoon': {'records': 1, 'distinct_customers': 1, 'active_records': 0,
-            'revoked_records': 1}},
-        records=3, count=4, zero='night')
+            'revoked_records': 1}}, records=3, count=4, zero='night')
 
 def test_akab15_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     make_many(conn, 'api_key',
@@ -69,6 +66,5 @@ def test_akab15_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -
         'under_7d': {'records': 2, 'distinct_customers': 1, 'active_records': 1,
             'revoked_records': 1},
         '30_to_89d': {'records': 1, 'distinct_customers': 1, 'active_records': 0,
-            'revoked_records': 1}},
-        records=3, count=4, zero='7_to_29d')
+            'revoked_records': 1}}, records=3, count=4, zero='7_to_29d')
 
