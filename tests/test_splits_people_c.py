@@ -103,6 +103,5 @@ def test_akcs22_customer_status(conn: sqlite3.Connection, network: dict[str, Rec
         'active': {'records': 2, 'distinct_customers': 1, 'active_records': 1,
             'revoked_records': 1},
         'closed': {'records': 1, 'distinct_customers': 1, 'active_records': 0,
-            'revoked_records': 1}},
-        records=3, count=3, zero='suspended')
+            'revoked_records': 1}}, records=3, count=3, zero='suspended')
 
