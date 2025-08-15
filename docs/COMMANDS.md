@@ -91,6 +91,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `accessibility-audit`, `access-barrier`,
 `timesheet`, `overtime-request`, `leave-balance`,
 `gift-card`, `card-load`, `card-redemption`,
+`locale`, `translation`, `locale-release`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
