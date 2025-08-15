@@ -10,8 +10,7 @@ from voltline.store import Record
 
 
 def test_ts12_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'tariff',
-        {'status': 'draft', 'energy_rate_cents_per_kwh': 103},
+    make_many(conn, 'tariff', {'status': 'draft', 'energy_rate_cents_per_kwh': 103},
         {'status': 'active', 'energy_rate_cents_per_kwh': 156},
         {'status': 'active', 'energy_rate_cents_per_kwh': 459})
     report = splits_pricing.tariff_status_split(conn)
@@ -39,14 +38,12 @@ def test_tercpkb36_energy_rate_cents_per_kwh_band(
         conn: sqlite3.Connection,
         network: dict[str, Record],
     ) -> None:
-    make_many(conn, 'tariff',
-        {'energy_rate_cents_per_kwh': 38, 'status': 'active'},
+    make_many(conn, 'tariff', {'energy_rate_cents_per_kwh': 38, 'status': 'active'},
         {'energy_rate_cents_per_kwh': 118, 'status': 'draft'},
         {'energy_rate_cents_per_kwh': 125, 'status': 'active'})
     report = splits_pricing.tariff_energy_rate_cents_per_kwh_band_split(conn)
     expect_rows(report, "tariff_energy_rate_cents_per_kwh_band_rows",
-        "energy_rate_cents_per_kwh_band",
-        {
+        "energy_rate_cents_per_kwh_band", {
         'under_40c': {'records': 1, 'draft_records': 0, 'active_records': 1,
             'total_energy_rate_cents_per_kwh': 38},
         '70_plus_c': {'records': 2, 'draft_records': 1, 'active_records': 1,
@@ -78,8 +75,7 @@ def test_tbrcpkb34_rate_cents_per_kwh_band(
         conn: sqlite3.Connection,
         network: dict[str, Record],
     ) -> None:
-    make_many(conn, 'tariff_band',
-        {'rate_cents_per_kwh': 28, 'label': 'tbrcpkb34-band-1'},
+    make_many(conn, 'tariff_band', {'rate_cents_per_kwh': 28, 'label': 'tbrcpkb34-band-1'},
         {'rate_cents_per_kwh': 104, 'label': 'tbrcpkb34-band-2'},
         {'rate_cents_per_kwh': 110, 'label': 'tbrcpkb34-band-3'},
         tariff_id=rid(network['tariff']), end_minute=1439, start_minute=60)

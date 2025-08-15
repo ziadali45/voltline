@@ -42,8 +42,7 @@ def test_lem15_month(conn: sqlite3.Connection, network: dict[str, Record]) -> No
         '2026-12': {'records': 2, 'distinct_sites': 1, 'scheduled_records': 1,
             'active_records': 1, 'total_cap_kw': 662},
         '2026-11': {'records': 1, 'distinct_sites': 1, 'scheduled_records': 0,
-            'active_records': 1, 'total_cap_kw': 3012}},
-        records=3, total_cap_kw=3674, count=2)
+            'active_records': 1, 'total_cap_kw': 3012}}, records=3, total_cap_kw=3674, count=2)
 
 def test_lew17_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     make(conn, "load_event", starts_at='2026-12-07T10:00:00Z', status='active', cap_kw=254,
