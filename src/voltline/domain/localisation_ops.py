@@ -7,6 +7,7 @@ a locale goes live only at full reviewed coverage.
 from __future__ import annotations
 
 import sqlite3
+from datetime import date
 
 from voltline.domain.common import (
     apply,
@@ -106,3 +107,41 @@ def coverage(conn: sqlite3.Connection, locale_id: int) -> Record:
             "coverage_permille": permille_of(
                 reviewed, as_int(locale, "source_strings")),
             "by_status": count_by(row["status"] for row in rows)}
+
+
+def ship_release(conn: sqlite3.Connection, locale_id: int, *,
+                 actor: str, version: str,
+                 shipped_on: date) -> Record:
+    """Ship a locale release at full reviewed coverage."""
+    release_version = require_text(version,
+                                   "a release carries its version",
+                                   code="blank_release_version")
+    with transaction(conn):
+        locale = load(conn, "locale", locale_id)
+        stats = coverage(conn, locale_id)
+        if stats["coverage_permille"] != 1000:
+            raise StateError(
+                f"coverage {stats['coverage_permille']} permille"
+                " below full", code="coverage_incomplete")
+        release = insert(conn, "locale_release", actor,
+                         locale_id=locale_id, status="shipped",
+                         version=release_version,
+                         shipped_on=shipped_on.isoformat(),
+                         coverage_permille=1000)
+        if locale["status"] == "draft":
+            apply(conn, "locale", locale_id, actor, status="live")
+        return release
+
+
+def mark_stale(conn: sqlite3.Connection, locale_id: int, *,
+               actor: str) -> Record:
+    """Mark reviewed strings stale after a source change."""
+    with transaction(conn):
+        load(conn, "locale", locale_id)
+        rows = conn.execute(
+            "SELECT id FROM translations WHERE locale_id = ?"
+            " AND status = 'reviewed'", (locale_id,)).fetchall()
+        for row in rows:
+            apply(conn, "translation", int(row["id"]), actor,
+                  status="stale")
+        return {"locale_id": locale_id, "stale": len(rows)}
