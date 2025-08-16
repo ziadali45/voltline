@@ -1,0 +1,108 @@
+"""Localisation operations: strings, review, coverage, releases.
+
+Coverage counts reviewed strings against the source catalogue;
+a locale goes live only at full reviewed coverage.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+
+from voltline.domain.common import (
+    apply,
+    as_int,
+    count_by,
+    insert,
+    load,
+    permille_of,
+    require_status,
+    require_text,
+    transition,
+)
+from voltline.errors import StateError, ValidationError
+from voltline.store import Record, transaction
+
+
+def add_locale(conn: sqlite3.Connection, *, actor: str, code: str,
+               name: str, source_strings: int) -> Record:
+    """Register a locale with its source catalogue size."""
+    if source_strings < 1:
+        raise ValidationError("a catalogue has at least one string",
+                              code="bad_source_strings")
+    locale_code = require_text(code, "a locale carries its code",
+                               code="blank_locale_code").lower()
+    locale_name = require_text(name, "a locale carries its name",
+                               code="blank_locale_name")
+    with transaction(conn):
+        clash = conn.execute(
+            "SELECT id FROM locales WHERE code = ?",
+            (locale_code,)).fetchone()
+        if clash is not None:
+            raise StateError(f"locale {locale_code} already exists",
+                             code="locale_exists")
+        return insert(conn, "locale", actor, status="draft",
+                      code=locale_code, name=locale_name,
+                      source_strings=source_strings)
+
+
+def add_string(conn: sqlite3.Connection, locale_id: int, *,
+               actor: str, key: str, source_text: str) -> Record:
+    """Add a source string awaiting translation."""
+    string_key = require_text(key, "a string carries its key",
+                              code="blank_string_key")
+    stated_source = require_text(source_text,
+                                 "a string states its source",
+                                 code="blank_source_text")
+    with transaction(conn):
+        load(conn, "locale", locale_id)
+        clash = conn.execute(
+            "SELECT id FROM translations WHERE locale_id = ?"
+            " AND key = ?", (locale_id, string_key)).fetchone()
+        if clash is not None:
+            raise StateError(f"key {string_key} already present",
+                             code="translation_key_exists")
+        return insert(conn, "translation", actor, locale_id=locale_id,
+                      status="pending", key=string_key,
+                      source_text=stated_source)
+
+
+def translate_string(conn: sqlite3.Connection, translation_id: int, *,
+                     actor: str, translated_text: str,
+                     translator: str) -> Record:
+    """Record a translation for review."""
+    stated = require_text(translated_text,
+                          "a translation states its text",
+                          code="blank_translation")
+    named_translator = require_text(
+        translator, "a translation names its translator",
+        code="blank_translator")
+    with transaction(conn):
+        row = load(conn, "translation", translation_id)
+        require_status(row, "translation", ("pending", "stale"),
+                       "translate")
+        return apply(conn, "translation", translation_id, actor,
+                     status="translated", translated_text=stated,
+                     translator=named_translator)
+
+
+def review_string(conn: sqlite3.Connection, translation_id: int, *,
+                  actor: str) -> Record:
+    """Mark a translated string reviewed."""
+    return transition(conn, "translation", translation_id, actor=actor,
+                      allowed=("translated",), target="reviewed",
+                      verb="review")
+
+
+def coverage(conn: sqlite3.Connection, locale_id: int) -> Record:
+    """Reviewed coverage of a locale against its catalogue."""
+    locale = load(conn, "locale", locale_id)
+    rows = conn.execute(
+        "SELECT status FROM translations WHERE locale_id = ?",
+        (locale_id,)).fetchall()
+    reviewed = sum(1 for row in rows if row["status"] == "reviewed")
+    return {"locale_id": locale_id, "code": locale["code"],
+            "source_strings": as_int(locale, "source_strings"),
+            "reviewed": reviewed,
+            "coverage_permille": permille_of(
+                reviewed, as_int(locale, "source_strings")),
+            "by_status": count_by(row["status"] for row in rows)}
