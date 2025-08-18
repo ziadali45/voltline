@@ -64,13 +64,11 @@ def test_tender_cli(db_path: Path, cli_network: dict[str, int]) -> None:
         "--budget-cents", "1000000", "--opens-on", "2026-12-01",
         "--deadline-on", "2026-12-20")
     tender_id = str(tender["id"])
-    cli_json(db_path, "tender", "set-status", tender_id,
-             "--status", "open")
+    cli_json(db_path, "tender", "set-status", tender_id, "--status", "open")
     bid = cli_json(
         db_path, "tender", "bid", tender_id, "--supplier", "Value Co",
         "--amount-cents", "600000", "--submitted-on", "2026-12-10")
-    cli_json(db_path, "tender", "set-status", tender_id,
-             "--status", "evaluating")
+    cli_json(db_path, "tender", "set-status", tender_id, "--status", "evaluating")
     scored = cli_json(
         db_path, "tender", "score", tender_id,
         "--quality-scores", f"{bid['id']}:60")

@@ -61,8 +61,7 @@ def test_agent_reply_stamps_first_response_internal_note_does_not(
     assert refreshed["first_response_at"] == "2026-12-10T09:25:00Z"
     with pytest.raises(ValidationError):
         support_ops.add_message(
-            conn, rid(ticket), actor=ACTOR, author_kind="customer",
-            body="secret", internal=True)
+            conn, rid(ticket), actor=ACTOR, author_kind="customer", body="secret", internal=True)
 
 
 def test_workflow_waiting_customer_reply_and_resolution(
@@ -74,12 +73,9 @@ def test_workflow_waiting_customer_reply_and_resolution(
             conn, rid(ticket), actor=ACTOR, target="in_progress")
     support_ops.assign_ticket(conn, rid(ticket), actor=ACTOR,
                               assignee="ops-ana")
-    support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR,
-                                  target="triaged")
-    support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR,
-                                  target="in_progress")
-    support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR,
-                                  target="waiting_customer")
+    support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR, target="triaged")
+    support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR, target="in_progress")
+    support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR, target="waiting_customer")
     support_ops.add_message(
         conn, rid(ticket), actor=ACTOR, author_kind="customer",
         body="Still failing after replugging.",
@@ -94,16 +90,14 @@ def test_workflow_waiting_customer_reply_and_resolution(
     support_ops.close_ticket(conn, rid(ticket), actor=ACTOR)
     with pytest.raises(StateError):
         support_ops.add_message(
-            conn, rid(ticket), actor=ACTOR, author_kind="customer",
-            body="It broke again.")
+            conn, rid(ticket), actor=ACTOR, author_kind="customer", body="It broke again.")
 
 
 def test_reopen_within_seven_days_keeps_original_sla_clock(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     ticket = _open(conn, network)
-    support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR,
-                                  target="triaged")
+    support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR, target="triaged")
     support_ops.resolve_ticket(
         conn, rid(ticket), actor=ACTOR, resolution="Remote reset worked.",
         at=T0 + timedelta(hours=5))
@@ -147,8 +141,7 @@ def test_ticket_report_and_customer_history(
     support_ops.add_message(
         conn, rid(ticket), actor=ACTOR, author_kind="agent",
         body="Looking into it now.", sent_at=T0 + timedelta(minutes=30))
-    support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR,
-                                  target="triaged")
+    support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR, target="triaged")
     support_ops.resolve_ticket(
         conn, rid(ticket), actor=ACTOR, resolution="Cable replaced.",
         at=T0 + timedelta(hours=2))
