@@ -13,8 +13,7 @@ from voltline.store import Record, rid
 
 def test_recycling_rate(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     contract = waste_ops.create_contract(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        contractor="CleanCo", cadence_days=7,
+        conn, actor=ACTOR, site_id=rid(network["site"]), contractor="CleanCo", cadence_days=7,
         starts_on=date(2026, 12, 1))
     general = waste_ops.schedule_collection(
         conn, rid(contract), actor=ACTOR, stream="general")
