@@ -215,15 +215,13 @@ def test_v2g_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
     enrolment = _active(conn, network)
     with pytest.raises(ValidationError) as window:
         v2g_ops.schedule_dispatch(
-            conn, rid(enrolment), actor=ACTOR,
-            starts_at=datetime(2026, 12, 10, 19, 0, tzinfo=UTC),
+            conn, rid(enrolment), actor=ACTOR, starts_at=datetime(2026, 12, 10, 19, 0, tzinfo=UTC),
             ends_at=datetime(2026, 12, 10, 18, 0, tzinfo=UTC),
             target_kw=5)
     assert window.value.code == "bad_dispatch_window"
     with pytest.raises(ValidationError) as target:
         v2g_ops.schedule_dispatch(
-            conn, rid(enrolment), actor=ACTOR,
-            starts_at=datetime(2026, 12, 10, 18, 0, tzinfo=UTC),
+            conn, rid(enrolment), actor=ACTOR, starts_at=datetime(2026, 12, 10, 18, 0, tzinfo=UTC),
             ends_at=datetime(2026, 12, 10, 19, 0, tzinfo=UTC),
             target_kw=0)
     assert target.value.code == "bad_target_kw"
