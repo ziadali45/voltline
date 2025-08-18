@@ -237,12 +237,10 @@ def test_technician_guard_paths(
 ) -> None:
     sam = _technician(conn, network)
     with pytest.raises(ValidationError) as status:
-        technician_ops.set_technician_status(conn, rid(sam), actor=ACTOR,
-                                             status="retired")
+        technician_ops.set_technician_status(conn, rid(sam), actor=ACTOR, status="retired")
     assert status.value.code == "bad_technician_status"
     with pytest.raises(StateError) as unchanged:
-        technician_ops.set_technician_status(conn, rid(sam), actor=ACTOR,
-                                             status="active")
+        technician_ops.set_technician_status(conn, rid(sam), actor=ACTOR, status="active")
     assert unchanged.value.code == "technician_status_unchanged"
     with pytest.raises(ValidationError) as kind:
         technician_ops.add_certification(
@@ -251,11 +249,9 @@ def test_technician_guard_paths(
             issuer="Board", certificate_reference="X-1")
     assert kind.value.code == "bad_certification_kind"
     cert = _certify(conn, rid(sam))
-    technician_ops.revoke_certification(conn, rid(cert), actor=ACTOR,
-                                        reason="lapsed assessment")
+    technician_ops.revoke_certification(conn, rid(cert), actor=ACTOR, reason="lapsed assessment")
     with pytest.raises(StateError) as rerevoke:
-        technician_ops.revoke_certification(conn, rid(cert), actor=ACTOR,
-                                            reason="again")
+        technician_ops.revoke_certification(conn, rid(cert), actor=ACTOR, reason="again")
     assert rerevoke.value.code == "certification_not_valid"
     with pytest.raises(ValidationError) as role:
         _shift(conn, network, rid(sam), role="boss")
