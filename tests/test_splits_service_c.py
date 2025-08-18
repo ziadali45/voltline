@@ -27,8 +27,7 @@ def test_icps29_charge_point_status(conn: sqlite3.Connection, network: dict[str,
         'online': {'records': 2, 'distinct_charge_points': 1, 'scheduled_records': 1,
             'in_progress_records': 1},
         'maintenance': {'records': 1, 'distinct_charge_points': 1, 'scheduled_records': 0,
-            'in_progress_records': 1}},
-        records=3, count=5, zero='offline')
+            'in_progress_records': 1}}, records=3, count=5, zero='offline')
 
 def test_im15_month(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     make_many(conn, 'inspection',
@@ -42,8 +41,7 @@ def test_im15_month(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
         '2026-12': {'records': 2, 'distinct_charge_points': 1, 'scheduled_records': 1,
             'in_progress_records': 1},
         '2026-11': {'records': 1, 'distinct_charge_points': 1, 'scheduled_records': 0,
-            'in_progress_records': 1}},
-        records=3, count=2)
+            'in_progress_records': 1}}, records=3, count=2)
 
 def test_iw17_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     make_many(conn, 'inspection',
@@ -58,8 +56,7 @@ def test_iw17_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> N
         'monday': {'records': 2, 'distinct_charge_points': 1, 'scheduled_records': 1,
             'in_progress_records': 1},
         'friday': {'records': 1, 'distinct_charge_points': 1, 'scheduled_records': 0,
-            'in_progress_records': 1}},
-        records=3, count=7, zero='tuesday')
+            'in_progress_records': 1}}, records=3, count=7, zero='tuesday')
 
 def test_iab18_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     make_many(conn, 'inspection',

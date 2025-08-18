@@ -23,8 +23,7 @@ def test_scm21_month(conn: sqlite3.Connection, network: dict[str, Record]) -> No
         '2026-12': {'records': 2, 'distinct_sites': 1, 'draft_records': 1, 'active_records': 1,
             'total_monthly_fee_cents': 120018},
         '2026-11': {'records': 1, 'distinct_sites': 1, 'draft_records': 1, 'active_records': 0,
-            'total_monthly_fee_cents': 360018}},
-        records=3, total_monthly_fee_cents=480036, count=2)
+            'total_monthly_fee_cents': 360018}}, records=3, total_monthly_fee_cents=480036, count=2)
 
 def test_scw23_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     make_many(conn, 'service_contract',
@@ -86,8 +85,7 @@ def test_ik14_kind(conn: sqlite3.Connection, network: dict[str, Record]) -> None
         'electrical': {'records': 1, 'distinct_charge_points': 1, 'scheduled_records': 0,
             'in_progress_records': 1},
         'safety': {'records': 2, 'distinct_charge_points': 1, 'scheduled_records': 1,
-            'in_progress_records': 1}},
-        records=3, count=5, zero='thermal')
+            'in_progress_records': 1}}, records=3, count=5, zero='thermal')
 
 def test_ii19_inspector(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     make(conn, "inspection", inspector='Ada Volt', scheduled_for='2026-12-11',
@@ -107,6 +105,5 @@ def test_ii19_inspector(conn: sqlite3.Connection, network: dict[str, Record]) ->
         'Ada Volt': {'records': 1, 'distinct_charge_points': 1, 'scheduled_records': 0,
             'in_progress_records': 1},
         'Ben Ohm': {'records': 2, 'distinct_charge_points': 1, 'scheduled_records': 1,
-            'in_progress_records': 1}},
-        records=3)
+            'in_progress_records': 1}}, records=3)
 
