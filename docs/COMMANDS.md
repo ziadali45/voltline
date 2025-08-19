@@ -92,6 +92,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `timesheet`, `overtime-request`, `leave-balance`,
 `gift-card`, `card-load`, `card-redemption`,
 `locale`, `translation`, `locale-release`,
+`vacancy`, `candidate`, `interview`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
