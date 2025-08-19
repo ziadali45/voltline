@@ -60,6 +60,7 @@ from voltline.specs_pricing import PRICING_ENTITIES
 from voltline.specs_privacy import PRIVACY_ENTITIES
 from voltline.specs_procurement import PROCUREMENT_ENTITIES
 from voltline.specs_queue import QUEUE_ENTITIES
+from voltline.specs_recruitment import RECRUITMENT_ENTITIES
 from voltline.specs_referral import REFERRAL_ENTITIES
 from voltline.specs_rental import RENTAL_ENTITIES
 from voltline.specs_retention import RETENTION_ENTITIES
@@ -151,6 +152,7 @@ ENTITIES: tuple[Entity, ...] = (
     *TIMESHEET_ENTITIES,
     *GIFTCARD_ENTITIES,
     *LOCALISATION_ENTITIES,
+    *RECRUITMENT_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
