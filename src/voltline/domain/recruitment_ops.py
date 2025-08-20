@@ -11,8 +11,12 @@ from datetime import date
 
 from voltline.domain.common import (
     apply,
+    as_int,
+    checked_period,
+    count_by,
     insert,
     load,
+    permille_of,
     require_status,
     require_text,
 )
@@ -87,3 +91,66 @@ def schedule_interview(conn: sqlite3.Connection, candidate_id: int, *,
                       candidate_id=candidate_id, status="scheduled",
                       interviewer=named_interviewer,
                       interview_on=interview_on.isoformat())
+
+
+def score_interview(conn: sqlite3.Connection, interview_id: int, *,
+                    actor: str, score: int) -> Record:
+    """Record an interview score out of 100."""
+    if not 0 <= score <= 100:
+        raise ValidationError("score sits outside 0..100",
+                              code="bad_interview_score")
+    with transaction(conn):
+        interview = load(conn, "interview", interview_id)
+        require_status(interview, "interview", ("scheduled",),
+                       "score")
+        return apply(conn, "interview", interview_id, actor,
+                     status="held", score=score)
+
+
+def decide_candidate(conn: sqlite3.Connection, candidate_id: int, *,
+                     actor: str, outcome: str) -> Record:
+    """Offer, hire or reject a candidate; hires fill vacancies."""
+    if outcome not in ("offered", "hired", "rejected"):
+        raise ValidationError(f"unknown outcome {outcome!r}",
+                              code="bad_candidate_outcome")
+    with transaction(conn):
+        candidate = load(conn, "candidate", candidate_id)
+        allowed = ("interviewing",) if outcome == "offered" else (
+            ("offered",) if outcome == "hired" else
+            ("applied", "screening", "interviewing", "offered"))
+        require_status(candidate, "candidate", allowed, "decide")
+        decided = apply(conn, "candidate", candidate_id, actor,
+                        status=outcome)
+        if outcome == "hired":
+            vacancy_id = as_int(candidate, "vacancy_id")
+            vacancy = load(conn, "vacancy", vacancy_id)
+            hires = conn.execute(
+                "SELECT COUNT(*) AS n FROM candidates"
+                " WHERE vacancy_id = ? AND status = 'hired'",
+                (vacancy_id,)).fetchone()["n"]
+            if hires >= as_int(vacancy, "headcount"):
+                apply(conn, "vacancy", vacancy_id, actor,
+                      status="filled")
+        return decided
+
+
+def recruitment_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Applications, hires and conversion in a period."""
+    hiring_period = checked_period(start, end)
+    candidates = conn.execute(
+        "SELECT status FROM candidates WHERE applied_on >= ?"
+        " AND applied_on <= ?",
+        (hiring_period[0], hiring_period[1])).fetchall()
+    interviews = conn.execute(
+        "SELECT score FROM interviews WHERE interview_on >= ?"
+        " AND interview_on <= ? AND status = 'held'",
+        (hiring_period[0], hiring_period[1])).fetchall()
+    hired = sum(1 for row in candidates if row["status"] == "hired")
+    scores = [int(row["score"] or 0) for row in interviews]
+    return {"period": hiring_period,
+            "candidate_count": len(candidates),
+            "candidates_by_status": count_by(
+                row["status"] for row in candidates),
+            "hire_permille": permille_of(hired, len(candidates)),
+            "mean_interview_score": round(sum(scores) / len(scores))
+            if scores else 0}
