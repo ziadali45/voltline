@@ -140,8 +140,7 @@ def decide_offer(conn: sqlite3.Connection, offer_id: int, *,
                  actor: str, accepted: bool) -> Record:
     """Record the seller's decision on a submitted offer."""
     return transition(conn, "acquisition_offer", offer_id, actor=actor,
-                      allowed=("submitted",),
-                      target="accepted" if accepted else "declined",
+                      allowed=("submitted",), target="accepted" if accepted else "declined",
                       verb="decide")
 
 

@@ -47,8 +47,7 @@ def issue_card(conn: sqlite3.Connection, *, actor: str, code: str,
                              code="card_code_issued")
         card = insert(conn, "gift_card", actor, status="active",
                       code=card_code, balance_cents=initial_cents,
-                      issued_on=issued_on.isoformat(),
-                      expires_on=expires_on.isoformat())
+                      issued_on=issued_on.isoformat(), expires_on=expires_on.isoformat())
         if initial_cents:
             insert(conn, "card_load", actor,
                    gift_card_id=as_int(card, "id"), status="applied",
@@ -69,8 +68,7 @@ def load_card(conn: sqlite3.Connection, card_id: int, *,
         insert(conn, "card_load", actor, gift_card_id=card_id,
                status="applied", amount_cents=amount_cents,
                loaded_on=loaded_on.isoformat())
-        return apply(conn, "gift_card", card_id, actor,
-                     status="active",
+        return apply(conn, "gift_card", card_id, actor, status="active",
                      balance_cents=as_int(card, "balance_cents")
                      + amount_cents)
 
@@ -92,8 +90,7 @@ def redeem_card(conn: sqlite3.Connection, card_id: int, *,
             linked = load(conn, "customer", customer_id)
             linked_customer_id = as_int(linked, "id")
         insert(conn, "card_redemption", actor, gift_card_id=card_id,
-               customer_id=linked_customer_id,
-               amount_cents=amount_cents,
+               customer_id=linked_customer_id, amount_cents=amount_cents,
                redeemed_on=redeemed_on.isoformat())
         remaining = balance - amount_cents
         return apply(conn, "gift_card", card_id, actor,
@@ -124,16 +121,14 @@ def giftcard_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     card_period = checked_period(start, end)
     cards = conn.execute(
         "SELECT status, balance_cents FROM gift_cards"
-        " WHERE issued_on >= ? AND issued_on <= ?",
-        (card_period[0], card_period[1])).fetchall()
+        " WHERE issued_on >= ? AND issued_on <= ?", (card_period[0], card_period[1])).fetchall()
     loads = conn.execute(
         "SELECT amount_cents FROM card_loads WHERE loaded_on >= ?"
         " AND loaded_on <= ? AND status = 'applied'",
         (card_period[0], card_period[1])).fetchall()
     redemptions = conn.execute(
         "SELECT amount_cents FROM card_redemptions"
-        " WHERE redeemed_on >= ? AND redeemed_on <= ?",
-        (card_period[0], card_period[1])).fetchall()
+        " WHERE redeemed_on >= ? AND redeemed_on <= ?", (card_period[0], card_period[1])).fetchall()
     return {"period": card_period, "card_count": len(cards),
             "cards_by_status": count_by(row["status"] for row in cards),
             "loaded_cents": sum(int(row["amount_cents"])

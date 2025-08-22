@@ -301,8 +301,7 @@ def insurance_report(conn: sqlite3.Connection, start: date, end: date) -> Record
         "SELECT COALESCE(SUM(amount_cents), 0) AS due,"
         " COALESCE(SUM(CASE WHEN status = 'paid' THEN amount_cents ELSE 0 END),"
         " 0) AS paid FROM premium_instalments"
-        " WHERE due_on >= ? AND due_on <= ?",
-        (start.isoformat(), end.isoformat())).fetchone()
+        " WHERE due_on >= ? AND due_on <= ?", (start.isoformat(), end.isoformat())).fetchone()
     premium_due = int(premiums["due"])
     return {"period": checked_period(start, end), "claims": len(claims), "by_status": by_status,
             "claimed_cents": claimed, "settled_cents": settled,

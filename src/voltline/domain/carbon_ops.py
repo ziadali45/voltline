@@ -329,7 +329,6 @@ def carbon_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                                         for row in recorded),
             "projects": len(projects),
             "purchased_kg": sum(int(row["purchased_kg"])
-                                for row in projects),
-            "available_kg": sum(int(row["purchased_kg"])
+                                for row in projects), "available_kg": sum(int(row["purchased_kg"])
                                 - int(row["retired_kg"])
                                 for row in projects)}

@@ -128,8 +128,7 @@ def dispose_asset(conn: sqlite3.Connection, asset_id: int, *,
                   buyer: str | None = None) -> Record:
     """Dispose of an asset, recording gain or loss on book value."""
     if proceeds_cents < 0:
-        raise ValidationError("proceeds must not be negative",
-                              code="bad_proceeds")
+        raise ValidationError("proceeds must not be negative", code="bad_proceeds")
     with transaction(conn):
         asset = load(conn, "fixed_asset", asset_id)
         require_status(asset, "fixed_asset", ("in_service", "impaired"), "dispose")
@@ -197,7 +196,6 @@ def asset_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     return {"period": asset_period, "runs": len(runs),
             "charge_cents": sum(int(row["charge_cents"]) for row in runs),
             "disposals": len(disposals),
-            "proceeds_cents": sum(int(row["proceeds_cents"])
-                                  for row in disposals),
+            "proceeds_cents": sum(int(row["proceeds_cents"]) for row in disposals),
             "gain_loss_cents": sum(int(row["gain_loss_cents"])
                                    for row in disposals)}

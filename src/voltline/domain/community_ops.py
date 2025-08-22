@@ -32,8 +32,7 @@ def plan_event(conn: sqlite3.Connection, *, actor: str, site_id: int,
         raise ValidationError(f"unknown event kind {kind!r}",
                               code="bad_event_kind")
     if cost_cents < 0:
-        raise ValidationError("cost must not be negative",
-                              code="bad_event_cost")
+        raise ValidationError("cost must not be negative", code="bad_event_cost")
     event_title = require_text(title, "an event carries its title",
                                code="blank_event_title")
     with transaction(conn):
@@ -72,8 +71,7 @@ def propose_sponsorship(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         return insert(conn, "sponsorship", actor, status="proposed",
                       recipient=named_recipient,
-                      amount_cents=amount_cents,
-                      starts_on=starts_on.isoformat(),
+                      amount_cents=amount_cents, starts_on=starts_on.isoformat(),
                       ends_on=ends_on.isoformat())
 
 
