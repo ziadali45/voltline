@@ -46,16 +46,14 @@ def complete_audit(conn: sqlite3.Connection, audit_id: int, *,
                    score: int) -> Record:
     """Complete an audit with its accessibility score."""
     if not 0 <= score <= 100:
-        raise ValidationError("score sits outside 0..100",
-                              code="bad_audit_score")
+        raise ValidationError("score sits outside 0..100", code="bad_audit_score")
     with transaction(conn):
         audit = load(conn, "accessibility_audit", audit_id)
         require_status(audit, "accessibility_audit", ("scheduled",),
                        "complete")
         return apply(conn, "accessibility_audit", audit_id, actor,
                      status="completed",
-                     completed_on=completed_on.isoformat(),
-                     score=score)
+                     completed_on=completed_on.isoformat(), score=score)
 
 
 def log_barrier(conn: sqlite3.Connection, audit_id: int, *,
@@ -116,12 +114,10 @@ def accessibility_report(conn: sqlite3.Connection, start: date, end: date) -> Re
         (audit_period[0], audit_period[1])).fetchall()
     barriers = conn.execute(
         "SELECT status, severity FROM access_barriers"
-        " WHERE due_on >= ? AND due_on <= ?",
-        (audit_period[0], audit_period[1])).fetchall()
+        " WHERE due_on >= ? AND due_on <= ?", (audit_period[0], audit_period[1])).fetchall()
     scores = [int(row["score"] or 0) for row in audits]
     return {"period": audit_period, "audit_count": len(audits),
-            "mean_score": round(sum(scores) / len(scores))
-            if scores else 0,
+            "mean_score": round(sum(scores) / len(scores)) if scores else 0,
             "barriers_by_severity": count_by(
                 row["severity"] for row in barriers),
             "barriers_by_status": count_by(

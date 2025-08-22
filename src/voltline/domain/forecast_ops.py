@@ -63,8 +63,7 @@ def publish_forecast(conn: sqlite3.Connection, forecast_id: int, *, actor: str) 
         for row in previous:
             apply(conn, "demand_forecast", int(row["id"]), actor,
                   status="superseded")
-        return apply(conn, "demand_forecast", forecast_id, actor,
-                     status="published")
+        return apply(conn, "demand_forecast", forecast_id, actor, status="published")
 
 
 def record_actuals(conn: sqlite3.Connection, forecast_id: int, *,
@@ -78,8 +77,7 @@ def record_actuals(conn: sqlite3.Connection, forecast_id: int, *,
         forecast = load(conn, "demand_forecast", forecast_id)
         require_status(forecast, "demand_forecast", ("published",),
                        "record actuals on")
-        return apply(conn, "demand_forecast", forecast_id, actor,
-                     actual_sessions=actual_sessions,
+        return apply(conn, "demand_forecast", forecast_id, actor, actual_sessions=actual_sessions,
                      actual_kwh=actual_kwh)
 
 
