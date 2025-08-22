@@ -26,6 +26,7 @@ from voltline.specs_commissioning import COMMISSIONING_ENTITIES
 from voltline.specs_community import COMMUNITY_ENTITIES
 from voltline.specs_competitor import COMPETITOR_ENTITIES
 from voltline.specs_connectivity import CONNECTIVITY_ENTITIES
+from voltline.specs_dataimport import DATAIMPORT_ENTITIES
 from voltline.specs_debt import DEBT_ENTITIES
 from voltline.specs_decommission import DECOMMISSION_ENTITIES
 from voltline.specs_disputes import DISPUTE_ENTITIES
@@ -153,6 +154,7 @@ ENTITIES: tuple[Entity, ...] = (
     *GIFTCARD_ENTITIES,
     *LOCALISATION_ENTITIES,
     *RECRUITMENT_ENTITIES,
+    *DATAIMPORT_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
