@@ -46,8 +46,7 @@ def plan_decommission(conn: sqlite3.Connection, *, actor: str,
         return insert(conn, "decommission_project", actor,
                       site_id=as_int(project_site, "id"),
                       status="planned", reason=stated_reason,
-                      starts_on=starts_on.isoformat(),
-                      budget_cents=budget_cents)
+                      starts_on=starts_on.isoformat(), budget_cents=budget_cents)
 
 
 def add_removal(conn: sqlite3.Connection, project_id: int, *,
@@ -64,8 +63,7 @@ def add_removal(conn: sqlite3.Connection, project_id: int, *,
         require_status(project, "decommission_project",
                        ("planned", "in_progress"), "add removals to")
         if project["status"] == "planned":
-            apply(conn, "decommission_project", project_id, actor,
-                  status="in_progress")
+            apply(conn, "decommission_project", project_id, actor, status="in_progress")
         return insert(conn, "asset_removal", actor,
                       decommission_project_id=project_id,
                       status="pending", asset_label=label,
@@ -77,8 +75,7 @@ def complete_removal(conn: sqlite3.Connection, removal_id: int, *,
                      proceeds_cents: int = 0) -> Record:
     """Record an asset removed and any proceeds."""
     if proceeds_cents < 0:
-        raise ValidationError("proceeds must not be negative",
-                              code="bad_proceeds")
+        raise ValidationError("proceeds must not be negative", code="bad_proceeds")
     with transaction(conn):
         removal = load(conn, "asset_removal", removal_id)
         require_status(removal, "asset_removal", ("pending",),
@@ -95,8 +92,7 @@ def record_restoration(conn: sqlite3.Connection, project_id: int, *,
                        inspector: str) -> Record:
     """Record ground restoration and its cost against budget."""
     if cost_cents < 0:
-        raise ValidationError("cost must not be negative",
-                              code="bad_restoration_cost")
+        raise ValidationError("cost must not be negative", code="bad_restoration_cost")
     stated_works = require_text(works, "restoration states its works",
                                 code="blank_works")
     named_inspector = require_text(
@@ -104,16 +100,13 @@ def record_restoration(conn: sqlite3.Connection, project_id: int, *,
         code="blank_inspector")
     with transaction(conn):
         project = load(conn, "decommission_project", project_id)
-        require_status(project, "decommission_project",
-                       ("in_progress", "restored"), "restore")
+        require_status(project, "decommission_project", ("in_progress", "restored"), "restore")
         restoration = insert(
             conn, "site_restoration", actor,
             decommission_project_id=project_id, works=stated_works,
-            cost_cents=cost_cents,
-            completed_on=completed_on.isoformat(),
+            cost_cents=cost_cents, completed_on=completed_on.isoformat(),
             inspector=named_inspector)
-        apply(conn, "decommission_project", project_id, actor,
-              status="restored",
+        apply(conn, "decommission_project", project_id, actor, status="restored",
               spent_cents=as_int(project, "spent_cents") + cost_cents)
         return restoration
 
@@ -153,8 +146,6 @@ def decommission_report(conn: sqlite3.Connection, start: date, end: date) -> Rec
             "projects_by_status": count_by(
                 row["status"] for row in projects),
             "spent_cents": sum(int(row["spent_cents"])
-                               for row in projects),
-            "removals_by_disposal": count_by(
+                               for row in projects), "removals_by_disposal": count_by(
                 row["disposal"] for row in removals),
-            "proceeds_cents": sum(int(row["proceeds_cents"])
-                                  for row in removals)}
+            "proceeds_cents": sum(int(row["proceeds_cents"]) for row in removals)}
