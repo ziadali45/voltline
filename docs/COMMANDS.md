@@ -93,6 +93,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `gift-card`, `card-load`, `card-redemption`,
 `locale`, `translation`, `locale-release`,
 `vacancy`, `candidate`, `interview`,
+`import-job`, `import-error`, `field-mapping`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
