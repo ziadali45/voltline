@@ -12,10 +12,14 @@ from datetime import date
 from voltline.domain.common import (
     apply,
     as_int,
+    checked_period,
+    count_by,
     insert,
     load,
+    permille_of,
     require_status,
     require_text,
+    transition,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
@@ -89,3 +93,50 @@ def finish_import(conn: sqlite3.Connection, job_id: int, *,
                    "failed" if imported_rows == 0 else "partial")
         return apply(conn, "import_job", job_id, actor,
                      status=outcome, imported_rows=imported_rows)
+
+
+def resolve_error(conn: sqlite3.Connection, error_id: int, *,
+                  actor: str, fixed: bool = True) -> Record:
+    """Mark a row error fixed or ignored."""
+    return transition(conn, "import_error", error_id, actor=actor,
+                      allowed=("open",),
+                      target="fixed" if fixed else "ignored",
+                      verb="resolve")
+
+
+def map_field(conn: sqlite3.Connection, *, actor: str, source: str,
+              source_column: str, target_field: str) -> Record:
+    """Map a source column to a target field."""
+    if source not in SOURCES:
+        raise ValidationError(f"unknown source {source!r}",
+                              code="bad_import_source")
+    column = require_text(source_column, "a mapping names its column",
+                          code="blank_source_column")
+    target = require_text(target_field, "a mapping names its target",
+                          code="blank_target_field")
+    with transaction(conn):
+        clash = conn.execute(
+            "SELECT id FROM field_mappings WHERE source = ?"
+            " AND source_column = ?", (source, column)).fetchone()
+        if clash is not None:
+            raise StateError(f"column {column} already mapped",
+                             code="column_already_mapped")
+        return insert(conn, "field_mapping", actor, source=source,
+                      source_column=column, target_field=target)
+
+
+def import_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Import outcomes and row success in a period."""
+    import_period = checked_period(start, end)
+    jobs = conn.execute(
+        "SELECT status, total_rows, imported_rows, error_rows"
+        " FROM import_jobs WHERE received_on >= ?"
+        " AND received_on <= ?",
+        (import_period[0], import_period[1])).fetchall()
+    total = sum(int(row["total_rows"]) for row in jobs)
+    imported = sum(int(row["imported_rows"]) for row in jobs)
+    return {"period": import_period, "job_count": len(jobs),
+            "jobs_by_status": count_by(row["status"] for row in jobs),
+            "total_rows": total, "imported_rows": imported,
+            "error_rows": sum(int(row["error_rows"]) for row in jobs),
+            "success_permille": permille_of(imported, total)}
