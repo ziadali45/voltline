@@ -14,8 +14,7 @@ COMPETITOR_VERBS: tuple[Verb, ...] = (
          competitor_ops.ignore_competitor, with_id=True),
     Verb("competitor", "observe-price", "record an observed price",
          competitor_ops.observe_price, with_id=True, args=(
-             arg("--source", required=True,
-                 choices=("site_visit", "app", "website",
+             arg("--source", required=True, choices=("site_visit", "app", "website",
                           "customer_report")),
              arg("--connector-class", required=True),
              arg("--price-cents-per-kwh", int, required=True),

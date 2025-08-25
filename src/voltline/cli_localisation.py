@@ -8,8 +8,7 @@ from voltline.domain import localisation_ops
 LOCALISATION_VERBS: tuple[Verb, ...] = (
     Verb("locale", "add", "register a locale",
          localisation_ops.add_locale, args=(
-             arg("--code", required=True),
-             arg("--name", required=True),
+             arg("--code", required=True), arg("--name", required=True),
              arg("--source-strings", int, required=True))),
     Verb("locale", "add-string", "add a source string",
          localisation_ops.add_string, with_id=True, args=(
@@ -25,8 +24,7 @@ LOCALISATION_VERBS: tuple[Verb, ...] = (
          localisation_ops.coverage, with_id=True),
     Verb("locale", "ship", "ship a locale release",
          localisation_ops.ship_release, with_id=True, args=(
-             arg("--version", required=True),
-             arg("--shipped-on", date_arg, required=True))),
+             arg("--version", required=True), arg("--shipped-on", date_arg, required=True))),
     Verb("locale", "mark-stale", "mark strings stale",
          localisation_ops.mark_stale, with_id=True),
 )

@@ -36,8 +36,7 @@ FRAUD_VERBS: tuple[Verb, ...] = (
                 fraud_ops.dismiss_signal),
     Verb("fraud-case", "close", "close a case with an outcome",
          fraud_ops.close_case, with_id=True, args=(
-             arg("--outcome", required=True,
-                 choices=("confirmed", "cleared", "inconclusive")),
+             arg("--outcome", required=True, choices=("confirmed", "cleared", "inconclusive")),
              arg("--closed-on", date_arg, required=True), arg("--outcome-note", required=True))),
     Verb("account-hold", "place", "place a time-boxed account hold",
          fraud_ops.place_hold, args=(
