@@ -34,8 +34,7 @@ def open_timesheet(conn: sqlite3.Connection, *, actor: str,
     if not 0 <= regular_minutes <= MAX_WEEK_MINUTES:
         raise ValidationError("regular minutes outside a week",
                               code="bad_regular_minutes")
-    named_staff = require_text(staff_name,
-                               "a timesheet names its staff member",
+    named_staff = require_text(staff_name, "a timesheet names its staff member",
                                code="blank_staff_name")
     with transaction(conn):
         clash = conn.execute(
@@ -54,16 +53,14 @@ def open_timesheet(conn: sqlite3.Connection, *, actor: str,
 def submit_timesheet(conn: sqlite3.Connection, timesheet_id: int, *,
                      actor: str) -> Record:
     """Submit a draft timesheet for approval."""
-    return transition(conn, "timesheet", timesheet_id, actor=actor,
-                      allowed=("draft", "rejected"),
+    return transition(conn, "timesheet", timesheet_id, actor=actor, allowed=("draft", "rejected"),
                       target="submitted", verb="submit")
 
 
 def approve_timesheet(conn: sqlite3.Connection, timesheet_id: int, *,
                       actor: str, approved: bool = True) -> Record:
     """Approve or reject a submitted timesheet."""
-    return transition(conn, "timesheet", timesheet_id, actor=actor,
-                      allowed=("submitted",),
+    return transition(conn, "timesheet", timesheet_id, actor=actor, allowed=("submitted",),
                       target="approved" if approved else "rejected",
                       verb="approve")
 
@@ -75,8 +72,7 @@ def request_overtime(conn: sqlite3.Connection, *, actor: str,
     if minutes < 1:
         raise ValidationError("overtime is at least a minute",
                               code="bad_overtime_minutes")
-    named_staff = require_text(staff_name,
-                               "overtime names its staff member",
+    named_staff = require_text(staff_name, "overtime names its staff member",
                                code="blank_staff_name")
     stated_reason = require_text(reason, "overtime states its reason",
                                  code="blank_overtime_reason")
@@ -120,8 +116,7 @@ def set_leave(conn: sqlite3.Connection, *, actor: str,
     if entitlement_days < 0:
         raise ValidationError("entitlement must not be negative",
                               code="bad_entitlement")
-    named_staff = require_text(staff_name,
-                               "leave names its staff member",
+    named_staff = require_text(staff_name, "leave names its staff member",
                                code="blank_staff_name")
     with transaction(conn):
         clash = conn.execute(
@@ -169,7 +164,6 @@ def timesheet_report(conn: sqlite3.Connection, start: date, end: date) -> Record
             "sheets_by_status": count_by(row["status"]
                                          for row in sheets),
             "regular_minutes": sum(int(row["regular_minutes"])
-                                   for row in sheets),
-            "overtime_minutes": sum(int(row["minutes"])
+                                   for row in sheets), "overtime_minutes": sum(int(row["minutes"])
                                     for row in overtime
                                     if row["status"] == "approved")}

@@ -97,8 +97,7 @@ def score_interview(conn: sqlite3.Connection, interview_id: int, *,
                     actor: str, score: int) -> Record:
     """Record an interview score out of 100."""
     if not 0 <= score <= 100:
-        raise ValidationError("score sits outside 0..100",
-                              code="bad_interview_score")
+        raise ValidationError("score sits outside 0..100", code="bad_interview_score")
     with transaction(conn):
         interview = load(conn, "interview", interview_id)
         require_status(interview, "interview", ("scheduled",),
