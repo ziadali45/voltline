@@ -8,8 +8,7 @@ from voltline.domain import timesheet_ops
 TIMESHEET_VERBS: tuple[Verb, ...] = (
     Verb("timesheet", "open", "open a timesheet",
          timesheet_ops.open_timesheet, args=(
-             arg("--staff-name", required=True),
-             arg("--week-starting", date_arg, required=True),
+             arg("--staff-name", required=True), arg("--week-starting", date_arg, required=True),
              arg("--regular-minutes", int, default=0))),
     Verb("timesheet", "submit", "submit a timesheet",
          timesheet_ops.submit_timesheet, with_id=True),
@@ -18,8 +17,7 @@ TIMESHEET_VERBS: tuple[Verb, ...] = (
              arg("--approved", bool_arg, default=True),)),
     Verb("overtime-request", "request", "request overtime",
          timesheet_ops.request_overtime, args=(
-             arg("--staff-name", required=True),
-             arg("--worked-on", date_arg, required=True),
+             arg("--staff-name", required=True), arg("--worked-on", date_arg, required=True),
              arg("--minutes", int, required=True),
              arg("--reason", required=True))),
     Verb("overtime-request", "decide", "decide overtime",
@@ -27,8 +25,7 @@ TIMESHEET_VERBS: tuple[Verb, ...] = (
              arg("--approved", bool_arg, required=True),)),
     Verb("leave-balance", "set", "set leave entitlement",
          timesheet_ops.set_leave, args=(
-             arg("--staff-name", required=True),
-             arg("--kind", required=True,
+             arg("--staff-name", required=True), arg("--kind", required=True,
                  choices=("annual", "sick", "parental", "unpaid")),
              arg("--year", int, required=True),
              arg("--entitlement-days", int, required=True))),

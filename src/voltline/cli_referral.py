@@ -28,8 +28,7 @@ REFERRAL_VERBS: tuple[Verb, ...] = (
              arg("--status", required=True, choices=("active", "paused", "retired")),)),
     Verb("referral", "redeem", "attribute a new customer to a code",
          referral_ops.redeem_code, args=(
-             arg("--code", required=True),
-             arg("--referee-id", int, required=True),
+             arg("--code", required=True), arg("--referee-id", int, required=True),
              arg("--on", date_arg, required=True))), Verb("referral", "check-qualification",
          "recompute qualification from completed sessions",
          referral_ops.check_qualification, with_id=True,

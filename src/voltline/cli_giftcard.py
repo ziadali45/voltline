@@ -14,8 +14,7 @@ from voltline.domain import giftcard_ops
 GIFTCARD_VERBS: tuple[Verb, ...] = (
     Verb("gift-card", "issue", "issue a gift card",
          giftcard_ops.issue_card, args=(
-             arg("--code", required=True),
-             arg("--issued-on", date_arg, required=True),
+             arg("--code", required=True), arg("--issued-on", date_arg, required=True),
              arg("--expires-on", date_arg, required=True),
              arg("--initial-cents", int, default=0))),
     Verb("gift-card", "load", "load a card",
@@ -26,8 +25,7 @@ GIFTCARD_VERBS: tuple[Verb, ...] = (
          giftcard_ops.redeem_card, with_id=True, args=(
              arg("--amount-cents", int, required=True),
              arg("--redeemed-on", date_arg, required=True),
-             arg("--customer-id", int))),
-    Verb("gift-card", "freeze", "freeze a card",
+             arg("--customer-id", int))), Verb("gift-card", "freeze", "freeze a card",
          giftcard_ops.freeze_card, with_id=True),
     sweep_verb("gift-card", "expire", "expire old cards",
                giftcard_ops.expire_cards),

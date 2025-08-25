@@ -19,8 +19,7 @@ LEGAL_VERBS: tuple[Verb, ...] = (
                  choices=("contract", "employment", "property",
                           "regulatory", "debt_recovery", "injury")),
              arg("--counsel", required=True),
-             arg("--opened-on", date_arg, required=True),
-             arg("--exposure-cents", int, default=0),
+             arg("--opened-on", date_arg, required=True), arg("--exposure-cents", int, default=0),
              arg("--customer-id", int), arg("--site-id", int))),
     Verb("legal-matter", "set-status", "move a matter",
          legal_ops.set_matter_status, with_id=True, args=(
