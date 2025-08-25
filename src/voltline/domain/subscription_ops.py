@@ -279,8 +279,7 @@ def renew_due(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
                     ended.append(as_int(sub, "id"))
                     continue
                 sub = apply(conn, "customer_subscription", as_int(sub, "id"), actor,
-                            status="active",
-                            period_start_on=str(trial_end),
+                            status="active", period_start_on=str(trial_end),
                             period_end_on=add_months(
                                 date.fromisoformat(str(trial_end)), 1).isoformat(),
                             period_usage_mwh=0, period_overage_cents=0)
