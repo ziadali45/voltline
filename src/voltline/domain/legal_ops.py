@@ -59,8 +59,7 @@ def open_matter(conn: sqlite3.Connection, *, actor: str, title: str,
             linked_site = load(conn, "site", site_id)
             linked_site_id = as_int(linked_site, "id")
         return insert(conn, "legal_matter", actor,
-                      customer_id=linked_customer_id,
-                      site_id=linked_site_id, status="open",
+                      customer_id=linked_customer_id, site_id=linked_site_id, status="open",
                       title=matter_title, matter_type=matter_type,
                       counsel=matter_counsel,
                       exposure_cents=exposure_cents,
@@ -168,8 +167,7 @@ def agree_settlement(conn: sqlite3.Connection, matter_id: int, *,
                               code="settlement_due_before_agreed")
     with transaction(conn):
         matter = load(conn, "legal_matter", matter_id)
-        require_status(matter, "legal_matter", ("open", "negotiating", "litigation"),
-                       "settle")
+        require_status(matter, "legal_matter", ("open", "negotiating", "litigation"), "settle")
         settlement = insert(conn, "settlement_agreement", actor,
                             legal_matter_id=matter_id, status="agreed",
                             amount_cents=amount_cents, agreed_on=agreed_on.isoformat(),

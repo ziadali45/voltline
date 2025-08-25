@@ -169,6 +169,5 @@ def survey_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "responses_by_status": count_by(
                 row["status"] for row in responses),
             "mean_score_x10": round(sum(scores) * 10 / len(scores))
-            if scores else 0,
-            "followups_by_status": count_by(
+            if scores else 0, "followups_by_status": count_by(
                 row["status"] for row in followups)}
