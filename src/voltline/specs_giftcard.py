@@ -24,8 +24,7 @@ CARD_LOAD = entity(
     "card_load", "card_loads",
     "Money loaded onto a gift card.",
     ref_to("gift_card"), status(LOAD_STATUSES, "applied"),
-    cents("amount_cents", required=True, minimum=1),
-    day("loaded_on", required=True, indexed=True))
+    cents("amount_cents", required=True, minimum=1), day("loaded_on", required=True, indexed=True))
 
 CARD_REDEMPTION = entity(
     "card_redemption", "card_redemptions",

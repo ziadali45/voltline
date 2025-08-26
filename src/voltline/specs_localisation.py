@@ -34,8 +34,7 @@ LOCALE_RELEASE = entity(
     "locale_release", "locale_releases",
     "A shipped bundle of translations.",
     ref_to("locale"), status(RELEASE_STATUSES, "planned"),
-    text("version", required=True, max_length=40),
-    day("shipped_on", protected=True),
+    text("version", required=True, max_length=40), day("shipped_on", protected=True),
     integer("coverage_permille", protected=True))
 
 LOCALISATION_ENTITIES = (LOCALE, TRANSLATION, LOCALE_RELEASE)

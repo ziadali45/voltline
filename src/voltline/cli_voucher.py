@@ -18,8 +18,7 @@ from voltline.domain import voucher_ops
 VOUCHER_VERBS: tuple[Verb, ...] = (
     Verb("voucher-batch", "open", "open a voucher batch",
          voucher_ops.create_batch, args=(
-             arg("--name", required=True),
-             arg("--face-cents", int, required=True),
+             arg("--name", required=True), arg("--face-cents", int, required=True),
              arg("--quantity", int, required=True), arg("--valid-from", date_arg, required=True),
              arg("--valid-until", date_arg, required=True))),
     Verb("voucher-batch", "set-status", "activate or close a batch",
