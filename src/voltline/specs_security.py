@@ -31,8 +31,7 @@ PATCH_RELEASE = entity(
     "patch_release", "patch_releases",
     "A firmware patch release fixing one vulnerability.",
     ref_to("vulnerability"), status(PATCH_STATUSES, "draft"),
-    text("version", required=True, max_length=40),
-    day("released_on", indexed=True),
+    text("version", required=True, max_length=40), day("released_on", indexed=True),
     text("notes", max_length=1000),
     unique_together=(("vulnerability_id", "version"),))
 

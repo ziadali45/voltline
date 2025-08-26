@@ -26,8 +26,7 @@ LEGAL_MATTER = entity(
     enum("matter_type", MATTER_TYPES, required=True, indexed=True),
     text("counsel", required=True, max_length=160),
     cents("exposure_cents", default=0, minimum=0),
-    day("opened_on", required=True, indexed=True),
-    day("closed_on", protected=True))
+    day("opened_on", required=True, indexed=True), day("closed_on", protected=True))
 
 COURT_DEADLINE = entity(
     "court_deadline", "court_deadlines",
