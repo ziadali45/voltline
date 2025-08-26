@@ -8,8 +8,7 @@ from voltline.domain import training_ops
 TRAINING_VERBS: tuple[Verb, ...] = (
     Verb("training-course", "create-course", "create a training course",
          training_ops.create_course, args=(
-             arg("--title", required=True),
-             arg("--level", required=True,
+             arg("--title", required=True), arg("--level", required=True,
                  choices=("foundation", "intermediate", "advanced")),
              arg("--duration-hours", int, required=True),
              arg("--pass-mark", int, default=70),

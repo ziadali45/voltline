@@ -20,8 +20,7 @@ VACANCY = entity(
     text("title", required=True, max_length=200),
     text("team", required=True, max_length=120, indexed=True),
     integer("headcount", required=True, minimum=1),
-    day("opened_on", required=True, indexed=True),
-    cents("salary_cents", default=0, minimum=0))
+    day("opened_on", required=True, indexed=True), cents("salary_cents", default=0, minimum=0))
 
 CANDIDATE = entity(
     "candidate", "candidates",
