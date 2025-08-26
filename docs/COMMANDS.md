@@ -94,6 +94,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `locale`, `translation`, `locale-release`,
 `vacancy`, `candidate`, `interview`,
 `import-job`, `import-error`, `field-mapping`,
+`partner-onboarding`, `onboarding-check`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
