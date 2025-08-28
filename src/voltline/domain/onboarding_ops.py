@@ -11,6 +11,8 @@ from datetime import date
 
 from voltline.domain.common import (
     apply,
+    checked_period,
+    count_by,
     insert,
     load,
     require_status,
@@ -94,3 +96,42 @@ def decide_check(conn: sqlite3.Connection, check_id: int, *,
         return apply(conn, "onboarding_check", check_id, actor,
                      status=outcome,
                      decided_on=decided_on.isoformat())
+
+
+def go_live(conn: sqlite3.Connection, onboarding_id: int, *,
+            actor: str, live_on: date) -> Record:
+    """Take a partner live once all checks pass or are waived."""
+    with transaction(conn):
+        onboarding = load(conn, "partner_onboarding", onboarding_id)
+        require_status(onboarding, "partner_onboarding",
+                       ("in_checks", "ready"), "go live")
+        blockers = conn.execute(
+            "SELECT COUNT(*) AS n FROM onboarding_checks"
+            " WHERE partner_onboarding_id = ?"
+            " AND status IN ('pending', 'failed')",
+            (onboarding_id,)).fetchone()["n"]
+        if blockers:
+            raise StateError(f"{blockers} checks still block go-live",
+                             code="checks_block_go_live")
+        return apply(conn, "partner_onboarding", onboarding_id, actor,
+                     status="live", live_on=live_on.isoformat())
+
+
+def onboarding_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Onboardings started and check outcomes in a period."""
+    onboarding_period = checked_period(start, end)
+    partners = conn.execute(
+        "SELECT status FROM partner_onboardings"
+        " WHERE started_on >= ? AND started_on <= ?",
+        (onboarding_period[0], onboarding_period[1])).fetchall()
+    checks = conn.execute(
+        "SELECT status, kind FROM onboarding_checks"
+        " WHERE due_on >= ? AND due_on <= ?",
+        (onboarding_period[0], onboarding_period[1])).fetchall()
+    return {"period": onboarding_period,
+            "partner_count": len(partners),
+            "partners_by_status": count_by(row["status"]
+                                           for row in partners),
+            "checks_by_status": count_by(row["status"]
+                                         for row in checks),
+            "checks_by_kind": count_by(row["kind"] for row in checks)}
