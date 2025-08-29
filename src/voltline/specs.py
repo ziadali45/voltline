@@ -51,6 +51,7 @@ from voltline.specs_land import LAND_ENTITIES
 from voltline.specs_lease import LEASE_ENTITIES
 from voltline.specs_legal import LEGAL_ENTITIES
 from voltline.specs_localisation import LOCALISATION_ENTITIES
+from voltline.specs_media import MEDIA_ENTITIES
 from voltline.specs_network import NETWORK_ENTITIES
 from voltline.specs_onboarding import ONBOARDING_ENTITIES
 from voltline.specs_operations import OPERATIONS_ENTITIES
@@ -157,6 +158,7 @@ ENTITIES: tuple[Entity, ...] = (
     *RECRUITMENT_ENTITIES,
     *DATAIMPORT_ENTITIES,
     *ONBOARDING_ENTITIES,
+    *MEDIA_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
