@@ -172,8 +172,7 @@ def api_key_scope_customer_status(conn: sqlite3.Connection) -> Record:
         "BY scope_band ORDER BY keys DESC, scope_band",
         rows_key="bands", key="scope_band", labels=SCOPE_BANDS, ints=("keys", "active",
         "revoked", "expired", "customers", "active_customers", "suspended_customers",
-        "expiring_keys", "never_used"),
-        derived=(("active_permille", "permille", "active", "keys"),
+        "expiring_keys", "never_used"), derived=(("active_permille", "permille", "active", "keys"),
         ("never_used_permille", "permille", "never_used", "keys"),
         ("keys_per_customer_milli", "avg_milli", "keys", "customers")), totals=("keys",
         "active", "revoked", "never_used"))

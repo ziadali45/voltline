@@ -148,8 +148,7 @@ def roaming_partner_status_sessions(conn: sqlite3.Connection, start: date, end: 
         labels=PARTNER_STATUSES, ints=("partners", "sessions", "energy_mwh", "amount_cents",
         "tax_cents", "connectors", "external_ids"),
         derived=(SESSION_SHARE, ("sessions_per_partner_milli", "avg_milli", "sessions", "partners"),
-        SESSION_AMOUNT_AVERAGE),
-        totals=("partners", "sessions", "energy_mwh", "amount_cents"))
+        SESSION_AMOUNT_AVERAGE), totals=("partners", "sessions", "energy_mwh", "amount_cents"))
 
 
 def invoice_customer_credit_band(conn: sqlite3.Connection, start: date, end: date) -> Record:

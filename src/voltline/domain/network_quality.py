@@ -34,8 +34,7 @@ def connector_downtime(conn: sqlite3.Connection, downtime_start: date,
         " defect.connector_id AS fault_connector_id"
         " FROM connectors plug JOIN charge_points unit"
         " ON unit.id = plug.charge_point_id JOIN sites depot"
-        " ON depot.id = unit.site_id"
-        " LEFT JOIN faults defect ON defect.reported_at < ?"
+        " ON depot.id = unit.site_id" " LEFT JOIN faults defect ON defect.reported_at < ?"
         " AND (defect.resolved_at IS NULL OR defect.resolved_at > ?)"
         " AND (defect.connector_id = plug.id"
         "   OR (defect.connector_id IS NULL"
@@ -218,8 +217,7 @@ def asset_age_profile(conn: sqlite3.Connection, today: date, limit: int = 23) ->
             "model": age_row["model"], "status": age_row["status"],
             "site_code": age_row["site_code"],
             "firmware_version": age_row["firmware_version"],
-            "installed_on": installed, "age_days": age_days,
-            "age_bucket": _age_bucket(age_days),
+            "installed_on": installed, "age_days": age_days, "age_bucket": _age_bucket(age_days),
             "open_faults": age_row["open_faults"],
             "completed_sessions": age_row["completed_sessions"]})
     dated = [entry for entry in assets if entry["age_days"] is not None]
