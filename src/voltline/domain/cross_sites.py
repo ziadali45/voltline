@@ -63,8 +63,7 @@ def charge_point_vendor_sessions(conn: sqlite3.Connection, start: date, end: dat
         start, end, rows_key="vendors", strs=("vendor", ),
         totals=("charge_points", "sessions", "energy_mwh", "amount_cents"),
         ints=("charge_points", "connectors", "sites", "sessions", "energy_mwh", "amount_cents",
-        "idle_minutes", "customers"),
-        derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE,
+        "idle_minutes", "customers"), derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE,
         ("sessions_per_point_milli", "avg_milli", "sessions", "charge_points")))
 
 
