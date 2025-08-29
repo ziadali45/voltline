@@ -40,8 +40,7 @@ def credit_headroom(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
     for row in headroom_source[:limit]:
         entry = typed_row(row, ints=("customer_id", "credit_limit_cents",
                                      "balance_cents", "open_invoices",
-                                     "outstanding_cents"),
-                          strs=("customer_name", "status"))
+                                     "outstanding_cents"), strs=("customer_name", "status"))
         credit_limit = as_int(entry, "credit_limit_cents")
         entry["headroom_cents"] = credit_limit - as_int(entry, "balance_cents")
         entry["utilisation_permille"] = permille_of(
