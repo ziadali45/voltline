@@ -44,8 +44,7 @@ def reservation_utilisation(
         " SUM(CASE WHEN r.status = 'no_show' THEN 1 ELSE 0 END) AS no_shows,"
         " SUM(CASE WHEN r.status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled"
         " FROM reservations r JOIN connectors c ON c.id = r.connector_id"
-        " JOIN charge_points cp ON cp.id = c.charge_point_id"
-        " JOIN sites si ON si.id = cp.site_id"
+        " JOIN charge_points cp ON cp.id = c.charge_point_id" " JOIN sites si ON si.id = cp.site_id"
         " WHERE r.starts_at >= ? AND r.starts_at < ?"
         " GROUP BY c.id, c.label, si.code"
         " ORDER BY held_minutes DESC, c.id",
@@ -142,8 +141,7 @@ def hold_fee_report(
 
     by_site = [dict(row) for row in conn.execute(
         "SELECT si.id AS site_id, si.code AS site_code,"
-        " COUNT(r.id) AS reservations,"
-        " COALESCE(SUM(r.hold_fee_cents), 0) AS hold_fees_cents"
+        " COUNT(r.id) AS reservations," " COALESCE(SUM(r.hold_fee_cents), 0) AS hold_fees_cents"
         " FROM reservations r JOIN connectors c ON c.id = r.connector_id"
         " JOIN charge_points cp ON cp.id = c.charge_point_id"
         " JOIN sites si ON si.id = cp.site_id WHERE r.starts_at >= ?"

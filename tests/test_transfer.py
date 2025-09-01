@@ -122,8 +122,7 @@ def test_import_partial_failure_reports_rows(
     conn: sqlite3.Connection, tmp_path: Path
 ) -> None:
     make(conn, "site", code="TAKEN")
-    document = { "format": "voltline-transfer", "format_version": 1,
-        "entities": {"site": [
+    document = { "format": "voltline-transfer", "format_version": 1, "entities": {"site": [
             {"name": "Good", "code": "GOOD", "grid_capacity_kw": 10},
             {"name": "Dupe", "code": "TAKEN", "grid_capacity_kw": 10},
             {"name": "Also good", "code": "GOOD2", "grid_capacity_kw": 10},

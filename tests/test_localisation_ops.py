@@ -26,8 +26,7 @@ def test_coverage_gate(conn: sqlite3.Connection) -> None:
         source_text="Stop charging")
     with pytest.raises(StateError) as incomplete:
         localisation_ops.ship_release(
-            conn, rid(locale), actor=ACTOR, version="1.0",
-            shipped_on=date(2026, 12, 20))
+            conn, rid(locale), actor=ACTOR, version="1.0", shipped_on=date(2026, 12, 20))
     assert incomplete.value.code == "coverage_incomplete"
     for row, text in ((first, "ابدأ الشحن"), (second, "أوقف الشحن")):
         localisation_ops.translate_string(
@@ -37,8 +36,7 @@ def test_coverage_gate(conn: sqlite3.Connection) -> None:
     stats = localisation_ops.coverage(conn, rid(locale))
     assert stats["coverage_permille"] == 1000
     release = localisation_ops.ship_release(
-        conn, rid(locale), actor=ACTOR, version="1.0",
-        shipped_on=date(2026, 12, 20))
+        conn, rid(locale), actor=ACTOR, version="1.0", shipped_on=date(2026, 12, 20))
     assert release["status"] == "shipped"
 
 

@@ -168,8 +168,7 @@ def idle_analysis(
         " SUM(CASE WHEN idle_minutes > 0 THEN 1 ELSE 0 END) AS with_idle,"
         " COALESCE(SUM(idle_minutes), 0) AS idle_minutes,"
         " COALESCE(MAX(idle_minutes), 0) AS max_idle"
-        " FROM sessions WHERE status = 'completed'"
-        " AND ended_at >= ? AND ended_at < ?",
+        " FROM sessions WHERE status = 'completed'" " AND ended_at >= ? AND ended_at < ?",
         period_bounds(period_start, period_end)).fetchone()
     sessions = int(total["sessions"])
     with_idle = int(total["with_idle"] or 0)

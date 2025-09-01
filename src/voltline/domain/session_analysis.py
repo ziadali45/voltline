@@ -76,8 +76,7 @@ def hourly_profile(conn: sqlite3.Connection, profile_start: date,
     return {
         "period": period_pair(profile_start, profile_end), "hours": hours,
         "sessions": totals["sessions"], "energy_mwh": totals["energy_mwh"],
-        "revenue_cents": totals["revenue_cents"],
-        "peak_hour": totals["peak_hour"],
+        "revenue_cents": totals["revenue_cents"], "peak_hour": totals["peak_hour"],
         "peak_energy_mwh": totals["peak_energy_mwh"],
     }
 
@@ -108,8 +107,7 @@ def energy_bands(conn: sqlite3.Connection, band_start: date,
                       ints=("sessions", "energy_mwh", "revenue_cents", "idle_minutes"))
     for band_entry in bands:
         band_sessions = as_int(band_entry, "sessions")
-        band_entry["session_share_permille"] = permille_of(
-            band_sessions, total_sessions)
+        band_entry["session_share_permille"] = permille_of( band_sessions, total_sessions)
         band_entry["average_amount_milli_cents"] = average_milli_or_zero(
             as_int(band_entry, "revenue_cents"), band_sessions)
     return {
