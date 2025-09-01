@@ -96,6 +96,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `import-job`, `import-error`, `field-mapping`,
 `partner-onboarding`, `onboarding-check`,
 `press-enquiry`, `media-asset`,
+`charger-relocation`, `relocation-transport`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
