@@ -54,8 +54,7 @@ def authorize_roaming_session(
                 code="duplicate_external_id",
             )
         return start_session(
-            conn, actor=actor,
-            connector_id=connector_id, tariff_id=tariff_id,
+            conn, actor=actor, connector_id=connector_id, tariff_id=tariff_id,
             start_meter_mwh=start_meter_mwh, roaming_partner_id=partner_id,
             external_id=external_id,
             started_at=started_at,
