@@ -62,15 +62,13 @@ def connector_history(
     """
     validate_limit(limit, 200)
     history_connector = load(conn, "connector", connector_id)
-    counts = {
-        str(row["status"]): int(row["n"]) for row in conn.execute(
+    counts = { str(row["status"]): int(row["n"]) for row in conn.execute(
             "SELECT status, COUNT(*) AS n FROM sessions"
             " WHERE connector_id = ? GROUP BY status",
             (connector_id,),
         ).fetchall()
     }
-    rows = [dict(row) for row in conn.execute(
-        "SELECT s.id AS session_id, s.status AS status,"
+    rows = [dict(row) for row in conn.execute( "SELECT s.id AS session_id, s.status AS status,"
         " s.started_at AS started_at, s.ended_at AS ended_at,"
         " s.energy_mwh AS energy_mwh, s.amount_cents AS amount_cents,"
         " s.customer_id AS customer_id,"
