@@ -97,6 +97,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `partner-onboarding`, `onboarding-check`,
 `press-enquiry`, `media-asset`,
 `charger-relocation`, `relocation-transport`,
+`mentor-pairing`, `mentor-session`, `mentor-goal`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
