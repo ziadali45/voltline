@@ -56,6 +56,7 @@ from voltline.cli_lease import LEASE_VERBS
 from voltline.cli_legal import LEGAL_VERBS
 from voltline.cli_localisation import LOCALISATION_VERBS
 from voltline.cli_media import MEDIA_VERBS
+from voltline.cli_mentoring import MENTORING_VERBS
 from voltline.cli_onboarding import ONBOARDING_VERBS
 from voltline.cli_ops import OPS_VERBS
 from voltline.cli_parking import PARKING_VERBS
@@ -178,6 +179,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     ONBOARDING_VERBS,
     MEDIA_VERBS,
     RELOCATION_VERBS,
+    MENTORING_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
