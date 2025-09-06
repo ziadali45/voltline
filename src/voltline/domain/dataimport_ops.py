@@ -32,8 +32,7 @@ def queue_import(conn: sqlite3.Connection, *, actor: str,
                  received_on: date) -> Record:
     """Queue a data import job."""
     if source not in SOURCES:
-        raise ValidationError(f"unknown source {source!r}",
-                              code="bad_import_source")
+        raise ValidationError(f"unknown source {source!r}", code="bad_import_source")
     named_file = require_text(filename, "an import names its file",
                               code="blank_filename")
     with transaction(conn):
@@ -51,8 +50,7 @@ def start_import(conn: sqlite3.Connection, job_id: int, *,
     with transaction(conn):
         job = load(conn, "import_job", job_id)
         require_status(job, "import_job", ("queued",), "start")
-        return apply(conn, "import_job", job_id, actor,
-                     status="running", total_rows=total_rows)
+        return apply(conn, "import_job", job_id, actor, status="running", total_rows=total_rows)
 
 
 def record_row_error(conn: sqlite3.Connection, job_id: int, *,
@@ -91,8 +89,7 @@ def finish_import(conn: sqlite3.Connection, job_id: int, *,
                              code="import_counts_exceed_total")
         outcome = ("completed" if errors == 0 else
                    "failed" if imported_rows == 0 else "partial")
-        return apply(conn, "import_job", job_id, actor,
-                     status=outcome, imported_rows=imported_rows)
+        return apply(conn, "import_job", job_id, actor, status=outcome, imported_rows=imported_rows)
 
 
 def resolve_error(conn: sqlite3.Connection, error_id: int, *,
@@ -108,8 +105,7 @@ def map_field(conn: sqlite3.Connection, *, actor: str, source: str,
               source_column: str, target_field: str) -> Record:
     """Map a source column to a target field."""
     if source not in SOURCES:
-        raise ValidationError(f"unknown source {source!r}",
-                              code="bad_import_source")
+        raise ValidationError(f"unknown source {source!r}", code="bad_import_source")
     column = require_text(source_column, "a mapping names its column",
                           code="blank_source_column")
     target = require_text(target_field, "a mapping names its target",

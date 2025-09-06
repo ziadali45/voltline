@@ -240,8 +240,7 @@ def calibration_status(conn: sqlite3.Connection, charge_point_id: int, today: da
                         if row["status"] == "passed"), None)
     open_row = conn.execute(
         "SELECT id, status, scheduled_on FROM meter_calibrations"
-        " WHERE charge_point_id = ?"
-        " AND status IN ('scheduled', 'in_progress')"
+        " WHERE charge_point_id = ?" " AND status IN ('scheduled', 'in_progress')"
         " ORDER BY scheduled_on LIMIT 1", (charge_point_id,)).fetchone()
     due_text = str(latest_pass["due_on"]) if latest_pass is not None else None
     days_left = (date.fromisoformat(due_text) - today).days \

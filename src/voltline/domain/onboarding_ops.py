@@ -21,8 +21,7 @@ from voltline.domain.common import (
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
 
-CHECK_KINDS = ("identity", "banking", "contract", "site_survey",
-               "training", "insurance")
+CHECK_KINDS = ("identity", "banking", "contract", "site_survey", "training", "insurance")
 
 
 def start_onboarding(conn: sqlite3.Connection, *, actor: str,
@@ -36,8 +35,7 @@ def start_onboarding(conn: sqlite3.Connection, *, actor: str,
                          "onboarding names a contact email",
                          code="blank_contact_email").lower()
     if "@" not in email:
-        raise ValidationError("email must contain @",
-                              code="bad_contact_email")
+        raise ValidationError("email must contain @", code="bad_contact_email")
     with transaction(conn):
         clash = conn.execute(
             "SELECT id FROM partner_onboardings"
@@ -57,22 +55,17 @@ def add_check(conn: sqlite3.Connection, onboarding_id: int, *,
               due_on: date) -> Record:
     """Add a go-live check to an onboarding."""
     if kind not in CHECK_KINDS:
-        raise ValidationError(f"unknown check kind {kind!r}",
-                              code="bad_check_kind")
-    check_owner = require_text(owner, "a check names its owner",
-                               code="blank_check_owner")
+        raise ValidationError(f"unknown check kind {kind!r}", code="bad_check_kind")
+    check_owner = require_text(owner, "a check names its owner", code="blank_check_owner")
     with transaction(conn):
         onboarding = load(conn, "partner_onboarding", onboarding_id)
-        require_status(onboarding, "partner_onboarding",
-                       ("started", "in_checks"), "add checks to")
+        require_status(onboarding, "partner_onboarding", ("started", "in_checks"), "add checks to")
         clash = conn.execute(
             "SELECT id FROM onboarding_checks"
             " WHERE partner_onboarding_id = ? AND kind = ?"
-            " AND status = 'pending'",
-            (onboarding_id, kind)).fetchone()
+            " AND status = 'pending'", (onboarding_id, kind)).fetchone()
         if clash is not None:
-            raise StateError(f"{kind} check already pending",
-                             code="check_already_pending")
+            raise StateError(f"{kind} check already pending", code="check_already_pending")
         if onboarding["status"] == "started":
             apply(conn, "partner_onboarding", onboarding_id, actor,
                   status="in_checks")
@@ -87,8 +80,7 @@ def decide_check(conn: sqlite3.Connection, check_id: int, *,
                  decided_on: date) -> Record:
     """Pass, fail or waive a check."""
     if outcome not in ("passed", "failed", "waived"):
-        raise ValidationError(f"unknown outcome {outcome!r}",
-                              code="bad_check_outcome")
+        raise ValidationError(f"unknown outcome {outcome!r}", code="bad_check_outcome")
     with transaction(conn):
         check = load(conn, "onboarding_check", check_id)
         require_status(check, "onboarding_check", ("pending",),
@@ -103,8 +95,7 @@ def go_live(conn: sqlite3.Connection, onboarding_id: int, *,
     """Take a partner live once all checks pass or are waived."""
     with transaction(conn):
         onboarding = load(conn, "partner_onboarding", onboarding_id)
-        require_status(onboarding, "partner_onboarding",
-                       ("in_checks", "ready"), "go live")
+        require_status(onboarding, "partner_onboarding", ("in_checks", "ready"), "go live")
         blockers = conn.execute(
             "SELECT COUNT(*) AS n FROM onboarding_checks"
             " WHERE partner_onboarding_id = ?"

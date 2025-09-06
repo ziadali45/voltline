@@ -95,8 +95,7 @@ def schedule_meeting(conn: sqlite3.Connection, *, actor: str,
         meeting_site = load(conn, "site", site_id)
         return insert(conn, "stakeholder_meeting", actor,
                       site_id=as_int(meeting_site, "id"),
-                      status="scheduled",
-                      stakeholder=named_stakeholder,
+                      status="scheduled", stakeholder=named_stakeholder,
                       meeting_on=meeting_on.isoformat())
 
 

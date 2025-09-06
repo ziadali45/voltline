@@ -52,8 +52,7 @@ def complete_audit(conn: sqlite3.Connection, audit_id: int, *,
         require_status(audit, "accessibility_audit", ("scheduled",),
                        "complete")
         return apply(conn, "accessibility_audit", audit_id, actor,
-                     status="completed",
-                     completed_on=completed_on.isoformat(), score=score)
+                     status="completed", completed_on=completed_on.isoformat(), score=score)
 
 
 def log_barrier(conn: sqlite3.Connection, audit_id: int, *,

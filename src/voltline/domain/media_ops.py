@@ -58,8 +58,7 @@ def respond_enquiry(conn: sqlite3.Connection, enquiry_id: int, *,
                      responded_on=responded_on.isoformat())
 
 
-def register_asset(conn: sqlite3.Connection, *, actor: str,
-                   kind: str, title: str, storage_ref: str,
+def register_asset(conn: sqlite3.Connection, *, actor: str, kind: str, title: str, storage_ref: str,
                    rights_expire_on: date,
                    site_id: int | None = None) -> Record:
     """Register a media asset with its rights expiry."""
