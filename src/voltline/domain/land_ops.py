@@ -68,10 +68,8 @@ def add_check(conn: sqlite3.Connection, parcel_id: int, *,
               due_on: date) -> Record:
     """Add a due-diligence check to a parcel."""
     if kind not in CHECK_KINDS:
-        raise ValidationError(f"unknown check kind {kind!r}",
-                              code="bad_check_kind")
-    check_owner = require_text(owner, "a check names its owner",
-                               code="blank_check_owner")
+        raise ValidationError(f"unknown check kind {kind!r}", code="bad_check_kind")
+    check_owner = require_text(owner, "a check names its owner", code="blank_check_owner")
     with transaction(conn):
         parcel = load(conn, "land_parcel", parcel_id)
         require_status(parcel, "land_parcel", ("identified", "evaluating", "offered"),
@@ -81,8 +79,7 @@ def add_check(conn: sqlite3.Connection, parcel_id: int, *,
             " WHERE land_parcel_id = ? AND kind = ?"
             " AND status = 'pending'", (parcel_id, kind)).fetchone()
         if clash is not None:
-            raise StateError(f"{kind} check already pending",
-                             code="check_pending")
+            raise StateError(f"{kind} check already pending", code="check_pending")
         return insert(conn, "due_diligence_item", actor,
                       land_parcel_id=parcel_id, status="pending",
                       kind=kind, owner=check_owner,

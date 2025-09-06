@@ -45,8 +45,7 @@ def submit_check(conn: sqlite3.Connection, *, actor: str,
         check_customer = load(conn, "customer", customer_id)
         pending = conn.execute(
             "SELECT id FROM identity_checks WHERE customer_id = ?"
-            " AND status = 'pending'",
-            (as_int(check_customer, "id"),)).fetchone()
+            " AND status = 'pending'", (as_int(check_customer, "id"),)).fetchone()
         if pending is not None:
             raise StateError(f"customer {customer_id} already has pending "
                              f"check {pending['id']}",
