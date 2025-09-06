@@ -49,12 +49,10 @@ def schedule_session(conn: sqlite3.Connection, pairing_id: int, *,
     """Schedule a mentoring session."""
     with transaction(conn):
         pairing = load(conn, "mentor_pairing", pairing_id)
-        require_status(pairing, "mentor_pairing", ("active",),
-                       "schedule sessions for")
+        require_status(pairing, "mentor_pairing", ("active",), "schedule sessions for")
         return insert(conn, "mentor_session", actor,
                       mentor_pairing_id=pairing_id,
-                      status="scheduled",
-                      session_on=session_on.isoformat())
+                      status="scheduled", session_on=session_on.isoformat())
 
 
 def hold_session(conn: sqlite3.Connection, session_id: int, *,
@@ -80,8 +78,7 @@ def set_goal(conn: sqlite3.Connection, pairing_id: int, *,
                           code="blank_goal")
     with transaction(conn):
         pairing = load(conn, "mentor_pairing", pairing_id)
-        require_status(pairing, "mentor_pairing", ("active",),
-                       "set goals for")
+        require_status(pairing, "mentor_pairing", ("active",), "set goals for")
         return insert(conn, "mentor_goal", actor,
                       mentor_pairing_id=pairing_id, status="open",
                       description=stated, due_on=due_on.isoformat())
@@ -103,8 +100,7 @@ def complete_pairing(conn: sqlite3.Connection, pairing_id: int, *,
     """Complete a pairing once no goals remain open."""
     with transaction(conn):
         pairing = load(conn, "mentor_pairing", pairing_id)
-        require_status(pairing, "mentor_pairing", ("active",),
-                       "complete")
+        require_status(pairing, "mentor_pairing", ("active",), "complete")
         open_goals = conn.execute(
             "SELECT COUNT(*) AS n FROM mentor_goals"
             " WHERE mentor_pairing_id = ? AND status = 'open'",
@@ -113,8 +109,7 @@ def complete_pairing(conn: sqlite3.Connection, pairing_id: int, *,
             raise StateError(f"{open_goals} goals still open",
                              code="goals_still_open")
         return apply(conn, "mentor_pairing", pairing_id, actor,
-                     status="completed",
-                     ended_on=ended_on.isoformat())
+                     status="completed", ended_on=ended_on.isoformat())
 
 
 def mentoring_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -126,13 +121,11 @@ def mentoring_report(conn: sqlite3.Connection, start: date, end: date) -> Record
         (mentoring_period[0], mentoring_period[1])).fetchall()
     goals = conn.execute(
         "SELECT status FROM mentor_goals WHERE due_on >= ?"
-        " AND due_on <= ?",
-        (mentoring_period[0], mentoring_period[1])).fetchall()
+        " AND due_on <= ?", (mentoring_period[0], mentoring_period[1])).fetchall()
     achieved = sum(1 for row in goals if row["status"] == "achieved")
     return {"period": mentoring_period,
             "session_count": len(sessions),
             "session_minutes": sum(int(row["minutes"])
-                                   for row in sessions
-                                   if row["status"] == "held"),
+                                   for row in sessions if row["status"] == "held"),
             "goal_count": len(goals),
             "achievement_permille": permille_of(achieved, len(goals))}
