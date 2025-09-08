@@ -39,6 +39,7 @@ from voltline.cli_entities import register_entity_commands
 from voltline.cli_expansion import EXPANSION_VERBS
 from voltline.cli_expense import EXPENSE_VERBS
 from voltline.cli_experiment import EXPERIMENT_VERBS
+from voltline.cli_facilities import FACILITIES_VERBS
 from voltline.cli_finance import FINANCE_VERBS
 from voltline.cli_fleet import FLEET_VERBS
 from voltline.cli_forecast import FORECAST_VERBS
@@ -180,6 +181,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     MEDIA_VERBS,
     RELOCATION_VERBS,
     MENTORING_VERBS,
+    FACILITIES_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
