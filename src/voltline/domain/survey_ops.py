@@ -161,8 +161,7 @@ def survey_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (survey_period[0], survey_period[1])).fetchall()
     followups = conn.execute(
         "SELECT status FROM survey_followups WHERE due_on >= ?"
-        " AND due_on <= ?",
-        (survey_period[0], survey_period[1])).fetchall()
+        " AND due_on <= ?", (survey_period[0], survey_period[1])).fetchall()
     scores = [int(row["score"]) for row in responses]
     return {"period": survey_period,
             "response_count": len(responses),

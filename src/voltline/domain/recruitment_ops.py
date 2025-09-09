@@ -56,8 +56,7 @@ def apply_candidate(conn: sqlite3.Connection, vacancy_id: int, *,
         email, "a candidate carries an email",
         code="blank_candidate_email").lower()
     if "@" not in candidate_email:
-        raise ValidationError("email must contain @",
-                              code="bad_candidate_email")
+        raise ValidationError("email must contain @", code="bad_candidate_email")
     with transaction(conn):
         vacancy = load(conn, "vacancy", vacancy_id)
         require_status(vacancy, "vacancy", ("open",), "apply to")
@@ -110,8 +109,7 @@ def decide_candidate(conn: sqlite3.Connection, candidate_id: int, *,
                      actor: str, outcome: str) -> Record:
     """Offer, hire or reject a candidate; hires fill vacancies."""
     if outcome not in ("offered", "hired", "rejected"):
-        raise ValidationError(f"unknown outcome {outcome!r}",
-                              code="bad_candidate_outcome")
+        raise ValidationError(f"unknown outcome {outcome!r}", code="bad_candidate_outcome")
     with transaction(conn):
         candidate = load(conn, "candidate", candidate_id)
         allowed = ("interviewing",) if outcome == "offered" else (

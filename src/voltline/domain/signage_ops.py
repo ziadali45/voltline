@@ -54,8 +54,7 @@ def install_sign(conn: sqlite3.Connection, sign_id: int, *,
         require_status(sign, "site_sign", ("planned", "damaged"),
                        "install")
         return apply(conn, "site_sign", sign_id, actor,
-                     status="installed",
-                     installed_on=installed_on.isoformat())
+                     status="installed", installed_on=installed_on.isoformat())
 
 
 def inspect_sign(conn: sqlite3.Connection, sign_id: int, *,
