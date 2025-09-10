@@ -99,6 +99,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `charger-relocation`, `relocation-transport`,
 `mentor-pairing`, `mentor-session`, `mentor-goal`,
 `room-booking`, `catering-order`,
+`eco-challenge`, `challenge-entry`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
