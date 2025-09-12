@@ -16,10 +16,8 @@ FACILITIES_VERBS: tuple[Verb, ...] = (
          facilities_ops.cancel_booking, with_id=True),
     Verb("catering-order", "order", "order catering",
          facilities_ops.order_catering, args=(
-             arg("--supplier", required=True),
-             arg("--covers", int, required=True),
-             arg("--cost-cents", int, required=True),
-             arg("--needed-on", date_arg, required=True),
+             arg("--supplier", required=True), arg("--covers", int, required=True),
+             arg("--cost-cents", int, required=True), arg("--needed-on", date_arg, required=True),
              arg("--room-booking-id", int))),
     Verb("catering-order", "deliver", "mark catering delivered",
          facilities_ops.deliver_catering, with_id=True),

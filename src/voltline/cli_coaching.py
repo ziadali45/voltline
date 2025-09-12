@@ -15,8 +15,7 @@ COACHING_VERBS: tuple[Verb, ...] = (
     Verb("eco-challenge", "plan", "plan a challenge",
          coaching_ops.plan_challenge, args=(
              arg("--name", required=True),
-             arg("--starts-on", date_arg, required=True),
-             arg("--ends-on", date_arg, required=True),
+             arg("--starts-on", date_arg, required=True), arg("--ends-on", date_arg, required=True),
              arg("--target-permille", int, default=800))),
     Verb("eco-challenge", "start", "start a challenge",
          coaching_ops.start_challenge, with_id=True),

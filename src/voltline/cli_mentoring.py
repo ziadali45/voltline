@@ -16,12 +16,10 @@ MENTORING_VERBS: tuple[Verb, ...] = (
              arg("--session-on", date_arg, required=True),)),
     Verb("mentor-session", "hold", "record a held session",
          mentoring_ops.hold_session, with_id=True, args=(
-             arg("--minutes", int, required=True),
-             arg("--notes", required=True))),
+             arg("--minutes", int, required=True), arg("--notes", required=True))),
     Verb("mentor-pairing", "set-goal", "set a goal",
          mentoring_ops.set_goal, with_id=True, args=(
-             arg("--description", required=True),
-             arg("--due-on", date_arg, required=True))),
+             arg("--description", required=True), arg("--due-on", date_arg, required=True))),
     Verb("mentor-goal", "achieve", "achieve a goal",
          mentoring_ops.achieve_goal, with_id=True, args=(
              arg("--achieved-on", date_arg, required=True),)),
