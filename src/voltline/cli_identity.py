@@ -23,8 +23,7 @@ IDENTITY_VERBS: tuple[Verb, ...] = (
              arg("--submitted-on", date_arg, required=True))),
     Verb("identity-check", "attach", "attach a document to a check",
          identity_ops.attach_document, with_id=True, args=(
-             arg("--storage-ref", required=True),
-             arg("--checksum", required=True),
+             arg("--storage-ref", required=True), arg("--checksum", required=True),
              arg("--uploaded-on", date_arg, required=True))),
     Verb("identity-check", "review", "review a pending identity check",
          identity_ops.review_check, with_id=True, args=(
