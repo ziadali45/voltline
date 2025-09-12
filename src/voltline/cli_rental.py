@@ -30,8 +30,7 @@ RENTAL_VERBS: tuple[Verb, ...] = (
              arg("--odometer-km", int, required=True))),
     Verb("rental-booking", "report-damage", "report damage",
          rental_ops.report_damage, with_id=True, args=(
-             arg("--description", required=True),
-             arg("--repair-cents", int, required=True),
+             arg("--description", required=True), arg("--repair-cents", int, required=True),
              arg("--reported-on", date_arg, required=True))),
     Verb("rental-damage", "charge", "charge damage to the booking",
          rental_ops.charge_damage, with_id=True),

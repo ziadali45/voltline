@@ -16,8 +16,7 @@ RELOCATION_VERBS: tuple[Verb, ...] = (
          relocation_ops.plan_relocation, args=(
              arg("--charge-point-id", int, required=True),
              SITE_ID_ARG, arg("--reason", required=True),
-             arg("--planned-on", date_arg, required=True),
-             arg("--cost-cents", int, default=0))),
+             arg("--planned-on", date_arg, required=True), arg("--cost-cents", int, default=0))),
     Verb("charger-relocation", "book-transport", "book transport",
          relocation_ops.book_transport, with_id=True, args=(
              arg("--carrier", required=True),

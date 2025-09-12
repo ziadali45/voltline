@@ -19,8 +19,7 @@ LAND_VERBS: tuple[Verb, ...] = (
          land_ops.add_check, with_id=True, args=(
              arg("--kind", required=True, choices=("title", "grid_capacity", "planning",
                           "environmental", "access", "flood_risk")),
-             arg("--owner", required=True),
-             arg("--due-on", date_arg, required=True))),
+             arg("--owner", required=True), arg("--due-on", date_arg, required=True))),
     Verb("due-diligence-item", "complete", "complete a check",
          land_ops.complete_check, with_id=True, args=(
              arg("--passed", bool_arg, required=True),
