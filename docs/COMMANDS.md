@@ -100,6 +100,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `mentor-pairing`, `mentor-session`, `mentor-goal`,
 `room-booking`, `catering-order`,
 `eco-challenge`, `challenge-entry`,
+`found-item`, `item-claim`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
