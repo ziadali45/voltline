@@ -20,8 +20,7 @@ PRESS_ENQUIRY = entity(
     text("journalist", required=True, max_length=160),
     text("topic", required=True, max_length=500),
     day("received_on", required=True, indexed=True),
-    day("deadline_on", required=True, indexed=True),
-    day("responded_on", protected=True))
+    day("deadline_on", required=True, indexed=True), day("responded_on", protected=True))
 
 MEDIA_ASSET = entity(
     "media_asset", "media_assets",
