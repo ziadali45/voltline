@@ -48,8 +48,7 @@ ACCOUNT_HOLD = entity(
     ref_to("customer"), ref_to("fraud_case", required=False),
     enum("kind", HOLD_KINDS, required=True, indexed=True),
     status(HOLD_STATUSES, "active"),
-    text("reason", required=True, max_length=500),
-    day("placed_on", required=True, indexed=True),
+    text("reason", required=True, max_length=500), day("placed_on", required=True, indexed=True),
     day("expires_on", required=True, indexed=True), day("released_on", protected=True),
     text("release_reason", max_length=500, protected=True))
 

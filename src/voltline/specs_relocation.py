@@ -18,10 +18,8 @@ CHARGER_RELOCATION = entity(
     "A charger moving from one site to another.",
     ref_to("charge_point"), ref_to("site"),
     status(RELOCATION_STATUSES, "planned"),
-    text("reason", required=True, max_length=500),
-    day("planned_on", required=True, indexed=True),
-    day("installed_on", protected=True),
-    cents("cost_cents", default=0, minimum=0))
+    text("reason", required=True, max_length=500), day("planned_on", required=True, indexed=True),
+    day("installed_on", protected=True), cents("cost_cents", default=0, minimum=0))
 
 RELOCATION_TRANSPORT = entity(
     "relocation_transport", "relocation_transports",

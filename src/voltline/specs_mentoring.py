@@ -18,8 +18,7 @@ MENTOR_PAIRING = entity(
     status(PAIRING_STATUSES, "active"),
     text("mentor", required=True, max_length=120, indexed=True),
     text("mentee", required=True, max_length=120, indexed=True),
-    day("started_on", required=True, indexed=True),
-    day("ended_on", protected=True))
+    day("started_on", required=True, indexed=True), day("ended_on", protected=True))
 
 MENTOR_SESSION = entity(
     "mentor_session", "mentor_sessions",
@@ -33,8 +32,7 @@ MENTOR_GOAL = entity(
     "mentor_goal", "mentor_goals",
     "A development goal for a mentee.",
     ref_to("mentor_pairing"), status(GOAL_STATUSES, "open"),
-    text("description", required=True, max_length=500),
-    day("due_on", required=True, indexed=True),
+    text("description", required=True, max_length=500), day("due_on", required=True, indexed=True),
     day("achieved_on", protected=True))
 
 MENTORING_ENTITIES = (MENTOR_PAIRING, MENTOR_SESSION, MENTOR_GOAL)

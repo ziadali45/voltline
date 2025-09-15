@@ -18,8 +18,7 @@ TIMESHEET_VERBS: tuple[Verb, ...] = (
     Verb("overtime-request", "request", "request overtime",
          timesheet_ops.request_overtime, args=(
              arg("--staff-name", required=True), arg("--worked-on", date_arg, required=True),
-             arg("--minutes", int, required=True),
-             arg("--reason", required=True))),
+             arg("--minutes", int, required=True), arg("--reason", required=True))),
     Verb("overtime-request", "decide", "decide overtime",
          timesheet_ops.decide_overtime, with_id=True, args=(
              arg("--approved", bool_arg, required=True),)),
