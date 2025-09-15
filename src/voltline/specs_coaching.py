@@ -15,10 +15,8 @@ ECO_CHALLENGE = entity(
     "eco_challenge", "eco_challenges",
     "An eco-driving challenge for customers.",
     status(CHALLENGE_STATUSES, "planned"),
-    text("name", required=True, max_length=200),
-    day("starts_on", required=True, indexed=True),
-    day("ends_on", required=True, indexed=True),
-    integer("target_permille", default=800, minimum=0,
+    text("name", required=True, max_length=200), day("starts_on", required=True, indexed=True),
+    day("ends_on", required=True, indexed=True), integer("target_permille", default=800, minimum=0,
             maximum=1000))
 
 CHALLENGE_ENTRY = entity(

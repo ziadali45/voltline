@@ -39,8 +39,7 @@ TENDER_VERBS: tuple[Verb, ...] = (
              arg("--status", required=True, choices=("open", "evaluating", "cancelled")),)),
     Verb("tender", "bid", "submit a supplier bid",
          tender_ops.submit_bid, with_id=True, args=(
-             arg("--supplier", required=True),
-             arg("--amount-cents", int, required=True),
+             arg("--supplier", required=True), arg("--amount-cents", int, required=True),
              arg("--submitted-on", date_arg, required=True))),
     Verb("tender", "score", "score bids on quality and price",
          tender_ops.score_bids, with_id=True, args=(

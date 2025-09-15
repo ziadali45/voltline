@@ -20,16 +20,14 @@ PARTNER_ONBOARDING = entity(
     status(ONBOARDING_STATUSES, "started"),
     text("partner_name", required=True, max_length=200),
     text("contact_email", required=True, max_length=254),
-    day("started_on", required=True, indexed=True),
-    day("live_on", protected=True))
+    day("started_on", required=True, indexed=True), day("live_on", protected=True))
 
 ONBOARDING_CHECK = entity(
     "onboarding_check", "onboarding_checks",
     "One go-live check for a partner.",
     ref_to("partner_onboarding"), status(CHECK_STATUSES, "pending"),
     enum("kind", CHECK_KINDS, required=True, indexed=True),
-    text("owner", required=True, max_length=120),
-    day("due_on", required=True, indexed=True),
+    text("owner", required=True, max_length=120), day("due_on", required=True, indexed=True),
     day("decided_on", protected=True))
 
 ONBOARDING_ENTITIES = (PARTNER_ONBOARDING, ONBOARDING_CHECK)
