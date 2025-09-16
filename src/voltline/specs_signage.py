@@ -20,8 +20,7 @@ SITE_SIGN = entity(
     ref_to("site"), status(SIGN_STATUSES, "planned"),
     enum("kind", SIGN_KINDS, required=True, indexed=True),
     text("location", required=True, max_length=200),
-    day("installed_on", protected=True),
-    day("last_inspected_on", protected=True))
+    day("installed_on", protected=True), day("last_inspected_on", protected=True))
 
 SIGN_INSPECTION = entity(
     "sign_inspection", "sign_inspections",
