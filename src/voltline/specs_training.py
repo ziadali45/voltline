@@ -30,8 +30,7 @@ COURSE_SESSION = entity(
     "One scheduled running of a training course.",
     ref_to("training_course"), status(("scheduled", "held",
                                        "cancelled"), "scheduled"),
-    day("session_on", required=True, indexed=True),
-    text("location", required=True, max_length=160),
+    day("session_on", required=True, indexed=True), text("location", required=True, max_length=160),
     text("trainer", required=True, max_length=120))
 
 TRAINING_ENROLMENT = entity(
