@@ -86,6 +86,7 @@ from voltline.specs_technician import TECHNICIAN_ENTITIES
 from voltline.specs_tender import TENDER_ENTITIES
 from voltline.specs_terminal import TERMINAL_ENTITIES
 from voltline.specs_timesheet import TIMESHEET_ENTITIES
+from voltline.specs_tours import TOUR_ENTITIES
 from voltline.specs_training import TRAINING_ENTITIES
 from voltline.specs_upkeep import UPKEEP_ENTITIES
 from voltline.specs_v2g import V2G_ENTITIES
@@ -169,6 +170,7 @@ ENTITIES: tuple[Entity, ...] = (
     *FACILITIES_ENTITIES,
     *COACHING_ENTITIES,
     *LOSTPROPERTY_ENTITIES,
+    *TOUR_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
