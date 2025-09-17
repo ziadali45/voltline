@@ -101,6 +101,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `room-booking`, `catering-order`,
 `eco-challenge`, `challenge-entry`,
 `found-item`, `item-claim`,
+`site-tour`, `tour-visitor`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
