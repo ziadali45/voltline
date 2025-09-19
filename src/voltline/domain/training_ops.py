@@ -125,8 +125,7 @@ def mark_attendance(conn: sqlite3.Connection, enrolment_id: int, *,
                     actor: str, attended: bool) -> Record:
     """Mark an enrolled learner attended or no-show."""
     return transition(conn, "training_enrolment", enrolment_id, actor=actor, allowed=("enrolled",),
-                      target="attended" if attended else "no_show",
-                      verb="mark attendance for")
+                      target="attended" if attended else "no_show", verb="mark attendance for")
 
 
 def cancel_enrolment(conn: sqlite3.Connection, enrolment_id: int, *, actor: str) -> Record:

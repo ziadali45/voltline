@@ -40,8 +40,7 @@ def plan_challenge(conn: sqlite3.Connection, *, actor: str, name: str,
     with transaction(conn):
         return insert(conn, "eco_challenge", actor, status="planned",
                       name=challenge_name,
-                      starts_on=starts_on.isoformat(),
-                      ends_on=ends_on.isoformat(),
+                      starts_on=starts_on.isoformat(), ends_on=ends_on.isoformat(),
                       target_permille=target_permille)
 
 
@@ -58,12 +57,10 @@ def enter_challenge(conn: sqlite3.Connection, challenge_id: int, *,
     """Enter a customer in a running challenge."""
     with transaction(conn):
         challenge = load(conn, "eco_challenge", challenge_id)
-        require_status(challenge, "eco_challenge", ("running",),
-                       "enter")
+        require_status(challenge, "eco_challenge", ("running",), "enter")
         entrant = load(conn, "customer", customer_id)
         clash = conn.execute(
-            "SELECT id FROM challenge_entries"
-            " WHERE eco_challenge_id = ? AND customer_id = ?",
+            "SELECT id FROM challenge_entries" " WHERE eco_challenge_id = ? AND customer_id = ?",
             (challenge_id, customer_id)).fetchone()
         if clash is not None:
             raise StateError("customer already entered",
@@ -97,11 +94,9 @@ def end_challenge(conn: sqlite3.Connection, challenge_id: int, *,
     """End a challenge, completing its entries."""
     with transaction(conn):
         challenge = load(conn, "eco_challenge", challenge_id)
-        require_status(challenge, "eco_challenge", ("running",),
-                       "end")
+        require_status(challenge, "eco_challenge", ("running",), "end")
         entries = conn.execute(
-            "SELECT id FROM challenge_entries"
-            " WHERE eco_challenge_id = ? AND status = 'entered'",
+            "SELECT id FROM challenge_entries" " WHERE eco_challenge_id = ? AND status = 'entered'",
             (challenge_id,)).fetchall()
         for row in entries:
             apply(conn, "challenge_entry", int(row["id"]), actor,
@@ -130,8 +125,7 @@ def coaching_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     coaching_period = checked_period(start, end)
     challenges = conn.execute(
         "SELECT status FROM eco_challenges WHERE starts_on >= ?"
-        " AND starts_on <= ?",
-        (coaching_period[0], coaching_period[1])).fetchall()
+        " AND starts_on <= ?", (coaching_period[0], coaching_period[1])).fetchall()
     entries = conn.execute(
         "SELECT status, trips FROM challenge_entries").fetchall()
     return {"period": coaching_period,

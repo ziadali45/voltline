@@ -185,8 +185,7 @@ def book_travel(conn: sqlite3.Connection, *, actor: str, kind: str,
 def cancel_booking(conn: sqlite3.Connection, booking_id: int, *, actor: str) -> Record:
     """Cancel a travel booking."""
     return transition(conn, "travel_booking", booking_id, actor=actor,
-                      allowed=("booked",), target="cancelled",
-                      verb="cancel")
+                      allowed=("booked",), target="cancelled", verb="cancel")
 
 
 def expense_report(conn: sqlite3.Connection, start: date, end: date) -> Record:

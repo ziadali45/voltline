@@ -136,8 +136,7 @@ def decommission_report(conn: sqlite3.Connection, start: date, end: date) -> Rec
     projects = conn.execute(
         "SELECT status, budget_cents, spent_cents"
         " FROM decommission_projects WHERE starts_on >= ?"
-        " AND starts_on <= ?",
-        (project_period[0], project_period[1])).fetchall()
+        " AND starts_on <= ?", (project_period[0], project_period[1])).fetchall()
     removals = conn.execute(
         "SELECT disposal, proceeds_cents FROM asset_removals"
         " WHERE removed_on >= ? AND removed_on <= ?",

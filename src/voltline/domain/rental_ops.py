@@ -162,11 +162,9 @@ def rental_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " WHERE reported_on >= ? AND reported_on <= ?",
         (rental_period[0], rental_period[1])).fetchall()
     return {"period": rental_period,
-            "booking_count": len(bookings),
-            "bookings_by_status": count_by(
+            "booking_count": len(bookings), "bookings_by_status": count_by(
                 row["status"] for row in bookings),
             "charged_cents": sum(int(row["charge_cents"] or 0)
-                                 for row in bookings),
-            "damage_count": len(damages),
+                                 for row in bookings), "damage_count": len(damages),
             "damage_cents": sum(int(row["repair_cents"])
                                 for row in damages)}
