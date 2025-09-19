@@ -30,8 +30,7 @@ def plan_relocation(conn: sqlite3.Connection, *, actor: str,
                     cost_cents: int = 0) -> Record:
     """Plan moving a charger to another site."""
     if cost_cents < 0:
-        raise ValidationError("cost must not be negative",
-                              code="bad_relocation_cost")
+        raise ValidationError("cost must not be negative", code="bad_relocation_cost")
     stated_reason = require_text(reason, "a move states its reason",
                                  code="blank_relocation_reason")
     with transaction(conn):
