@@ -102,6 +102,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `eco-challenge`, `challenge-entry`,
 `found-item`, `item-claim`,
 `site-tour`, `tour-visitor`,
+`ppe-item`, `ppe-issue`, `ppe-inspection`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
