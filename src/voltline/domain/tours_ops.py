@@ -70,8 +70,7 @@ def mark_attendance(conn: sqlite3.Connection, visitor_id: int, *,
     """Mark a visitor attended or no-show."""
     return transition(conn, "tour_visitor", visitor_id, actor=actor,
                       allowed=("booked",),
-                      target="attended" if attended else "no_show",
-                      verb="mark")
+                      target="attended" if attended else "no_show", verb="mark")
 
 
 def hold_tour(conn: sqlite3.Connection, tour_id: int, *,

@@ -49,8 +49,7 @@ def cancel_booking(conn: sqlite3.Connection, booking_id: int, *,
                    actor: str) -> Record:
     """Cancel a room booking, freeing the room."""
     return transition(conn, "room_booking", booking_id, actor=actor,
-                      allowed=("booked",), target="cancelled",
-                      verb="cancel")
+                      allowed=("booked",), target="cancelled", verb="cancel")
 
 
 def order_catering(conn: sqlite3.Connection, *, actor: str,
@@ -62,8 +61,7 @@ def order_catering(conn: sqlite3.Connection, *, actor: str,
         raise ValidationError("catering covers at least one",
                               code="bad_covers")
     if cost_cents < 0:
-        raise ValidationError("cost must not be negative",
-                              code="bad_catering_cost")
+        raise ValidationError("cost must not be negative", code="bad_catering_cost")
     named_supplier = require_text(supplier,
                                   "catering names its supplier",
                                   code="blank_supplier")
@@ -105,8 +103,7 @@ def facilities_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
     cost = sum(int(row["cost_cents"]) for row in orders
                if row["status"] == "delivered")
     return {"period": facilities_period,
-            "booking_count": len(bookings),
-            "bookings_by_room": count_by(row["room"]
+            "booking_count": len(bookings), "bookings_by_room": count_by(row["room"]
                                          for row in bookings),
             "attendees": sum(int(row["attendees"])
                              for row in bookings
