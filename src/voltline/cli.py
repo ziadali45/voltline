@@ -89,6 +89,7 @@ from voltline.cli_terminal import TERMINAL_VERBS
 from voltline.cli_timesheet import TIMESHEET_VERBS
 from voltline.cli_tours import TOUR_VERBS
 from voltline.cli_training import TRAINING_VERBS
+from voltline.cli_uniform import UNIFORM_VERBS
 from voltline.cli_upkeep import UPKEEP_VERBS
 from voltline.cli_v2g import V2G_VERBS
 from voltline.cli_voucher import VOUCHER_VERBS
@@ -188,6 +189,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     COACHING_VERBS,
     LOSTPROPERTY_VERBS,
     TOUR_VERBS,
+    UNIFORM_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
