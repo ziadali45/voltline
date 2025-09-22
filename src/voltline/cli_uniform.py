@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
-from voltline.cli_common import Verb, arg, bool_arg, date_arg, period_verb
+from voltline.cli_common import (
+    Verb,
+    arg,
+    bool_arg,
+    date_arg,
+    period_verb,
+    today_verb,
+)
 from voltline.domain import uniform_ops
 
 UNIFORM_VERBS: tuple[Verb, ...] = (
@@ -28,6 +35,8 @@ UNIFORM_VERBS: tuple[Verb, ...] = (
              arg("--inspected-on", date_arg, required=True),
              arg("--passed", bool_arg, default=True),
              arg("--notes"))),
+    today_verb("ppe-item", "expired-stock",
+               "PPE stock past expiry", uniform_ops.expired_stock),
     period_verb("ppe-issue", "report", "PPE in a period",
                 uniform_ops.uniform_report),
 )

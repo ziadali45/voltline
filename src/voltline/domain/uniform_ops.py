@@ -129,3 +129,15 @@ def uniform_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "inspections_by_status": count_by(row["status"]
                                               for row in inspections),
             "stock_total": sum(int(row["stock"]) for row in stock)}
+
+
+def expired_stock(conn: sqlite3.Connection, today: date) -> Record:
+    """PPE stock past its expiry date, by kind."""
+    rows = conn.execute(
+        "SELECT kind, stock FROM ppe_items"
+        " WHERE expires_on IS NOT NULL AND expires_on < ?"
+        " AND stock > 0 ORDER BY kind", (today.isoformat(),)).fetchall()
+    return {"today": today.isoformat(),
+            "expired_units": sum(int(row["stock"]) for row in rows),
+            "by_kind": {row["kind"]: int(row["stock"])
+                        for row in rows}}
