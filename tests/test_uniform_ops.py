@@ -69,3 +69,14 @@ def test_uniform_cli(db_path: Path) -> None:
         db_path, "ppe-item", "issue", str(item["id"]),
         "--staff-name", "Sam", "--issued-on", "2026-12-02")
     assert issue["status"] == "issued"
+
+
+def test_expired_stock(conn: sqlite3.Connection) -> None:
+    uniform_ops.stock_item(
+        conn, actor=ACTOR, kind="helmet", size="S", quantity=2,
+        expires_on=date(2026, 11, 30))
+    uniform_ops.stock_item(
+        conn, actor=ACTOR, kind="boots", size="42", quantity=3,
+        expires_on=date(2027, 6, 30))
+    expired = uniform_ops.expired_stock(conn, date(2026, 12, 15))
+    assert expired["expired_units"] == 2
