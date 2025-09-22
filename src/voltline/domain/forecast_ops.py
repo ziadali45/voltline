@@ -21,6 +21,7 @@ from voltline.domain.common import (
     require_text,
 )
 from voltline.errors import ValidationError
+from voltline.money import round_ratio
 from voltline.store import Record, transaction
 
 SCENARIOS = ("base", "high", "low")
@@ -129,5 +130,5 @@ def forecast_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     return {"period": forecast_period, "scored_count": len(rows),
             "scored_by_scenario": count_by(
                 row["scenario"] for row in rows),
-            "mean_absolute_error": round(sum(errors) / len(errors))
+            "mean_absolute_error": round_ratio(sum(errors), len(errors))
             if errors else 0}

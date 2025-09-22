@@ -22,6 +22,7 @@ from voltline.domain.common import (
     require_text,
 )
 from voltline.errors import ValidationError
+from voltline.money import round_ratio
 from voltline.store import Record, transaction
 
 SEVERITIES = ("minor", "major", "blocking")
@@ -116,7 +117,7 @@ def accessibility_report(conn: sqlite3.Connection, start: date, end: date) -> Re
         " WHERE due_on >= ? AND due_on <= ?", (audit_period[0], audit_period[1])).fetchall()
     scores = [int(row["score"] or 0) for row in audits]
     return {"period": audit_period, "audit_count": len(audits),
-            "mean_score": round(sum(scores) / len(scores)) if scores else 0,
+            "mean_score": round_ratio(sum(scores), len(scores)) if scores else 0,
             "barriers_by_severity": count_by(
                 row["severity"] for row in barriers),
             "barriers_by_status": count_by(

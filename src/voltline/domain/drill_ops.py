@@ -20,6 +20,7 @@ from voltline.domain.common import (
     require_text,
 )
 from voltline.errors import ValidationError
+from voltline.money import round_ratio
 from voltline.store import Record, transaction
 
 DRILL_KINDS = ("fire", "flood", "electrical", "security", "medical")
@@ -129,6 +130,6 @@ def drill_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "drills_by_kind": count_by(row["kind"] for row in drills),
             "participants": sum(int(row["participants"])
                                 for row in drills),
-            "mean_score": round(sum(scores) / len(scores))
+            "mean_score": round_ratio(sum(scores), len(scores))
             if scores else 0, "findings_by_status": count_by(
                 row["status"] for row in findings)}
