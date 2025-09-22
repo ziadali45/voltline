@@ -21,6 +21,7 @@ from voltline.domain.common import (
     require_text,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.money import round_ratio
 from voltline.store import Record, transaction
 
 
@@ -149,5 +150,5 @@ def recruitment_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
             "candidates_by_status": count_by(
                 row["status"] for row in candidates),
             "hire_permille": permille_of(hired, len(candidates)),
-            "mean_interview_score": round(sum(scores) / len(scores))
+            "mean_interview_score": round_ratio(sum(scores), len(scores))
             if scores else 0}
