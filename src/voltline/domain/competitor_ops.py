@@ -19,6 +19,7 @@ from voltline.domain.common import (
     transition,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.money import round_ratio
 from voltline.store import Record, transaction
 
 OBSERVATION_SOURCES = ("site_visit", "app", "website",
@@ -141,8 +142,7 @@ def market_position(conn: sqlite3.Connection, *, region: str,
             "median_cents_per_kwh": median,
             "reference_cents_per_kwh": reference_cents_per_kwh,
             "cheaper_rivals": cheaper,
-            "reference_percentile": round(
-                cheaper * 100 / len(prices))}
+            "reference_percentile": round_ratio(cheaper * 100, len(prices))}
 
 
 def competitor_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -160,5 +160,4 @@ def competitor_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
             "observation_count": len(rows),
             "by_source": count_by(row["source"] for row in rows),
             "by_region": count_by(row["region"] for row in rows),
-            "mean_price_cents_per_kwh": round(
-                sum(prices) / len(prices)) if prices else 0}
+            "mean_price_cents_per_kwh": round_ratio(sum(prices), len(prices)) if prices else 0}

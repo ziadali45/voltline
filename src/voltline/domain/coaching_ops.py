@@ -21,6 +21,7 @@ from voltline.domain.common import (
     transition,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.money import round_ratio
 from voltline.store import Record, transaction
 
 
@@ -83,8 +84,7 @@ def score_trip(conn: sqlite3.Connection, entry_id: int, *,
                        "score trips for")
         trips = as_int(entry, "trips")
         mean = as_int(entry, "score_permille")
-        new_mean = round((mean * trips + score_permille)
-                         / (trips + 1))
+        new_mean = round_ratio(mean * trips + score_permille, trips + 1)
         return apply(conn, "challenge_entry", entry_id, actor,
                      trips=trips + 1, score_permille=new_mean)
 

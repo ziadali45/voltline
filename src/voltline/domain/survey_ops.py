@@ -23,6 +23,7 @@ from voltline.domain.common import (
     transition,
 )
 from voltline.errors import ValidationError
+from voltline.money import round_ratio
 from voltline.store import Record, transaction
 
 CAMPAIGN_KINDS = ("nps", "satisfaction", "post_install", "churn")
@@ -140,13 +141,13 @@ def campaign_summary(conn: sqlite3.Connection,
     promoters = sum(1 for score in scores if score >= PROMOTER_MIN)
     detractors = sum(1 for score in scores if score <= DETRACTOR_MAX)
     total = len(scores)
-    nps = round((promoters - detractors) * 100 / total) if total else 0
+    nps = round_ratio((promoters - detractors) * 100, total) if total else 0
     return {"campaign_id": campaign_id, "status": campaign["status"],
             "response_count": total,
             "target_responses": campaign["target_responses"],
             "target_permille": permille_of(
                 total, as_int(campaign, "target_responses")),
-            "mean_score_x10": round(sum(scores) * 10 / total)
+            "mean_score_x10": round_ratio(sum(scores) * 10, total)
             if total else 0,
             "promoters": promoters, "detractors": detractors,
             "nps": nps}
@@ -167,6 +168,6 @@ def survey_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "response_count": len(responses),
             "responses_by_status": count_by(
                 row["status"] for row in responses),
-            "mean_score_x10": round(sum(scores) * 10 / len(scores))
+            "mean_score_x10": round_ratio(sum(scores) * 10, len(scores))
             if scores else 0, "followups_by_status": count_by(
                 row["status"] for row in followups)}
