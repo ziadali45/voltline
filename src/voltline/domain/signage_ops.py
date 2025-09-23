@@ -23,6 +23,7 @@ from voltline.domain.common import (
     require_text,
 )
 from voltline.errors import ValidationError
+from voltline.money import round_ratio
 from voltline.store import Record, transaction
 
 SIGN_KINDS = ("totem", "bay_marking", "directional", "tariff_board",
@@ -135,6 +136,6 @@ def signage_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "inspection_count": len(inspections),
             "passed_count": passed,
             "pass_permille": permille_of(passed, len(inspections)),
-            "mean_score": round(
-                sum(int(row["score"]) for row in inspections)
-                / len(inspections)) if inspections else 0}
+            "mean_score": round_ratio(
+                sum(int(row["score"]) for row in inspections),
+                len(inspections)) if inspections else 0}

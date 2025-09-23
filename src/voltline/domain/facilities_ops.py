@@ -16,6 +16,7 @@ from voltline.domain.common import (
     transition,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.money import round_ratio
 from voltline.store import Record, transaction
 
 
@@ -109,5 +110,5 @@ def facilities_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
                              for row in bookings
                              if row["status"] != "cancelled"),
             "catering_covers": covers, "catering_cost_cents": cost,
-            "cost_per_cover_cents": round(cost / covers)
+            "cost_per_cover_cents": round_ratio(cost, covers)
             if covers else 0}
