@@ -14,7 +14,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     permille_of,
@@ -157,17 +156,21 @@ def survey_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Responses and follow-up state in a period."""
     survey_period = checked_period(start, end)
     responses = conn.execute(
-        "SELECT status, score FROM survey_responses"
-        " WHERE responded_on >= ? AND responded_on <= ?",
+        "SELECT status, COUNT(*) AS n,"
+        " COALESCE(SUM(score), 0) AS total FROM survey_responses"
+        " WHERE responded_on >= ? AND responded_on <= ?"
+        " GROUP BY status",
         (survey_period[0], survey_period[1])).fetchall()
     followups = conn.execute(
-        "SELECT status FROM survey_followups WHERE due_on >= ?"
-        " AND due_on <= ?", (survey_period[0], survey_period[1])).fetchall()
-    scores = [int(row["score"]) for row in responses]
-    return {"period": survey_period,
-            "response_count": len(responses),
-            "responses_by_status": count_by(
-                row["status"] for row in responses),
-            "mean_score_x10": round_ratio(sum(scores) * 10, len(scores))
-            if scores else 0, "followups_by_status": count_by(
-                row["status"] for row in followups)}
+        "SELECT status, COUNT(*) AS n FROM survey_followups"
+        " WHERE due_on >= ? AND due_on <= ? GROUP BY status",
+        (survey_period[0], survey_period[1])).fetchall()
+    count = sum(int(row["n"]) for row in responses)
+    total_score = sum(int(row["total"]) for row in responses)
+    return {"period": survey_period, "response_count": count,
+            "responses_by_status": {row["status"]: int(row["n"])
+                                    for row in responses},
+            "mean_score_x10": round_ratio(total_score * 10, count)
+            if count else 0,
+            "followups_by_status": {row["status"]: int(row["n"])
+                                    for row in followups}}
