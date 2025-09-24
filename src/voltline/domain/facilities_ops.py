@@ -8,7 +8,6 @@ from datetime import date
 from voltline.domain.common import (
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     require_status,
@@ -92,23 +91,24 @@ def facilities_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
     """Room use and catering cost per cover in a period."""
     facilities_period = checked_period(start, end)
     bookings = conn.execute(
-        "SELECT status, room, attendees FROM room_bookings"
-        " WHERE booking_on >= ? AND booking_on <= ?",
+        "SELECT room, COUNT(*) AS n,"
+        " SUM(CASE WHEN status != 'cancelled' THEN attendees"
+        " ELSE 0 END) AS attendees FROM room_bookings"
+        " WHERE booking_on >= ? AND booking_on <= ? GROUP BY room",
         (facilities_period[0], facilities_period[1])).fetchall()
     orders = conn.execute(
-        "SELECT status, covers, cost_cents FROM catering_orders"
-        " WHERE needed_on >= ? AND needed_on <= ?",
-        (facilities_period[0], facilities_period[1])).fetchall()
-    covers = sum(int(row["covers"]) for row in orders
-                 if row["status"] == "delivered")
-    cost = sum(int(row["cost_cents"]) for row in orders
-               if row["status"] == "delivered")
+        "SELECT COALESCE(SUM(covers), 0) AS covers,"
+        " COALESCE(SUM(cost_cents), 0) AS cost FROM catering_orders"
+        " WHERE status = 'delivered' AND needed_on >= ?"
+        " AND needed_on <= ?",
+        (facilities_period[0], facilities_period[1])).fetchone()
+    covers = int(orders["covers"])
+    cost = int(orders["cost"])
     return {"period": facilities_period,
-            "booking_count": len(bookings), "bookings_by_room": count_by(row["room"]
-                                         for row in bookings),
-            "attendees": sum(int(row["attendees"])
-                             for row in bookings
-                             if row["status"] != "cancelled"),
+            "booking_count": sum(int(row["n"]) for row in bookings),
+            "bookings_by_room": {row["room"]: int(row["n"])
+                                 for row in bookings},
+            "attendees": sum(int(row["attendees"]) for row in bookings),
             "catering_covers": covers, "catering_cost_cents": cost,
             "cost_per_cover_cents": round_ratio(cost, covers)
             if covers else 0}
