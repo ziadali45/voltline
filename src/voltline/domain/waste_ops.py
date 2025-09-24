@@ -14,7 +14,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     permille_of,
@@ -102,14 +101,16 @@ def waste_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Collected weights and recycling rate in a period."""
     waste_period = checked_period(start, end)
     rows = conn.execute(
-        "SELECT stream, weight_kg FROM waste_collections"
-        " WHERE status = 'collected' AND collected_on >= ?"
-        " AND collected_on <= ?",
+        "SELECT stream, COUNT(*) AS n, SUM(weight_kg) AS kg"
+        " FROM waste_collections WHERE status = 'collected'"
+        " AND collected_on >= ? AND collected_on <= ?"
+        " GROUP BY stream",
         (waste_period[0], waste_period[1])).fetchall()
-    total = sum(int(row["weight_kg"]) for row in rows)
-    recycled = sum(int(row["weight_kg"]) for row in rows
+    total = sum(int(row["kg"]) for row in rows)
+    recycled = sum(int(row["kg"]) for row in rows
                    if row["stream"] in RECYCLED_STREAMS)
-    return {"period": waste_period, "collection_count": len(rows),
-            "by_stream": count_by(row["stream"] for row in rows),
+    return {"period": waste_period,
+            "collection_count": sum(int(row["n"]) for row in rows),
+            "by_stream": {row["stream"]: int(row["n"]) for row in rows},
             "total_kg": total, "recycled_kg": recycled,
             "recycling_permille": permille_of(recycled, total)}
