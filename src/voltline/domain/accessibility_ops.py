@@ -13,7 +13,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     horizon_after,
     horizon_window,
     insert,
@@ -107,18 +106,26 @@ def overdue_barriers(conn: sqlite3.Connection, today: date, *,
 def accessibility_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Audit scores and barrier outcomes in a period."""
     audit_period = checked_period(start, end)
-    audits = conn.execute(
-        "SELECT score FROM accessibility_audits"
-        " WHERE status = 'completed' AND completed_on >= ?"
-        " AND completed_on <= ?",
-        (audit_period[0], audit_period[1])).fetchall()
+    audit = conn.execute(
+        "SELECT COUNT(*) AS n, COALESCE(SUM(score), 0) AS total"
+        " FROM accessibility_audits WHERE status = 'completed'"
+        " AND completed_on >= ? AND completed_on <= ?",
+        (audit_period[0], audit_period[1])).fetchone()
     barriers = conn.execute(
-        "SELECT status, severity FROM access_barriers"
-        " WHERE due_on >= ? AND due_on <= ?", (audit_period[0], audit_period[1])).fetchall()
-    scores = [int(row["score"] or 0) for row in audits]
-    return {"period": audit_period, "audit_count": len(audits),
-            "mean_score": round_ratio(sum(scores), len(scores)) if scores else 0,
-            "barriers_by_severity": count_by(
-                row["severity"] for row in barriers),
-            "barriers_by_status": count_by(
-                row["status"] for row in barriers)}
+        "SELECT status, severity, COUNT(*) AS n FROM access_barriers"
+        " WHERE due_on >= ? AND due_on <= ?"
+        " GROUP BY status, severity",
+        (audit_period[0], audit_period[1])).fetchall()
+    by_severity: dict[str, int] = {}
+    by_status: dict[str, int] = {}
+    for row in barriers:
+        by_severity[row["severity"]] = (by_severity.get(row["severity"], 0)
+                                        + int(row["n"]))
+        by_status[row["status"]] = (by_status.get(row["status"], 0)
+                                    + int(row["n"]))
+    count = int(audit["n"])
+    return {"period": audit_period, "audit_count": count,
+            "mean_score": round_ratio(int(audit["total"]), count)
+            if count else 0,
+            "barriers_by_severity": by_severity,
+            "barriers_by_status": by_status}
