@@ -17,10 +17,10 @@ refund_method_split = period_split(
 refund_reason_split = period_split(
     "refund", "reason", ("column", "reason"), "Refund records by reason in a period.")
 
-refund_amount_cents_band_split = period_split( "refund", "amount_cents_band",
+refund_amount_cents_band_split = period_split("refund", "amount_cents_band",
     ("band", "amount_cents", ((5000, "under_5000c"), (20000, "5000_to_19999c")), "20000_plus_c"),
     "Refund records by amount cents band in a period.",)
 
-refund_payment_method_split = period_split( "refund", "payment_method",
+refund_payment_method_split = period_split("refund", "payment_method",
     ("joined", "payment", "method"),
     "Refund records by payment method in a period.",)

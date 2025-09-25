@@ -41,12 +41,14 @@ def test_plain_reports(db_path: Path, cli_network: dict[str, int]) -> None:
         code, payload, err = run_json(db_path, "report", "run", name)
         assert code == 0, (name, err)
         assert "rows" in payload
-    payload = cli_json(
+    overdue = cli_json(
         db_path, "report", "run", "overdue-invoices", "--today", "2027-01-01")
-    payload = cli_json(
+    assert "rows" in overdue
+    maintenance = cli_json(
         db_path, "report", "run", "maintenance-due", "--today", "2026-12-25",
         "--horizon-days", "30",
     )
+    assert "rows" in maintenance
 
 
 def test_transfer_verbs(
