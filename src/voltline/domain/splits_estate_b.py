@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from voltline.domain.split import period_split, snapshot_split, today_split
 
-charge_point_site_status_split = period_split( "charge_point", "site_status",
+charge_point_site_status_split = period_split("charge_point", "site_status",
     ("joined", "site", "status"),
     "Charge Point records by site status in a period.",)
 
@@ -12,7 +12,7 @@ charge_point_month_split = period_split(
     "charge_point", "month", ("month", "installed_on"), "Charge Point records by month in a period."
 )
 
-charge_point_weekday_split = period_split( "charge_point", "weekday", ("weekday", "installed_on"),
+charge_point_weekday_split = period_split("charge_point", "weekday", ("weekday", "installed_on"),
     "Charge Point records by weekday in a period.",)
 
 charge_point_age_band_split = today_split( "charge_point", "age_band", ("age", "installed_on"),
