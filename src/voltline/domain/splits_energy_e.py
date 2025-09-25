@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from voltline.domain.split import period_split, today_split
 
-renewable_certificate_weekday_split = period_split( "renewable_certificate", "weekday",
+renewable_certificate_weekday_split = period_split("renewable_certificate", "weekday",
     ("weekday", "period_start"),
     "Renewable Certificate records by weekday in a period.",)
 

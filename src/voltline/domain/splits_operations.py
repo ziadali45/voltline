@@ -13,7 +13,7 @@ fault_severity_split = period_split(
 fault_source_split = period_split(
     "fault", "source", ("column", "source"), "Fault records by source in a period.")
 
-fault_charge_point_status_split = period_split( "fault", "charge_point_status",
+fault_charge_point_status_split = period_split("fault", "charge_point_status",
     ("joined", "charge_point", "status"),
     "Fault records by charge point status in a period.",)
 
