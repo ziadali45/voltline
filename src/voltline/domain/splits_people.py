@@ -10,7 +10,7 @@ customer_status_split = period_split(
 customer_name_split = period_split(
     "customer", "name", ("column", "name"), "Customer records by name in a period.")
 
-customer_credit_limit_cents_band_split = period_split( "customer", "credit_limit_cents_band",
+customer_credit_limit_cents_band_split = period_split("customer", "credit_limit_cents_band",
     ( "band", "credit_limit_cents",
         ((10000, "under_10000c"), (100000, "10000_to_99999c")), "100000_plus_c",
     ),
