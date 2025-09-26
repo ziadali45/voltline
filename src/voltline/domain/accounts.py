@@ -27,7 +27,7 @@ KEY_PREFIX = "vlk_"
 def set_customer_status(
     conn: sqlite3.Connection, customer_id: int, target: str, *, actor: str
 ) -> Record:
-    allowed = { "suspended": ("active",),
+    allowed = {"suspended": ("active",),
         "active": ("suspended",),
         "closed": ("active", "suspended"),
     }

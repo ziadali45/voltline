@@ -154,6 +154,6 @@ def upcoming_for_customer(
         " ORDER BY starts_at, id",
         (customer_id, format_ts(moment)),
     ).fetchall()
-    return [ {key: row[key] for key in row.keys()}  # noqa: SIM118 - sqlite Row keys
+    return [{key: row[key] for key in row.keys()}  # noqa: SIM118 - sqlite Row keys
         for row in rows
     ]
