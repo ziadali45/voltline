@@ -20,6 +20,6 @@ api_key_status_split = period_split(
 api_key_scopes_split = period_split(
     "api_key", "scopes", ("column", "scopes"), "Api Key records by scopes in a period.")
 
-api_key_customer_status_split = period_split( "api_key", "customer_status",
+api_key_customer_status_split = period_split("api_key", "customer_status",
     ("joined", "customer", "status"),
     "Api Key records by customer status in a period.",)
