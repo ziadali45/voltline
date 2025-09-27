@@ -20,8 +20,7 @@ UNIFORM_VERBS: tuple[Verb, ...] = (
                           "hi_vis", "eye_protection")),
              arg("--size", required=True),
              arg("--quantity", int, required=True),
-             arg("--expires-on", date_arg))),
-    Verb("ppe-item", "issue", "issue PPE to staff",
+             arg("--expires-on", date_arg))), Verb("ppe-item", "issue", "issue PPE to staff",
          uniform_ops.issue_ppe, with_id=True, args=(
              arg("--staff-name", required=True),
              arg("--issued-on", date_arg, required=True))),
@@ -31,8 +30,7 @@ UNIFORM_VERBS: tuple[Verb, ...] = (
              arg("--lost", bool_arg, default=False))),
     Verb("ppe-issue", "inspect", "inspect issued PPE",
          uniform_ops.inspect_ppe, with_id=True, args=(
-             arg("--inspector", required=True),
-             arg("--inspected-on", date_arg, required=True),
+             arg("--inspector", required=True), arg("--inspected-on", date_arg, required=True),
              arg("--passed", bool_arg, default=True),
              arg("--notes"))),
     today_verb("ppe-item", "expired-stock",

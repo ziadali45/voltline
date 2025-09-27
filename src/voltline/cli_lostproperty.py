@@ -21,10 +21,8 @@ LOSTPROPERTY_VERBS: tuple[Verb, ...] = (
              arg("--found-on", date_arg, required=True))),
     Verb("found-item", "claim", "claim an item",
          lostproperty_ops.claim_item, with_id=True, args=(
-             arg("--claimant", required=True),
-             arg("--proof", required=True),
-             arg("--claimed-on", date_arg, required=True),
-             arg("--customer-id", int))),
+             arg("--claimant", required=True), arg("--proof", required=True),
+             arg("--claimed-on", date_arg, required=True), arg("--customer-id", int))),
     Verb("item-claim", "decide", "decide a claim",
          lostproperty_ops.decide_claim, with_id=True, args=(
              arg("--approved", bool_arg, required=True),)),

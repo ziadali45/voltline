@@ -24,8 +24,7 @@ SIGNAGE_VERBS: tuple[Verb, ...] = (
              arg("--installed-on", date_arg, required=True),)),
     Verb("site-sign", "inspect", "inspect a sign",
          signage_ops.inspect_sign, with_id=True, args=(
-             arg("--inspected-on", date_arg, required=True),
-             arg("--inspector", required=True),
+             arg("--inspected-on", date_arg, required=True), arg("--inspector", required=True),
              arg("--score", int, required=True), arg("--defects"))),
     Verb("sign-remediation", "complete", "complete remediation",
          signage_ops.complete_remediation, with_id=True, args=(
