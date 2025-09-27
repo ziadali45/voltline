@@ -126,6 +126,5 @@ def accessibility_report(conn: sqlite3.Connection, start: date, end: date) -> Re
     count = int(audit["n"])
     return {"period": audit_period, "audit_count": count,
             "mean_score": round_ratio(int(audit["total"]), count)
-            if count else 0,
-            "barriers_by_severity": by_severity,
+            if count else 0, "barriers_by_severity": by_severity,
             "barriers_by_status": by_status}

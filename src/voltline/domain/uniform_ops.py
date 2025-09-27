@@ -22,8 +22,7 @@ from voltline.domain.common import (
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
 
-ITEM_KINDS = ("helmet", "gloves", "boots", "jacket", "hi_vis",
-              "eye_protection")
+ITEM_KINDS = ("helmet", "gloves", "boots", "jacket", "hi_vis", "eye_protection")
 
 
 def stock_item(conn: sqlite3.Connection, *, actor: str, kind: str,
@@ -100,10 +99,8 @@ def inspect_ppe(conn: sqlite3.Connection, issue_id: int, *,
         require_status(issue, "ppe_issue", ("issued",), "inspect")
         inspection = insert(conn, "ppe_inspection", actor,
                             ppe_issue_id=issue_id,
-                            status="passed" if passed else "failed",
-                            inspector=named_inspector,
-                            inspected_on=inspected_on.isoformat(),
-                            notes=notes)
+                            status="passed" if passed else "failed", inspector=named_inspector,
+                            inspected_on=inspected_on.isoformat(), notes=notes)
         if not passed:
             apply(conn, "ppe_issue", issue_id, actor,
                   status="replaced")

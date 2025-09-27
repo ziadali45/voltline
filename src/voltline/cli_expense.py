@@ -8,8 +8,7 @@ from voltline.domain import expense_ops
 EXPENSE_VERBS: tuple[Verb, ...] = (
     Verb("expense-claim", "create-claim", "open an expense claim",
          expense_ops.create_claim, args=(
-             arg("--claimant", required=True),
-             arg("--period-start", date_arg, required=True),
+             arg("--claimant", required=True), arg("--period-start", date_arg, required=True),
              arg("--period-end", date_arg, required=True))),
     Verb("expense-claim", "add-item", "add an item to a claim",
          expense_ops.add_item, with_id=True, args=(

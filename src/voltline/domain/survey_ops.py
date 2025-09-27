@@ -156,8 +156,7 @@ def survey_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Responses and follow-up state in a period."""
     survey_period = checked_period(start, end)
     responses = conn.execute(
-        "SELECT status, COUNT(*) AS n,"
-        " COALESCE(SUM(score), 0) AS total FROM survey_responses"
+        "SELECT status, COUNT(*) AS n," " COALESCE(SUM(score), 0) AS total FROM survey_responses"
         " WHERE responded_on >= ? AND responded_on <= ?"
         " GROUP BY status",
         (survey_period[0], survey_period[1])).fetchall()
@@ -171,6 +170,5 @@ def survey_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "responses_by_status": {row["status"]: int(row["n"])
                                     for row in responses},
             "mean_score_x10": round_ratio(total_score * 10, count)
-            if count else 0,
-            "followups_by_status": {row["status"]: int(row["n"])
+            if count else 0, "followups_by_status": {row["status"]: int(row["n"])
                                     for row in followups}}

@@ -17,8 +17,7 @@ GIFT_CARD = entity(
     status(CARD_STATUSES, "active"),
     text("code", required=True, max_length=64, unique=True),
     cents("balance_cents", default=0, minimum=0, protected=True),
-    day("issued_on", required=True, indexed=True),
-    day("expires_on", required=True, indexed=True))
+    day("issued_on", required=True, indexed=True), day("expires_on", required=True, indexed=True))
 
 CARD_LOAD = entity(
     "card_load", "card_loads",
