@@ -20,8 +20,7 @@ TOUR_VERBS: tuple[Verb, ...] = (
              arg("--capacity", int, required=True))),
     Verb("site-tour", "book", "book a visitor",
          tours_ops.book_visitor, with_id=True, args=(
-             arg("--name", required=True),
-             arg("--party-size", int, default=1),
+             arg("--name", required=True), arg("--party-size", int, default=1),
              arg("--organisation"))),
     Verb("tour-visitor", "attend", "mark attendance",
          tours_ops.mark_attendance, with_id=True, args=(
