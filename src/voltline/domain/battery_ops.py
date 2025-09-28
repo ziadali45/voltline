@@ -13,6 +13,7 @@ from datetime import date
 
 from voltline.domain.common import (
     apply,
+    apply_many,
     as_int,
     checked_period,
     count_by,
@@ -90,9 +91,9 @@ def record_health_test(conn: sqlite3.Connection, passport_id: int, *,
             "SELECT id FROM battery_health_tests"
             " WHERE battery_passport_id = ? AND status = 'recorded'"
             " ORDER BY id", (passport_id,)).fetchall()
-        for row in previous:
-            apply(conn, "battery_health_test", int(row["id"]), actor,
-                  status="superseded")
+        apply_many(conn, "battery_health_test",
+                   [int(row["id"]) for row in previous], actor,
+                   status="superseded")
         test = insert(conn, "battery_health_test", actor,
                       battery_passport_id=passport_id, status="recorded",
                       tested_on=tested_on.isoformat(),

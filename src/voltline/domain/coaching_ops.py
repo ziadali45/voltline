@@ -11,6 +11,7 @@ from datetime import date
 
 from voltline.domain.common import (
     apply,
+    apply_many,
     as_int,
     checked_period,
     count_by,
@@ -98,9 +99,9 @@ def end_challenge(conn: sqlite3.Connection, challenge_id: int, *,
         entries = conn.execute(
             "SELECT id FROM challenge_entries" " WHERE eco_challenge_id = ? AND status = 'entered'",
             (challenge_id,)).fetchall()
-        for row in entries:
-            apply(conn, "challenge_entry", int(row["id"]), actor,
-                  status="completed")
+        apply_many(conn, "challenge_entry",
+                   [int(row["id"]) for row in entries], actor,
+                   status="completed")
         return apply(conn, "eco_challenge", challenge_id, actor,
                      status="ended")
 

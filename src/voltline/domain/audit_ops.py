@@ -13,6 +13,7 @@ from datetime import date
 
 from voltline.domain.common import (
     apply,
+    apply_many,
     as_int,
     checked_period,
     count_by,
@@ -125,8 +126,9 @@ def verify_finding(conn: sqlite3.Connection, finding_id: int, *, actor: str) -> 
         done_actions = conn.execute(
             "SELECT id FROM audit_actions WHERE audit_finding_id = ?"
             " AND status = 'done' ORDER BY id", (finding_id,)).fetchall()
-        for row in done_actions:
-            apply(conn, "audit_action", int(row["id"]), actor, status="verified")
+        apply_many(conn, "audit_action",
+                   [int(row["id"]) for row in done_actions], actor,
+                   status="verified")
         return apply(conn, "audit_finding", finding_id, actor,
                      status="verified")
 

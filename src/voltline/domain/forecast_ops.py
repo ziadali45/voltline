@@ -11,6 +11,7 @@ from datetime import date
 
 from voltline.domain.common import (
     apply,
+    apply_many,
     as_int,
     checked_period,
     count_by,
@@ -61,9 +62,9 @@ def publish_forecast(conn: sqlite3.Connection, forecast_id: int, *, actor: str) 
             " AND status = 'published'",
             (forecast["site_id"], forecast["scenario"],
              forecast["month"])).fetchall()
-        for row in previous:
-            apply(conn, "demand_forecast", int(row["id"]), actor,
-                  status="superseded")
+        apply_many(conn, "demand_forecast",
+                   [int(row["id"]) for row in previous], actor,
+                   status="superseded")
         return apply(conn, "demand_forecast", forecast_id, actor, status="published")
 
 
