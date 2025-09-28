@@ -17,8 +17,9 @@ from datetime import datetime
 
 from voltline.domain.common import apply, insert, load, require_status, transition
 from voltline.errors import ConflictError, ValidationError
+from voltline.specs import get_entity
 from voltline.specs_people import API_KEY_SCOPES
-from voltline.store import Record, transaction
+from voltline.store import Record, bulk_update, transaction
 from voltline.timeutil import format_ts, parse_ts, resolve_moment
 
 KEY_PREFIX = "vlk_"
@@ -135,6 +136,7 @@ def expire_api_keys(
             " AND expires_at IS NOT NULL AND expires_at <= ? ORDER BY id",
             (stamp,),
         ).fetchall()
-        for row in rows:
-            apply(conn, "api_key", int(row["id"]), actor, status="expired")
+        bulk_update(conn, get_entity("api_key"),
+                    [int(row["id"]) for row in rows],
+                    {"status": "expired"}, actor=actor)
     return {"expired": len(rows), "at": stamp}

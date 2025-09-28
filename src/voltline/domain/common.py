@@ -11,7 +11,14 @@ from voltline.errors import NegativeAnswerError, StateError, ValidationError
 from voltline.money import average_milli_or_zero, average_or_zero, round_ratio
 from voltline.queries import due_ids
 from voltline.specs import get_entity
-from voltline.store import Record, create_record, get_record, transaction, update_record
+from voltline.store import (
+    Record,
+    bulk_update,
+    create_record,
+    get_record,
+    transaction,
+    update_record,
+)
 from voltline.timeutil import period_bounds, require_period
 
 # SQLite strftime('%w') numbers Sunday as 0; reports present Monday first.
@@ -497,8 +504,8 @@ def sweep_due(conn: sqlite3.Connection, entity_name: str, *, actor: str,
     """Move every record past its date to ``target``; returns ids.
 
     Date sweeps share this shape: select ids whose date field is
-    before the anchor in one query, then apply the status move to
-    each inside one transaction so audit stamps stay per record.
+    before the anchor in one query, then move them set-wise with
+    one update and batched audit rows in one transaction.
     """
     entity = get_entity(entity_name)
     if entity.field(date_field) is None:
@@ -508,6 +515,5 @@ def sweep_due(conn: sqlite3.Connection, entity_name: str, *, actor: str,
         ids = due_ids(conn, entity, date_field=date_field,
                       before=before.isoformat(),
                       from_statuses=from_statuses)
-        for record_id in ids:
-            apply(conn, entity_name, record_id, actor, status=target)
-        return ids
+        return bulk_update(conn, entity, ids, {"status": target},
+                           actor=actor)
