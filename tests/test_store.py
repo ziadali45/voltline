@@ -16,6 +16,7 @@ from voltline.errors import (
 from voltline.queries import counts_by_entity, escape_like, list_audit, list_records
 from voltline.specs import ENTITIES, get_entity
 from voltline.store import (
+    bulk_update,
     create_record,
     delete_record,
     get_record,
@@ -132,3 +133,27 @@ def test_audit_actor_filter(conn: sqlite3.Connection) -> None:
     entries = list_audit(conn, actor="someone-else")
     assert len(entries) == 1
     assert entries[0]["after"]["code"] == "OTH"  # type: ignore[index]
+
+
+def test_bulk_update_is_set_based(conn: sqlite3.Connection) -> None:
+    sites = [make(conn, "site") for _ in range(12)]
+    statements: list[str] = []
+    conn.set_trace_callback(statements.append)
+    try:
+        moved = bulk_update(
+            conn, SITE, [rid(site) for site in sites],
+            {"status": "active"}, actor=ACTOR)
+    finally:
+        conn.set_trace_callback(None)
+    assert moved == [rid(site) for site in sites]
+    updates = [sql for sql in statements
+               if sql.lstrip().upper().startswith("UPDATE")]
+    assert len(updates) == 1
+    audits = conn.execute(
+        "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'update'"
+        " AND entity = 'site'").fetchone()["n"]
+    assert audits == 12
+    statuses = conn.execute(
+        "SELECT COUNT(*) AS n FROM sites WHERE status = 'active'"
+    ).fetchone()["n"]
+    assert statuses == 12
