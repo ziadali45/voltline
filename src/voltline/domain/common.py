@@ -465,6 +465,14 @@ def apply(
     )
 
 
+def apply_many(conn: sqlite3.Connection, entity_name: str,
+               record_ids: list[int], actor: str,
+               **values: object) -> list[int]:
+    """Apply one update to many records set-wise (see bulk_update)."""
+    return bulk_update(conn, get_entity(entity_name), record_ids,
+                       values, actor=actor)
+
+
 def insert(
     conn: sqlite3.Connection, entity_name: str, actor: str,
     *, hidden: bool = False, **values: object,
