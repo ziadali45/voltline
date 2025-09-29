@@ -24,8 +24,7 @@ TOUR_VISITOR = entity(
     "tour_visitor", "tour_visitors",
     "A visitor booked on a tour.",
     ref_to("site_tour"), status(VISITOR_STATUSES, "booked"),
-    text("name", required=True, max_length=200),
-    text("organisation", max_length=200),
+    text("name", required=True, max_length=200), text("organisation", max_length=200),
     integer("party_size", default=1, minimum=1))
 
 TOUR_ENTITIES = (SITE_TOUR, TOUR_VISITOR)
