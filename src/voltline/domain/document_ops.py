@@ -12,6 +12,7 @@ from datetime import date
 
 from voltline.domain.common import (
     apply,
+    apply_many,
     as_int,
     checked_period,
     count_by,
@@ -83,9 +84,9 @@ def approve_version(conn: sqlite3.Connection, version_id: int, *,
             "SELECT id FROM document_versions"
             " WHERE document_record_id = ? AND status = 'approved'",
             (document_id,)).fetchall()
-        for row in previous:
-            apply(conn, "document_version", int(row["id"]), actor,
-                  status="superseded")
+        apply_many(conn, "document_version",
+                   [int(row["id"]) for row in previous], actor,
+                   status="superseded")
         result = apply(conn, "document_version", version_id, actor,
                        status="approved",
                        approved_on=approved_on.isoformat())
