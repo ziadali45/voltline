@@ -24,14 +24,12 @@ def test_stock_issue_return(conn: sqlite3.Connection) -> None:
         conn, rid(item), actor=ACTOR, staff_name="Sam",
         issued_on=date(2026, 12, 2))
     stock = conn.execute(
-        "SELECT stock FROM ppe_items WHERE id = ?",
-        (rid(item),)).fetchone()["stock"]
+        "SELECT stock FROM ppe_items WHERE id = ?", (rid(item),)).fetchone()["stock"]
     assert stock == 4
     uniform_ops.return_ppe(
         conn, rid(issue), actor=ACTOR, returned_on=date(2026, 12, 20))
     stock = conn.execute(
-        "SELECT stock FROM ppe_items WHERE id = ?",
-        (rid(item),)).fetchone()["stock"]
+        "SELECT stock FROM ppe_items WHERE id = ?", (rid(item),)).fetchone()["stock"]
     assert stock == 5
     report = uniform_ops.uniform_report(conn, *DECEMBER)
     assert report["stock_total"] == 5
