@@ -17,6 +17,7 @@ from datetime import date, datetime, timedelta
 
 from voltline.domain.common import (
     apply,
+    apply_many,
     as_int,
     as_opt_str,
     as_str,
@@ -314,9 +315,9 @@ def set_configuration(conn: sqlite3.Connection, *, actor: str,
             "SELECT id FROM charger_configurations"
             " WHERE charge_point_id = ? AND config_key = ?" " AND status = 'pending'",
             (charge_point_id, config_key)).fetchall()
-        for stale in pending:
-            apply(conn, "charger_configuration", int(stale["id"]), actor,
-                  status="superseded")
+        apply_many(conn, "charger_configuration",
+                   [int(stale["id"]) for stale in pending], actor,
+                   status="superseded")
         applied = conn.execute(
             "SELECT requested_value FROM charger_configurations"
             " WHERE charge_point_id = ? AND config_key = ?"

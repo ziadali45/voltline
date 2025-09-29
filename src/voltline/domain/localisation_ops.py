@@ -11,6 +11,7 @@ from datetime import date
 
 from voltline.domain.common import (
     apply,
+    apply_many,
     as_int,
     count_by,
     insert,
@@ -141,7 +142,7 @@ def mark_stale(conn: sqlite3.Connection, locale_id: int, *,
         rows = conn.execute(
             "SELECT id FROM translations WHERE locale_id = ?"
             " AND status = 'reviewed'", (locale_id,)).fetchall()
-        for row in rows:
-            apply(conn, "translation", int(row["id"]), actor,
-                  status="stale")
+        apply_many(conn, "translation",
+                   [int(row["id"]) for row in rows], actor,
+                   status="stale")
         return {"locale_id": locale_id, "stale": len(rows)}
