@@ -321,6 +321,7 @@ def bulk_update(
     values: dict[str, object],
     *,
     actor: str,
+    allow_protected: bool = False,
 ) -> list[int]:
     """Apply one update to many records set-wise, auditing each.
 
@@ -337,7 +338,7 @@ def bulk_update(
         raise ConflictError(f"{entity.name} update carries no fields",
                             code="empty_update")
     cleaned = validate_record(entity, values, partial=True,
-                              allow_protected=True)
+                              allow_protected=allow_protected)
     assignments = ", ".join(f"{ident(name)} = ?" for name in cleaned)
     marks = ", ".join("?" for _ in record_ids)
     with transaction(conn):

@@ -470,7 +470,7 @@ def apply_many(conn: sqlite3.Connection, entity_name: str,
                **values: object) -> list[int]:
     """Apply one update to many records set-wise (see bulk_update)."""
     return bulk_update(conn, get_entity(entity_name), record_ids,
-                       values, actor=actor)
+                       values, actor=actor, allow_protected=True)
 
 
 def insert(
@@ -524,4 +524,4 @@ def sweep_due(conn: sqlite3.Connection, entity_name: str, *, actor: str,
                       before=before.isoformat(),
                       from_statuses=from_statuses)
         return bulk_update(conn, entity, ids, {"status": target},
-                           actor=actor)
+                           actor=actor, allow_protected=True)
