@@ -138,5 +138,5 @@ def expire_api_keys(
         ).fetchall()
         bulk_update(conn, get_entity("api_key"),
                     [int(row["id"]) for row in rows],
-                    {"status": "expired"}, actor=actor)
+                    {"status": "expired"}, actor=actor, allow_protected=True)
     return {"expired": len(rows), "at": stamp}

@@ -79,7 +79,7 @@ Keep a Changelog; versions follow Semantic Versioning.
   and assert through shared `conftest` helpers and fixtures; CLI
   argument shapes shared across verbs are declared once in
   `cli_common.py`; the analysis CLI split into `cli_cross` and
-  `cli_cross_ops` under the module-size cap. No command, field or
+  `cli_analysis` under the module-size cap. No command, field or
   report output changed.
 - The duplication gate remains red, improved from 8.68% filtered /
   extra 1614 at 0.4.0 to 7.09% / extra 1091 against ratcheted
