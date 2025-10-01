@@ -25,9 +25,9 @@ from voltline.domain.common import (
     transition,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.specs_battery import CHEMISTRIES
 from voltline.store import Record, transaction
 
-CHEMISTRIES = ("nmc", "lfp", "nca", "lto")
 DESTINATION_FLOOR = {"stationary_storage": 600, "second_vehicle": 800,
                      "recycling": 0}
 

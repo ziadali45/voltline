@@ -23,9 +23,9 @@ from voltline.domain.common import (
 )
 from voltline.errors import ValidationError
 from voltline.money import round_ratio
+from voltline.specs_survey import CAMPAIGN_KINDS
 from voltline.store import Record, transaction
 
-CAMPAIGN_KINDS = ("nps", "satisfaction", "post_install", "churn")
 DETRACTOR_MAX = 6
 PROMOTER_MIN = 9
 
