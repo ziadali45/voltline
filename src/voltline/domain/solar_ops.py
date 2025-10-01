@@ -24,9 +24,8 @@ from voltline.domain.common import (
     transition,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.specs_solar import MOUNTINGS
 from voltline.store import Record, transaction
-
-MOUNTINGS = ("canopy", "roof", "ground")
 
 
 def register_array(conn: sqlite3.Connection, *, actor: str, site_id: int,
