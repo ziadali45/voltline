@@ -21,9 +21,8 @@ from voltline.domain.common import (
 )
 from voltline.errors import ValidationError
 from voltline.money import round_ratio
+from voltline.specs_drill import DRILL_KINDS
 from voltline.store import Record, transaction
-
-DRILL_KINDS = ("fire", "flood", "electrical", "security", "medical")
 
 
 def schedule_drill(conn: sqlite3.Connection, *, actor: str,

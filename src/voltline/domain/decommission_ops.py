@@ -20,9 +20,8 @@ from voltline.domain.common import (
     require_text,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.specs_decommission import DISPOSAL_ROUTES
 from voltline.store import Record, transaction
-
-DISPOSAL_ROUTES = ("reuse", "recycle", "scrap", "return_to_owner")
 
 
 def plan_decommission(conn: sqlite3.Connection, *, actor: str,

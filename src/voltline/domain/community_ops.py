@@ -18,10 +18,8 @@ from voltline.domain.common import (
     transition,
 )
 from voltline.errors import ValidationError
+from voltline.specs_community import EVENT_KINDS
 from voltline.store import Record, transaction
-
-EVENT_KINDS = ("open_day", "consultation", "school_visit",
-               "cleanup", "launch")
 
 
 def plan_event(conn: sqlite3.Connection, *, actor: str, site_id: int,
