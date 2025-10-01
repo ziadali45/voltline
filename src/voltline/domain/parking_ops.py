@@ -28,10 +28,9 @@ from voltline.domain.common import (
     transition,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.specs_parking import FINE_REASONS, PERMIT_TYPES
 from voltline.store import Record, transaction
 
-PERMIT_TYPES = ("resident", "staff", "visitor", "contractor")
-FINE_REASONS = ("overstay", "not_charging", "no_permit", "bay_blocked")
 FINE_DUE_DAYS = 28
 
 

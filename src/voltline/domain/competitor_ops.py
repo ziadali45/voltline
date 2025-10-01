@@ -20,10 +20,8 @@ from voltline.domain.common import (
 )
 from voltline.errors import StateError, ValidationError
 from voltline.money import round_ratio
+from voltline.specs_competitor import OBSERVATION_SOURCES
 from voltline.store import Record, transaction
-
-OBSERVATION_SOURCES = ("site_visit", "app", "website",
-                       "customer_report")
 
 
 def track_competitor(conn: sqlite3.Connection, *, actor: str,

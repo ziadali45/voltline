@@ -24,11 +24,9 @@ from voltline.domain.common import (
     transition,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.specs_expense import BOOKING_KINDS, ITEM_CATEGORIES
 from voltline.store import Record, transaction
 
-ITEM_CATEGORIES = ("travel", "lodging", "meals", "equipment",
-                   "training", "other")
-BOOKING_KINDS = ("flight", "rail", "hotel", "car_hire", "taxi")
 RECEIPT_THRESHOLD_CENTS = 2500
 
 

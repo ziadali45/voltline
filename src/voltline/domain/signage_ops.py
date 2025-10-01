@@ -24,10 +24,9 @@ from voltline.domain.common import (
 )
 from voltline.errors import ValidationError
 from voltline.money import round_ratio
+from voltline.specs_signage import SIGN_KINDS
 from voltline.store import Record, transaction
 
-SIGN_KINDS = ("totem", "bay_marking", "directional", "tariff_board",
-              "safety")
 BRAND_MIN_SCORE = 80
 
 

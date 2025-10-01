@@ -26,12 +26,8 @@ from voltline.domain.common import (
     sweep_due,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.specs_legal import DEADLINE_KINDS, MATTER_TYPES
 from voltline.store import Record, transaction
-
-MATTER_TYPES = ("contract", "employment", "property", "regulatory",
-                "debt_recovery", "injury")
-DEADLINE_KINDS = ("filing", "hearing", "disclosure", "payment",
-                  "appeal")
 
 
 def open_matter(conn: sqlite3.Connection, *, actor: str, title: str,
