@@ -21,10 +21,8 @@ from voltline.domain.common import (
     sweep_due,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.specs_weather import ALERT_KINDS, SEVERITIES
 from voltline.store import Record, transaction
-
-ALERT_KINDS = ("heat", "storm", "flood", "snow", "high_wind", "fog")
-SEVERITIES = ("watch", "warning", "emergency")
 
 
 def issue_alert(conn: sqlite3.Connection, *, actor: str, kind: str,

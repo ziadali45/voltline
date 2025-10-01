@@ -22,10 +22,9 @@ from voltline.domain.common import (
     sweep_due,
 )
 from voltline.errors import ValidationError
+from voltline.specs_waste import WASTE_STREAMS
 from voltline.store import Record, transaction
 
-WASTE_STREAMS = ("general", "recycling", "hazardous", "food",
-                 "electrical")
 RECYCLED_STREAMS = ("recycling", "food", "electrical")
 
 

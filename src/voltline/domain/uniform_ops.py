@@ -20,9 +20,8 @@ from voltline.domain.common import (
     require_text,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.specs_uniform import ITEM_KINDS
 from voltline.store import Record, transaction
-
-ITEM_KINDS = ("helmet", "gloves", "boots", "jacket", "hi_vis", "eye_protection")
 
 
 def stock_item(conn: sqlite3.Connection, *, actor: str, kind: str,

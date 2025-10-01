@@ -19,9 +19,8 @@ from voltline.domain.common import (
     sweep_due,
 )
 from voltline.errors import ValidationError
+from voltline.specs_media import ASSET_KINDS
 from voltline.store import Record, transaction
-
-ASSET_KINDS = ("photo", "video", "graphic", "document")
 
 
 def log_enquiry(conn: sqlite3.Connection, *, actor: str, outlet: str,
