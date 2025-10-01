@@ -23,9 +23,8 @@ from voltline.domain.common import (
     transition,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.specs_training import COURSE_LEVELS
 from voltline.store import Record, transaction
-
-COURSE_LEVELS = ("foundation", "intermediate", "advanced")
 
 
 def create_course(conn: sqlite3.Connection, *, actor: str, title: str,

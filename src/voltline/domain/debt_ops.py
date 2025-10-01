@@ -26,11 +26,8 @@ from voltline.domain.common import (
     transition,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.specs_debt import CONTACT_CHANNELS, CONTACT_OUTCOMES
 from voltline.store import Record, transaction
-
-CONTACT_CHANNELS = ("email", "phone", "letter", "sms", "visit")
-CONTACT_OUTCOMES = ("no_answer", "promised", "disputed", "paid",
-                    "vulnerable", "wrong_party")
 
 
 def open_case(conn: sqlite3.Connection, *, actor: str, customer_id: int,
