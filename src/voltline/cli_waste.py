@@ -11,6 +11,7 @@ from voltline.cli_common import (
     sweep_verb,
 )
 from voltline.domain import waste_ops
+from voltline.specs_waste import WASTE_STREAMS
 
 WASTE_VERBS: tuple[Verb, ...] = (
     Verb("waste-contract", "create-contract", "create a contract",
@@ -20,9 +21,7 @@ WASTE_VERBS: tuple[Verb, ...] = (
              arg("--starts-on", date_arg, required=True), arg("--fee-cents", int, default=0))),
     Verb("waste-contract", "schedule", "schedule a collection",
          waste_ops.schedule_collection, with_id=True, args=(
-             arg("--stream", required=True,
-                 choices=("general", "recycling", "hazardous",
-                          "food", "electrical")),)),
+             arg("--stream", required=True, choices=WASTE_STREAMS),)),
     Verb("waste-collection", "record", "record a collection",
          waste_ops.record_collection, with_id=True, args=(
              arg("--collected-on", date_arg, required=True),
