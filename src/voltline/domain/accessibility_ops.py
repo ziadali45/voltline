@@ -22,9 +22,8 @@ from voltline.domain.common import (
 )
 from voltline.errors import ValidationError
 from voltline.money import round_ratio
+from voltline.specs_accessibility import SEVERITIES
 from voltline.store import Record, transaction
-
-SEVERITIES = ("minor", "major", "blocking")
 
 
 def schedule_audit(conn: sqlite3.Connection, *, actor: str,
