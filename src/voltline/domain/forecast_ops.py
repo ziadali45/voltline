@@ -23,9 +23,8 @@ from voltline.domain.common import (
 )
 from voltline.errors import ValidationError
 from voltline.money import round_ratio
+from voltline.specs_forecast import SCENARIOS
 from voltline.store import Record, transaction
-
-SCENARIOS = ("base", "high", "low")
 
 
 def draft_forecast(conn: sqlite3.Connection, *, actor: str,

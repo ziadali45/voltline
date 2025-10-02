@@ -25,9 +25,9 @@ from voltline.domain.common import (
     sweep_due,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.specs_identity import DOCUMENT_KINDS
 from voltline.store import Record, transaction
 
-DOCUMENT_KINDS = ("passport", "driving_licence", "national_id")
 VALIDITY_DAYS = 365
 
 

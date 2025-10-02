@@ -21,9 +21,9 @@ from voltline.domain.common import (
     transition,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.specs_timesheet import LEAVE_KINDS
 from voltline.store import Record, transaction
 
-LEAVE_KINDS = ("annual", "sick", "parental", "unpaid")
 MAX_WEEK_MINUTES = 7 * 24 * 60
 
 

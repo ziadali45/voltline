@@ -24,10 +24,8 @@ from voltline.domain.common import (
     transition,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.specs_land import CHECK_KINDS
 from voltline.store import Record, transaction
-
-CHECK_KINDS = ("title", "grid_capacity", "planning",
-               "environmental", "access", "flood_risk")
 
 
 def identify_parcel(conn: sqlite3.Connection, *, actor: str,
