@@ -25,9 +25,8 @@ from voltline.domain.common import (
     transition,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.specs_document import DOCUMENT_KINDS
 from voltline.store import Record, transaction
-
-DOCUMENT_KINDS = ("policy", "procedure", "contract", "certificate", "manual", "record")
 
 
 def register_document(conn: sqlite3.Connection, *, actor: str,

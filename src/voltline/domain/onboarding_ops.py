@@ -19,9 +19,8 @@ from voltline.domain.common import (
     require_text,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.specs_onboarding import CHECK_KINDS
 from voltline.store import Record, transaction
-
-CHECK_KINDS = ("identity", "banking", "contract", "site_survey", "training", "insurance")
 
 
 def start_onboarding(conn: sqlite3.Connection, *, actor: str,

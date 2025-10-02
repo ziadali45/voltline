@@ -22,9 +22,8 @@ from voltline.domain.common import (
     transition,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.specs_dataimport import SOURCES
 from voltline.store import Record, transaction
-
-SOURCES = ("partner", "legacy", "manual", "migration")
 
 
 def queue_import(conn: sqlite3.Connection, *, actor: str,
