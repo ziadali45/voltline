@@ -15,7 +15,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     permille_of,
@@ -181,20 +180,24 @@ def solar_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Generation and settlements across arrays in a period."""
     solar_period = checked_period(start, end)
     readings = conn.execute(
-        "SELECT generated_mwh, exported_mwh FROM generation_readings"
+        "SELECT COUNT(*) AS n,"
+        " COALESCE(SUM(generated_mwh), 0) AS generated,"
+        " COALESCE(SUM(exported_mwh), 0) AS exported"
+        " FROM generation_readings"
         " WHERE reading_on >= ? AND reading_on <= ?",
-        (solar_period[0], solar_period[1])).fetchall()
+        (solar_period[0], solar_period[1])).fetchone()
     settlements = conn.execute(
-        "SELECT status, amount_cents FROM export_settlements"
-        " WHERE period_end >= ? AND period_end <= ?", (solar_period[0], solar_period[1])).fetchall()
-    generated = sum(row["generated_mwh"] for row in readings)
-    exported = sum(row["exported_mwh"] for row in readings)
-    return {"period": solar_period, "reading_count": len(readings),
+        "SELECT status, COUNT(*) AS n, SUM(amount_cents) AS cents"
+        " FROM export_settlements"
+        " WHERE period_end >= ? AND period_end <= ? GROUP BY status",
+        (solar_period[0], solar_period[1])).fetchall()
+    generated = int(readings["generated"])
+    exported = int(readings["exported"])
+    return {"period": solar_period, "reading_count": int(readings["n"]),
             "generated_mwh": generated, "exported_mwh": exported,
             "export_permille": permille_of(exported, generated),
-            "settlement_count": len(settlements),
-            "settlements_by_status": count_by(
-                row["status"] for row in settlements),
-            "settled_cents": sum(row["amount_cents"]
-                                 for row in settlements
+            "settlement_count": sum(int(row["n"]) for row in settlements),
+            "settlements_by_status": {row["status"]: int(row["n"])
+                                      for row in settlements},
+            "settled_cents": sum(int(row["cents"]) for row in settlements
                                  if row["status"] == "paid")}
