@@ -16,7 +16,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     horizon_after,
     horizon_window,
     insert,
@@ -238,8 +237,10 @@ def parking_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Permits, fines and obstructions in a period."""
     parking_period = checked_period(start, end)
     fines = conn.execute(
-        "SELECT status, reason, amount_cents FROM parking_fines"
-        " WHERE issued_on >= ? AND issued_on <= ?",
+        "SELECT status, reason, COUNT(*) AS n,"
+        " SUM(amount_cents) AS cents FROM parking_fines"
+        " WHERE issued_on >= ? AND issued_on <= ?"
+        " GROUP BY status, reason",
         (parking_period[0], parking_period[1])).fetchall()
     permits = conn.execute(
         "SELECT COUNT(*) AS n, COALESCE(SUM(fee_cents), 0) AS fees"
@@ -249,11 +250,16 @@ def parking_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         "SELECT COUNT(*) AS n FROM bay_obstructions"
         " WHERE reported_on >= ? AND reported_on <= ?",
         (parking_period[0], parking_period[1])).fetchone()
-    return {"period": parking_period, "fine_count": len(fines),
-            "fines_by_status": count_by(row["status"] for row in fines),
-            "fines_by_reason": count_by(row["reason"] for row in fines),
-            "fined_cents": sum(row["amount_cents"] for row in fines),
-            "paid_cents": sum(row["amount_cents"] for row in fines
+    by_status: dict[str, int] = {}
+    by_reason: dict[str, int] = {}
+    for row in fines:
+        by_status[row["status"]] = by_status.get(row["status"], 0) + int(row["n"])
+        by_reason[row["reason"]] = by_reason.get(row["reason"], 0) + int(row["n"])
+    return {"period": parking_period,
+            "fine_count": sum(int(row["n"]) for row in fines),
+            "fines_by_status": by_status, "fines_by_reason": by_reason,
+            "fined_cents": sum(int(row["cents"]) for row in fines),
+            "paid_cents": sum(int(row["cents"]) for row in fines
                               if row["status"] == "paid"),
             "permit_count": permits["n"], "permit_fees_cents": permits["fees"],
             "obstruction_count": blocked["n"]}
