@@ -72,6 +72,7 @@ from voltline.specs_referral import REFERRAL_ENTITIES
 from voltline.specs_relocation import RELOCATION_ENTITIES
 from voltline.specs_rental import RENTAL_ENTITIES
 from voltline.specs_retention import RETENTION_ENTITIES
+from voltline.specs_roadside import ROADSIDE_ENTITIES
 from voltline.specs_safety import SAFETY_ENTITIES
 from voltline.specs_security import SECURITY_ENTITIES
 from voltline.specs_service import SERVICE_ENTITIES
@@ -173,6 +174,7 @@ ENTITIES: tuple[Entity, ...] = (
     *LOSTPROPERTY_ENTITIES,
     *TOUR_ENTITIES,
     *UNIFORM_ENTITIES,
+    *ROADSIDE_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
