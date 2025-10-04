@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from voltline.cli_common import Verb, arg, date_arg, period_verb
 from voltline.domain import competitor_ops
+from voltline.specs_competitor import OBSERVATION_SOURCES
 
 COMPETITOR_VERBS: tuple[Verb, ...] = (
     Verb("competitor", "track", "track a rival network",
@@ -14,8 +15,7 @@ COMPETITOR_VERBS: tuple[Verb, ...] = (
          competitor_ops.ignore_competitor, with_id=True),
     Verb("competitor", "observe-price", "record an observed price",
          competitor_ops.observe_price, with_id=True, args=(
-             arg("--source", required=True, choices=("site_visit", "app", "website",
-                          "customer_report")),
+             arg("--source", required=True, choices=OBSERVATION_SOURCES),
              arg("--connector-class", required=True),
              arg("--price-cents-per-kwh", int, required=True),
              arg("--observed-on", date_arg, required=True),
