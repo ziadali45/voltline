@@ -11,13 +11,13 @@ from voltline.cli_common import (
     period_verb,
 )
 from voltline.domain import community_ops
+from voltline.specs_community import EVENT_KINDS
 
 COMMUNITY_VERBS: tuple[Verb, ...] = (
     Verb("community-event", "plan", "plan an event",
          community_ops.plan_event, args=(
              SITE_ID_ARG, arg("--kind", required=True,
-                 choices=("open_day", "consultation", "school_visit",
-                          "cleanup", "launch")),
+                 choices=EVENT_KINDS),
              arg("--title", required=True), arg("--event-on", date_arg, required=True),
              arg("--cost-cents", int, default=0))),
     Verb("community-event", "hold", "record a held event",
