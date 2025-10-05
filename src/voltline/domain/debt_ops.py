@@ -192,11 +192,15 @@ def debt_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Cases opened, recovery and write-offs in a period."""
     debt_period = checked_period(start, end)
     rows = conn.execute(
-        "SELECT status, balance_cents, recovered_cents FROM debt_cases"
-        " WHERE opened_on >= ? AND opened_on <= ?", (debt_period[0], debt_period[1])).fetchall()
-    balance = sum(row["balance_cents"] for row in rows)
-    recovered = sum(row["recovered_cents"] for row in rows)
-    return {"period": debt_period, "case_count": len(rows),
-            "cases_by_status": count_by(row["status"] for row in rows),
+        "SELECT status, COUNT(*) AS n, SUM(balance_cents) AS balance,"
+        " SUM(recovered_cents) AS recovered FROM debt_cases"
+        " WHERE opened_on >= ? AND opened_on <= ? GROUP BY status",
+        (debt_period[0], debt_period[1])).fetchall()
+    balance = sum(int(row["balance"]) for row in rows)
+    recovered = sum(int(row["recovered"]) for row in rows)
+    return {"period": debt_period,
+            "case_count": sum(int(row["n"]) for row in rows),
+            "cases_by_status": {row["status"]: int(row["n"])
+                                for row in rows},
             "balance_cents": balance, "recovered_cents": recovered,
             "recovered_permille": permille_of(recovered, balance)}
