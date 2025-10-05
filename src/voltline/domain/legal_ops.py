@@ -14,7 +14,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     horizon_after,
     horizon_window,
     insert,
@@ -200,19 +199,21 @@ def legal_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Matters, exposure and settlements in a period."""
     legal_period = checked_period(start, end)
     matters = conn.execute(
-        "SELECT status, matter_type, exposure_cents FROM legal_matters"
-        " WHERE opened_on >= ? AND opened_on <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(exposure_cents) AS exposure"
+        " FROM legal_matters WHERE opened_on >= ? AND opened_on <= ?"
+        " GROUP BY status",
         (legal_period[0], legal_period[1])).fetchall()
     settlements = conn.execute(
-        "SELECT status, amount_cents, paid_cents"
+        "SELECT COUNT(*) AS n, COALESCE(SUM(amount_cents), 0) AS agreed,"
+        " COALESCE(SUM(paid_cents), 0) AS paid"
         " FROM settlement_agreements WHERE agreed_on >= ?"
         " AND agreed_on <= ?",
-        (legal_period[0], legal_period[1])).fetchall()
-    agreed = sum(row["amount_cents"] for row in settlements)
-    paid = sum(row["paid_cents"] for row in settlements)
-    return {"period": legal_period, "matter_count": len(matters),
-            "matters_by_status": count_by(
-                row["status"] for row in matters),
-            "exposure_cents": sum(row["exposure_cents"]
-                                  for row in matters),
-            "settlement_count": len(settlements), "settled_permille": permille_of(paid, agreed)}
+        (legal_period[0], legal_period[1])).fetchone()
+    return {"period": legal_period,
+            "matter_count": sum(int(row["n"]) for row in matters),
+            "matters_by_status": {row["status"]: int(row["n"])
+                                  for row in matters},
+            "exposure_cents": sum(int(row["exposure"]) for row in matters),
+            "settlement_count": int(settlements["n"]),
+            "settled_permille": permille_of(int(settlements["paid"]),
+                                            int(settlements["agreed"]))}
