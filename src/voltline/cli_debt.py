@@ -11,6 +11,7 @@ from voltline.cli_common import (
     sweep_verb,
 )
 from voltline.domain import debt_ops
+from voltline.specs_debt import CONTACT_CHANNELS, CONTACT_OUTCOMES
 
 DEBT_VERBS: tuple[Verb, ...] = (
     Verb("debt-case", "open-case", "open a debt case",
@@ -27,9 +28,8 @@ DEBT_VERBS: tuple[Verb, ...] = (
     Verb("debt-case", "log-contact", "log a collection contact",
          debt_ops.log_contact, with_id=True, args=(
              arg("--channel", required=True,
-                 choices=("email", "phone", "letter", "sms", "visit")),
-             arg("--outcome", required=True, choices=("no_answer", "promised", "disputed", "paid",
-                          "vulnerable", "wrong_party")),
+                 choices=CONTACT_CHANNELS),
+             arg("--outcome", required=True, choices=CONTACT_OUTCOMES),
              arg("--contacted-on", date_arg, required=True),
              arg("--note"))),
     sweep_verb("plan-instalment", "sweep-overdue",

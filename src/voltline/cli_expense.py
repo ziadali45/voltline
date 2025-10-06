@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from voltline.cli_common import Verb, arg, date_arg, period_verb
 from voltline.domain import expense_ops
+from voltline.specs_expense import BOOKING_KINDS, ITEM_CATEGORIES
 
 EXPENSE_VERBS: tuple[Verb, ...] = (
     Verb("expense-claim", "create-claim", "open an expense claim",
@@ -13,8 +14,7 @@ EXPENSE_VERBS: tuple[Verb, ...] = (
     Verb("expense-claim", "add-item", "add an item to a claim",
          expense_ops.add_item, with_id=True, args=(
              arg("--category", required=True,
-                 choices=("travel", "lodging", "meals", "equipment",
-                          "training", "other")),
+                 choices=ITEM_CATEGORIES),
              arg("--description", required=True), arg("--amount-cents", int, required=True),
              arg("--spent-on", date_arg, required=True),
              arg("--receipt-ref"))),
@@ -34,8 +34,7 @@ EXPENSE_VERBS: tuple[Verb, ...] = (
              arg("--paid-on", date_arg, required=True),)),
     Verb("travel-booking", "book", "book travel",
          expense_ops.book_travel, args=(
-             arg("--kind", required=True, choices=("flight", "rail", "hotel", "car_hire",
-                          "taxi")),
+             arg("--kind", required=True, choices=BOOKING_KINDS),
              arg("--traveller", required=True),
              arg("--reference", required=True), arg("--cost-cents", int, required=True),
              arg("--starts-on", date_arg, required=True), arg("--ends-on", date_arg, required=True),
