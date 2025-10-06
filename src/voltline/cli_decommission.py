@@ -10,6 +10,7 @@ from voltline.cli_common import (
     period_verb,
 )
 from voltline.domain import decommission_ops
+from voltline.specs_decommission import DISPOSAL_ROUTES
 
 DECOMMISSION_VERBS: tuple[Verb, ...] = (
     Verb("decommission-project", "plan", "plan decommissioning",
@@ -20,8 +21,7 @@ DECOMMISSION_VERBS: tuple[Verb, ...] = (
          decommission_ops.add_removal, with_id=True, args=(
              arg("--asset-label", required=True),
              arg("--disposal", required=True,
-                 choices=("reuse", "recycle", "scrap",
-                          "return_to_owner")))),
+                 choices=DISPOSAL_ROUTES))),
     Verb("asset-removal", "complete", "record removal done",
          decommission_ops.complete_removal, with_id=True, args=(
              arg("--removed-on", date_arg, required=True),
