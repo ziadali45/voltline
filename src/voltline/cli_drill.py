@@ -16,8 +16,7 @@ from voltline.specs_drill import DRILL_KINDS
 DRILL_VERBS: tuple[Verb, ...] = (
     Verb("emergency-drill", "schedule", "schedule a drill",
          drill_ops.schedule_drill, args=(
-             SITE_ID_ARG, arg("--kind", required=True,
-                 choices=DRILL_KINDS),
+             SITE_ID_ARG, arg("--kind", required=True, choices=DRILL_KINDS),
              arg("--scheduled-on", date_arg, required=True))),
     Verb("emergency-drill", "hold", "record a held drill",
          drill_ops.hold_drill, with_id=True, args=(
