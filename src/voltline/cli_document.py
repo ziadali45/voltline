@@ -9,8 +9,7 @@ from voltline.specs_document import DOCUMENT_KINDS
 DOCUMENT_VERBS: tuple[Verb, ...] = (
     Verb("document-record", "register", "register a document",
          document_ops.register_document, args=(
-             arg("--title", required=True), arg("--kind", required=True,
-                 choices=DOCUMENT_KINDS),
+             arg("--title", required=True), arg("--kind", required=True, choices=DOCUMENT_KINDS),
              arg("--owner", required=True), arg("--review-due-on", date_arg, required=True))),
     Verb("document-record", "add-version", "add a draft version",
          document_ops.add_version, with_id=True, args=(

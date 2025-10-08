@@ -9,8 +9,7 @@ from voltline.specs_dataimport import SOURCES
 DATAIMPORT_VERBS: tuple[Verb, ...] = (
     Verb("import-job", "queue", "queue an import",
          dataimport_ops.queue_import, args=(
-             arg("--source", required=True, choices=SOURCES),
-             arg("--filename", required=True),
+             arg("--source", required=True, choices=SOURCES), arg("--filename", required=True),
              arg("--received-on", date_arg, required=True))),
     Verb("import-job", "start", "start an import",
          dataimport_ops.start_import, with_id=True, args=(
@@ -27,8 +26,7 @@ DATAIMPORT_VERBS: tuple[Verb, ...] = (
              arg("--fixed", bool_arg, default=True),)),
     Verb("field-mapping", "map", "map a source column",
          dataimport_ops.map_field, args=(
-             arg("--source", required=True, choices=SOURCES),
-             arg("--source-column", required=True),
+             arg("--source", required=True, choices=SOURCES), arg("--source-column", required=True),
              arg("--target-field", required=True))),
     period_verb("import-job", "report", "imports in a period",
                 dataimport_ops.import_report),
