@@ -37,7 +37,6 @@ UPKEEP_ISSUE = entity(
     "An issue found on an upkeep visit, open until resolved.",
     ref_to("upkeep_visit"), status(ISSUE_STATUSES, "open"),
     text("description", required=True, max_length=500), day("raised_on", required=True),
-    day("resolved_on", protected=True),
-    text("resolution", max_length=500, protected=True))
+    day("resolved_on", protected=True), text("resolution", max_length=500, protected=True))
 
 UPKEEP_ENTITIES = (UPKEEP_PLAN, UPKEEP_VISIT, UPKEEP_ISSUE)
