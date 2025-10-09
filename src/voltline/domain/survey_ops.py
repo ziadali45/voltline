@@ -114,8 +114,7 @@ def resolve_followup(conn: sqlite3.Connection, followup_id: int, *,
         require_status(followup, "survey_followup",
                        ("open", "contacted"), "resolve")
         result = apply(conn, "survey_followup", followup_id, actor,
-                       status="resolved",
-                       resolved_on=resolved_on.isoformat(), resolution_note=note)
+                       status="resolved", resolved_on=resolved_on.isoformat(), resolution_note=note)
         apply(conn, "survey_response",
               as_int(followup, "survey_response_id"), actor,
               status="resolved")
@@ -158,8 +157,7 @@ def survey_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     responses = conn.execute(
         "SELECT status, COUNT(*) AS n," " COALESCE(SUM(score), 0) AS total FROM survey_responses"
         " WHERE responded_on >= ? AND responded_on <= ?"
-        " GROUP BY status",
-        (survey_period[0], survey_period[1])).fetchall()
+        " GROUP BY status", (survey_period[0], survey_period[1])).fetchall()
     followups = conn.execute(
         "SELECT status, COUNT(*) AS n FROM survey_followups"
         " WHERE due_on >= ? AND due_on <= ? GROUP BY status",
