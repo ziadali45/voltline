@@ -15,11 +15,9 @@ from voltline.specs_roadside import ISSUE_KINDS
 ROADSIDE_VERBS: tuple[Verb, ...] = (
     Verb("assistance-case", "open", "open an assistance case",
          roadside_ops.open_case, args=(
-             CUSTOMER_ID_ARG,
-             arg("--issue", required=True, choices=ISSUE_KINDS),
+             CUSTOMER_ID_ARG, arg("--issue", required=True, choices=ISSUE_KINDS),
              arg("--opened-on", date_arg, required=True),
-             arg("--site-id", int))),
-    Verb("assistance-case", "dispatch", "dispatch a provider",
+             arg("--site-id", int))), Verb("assistance-case", "dispatch", "dispatch a provider",
          roadside_ops.dispatch_provider, with_id=True, args=(
              arg("--provider", required=True),
              arg("--dispatched-on", date_arg, required=True))),
@@ -27,8 +25,7 @@ ROADSIDE_VERBS: tuple[Verb, ...] = (
          roadside_ops.resolve_case, with_id=True, args=(
              arg("--resolved-on", date_arg, required=True),
              arg("--response-minutes", int, required=True),
-             arg("--cost-cents", int, default=0))),
-    period_verb("assistance-case", "report",
+             arg("--cost-cents", int, default=0))), period_verb("assistance-case", "report",
                 "roadside cases in a period",
                 roadside_ops.roadside_report),
 )

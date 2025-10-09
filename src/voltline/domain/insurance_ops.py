@@ -270,8 +270,7 @@ def renewals_due(conn: sqlite3.Connection, today: date, *,
     renewals: list[Record] = []
     for row in rows:
         claims = conn.execute(
-            "SELECT COUNT(*) AS n,"
-            " COALESCE(SUM(settled_cents), 0) AS settled"
+            "SELECT COUNT(*) AS n," " COALESCE(SUM(settled_cents), 0) AS settled"
             " FROM insurance_claims WHERE insurance_policy_id = ?",
             (int(row["id"]),)).fetchone()
         renewals.append({

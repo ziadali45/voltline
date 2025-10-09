@@ -89,8 +89,7 @@ def resolve_case(conn: sqlite3.Connection, case_id: int, *,
                 " WHERE assistance_case_id = ?",
                 (cost_cents, case_id))
         return apply(conn, "assistance_case", case_id, actor,
-                     status="resolved",
-                     resolved_on=resolved_on.isoformat(),
+                     status="resolved", resolved_on=resolved_on.isoformat(),
                      response_minutes=response_minutes)
 
 
