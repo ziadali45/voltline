@@ -201,8 +201,7 @@ def legal_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     matters = conn.execute(
         "SELECT status, COUNT(*) AS n, SUM(exposure_cents) AS exposure"
         " FROM legal_matters WHERE opened_on >= ? AND opened_on <= ?"
-        " GROUP BY status",
-        (legal_period[0], legal_period[1])).fetchall()
+        " GROUP BY status", (legal_period[0], legal_period[1])).fetchall()
     settlements = conn.execute(
         "SELECT COUNT(*) AS n, COALESCE(SUM(amount_cents), 0) AS agreed,"
         " COALESCE(SUM(paid_cents), 0) AS paid"
