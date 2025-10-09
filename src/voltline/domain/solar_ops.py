@@ -180,10 +180,8 @@ def solar_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Generation and settlements across arrays in a period."""
     solar_period = checked_period(start, end)
     readings = conn.execute(
-        "SELECT COUNT(*) AS n,"
-        " COALESCE(SUM(generated_mwh), 0) AS generated,"
-        " COALESCE(SUM(exported_mwh), 0) AS exported"
-        " FROM generation_readings"
+        "SELECT COUNT(*) AS n," " COALESCE(SUM(generated_mwh), 0) AS generated,"
+        " COALESCE(SUM(exported_mwh), 0) AS exported" " FROM generation_readings"
         " WHERE reading_on >= ? AND reading_on <= ?",
         (solar_period[0], solar_period[1])).fetchone()
     settlements = conn.execute(
