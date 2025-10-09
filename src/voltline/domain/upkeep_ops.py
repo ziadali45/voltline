@@ -134,8 +134,7 @@ def resolve_issue(conn: sqlite3.Connection, issue_id: int, *,
                                     code="blank_resolution")
     return transition(conn, "upkeep_issue", issue_id, actor=actor,
                       allowed=("open",), target="resolved", verb="resolve",
-                      resolved_on=resolved_on.isoformat(),
-                      resolution=issue_resolution)
+                      resolved_on=resolved_on.isoformat(), resolution=issue_resolution)
 
 
 def plan_summary(conn: sqlite3.Connection, plan_id: int) -> Record:

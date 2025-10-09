@@ -19,8 +19,7 @@ ASSISTANCE_CASE = entity(
     status(CASE_STATUSES, "open"),
     enum("issue", ISSUE_KINDS, required=True, indexed=True),
     day("opened_on", required=True, indexed=True),
-    day("resolved_on", protected=True),
-    integer("response_minutes", protected=True))
+    day("resolved_on", protected=True), integer("response_minutes", protected=True))
 
 ASSISTANCE_DISPATCH = entity(
     "assistance_dispatch", "assistance_dispatches",
