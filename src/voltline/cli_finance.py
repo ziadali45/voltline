@@ -23,6 +23,8 @@ from voltline.cli_common import (
 )
 from voltline.domain import accounts, campaigns, invoicing, roaming
 from voltline.errors import ValidationError
+from voltline.specs_finance import PAYMENT_METHODS
+from voltline.specs_platform import NOTIFICATION_CHANNELS
 
 _PERIOD = (
     arg("--from", date_arg, required=True, dest="period_start",
@@ -76,7 +78,7 @@ _INVOICE_VERBS = (
          invoicing.record_payment, at=True, at_param="received_at", args=(
              CUSTOMER_ID_ARG, AMOUNT_CENTS_ARG,
              arg("--method", required=True,
-                 choices=("card", "bank_transfer", "wallet", "cash")),
+                 choices=PAYMENT_METHODS),
              arg("--invoice-id", int), arg("--reference"))),
     Verb("payment", "refund", "reverse a payment",
          invoicing.refund_payment, with_id=True),
@@ -139,7 +141,7 @@ _ACCESS_VERBS = (
              arg("--outcome", required=True, choices=("updated", "failed"),
                  positional=True),)), Verb("notification", "queue", "queue a customer notification",
          campaigns.queue_notification, args=(
-             CUSTOMER_ID_ARG, arg("--channel", required=True, choices=("email", "sms", "push")),
+             CUSTOMER_ID_ARG, arg("--channel", required=True, choices=NOTIFICATION_CHANNELS),
              arg("--template", required=True), arg("--payload-summary"))),
     Verb("notification", "mark", "record a delivery outcome",
          campaigns.mark_notification, with_id=True, args=(
