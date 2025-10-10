@@ -10,12 +10,13 @@ from voltline.cli_common import (
     period_verb,
 )
 from voltline.domain import forecast_ops
+from voltline.specs_forecast import SCENARIOS
 
 FORECAST_VERBS: tuple[Verb, ...] = (
     Verb("demand-forecast", "draft", "draft a forecast",
          forecast_ops.draft_forecast, args=(
              SITE_ID_ARG, arg("--scenario", required=True,
-                 choices=("base", "high", "low")),
+                 choices=SCENARIOS),
              arg("--month", date_arg, required=True),
              arg("--forecast-sessions", int, required=True),
              arg("--forecast-kwh", int, required=True))),

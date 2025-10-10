@@ -13,12 +13,13 @@ from voltline.cli_common import (
     today_verb,
 )
 from voltline.domain import identity_ops
+from voltline.specs_identity import DOCUMENT_KINDS
 
 IDENTITY_VERBS: tuple[Verb, ...] = (
     Verb("identity-check", "submit", "submit an identity check",
          identity_ops.submit_check, args=(
              CUSTOMER_ID_ARG, arg("--document-kind", required=True,
-                 choices=("passport", "driving_licence", "national_id")),
+                 choices=DOCUMENT_KINDS),
              arg("--document-ref", required=True),
              arg("--submitted-on", date_arg, required=True))),
     Verb("identity-check", "attach", "attach a document to a check",
