@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from voltline.cli_common import Verb, arg, date_arg, period_verb
 from voltline.domain import onboarding_ops
+from voltline.specs_onboarding import CHECK_KINDS
 
 ONBOARDING_VERBS: tuple[Verb, ...] = (
     Verb("partner-onboarding", "start", "start onboarding",
@@ -13,8 +14,7 @@ ONBOARDING_VERBS: tuple[Verb, ...] = (
              arg("--started-on", date_arg, required=True))),
     Verb("partner-onboarding", "add-check", "add a check",
          onboarding_ops.add_check, with_id=True, args=(
-             arg("--kind", required=True, choices=("identity", "banking", "contract",
-                          "site_survey", "training", "insurance")),
+             arg("--kind", required=True, choices=CHECK_KINDS),
              arg("--owner", required=True), arg("--due-on", date_arg, required=True))),
     Verb("onboarding-check", "decide", "decide a check",
          onboarding_ops.decide_check, with_id=True, args=(

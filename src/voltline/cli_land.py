@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from voltline.cli_common import Verb, arg, bool_arg, date_arg, period_verb
 from voltline.domain import land_ops
+from voltline.specs_land import CHECK_KINDS
 
 LAND_VERBS: tuple[Verb, ...] = (
     Verb("land-parcel", "identify", "record a parcel",
@@ -17,8 +18,7 @@ LAND_VERBS: tuple[Verb, ...] = (
              arg("--status", required=True, choices=("evaluating", "offered", "rejected")),)),
     Verb("land-parcel", "add-check", "add a diligence check",
          land_ops.add_check, with_id=True, args=(
-             arg("--kind", required=True, choices=("title", "grid_capacity", "planning",
-                          "environmental", "access", "flood_risk")),
+             arg("--kind", required=True, choices=CHECK_KINDS),
              arg("--owner", required=True), arg("--due-on", date_arg, required=True))),
     Verb("due-diligence-item", "complete", "complete a check",
          land_ops.complete_check, with_id=True, args=(

@@ -13,12 +13,13 @@ from voltline.cli_common import (
     today_verb,
 )
 from voltline.domain import parking_ops
+from voltline.specs_parking import FINE_REASONS, PERMIT_TYPES
 
 PARKING_VERBS: tuple[Verb, ...] = (
     Verb("parking-permit", "issue", "issue a parking permit",
          parking_ops.issue_permit, args=(
              SITE_ID_ARG, arg("--plate", required=True), arg("--permit-type", required=True,
-                 choices=("resident", "staff", "visitor", "contractor")),
+                 choices=PERMIT_TYPES),
              arg("--starts-on", date_arg, required=True),
              arg("--expires-on", date_arg, required=True), arg("--fee-cents", int, default=0),
              arg("--customer-id", int))),
@@ -34,8 +35,7 @@ PARKING_VERBS: tuple[Verb, ...] = (
     Verb("parking-fine", "issue", "fine a plate",
          parking_ops.issue_fine, args=(
              SITE_ID_ARG, arg("--plate", required=True), arg("--reason", required=True,
-                 choices=("overstay", "not_charging", "no_permit",
-                          "bay_blocked")),
+                 choices=FINE_REASONS),
              arg("--amount-cents", int, required=True), arg("--issued-on", date_arg, required=True),
              arg("--customer-id", int))), Verb("parking-fine", "pay", "settle a fine in full",
          parking_ops.pay_fine, with_id=True, args=(
