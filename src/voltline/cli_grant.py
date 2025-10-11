@@ -12,7 +12,6 @@ from voltline.cli_common import (
     today_verb,
 )
 from voltline.domain import grant_ops
-from voltline.specs_competitor import SURVEY_STATUSES
 
 GRANT_VERBS: tuple[Verb, ...] = (
     Verb("grant-programme", "open-programme", "create a grant programme",
@@ -24,7 +23,7 @@ GRANT_VERBS: tuple[Verb, ...] = (
              arg("--closes-on", date_arg, required=True))),
     Verb("grant-programme", "set-status", "open or close a programme",
          grant_ops.set_programme_status, with_id=True, args=(
-             arg("--status", required=True, choices=SURVEY_STATUSES),)),
+             arg("--status", required=True, choices=("open", "closed")),)),
     Verb("grant-programme", "claim", "submit a claim for a site",
          grant_ops.submit_claim, with_id=True, args=(
              SITE_ID_ARG, arg("--eligible-cents", int, required=True),
