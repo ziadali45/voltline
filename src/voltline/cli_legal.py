@@ -11,13 +11,13 @@ from voltline.cli_common import (
     today_verb,
 )
 from voltline.domain import legal_ops
+from voltline.specs_legal import DEADLINE_KINDS, MATTER_TYPES
 
 LEGAL_VERBS: tuple[Verb, ...] = (
     Verb("legal-matter", "open-matter", "open a legal matter",
          legal_ops.open_matter, args=(
              arg("--title", required=True), arg("--matter-type", required=True,
-                 choices=("contract", "employment", "property",
-                          "regulatory", "debt_recovery", "injury")),
+                 choices=MATTER_TYPES),
              arg("--counsel", required=True),
              arg("--opened-on", date_arg, required=True), arg("--exposure-cents", int, default=0),
              arg("--customer-id", int), arg("--site-id", int))),
@@ -28,8 +28,7 @@ LEGAL_VERBS: tuple[Verb, ...] = (
              arg("--closed-on", date_arg))),
     Verb("legal-matter", "add-deadline", "add a court deadline",
          legal_ops.add_deadline, with_id=True, args=(
-             arg("--kind", required=True, choices=("filing", "hearing", "disclosure",
-                          "payment", "appeal")),
+             arg("--kind", required=True, choices=DEADLINE_KINDS),
              arg("--description", required=True), arg("--due-on", date_arg, required=True))),
     Verb("court-deadline", "meet", "mark a deadline met",
          legal_ops.meet_deadline, with_id=True, args=(
