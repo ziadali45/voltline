@@ -12,6 +12,7 @@ from voltline.cli_common import (
     today_verb,
 )
 from voltline.domain import media_ops
+from voltline.specs_media import ASSET_KINDS
 
 MEDIA_VERBS: tuple[Verb, ...] = (
     Verb("press-enquiry", "log", "log a press enquiry",
@@ -27,7 +28,7 @@ MEDIA_VERBS: tuple[Verb, ...] = (
              arg("--declined", bool_arg, default=False))),
     Verb("media-asset", "register", "register a media asset",
          media_ops.register_asset, args=(
-             arg("--kind", required=True, choices=("photo", "video", "graphic", "document")),
+             arg("--kind", required=True, choices=ASSET_KINDS),
              arg("--title", required=True),
              arg("--storage-ref", required=True),
              arg("--rights-expire-on", date_arg, required=True),
