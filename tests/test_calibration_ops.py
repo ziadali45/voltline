@@ -213,8 +213,7 @@ def test_calibration_report(conn: sqlite3.Connection, network: dict[str, Record]
     _reading(conn, rid(failed), 90, 10_000_000)
     calibration_ops.complete_calibration(
         conn, rid(failed), actor=ACTOR, performed_on=date(2026, 12, 12))
-    report = calibration_ops.calibration_report(
-        conn, *DECEMBER)
+    report = calibration_ops.calibration_report( conn, *DECEMBER)
     assert report["calibrations"] == 2
     assert report["by_status"] == {"passed": 1, "failed": 1}
     assert report["pass_permille"] == 500
