@@ -15,8 +15,7 @@ from voltline.store import Record, rid
 
 
 def test_sign_off_gate(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    project = decommission_ops.plan_decommission(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    project = decommission_ops.plan_decommission( conn, actor=ACTOR, site_id=rid(network["site"]),
         reason="lease ended", starts_on=date(2026, 12, 1),
         budget_cents=500_000)
     removal = decommission_ops.add_removal(

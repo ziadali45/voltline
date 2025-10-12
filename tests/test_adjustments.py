@@ -70,8 +70,7 @@ def test_credit_note_refusals(conn: sqlite3.Connection, network: dict[str, Recor
 
 def _paid_invoice(conn: sqlite3.Connection, network: dict[str, Record]) -> tuple[Record, Record]:
     paid_invoice = issued_invoice(conn, network)
-    payment = invoicing.record_payment(
-        conn, actor=ACTOR, customer_id=rid(network["customer"]),
+    payment = invoicing.record_payment( conn, actor=ACTOR, customer_id=rid(network["customer"]),
         amount_cents=950, method="card", invoice_id=rid(paid_invoice),
         reference="PAY-ADJ-1")
     return paid_invoice, payment

@@ -74,8 +74,7 @@ def test_contacts_and_write_off(conn: sqlite3.Connection, network: dict[str, Rec
         conn, rid(case), actor=ACTOR, reason="debtor untraceable",
         closed_on=date(2027, 3, 1))
     assert written["status"] == "written_off"
-    report = debt_ops.debt_report(
-        conn, *DECEMBER)
+    report = debt_ops.debt_report( conn, *DECEMBER)
     assert report["balance_cents"] == 10_000
 
 
