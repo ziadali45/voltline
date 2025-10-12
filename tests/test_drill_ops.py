@@ -26,8 +26,7 @@ def test_drill_and_finding(conn: sqlite3.Connection, network: dict[str, Record])
     closed = drill_ops.close_finding(
         conn, rid(finding), actor=ACTOR, done_on=date(2026, 12, 20))
     assert closed["status"] == "done"
-    report = drill_ops.drill_report(
-        conn, *DECEMBER)
+    report = drill_ops.drill_report( conn, *DECEMBER)
     assert report["mean_score"] == 82
     assert report["participants"] == 24
 

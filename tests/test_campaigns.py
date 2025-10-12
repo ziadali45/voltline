@@ -92,8 +92,7 @@ def test_duplicate_enrolment_refused(
 
 
 def test_notifications(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    queued = campaigns.queue_notification(
-        conn, actor=ACTOR, customer_id=rid(network["customer"]),
+    queued = campaigns.queue_notification( conn, actor=ACTOR, customer_id=rid(network["customer"]),
         channel="email", template="session_complete", payload_summary="20 kWh",
     )
     assert queued["status"] == "queued"
@@ -102,8 +101,7 @@ def test_notifications(conn: sqlite3.Connection, network: dict[str, Record]) -> 
     assert sent["sent_at"] is not None
     with pytest.raises(StateError):
         campaigns.mark_notification(conn, rid(queued), "failed", actor=ACTOR)
-    second = campaigns.queue_notification(
-        conn, actor=ACTOR, customer_id=rid(network["customer"]),
+    second = campaigns.queue_notification( conn, actor=ACTOR, customer_id=rid(network["customer"]),
         channel="sms", template="fault_alert",
     )
     with pytest.raises(ValidationError):

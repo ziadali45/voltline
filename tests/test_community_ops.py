@@ -25,8 +25,7 @@ def test_event_and_sponsorship(conn: sqlite3.Connection, network: dict[str, Reco
     decided = community_ops.decide_sponsorship(
         conn, rid(sponsorship), actor=ACTOR, approved=True)
     assert decided["status"] == "active"
-    report = community_ops.community_report(
-        conn, *DECEMBER)
+    report = community_ops.community_report( conn, *DECEMBER)
     assert report["attendees"] == 85
     assert report["sponsorship_cents"] == 50_000
 
