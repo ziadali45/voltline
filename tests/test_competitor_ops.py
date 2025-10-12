@@ -33,8 +33,7 @@ def test_market_position(conn: sqlite3.Connection) -> None:
     assert position["median_cents_per_kwh"] == 55
     assert position["cheaper_rivals"] == 2
     assert position["reference_percentile"] == 50
-    report = competitor_ops.competitor_report(
-        conn, *DECEMBER)
+    report = competitor_ops.competitor_report( conn, *DECEMBER)
     assert report["mean_price_cents_per_kwh"] == 55
 
 

@@ -12,8 +12,7 @@ from voltline.store import Record, rid
 
 
 def test_audit_barrier_overdue(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    audit = accessibility_ops.schedule_audit(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    audit = accessibility_ops.schedule_audit( conn, actor=ACTOR, site_id=rid(network["site"]),
         auditor="AccessCo", scheduled_on=date(2026, 12, 5))
     accessibility_ops.complete_audit(
         conn, rid(audit), actor=ACTOR,

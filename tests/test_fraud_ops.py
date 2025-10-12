@@ -86,8 +86,7 @@ def test_close_case(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
 
 def _hold(conn: sqlite3.Connection, network: dict[str, Record],
           **kw: object) -> Record:
-    hold_values: dict[str, object] = {
-        "actor": ACTOR, "customer_id": rid(network["customer"]),
+    hold_values: dict[str, object] = { "actor": ACTOR, "customer_id": rid(network["customer"]),
         "kind": "charging", "reason": "velocity investigation",
         "placed_on": date(2026, 12, 10),
         "expires_on": date(2026, 12, 24), **kw}
@@ -139,8 +138,7 @@ def test_customer_risk_and_report(conn: sqlite3.Connection, network: dict[str, R
     fraud_ops.close_case(
         conn, rid(case), actor=ACTOR, outcome="cleared",
         closed_on=date(2026, 12, 20), outcome_note="Legitimate fleet use")
-    report = fraud_ops.fraud_report(
-        conn, *DECEMBER)
+    report = fraud_ops.fraud_report( conn, *DECEMBER)
     assert report["cases"] == 1
     assert report["confirmed_permille"] == 0
     assert report["signals_by_source"] == {"rule_engine": 1}
