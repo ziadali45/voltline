@@ -94,8 +94,7 @@ def test_maintenance_fault_linkage(conn: sqlite3.Connection, network: dict[str, 
     unlinked_job = seeded_job(conn, link_point, "Preventive check",
                               date(2026, 12, 9), "Ada", 2_000)
     faults.cancel_maintenance(conn, rid(unlinked_job), actor=ACTOR)
-    link_report = maintenance_outcomes.fault_linkage(
-        conn, *DECEMBER)
+    link_report = maintenance_outcomes.fault_linkage( conn, *DECEMBER)
     link_lead = link_report["severities"][0]
     assert link_lead["severity"] == "critical" and link_lead["jobs"] == 1
     assert link_lead["actual_vs_estimate_permille"] == 1500

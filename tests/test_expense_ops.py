@@ -83,8 +83,7 @@ def test_expense_guards_and_booking(conn: sqlite3.Connection) -> None:
     cancelled = expense_ops.cancel_booking(
         conn, rid(booking), actor=ACTOR)
     assert cancelled["status"] == "cancelled"
-    report = expense_ops.expense_report(
-        conn, *DECEMBER)
+    report = expense_ops.expense_report( conn, *DECEMBER)
     assert report["claim_count"] == 1
 
 

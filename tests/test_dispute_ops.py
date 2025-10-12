@@ -20,8 +20,7 @@ T0 = datetime(2026, 12, 12, 10, 0, tzinfo=UTC)
 def _paid_invoice(conn: sqlite3.Connection,
                   network: dict[str, Record]) -> tuple[Record, Record]:
     invoice = issued_invoice(conn, network)
-    payment = invoicing.record_payment(
-        conn, actor=ACTOR, customer_id=rid(network["customer"]),
+    payment = invoicing.record_payment( conn, actor=ACTOR, customer_id=rid(network["customer"]),
         amount_cents=950, method="card", invoice_id=rid(invoice),
         received_at=T0 - timedelta(days=2))
     return invoice, payment
@@ -167,8 +166,7 @@ def test_deadlines_report_and_customer_history(
     overdue = dispute_ops.dispute_deadlines(conn, at=T0 + timedelta(days=9))
     assert overdue["overdue"] == 1
 
-    report = dispute_ops.dispute_report(
-        conn, *DECEMBER)
+    report = dispute_ops.dispute_report( conn, *DECEMBER)
     assert report["opened_cases"] == 1
     assert report["open_amount_cents"] == 950
     assert report["win_permille"] is None

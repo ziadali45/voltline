@@ -297,8 +297,7 @@ def test_connectivity_report(conn: sqlite3.Connection, network: dict[str, Record
     connectivity_ops.detect_outages(conn, actor=ACTOR, at=at(10, 9))
     connectivity_ops.restore_connectivity(conn, rid(silent), actor=ACTOR,
                                           cause="power", at=at(10, 10))
-    report = connectivity_ops.connectivity_report(
-        conn, *DECEMBER)
+    report = connectivity_ops.connectivity_report( conn, *DECEMBER)
     assert report["commands"] == 2
     assert report["commands_by_status"] == {"acknowledged": 1, "queued": 1}
     assert report["acknowledgement_permille"] == 500

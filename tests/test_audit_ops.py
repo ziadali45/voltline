@@ -15,8 +15,7 @@ from voltline.store import Record, rid
 
 
 def _audit(conn: sqlite3.Connection, network: dict[str, Record]) -> Record:
-    audit = audit_ops.plan_audit(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    audit = audit_ops.plan_audit( conn, actor=ACTOR, site_id=rid(network["site"]),
         scope="cash handling", lead_auditor="Priya Nair",
         planned_on=date(2026, 12, 1))
     return audit_ops.start_audit(
@@ -77,8 +76,7 @@ def test_accept_overdue_and_summary(conn: sqlite3.Connection, network: dict[str,
     assert summary["findings"] == 2
     assert summary["findings_by_severity"] == {"critical": 1, "low": 1}
     assert summary["actions_done_permille"] == 0
-    report = audit_ops.audit_report(
-        conn, *DECEMBER)
+    report = audit_ops.audit_report( conn, *DECEMBER)
     assert report["findings"] == 2
     assert report["verified_permille"] == 0
 
