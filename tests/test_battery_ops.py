@@ -63,8 +63,7 @@ def test_repurpose_destination_floor(conn: sqlite3.Connection) -> None:
     assert completed["status"] == "completed"
     fleet = battery_ops.fleet_health(conn)
     assert fleet["by_grade"] == {"C": 1}
-    report = battery_ops.battery_report(
-        conn, *DECEMBER)
+    report = battery_ops.battery_report( conn, *DECEMBER)
     assert report["below_vehicle_permille"] == 1000
 
 

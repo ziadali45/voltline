@@ -62,8 +62,7 @@ def test_accept_due_list_and_report(conn: sqlite3.Connection) -> None:
         conn, date(2026, 12, 20), within_days=14)
     assert due["vuln_count"] == 1
     assert due["due"][0]["cve_id"] == "CVE-2026-1003"
-    report = security_ops.security_report(
-        conn, *DECEMBER)
+    report = security_ops.security_report( conn, *DECEMBER)
     assert report["vulnerabilities"] == 2
     assert report["by_severity"] == {"high": 1, "low": 1}
 
