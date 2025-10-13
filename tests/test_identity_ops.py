@@ -15,8 +15,7 @@ from voltline.store import Record, rid
 
 
 def _check(conn: sqlite3.Connection, network: dict[str, Record]) -> Record:
-    return identity_ops.submit_check(
-        conn, actor=ACTOR, customer_id=rid(network["customer"]),
+    return identity_ops.submit_check( conn, actor=ACTOR, customer_id=rid(network["customer"]),
         document_kind="driving_licence", document_ref="DL-1234",
         submitted_on=date(2026, 12, 1))
 
@@ -58,8 +57,7 @@ def test_rejection_and_report(conn: sqlite3.Connection, network: dict[str, Recor
         reviewed_on=date(2026, 12, 2), approved=False,
         notes="Document image unreadable")
     assert review["status"] == "rejected"
-    report = identity_ops.identity_report(
-        conn, *DECEMBER)
+    report = identity_ops.identity_report( conn, *DECEMBER)
     assert report["approval_permille"] == 0
     assert report["by_document_kind"] == {"driving_licence": 1}
 
@@ -84,8 +82,7 @@ def test_identity_cli(db_path: Path, cli_network: dict[str, int]) -> None:
 
 def test_identity_guards_and_expiring(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     with pytest.raises(ValidationError) as kind:
-        identity_ops.submit_check(
-            conn, actor=ACTOR, customer_id=rid(network["customer"]),
+        identity_ops.submit_check( conn, actor=ACTOR, customer_id=rid(network["customer"]),
             document_kind="library_card", document_ref="L-1",
             submitted_on=date(2026, 12, 1))
     assert kind.value.code == "bad_document_kind"

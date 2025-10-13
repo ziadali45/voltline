@@ -43,8 +43,7 @@ def test_acquisition_gate(conn: sqlite3.Connection) -> None:
         completed_on=date(2026, 12, 18), finding="Title clean")
     acquired = land_ops.acquire_parcel(conn, rid(parcel), actor=ACTOR)
     assert acquired["status"] == "acquired"
-    report = land_ops.land_report(
-        conn, *DECEMBER)
+    report = land_ops.land_report( conn, *DECEMBER)
     assert report["checks_passed_permille"] == 1000
 
 

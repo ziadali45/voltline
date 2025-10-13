@@ -49,8 +49,7 @@ def test_permit_lifecycle_and_overlap(conn: sqlite3.Connection, network: dict[st
 def test_fine_shield_and_appeal(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     _permit(conn, network)
     with pytest.raises(StateError) as shield:
-        parking_ops.issue_fine(
-            conn, actor=ACTOR, site_id=rid(network["site"]),
+        parking_ops.issue_fine( conn, actor=ACTOR, site_id=rid(network["site"]),
             plate="ABC123", reason="no_permit", amount_cents=2500,
             issued_on=date(2026, 12, 10))
     assert shield.value.code == "permit_holder"
@@ -87,8 +86,7 @@ def test_obstructions_and_blockers(conn: sqlite3.Connection, network: dict[str, 
     blockers = parking_ops.repeat_blockers(conn, minimum=2)
     assert blockers["plate_count"] == 1
     assert blockers["plates"][0]["reports"] == 2
-    report = parking_ops.parking_report(
-        conn, *DECEMBER)
+    report = parking_ops.parking_report( conn, *DECEMBER)
     assert report["obstruction_count"] == 2
 
 
