@@ -116,8 +116,7 @@ def test_void_refused_after_payment(
     part_paid_invoice = generated_invoice(conn, network)
     part_paid_invoice_id = rid(part_paid_invoice)
     invoicing.issue_invoice(conn, part_paid_invoice_id, actor=ACTOR)
-    invoicing.record_payment(
-        conn, actor=ACTOR, customer_id=rid(network["customer"]),
+    invoicing.record_payment( conn, actor=ACTOR, customer_id=rid(network["customer"]),
         amount_cents=100, method="cash", invoice_id=part_paid_invoice_id,
     )
     with pytest.raises(ConflictError):
