@@ -12,8 +12,7 @@ from voltline.store import Record, rid
 
 
 def test_claim_releases_item(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    item = lostproperty_ops.log_item(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    item = lostproperty_ops.log_item( conn, actor=ACTOR, site_id=rid(network["site"]),
         description="blue umbrella", found_by="Attendant",
         found_on=date(2026, 12, 3))
     assert str(item["dispose_after"]) == "2027-03-03"

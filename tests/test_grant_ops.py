@@ -78,8 +78,7 @@ def test_tranches_release_to_paid(conn: sqlite3.Connection, network: dict[str, R
         conn, rid(second), actor=ACTOR, released_on=date(2027, 4, 2))
     summary = grant_ops.programme_summary(conn, rid(programme))
     assert summary["paid_cents"] == 200000
-    report = grant_ops.grant_report(
-        conn, *DECEMBER)
+    report = grant_ops.grant_report( conn, *DECEMBER)
     assert report["grant_permille"] == 400
 
 

@@ -58,8 +58,7 @@ def test_settlement_completes_matter(conn: sqlite3.Connection) -> None:
     done = legal_ops.pay_settlement(
         conn, rid(settlement), actor=ACTOR, amount_cents=60_000)
     assert done["status"] == "completed"
-    report = legal_ops.legal_report(
-        conn, *DECEMBER)
+    report = legal_ops.legal_report( conn, *DECEMBER)
     assert report["settled_permille"] == 1000
 
 

@@ -73,8 +73,7 @@ def test_offer_outside_constraint_refused(conn: sqlite3.Connection,
                                           network: dict[str, Record]) -> None:
     cap = _constraint(conn, network)
     with pytest.raises(ConflictError, match="outside the constraint"):
-        grid_ops.offer_flexibility(
-            conn, actor=ACTOR, site_id=rid(network["site"]),
+        grid_ops.offer_flexibility( conn, actor=ACTOR, site_id=rid(network["site"]),
             direction="reduce", offered_kw=50, price_cents_per_kw=20,
             starts_at=datetime(2026, 12, 10, 16, tzinfo=UTC), ends_at=END,
             grid_constraint_id=rid(cap))
