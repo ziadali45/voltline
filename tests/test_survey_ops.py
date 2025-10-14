@@ -56,8 +56,7 @@ def test_survey_guards(conn: sqlite3.Connection) -> None:
             conn, rid(campaign), actor=ACTOR, score=8,
             responded_on=date(2027, 1, 5))
     assert window.value.code == "response_outside_window"
-    report = survey_ops.survey_report(
-        conn, *DECEMBER)
+    report = survey_ops.survey_report( conn, *DECEMBER)
     assert report["response_count"] == 0
 
 

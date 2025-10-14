@@ -99,8 +99,7 @@ def test_cert_expiry_and_report(conn: sqlite3.Connection, network: dict[str, Rec
     assert soon["terminal_count"] == 1
     terminal_ops.close_settlement(
         conn, rid(terminal), actor=ACTOR, settlement_day=SOLD)
-    report = terminal_ops.terminal_report(
-        conn, *DECEMBER)
+    report = terminal_ops.terminal_report( conn, *DECEMBER)
     assert report["gross_cents"] == 10000
     assert report["net_cents"] == 9850
 

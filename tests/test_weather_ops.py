@@ -19,13 +19,11 @@ def test_closure_downtime(conn: sqlite3.Connection, network: dict[str, Record]) 
         conn, actor=ACTOR, kind="storm", severity="warning",
         region="Cairo", starts_on=date(2026, 12, 10),
         ends_on=date(2026, 12, 12))
-    closure = weather_ops.close_site(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    closure = weather_ops.close_site( conn, actor=ACTOR, site_id=rid(network["site"]),
         reason="Flooding in bays", closed_on=date(2026, 12, 10),
         weather_alert_id=rid(alert))
     with pytest.raises(StateError) as again:
-        weather_ops.close_site(
-            conn, actor=ACTOR, site_id=rid(network["site"]),
+        weather_ops.close_site( conn, actor=ACTOR, site_id=rid(network["site"]),
             reason="Still flooded", closed_on=date(2026, 12, 11))
     assert again.value.code == "site_already_closed"
     weather_ops.reopen_site(
@@ -33,8 +31,7 @@ def test_closure_downtime(conn: sqlite3.Connection, network: dict[str, Record]) 
     swept = weather_ops.sweep_alerts(
         conn, actor=ACTOR, today=date(2026, 12, 13))
     assert swept["expired"] == 1
-    report = weather_ops.weather_report(
-        conn, *DECEMBER)
+    report = weather_ops.weather_report( conn, *DECEMBER)
     assert report["downtime_days"] == 3
 
 
