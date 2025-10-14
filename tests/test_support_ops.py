@@ -146,8 +146,7 @@ def test_ticket_report_and_customer_history(
         conn, rid(ticket), actor=ACTOR, resolution="Cable replaced.",
         at=T0 + timedelta(hours=2))
     _open(conn, network, subject="App login loop", category="account")
-    report = support_ops.ticket_report(
-        conn, *DECEMBER)
+    report = support_ops.ticket_report( conn, *DECEMBER)
     assert report["opened"] == 2
     assert report["by_category"] == {"cannot_charge": 1, "account": 1}
     assert report["median_first_response_minutes"] == 30
