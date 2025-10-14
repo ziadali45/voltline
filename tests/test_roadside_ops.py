@@ -12,8 +12,7 @@ from voltline.store import Record, rid
 
 
 def test_case_lifecycle(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    case = roadside_ops.open_case(
-        conn, actor=ACTOR, customer_id=rid(network["customer"]),
+    case = roadside_ops.open_case( conn, actor=ACTOR, customer_id=rid(network["customer"]),
         issue="flat_battery", opened_on=date(2026, 12, 10),
         site_id=rid(network["site"]))
     roadside_ops.dispatch_provider(

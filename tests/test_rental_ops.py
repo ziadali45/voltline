@@ -15,8 +15,7 @@ from voltline.store import Record, rid
 
 
 def test_booking_charge_and_damage(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    vehicle = rental_ops.add_vehicle(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    vehicle = rental_ops.add_vehicle( conn, actor=ACTOR, site_id=rid(network["site"]),
         plate="rent1", model="City EV", daily_rate_cents=5000)
     booking = rental_ops.book_vehicle(
         conn, rid(vehicle), actor=ACTOR, customer_id=rid(network["customer"]),
@@ -34,8 +33,7 @@ def test_booking_charge_and_damage(conn: sqlite3.Connection, network: dict[str, 
         conn, rid(booking), actor=ACTOR, description="Scuffed bumper",
         repair_cents=8000, reported_on=date(2026, 12, 12))
     rental_ops.charge_damage(conn, rid(damage), actor=ACTOR)
-    report = rental_ops.rental_report(
-        conn, *DECEMBER)
+    report = rental_ops.rental_report( conn, *DECEMBER)
     assert report["charged_cents"] == 23_000
 
 

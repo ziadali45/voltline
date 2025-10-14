@@ -27,8 +27,7 @@ def test_failed_inspection(conn: sqlite3.Connection, network: dict[str, Record])
         conn, int(remediation["id"]), actor=ACTOR,
         done_on=date(2026, 12, 20))
     assert done["status"] == "done"
-    report = signage_ops.signage_report(
-        conn, *DECEMBER)
+    report = signage_ops.signage_report( conn, *DECEMBER)
     assert report["pass_permille"] == 0
 
 

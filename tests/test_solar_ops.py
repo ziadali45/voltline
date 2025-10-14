@@ -65,8 +65,7 @@ def test_settlement_prices_export(conn: sqlite3.Connection, network: dict[str, R
     paid = solar_ops.pay_settlement(
         conn, rid(settlement), actor=ACTOR, paid_on=date(2027, 1, 15))
     assert paid["status"] == "paid"
-    report = solar_ops.solar_report(
-        conn, *DECEMBER)
+    report = solar_ops.solar_report( conn, *DECEMBER)
     assert report["settled_cents"] == 1200
     assert report["generated_mwh"] == 400_000_000
 

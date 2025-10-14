@@ -124,8 +124,7 @@ def test_accept_then_fulfil_closes_wait_and_charges(
 def test_decline_requeues_until_offer_allowance_ends(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    queue_ops.set_queue_policy(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    queue_ops.set_queue_policy( conn, actor=ACTOR, site_id=rid(network["site"]),
         max_offers_per_entry=2, offer_ttl_minutes=5)
     entry = _join(conn, network)
     first = _offer(conn, network, minutes=1)
@@ -148,8 +147,7 @@ def test_decline_requeues_until_offer_allowance_ends(
 def test_expire_sweep_requeues_then_closes_and_late_answer_refused(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    queue_ops.set_queue_policy(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    queue_ops.set_queue_policy( conn, actor=ACTOR, site_id=rid(network["site"]),
         max_offers_per_entry=2, offer_ttl_minutes=5)
     entry = _join(conn, network)
     first = _offer(conn, network, minutes=0)
