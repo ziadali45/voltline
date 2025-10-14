@@ -24,8 +24,7 @@ def test_vcs25_connector_standard(conn: sqlite3.Connection, network: dict[str, R
 def test_vm11_make(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     make_many(conn, 'vehicle', {'make': 'Tesla', 'battery_capacity_kwh': 82},
         {'make': 'Tesla', 'battery_capacity_kwh': 104},
-        {'make': 'Nissan', 'battery_capacity_kwh': 206},
-        customer_id=rid(network['customer']))
+        {'make': 'Nissan', 'battery_capacity_kwh': 206}, customer_id=rid(network['customer']))
     report = splits_people_b.vehicle_make_split(conn)
     expect_rows(report, "vehicle_make_rows", "make",
         {
@@ -39,8 +38,7 @@ def test_vbckb32_battery_capacity_kwh_band(
     ) -> None:
     make_many(conn, 'vehicle', {'battery_capacity_kwh': 58},
         {'battery_capacity_kwh': 132},
-        {'battery_capacity_kwh': 140},
-        customer_id=rid(network['customer']))
+        {'battery_capacity_kwh': 140}, customer_id=rid(network['customer']))
     report = splits_people_b.vehicle_battery_capacity_kwh_band_split(conn)
     expect_rows(report, "vehicle_battery_capacity_kwh_band_rows", "battery_capacity_kwh_band",
         {
@@ -53,8 +51,7 @@ def test_vbckb32_battery_capacity_kwh_band(
 def test_vmckb25_max_charge_kw_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     make_many(conn, 'vehicle', {'max_charge_kw': 82, 'battery_capacity_kwh': 166},
         {'max_charge_kw': 88, 'battery_capacity_kwh': 212},
-        {'max_charge_kw': 330, 'battery_capacity_kwh': 418},
-        customer_id=rid(network['customer']))
+        {'max_charge_kw': 330, 'battery_capacity_kwh': 418}, customer_id=rid(network['customer']))
     report = splits_people_b.vehicle_max_charge_kw_band_split(conn)
     expect_rows(report, "vehicle_max_charge_kw_band_rows", "max_charge_kw_band",
         {

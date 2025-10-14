@@ -64,8 +64,7 @@ def test_roaming_summary(conn: sqlite3.Connection, network: dict[str, Record]) -
 def test_overdue_and_maintenance_reports(
     conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record
 ) -> None:
-    invoice = invoicing.generate_invoice(
-        conn, actor=ACTOR, customer_id=rid(network["customer"]),
+    invoice = invoicing.generate_invoice( conn, actor=ACTOR, customer_id=rid(network["customer"]),
         period_start=DEC[0], period_end=DEC[1], due_days=5,
     )
     invoicing.issue_invoice(conn, rid(invoice), actor=ACTOR)
