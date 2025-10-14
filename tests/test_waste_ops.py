@@ -27,8 +27,7 @@ def test_recycling_rate(conn: sqlite3.Connection, network: dict[str, Record]) ->
     waste_ops.record_collection(
         conn, rid(recycling), actor=ACTOR,
         collected_on=date(2026, 12, 8), weight_kg=100)
-    report = waste_ops.waste_report(
-        conn, *DECEMBER)
+    report = waste_ops.waste_report( conn, *DECEMBER)
     assert report["recycling_permille"] == 250
 
 

@@ -15,8 +15,7 @@ from voltline.store import Record, rid
 
 
 def test_tour_capacity(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    tour = tours_ops.schedule_tour(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    tour = tours_ops.schedule_tour( conn, actor=ACTOR, site_id=rid(network["site"]),
         guide="Guide Gail", tour_on=date(2026, 12, 12), capacity=10)
     tours_ops.book_visitor(
         conn, rid(tour), actor=ACTOR, name="School group",
