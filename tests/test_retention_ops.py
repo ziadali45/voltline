@@ -12,8 +12,7 @@ from voltline.store import Record, rid
 
 
 def test_offer_acceptance_saves(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    risk = retention_ops.flag_risk(
-        conn, actor=ACTOR, customer_id=rid(network["customer"]),
+    risk = retention_ops.flag_risk( conn, actor=ACTOR, customer_id=rid(network["customer"]),
         risk_score=820, signal="no session in 60 days",
         flagged_on=date(2026, 12, 1))
     offer = retention_ops.make_offer(
@@ -26,8 +25,7 @@ def test_offer_acceptance_saves(conn: sqlite3.Connection, network: dict[str, Rec
         "SELECT status FROM churn_risks WHERE id = ?",
         (rid(risk),)).fetchone()["status"]
     assert status == "saved"
-    report = retention_ops.retention_report(
-        conn, *DECEMBER)
+    report = retention_ops.retention_report( conn, *DECEMBER)
     assert report["acceptance_permille"] == 1000
     assert report["discount_cents"] == 2000
 
