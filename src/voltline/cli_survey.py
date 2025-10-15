@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from voltline.cli_common import Verb, arg, date_arg, period_verb
 from voltline.domain import survey_ops
+from voltline.specs_survey import CAMPAIGN_KINDS
 
 SURVEY_VERBS: tuple[Verb, ...] = (
     Verb("survey-campaign", "create-campaign", "create a campaign",
          survey_ops.create_campaign, args=(
              arg("--title", required=True), arg("--kind", required=True,
-                 choices=("nps", "satisfaction", "post_install",
-                          "churn")),
+                 choices=CAMPAIGN_KINDS),
              arg("--opens-on", date_arg, required=True),
              arg("--closes-on", date_arg, required=True),
              arg("--target-responses", int, default=100))),
