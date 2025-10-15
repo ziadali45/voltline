@@ -49,6 +49,7 @@ from voltline.specs_host import HOST_ENTITIES
 from voltline.specs_identity import IDENTITY_ENTITIES
 from voltline.specs_install import INSTALL_ENTITIES
 from voltline.specs_insurance import INSURANCE_ENTITIES
+from voltline.specs_itops import ITOPS_ENTITIES
 from voltline.specs_land import LAND_ENTITIES
 from voltline.specs_lease import LEASE_ENTITIES
 from voltline.specs_legal import LEGAL_ENTITIES
@@ -175,6 +176,7 @@ ENTITIES: tuple[Entity, ...] = (
     *TOUR_ENTITIES,
     *UNIFORM_ENTITIES,
     *ROADSIDE_ENTITIES,
+    *ITOPS_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
