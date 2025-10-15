@@ -11,13 +11,13 @@ from voltline.cli_common import (
     today_verb,
 )
 from voltline.domain import signage_ops
+from voltline.specs_signage import SIGN_KINDS
 
 SIGNAGE_VERBS: tuple[Verb, ...] = (
     Verb("site-sign", "plan", "plan a sign",
          signage_ops.plan_sign, args=(
              SITE_ID_ARG, arg("--kind", required=True,
-                 choices=("totem", "bay_marking", "directional",
-                          "tariff_board", "safety")),
+                 choices=SIGN_KINDS),
              arg("--location", required=True))),
     Verb("site-sign", "install", "mark a sign installed",
          signage_ops.install_sign, with_id=True, args=(

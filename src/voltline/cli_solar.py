@@ -10,12 +10,13 @@ from voltline.cli_common import (
     period_verb,
 )
 from voltline.domain import solar_ops
+from voltline.specs_solar import MOUNTINGS
 
 SOLAR_VERBS: tuple[Verb, ...] = (
     Verb("solar-array", "register", "register a solar array",
          solar_ops.register_array, args=(
              SITE_ID_ARG, arg("--name", required=True), arg("--mounting", required=True,
-                 choices=("canopy", "roof", "ground")),
+                 choices=MOUNTINGS),
              arg("--capacity-kw", int, required=True),
              arg("--panel-count", int, required=True),
              arg("--installed-on", date_arg, required=True))),
