@@ -14,7 +14,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     permille_of,
@@ -190,21 +189,23 @@ def expense_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Claims, category spend and reimbursement in a period."""
     expense_period = checked_period(start, end)
     claims = conn.execute(
-        "SELECT status, total_cents FROM expense_claims"
-        " WHERE period_end >= ? AND period_end <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(total_cents) AS cents"
+        " FROM expense_claims WHERE period_end >= ?"
+        " AND period_end <= ? GROUP BY status",
         (expense_period[0], expense_period[1])).fetchall()
     items = conn.execute(
-        "SELECT category, amount_cents FROM expense_items"
+        "SELECT category, COUNT(*) AS n FROM expense_items"
         " WHERE status = 'claimed' AND spent_on >= ?"
-        " AND spent_on <= ?",
+        " AND spent_on <= ? GROUP BY category",
         (expense_period[0], expense_period[1])).fetchall()
-    claimed = sum(row["total_cents"] for row in claims)
-    reimbursed = sum(row["total_cents"] for row in claims
+    claimed = sum(int(row["cents"]) for row in claims)
+    reimbursed = sum(int(row["cents"]) for row in claims
                      if row["status"] == "reimbursed")
-    return {"period": expense_period, "claim_count": len(claims),
-            "claims_by_status": count_by(
-                row["status"] for row in claims),
-            "items_by_category": count_by(
-                row["category"] for row in items),
+    return {"period": expense_period,
+            "claim_count": sum(int(row["n"]) for row in claims),
+            "claims_by_status": {row["status"]: int(row["n"])
+                                 for row in claims},
+            "items_by_category": {row["category"]: int(row["n"])
+                                  for row in items},
             "claimed_cents": claimed,
             "reimbursed_permille": permille_of(reimbursed, claimed)}
