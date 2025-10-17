@@ -177,17 +177,19 @@ def training_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Enrolments, attendance and pass rate in a period."""
     training_period = checked_period(start, end)
     enrolments = conn.execute(
-        "SELECT status FROM training_enrolments"
-        " WHERE enrolled_on >= ? AND enrolled_on <= ?",
+        "SELECT status, COUNT(*) AS n FROM training_enrolments"
+        " WHERE enrolled_on >= ? AND enrolled_on <= ? GROUP BY status",
         (training_period[0], training_period[1])).fetchall()
     results = conn.execute(
-        "SELECT status FROM assessment_results"
-        " WHERE assessed_on >= ? AND assessed_on <= ?",
+        "SELECT status, COUNT(*) AS n FROM assessment_results"
+        " WHERE assessed_on >= ? AND assessed_on <= ? GROUP BY status",
         (training_period[0], training_period[1])).fetchall()
-    passed = sum(1 for row in results if row["status"] == "passed")
+    passed = sum(int(row["n"]) for row in results
+                 if row["status"] == "passed")
+    assessed = sum(int(row["n"]) for row in results)
     return {"period": training_period,
-            "enrolment_count": len(enrolments),
-            "enrolments_by_status": count_by(
-                row["status"] for row in enrolments),
-            "assessment_count": len(results), "passed_count": passed,
-            "pass_permille": permille_of(passed, len(results))}
+            "enrolment_count": sum(int(row["n"]) for row in enrolments),
+            "enrolments_by_status": {row["status"]: int(row["n"])
+                                     for row in enrolments},
+            "assessment_count": assessed, "passed_count": passed,
+            "pass_permille": permille_of(passed, assessed)}
