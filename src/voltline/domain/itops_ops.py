@@ -7,12 +7,16 @@ from datetime import date
 
 from voltline.domain.common import (
     apply,
+    as_int,
+    checked_period,
     insert,
     load,
+    permille_of,
     require_status,
     require_text,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.money import round_ratio
 from voltline.specs_itops import TICKET_PRIORITIES
 from voltline.store import Record, transaction
 
@@ -90,3 +94,69 @@ def return_device(conn: sqlite3.Connection, loan_id: int, *,
         return apply(conn, "device_loan", loan_id, actor,
                      status="returned",
                      returned_on=returned_on.isoformat())
+
+
+def register_licence(conn: sqlite3.Connection, *, actor: str,
+                     product: str, seats_total: int,
+                     annual_cost_cents: int, renews_on: date) -> Record:
+    """Register a software licence."""
+    if seats_total < 1:
+        raise ValidationError("a licence needs seats",
+                              code="bad_seat_count")
+    with transaction(conn):
+        return insert(conn, "software_licence", actor,
+                      product=require_text(
+                          product, "a licence names its product",
+                          code="blank_product"),
+                      status="active", seats_total=seats_total,
+                      seats_used=0,
+                      annual_cost_cents=annual_cost_cents,
+                      renews_on=renews_on.isoformat())
+
+
+def allocate_seat(conn: sqlite3.Connection, licence_id: int, *,
+                  actor: str, seats: int = 1) -> Record:
+    """Allocate seats, refusing over-allocation."""
+    if seats < 1:
+        raise ValidationError("allocate at least one seat",
+                              code="bad_seat_count")
+    with transaction(conn):
+        licence = load(conn, "software_licence", licence_id)
+        require_status(licence, "software_licence",
+                       ("active", "expiring"), "allocate seats on")
+        used = as_int(licence, "seats_used") + seats
+        if used > as_int(licence, "seats_total"):
+            raise StateError("licence seats exhausted",
+                             code="seats_exhausted")
+        return apply(conn, "software_licence", licence_id, actor,
+                     seats_used=used)
+
+
+def itops_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Tickets, loans and licence utilisation in a period."""
+    ticket_period = checked_period(start, end)
+    tickets = conn.execute(
+        "SELECT priority, status, COUNT(*) AS n,"
+        " COALESCE(SUM(satisfaction), 0) AS score,"
+        " SUM(CASE WHEN satisfaction IS NOT NULL THEN 1 ELSE 0 END)"
+        " AS scored FROM helpdesk_tickets"
+        " WHERE opened_on >= ? AND opened_on <= ?"
+        " GROUP BY priority, status",
+        (ticket_period[0], ticket_period[1])).fetchall()
+    licences = conn.execute(
+        "SELECT COALESCE(SUM(seats_total), 0) AS total,"
+        " COALESCE(SUM(seats_used), 0) AS used,"
+        " COALESCE(SUM(annual_cost_cents), 0) AS cost"
+        " FROM software_licences WHERE status = 'active'").fetchone()
+    scored = sum(int(row["scored"] or 0) for row in tickets)
+    return {"period": ticket_period,
+            "ticket_count": sum(int(row["n"]) for row in tickets),
+            "resolved_count": sum(int(row["n"]) for row in tickets
+                                  if row["status"] in
+                                  ("resolved", "closed")),
+            "mean_satisfaction_x10": round_ratio(
+                10 * sum(int(row["score"]) for row in tickets),
+                scored) if scored else 0,
+            "seat_utilisation_permille": permille_of(
+                int(licences["used"]), int(licences["total"])),
+            "licence_cost_cents": int(licences["cost"])}
