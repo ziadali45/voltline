@@ -11,13 +11,13 @@ from voltline.cli_common import (
     sweep_verb,
 )
 from voltline.domain import weather_ops
+from voltline.specs_weather import ALERT_KINDS, SEVERITIES
 
 WEATHER_VERBS: tuple[Verb, ...] = (
     Verb("weather-alert", "issue", "issue a weather alert",
          weather_ops.issue_alert, args=(
-             arg("--kind", required=True, choices=("heat", "storm", "flood", "snow",
-                          "high_wind", "fog")), arg("--severity", required=True,
-                 choices=("watch", "warning", "emergency")),
+             arg("--kind", required=True, choices=ALERT_KINDS), arg("--severity", required=True,
+                 choices=SEVERITIES),
              arg("--region", required=True),
              arg("--starts-on", date_arg, required=True), arg("--ends-on", date_arg, required=True),
              arg("--guidance"))),
@@ -27,8 +27,7 @@ WEATHER_VERBS: tuple[Verb, ...] = (
     Verb("contingency-plan", "approve-plan", "record a plan",
          weather_ops.approve_plan, args=(
              SITE_ID_ARG,
-             arg("--kind", required=True, choices=("heat", "storm", "flood", "snow",
-                          "high_wind", "fog")), arg("--actions", required=True),
+             arg("--kind", required=True, choices=ALERT_KINDS), arg("--actions", required=True),
              arg("--reviewed-on", date_arg, required=True),
              arg("--derate-percent", int, default=0))),
     Verb("site-closure", "close-site", "close a site",
