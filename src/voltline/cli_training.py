@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from voltline.cli_common import Verb, arg, bool_arg, date_arg, period_verb
 from voltline.domain import training_ops
+from voltline.specs_training import COURSE_LEVELS
 
 TRAINING_VERBS: tuple[Verb, ...] = (
     Verb("training-course", "create-course", "create a training course",
          training_ops.create_course, args=(
              arg("--title", required=True), arg("--level", required=True,
-                 choices=("foundation", "intermediate", "advanced")),
+                 choices=COURSE_LEVELS),
              arg("--duration-hours", int, required=True),
              arg("--pass-mark", int, default=70),
              arg("--capacity", int, default=20))),

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from voltline.cli_common import Verb, arg, date_arg, period_verb
 from voltline.domain import webhook_ops
-from voltline.specs_webhook import WEBHOOK_EVENTS
+from voltline.specs_webhook import SUBSCRIPTION_STATUSES, WEBHOOK_EVENTS
 
 WEBHOOK_VERBS: tuple[Verb, ...] = (
     Verb("webhook-subscription", "subscribe",
@@ -18,7 +18,7 @@ WEBHOOK_VERBS: tuple[Verb, ...] = (
     Verb("webhook-subscription", "set-status",
          "pause, reactivate or disable a subscription",
          webhook_ops.set_subscription_status, with_id=True, args=(
-             arg("--status", required=True, choices=("active", "paused", "disabled")),
+             arg("--status", required=True, choices=SUBSCRIPTION_STATUSES),
              arg("--reason"))), Verb("webhook-subscription", "queue",
          "queue one payload for a subscription",
          webhook_ops.queue_delivery, with_id=True, args=(
