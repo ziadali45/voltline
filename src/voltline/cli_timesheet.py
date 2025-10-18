@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from voltline.cli_common import Verb, arg, bool_arg, date_arg, period_verb
 from voltline.domain import timesheet_ops
+from voltline.specs_timesheet import LEAVE_KINDS
 
 TIMESHEET_VERBS: tuple[Verb, ...] = (
     Verb("timesheet", "open", "open a timesheet",
@@ -25,7 +26,7 @@ TIMESHEET_VERBS: tuple[Verb, ...] = (
     Verb("leave-balance", "set", "set leave entitlement",
          timesheet_ops.set_leave, args=(
              arg("--staff-name", required=True), arg("--kind", required=True,
-                 choices=("annual", "sick", "parental", "unpaid")),
+                 choices=LEAVE_KINDS),
              arg("--year", int, required=True),
              arg("--entitlement-days", int, required=True))),
     Verb("leave-balance", "take", "take leave days",
