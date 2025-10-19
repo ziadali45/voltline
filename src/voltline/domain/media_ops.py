@@ -81,8 +81,7 @@ def register_asset(conn: sqlite3.Connection, *, actor: str, kind: str, title: st
                       rights_expire_on=rights_expire_on.isoformat())
 
 
-def expire_assets(conn: sqlite3.Connection, today: date, *,
-                  actor: str) -> Record:
+def expire_assets(conn: sqlite3.Connection, today: date, *, actor: str) -> Record:
     """Expire media assets past their rights date."""
     ids = sweep_due(conn, "media_asset", actor=actor,
                     date_field="rights_expire_on", before=today,

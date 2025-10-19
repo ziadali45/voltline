@@ -72,8 +72,7 @@ def book_transport(conn: sqlite3.Connection, relocation_id: int, *,
                       deliver_on=deliver_on.isoformat())
 
 
-def collect_charger(conn: sqlite3.Connection, relocation_id: int, *,
-                    actor: str) -> Record:
+def collect_charger(conn: sqlite3.Connection, relocation_id: int, *, actor: str) -> Record:
     """Mark a charger collected and in transit."""
     return transition(conn, "charger_relocation", relocation_id,
                       actor=actor, allowed=("planned",),
