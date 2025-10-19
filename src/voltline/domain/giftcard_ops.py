@@ -98,16 +98,14 @@ def redeem_card(conn: sqlite3.Connection, card_id: int, *,
                      balance_cents=remaining)
 
 
-def freeze_card(conn: sqlite3.Connection, card_id: int, *,
-                actor: str) -> Record:
+def freeze_card(conn: sqlite3.Connection, card_id: int, *, actor: str) -> Record:
     """Freeze a card against redemption."""
     return transition(conn, "gift_card", card_id, actor=actor,
                       allowed=("active",), target="frozen",
                       verb="freeze")
 
 
-def expire_cards(conn: sqlite3.Connection, today: date, *,
-                 actor: str) -> Record:
+def expire_cards(conn: sqlite3.Connection, today: date, *, actor: str) -> Record:
     """Expire cards past their expiry date."""
     ids = sweep_due(conn, "gift_card", actor=actor,
                     date_field="expires_on", before=today,

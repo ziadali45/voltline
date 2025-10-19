@@ -58,8 +58,7 @@ def vehicle_make_sessions(conn: sqlite3.Connection, start: date, end: date) -> R
         derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE))
 
 
-def connector_standard_meter_power(conn: sqlite3.Connection, start: date,
-                                   end: date) -> Record:
+def connector_standard_meter_power(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Meter reading power by connector standard in a period.
 
     Nameplate bands say what a plug could deliver; meter samples
