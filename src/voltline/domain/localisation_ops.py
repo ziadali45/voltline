@@ -87,8 +87,7 @@ def translate_string(conn: sqlite3.Connection, translation_id: int, *,
                      translator=named_translator)
 
 
-def review_string(conn: sqlite3.Connection, translation_id: int, *,
-                  actor: str) -> Record:
+def review_string(conn: sqlite3.Connection, translation_id: int, *, actor: str) -> Record:
     """Mark a translated string reviewed."""
     return transition(conn, "translation", translation_id, actor=actor,
                       allowed=("translated",), target="reviewed",
@@ -134,8 +133,7 @@ def ship_release(conn: sqlite3.Connection, locale_id: int, *,
         return release
 
 
-def mark_stale(conn: sqlite3.Connection, locale_id: int, *,
-               actor: str) -> Record:
+def mark_stale(conn: sqlite3.Connection, locale_id: int, *, actor: str) -> Record:
     """Mark reviewed strings stale after a source change."""
     with transaction(conn):
         load(conn, "locale", locale_id)

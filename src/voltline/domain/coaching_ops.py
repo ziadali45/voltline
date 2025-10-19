@@ -46,8 +46,7 @@ def plan_challenge(conn: sqlite3.Connection, *, actor: str, name: str,
                       target_permille=target_permille)
 
 
-def start_challenge(conn: sqlite3.Connection, challenge_id: int, *,
-                    actor: str) -> Record:
+def start_challenge(conn: sqlite3.Connection, challenge_id: int, *, actor: str) -> Record:
     """Start a planned challenge."""
     return transition(conn, "eco_challenge", challenge_id, actor=actor,
                       allowed=("planned",), target="running",
@@ -90,8 +89,7 @@ def score_trip(conn: sqlite3.Connection, entry_id: int, *,
                      trips=trips + 1, score_permille=new_mean)
 
 
-def end_challenge(conn: sqlite3.Connection, challenge_id: int, *,
-                  actor: str) -> Record:
+def end_challenge(conn: sqlite3.Connection, challenge_id: int, *, actor: str) -> Record:
     """End a challenge, completing its entries."""
     with transaction(conn):
         challenge = load(conn, "eco_challenge", challenge_id)

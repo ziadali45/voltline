@@ -45,8 +45,7 @@ def book_room(conn: sqlite3.Connection, *, actor: str, room: str,
                       attendees=attendees)
 
 
-def cancel_booking(conn: sqlite3.Connection, booking_id: int, *,
-                   actor: str) -> Record:
+def cancel_booking(conn: sqlite3.Connection, booking_id: int, *, actor: str) -> Record:
     """Cancel a room booking, freeing the room."""
     return transition(conn, "room_booking", booking_id, actor=actor,
                       allowed=("booked",), target="cancelled", verb="cancel")
@@ -79,8 +78,7 @@ def order_catering(conn: sqlite3.Connection, *, actor: str,
                       needed_on=needed_on.isoformat())
 
 
-def deliver_catering(conn: sqlite3.Connection, order_id: int, *,
-                     actor: str) -> Record:
+def deliver_catering(conn: sqlite3.Connection, order_id: int, *, actor: str) -> Record:
     """Mark catering delivered."""
     return transition(conn, "catering_order", order_id, actor=actor,
                       allowed=("placed",), target="delivered",

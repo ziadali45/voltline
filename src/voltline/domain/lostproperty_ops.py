@@ -80,8 +80,7 @@ def decide_claim(conn: sqlite3.Connection, claim_id: int, *,
         return decided
 
 
-def dispose_items(conn: sqlite3.Connection, today: date, *,
-                  actor: str) -> Record:
+def dispose_items(conn: sqlite3.Connection, today: date, *, actor: str) -> Record:
     """Dispose of items past their retention window."""
     ids = sweep_due(conn, "found_item", actor=actor,
                     date_field="dispose_after", before=today,
