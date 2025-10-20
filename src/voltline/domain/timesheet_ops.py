@@ -50,8 +50,7 @@ def open_timesheet(conn: sqlite3.Connection, *, actor: str,
                       regular_minutes=regular_minutes)
 
 
-def submit_timesheet(conn: sqlite3.Connection, timesheet_id: int, *,
-                     actor: str) -> Record:
+def submit_timesheet(conn: sqlite3.Connection, timesheet_id: int, *, actor: str) -> Record:
     """Submit a draft timesheet for approval."""
     return transition(conn, "timesheet", timesheet_id, actor=actor, allowed=("draft", "rejected"),
                       target="submitted", verb="submit")
@@ -66,8 +65,7 @@ def approve_timesheet(conn: sqlite3.Connection, timesheet_id: int, *,
 
 
 def request_overtime(conn: sqlite3.Connection, *, actor: str,
-                     staff_name: str, worked_on: date, minutes: int,
-                     reason: str) -> Record:
+                     staff_name: str, worked_on: date, minutes: int, reason: str) -> Record:
     """Request approval for overtime worked."""
     if minutes < 1:
         raise ValidationError("overtime is at least a minute",
