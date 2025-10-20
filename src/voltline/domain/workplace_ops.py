@@ -149,8 +149,7 @@ def set_enrolment_status(conn: sqlite3.Connection, enrolment_id: int, *,
 
 
 def open_period(conn: sqlite3.Connection, enrolment_id: int, *,
-                actor: str, period_start: date,
-                period_end: date) -> Record:
+                actor: str, period_start: date, period_end: date) -> Record:
     """Open an allowance month at the scheme's allowance."""
     checked_period(period_start, period_end)
     with transaction(conn):
@@ -253,8 +252,7 @@ def scheme_summary(conn: sqlite3.Connection, scheme_id: int, today: date) -> Rec
             "overage_cents": sum(int(row["overage_cents"]) for row in periods)}
 
 
-def periods_closing(conn: sqlite3.Connection, today: date, *,
-                    within_days: int = 14) -> Record:
+def periods_closing(conn: sqlite3.Connection, today: date, *, within_days: int = 14) -> Record:
     """Open allowance periods ending inside the horizon."""
     period_horizon = horizon_after(today, within_days)
     rows = conn.execute(

@@ -133,8 +133,7 @@ def queue_event(conn: sqlite3.Connection, *, actor: str, event_type: str,
 
 def record_attempt(conn: sqlite3.Connection, delivery_id: int, *,
                    actor: str, response_status: int | None = None,
-                   error: str | None = None,
-                   at: datetime | None = None) -> Record:
+                   error: str | None = None, at: datetime | None = None) -> Record:
     """Record one delivery attempt; 2xx delivers, else backoff."""
     attempt_moment = resolve_moment(at)
     if response_status is not None and not 100 <= response_status <= 599:
@@ -193,8 +192,7 @@ def retry_delivery(conn: sqlite3.Connection, delivery_id: int, *, actor: str) ->
                      last_error=None)
 
 
-def due_deliveries(conn: sqlite3.Connection,
-                   at: datetime | None = None) -> Record:
+def due_deliveries(conn: sqlite3.Connection, at: datetime | None = None) -> Record:
     """Pending and failed deliveries whose retry time has come."""
     due_moment = resolve_moment(at)
     rows = conn.execute(
