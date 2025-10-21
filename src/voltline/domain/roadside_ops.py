@@ -101,8 +101,7 @@ def roadside_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " COALESCE(SUM(response_minutes), 0) AS minutes,"
         " SUM(CASE WHEN response_minutes <= ? THEN 1 ELSE 0 END)"
         " AS within_sla FROM assistance_cases"
-        " WHERE opened_on >= ? AND opened_on <= ?"
-        " GROUP BY issue, status",
+        " WHERE opened_on >= ? AND opened_on <= ?" " GROUP BY issue, status",
         (SLA_MINUTES, case_period[0], case_period[1])).fetchall()
     resolved = [row for row in cases if row["status"] == "resolved"]
     resolved_count = sum(int(row["n"]) for row in resolved)

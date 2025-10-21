@@ -19,8 +19,7 @@ def test_ticket_and_licence(conn: sqlite3.Connection) -> None:
         conn, actor=ACTOR, requester="Ana", subject="VPN down",
         priority="high", opened_on=date(2026, 12, 10))
     itops_ops.resolve_ticket(
-        conn, rid(ticket), actor=ACTOR,
-        resolved_on=date(2026, 12, 11), satisfaction=5)
+        conn, rid(ticket), actor=ACTOR, resolved_on=date(2026, 12, 11), satisfaction=5)
     licence = itops_ops.register_licence(
         conn, actor=ACTOR, product="CAD", seats_total=10,
         annual_cost_cents=50_000, renews_on=date(2027, 6, 1))

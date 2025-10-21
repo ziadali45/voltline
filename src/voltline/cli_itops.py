@@ -10,18 +10,15 @@ ITOPS_VERBS: tuple[Verb, ...] = (
     Verb("helpdesk-ticket", "raise", "raise a helpdesk ticket",
          itops_ops.raise_ticket, args=(
              arg("--requester", required=True),
-             arg("--subject", required=True),
-             arg("--priority", required=True,
+             arg("--subject", required=True), arg("--priority", required=True,
                  choices=TICKET_PRIORITIES),
              arg("--opened-on", date_arg, required=True))),
     Verb("helpdesk-ticket", "resolve", "resolve a ticket",
          itops_ops.resolve_ticket, with_id=True, args=(
-             arg("--resolved-on", date_arg, required=True),
-             arg("--satisfaction", int))),
+             arg("--resolved-on", date_arg, required=True), arg("--satisfaction", int))),
     Verb("device-loan", "loan", "loan a device",
          itops_ops.loan_device, args=(
-             arg("--asset-tag", required=True),
-             arg("--borrower", required=True),
+             arg("--asset-tag", required=True), arg("--borrower", required=True),
              arg("--loaned-on", date_arg, required=True),
              arg("--due-on", date_arg, required=True))),
     Verb("device-loan", "return", "return a device",
