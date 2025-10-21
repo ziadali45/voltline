@@ -17,8 +17,7 @@ WEATHER_VERBS: tuple[Verb, ...] = (
     Verb("weather-alert", "issue", "issue a weather alert",
          weather_ops.issue_alert, args=(
              arg("--kind", required=True, choices=ALERT_KINDS), arg("--severity", required=True,
-                 choices=SEVERITIES),
-             arg("--region", required=True),
+                 choices=SEVERITIES), arg("--region", required=True),
              arg("--starts-on", date_arg, required=True), arg("--ends-on", date_arg, required=True),
              arg("--guidance"))),
     sweep_verb("weather-alert", "sweep-expired",

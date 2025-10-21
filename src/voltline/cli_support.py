@@ -14,8 +14,7 @@ SUPPORT_VERBS: tuple[Verb, ...] = (
     Verb("support-ticket", "open", "open a driver support ticket",
          support_ops.open_ticket, args=(
              arg("--category", required=True, choices=TICKET_CATEGORIES),
-             arg("--subject", required=True),
-             arg("--opened-at", ts_arg, required=True),
+             arg("--subject", required=True), arg("--opened-at", ts_arg, required=True),
              arg("--priority", choices=TICKET_PRIORITIES, default="normal"),
              arg("--customer-id", int), arg("--site-id", int),
              arg("--charge-point-id", int), arg("--description"))),
