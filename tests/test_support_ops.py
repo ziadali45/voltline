@@ -82,8 +82,7 @@ def test_workflow_waiting_customer_reply_and_resolution(
         sent_at=T0 + timedelta(hours=2))
     assert status_of(conn, "support_ticket", rid(ticket)) == "in_progress"
     resolved = support_ops.resolve_ticket(
-        conn, rid(ticket), actor=ACTOR,
-        resolution="Replaced the damaged plug latch.",
+        conn, rid(ticket), actor=ACTOR, resolution="Replaced the damaged plug latch.",
         at=T0 + timedelta(hours=3))
     assert resolved["sla_met"] is True
     assert resolved["resolution_minutes"] == 180

@@ -140,8 +140,7 @@ def itops_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " COALESCE(SUM(satisfaction), 0) AS score,"
         " SUM(CASE WHEN satisfaction IS NOT NULL THEN 1 ELSE 0 END)"
         " AS scored FROM helpdesk_tickets"
-        " WHERE opened_on >= ? AND opened_on <= ?"
-        " GROUP BY priority, status",
+        " WHERE opened_on >= ? AND opened_on <= ?" " GROUP BY priority, status",
         (ticket_period[0], ticket_period[1])).fetchall()
     licences = conn.execute(
         "SELECT COALESCE(SUM(seats_total), 0) AS total,"
