@@ -105,6 +105,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `ppe-item`, `ppe-issue`, `ppe-inspection`,
 `assistance-case`, `assistance-dispatch`,
 `helpdesk-ticket`, `device-loan`, `software-licence`,
+`shift`, `appraisal`, `exit-interview`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
