@@ -9,7 +9,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     require_positive_cents,
@@ -115,18 +114,22 @@ def community_report(conn: sqlite3.Connection, start: date, end: date) -> Record
     """Events, attendance and sponsorship in a period."""
     community_period = checked_period(start, end)
     events = conn.execute(
-        "SELECT kind, attendees, cost_cents FROM community_events"
-        " WHERE status = 'held' AND event_on >= ? AND event_on <= ?",
+        "SELECT kind, COUNT(*) AS n, SUM(attendees) AS attendees,"
+        " SUM(cost_cents) AS cost FROM community_events"
+        " WHERE status = 'held' AND event_on >= ? AND event_on <= ?"
+        " GROUP BY kind",
         (community_period[0], community_period[1])).fetchall()
     sponsorships = conn.execute(
-        "SELECT status, amount_cents FROM sponsorships"
-        " WHERE starts_on >= ? AND starts_on <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(amount_cents) AS cents"
+        " FROM sponsorships WHERE starts_on >= ? AND starts_on <= ?"
+        " GROUP BY status",
         (community_period[0], community_period[1])).fetchall()
-    return {"period": community_period, "event_count": len(events),
-            "events_by_kind": count_by(row["kind"] for row in events),
+    return {"period": community_period,
+            "event_count": sum(int(row["n"]) for row in events),
+            "events_by_kind": {row["kind"]: int(row["n"])
+                               for row in events},
             "attendees": sum(int(row["attendees"]) for row in events),
-            "event_cost_cents": sum(int(row["cost_cents"])
-                                    for row in events),
-            "sponsorship_cents": sum(
-                int(row["amount_cents"]) for row in sponsorships
-                if row["status"] == "active")}
+            "event_cost_cents": sum(int(row["cost"]) for row in events),
+            "sponsorship_cents": sum(int(row["cents"])
+                                     for row in sponsorships
+                                     if row["status"] == "active")}
