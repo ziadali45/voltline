@@ -80,6 +80,7 @@ from voltline.cli_security import SECURITY_VERBS
 from voltline.cli_signage import SIGNAGE_VERBS
 from voltline.cli_solar import SOLAR_VERBS
 from voltline.cli_splits import CLI_SPLITS_VERBS
+from voltline.cli_staff import STAFF_VERBS
 from voltline.cli_subscription import SUBSCRIPTION_VERBS
 from voltline.cli_supply import SUPPLY_VERBS
 from voltline.cli_support import SUPPORT_VERBS
@@ -194,6 +195,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     UNIFORM_VERBS,
     ROADSIDE_VERBS,
     ITOPS_VERBS,
+    STAFF_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
