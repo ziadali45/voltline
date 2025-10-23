@@ -13,7 +13,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     horizon_after,
     horizon_window,
     insert,
@@ -165,14 +164,19 @@ def brand_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Marks, domains and licences expiring in a period."""
     brand_period = checked_period(start, end)
     marks = conn.execute(
-        "SELECT status, jurisdiction FROM trademarks"
-        " WHERE expires_on >= ? AND expires_on <= ?", (brand_period[0], brand_period[1])).fetchall()
+        "SELECT jurisdiction, COUNT(*) AS n FROM trademarks"
+        " WHERE expires_on >= ? AND expires_on <= ?"
+        " GROUP BY jurisdiction",
+        (brand_period[0], brand_period[1])).fetchall()
     domains = conn.execute(
-        "SELECT status, renewal_cents FROM domain_registrations"
-        " WHERE expires_on >= ? AND expires_on <= ?", (brand_period[0], brand_period[1])).fetchall()
-    return {"period": brand_period, "mark_count": len(marks),
-            "marks_by_jurisdiction": count_by(
-                row["jurisdiction"] for row in marks),
-            "domain_count": len(domains),
-            "renewal_cents": sum(int(row["renewal_cents"])
-                                 for row in domains)}
+        "SELECT COUNT(*) AS n,"
+        " COALESCE(SUM(renewal_cents), 0) AS cents"
+        " FROM domain_registrations"
+        " WHERE expires_on >= ? AND expires_on <= ?",
+        (brand_period[0], brand_period[1])).fetchone()
+    return {"period": brand_period,
+            "mark_count": sum(int(row["n"]) for row in marks),
+            "marks_by_jurisdiction": {row["jurisdiction"]:
+                                      int(row["n"]) for row in marks},
+            "domain_count": int(domains["n"]),
+            "renewal_cents": int(domains["cents"])}
