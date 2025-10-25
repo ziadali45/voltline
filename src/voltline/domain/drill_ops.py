@@ -13,7 +13,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     require_status,
@@ -118,17 +117,24 @@ def drill_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Drills held, scores and open findings in a period."""
     drill_period = checked_period(start, end)
     drills = conn.execute(
-        "SELECT kind, score, participants FROM emergency_drills"
-        " WHERE status = 'held' AND held_on >= ? AND held_on <= ?",
+        "SELECT kind, COUNT(*) AS n,"
+        " COALESCE(SUM(score), 0) AS score,"
+        " SUM(participants) AS participants FROM emergency_drills"
+        " WHERE status = 'held' AND held_on >= ? AND held_on <= ?"
+        " GROUP BY kind",
         (drill_period[0], drill_period[1])).fetchall()
     findings = conn.execute(
-        "SELECT status FROM drill_findings WHERE due_on >= ?"
-        " AND due_on <= ?", (drill_period[0], drill_period[1])).fetchall()
-    scores = [int(row["score"] or 0) for row in drills]
-    return {"period": drill_period, "drill_count": len(drills),
-            "drills_by_kind": count_by(row["kind"] for row in drills),
+        "SELECT status, COUNT(*) AS n FROM drill_findings"
+        " WHERE due_on >= ? AND due_on <= ? GROUP BY status",
+        (drill_period[0], drill_period[1])).fetchall()
+    drill_count = sum(int(row["n"]) for row in drills)
+    return {"period": drill_period, "drill_count": drill_count,
+            "drills_by_kind": {row["kind"]: int(row["n"])
+                               for row in drills},
             "participants": sum(int(row["participants"])
                                 for row in drills),
-            "mean_score": round_ratio(sum(scores), len(scores))
-            if scores else 0, "findings_by_status": count_by(
-                row["status"] for row in findings)}
+            "mean_score": round_ratio(
+                sum(int(row["score"]) for row in drills), drill_count)
+            if drill_count else 0,
+            "findings_by_status": {row["status"]: int(row["n"])
+                                   for row in findings}}
