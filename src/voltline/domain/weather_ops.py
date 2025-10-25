@@ -13,7 +13,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     require_status,
@@ -120,22 +119,27 @@ def weather_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Alerts and closure downtime in a period."""
     weather_period = checked_period(start, end)
     alerts = conn.execute(
-        "SELECT kind, severity FROM weather_alerts"
-        " WHERE starts_on >= ? AND starts_on <= ?",
+        "SELECT kind, severity, COUNT(*) AS n FROM weather_alerts"
+        " WHERE starts_on >= ? AND starts_on <= ?"
+        " GROUP BY kind, severity",
         (weather_period[0], weather_period[1])).fetchall()
     closures = conn.execute(
-        "SELECT closed_on, reopened_on FROM site_closures"
-        " WHERE closed_on >= ? AND closed_on <= ?",
-        (weather_period[0], weather_period[1])).fetchall()
-    downtime = 0
-    for row in closures:
-        if row["reopened_on"]:
-            downtime += (date.fromisoformat(str(row["reopened_on"]))
-                         - date.fromisoformat(
-                             str(row["closed_on"]))).days
-    return {"period": weather_period, "alert_count": len(alerts),
-            "alerts_by_kind": count_by(row["kind"] for row in alerts),
-            "alerts_by_severity": count_by(
-                row["severity"] for row in alerts),
-            "closure_count": len(closures),
-            "downtime_days": downtime}
+        "SELECT COUNT(*) AS n, COALESCE(SUM(CASE"
+        " WHEN reopened_on IS NOT NULL THEN"
+        " CAST(julianday(reopened_on) - julianday(closed_on)"
+        " AS INTEGER) ELSE 0 END), 0) AS downtime"
+        " FROM site_closures WHERE closed_on >= ?"
+        " AND closed_on <= ?",
+        (weather_period[0], weather_period[1])).fetchone()
+    by_kind: dict[str, int] = {}
+    by_severity: dict[str, int] = {}
+    for row in alerts:
+        by_kind[row["kind"]] = by_kind.get(row["kind"], 0) + int(row["n"])
+        by_severity[row["severity"]] = (by_severity.get(row["severity"], 0)
+                                        + int(row["n"]))
+    return {"period": weather_period,
+            "alert_count": sum(int(row["n"]) for row in alerts),
+            "alerts_by_kind": by_kind,
+            "alerts_by_severity": by_severity,
+            "closure_count": int(closures["n"]),
+            "downtime_days": int(closures["downtime"])}
