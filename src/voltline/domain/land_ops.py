@@ -14,7 +14,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     permille_of,
@@ -171,17 +170,25 @@ def land_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Parcels, checks and offers in a period."""
     land_period = checked_period(start, end)
     parcels = conn.execute(
-        "SELECT status, region, asking_cents FROM land_parcels"
-        " WHERE identified_on >= ? AND identified_on <= ?",
+        "SELECT status, region, COUNT(*) AS n FROM land_parcels"
+        " WHERE identified_on >= ? AND identified_on <= ?"
+        " GROUP BY status, region",
         (land_period[0], land_period[1])).fetchall()
     checks = conn.execute(
-        "SELECT status FROM due_diligence_items WHERE due_on >= ?"
-        " AND due_on <= ?", (land_period[0], land_period[1])).fetchall()
-    passed = sum(1 for row in checks if row["status"] == "passed")
-    return {"period": land_period, "parcel_count": len(parcels),
-            "parcels_by_status": count_by(
-                row["status"] for row in parcels),
-            "parcels_by_region": count_by(
-                row["region"] for row in parcels),
-            "check_count": len(checks),
-            "checks_passed_permille": permille_of(passed, len(checks))}
+        "SELECT status, COUNT(*) AS n FROM due_diligence_items"
+        " WHERE due_on >= ? AND due_on <= ? GROUP BY status",
+        (land_period[0], land_period[1])).fetchall()
+    by_status: dict[str, int] = {}
+    by_region: dict[str, int] = {}
+    for row in parcels:
+        by_status[row["status"]] = by_status.get(row["status"], 0) + int(row["n"])
+        by_region[row["region"]] = by_region.get(row["region"], 0) + int(row["n"])
+    passed = sum(int(row["n"]) for row in checks
+                 if row["status"] == "passed")
+    check_count = sum(int(row["n"]) for row in checks)
+    return {"period": land_period,
+            "parcel_count": sum(int(row["n"]) for row in parcels),
+            "parcels_by_status": by_status,
+            "parcels_by_region": by_region,
+            "check_count": check_count,
+            "checks_passed_permille": permille_of(passed, check_count)}
