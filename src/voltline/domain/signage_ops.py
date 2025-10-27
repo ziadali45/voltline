@@ -126,15 +126,16 @@ def signage_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Inspections, pass rate and remediation in a period."""
     signage_period = checked_period(start, end)
     inspections = conn.execute(
-        "SELECT status, score FROM sign_inspections"
-        " WHERE inspected_on >= ? AND inspected_on <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(score) AS score"
+        " FROM sign_inspections WHERE inspected_on >= ?"
+        " AND inspected_on <= ? GROUP BY status",
         (signage_period[0], signage_period[1])).fetchall()
-    passed = sum(1 for row in inspections
+    passed = sum(int(row["n"]) for row in inspections
                  if row["status"] == "passed")
-    return {"period": signage_period,
-            "inspection_count": len(inspections),
+    total = sum(int(row["n"]) for row in inspections)
+    return {"period": signage_period, "inspection_count": total,
             "passed_count": passed,
-            "pass_permille": permille_of(passed, len(inspections)),
+            "pass_permille": permille_of(passed, total),
             "mean_score": round_ratio(
                 sum(int(row["score"]) for row in inspections),
-                len(inspections)) if inspections else 0}
+                total) if total else 0}
