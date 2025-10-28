@@ -18,8 +18,7 @@ ONBOARDING_VERBS: tuple[Verb, ...] = (
              arg("--owner", required=True), arg("--due-on", date_arg, required=True))),
     Verb("onboarding-check", "decide", "decide a check",
          onboarding_ops.decide_check, with_id=True, args=(
-             arg("--outcome", required=True,
-                 choices=("passed", "failed", "waived")),
+             arg("--outcome", required=True, choices=("passed", "failed", "waived")),
              arg("--decided-on", date_arg, required=True))),
     Verb("partner-onboarding", "go-live", "take partner live",
          onboarding_ops.go_live, with_id=True, args=(

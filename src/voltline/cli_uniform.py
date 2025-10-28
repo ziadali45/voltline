@@ -21,8 +21,7 @@ UNIFORM_VERBS: tuple[Verb, ...] = (
              arg("--quantity", int, required=True),
              arg("--expires-on", date_arg))), Verb("ppe-item", "issue", "issue PPE to staff",
          uniform_ops.issue_ppe, with_id=True, args=(
-             arg("--staff-name", required=True),
-             arg("--issued-on", date_arg, required=True))),
+             arg("--staff-name", required=True), arg("--issued-on", date_arg, required=True))),
     Verb("ppe-issue", "return", "return issued PPE",
          uniform_ops.return_ppe, with_id=True, args=(
              arg("--returned-on", date_arg, required=True),

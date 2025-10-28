@@ -66,8 +66,7 @@ def schedule_calibration(conn: sqlite3.Connection, *, actor: str,
                              code="calibration_open")
         return insert(conn, "meter_calibration", actor,
                       charge_point_id=charge_point_id, status="scheduled",
-                      scheduled_on=scheduled_on.isoformat(),
-                      tolerance_bps=tolerance_bps,
+                      scheduled_on=scheduled_on.isoformat(), tolerance_bps=tolerance_bps,
                       interval_months=interval_months,
                       technician=technician,
                       reference_standard=reference_standard)

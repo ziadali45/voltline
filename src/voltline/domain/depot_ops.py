@@ -73,11 +73,9 @@ def log_movement(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "vehicle_movement", actor,
-                      site_id=as_int(site, "id"),
-                      registration=require_text(
+                      site_id=as_int(site, "id"), registration=require_text(
                           registration, "a movement names its vehicle",
-                          code="blank_registration"),
-                      kind=kind, moved_on=moved_on.isoformat(),
+                          code="blank_registration"), kind=kind, moved_on=moved_on.isoformat(),
                       odometer_km=odometer_km)
 
 
@@ -89,10 +87,8 @@ def book_wash(conn: sqlite3.Connection, *, actor: str,
                               code="bad_wash_kind")
     with transaction(conn):
         return insert(conn, "vehicle_wash", actor,
-                      registration=require_text(
-                          registration, "a wash names its vehicle",
-                          code="blank_registration"),
-                      kind=kind, status="booked",
+                      registration=require_text( registration, "a wash names its vehicle",
+                          code="blank_registration"), kind=kind, status="booked",
                       booked_on=booked_on.isoformat(),
                       cost_cents=WASH_PRICES[kind])
 
@@ -116,10 +112,8 @@ def log_fuel(conn: sqlite3.Connection, *, actor: str,
                               code="bad_fuel_litres")
     with transaction(conn):
         return insert(conn, "fuel_log", actor,
-                      registration=require_text(
-                          registration, "fuel names its vehicle",
-                          code="blank_registration"),
-                      litres=litres, cost_cents=cost_cents,
+                      registration=require_text( registration, "fuel names its vehicle",
+                          code="blank_registration"), litres=litres, cost_cents=cost_cents,
                       fuelled_on=fuelled_on.isoformat())
 
 

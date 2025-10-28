@@ -15,19 +15,16 @@ STAFF_VERBS: tuple[Verb, ...] = (
              arg("--hours", int, required=True))),
     Verb("shift", "record", "record a shift outcome",
          staff_ops.record_shift_outcome, with_id=True, args=(
-             arg("--outcome", required=True,
-                 choices=("worked", "absent")),)),
+             arg("--outcome", required=True, choices=("worked", "absent")),)),
     Verb("appraisal", "hold", "record a held appraisal",
          staff_ops.hold_appraisal, args=(
-             arg("--staff-name", required=True),
-             arg("--reviewer", required=True),
+             arg("--staff-name", required=True), arg("--reviewer", required=True),
              arg("--rating", required=True, choices=RATINGS),
              arg("--scheduled-on", date_arg, required=True),
              arg("--held-on", date_arg, required=True))),
     Verb("exit-interview", "record", "record an exit interview",
          staff_ops.record_exit, args=(
-             arg("--staff-name", required=True),
-             arg("--theme", required=True, choices=EXIT_THEMES),
+             arg("--staff-name", required=True), arg("--theme", required=True, choices=EXIT_THEMES),
              arg("--interviewed-on", date_arg, required=True))),
     period_verb("shift", "report", "staffing in a period",
                 staff_ops.staff_report),

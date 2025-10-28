@@ -121,8 +121,7 @@ def drill_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " COALESCE(SUM(score), 0) AS score,"
         " SUM(participants) AS participants FROM emergency_drills"
         " WHERE status = 'held' AND held_on >= ? AND held_on <= ?"
-        " GROUP BY kind",
-        (drill_period[0], drill_period[1])).fetchall()
+        " GROUP BY kind", (drill_period[0], drill_period[1])).fetchall()
     findings = conn.execute(
         "SELECT status, COUNT(*) AS n FROM drill_findings"
         " WHERE due_on >= ? AND due_on <= ? GROUP BY status",
@@ -133,8 +132,7 @@ def drill_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                                for row in drills},
             "participants": sum(int(row["participants"])
                                 for row in drills),
-            "mean_score": round_ratio(
-                sum(int(row["score"]) for row in drills), drill_count)
+            "mean_score": round_ratio( sum(int(row["score"]) for row in drills), drill_count)
             if drill_count else 0,
             "findings_by_status": {row["status"]: int(row["n"])
                                    for row in findings}}
