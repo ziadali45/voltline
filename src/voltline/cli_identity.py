@@ -28,8 +28,7 @@ IDENTITY_VERBS: tuple[Verb, ...] = (
              arg("--uploaded-on", date_arg, required=True))),
     Verb("identity-check", "review", "review a pending identity check",
          identity_ops.review_check, with_id=True, args=(
-             arg("--reviewer", required=True),
-             arg("--reviewed-on", date_arg, required=True),
+             arg("--reviewer", required=True), arg("--reviewed-on", date_arg, required=True),
              arg("--approved", bool_arg, default=True), arg("--notes"))),
     sweep_verb("identity-check", "sweep-expired",
                "expire approved checks past validity",

@@ -117,13 +117,11 @@ def community_report(conn: sqlite3.Connection, start: date, end: date) -> Record
         "SELECT kind, COUNT(*) AS n, SUM(attendees) AS attendees,"
         " SUM(cost_cents) AS cost FROM community_events"
         " WHERE status = 'held' AND event_on >= ? AND event_on <= ?"
-        " GROUP BY kind",
-        (community_period[0], community_period[1])).fetchall()
+        " GROUP BY kind", (community_period[0], community_period[1])).fetchall()
     sponsorships = conn.execute(
         "SELECT status, COUNT(*) AS n, SUM(amount_cents) AS cents"
         " FROM sponsorships WHERE starts_on >= ? AND starts_on <= ?"
-        " GROUP BY status",
-        (community_period[0], community_period[1])).fetchall()
+        " GROUP BY status", (community_period[0], community_period[1])).fetchall()
     return {"period": community_period,
             "event_count": sum(int(row["n"]) for row in events),
             "events_by_kind": {row["kind"]: int(row["n"])
