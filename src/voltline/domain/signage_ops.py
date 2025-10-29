@@ -136,6 +136,5 @@ def signage_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     return {"period": signage_period, "inspection_count": total,
             "passed_count": passed,
             "pass_permille": permille_of(passed, total),
-            "mean_score": round_ratio(
-                sum(int(row["score"]) for row in inspections),
+            "mean_score": round_ratio( sum(int(row["score"]) for row in inspections),
                 total) if total else 0}

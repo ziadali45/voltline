@@ -16,16 +16,14 @@ WASH_STATUSES = ("booked", "done", "cancelled")
 
 DEPOT_BAY = entity(
     "depot_bay", "depot_bays", "A depot bay.",
-    ref_to("site"),
-    text("bay_code", required=True, max_length=50, indexed=True),
+    ref_to("site"), text("bay_code", required=True, max_length=50, indexed=True),
     enum("kind", BAY_KINDS, required=True, indexed=True),
     status(BAY_STATUSES, "free"))
 
 VEHICLE_MOVEMENT = entity(
     "vehicle_movement", "vehicle_movements",
     "A fleet vehicle movement at a depot.",
-    ref_to("site"),
-    text("registration", required=True, max_length=50, indexed=True),
+    ref_to("site"), text("registration", required=True, max_length=50, indexed=True),
     enum("kind", MOVEMENT_KINDS, required=True, indexed=True),
     day("moved_on", required=True, indexed=True),
     integer("odometer_km", required=True, minimum=0))
@@ -42,7 +40,6 @@ FUEL_LOG = entity(
     "fuel_log", "fuel_logs", "A fuel purchase for a vehicle.",
     text("registration", required=True, max_length=50, indexed=True),
     integer("litres", required=True, minimum=1),
-    cents("cost_cents", required=True, minimum=0),
-    day("fuelled_on", required=True, indexed=True))
+    cents("cost_cents", required=True, minimum=0), day("fuelled_on", required=True, indexed=True))
 
 DEPOT_ENTITIES = (DEPOT_BAY, VEHICLE_MOVEMENT, VEHICLE_WASH, FUEL_LOG)

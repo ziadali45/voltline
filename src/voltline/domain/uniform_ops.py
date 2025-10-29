@@ -53,8 +53,7 @@ def issue_ppe(conn: sqlite3.Connection, item_id: int, *,
               actor: str, staff_name: str,
               issued_on: date) -> Record:
     """Issue PPE to a staff member from stock."""
-    named_staff = require_text(staff_name,
-                               "an issue names its staff member",
+    named_staff = require_text(staff_name, "an issue names its staff member",
                                code="blank_staff_name")
     with transaction(conn):
         item = load(conn, "ppe_item", item_id)
