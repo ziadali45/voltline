@@ -33,6 +33,7 @@ from voltline.cli_connectivity import CONNECTIVITY_VERBS
 from voltline.cli_dataimport import DATAIMPORT_VERBS
 from voltline.cli_debt import DEBT_VERBS
 from voltline.cli_decommission import DECOMMISSION_VERBS
+from voltline.cli_depot import DEPOT_VERBS
 from voltline.cli_disputes import DISPUTE_VERBS
 from voltline.cli_document import DOCUMENT_VERBS
 from voltline.cli_drill import DRILL_VERBS
@@ -196,6 +197,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     ROADSIDE_VERBS,
     ITOPS_VERBS,
     STAFF_VERBS,
+    DEPOT_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
