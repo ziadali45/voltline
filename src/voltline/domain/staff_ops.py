@@ -30,8 +30,7 @@ def roster_shift(conn: sqlite3.Connection, *, actor: str,
     if not 1 <= hours <= 16:
         raise ValidationError("shift hours must be 1 to 16",
                               code="bad_shift_hours")
-    named_staff = require_text(staff_name,
-                               "a shift names its staff member",
+    named_staff = require_text(staff_name, "a shift names its staff member",
                                code="blank_staff_name")
     with transaction(conn):
         site = load(conn, "site", site_id)
@@ -43,8 +42,7 @@ def roster_shift(conn: sqlite3.Connection, *, actor: str,
             raise StateError("staff member already rostered that day",
                              code="shift_clash")
         return insert(conn, "shift", actor,
-                      site_id=as_int(site, "id"),
-                      staff_name=named_staff, kind=kind,
+                      site_id=as_int(site, "id"), staff_name=named_staff, kind=kind,
                       status="rostered",
                       shift_on=shift_on.isoformat(), hours=hours)
 
@@ -70,15 +68,12 @@ def hold_appraisal(conn: sqlite3.Connection, *, actor: str,
                               code="bad_rating")
     with transaction(conn):
         return insert(conn, "appraisal", actor,
-                      staff_name=require_text(
-                          staff_name, "an appraisal names staff",
-                          code="blank_staff_name"),
-                      reviewer=require_text(
+                      staff_name=require_text( staff_name, "an appraisal names staff",
+                          code="blank_staff_name"), reviewer=require_text(
                           reviewer, "an appraisal names its reviewer",
                           code="blank_reviewer"),
                       status="held", rating=rating,
-                      scheduled_on=scheduled_on.isoformat(),
-                      held_on=held_on.isoformat())
+                      scheduled_on=scheduled_on.isoformat(), held_on=held_on.isoformat())
 
 
 def record_exit(conn: sqlite3.Connection, *, actor: str,
@@ -91,10 +86,8 @@ def record_exit(conn: sqlite3.Connection, *, actor: str,
                               code="bad_exit_theme")
     with transaction(conn):
         return insert(conn, "exit_interview", actor,
-                      staff_name=require_text(
-                          staff_name, "an exit interview names staff",
-                          code="blank_staff_name"),
-                      theme=theme,
+                      staff_name=require_text( staff_name, "an exit interview names staff",
+                          code="blank_staff_name"), theme=theme,
                       interviewed_on=interviewed_on.isoformat(),
                       would_return=1 if would_return else 0)
 
@@ -105,8 +98,7 @@ def staff_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     shifts = conn.execute(
         "SELECT status, COUNT(*) AS n, SUM(hours) AS hours"
         " FROM shifts WHERE shift_on >= ? AND shift_on <= ?"
-        " GROUP BY status",
-        (roster_period[0], roster_period[1])).fetchall()
+        " GROUP BY status", (roster_period[0], roster_period[1])).fetchall()
     exits = conn.execute(
         "SELECT theme, COUNT(*) AS n, SUM(would_return) AS returns"
         " FROM exit_interviews WHERE interviewed_on >= ?"
