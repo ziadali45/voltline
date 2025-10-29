@@ -135,8 +135,7 @@ def weather_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     by_severity: dict[str, int] = {}
     for row in alerts:
         by_kind[row["kind"]] = by_kind.get(row["kind"], 0) + int(row["n"])
-        by_severity[row["severity"]] = (by_severity.get(row["severity"], 0)
-                                        + int(row["n"]))
+        by_severity[row["severity"]] = (by_severity.get(row["severity"], 0) + int(row["n"]))
     return {"period": weather_period,
             "alert_count": sum(int(row["n"]) for row in alerts),
             "alerts_by_kind": by_kind,

@@ -185,8 +185,7 @@ def solar_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " WHERE reading_on >= ? AND reading_on <= ?",
         (solar_period[0], solar_period[1])).fetchone()
     settlements = conn.execute(
-        "SELECT status, COUNT(*) AS n, SUM(amount_cents) AS cents"
-        " FROM export_settlements"
+        "SELECT status, COUNT(*) AS n, SUM(amount_cents) AS cents" " FROM export_settlements"
         " WHERE period_end >= ? AND period_end <= ? GROUP BY status",
         (solar_period[0], solar_period[1])).fetchall()
     generated = int(readings["generated"])

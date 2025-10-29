@@ -20,8 +20,7 @@ HELPDESK_TICKET = entity(
     text("subject", required=True, max_length=300),
     status(TICKET_STATUSES, "open"),
     enum("priority", TICKET_PRIORITIES, required=True, indexed=True),
-    day("opened_on", required=True, indexed=True),
-    day("resolved_on", protected=True),
+    day("opened_on", required=True, indexed=True), day("resolved_on", protected=True),
     integer("satisfaction", protected=True))
 
 DEVICE_LOAN = entity(

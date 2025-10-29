@@ -19,8 +19,7 @@ EMERGENCY_DRILL = entity(
     "A rehearsed emergency at a site.",
     ref_to("site"), status(DRILL_STATUSES, "scheduled"),
     enum("kind", DRILL_KINDS, required=True, indexed=True),
-    day("scheduled_on", required=True, indexed=True),
-    day("held_on", protected=True),
+    day("scheduled_on", required=True, indexed=True), day("held_on", protected=True),
     integer("participants", default=0, minimum=0, protected=True),
     integer("evacuation_minutes", protected=True),
     integer("score", protected=True))
