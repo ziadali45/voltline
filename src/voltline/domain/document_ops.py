@@ -15,7 +15,6 @@ from voltline.domain.common import (
     apply_many,
     as_int,
     checked_period,
-    count_by,
     horizon_after,
     horizon_window,
     insert,
@@ -142,9 +141,16 @@ def document_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Documents by kind and status with review load."""
     document_period = checked_period(start, end)
     rows = conn.execute(
-        "SELECT kind, status FROM document_records"
-        " WHERE review_due_on >= ? AND review_due_on <= ?",
+        "SELECT kind, status, COUNT(*) AS n FROM document_records"
+        " WHERE review_due_on >= ? AND review_due_on <= ?"
+        " GROUP BY kind, status",
         (document_period[0], document_period[1])).fetchall()
-    return {"period": document_period, "document_count": len(rows),
-            "by_kind": count_by(row["kind"] for row in rows),
-            "by_status": count_by(row["status"] for row in rows)}
+    by_kind: dict[str, int] = {}
+    by_status: dict[str, int] = {}
+    for row in rows:
+        by_kind[row["kind"]] = by_kind.get(row["kind"], 0) + int(row["n"])
+        by_status[row["status"]] = (by_status.get(row["status"], 0)
+                                    + int(row["n"]))
+    return {"period": document_period,
+            "document_count": sum(int(row["n"]) for row in rows),
+            "by_kind": by_kind, "by_status": by_status}

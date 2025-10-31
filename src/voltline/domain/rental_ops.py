@@ -14,7 +14,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     require_positive_cents,
@@ -155,16 +154,20 @@ def rental_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Bookings, charges and damage in a period."""
     rental_period = checked_period(start, end)
     bookings = conn.execute(
-        "SELECT status, charge_cents FROM rental_bookings"
-        " WHERE starts_on >= ? AND starts_on <= ?", (rental_period[0], rental_period[1])).fetchall()
-    damages = conn.execute(
-        "SELECT status, repair_cents FROM rental_damages"
-        " WHERE reported_on >= ? AND reported_on <= ?",
+        "SELECT status, COUNT(*) AS n,"
+        " COALESCE(SUM(charge_cents), 0) AS cents"
+        " FROM rental_bookings WHERE starts_on >= ?"
+        " AND starts_on <= ? GROUP BY status",
         (rental_period[0], rental_period[1])).fetchall()
+    damages = conn.execute(
+        "SELECT COUNT(*) AS n, COALESCE(SUM(repair_cents), 0) AS cents"
+        " FROM rental_damages WHERE reported_on >= ?"
+        " AND reported_on <= ?",
+        (rental_period[0], rental_period[1])).fetchone()
     return {"period": rental_period,
-            "booking_count": len(bookings), "bookings_by_status": count_by(
-                row["status"] for row in bookings),
-            "charged_cents": sum(int(row["charge_cents"] or 0)
-                                 for row in bookings), "damage_count": len(damages),
-            "damage_cents": sum(int(row["repair_cents"])
-                                for row in damages)}
+            "booking_count": sum(int(row["n"]) for row in bookings),
+            "bookings_by_status": {row["status"]: int(row["n"])
+                                   for row in bookings},
+            "charged_cents": sum(int(row["cents"]) for row in bookings),
+            "damage_count": int(damages["n"]),
+            "damage_cents": int(damages["cents"])}
