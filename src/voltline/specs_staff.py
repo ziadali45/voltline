@@ -17,8 +17,7 @@ EXIT_THEMES = ("pay", "management", "workload", "career",
 
 SHIFT = entity(
     "shift", "shifts", "A rostered staff shift at a site.",
-    ref_to("site"),
-    text("staff_name", required=True, max_length=200, indexed=True),
+    ref_to("site"), text("staff_name", required=True, max_length=200, indexed=True),
     enum("kind", SHIFT_KINDS, required=True, indexed=True),
     status(SHIFT_STATUSES, "rostered"),
     day("shift_on", required=True, indexed=True),
@@ -30,8 +29,7 @@ APPRAISAL = entity(
     text("reviewer", required=True, max_length=200),
     status(APPRAISAL_STATUSES, "scheduled"),
     enum("rating", RATINGS, indexed=True),
-    day("scheduled_on", required=True, indexed=True),
-    day("held_on", protected=True))
+    day("scheduled_on", required=True, indexed=True), day("held_on", protected=True))
 
 EXIT_INTERVIEW = entity(
     "exit_interview", "exit_interviews",

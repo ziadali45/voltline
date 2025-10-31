@@ -21,8 +21,7 @@ def test_roster_and_report(conn: sqlite3.Connection, network: dict[str, Record])
         hours=8)
     with pytest.raises(StateError):
         staff_ops.roster_shift(
-            conn, actor=ACTOR, site_id=rid(network["site"]),
-            staff_name="Ana", kind="late",
+            conn, actor=ACTOR, site_id=rid(network["site"]), staff_name="Ana", kind="late",
             shift_on=date(2026, 12, 10), hours=8)
     staff_ops.record_shift_outcome(
         conn, rid(shift), actor=ACTOR, outcome="worked")
