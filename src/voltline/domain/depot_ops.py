@@ -44,8 +44,7 @@ def register_bay(conn: sqlite3.Connection, *, actor: str,
                       kind=kind, status="free")
 
 
-def occupy_bay(conn: sqlite3.Connection, bay_id: int, *,
-               actor: str) -> Record:
+def occupy_bay(conn: sqlite3.Connection, bay_id: int, *, actor: str) -> Record:
     """Mark a free bay occupied."""
     with transaction(conn):
         bay = load(conn, "depot_bay", bay_id)
@@ -54,8 +53,7 @@ def occupy_bay(conn: sqlite3.Connection, bay_id: int, *,
                      status="occupied")
 
 
-def free_bay(conn: sqlite3.Connection, bay_id: int, *,
-             actor: str) -> Record:
+def free_bay(conn: sqlite3.Connection, bay_id: int, *, actor: str) -> Record:
     """Mark an occupied bay free."""
     with transaction(conn):
         bay = load(conn, "depot_bay", bay_id)
@@ -93,8 +91,7 @@ def book_wash(conn: sqlite3.Connection, *, actor: str,
                       cost_cents=WASH_PRICES[kind])
 
 
-def complete_wash(conn: sqlite3.Connection, wash_id: int, *,
-                  actor: str) -> Record:
+def complete_wash(conn: sqlite3.Connection, wash_id: int, *, actor: str) -> Record:
     """Mark a booked wash done."""
     with transaction(conn):
         wash = load(conn, "vehicle_wash", wash_id)

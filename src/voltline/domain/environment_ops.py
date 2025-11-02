@@ -40,8 +40,7 @@ def record_reading(conn: sqlite3.Connection, *, actor: str,
 
 
 def record_water(conn: sqlite3.Connection, *, actor: str,
-                 site_id: int, litres: int,
-                 period_end: date) -> Record:
+                 site_id: int, litres: int, period_end: date) -> Record:
     """Record monthly water usage for a site."""
     if litres < 0:
         raise ValidationError("water litres must not be negative",
