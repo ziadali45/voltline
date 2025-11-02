@@ -38,6 +38,7 @@ from voltline.cli_disputes import DISPUTE_VERBS
 from voltline.cli_document import DOCUMENT_VERBS
 from voltline.cli_drill import DRILL_VERBS
 from voltline.cli_entities import register_entity_commands
+from voltline.cli_environment import ENVIRONMENT_VERBS
 from voltline.cli_expansion import EXPANSION_VERBS
 from voltline.cli_expense import EXPENSE_VERBS
 from voltline.cli_experiment import EXPERIMENT_VERBS
@@ -198,6 +199,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     ITOPS_VERBS,
     STAFF_VERBS,
     DEPOT_VERBS,
+    ENVIRONMENT_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
