@@ -116,16 +116,21 @@ def mentoring_report(conn: sqlite3.Connection, start: date, end: date) -> Record
     """Sessions held and goals achieved in a period."""
     mentoring_period = checked_period(start, end)
     sessions = conn.execute(
-        "SELECT status, minutes FROM mentor_sessions"
-        " WHERE session_on >= ? AND session_on <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(minutes) AS minutes"
+        " FROM mentor_sessions WHERE session_on >= ?"
+        " AND session_on <= ? GROUP BY status",
         (mentoring_period[0], mentoring_period[1])).fetchall()
     goals = conn.execute(
-        "SELECT status FROM mentor_goals WHERE due_on >= ?"
-        " AND due_on <= ?", (mentoring_period[0], mentoring_period[1])).fetchall()
-    achieved = sum(1 for row in goals if row["status"] == "achieved")
+        "SELECT status, COUNT(*) AS n FROM mentor_goals"
+        " WHERE due_on >= ? AND due_on <= ? GROUP BY status",
+        (mentoring_period[0], mentoring_period[1])).fetchall()
+    achieved = sum(int(row["n"]) for row in goals
+                   if row["status"] == "achieved")
+    goal_count = sum(int(row["n"]) for row in goals)
     return {"period": mentoring_period,
-            "session_count": len(sessions),
+            "session_count": sum(int(row["n"]) for row in sessions),
             "session_minutes": sum(int(row["minutes"])
-                                   for row in sessions if row["status"] == "held"),
-            "goal_count": len(goals),
-            "achievement_permille": permille_of(achieved, len(goals))}
+                                   for row in sessions
+                                   if row["status"] == "held"),
+            "goal_count": goal_count,
+            "achievement_permille": permille_of(achieved, goal_count)}
