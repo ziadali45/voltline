@@ -86,6 +86,7 @@ from voltline.specs_subscription import SUBSCRIPTION_ENTITIES
 from voltline.specs_supply import SUPPLY_ENTITIES
 from voltline.specs_support import SUPPORT_ENTITIES
 from voltline.specs_survey import SURVEY_ENTITIES
+from voltline.specs_swap import SWAP_ENTITIES
 from voltline.specs_tax import TAX_ENTITIES
 from voltline.specs_technician import TECHNICIAN_ENTITIES
 from voltline.specs_tender import TENDER_ENTITIES
@@ -183,6 +184,7 @@ ENTITIES: tuple[Entity, ...] = (
     *STAFF_ENTITIES,
     *DEPOT_ENTITIES,
     *ENVIRONMENT_ENTITIES,
+    *SWAP_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
