@@ -23,15 +23,13 @@ DEPOT_VERBS: tuple[Verb, ...] = (
              arg("--odometer-km", int, required=True))),
     Verb("vehicle-wash", "book", "book a vehicle wash",
          depot_ops.book_wash, args=(
-             arg("--registration", required=True),
-             arg("--kind", required=True, choices=WASH_KINDS),
+             arg("--registration", required=True), arg("--kind", required=True, choices=WASH_KINDS),
              arg("--booked-on", date_arg, required=True))),
     Verb("vehicle-wash", "complete", "complete a wash",
          depot_ops.complete_wash, with_id=True),
     Verb("fuel-log", "log", "log a fuel purchase",
          depot_ops.log_fuel, args=(
-             arg("--registration", required=True),
-             arg("--litres", int, required=True),
+             arg("--registration", required=True), arg("--litres", int, required=True),
              arg("--cost-cents", int, required=True),
              arg("--fuelled-on", date_arg, required=True))),
     period_verb("depot-bay", "report", "depot activity in a period",
