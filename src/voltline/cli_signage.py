@@ -28,8 +28,7 @@ SIGNAGE_VERBS: tuple[Verb, ...] = (
              arg("--score", int, required=True), arg("--defects"))),
     Verb("sign-remediation", "complete", "complete remediation",
          signage_ops.complete_remediation, with_id=True, args=(
-             arg("--done-on", date_arg, required=True),)),
-    today_verb("site-sign", "due-inspection",
+             arg("--done-on", date_arg, required=True),)), today_verb("site-sign", "due-inspection",
                "signs due an inspection",
                signage_ops.signs_due_inspection,
                extra=(arg("--within-days", int, default=30),)),
