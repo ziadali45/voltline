@@ -149,8 +149,7 @@ def document_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     by_status: dict[str, int] = {}
     for row in rows:
         by_kind[row["kind"]] = by_kind.get(row["kind"], 0) + int(row["n"])
-        by_status[row["status"]] = (by_status.get(row["status"], 0)
-                                    + int(row["n"]))
+        by_status[row["status"]] = (by_status.get(row["status"], 0) + int(row["n"]))
     return {"period": document_period,
             "document_count": sum(int(row["n"]) for row in rows),
             "by_kind": by_kind, "by_status": by_status}

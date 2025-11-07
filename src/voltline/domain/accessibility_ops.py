@@ -119,8 +119,7 @@ def accessibility_report(conn: sqlite3.Connection, start: date, end: date) -> Re
     by_status: dict[str, int] = {}
     for row in barriers:
         by_severity[row["severity"]] = (by_severity.get(row["severity"], 0) + int(row["n"]))
-        by_status[row["status"]] = (by_status.get(row["status"], 0)
-                                    + int(row["n"]))
+        by_status[row["status"]] = (by_status.get(row["status"], 0) + int(row["n"]))
     count = int(audit["n"])
     return {"period": audit_period, "audit_count": count,
             "mean_score": round_ratio(int(audit["total"]), count)

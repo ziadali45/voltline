@@ -65,8 +65,7 @@ def plan_action(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "biodiversity_action", actor,
-                      site_id=as_int(site, "id"), kind=kind,
-                      status="planned", quantity=quantity,
+                      site_id=as_int(site, "id"), kind=kind, status="planned", quantity=quantity,
                       planned_on=planned_on.isoformat())
 
 
@@ -91,8 +90,7 @@ def environment_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
         (env_period[0], env_period[1])).fetchall()
     water = conn.execute(
         "SELECT COALESCE(SUM(litres), 0) AS litres FROM water_usages"
-        " WHERE period_end >= ? AND period_end <= ?",
-        (env_period[0], env_period[1])).fetchone()
+        " WHERE period_end >= ? AND period_end <= ?", (env_period[0], env_period[1])).fetchone()
     actions = conn.execute(
         "SELECT status, COUNT(*) AS n, SUM(quantity) AS quantity"
         " FROM biodiversity_actions WHERE planned_on >= ?"

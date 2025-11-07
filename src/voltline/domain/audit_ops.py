@@ -98,8 +98,7 @@ def add_action(conn: sqlite3.Connection, finding_id: int, *, actor: str,
         return action
 
 
-def complete_action(conn: sqlite3.Connection, action_id: int, *,
-                    actor: str, done_on: date,
+def complete_action(conn: sqlite3.Connection, action_id: int, *, actor: str, done_on: date,
                     completion_note: str) -> Record:
     """Mark a corrective action done with what was changed."""
     note = require_text(completion_note, "completion says what changed",
