@@ -130,7 +130,6 @@ def mentoring_report(conn: sqlite3.Connection, start: date, end: date) -> Record
     return {"period": mentoring_period,
             "session_count": sum(int(row["n"]) for row in sessions),
             "session_minutes": sum(int(row["minutes"])
-                                   for row in sessions
-                                   if row["status"] == "held"),
+                                   for row in sessions if row["status"] == "held"),
             "goal_count": goal_count,
             "achievement_permille": permille_of(achieved, goal_count)}
