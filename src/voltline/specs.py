@@ -63,6 +63,7 @@ from voltline.specs_network import NETWORK_ENTITIES
 from voltline.specs_onboarding import ONBOARDING_ENTITIES
 from voltline.specs_operations import OPERATIONS_ENTITIES
 from voltline.specs_parking import PARKING_ENTITIES
+from voltline.specs_partner_services import PARTNER_SERVICES_ENTITIES
 from voltline.specs_parts import PART_ENTITIES
 from voltline.specs_people import PEOPLE_ENTITIES
 from voltline.specs_platform import PLATFORM_ENTITIES
@@ -185,6 +186,7 @@ ENTITIES: tuple[Entity, ...] = (
     *DEPOT_ENTITIES,
     *ENVIRONMENT_ENTITIES,
     *SWAP_ENTITIES,
+    *PARTNER_SERVICES_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
