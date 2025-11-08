@@ -109,6 +109,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `depot-bay`, `vehicle-movement`, `vehicle-wash`, `fuel-log`,
 `env-reading`, `water-usage`, `biodiversity-action`,
 `swap-pack`, `battery-swap`,
+`partner-service`, `service-booking`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
