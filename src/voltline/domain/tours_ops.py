@@ -9,7 +9,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     permille_of,
@@ -84,12 +83,15 @@ def tours_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Tours, visitors and fill rate in a period."""
     tour_period = checked_period(start, end)
     tours = conn.execute(
-        "SELECT status, capacity, booked FROM site_tours"
-        " WHERE tour_on >= ? AND tour_on <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(capacity) AS capacity,"
+        " SUM(booked) AS booked FROM site_tours"
+        " WHERE tour_on >= ? AND tour_on <= ? GROUP BY status",
         (tour_period[0], tour_period[1])).fetchall()
     capacity = sum(int(row["capacity"]) for row in tours)
     booked = sum(int(row["booked"]) for row in tours)
-    return {"period": tour_period, "tour_count": len(tours),
-            "tours_by_status": count_by(row["status"] for row in tours),
+    return {"period": tour_period,
+            "tour_count": sum(int(row["n"]) for row in tours),
+            "tours_by_status": {row["status"]: int(row["n"])
+                                for row in tours},
             "visitors_booked": booked,
             "fill_permille": permille_of(booked, capacity)}
