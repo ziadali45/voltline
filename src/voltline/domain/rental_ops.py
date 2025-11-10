@@ -154,8 +154,7 @@ def rental_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Bookings, charges and damage in a period."""
     rental_period = checked_period(start, end)
     bookings = conn.execute(
-        "SELECT status, COUNT(*) AS n,"
-        " COALESCE(SUM(charge_cents), 0) AS cents"
+        "SELECT status, COUNT(*) AS n," " COALESCE(SUM(charge_cents), 0) AS cents"
         " FROM rental_bookings WHERE starts_on >= ?"
         " AND starts_on <= ? GROUP BY status",
         (rental_period[0], rental_period[1])).fetchall()
