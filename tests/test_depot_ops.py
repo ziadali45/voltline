@@ -13,8 +13,7 @@ from voltline.store import Record, rid
 
 def test_depot_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     bay = depot_ops.register_bay(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        bay_code="B1", kind="charging")
+        conn, actor=ACTOR, site_id=rid(network["site"]), bay_code="B1", kind="charging")
     depot_ops.occupy_bay(conn, rid(bay), actor=ACTOR)
     wash = depot_ops.book_wash(
         conn, actor=ACTOR, registration="EV-1", kind="full",

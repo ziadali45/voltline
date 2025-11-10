@@ -19,8 +19,7 @@ def test_environment_flow(conn: sqlite3.Connection, network: dict[str, Record]) 
         conn, actor=ACTOR, site_id=rid(network["site"]),
         litres=5_000, period_end=date(2026, 12, 31))
     action = environment_ops.plan_action(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        kind="tree_planting", quantity=20,
+        conn, actor=ACTOR, site_id=rid(network["site"]), kind="tree_planting", quantity=20,
         planned_on=date(2026, 12, 15))
     environment_ops.complete_action(
         conn, rid(action), actor=ACTOR, done_on=date(2026, 12, 20))
