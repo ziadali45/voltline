@@ -13,7 +13,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     require_status,
@@ -109,21 +108,24 @@ def uniform_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """PPE issued, returned and inspected in a period."""
     uniform_period = checked_period(start, end)
     issues = conn.execute(
-        "SELECT status FROM ppe_issues WHERE issued_on >= ?"
-        " AND issued_on <= ?",
+        "SELECT status, COUNT(*) AS n FROM ppe_issues"
+        " WHERE issued_on >= ? AND issued_on <= ? GROUP BY status",
         (uniform_period[0], uniform_period[1])).fetchall()
     inspections = conn.execute(
-        "SELECT status FROM ppe_inspections"
-        " WHERE inspected_on >= ? AND inspected_on <= ?",
+        "SELECT status, COUNT(*) AS n FROM ppe_inspections"
+        " WHERE inspected_on >= ? AND inspected_on <= ?"
+        " GROUP BY status",
         (uniform_period[0], uniform_period[1])).fetchall()
     stock = conn.execute(
-        "SELECT kind, stock FROM ppe_items").fetchall()
-    return {"period": uniform_period, "issue_count": len(issues),
-            "issues_by_status": count_by(row["status"]
-                                         for row in issues),
-            "inspections_by_status": count_by(row["status"]
-                                              for row in inspections),
-            "stock_total": sum(int(row["stock"]) for row in stock)}
+        "SELECT COALESCE(SUM(stock), 0) AS total"
+        " FROM ppe_items").fetchone()
+    return {"period": uniform_period,
+            "issue_count": sum(int(row["n"]) for row in issues),
+            "issues_by_status": {row["status"]: int(row["n"])
+                                 for row in issues},
+            "inspections_by_status": {row["status"]: int(row["n"])
+                                      for row in inspections},
+            "stock_total": int(stock["total"])}
 
 
 def expired_stock(conn: sqlite3.Connection, today: date) -> Record:
