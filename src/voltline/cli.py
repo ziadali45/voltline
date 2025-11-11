@@ -66,6 +66,7 @@ from voltline.cli_mentoring import MENTORING_VERBS
 from voltline.cli_onboarding import ONBOARDING_VERBS
 from voltline.cli_ops import OPS_VERBS
 from voltline.cli_parking import PARKING_VERBS
+from voltline.cli_partner import PARTNER_VERBS
 from voltline.cli_parts import PART_VERBS
 from voltline.cli_platform import register_platform_commands
 from voltline.cli_privacy import PRIVACY_VERBS
@@ -202,6 +203,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     DEPOT_VERBS,
     ENVIRONMENT_VERBS,
     SWAP_VERBS,
+    PARTNER_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
