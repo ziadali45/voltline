@@ -14,7 +14,6 @@ from voltline.domain.common import (
     apply_many,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     require_status,
@@ -123,13 +122,15 @@ def coaching_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Challenges and entries in a period."""
     coaching_period = checked_period(start, end)
     challenges = conn.execute(
-        "SELECT status FROM eco_challenges WHERE starts_on >= ?"
-        " AND starts_on <= ?", (coaching_period[0], coaching_period[1])).fetchall()
+        "SELECT status, COUNT(*) AS n FROM eco_challenges"
+        " WHERE starts_on >= ? AND starts_on <= ? GROUP BY status",
+        (coaching_period[0], coaching_period[1])).fetchall()
     entries = conn.execute(
-        "SELECT status, trips FROM challenge_entries").fetchall()
+        "SELECT COUNT(*) AS n, COALESCE(SUM(trips), 0) AS trips"
+        " FROM challenge_entries").fetchone()
     return {"period": coaching_period,
-            "challenge_count": len(challenges),
-            "challenges_by_status": count_by(row["status"]
-                                             for row in challenges),
-            "entry_count": len(entries),
-            "trips_scored": sum(int(row["trips"]) for row in entries)}
+            "challenge_count": sum(int(row["n"]) for row in challenges),
+            "challenges_by_status": {row["status"]: int(row["n"])
+                                     for row in challenges},
+            "entry_count": int(entries["n"]),
+            "trips_scored": int(entries["trips"])}
