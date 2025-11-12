@@ -110,6 +110,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `env-reading`, `water-usage`, `biodiversity-action`,
 `swap-pack`, `battery-swap`,
 `partner-service`, `service-booking`,
+`apprentice`, `placement`, `module-assessment`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
