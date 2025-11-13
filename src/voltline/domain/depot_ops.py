@@ -87,8 +87,7 @@ def book_wash(conn: sqlite3.Connection, *, actor: str,
         return insert(conn, "vehicle_wash", actor,
                       registration=require_text( registration, "a wash names its vehicle",
                           code="blank_registration"), kind=kind, status="booked",
-                      booked_on=booked_on.isoformat(),
-                      cost_cents=WASH_PRICES[kind])
+                      booked_on=booked_on.isoformat(), cost_cents=WASH_PRICES[kind])
 
 
 def complete_wash(conn: sqlite3.Connection, wash_id: int, *, actor: str) -> Record:

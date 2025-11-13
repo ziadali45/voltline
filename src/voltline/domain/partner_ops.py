@@ -29,13 +29,11 @@ def offer_service(conn: sqlite3.Connection, *, actor: str,
         raise ValidationError(f"unknown service kind {kind!r}",
                               code="bad_service_kind")
     if capacity_daily < 1:
-        raise ValidationError("capacity must be positive",
-                              code="bad_service_capacity")
+        raise ValidationError("capacity must be positive", code="bad_service_capacity")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "partner_service", actor,
-                      site_id=as_int(site, "id"), kind=kind,
-                      partner=require_text(
+                      site_id=as_int(site, "id"), kind=kind, partner=require_text(
                           partner, "a service names its partner",
                           code="blank_partner"),
                       price_cents=price_cents,
@@ -59,10 +57,8 @@ def book_service(conn: sqlite3.Connection, *, actor: str,
                              code="service_full")
         return insert(conn, "service_booking", actor,
                       partner_service_id=partner_service_id,
-                      customer_id=as_int(driver, "id"),
-                      status="booked",
-                      booked_on=booked_on.isoformat(),
-                      charged_cents=as_int(service, "price_cents"))
+                      customer_id=as_int(driver, "id"), status="booked",
+                      booked_on=booked_on.isoformat(), charged_cents=as_int(service, "price_cents"))
 
 
 def complete_booking(conn: sqlite3.Connection, booking_id: int, *,
