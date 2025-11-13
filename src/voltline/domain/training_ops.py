@@ -41,8 +41,7 @@ def create_course(conn: sqlite3.Connection, *, actor: str, title: str,
         raise ValidationError("pass mark sits outside 1..100",
                               code="bad_pass_mark")
     if capacity < 1:
-        raise ValidationError("capacity must be positive",
-                              code="bad_capacity")
+        raise ValidationError("capacity must be positive", code="bad_capacity")
     course_title = require_text(title, "a course carries its title",
                                 code="blank_course_title")
     with transaction(conn):

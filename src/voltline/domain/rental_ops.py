@@ -72,8 +72,7 @@ def book_vehicle(conn: sqlite3.Connection, vehicle_id: int, *,
         return insert(conn, "rental_booking", actor,
                       rental_vehicle_id=vehicle_id,
                       customer_id=as_int(hirer, "id"),
-                      status="booked",
-                      starts_on=starts_on.isoformat(), ends_on=ends_on.isoformat())
+                      status="booked", starts_on=starts_on.isoformat(), ends_on=ends_on.isoformat())
 
 
 def collect_vehicle(conn: sqlite3.Connection, booking_id: int, *, actor: str) -> Record:

@@ -44,8 +44,7 @@ def open_case(conn: sqlite3.Connection, *, actor: str,
             linked = load(conn, "site", site_id)
             linked_site_id = as_int(linked, "id")
         return insert(conn, "assistance_case", actor,
-                      customer_id=as_int(driver, "id"),
-                      site_id=linked_site_id, status="open",
+                      customer_id=as_int(driver, "id"), site_id=linked_site_id, status="open",
                       issue=issue, opened_on=opened_on.isoformat())
 
 

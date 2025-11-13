@@ -31,7 +31,6 @@ def test_environment_flow(conn: sqlite3.Connection, network: dict[str, Record]) 
 
 def test_environment_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     reading = cli_json(db_path, "env-reading", "record",
-                       "--site-id", str(cli_network["site"]),
-                       "--kind", "pm25", "--value", "12",
+                       "--site-id", str(cli_network["site"]), "--kind", "pm25", "--value", "12",
                        "--read-on", "2026-12-10")
     assert reading["value"] == 12

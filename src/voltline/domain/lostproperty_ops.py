@@ -101,6 +101,5 @@ def lostproperty_report(conn: sqlite3.Connection, start: date, end: date) -> Rec
     return {"period": item_period,
             "item_count": sum(int(row["n"]) for row in items),
             "items_by_status": {row["status"]: int(row["n"])
-                                for row in items},
-            "claims_by_status": {row["status"]: int(row["n"])
+                                for row in items}, "claims_by_status": {row["status"]: int(row["n"])
                                  for row in claims}}

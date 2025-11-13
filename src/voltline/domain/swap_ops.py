@@ -41,8 +41,7 @@ def register_pack(conn: sqlite3.Connection, *, actor: str,
             raise StateError("pack code already registered",
                              code="pack_code_taken")
         return insert(conn, "swap_pack", actor,
-                      site_id=as_int(site, "id"),
-                      pack_code=named_pack, status="charged",
+                      site_id=as_int(site, "id"), pack_code=named_pack, status="charged",
                       health_permille=health_permille, cycles=0)
 
 
@@ -67,8 +66,7 @@ def perform_swap(conn: sqlite3.Connection, *, actor: str,
             "UPDATE swap_packs SET status = 'depleted',"
             " cycles = cycles + 1 WHERE id = ?", (pack["id"],))
         return insert(conn, "battery_swap", actor,
-                      customer_id=as_int(driver, "id"),
-                      site_id=as_int(site, "id"),
+                      customer_id=as_int(driver, "id"), site_id=as_int(site, "id"),
                       status="completed",
                       duration_minutes=duration_minutes,
                       fee_cents=SWAP_FEE_CENTS,

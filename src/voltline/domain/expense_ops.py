@@ -203,9 +203,7 @@ def expense_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                      if row["status"] == "reimbursed")
     return {"period": expense_period,
             "claim_count": sum(int(row["n"]) for row in claims),
-            "claims_by_status": {row["status"]: int(row["n"])
-                                 for row in claims},
+            "claims_by_status": {row["status"]: int(row["n"]) for row in claims},
             "items_by_category": {row["category"]: int(row["n"])
-                                  for row in items},
-            "claimed_cents": claimed,
+                                  for row in items}, "claimed_cents": claimed,
             "reimbursed_permille": permille_of(reimbursed, claimed)}
