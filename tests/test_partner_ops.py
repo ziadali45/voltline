@@ -20,14 +20,12 @@ def test_booking_capacity(conn: sqlite3.Connection, network: dict[str, Record]) 
         kind="valet", partner="ValetCo", price_cents=2_000,
         capacity_daily=1)
     booking = partner_ops.book_service(
-        conn, actor=ACTOR, partner_service_id=rid(service),
-        customer_id=rid(network["customer"]),
+        conn, actor=ACTOR, partner_service_id=rid(service), customer_id=rid(network["customer"]),
         booked_on=date(2026, 12, 10))
     with pytest.raises(StateError):
         partner_ops.book_service(
             conn, actor=ACTOR, partner_service_id=rid(service),
-            customer_id=rid(network["customer"]),
-            booked_on=date(2026, 12, 10))
+            customer_id=rid(network["customer"]), booked_on=date(2026, 12, 10))
     partner_ops.complete_booking(conn, rid(booking), actor=ACTOR,
                                  rating=5)
     report = partner_ops.partner_report(conn, *DECEMBER)
