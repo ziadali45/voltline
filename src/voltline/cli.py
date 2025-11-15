@@ -17,6 +17,7 @@ import sys
 from voltline import __version__
 from voltline.cli_access import ACCESS_VERBS
 from voltline.cli_accessibility import ACCESSIBILITY_VERBS
+from voltline.cli_apprentice import APPRENTICE_VERBS
 from voltline.cli_asset import ASSET_VERBS
 from voltline.cli_audit import AUDIT_VERBS
 from voltline.cli_battery import BATTERY_VERBS
@@ -204,6 +205,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     ENVIRONMENT_VERBS,
     SWAP_VERBS,
     PARTNER_VERBS,
+    APPRENTICE_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
