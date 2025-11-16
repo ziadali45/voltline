@@ -13,7 +13,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     require_positive_cents,
@@ -118,20 +117,25 @@ def giftcard_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Cards issued, loaded and redeemed in a period."""
     card_period = checked_period(start, end)
     cards = conn.execute(
-        "SELECT status, balance_cents FROM gift_cards"
-        " WHERE issued_on >= ? AND issued_on <= ?", (card_period[0], card_period[1])).fetchall()
-    loads = conn.execute(
-        "SELECT amount_cents FROM card_loads WHERE loaded_on >= ?"
-        " AND loaded_on <= ? AND status = 'applied'",
+        "SELECT status, COUNT(*) AS n, SUM(balance_cents) AS cents"
+        " FROM gift_cards WHERE issued_on >= ? AND issued_on <= ?"
+        " GROUP BY status",
         (card_period[0], card_period[1])).fetchall()
+    loads = conn.execute(
+        "SELECT COALESCE(SUM(amount_cents), 0) AS cents"
+        " FROM card_loads WHERE loaded_on >= ?"
+        " AND loaded_on <= ? AND status = 'applied'",
+        (card_period[0], card_period[1])).fetchone()
     redemptions = conn.execute(
-        "SELECT amount_cents FROM card_redemptions"
-        " WHERE redeemed_on >= ? AND redeemed_on <= ?", (card_period[0], card_period[1])).fetchall()
-    return {"period": card_period, "card_count": len(cards),
-            "cards_by_status": count_by(row["status"] for row in cards),
-            "loaded_cents": sum(int(row["amount_cents"])
-                                for row in loads),
-            "redeemed_cents": sum(int(row["amount_cents"])
-                                  for row in redemptions),
-            "outstanding_cents": sum(int(row["balance_cents"])
+        "SELECT COALESCE(SUM(amount_cents), 0) AS cents"
+        " FROM card_redemptions WHERE redeemed_on >= ?"
+        " AND redeemed_on <= ?",
+        (card_period[0], card_period[1])).fetchone()
+    return {"period": card_period,
+            "card_count": sum(int(row["n"]) for row in cards),
+            "cards_by_status": {row["status"]: int(row["n"])
+                                for row in cards},
+            "loaded_cents": int(loads["cents"]),
+            "redeemed_cents": int(redemptions["cents"]),
+            "outstanding_cents": sum(int(row["cents"])
                                      for row in cards)}
