@@ -111,6 +111,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `swap-pack`, `battery-swap`,
 `partner-service`, `service-booking`,
 `apprentice`, `placement`, `module-assessment`,
+`driver-check`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
