@@ -13,7 +13,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     permille_of,
@@ -136,19 +135,22 @@ def recruitment_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
     """Applications, hires and conversion in a period."""
     hiring_period = checked_period(start, end)
     candidates = conn.execute(
-        "SELECT status FROM candidates WHERE applied_on >= ?"
-        " AND applied_on <= ?",
+        "SELECT status, COUNT(*) AS n FROM candidates"
+        " WHERE applied_on >= ? AND applied_on <= ? GROUP BY status",
         (hiring_period[0], hiring_period[1])).fetchall()
     interviews = conn.execute(
-        "SELECT score FROM interviews WHERE interview_on >= ?"
+        "SELECT COUNT(*) AS n, COALESCE(SUM(score), 0) AS score"
+        " FROM interviews WHERE interview_on >= ?"
         " AND interview_on <= ? AND status = 'held'",
-        (hiring_period[0], hiring_period[1])).fetchall()
-    hired = sum(1 for row in candidates if row["status"] == "hired")
-    scores = [int(row["score"] or 0) for row in interviews]
+        (hiring_period[0], hiring_period[1])).fetchone()
+    hired = sum(int(row["n"]) for row in candidates
+                if row["status"] == "hired")
+    candidate_count = sum(int(row["n"]) for row in candidates)
     return {"period": hiring_period,
-            "candidate_count": len(candidates),
-            "candidates_by_status": count_by(
-                row["status"] for row in candidates),
-            "hire_permille": permille_of(hired, len(candidates)),
-            "mean_interview_score": round_ratio(sum(scores), len(scores))
-            if scores else 0}
+            "candidate_count": candidate_count,
+            "candidates_by_status": {row["status"]: int(row["n"])
+                                     for row in candidates},
+            "hire_permille": permille_of(hired, candidate_count),
+            "mean_interview_score": round_ratio(
+                int(interviews["score"]), int(interviews["n"]))
+            if int(interviews["n"]) else 0}
