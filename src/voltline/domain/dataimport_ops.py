@@ -13,7 +13,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     permille_of,
@@ -124,14 +123,17 @@ def import_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Import outcomes and row success in a period."""
     import_period = checked_period(start, end)
     jobs = conn.execute(
-        "SELECT status, total_rows, imported_rows, error_rows"
-        " FROM import_jobs WHERE received_on >= ?"
-        " AND received_on <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(total_rows) AS total,"
+        " SUM(imported_rows) AS imported,"
+        " SUM(error_rows) AS errors FROM import_jobs"
+        " WHERE received_on >= ? AND received_on <= ? GROUP BY status",
         (import_period[0], import_period[1])).fetchall()
-    total = sum(int(row["total_rows"]) for row in jobs)
-    imported = sum(int(row["imported_rows"]) for row in jobs)
-    return {"period": import_period, "job_count": len(jobs),
-            "jobs_by_status": count_by(row["status"] for row in jobs),
+    total = sum(int(row["total"]) for row in jobs)
+    imported = sum(int(row["imported"]) for row in jobs)
+    return {"period": import_period,
+            "job_count": sum(int(row["n"]) for row in jobs),
+            "jobs_by_status": {row["status"]: int(row["n"])
+                               for row in jobs},
             "total_rows": total, "imported_rows": imported,
-            "error_rows": sum(int(row["error_rows"]) for row in jobs),
+            "error_rows": sum(int(row["errors"]) for row in jobs),
             "success_permille": permille_of(imported, total)}
