@@ -35,6 +35,7 @@ from voltline.specs_depot import DEPOT_ENTITIES
 from voltline.specs_disputes import DISPUTE_ENTITIES
 from voltline.specs_document import DOCUMENT_ENTITIES
 from voltline.specs_drill import DRILL_ENTITIES
+from voltline.specs_drivercheck import DRIVERCHECK_ENTITIES
 from voltline.specs_energy import ENERGY_ENTITIES
 from voltline.specs_environment import ENVIRONMENT_ENTITIES
 from voltline.specs_expansion import EXPANSION_ENTITIES
@@ -189,6 +190,7 @@ ENTITIES: tuple[Entity, ...] = (
     *SWAP_ENTITIES,
     *PARTNER_SERVICES_ENTITIES,
     *APPRENTICE_ENTITIES,
+    *DRIVERCHECK_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
