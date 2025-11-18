@@ -52,13 +52,10 @@ def start_placement(conn: sqlite3.Connection, *, actor: str,
                        ("enrolled", "placed"), "place")
         site = load(conn, "site", site_id)
         placement = insert(conn, "placement", actor,
-                           apprentice_id=apprentice_id,
-                           site_id=as_int(site, "id"),
+                           apprentice_id=apprentice_id, site_id=as_int(site, "id"),
                            status="active",
-                           starts_on=starts_on.isoformat(),
-                           ends_on=ends_on.isoformat())
-        apply(conn, "apprentice", apprentice_id, actor,
-              status="placed")
+                           starts_on=starts_on.isoformat(), ends_on=ends_on.isoformat())
+        apply(conn, "apprentice", apprentice_id, actor, status="placed")
         return placement
 
 
@@ -75,8 +72,7 @@ def assess_module(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         load(conn, "apprentice", apprentice_id)
         assessment = insert(conn, "module_assessment", actor,
-                            apprentice_id=apprentice_id,
-                            module=require_text(
+                            apprentice_id=apprentice_id, module=require_text(
                                 module, "an assessment names its module",
                                 code="blank_module"),
                             result=result, score=score,
@@ -86,8 +82,7 @@ def assess_module(conn: sqlite3.Connection, *, actor: str,
             " WHERE apprentice_id = ? AND result != 'fail'",
             (apprentice_id,)).fetchone()
         if int(passes["n"]) >= MODULES_TO_QUALIFY:
-            apply(conn, "apprentice", apprentice_id, actor,
-                  status="qualified",
+            apply(conn, "apprentice", apprentice_id, actor, status="qualified",
                   qualified_on=assessed_on.isoformat())
         return assessment
 

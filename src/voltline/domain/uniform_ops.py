@@ -114,8 +114,7 @@ def uniform_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     inspections = conn.execute(
         "SELECT status, COUNT(*) AS n FROM ppe_inspections"
         " WHERE inspected_on >= ? AND inspected_on <= ?"
-        " GROUP BY status",
-        (uniform_period[0], uniform_period[1])).fetchall()
+        " GROUP BY status", (uniform_period[0], uniform_period[1])).fetchall()
     stock = conn.execute(
         "SELECT COALESCE(SUM(stock), 0) AS total"
         " FROM ppe_items").fetchone()
@@ -134,7 +133,6 @@ def expired_stock(conn: sqlite3.Connection, today: date) -> Record:
         "SELECT kind, stock FROM ppe_items"
         " WHERE expires_on IS NOT NULL AND expires_on < ?"
         " AND stock > 0 ORDER BY kind", (today.isoformat(),)).fetchall()
-    return {"today": today.isoformat(),
-            "expired_units": sum(int(row["stock"]) for row in rows),
+    return {"today": today.isoformat(), "expired_units": sum(int(row["stock"]) for row in rows),
             "by_kind": {row["kind"]: int(row["stock"])
                         for row in rows}}

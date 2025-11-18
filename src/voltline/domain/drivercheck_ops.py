@@ -65,8 +65,7 @@ def expiring_checks(conn: sqlite3.Connection, today: date,
         " WHERE status = 'valid' AND expires_on >= ?"
         " AND expires_on <= ? ORDER BY expires_on",
         (today.isoformat(), horizon.isoformat())).fetchall()
-    return {"today": today.isoformat(),
-            "within_days": within_days,
+    return {"today": today.isoformat(), "within_days": within_days,
             "expiring": [dict(row) for row in rows]}
 
 
@@ -79,7 +78,6 @@ def drivercheck_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
         " GROUP BY kind, result",
         (check_period[0], check_period[1])).fetchall()
     total = sum(int(row["n"]) for row in checks)
-    passed = sum(int(row["n"]) for row in checks
-                 if row["result"] != "fail")
+    passed = sum(int(row["n"]) for row in checks if row["result"] != "fail")
     return {"period": check_period, "check_count": total,
             "pass_permille": permille_of(passed, total)}
