@@ -119,11 +119,9 @@ def giftcard_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     cards = conn.execute(
         "SELECT status, COUNT(*) AS n, SUM(balance_cents) AS cents"
         " FROM gift_cards WHERE issued_on >= ? AND issued_on <= ?"
-        " GROUP BY status",
-        (card_period[0], card_period[1])).fetchall()
+        " GROUP BY status", (card_period[0], card_period[1])).fetchall()
     loads = conn.execute(
-        "SELECT COALESCE(SUM(amount_cents), 0) AS cents"
-        " FROM card_loads WHERE loaded_on >= ?"
+        "SELECT COALESCE(SUM(amount_cents), 0) AS cents" " FROM card_loads WHERE loaded_on >= ?"
         " AND loaded_on <= ? AND status = 'applied'",
         (card_period[0], card_period[1])).fetchone()
     redemptions = conn.execute(
