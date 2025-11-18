@@ -183,8 +183,7 @@ def land_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     for row in parcels:
         by_status[row["status"]] = by_status.get(row["status"], 0) + int(row["n"])
         by_region[row["region"]] = by_region.get(row["region"], 0) + int(row["n"])
-    passed = sum(int(row["n"]) for row in checks
-                 if row["status"] == "passed")
+    passed = sum(int(row["n"]) for row in checks if row["status"] == "passed")
     check_count = sum(int(row["n"]) for row in checks)
     return {"period": land_period,
             "parcel_count": sum(int(row["n"]) for row in parcels),
