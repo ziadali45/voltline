@@ -12,7 +12,6 @@ from datetime import date
 from voltline.domain.common import (
     apply,
     checked_period,
-    count_by,
     insert,
     load,
     require_status,
@@ -111,17 +110,21 @@ def onboarding_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
     """Onboardings started and check outcomes in a period."""
     onboarding_period = checked_period(start, end)
     partners = conn.execute(
-        "SELECT status FROM partner_onboardings"
-        " WHERE started_on >= ? AND started_on <= ?",
+        "SELECT status, COUNT(*) AS n FROM partner_onboardings"
+        " WHERE started_on >= ? AND started_on <= ? GROUP BY status",
         (onboarding_period[0], onboarding_period[1])).fetchall()
     checks = conn.execute(
-        "SELECT status, kind FROM onboarding_checks"
-        " WHERE due_on >= ? AND due_on <= ?",
+        "SELECT status, kind, COUNT(*) AS n FROM onboarding_checks"
+        " WHERE due_on >= ? AND due_on <= ? GROUP BY status, kind",
         (onboarding_period[0], onboarding_period[1])).fetchall()
+    by_status: dict[str, int] = {}
+    by_kind: dict[str, int] = {}
+    for row in checks:
+        by_status[row["status"]] = by_status.get(row["status"], 0) + int(row["n"])
+        by_kind[row["kind"]] = by_kind.get(row["kind"], 0) + int(row["n"])
     return {"period": onboarding_period,
-            "partner_count": len(partners),
-            "partners_by_status": count_by(row["status"]
-                                           for row in partners),
-            "checks_by_status": count_by(row["status"]
-                                         for row in checks),
-            "checks_by_kind": count_by(row["kind"] for row in checks)}
+            "partner_count": sum(int(row["n"]) for row in partners),
+            "partners_by_status": {row["status"]: int(row["n"])
+                                   for row in partners},
+            "checks_by_status": by_status,
+            "checks_by_kind": by_kind}
