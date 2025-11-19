@@ -9,7 +9,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     horizon_after,
     horizon_window,
     insert,
@@ -106,16 +105,18 @@ def media_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Enquiries and assets in a period."""
     media_period = checked_period(start, end)
     enquiries = conn.execute(
-        "SELECT status, outlet FROM press_enquiries"
-        " WHERE received_on >= ? AND received_on <= ?",
+        "SELECT status, COUNT(*) AS n FROM press_enquiries"
+        " WHERE received_on >= ? AND received_on <= ? GROUP BY status",
         (media_period[0], media_period[1])).fetchall()
     assets = conn.execute(
-        "SELECT status, kind FROM media_assets"
-        " WHERE rights_expire_on >= ? AND rights_expire_on <= ?",
+        "SELECT kind, COUNT(*) AS n FROM media_assets"
+        " WHERE rights_expire_on >= ? AND rights_expire_on <= ?"
+        " GROUP BY kind",
         (media_period[0], media_period[1])).fetchall()
     return {"period": media_period,
-            "enquiry_count": len(enquiries),
-            "enquiries_by_status": count_by(row["status"]
-                                            for row in enquiries),
-            "asset_count": len(assets),
-            "assets_by_kind": count_by(row["kind"] for row in assets)}
+            "enquiry_count": sum(int(row["n"]) for row in enquiries),
+            "enquiries_by_status": {row["status"]: int(row["n"])
+                                    for row in enquiries},
+            "asset_count": sum(int(row["n"]) for row in assets),
+            "assets_by_kind": {row["kind"]: int(row["n"])
+                               for row in assets}}
