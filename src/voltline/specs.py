@@ -62,6 +62,7 @@ from voltline.specs_lostproperty import LOSTPROPERTY_ENTITIES
 from voltline.specs_media import MEDIA_ENTITIES
 from voltline.specs_mentoring import MENTORING_ENTITIES
 from voltline.specs_network import NETWORK_ENTITIES
+from voltline.specs_officemove import OFFICEMOVE_ENTITIES
 from voltline.specs_onboarding import ONBOARDING_ENTITIES
 from voltline.specs_operations import OPERATIONS_ENTITIES
 from voltline.specs_parking import PARKING_ENTITIES
@@ -191,6 +192,7 @@ ENTITIES: tuple[Entity, ...] = (
     *PARTNER_SERVICES_ENTITIES,
     *APPRENTICE_ENTITIES,
     *DRIVERCHECK_ENTITIES,
+    *OFFICEMOVE_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
