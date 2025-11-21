@@ -14,7 +14,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     permille_of,
@@ -129,18 +128,22 @@ def retention_report(conn: sqlite3.Connection, start: date, end: date) -> Record
     """Risk outcomes, offer acceptance and win-back returns."""
     retention_period = checked_period(start, end)
     risks = conn.execute(
-        "SELECT status FROM churn_risks WHERE flagged_on >= ?"
-        " AND flagged_on <= ?",
+        "SELECT status, COUNT(*) AS n FROM churn_risks"
+        " WHERE flagged_on >= ? AND flagged_on <= ? GROUP BY status",
         (retention_period[0], retention_period[1])).fetchall()
     offers = conn.execute(
-        "SELECT status, discount_cents FROM save_offers"
-        " WHERE offered_on >= ? AND offered_on <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(discount_cents) AS cents"
+        " FROM save_offers WHERE offered_on >= ?"
+        " AND offered_on <= ? GROUP BY status",
         (retention_period[0], retention_period[1])).fetchall()
-    accepted = sum(1 for row in offers if row["status"] == "accepted")
-    return {"period": retention_period, "risk_count": len(risks),
-            "risks_by_status": count_by(row["status"] for row in risks),
-            "offer_count": len(offers),
-            "acceptance_permille": permille_of(accepted, len(offers)),
-            "discount_cents": sum(int(row["discount_cents"])
-                                  for row in offers
+    accepted = sum(int(row["n"]) for row in offers
+                   if row["status"] == "accepted")
+    offer_count = sum(int(row["n"]) for row in offers)
+    return {"period": retention_period,
+            "risk_count": sum(int(row["n"]) for row in risks),
+            "risks_by_status": {row["status"]: int(row["n"])
+                                for row in risks},
+            "offer_count": offer_count,
+            "acceptance_permille": permille_of(accepted, offer_count),
+            "discount_cents": sum(int(row["cents"]) for row in offers
                                   if row["status"] == "accepted")}

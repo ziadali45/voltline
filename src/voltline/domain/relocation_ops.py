@@ -13,7 +13,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     require_status,
@@ -96,8 +95,12 @@ def relocation_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
     """Relocations planned and their cost in a period."""
     move_period = checked_period(start, end)
     moves = conn.execute(
-        "SELECT status, cost_cents FROM charger_relocations"
-        " WHERE planned_on >= ? AND planned_on <= ?", (move_period[0], move_period[1])).fetchall()
-    return {"period": move_period, "move_count": len(moves),
-            "moves_by_status": count_by(row["status"] for row in moves),
-            "cost_cents": sum(int(row["cost_cents"]) for row in moves)}
+        "SELECT status, COUNT(*) AS n, SUM(cost_cents) AS cents"
+        " FROM charger_relocations WHERE planned_on >= ?"
+        " AND planned_on <= ? GROUP BY status",
+        (move_period[0], move_period[1])).fetchall()
+    return {"period": move_period,
+            "move_count": sum(int(row["n"]) for row in moves),
+            "moves_by_status": {row["status"]: int(row["n"])
+                                for row in moves},
+            "cost_cents": sum(int(row["cents"]) for row in moves)}
