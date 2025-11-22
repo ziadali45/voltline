@@ -94,8 +94,7 @@ def environment_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
     actions = conn.execute(
         "SELECT status, COUNT(*) AS n, SUM(quantity) AS quantity"
         " FROM biodiversity_actions WHERE planned_on >= ?"
-        " AND planned_on <= ? GROUP BY status",
-        (env_period[0], env_period[1])).fetchall()
+        " AND planned_on <= ? GROUP BY status", (env_period[0], env_period[1])).fetchall()
     exceedances = sum(int(row["n"]) for row in readings
                       if int(row["peak"]) > READING_LIMITS[row["kind"]])
     return {"period": env_period,
