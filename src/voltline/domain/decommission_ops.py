@@ -29,8 +29,7 @@ def plan_decommission(conn: sqlite3.Connection, *, actor: str,
                       budget_cents: int = 0) -> Record:
     """Plan decommissioning of a site."""
     if budget_cents < 0:
-        raise ValidationError("budget must not be negative",
-                              code="bad_budget")
+        raise ValidationError("budget must not be negative", code="bad_budget")
     stated_reason = require_text(reason, "a project states its reason",
                                  code="blank_reason")
     with transaction(conn):

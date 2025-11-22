@@ -24,8 +24,7 @@ def plan_move(conn: sqlite3.Connection, *, actor: str,
               move_on: date, budget_cents: int) -> Record:
     """Plan an office relocation."""
     if budget_cents < 0:
-        raise ValidationError("budget must not be negative",
-                              code="bad_move_budget")
+        raise ValidationError("budget must not be negative", code="bad_move_budget")
     with transaction(conn):
         return insert(conn, "office_move", actor,
                       from_location=require_text(
@@ -126,8 +125,7 @@ def officemove_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
     budget = sum(int(row["budget"]) for row in moves)
     spent = sum(int(row["spent"]) for row in moves)
     crate_count = sum(int(row["n"]) for row in crates)
-    return {"period": move_period,
-            "move_count": sum(int(row["n"]) for row in moves),
+    return {"period": move_period, "move_count": sum(int(row["n"]) for row in moves),
             "budget_used_permille": permille_of(spent, budget),
             "crate_count": crate_count,
             "delivered_permille": permille_of(
