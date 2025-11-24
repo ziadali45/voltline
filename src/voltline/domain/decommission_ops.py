@@ -13,7 +13,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     require_status,
@@ -132,17 +131,21 @@ def decommission_report(conn: sqlite3.Connection, start: date, end: date) -> Rec
     """Projects started, disposal routes and proceeds."""
     project_period = checked_period(start, end)
     projects = conn.execute(
-        "SELECT status, budget_cents, spent_cents"
+        "SELECT status, COUNT(*) AS n, SUM(spent_cents) AS spent"
         " FROM decommission_projects WHERE starts_on >= ?"
-        " AND starts_on <= ?", (project_period[0], project_period[1])).fetchall()
-    removals = conn.execute(
-        "SELECT disposal, proceeds_cents FROM asset_removals"
-        " WHERE removed_on >= ? AND removed_on <= ?",
+        " AND starts_on <= ? GROUP BY status",
         (project_period[0], project_period[1])).fetchall()
-    return {"period": project_period, "project_count": len(projects),
-            "projects_by_status": count_by(
-                row["status"] for row in projects),
-            "spent_cents": sum(int(row["spent_cents"])
-                               for row in projects), "removals_by_disposal": count_by(
-                row["disposal"] for row in removals),
-            "proceeds_cents": sum(int(row["proceeds_cents"]) for row in removals)}
+    removals = conn.execute(
+        "SELECT disposal, COUNT(*) AS n,"
+        " SUM(proceeds_cents) AS proceeds FROM asset_removals"
+        " WHERE removed_on >= ? AND removed_on <= ? GROUP BY disposal",
+        (project_period[0], project_period[1])).fetchall()
+    return {"period": project_period,
+            "project_count": sum(int(row["n"]) for row in projects),
+            "projects_by_status": {row["status"]: int(row["n"])
+                                   for row in projects},
+            "spent_cents": sum(int(row["spent"]) for row in projects),
+            "removals_by_disposal": {row["disposal"]: int(row["n"])
+                                     for row in removals},
+            "proceeds_cents": sum(int(row["proceeds"])
+                                  for row in removals)}
