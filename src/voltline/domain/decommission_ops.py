@@ -133,8 +133,7 @@ def decommission_report(conn: sqlite3.Connection, start: date, end: date) -> Rec
     projects = conn.execute(
         "SELECT status, COUNT(*) AS n, SUM(spent_cents) AS spent"
         " FROM decommission_projects WHERE starts_on >= ?"
-        " AND starts_on <= ? GROUP BY status",
-        (project_period[0], project_period[1])).fetchall()
+        " AND starts_on <= ? GROUP BY status", (project_period[0], project_period[1])).fetchall()
     removals = conn.execute(
         "SELECT disposal, COUNT(*) AS n,"
         " SUM(proceeds_cents) AS proceeds FROM asset_removals"

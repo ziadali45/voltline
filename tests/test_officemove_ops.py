@@ -19,11 +19,9 @@ def test_move_budget(conn: sqlite3.Connection) -> None:
         conn, actor=ACTOR, from_location="Old HQ",
         to_location="New HQ", move_on=date(2026, 12, 20),
         budget_cents=100_000)
-    officemove_ops.record_spend(conn, rid(move), actor=ACTOR,
-                                amount_cents=40_000)
+    officemove_ops.record_spend(conn, rid(move), actor=ACTOR, amount_cents=40_000)
     with pytest.raises(StateError):
-        officemove_ops.record_spend(conn, rid(move), actor=ACTOR,
-                                    amount_cents=70_000)
+        officemove_ops.record_spend(conn, rid(move), actor=ACTOR, amount_cents=70_000)
     crate = officemove_ops.pack_crate(
         conn, actor=ACTOR, crate_code="C1", contents="Monitors",
         packed_on=date(2026, 12, 15))
