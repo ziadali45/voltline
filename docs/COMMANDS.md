@@ -113,6 +113,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `apprentice`, `placement`, `module-assessment`,
 `driver-check`,
 `office-move`, `move-crate`, `desk-assignment`,
+`parcel`, `delivery-attempt`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
