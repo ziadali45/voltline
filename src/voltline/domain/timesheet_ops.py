@@ -13,7 +13,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     require_status,
@@ -150,18 +149,21 @@ def timesheet_report(conn: sqlite3.Connection, start: date, end: date) -> Record
     """Hours and overtime approvals in a period."""
     sheet_period = checked_period(start, end)
     sheets = conn.execute(
-        "SELECT status, regular_minutes, overtime_minutes"
+        "SELECT status, COUNT(*) AS n, SUM(regular_minutes) AS regular"
         " FROM timesheets WHERE week_starting >= ?"
-        " AND week_starting <= ?",
+        " AND week_starting <= ? GROUP BY status",
         (sheet_period[0], sheet_period[1])).fetchall()
     overtime = conn.execute(
-        "SELECT status, minutes FROM overtime_requests"
-        " WHERE worked_on >= ? AND worked_on <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(minutes) AS minutes"
+        " FROM overtime_requests WHERE worked_on >= ?"
+        " AND worked_on <= ? GROUP BY status",
         (sheet_period[0], sheet_period[1])).fetchall()
-    return {"period": sheet_period, "sheet_count": len(sheets),
-            "sheets_by_status": count_by(row["status"]
-                                         for row in sheets),
-            "regular_minutes": sum(int(row["regular_minutes"])
-                                   for row in sheets), "overtime_minutes": sum(int(row["minutes"])
+    return {"period": sheet_period,
+            "sheet_count": sum(int(row["n"]) for row in sheets),
+            "sheets_by_status": {row["status"]: int(row["n"])
+                                 for row in sheets},
+            "regular_minutes": sum(int(row["regular"])
+                                   for row in sheets),
+            "overtime_minutes": sum(int(row["minutes"])
                                     for row in overtime
                                     if row["status"] == "approved")}

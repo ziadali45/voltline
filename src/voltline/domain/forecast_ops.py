@@ -14,7 +14,6 @@ from voltline.domain.common import (
     apply_many,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     permille_of,
@@ -121,14 +120,15 @@ def forecast_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Forecast accuracy across sites in a period."""
     forecast_period = checked_period(start, end)
     rows = conn.execute(
-        "SELECT scenario, forecast_sessions, actual_sessions"
+        "SELECT scenario, COUNT(*) AS n,"
+        " SUM(ABS(actual_sessions - forecast_sessions)) AS error"
         " FROM demand_forecasts WHERE month >= ? AND month <= ?"
-        " AND actual_sessions IS NOT NULL",
+        " AND actual_sessions IS NOT NULL GROUP BY scenario",
         (forecast_period[0], forecast_period[1])).fetchall()
-    errors = [abs(int(row["actual_sessions"])
-                  - int(row["forecast_sessions"])) for row in rows]
-    return {"period": forecast_period, "scored_count": len(rows),
-            "scored_by_scenario": count_by(
-                row["scenario"] for row in rows),
-            "mean_absolute_error": round_ratio(sum(errors), len(errors))
-            if errors else 0}
+    scored = sum(int(row["n"]) for row in rows)
+    return {"period": forecast_period, "scored_count": scored,
+            "scored_by_scenario": {row["scenario"]: int(row["n"])
+                                   for row in rows},
+            "mean_absolute_error": round_ratio(
+                sum(int(row["error"]) for row in rows), scored)
+            if scored else 0}
