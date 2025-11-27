@@ -31,6 +31,7 @@ from voltline.cli_common import Context, Handler, Verb, register_verbs
 from voltline.cli_community import COMMUNITY_VERBS
 from voltline.cli_competitor import COMPETITOR_VERBS
 from voltline.cli_connectivity import CONNECTIVITY_VERBS
+from voltline.cli_courier import COURIER_VERBS
 from voltline.cli_dataimport import DATAIMPORT_VERBS
 from voltline.cli_debt import DEBT_VERBS
 from voltline.cli_decommission import DECOMMISSION_VERBS
@@ -210,6 +211,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     APPRENTICE_VERBS,
     DRIVERCHECK_VERBS,
     OFFICEMOVE_VERBS,
+    COURIER_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
