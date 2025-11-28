@@ -80,12 +80,10 @@ def attempt_delivery(conn: sqlite3.Connection, parcel_id: int, *,
                              outcome, "an attempt records its outcome",
                              code="blank_attempt_outcome"))
         if outcome == "delivered":
-            apply(conn, "parcel", parcel_id, actor,
-                  status="delivered",
+            apply(conn, "parcel", parcel_id, actor, status="delivered",
                   delivered_on=attempted_on.isoformat())
         else:
-            apply(conn, "parcel", parcel_id, actor,
-                  status="in_transit")
+            apply(conn, "parcel", parcel_id, actor, status="in_transit")
         return attempt
 
 
