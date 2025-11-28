@@ -128,7 +128,6 @@ def forecast_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     scored = sum(int(row["n"]) for row in rows)
     return {"period": forecast_period, "scored_count": scored,
             "scored_by_scenario": {row["scenario"]: int(row["n"])
-                                   for row in rows},
-            "mean_absolute_error": round_ratio(
+                                   for row in rows}, "mean_absolute_error": round_ratio(
                 sum(int(row["error"]) for row in rows), scored)
             if scored else 0}
