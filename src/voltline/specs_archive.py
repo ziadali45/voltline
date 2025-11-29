@@ -6,7 +6,7 @@ destroyed when retention expires.
 
 from __future__ import annotations
 
-from voltline.spec import day, entity, status, text
+from voltline.spec import day, entity, ref_to, status, text
 
 BOX_STATUSES = ("stored", "retrieved", "destroyed")
 RETRIEVAL_STATUSES = ("requested", "delivered", "returned")
@@ -23,6 +23,7 @@ ARCHIVE_BOX = entity(
 BOX_RETRIEVAL = entity(
     "box_retrieval", "box_retrievals",
     "A retrieval of an archive box.",
+    ref_to("archive_box"),
     text("requester", required=True, max_length=200),
     status(RETRIEVAL_STATUSES, "requested"),
     day("requested_on", required=True, indexed=True),
