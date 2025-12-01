@@ -37,8 +37,7 @@ def store_box(conn: sqlite3.Connection, *, actor: str,
                              code="box_code_taken")
         return insert(conn, "archive_box", actor,
                       box_code=named_box,
-                      contents=require_text(
-                          contents, "a box lists its contents",
+                      contents=require_text( contents, "a box lists its contents",
                           code="blank_box_contents"),
                       location=require_text(
                           location, "a box names its location",
@@ -57,11 +56,9 @@ def retrieve_box(conn: sqlite3.Connection, box_id: int, *,
         require_status(box, "archive_box", ("stored",), "retrieve")
         retrieval = insert(conn, "box_retrieval", actor,
                            archive_box_id=box_id,
-                           requester=require_text(
-                               requester,
+                           requester=require_text( requester,
                                "a retrieval names its requester",
-                               code="blank_requester"),
-                           status="delivered",
+                               code="blank_requester"), status="delivered",
                            requested_on=requested_on.isoformat())
         apply(conn, "archive_box", box_id, actor,
               status="retrieved")
@@ -79,8 +76,7 @@ def return_box(conn: sqlite3.Connection, retrieval_id: int, *,
               int(str(retrieval["archive_box_id"])), actor,
               status="stored")
         return apply(conn, "box_retrieval", retrieval_id, actor,
-                     status="returned",
-                     returned_on=returned_on.isoformat())
+                     status="returned", returned_on=returned_on.isoformat())
 
 
 def destroy_due(conn: sqlite3.Connection, today: date, *,
@@ -109,8 +105,7 @@ def archive_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     retrievals = conn.execute(
         "SELECT status, COUNT(*) AS n FROM box_retrievals"
         " WHERE requested_on >= ? AND requested_on <= ?"
-        " GROUP BY status",
-        (archive_period[0], archive_period[1])).fetchall()
+        " GROUP BY status", (archive_period[0], archive_period[1])).fetchall()
     total = sum(int(row["n"]) for row in retrievals)
     return {"period": archive_period,
             "box_count": sum(int(row["n"]) for row in boxes),
