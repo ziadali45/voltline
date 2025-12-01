@@ -71,8 +71,7 @@ def pack_crate(conn: sqlite3.Connection, *, actor: str,
                              code="crate_code_taken")
         return insert(conn, "move_crate", actor,
                       crate_code=named_crate,
-                      contents=require_text(
-                          contents, "a crate lists its contents",
+                      contents=require_text( contents, "a crate lists its contents",
                           code="blank_crate_contents"),
                       status="packed",
                       packed_on=packed_on.isoformat())

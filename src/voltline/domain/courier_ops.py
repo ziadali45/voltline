@@ -93,8 +93,7 @@ def courier_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     parcels = conn.execute(
         "SELECT status, COUNT(*) AS n, SUM(cost_cents) AS cents"
         " FROM parcels WHERE booked_on >= ? AND booked_on <= ?"
-        " GROUP BY status",
-        (parcel_period[0], parcel_period[1])).fetchall()
+        " GROUP BY status", (parcel_period[0], parcel_period[1])).fetchall()
     total = sum(int(row["n"]) for row in parcels)
     delivered = sum(int(row["n"]) for row in parcels
                     if row["status"] == "delivered")
