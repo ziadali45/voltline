@@ -13,17 +13,14 @@ from voltline.store import Record, rid
 
 def test_parcel_delivery(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     parcel = courier_ops.book_parcel(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        tracking_code="T1", destination="Depot B",
+        conn, actor=ACTOR, site_id=rid(network["site"]), tracking_code="T1", destination="Depot B",
         service_level="express", weight_grams=2_500,
         booked_on=date(2026, 12, 10))
     assert parcel["cost_cents"] == 900 + 3 * 120
     courier_ops.attempt_delivery(
-        conn, rid(parcel), actor=ACTOR,
-        attempted_on=date(2026, 12, 11), outcome="no_answer")
+        conn, rid(parcel), actor=ACTOR, attempted_on=date(2026, 12, 11), outcome="no_answer")
     courier_ops.attempt_delivery(
-        conn, rid(parcel), actor=ACTOR,
-        attempted_on=date(2026, 12, 12), outcome="delivered")
+        conn, rid(parcel), actor=ACTOR, attempted_on=date(2026, 12, 12), outcome="delivered")
     report = courier_ops.courier_report(conn, *DECEMBER)
     assert report["delivered_permille"] == 1000
 
