@@ -12,7 +12,6 @@ from datetime import date
 
 from voltline.domain.common import (
     checked_period,
-    count_by,
     insert,
     load,
     require_text,
@@ -148,14 +147,20 @@ def competitor_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
     market_period = checked_period(start, end)
     rows = conn.execute(
         "SELECT o.source AS source, c.region AS region,"
-        " o.price_cents_per_kwh AS price FROM price_observations o"
+        " COUNT(*) AS n, SUM(o.price_cents_per_kwh) AS price"
+        " FROM price_observations o"
         " JOIN competitors c ON c.id = o.competitor_id"
         " WHERE o.status = 'recorded' AND o.observed_on >= ?"
-        " AND o.observed_on <= ?",
+        " AND o.observed_on <= ? GROUP BY o.source, c.region",
         (market_period[0], market_period[1])).fetchall()
-    prices = [int(row["price"]) for row in rows]
-    return {"period": market_period,
-            "observation_count": len(rows),
-            "by_source": count_by(row["source"] for row in rows),
-            "by_region": count_by(row["region"] for row in rows),
-            "mean_price_cents_per_kwh": round_ratio(sum(prices), len(prices)) if prices else 0}
+    by_source: dict[str, int] = {}
+    by_region: dict[str, int] = {}
+    for row in rows:
+        by_source[row["source"]] = by_source.get(row["source"], 0) + int(row["n"])
+        by_region[row["region"]] = by_region.get(row["region"], 0) + int(row["n"])
+    count = sum(int(row["n"]) for row in rows)
+    return {"period": market_period, "observation_count": count,
+            "by_source": by_source, "by_region": by_region,
+            "mean_price_cents_per_kwh": round_ratio(
+                sum(int(row["price"]) for row in rows), count)
+            if count else 0}
