@@ -24,6 +24,7 @@ from voltline.specs_brand import BRAND_ENTITIES
 from voltline.specs_calibration import CALIBRATION_ENTITIES
 from voltline.specs_carbon import CARBON_ENTITIES
 from voltline.specs_charging import CHARGING_ENTITIES
+from voltline.specs_cleaning import CLEANING_ENTITIES
 from voltline.specs_coaching import COACHING_ENTITIES
 from voltline.specs_commissioning import COMMISSIONING_ENTITIES
 from voltline.specs_community import COMMUNITY_ENTITIES
@@ -197,6 +198,7 @@ ENTITIES: tuple[Entity, ...] = (
     *OFFICEMOVE_ENTITIES,
     *COURIER_ENTITIES,
     *ARCHIVE_ENTITIES,
+    *CLEANING_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
