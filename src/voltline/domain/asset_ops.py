@@ -186,16 +186,20 @@ def asset_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Depreciation posted and disposals recorded in a period."""
     asset_period = checked_period(start, end)
     runs = conn.execute(
-        "SELECT charge_cents FROM depreciation_runs"
-        " WHERE period_month >= ? AND period_month <= ?",
-        (start.isoformat(), end.isoformat())).fetchall()
+        "SELECT COUNT(*) AS n,"
+        " COALESCE(SUM(charge_cents), 0) AS cents"
+        " FROM depreciation_runs WHERE period_month >= ?"
+        " AND period_month <= ?",
+        (start.isoformat(), end.isoformat())).fetchone()
     disposals = conn.execute(
-        "SELECT proceeds_cents, gain_loss_cents FROM asset_disposals"
-        " WHERE disposed_on >= ? AND disposed_on <= ?",
-        (start.isoformat(), end.isoformat())).fetchall()
-    return {"period": asset_period, "runs": len(runs),
-            "charge_cents": sum(int(row["charge_cents"]) for row in runs),
-            "disposals": len(disposals),
-            "proceeds_cents": sum(int(row["proceeds_cents"]) for row in disposals),
-            "gain_loss_cents": sum(int(row["gain_loss_cents"])
-                                   for row in disposals)}
+        "SELECT COUNT(*) AS n,"
+        " COALESCE(SUM(proceeds_cents), 0) AS proceeds,"
+        " COALESCE(SUM(gain_loss_cents), 0) AS gain_loss"
+        " FROM asset_disposals WHERE disposed_on >= ?"
+        " AND disposed_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchone()
+    return {"period": asset_period, "runs": int(runs["n"]),
+            "charge_cents": int(runs["cents"]),
+            "disposals": int(disposals["n"]),
+            "proceeds_cents": int(disposals["proceeds"]),
+            "gain_loss_cents": int(disposals["gain_loss"])}
