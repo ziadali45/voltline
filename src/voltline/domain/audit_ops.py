@@ -214,16 +214,26 @@ def audit_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Findings raised and audits closed in a period."""
     audit_period = checked_period(start, end)
     findings = conn.execute(
-        "SELECT severity, status FROM audit_findings" " WHERE raised_on >= ? AND raised_on <= ?",
+        "SELECT severity, status, COUNT(*) AS n FROM audit_findings"
+        " WHERE raised_on >= ? AND raised_on <= ?"
+        " GROUP BY severity, status",
         (start.isoformat(), end.isoformat())).fetchall()
     audits = conn.execute(
-        "SELECT status FROM internal_audits"
-        " WHERE planned_on >= ? AND planned_on <= ?",
+        "SELECT status, COUNT(*) AS n FROM internal_audits"
+        " WHERE planned_on >= ? AND planned_on <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
-    verified = sum(1 for row in findings if row["status"] == "verified")
-    return {"period": audit_period, "audits": len(audits),
-            "audits_by_status": count_by(row["status"] for row in audits),
-            "findings": len(findings),
-            "findings_by_severity": count_by(row["severity"] for row in findings),
-            "verified_permille": permille_of(verified, len(findings))
-            if findings else None}
+    verified = sum(int(row["n"]) for row in findings
+                   if row["status"] == "verified")
+    finding_count = sum(int(row["n"]) for row in findings)
+    by_severity: dict[str, int] = {}
+    for row in findings:
+        by_severity[row["severity"]] = (by_severity.get(row["severity"], 0)
+                                        + int(row["n"]))
+    return {"period": audit_period,
+            "audits": sum(int(row["n"]) for row in audits),
+            "audits_by_status": {row["status"]: int(row["n"])
+                                 for row in audits},
+            "findings": finding_count,
+            "findings_by_severity": by_severity,
+            "verified_permille": permille_of(verified, finding_count)
+            if finding_count else None}
