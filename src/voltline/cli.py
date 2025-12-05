@@ -26,6 +26,7 @@ from voltline.cli_billing_run import BILLING_RUN_VERBS
 from voltline.cli_brand import BRAND_VERBS
 from voltline.cli_calibration import CALIBRATION_VERBS
 from voltline.cli_carbon import CARBON_VERBS
+from voltline.cli_cleaning import CLEANING_VERBS
 from voltline.cli_coaching import COACHING_VERBS
 from voltline.cli_commissioning import COMMISSIONING_VERBS
 from voltline.cli_common import Context, Handler, Verb, register_verbs
@@ -214,6 +215,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     OFFICEMOVE_VERBS,
     COURIER_VERBS,
     ARCHIVE_VERBS,
+    CLEANING_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
