@@ -190,20 +190,23 @@ def battery_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Health tests and repurposing assignments in a period."""
     battery_period = checked_period(start, end)
     tests = conn.execute(
-        "SELECT soh_permille FROM battery_health_tests"
+        "SELECT COUNT(*) AS n,"
+        " SUM(CASE WHEN soh_permille < 800 THEN 1 ELSE 0 END)"
+        " AS below FROM battery_health_tests"
         " WHERE tested_on >= ? AND tested_on <= ?",
-        (start.isoformat(), end.isoformat())).fetchall()
+        (start.isoformat(), end.isoformat())).fetchone()
     assignments = conn.execute(
-        "SELECT destination, status FROM battery_repurposes"
-        " WHERE assigned_on >= ? AND assigned_on <= ?",
+        "SELECT destination, COUNT(*) AS n FROM battery_repurposes"
+        " WHERE assigned_on >= ? AND assigned_on <= ?"
+        " GROUP BY destination",
         (start.isoformat(), end.isoformat())).fetchall()
-    below_vehicle = sum(1 for row in tests
-                        if int(row["soh_permille"]) < 800)
-    return {"period": battery_period, "tests": len(tests),
+    test_count = int(tests["n"])
+    below_vehicle = int(tests["below"] or 0)
+    return {"period": battery_period, "tests": test_count,
             "below_vehicle_grade": below_vehicle,
             "below_vehicle_permille": permille_of(below_vehicle,
-                                                  len(tests))
-            if tests else None,
-            "assignments": len(assignments),
-            "by_destination": count_by(row["destination"]
-                                       for row in assignments)}
+                                                  test_count)
+            if test_count else None,
+            "assignments": sum(int(row["n"]) for row in assignments),
+            "by_destination": {row["destination"]: int(row["n"])
+                               for row in assignments}}
