@@ -19,7 +19,6 @@ from voltline.domain.common import (
     as_opt_str,
     as_str,
     checked_period,
-    count_by,
     horizon_after,
     horizon_window,
     insert,
@@ -284,22 +283,35 @@ def calibrations_due(conn: sqlite3.Connection, today: date, *,
 def calibration_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Calibration verdicts and error burden for a period."""
     rows = conn.execute(
-        "SELECT status, max_error_bps, tolerance_bps FROM meter_calibrations"
-        " WHERE performed_on >= ? AND performed_on <= ?",
+        "SELECT status, COUNT(*) AS n,"
+        " COALESCE(SUM(max_error_bps), 0) AS error_sum,"
+        " COUNT(max_error_bps) AS error_count,"
+        " MAX(max_error_bps) AS worst FROM meter_calibrations"
+        " WHERE performed_on >= ? AND performed_on <= ?"
+        " GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
-    verdicts = [row for row in rows if row["status"] in ("passed", "failed")]
-    errors = [int(row["max_error_bps"]) for row in verdicts
-              if row["max_error_bps"] is not None]
     certificates = conn.execute(
-        "SELECT status FROM calibration_certificates"
-        " WHERE issued_on >= ? AND issued_on <= ?", (start.isoformat(), end.isoformat())).fetchall()
-    return {"period": checked_period(start, end), "calibrations": len(rows),
-            "by_status": count_by(row["status"] for row in rows), "pass_permille": permille_of(
-                sum(1 for row in verdicts if row["status"] == "passed"),
-                len(verdicts)),
-            "average_max_error_bps": (sum(errors) // len(errors)
-                                      if errors else None),
-            "worst_error_bps": max(errors) if errors else None,
-            "certificates_issued": len(certificates),
-            "certificates_by_status": count_by(
-                row["status"] for row in certificates)}
+        "SELECT status, COUNT(*) AS n"
+        " FROM calibration_certificates"
+        " WHERE issued_on >= ? AND issued_on <= ? GROUP BY status",
+        (start.isoformat(), end.isoformat())).fetchall()
+    verdicts = [row for row in rows
+                if row["status"] in ("passed", "failed")]
+    verdict_count = sum(int(row["n"]) for row in verdicts)
+    error_count = sum(int(row["error_count"]) for row in verdicts)
+    return {"period": checked_period(start, end),
+            "calibrations": sum(int(row["n"]) for row in rows),
+            "by_status": {row["status"]: int(row["n"]) for row in rows},
+            "pass_permille": permille_of(
+                sum(int(row["n"]) for row in verdicts
+                    if row["status"] == "passed"), verdict_count),
+            "average_max_error_bps": (
+                sum(int(row["error_sum"]) for row in verdicts)
+                // error_count if error_count else None),
+            "worst_error_bps": max(
+                (int(row["worst"]) for row in verdicts
+                 if row["worst"] is not None), default=None),
+            "certificates_issued": sum(int(row["n"])
+                                       for row in certificates),
+            "certificates_by_status": {row["status"]: int(row["n"])
+                                       for row in certificates}}
