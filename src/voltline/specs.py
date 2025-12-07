@@ -71,6 +71,7 @@ from voltline.specs_operations import OPERATIONS_ENTITIES
 from voltline.specs_parking import PARKING_ENTITIES
 from voltline.specs_partner_services import PARTNER_SERVICES_ENTITIES
 from voltline.specs_parts import PART_ENTITIES
+from voltline.specs_patrol import PATROL_ENTITIES
 from voltline.specs_people import PEOPLE_ENTITIES
 from voltline.specs_platform import PLATFORM_ENTITIES
 from voltline.specs_pricing import PRICING_ENTITIES
@@ -199,6 +200,7 @@ ENTITIES: tuple[Entity, ...] = (
     *COURIER_ENTITIES,
     *ARCHIVE_ENTITIES,
     *CLEANING_ENTITIES,
+    *PATROL_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
