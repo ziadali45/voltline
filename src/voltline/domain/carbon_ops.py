@@ -17,7 +17,6 @@ from voltline.domain.common import (
     as_int,
     as_str,
     checked_period,
-    count_by,
     insert,
     load,
     permille_of,
@@ -313,22 +312,28 @@ def carbon_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Retirements and project balances for retirements in range."""
     carbon_period = checked_period(start, end)
     rows = conn.execute(
-        "SELECT r.status, r.kg_co2e, p.project_type"
-        " FROM offset_retirements r"
+        "SELECT r.status, p.project_type, COUNT(*) AS n,"
+        " SUM(r.kg_co2e) AS kg FROM offset_retirements r"
         " JOIN offset_projects p ON p.id = r.offset_project_id"
-        " WHERE r.retired_on >= ? AND r.retired_on <= ?",
+        " WHERE r.retired_on >= ? AND r.retired_on <= ?"
+        " GROUP BY r.status, p.project_type",
         (start.isoformat(), end.isoformat())).fetchall()
-    recorded = [row for row in rows if row["status"] == "recorded"]
     projects = conn.execute(
-        "SELECT status, purchased_kg, retired_kg FROM offset_projects"
-    ).fetchall()
-    return {"period": carbon_period, "retirements": len(rows),
-            "by_status": count_by(row["status"] for row in rows),
-            "retired_kg": sum(int(row["kg_co2e"]) for row in recorded),
-            "by_project_type": count_by(row["project_type"]
-                                        for row in recorded),
-            "projects": len(projects),
-            "purchased_kg": sum(int(row["purchased_kg"])
-                                for row in projects), "available_kg": sum(int(row["purchased_kg"])
-                                - int(row["retired_kg"])
-                                for row in projects)}
+        "SELECT COUNT(*) AS n,"
+        " COALESCE(SUM(purchased_kg), 0) AS purchased,"
+        " COALESCE(SUM(retired_kg), 0) AS retired"
+        " FROM offset_projects").fetchone()
+    recorded = [row for row in rows if row["status"] == "recorded"]
+    by_status: dict[str, int] = {}
+    for row in rows:
+        by_status[row["status"]] = by_status.get(row["status"], 0) + int(row["n"])
+    return {"period": carbon_period,
+            "retirements": sum(int(row["n"]) for row in rows),
+            "by_status": by_status,
+            "retired_kg": sum(int(row["kg"]) for row in recorded),
+            "by_project_type": {row["project_type"]: int(row["n"])
+                                for row in recorded},
+            "projects": int(projects["n"]),
+            "purchased_kg": int(projects["purchased"]),
+            "available_kg": int(projects["purchased"])
+            - int(projects["retired"])}
