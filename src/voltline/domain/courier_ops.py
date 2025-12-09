@@ -53,8 +53,7 @@ def book_parcel(conn: sqlite3.Connection, *, actor: str,
             raise StateError("tracking code already used",
                              code="tracking_code_taken")
         return insert(conn, "parcel", actor,
-                      site_id=as_int(site, "id"),
-                      tracking_code=named_tracking,
+                      site_id=as_int(site, "id"), tracking_code=named_tracking,
                       destination=require_text(
                           destination, "a parcel names its destination",
                           code="blank_destination"),

@@ -319,8 +319,7 @@ def carbon_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " GROUP BY r.status, p.project_type",
         (start.isoformat(), end.isoformat())).fetchall()
     projects = conn.execute(
-        "SELECT COUNT(*) AS n,"
-        " COALESCE(SUM(purchased_kg), 0) AS purchased,"
+        "SELECT COUNT(*) AS n," " COALESCE(SUM(purchased_kg), 0) AS purchased,"
         " COALESCE(SUM(retired_kg), 0) AS retired"
         " FROM offset_projects").fetchone()
     recorded = [row for row in rows if row["status"] == "recorded"]
@@ -329,8 +328,7 @@ def carbon_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         by_status[row["status"]] = by_status.get(row["status"], 0) + int(row["n"])
     return {"period": carbon_period,
             "retirements": sum(int(row["n"]) for row in rows),
-            "by_status": by_status,
-            "retired_kg": sum(int(row["kg"]) for row in recorded),
+            "by_status": by_status, "retired_kg": sum(int(row["kg"]) for row in recorded),
             "by_project_type": {row["project_type"]: int(row["n"])
                                 for row in recorded},
             "projects": int(projects["n"]),

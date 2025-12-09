@@ -169,8 +169,7 @@ def brand_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " GROUP BY jurisdiction",
         (brand_period[0], brand_period[1])).fetchall()
     domains = conn.execute(
-        "SELECT COUNT(*) AS n,"
-        " COALESCE(SUM(renewal_cents), 0) AS cents"
+        "SELECT COUNT(*) AS n," " COALESCE(SUM(renewal_cents), 0) AS cents"
         " FROM domain_registrations"
         " WHERE expires_on >= ? AND expires_on <= ?",
         (brand_period[0], brand_period[1])).fetchone()

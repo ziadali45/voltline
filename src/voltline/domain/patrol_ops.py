@@ -31,8 +31,7 @@ def schedule_patrol(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "security_patrol", actor,
-                      site_id=as_int(site, "id"),
-                      guard_name=require_text(
+                      site_id=as_int(site, "id"), guard_name=require_text(
                           guard_name, "a patrol names its guard",
                           code="blank_guard_name"),
                       status="scheduled",
@@ -53,8 +52,7 @@ def complete_patrol(conn: sqlite3.Connection, patrol_id: int, *,
                 "checkpoints hit exceed the round total",
                 code="bad_checkpoint_count")
         return apply(conn, "security_patrol", patrol_id, actor,
-                     status="completed",
-                     checkpoints_hit=checkpoints_hit)
+                     status="completed", checkpoints_hit=checkpoints_hit)
 
 
 def log_incident(conn: sqlite3.Connection, *, actor: str,
@@ -62,16 +60,13 @@ def log_incident(conn: sqlite3.Connection, *, actor: str,
                  occurred_on: date) -> Record:
     """Log a security incident."""
     if kind not in INCIDENT_KINDS:
-        raise ValidationError(f"unknown incident kind {kind!r}",
-                              code="bad_incident_kind")
+        raise ValidationError(f"unknown incident kind {kind!r}", code="bad_incident_kind")
     if severity not in INCIDENT_SEVERITIES:
-        raise ValidationError(f"unknown severity {severity!r}",
-                              code="bad_incident_severity")
+        raise ValidationError(f"unknown severity {severity!r}", code="bad_incident_severity")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "security_incident", actor,
-                      site_id=as_int(site, "id"), kind=kind,
-                      severity=severity, status="open",
+                      site_id=as_int(site, "id"), kind=kind, severity=severity, status="open",
                       occurred_on=occurred_on.isoformat())
 
 
@@ -79,8 +74,7 @@ def patrol_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Patrol completion and incidents in a period."""
     patrol_period = checked_period(start, end)
     patrols = conn.execute(
-        "SELECT status, COUNT(*) AS n,"
-        " SUM(checkpoints_total) AS total,"
+        "SELECT status, COUNT(*) AS n," " SUM(checkpoints_total) AS total,"
         " SUM(checkpoints_hit) AS hit FROM security_patrols"
         " WHERE patrol_on >= ? AND patrol_on <= ? GROUP BY status",
         (patrol_period[0], patrol_period[1])).fetchall()
