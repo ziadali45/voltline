@@ -186,14 +186,12 @@ def asset_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Depreciation posted and disposals recorded in a period."""
     asset_period = checked_period(start, end)
     runs = conn.execute(
-        "SELECT COUNT(*) AS n,"
-        " COALESCE(SUM(charge_cents), 0) AS cents"
+        "SELECT COUNT(*) AS n," " COALESCE(SUM(charge_cents), 0) AS cents"
         " FROM depreciation_runs WHERE period_month >= ?"
         " AND period_month <= ?",
         (start.isoformat(), end.isoformat())).fetchone()
     disposals = conn.execute(
-        "SELECT COUNT(*) AS n,"
-        " COALESCE(SUM(proceeds_cents), 0) AS proceeds,"
+        "SELECT COUNT(*) AS n," " COALESCE(SUM(proceeds_cents), 0) AS proceeds,"
         " COALESCE(SUM(gain_loss_cents), 0) AS gain_loss"
         " FROM asset_disposals WHERE disposed_on >= ?"
         " AND disposed_on <= ?",

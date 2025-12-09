@@ -36,14 +36,12 @@ def start_contract(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "cleaning_contract", actor,
-                      site_id=as_int(site, "id"),
-                      provider=require_text(
+                      site_id=as_int(site, "id"), provider=require_text(
                           provider, "a contract names its provider",
                           code="blank_provider"),
                       frequency=frequency, status="active",
                       monthly_cents=monthly_cents,
-                      starts_on=starts_on.isoformat(),
-                      ends_on=ends_on.isoformat())
+                      starts_on=starts_on.isoformat(), ends_on=ends_on.isoformat())
 
 
 def log_visit(conn: sqlite3.Connection, contract_id: int, *,
@@ -67,8 +65,7 @@ def cleaning_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Visits and quality in a period."""
     visit_period = checked_period(start, end)
     visits = conn.execute(
-        "SELECT status, COUNT(*) AS n,"
-        " COALESCE(SUM(quality_score), 0) AS score,"
+        "SELECT status, COUNT(*) AS n," " COALESCE(SUM(quality_score), 0) AS score,"
         " SUM(CASE WHEN quality_score >= ? THEN 1 ELSE 0 END)"
         " AS passing FROM cleaning_visits"
         " WHERE visit_on >= ? AND visit_on <= ? GROUP BY status",

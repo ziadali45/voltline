@@ -59,8 +59,7 @@ def log_barrier(conn: sqlite3.Connection, audit_id: int, *,
                 owner: str, due_on: date) -> Record:
     """Log a barrier found by an audit."""
     if severity not in SEVERITIES:
-        raise ValidationError(f"unknown severity {severity!r}",
-                              code="bad_severity")
+        raise ValidationError(f"unknown severity {severity!r}", code="bad_severity")
     stated = require_text(description, "a barrier states its nature",
                           code="blank_barrier")
     barrier_owner = require_text(owner, "a barrier names its owner",
