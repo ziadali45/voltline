@@ -190,8 +190,7 @@ def battery_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Health tests and repurposing assignments in a period."""
     battery_period = checked_period(start, end)
     tests = conn.execute(
-        "SELECT COUNT(*) AS n,"
-        " SUM(CASE WHEN soh_permille < 800 THEN 1 ELSE 0 END)"
+        "SELECT COUNT(*) AS n," " SUM(CASE WHEN soh_permille < 800 THEN 1 ELSE 0 END)"
         " AS below FROM battery_health_tests"
         " WHERE tested_on >= ? AND tested_on <= ?",
         (start.isoformat(), end.isoformat())).fetchone()

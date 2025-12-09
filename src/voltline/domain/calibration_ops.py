@@ -283,8 +283,7 @@ def calibrations_due(conn: sqlite3.Connection, today: date, *,
 def calibration_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Calibration verdicts and error burden for a period."""
     rows = conn.execute(
-        "SELECT status, COUNT(*) AS n,"
-        " COALESCE(SUM(max_error_bps), 0) AS error_sum,"
+        "SELECT status, COUNT(*) AS n," " COALESCE(SUM(max_error_bps), 0) AS error_sum,"
         " COUNT(max_error_bps) AS error_count,"
         " MAX(max_error_bps) AS worst FROM meter_calibrations"
         " WHERE performed_on >= ? AND performed_on <= ?"
