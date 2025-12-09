@@ -74,6 +74,7 @@ from voltline.cli_ops import OPS_VERBS
 from voltline.cli_parking import PARKING_VERBS
 from voltline.cli_partner import PARTNER_VERBS
 from voltline.cli_parts import PART_VERBS
+from voltline.cli_patrol import PATROL_VERBS
 from voltline.cli_platform import register_platform_commands
 from voltline.cli_privacy import PRIVACY_VERBS
 from voltline.cli_procurement import PROCUREMENT_VERBS
@@ -216,6 +217,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     COURIER_VERBS,
     ARCHIVE_VERBS,
     CLEANING_VERBS,
+    PATROL_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
