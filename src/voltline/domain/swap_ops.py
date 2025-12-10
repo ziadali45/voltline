@@ -67,8 +67,7 @@ def perform_swap(conn: sqlite3.Connection, *, actor: str,
             " cycles = cycles + 1 WHERE id = ?", (pack["id"],))
         return insert(conn, "battery_swap", actor,
                       customer_id=as_int(driver, "id"), site_id=as_int(site, "id"),
-                      status="completed",
-                      duration_minutes=duration_minutes,
+                      status="completed", duration_minutes=duration_minutes,
                       fee_cents=SWAP_FEE_CENTS,
                       swapped_on=swapped_on.isoformat())
 
