@@ -149,8 +149,7 @@ def hold_fee_report(
         " ORDER BY hold_fees_cents DESC, si.id", bounds).fetchall()]
     return {
         "period": period_pair(period_start, period_end), "by_site": by_site,
-        "by_status": by_status,
-        "kept_cents": total(("completed", "no_show")),
+        "by_status": by_status, "kept_cents": total(("completed", "no_show")),
         "released_cents": total(("cancelled", "expired")),
         "pending_cents": total(HELD_STATUSES),
         "total_cents": sum(v["hold_fees_cents"] for v in by_status.values()),
