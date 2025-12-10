@@ -42,8 +42,7 @@ def report_incident(conn: sqlite3.Connection, *, actor: str, site_id: int,
     reported_by = require_text(reported_by, "an incident needs its reporter",
                                code="blank_reporter")
     if kind not in INCIDENT_KINDS:
-        raise ValidationError(f"unknown incident kind {kind!r}",
-                              code="bad_incident_kind")
+        raise ValidationError(f"unknown incident kind {kind!r}", code="bad_incident_kind")
     if severity not in SEVERITIES:
         raise ValidationError(f"severity must be one of {SEVERITIES}, not "
                               f"{severity!r}", code="bad_severity")
