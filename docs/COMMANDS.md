@@ -117,6 +117,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `archive-box`, `box-retrieval`,
 `cleaning-contract`, `cleaning-visit`,
 `security-patrol`, `security-incident`,
+`grounds-visit`, `tree-inspection`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 

@@ -52,6 +52,7 @@ from voltline.specs_fraud import FRAUD_ENTITIES
 from voltline.specs_giftcard import GIFTCARD_ENTITIES
 from voltline.specs_grant import GRANT_ENTITIES
 from voltline.specs_grid import GRID_ENTITIES
+from voltline.specs_grounds import GROUNDS_ENTITIES
 from voltline.specs_host import HOST_ENTITIES
 from voltline.specs_identity import IDENTITY_ENTITIES
 from voltline.specs_install import INSTALL_ENTITIES
@@ -201,6 +202,7 @@ ENTITIES: tuple[Entity, ...] = (
     *ARCHIVE_ENTITIES,
     *CLEANING_ENTITIES,
     *PATROL_ENTITIES,
+    *GROUNDS_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
