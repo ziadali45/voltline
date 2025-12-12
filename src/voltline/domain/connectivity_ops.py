@@ -22,7 +22,6 @@ from voltline.domain.common import (
     as_opt_str,
     as_str,
     checked_period,
-    count_by,
     insert,
     load,
     permille_of,
@@ -408,26 +407,43 @@ def connectivity_report(conn: sqlite3.Connection, start: date, end: date) -> Rec
     bounds = (f"{start.isoformat()}T00:00:00Z",
               f"{end.isoformat()}T23:59:59Z")
     commands = conn.execute(
-        "SELECT kind, status, latency_ms FROM remote_commands"
-        " WHERE requested_at >= ? AND requested_at <= ?", bounds).fetchall()
+        "SELECT kind, status, COUNT(*) AS n,"
+        " COALESCE(SUM(latency_ms), 0) AS latency,"
+        " COUNT(latency_ms) AS latency_count FROM remote_commands"
+        " WHERE requested_at >= ? AND requested_at <= ?"
+        " GROUP BY kind, status", bounds).fetchall()
     outages = conn.execute(
-        "SELECT status, cause, duration_seconds FROM connectivity_outages"
-        " WHERE detected_at >= ? AND detected_at <= ?", bounds).fetchall()
-    latencies = [int(row["latency_ms"]) for row in commands
-                 if row["latency_ms"] is not None]
-    answered = sum(1 for row in commands
+        "SELECT cause, COUNT(*) AS n,"
+        " COALESCE(SUM(duration_seconds), 0) AS duration,"
+        " COUNT(duration_seconds) AS restored_count"
+        " FROM connectivity_outages"
+        " WHERE detected_at >= ? AND detected_at <= ?"
+        " GROUP BY cause", bounds).fetchall()
+    by_kind: dict[str, int] = {}
+    by_status: dict[str, int] = {}
+    for row in commands:
+        by_kind[row["kind"]] = by_kind.get(row["kind"], 0) + int(row["n"])
+        by_status[row["status"]] = (by_status.get(row["status"], 0)
+                                    + int(row["n"]))
+    command_count = sum(int(row["n"]) for row in commands)
+    latency_count = sum(int(row["latency_count"]) for row in commands)
+    answered = sum(int(row["n"]) for row in commands
                    if row["status"] in ("acknowledged", "rejected"))
-    restored = [int(row["duration_seconds"]) for row in outages
-                if row["duration_seconds"] is not None]
-    return {"period": checked_period(start, end), "commands": len(commands),
-            "commands_by_kind": count_by(row["kind"] for row in commands),
-            "commands_by_status": count_by(row["status"] for row in commands),
-            "acknowledgement_permille": permille_of(answered, len(commands)),
-            "average_latency_ms": (sum(latencies) // len(latencies)
-                                   if latencies else None),
-            "outages": len(outages),
-            "outages_by_cause": count_by(row["cause"] for row in outages),
-            "restored_outages": len(restored),
-            "average_outage_seconds": (sum(restored) // len(restored)
-                                       if restored else None),
-            "total_outage_seconds": sum(restored)}
+    restored_count = sum(int(row["restored_count"]) for row in outages)
+    total_outage = sum(int(row["duration"]) for row in outages)
+    return {"period": checked_period(start, end),
+            "commands": command_count,
+            "commands_by_kind": by_kind,
+            "commands_by_status": by_status,
+            "acknowledgement_permille": permille_of(answered,
+                                                    command_count),
+            "average_latency_ms": (
+                sum(int(row["latency"]) for row in commands)
+                // latency_count if latency_count else None),
+            "outages": sum(int(row["n"]) for row in outages),
+            "outages_by_cause": {row["cause"]: int(row["n"])
+                                 for row in outages},
+            "restored_outages": restored_count,
+            "average_outage_seconds": (total_outage // restored_count
+                                       if restored_count else None),
+            "total_outage_seconds": total_outage}
