@@ -83,8 +83,7 @@ def set_matter_status(conn: sqlite3.Connection, matter_id: int, *,
                     f"matter has {pending} pending deadlines",
                     code="pending_deadlines")
         return apply(conn, "legal_matter", matter_id, actor,
-                     status=status,
-                     closed_on=closed_on.isoformat()
+                     status=status, closed_on=closed_on.isoformat()
                      if closed_on and status in ("settled", "closed")
                      else None)
 

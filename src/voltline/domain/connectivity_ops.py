@@ -407,8 +407,7 @@ def connectivity_report(conn: sqlite3.Connection, start: date, end: date) -> Rec
     bounds = (f"{start.isoformat()}T00:00:00Z",
               f"{end.isoformat()}T23:59:59Z")
     commands = conn.execute(
-        "SELECT kind, status, COUNT(*) AS n,"
-        " COALESCE(SUM(latency_ms), 0) AS latency,"
+        "SELECT kind, status, COUNT(*) AS n," " COALESCE(SUM(latency_ms), 0) AS latency,"
         " COUNT(latency_ms) AS latency_count FROM remote_commands"
         " WHERE requested_at >= ? AND requested_at <= ?"
         " GROUP BY kind, status", bounds).fetchall()
@@ -431,8 +430,7 @@ def connectivity_report(conn: sqlite3.Connection, start: date, end: date) -> Rec
                    if row["status"] in ("acknowledged", "rejected"))
     restored_count = sum(int(row["restored_count"]) for row in outages)
     total_outage = sum(int(row["duration"]) for row in outages)
-    return {"period": checked_period(start, end),
-            "commands": command_count,
+    return {"period": checked_period(start, end), "commands": command_count,
             "commands_by_kind": by_kind,
             "commands_by_status": by_status,
             "acknowledgement_permille": permille_of(answered,

@@ -140,8 +140,7 @@ def depot_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "movement_count": sum(int(row["n"]) for row in movements),
             "wash_count": sum(int(row["n"]) for row in washes),
             "wash_cents": sum(int(row["cents"]) for row in washes
-                              if row["status"] == "done"),
-            "fuel_litres": int(fuel["litres"]),
+                              if row["status"] == "done"), "fuel_litres": int(fuel["litres"]),
             "fuel_cents_per_litre": round_ratio(
                 int(fuel["cents"]), int(fuel["litres"]))
             if int(fuel["litres"]) else 0,

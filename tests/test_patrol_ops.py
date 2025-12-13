@@ -19,8 +19,7 @@ def test_patrol_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> No
     patrol_ops.complete_patrol(conn, rid(patrol), actor=ACTOR,
                                checkpoints_hit=9)
     patrol_ops.log_incident(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        kind="vandalism", severity="medium",
+        conn, actor=ACTOR, site_id=rid(network["site"]), kind="vandalism", severity="medium",
         occurred_on=date(2026, 12, 10))
     report = patrol_ops.patrol_report(conn, *DECEMBER)
     assert report["checkpoint_permille"] == 900
@@ -29,8 +28,7 @@ def test_patrol_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> No
 
 def test_patrol_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     patrol = cli_json(db_path, "security-patrol", "schedule",
-                      "--site-id", str(cli_network["site"]),
-                      "--guard-name", "Ana",
+                      "--site-id", str(cli_network["site"]), "--guard-name", "Ana",
                       "--patrol-on", "2026-12-10",
                       "--checkpoints-total", "8")
     assert patrol["status"] == "scheduled"
