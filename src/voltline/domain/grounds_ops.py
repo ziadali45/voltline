@@ -32,8 +32,7 @@ def schedule_visit(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "grounds_visit", actor,
-                      site_id=as_int(site, "id"), kind=kind,
-                      status="scheduled",
+                      site_id=as_int(site, "id"), kind=kind, status="scheduled",
                       visit_on=visit_on.isoformat(), cost_cents=0)
 
 
@@ -41,8 +40,7 @@ def complete_visit(conn: sqlite3.Connection, visit_id: int, *,
                    actor: str, cost_cents: int) -> Record:
     """Complete a grounds visit with its cost."""
     if cost_cents < 0:
-        raise ValidationError("cost must not be negative",
-                              code="bad_visit_cost")
+        raise ValidationError("cost must not be negative", code="bad_visit_cost")
     with transaction(conn):
         visit = load(conn, "grounds_visit", visit_id)
         require_status(visit, "grounds_visit",
@@ -65,8 +63,7 @@ def inspect_tree(conn: sqlite3.Connection, *, actor: str,
                       tree_ref=require_text(
                           tree_ref, "an inspection names its tree",
                           code="blank_tree_ref"),
-                      status=status,
-                      inspected_on=inspected_on.isoformat(),
+                      status=status, inspected_on=inspected_on.isoformat(),
                       next_due_on=(inspected_on + timedelta(
                           days=TREE_INSPECTION_DAYS)).isoformat())
 
@@ -75,15 +72,12 @@ def grounds_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Visits, costs and tree states in a period."""
     grounds_period = checked_period(start, end)
     visits = conn.execute(
-        "SELECT kind, status, COUNT(*) AS n,"
-        " SUM(cost_cents) AS cents FROM grounds_visits"
+        "SELECT kind, status, COUNT(*) AS n," " SUM(cost_cents) AS cents FROM grounds_visits"
         " WHERE visit_on >= ? AND visit_on <= ?"
-        " GROUP BY kind, status",
-        (grounds_period[0], grounds_period[1])).fetchall()
+        " GROUP BY kind, status", (grounds_period[0], grounds_period[1])).fetchall()
     trees = conn.execute(
         "SELECT status, COUNT(*) AS n FROM tree_inspections"
-        " WHERE inspected_on >= ? AND inspected_on <= ?"
-        " GROUP BY status",
+        " WHERE inspected_on >= ? AND inspected_on <= ?" " GROUP BY status",
         (grounds_period[0], grounds_period[1])).fetchall()
     total = sum(int(row["n"]) for row in visits)
     done = sum(int(row["n"]) for row in visits

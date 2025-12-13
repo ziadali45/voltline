@@ -143,8 +143,7 @@ def document_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     rows = conn.execute(
         "SELECT kind, status, COUNT(*) AS n FROM document_records"
         " WHERE review_due_on >= ? AND review_due_on <= ?"
-        " GROUP BY kind, status",
-        (document_period[0], document_period[1])).fetchall()
+        " GROUP BY kind, status", (document_period[0], document_period[1])).fetchall()
     by_kind: dict[str, int] = {}
     by_status: dict[str, int] = {}
     for row in rows:

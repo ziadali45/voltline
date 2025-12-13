@@ -76,8 +76,7 @@ def resolve_case(conn: sqlite3.Connection, case_id: int, *,
         raise ValidationError("response must not be negative",
                               code="bad_response_minutes")
     if cost_cents < 0:
-        raise ValidationError("cost must not be negative",
-                              code="bad_case_cost")
+        raise ValidationError("cost must not be negative", code="bad_case_cost")
     with transaction(conn):
         case = load(conn, "assistance_case", case_id)
         require_status(case, "assistance_case",

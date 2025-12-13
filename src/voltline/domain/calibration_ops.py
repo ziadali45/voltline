@@ -287,8 +287,7 @@ def calibration_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
         " COUNT(max_error_bps) AS error_count,"
         " MAX(max_error_bps) AS worst FROM meter_calibrations"
         " WHERE performed_on >= ? AND performed_on <= ?"
-        " GROUP BY status",
-        (start.isoformat(), end.isoformat())).fetchall()
+        " GROUP BY status", (start.isoformat(), end.isoformat())).fetchall()
     certificates = conn.execute(
         "SELECT status, COUNT(*) AS n"
         " FROM calibration_certificates"

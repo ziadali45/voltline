@@ -34,8 +34,7 @@ def schedule_patrol(conn: sqlite3.Connection, *, actor: str,
                       site_id=as_int(site, "id"), guard_name=require_text(
                           guard_name, "a patrol names its guard",
                           code="blank_guard_name"),
-                      status="scheduled",
-                      patrol_on=patrol_on.isoformat(),
+                      status="scheduled", patrol_on=patrol_on.isoformat(),
                       checkpoints_total=checkpoints_total,
                       checkpoints_hit=0)
 
