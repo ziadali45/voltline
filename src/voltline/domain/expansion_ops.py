@@ -18,7 +18,6 @@ from voltline.domain.common import (
     as_int,
     as_str,
     checked_period,
-    count_by,
     insert,
     load,
     permille_of,
@@ -336,25 +335,28 @@ def project_summary(conn: sqlite3.Connection, project_id: int, today: date) -> R
 def expansion_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Pipeline and capital committed for projects targeting a period."""
     projects = conn.execute(
-        "SELECT id, status, budget_cents, additional_capacity_kw,"
-        " additional_charge_points FROM expansion_projects"
-        " WHERE target_on >= ? AND target_on <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(budget_cents) AS budget,"
+        " SUM(additional_capacity_kw) AS capacity,"
+        " SUM(additional_charge_points) AS points"
+        " FROM expansion_projects"
+        " WHERE target_on >= ? AND target_on <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
-    by_status = count_by(row["status"] for row in projects)
-    capacity = sum(int(row["additional_capacity_kw"]) for row in projects
-                   if row["status"] != "cancelled")
-    points = sum(int(row["additional_charge_points"]) for row in projects
-                 if row["status"] != "cancelled")
-    budget = sum(int(row["budget_cents"]) for row in projects
-                 if row["status"] != "cancelled")
+    live = [row for row in projects if row["status"] != "cancelled"]
+    capacity = sum(int(row["capacity"]) for row in live)
+    points = sum(int(row["points"]) for row in live)
+    budget = sum(int(row["budget"]) for row in live)
     blocked = conn.execute(
         "SELECT COUNT(*) AS n FROM expansion_milestones em"
         " JOIN expansion_projects ep ON ep.id = em.expansion_project_id"
         " WHERE em.status = 'blocked' AND ep.target_on >= ?"
         " AND ep.target_on <= ?",
         (start.isoformat(), end.isoformat())).fetchone()
-    return {"period": checked_period(start, end), "projects": len(projects), "by_status": by_status,
-            "capacity_planned_kw": capacity, "charge_points_planned": points,
+    return {"period": checked_period(start, end),
+            "projects": sum(int(row["n"]) for row in projects),
+            "by_status": {row["status"]: int(row["n"])
+                          for row in projects},
+            "capacity_planned_kw": capacity,
+            "charge_points_planned": points,
             "budget_cents": budget,
             "cost_per_kw_cents": budget // capacity if capacity else None,
             "blocked_milestones": int(blocked["n"])}
