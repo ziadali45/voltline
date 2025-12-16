@@ -206,15 +206,18 @@ def grant_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Claims submitted and grants committed in a period."""
     grant_period = checked_period(start, end)
     claims = conn.execute(
-        "SELECT status, eligible_cents, grant_cents, paid_cents"
+        "SELECT status, COUNT(*) AS n, SUM(eligible_cents) AS eligible,"
+        " SUM(grant_cents) AS granted, SUM(paid_cents) AS paid"
         " FROM grant_claims WHERE submitted_on >= ?"
-        " AND submitted_on <= ?",
+        " AND submitted_on <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
-    eligible = sum(int(row["eligible_cents"]) for row in claims)
-    granted = sum(int(row["grant_cents"]) for row in claims)
-    return {"period": grant_period, "claims": len(claims),
-            "claims_by_status": count_by(row["status"] for row in claims),
+    eligible = sum(int(row["eligible"]) for row in claims)
+    granted = sum(int(row["granted"]) for row in claims)
+    return {"period": grant_period,
+            "claims": sum(int(row["n"]) for row in claims),
+            "claims_by_status": {row["status"]: int(row["n"])
+                                 for row in claims},
             "eligible_cents": eligible, "grant_cents": granted,
-            "paid_cents": sum(int(row["paid_cents"]) for row in claims),
+            "paid_cents": sum(int(row["paid"]) for row in claims),
             "grant_permille": permille_of(granted, eligible)
             if eligible else None}
