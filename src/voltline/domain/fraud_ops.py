@@ -244,21 +244,32 @@ def fraud_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Case outcomes and signal mix for cases opened in range."""
     fraud_period = checked_period(start, end)
     cases = conn.execute(
-        "SELECT status, risk_score, exposure_cents FROM fraud_cases"
-        " WHERE opened_on >= ? AND opened_on <= ?", (start.isoformat(), end.isoformat())).fetchall()
-    signals = conn.execute(
-        "SELECT s.kind, s.source FROM fraud_signals s"
-        " JOIN fraud_cases c ON c.id = s.fraud_case_id"
-        " WHERE c.opened_on >= ? AND c.opened_on <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(exposure_cents) AS exposure"
+        " FROM fraud_cases WHERE opened_on >= ? AND opened_on <= ?"
+        " GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
-    closed = [row for row in cases if row["status"] in OUTCOMES]
-    confirmed = sum(1 for row in cases if row["status"] == "confirmed")
-    return {"period": fraud_period, "cases": len(cases),
-            "by_status": count_by(row["status"] for row in cases),
-            "confirmed_permille": permille_of(confirmed, len(closed))
+    signals = conn.execute(
+        "SELECT s.kind, s.source, COUNT(*) AS n FROM fraud_signals s"
+        " JOIN fraud_cases c ON c.id = s.fraud_case_id"
+        " WHERE c.opened_on >= ? AND c.opened_on <= ?"
+        " GROUP BY s.kind, s.source",
+        (start.isoformat(), end.isoformat())).fetchall()
+    closed = sum(int(row["n"]) for row in cases
+                 if row["status"] in OUTCOMES)
+    confirmed = sum(int(row["n"]) for row in cases
+                    if row["status"] == "confirmed")
+    by_kind: dict[str, int] = {}
+    by_source: dict[str, int] = {}
+    for row in signals:
+        by_kind[row["kind"]] = by_kind.get(row["kind"], 0) + int(row["n"])
+        by_source[row["source"]] = (by_source.get(row["source"], 0)
+                                    + int(row["n"]))
+    return {"period": fraud_period,
+            "cases": sum(int(row["n"]) for row in cases),
+            "by_status": {row["status"]: int(row["n"]) for row in cases},
+            "confirmed_permille": permille_of(confirmed, closed)
             if closed else None,
-            "exposure_cents": sum(int(row["exposure_cents"]) for row in cases),
-            "signals": len(signals),
-            "signals_by_kind": count_by(row["kind"] for row in signals),
-            "signals_by_source": count_by(row["source"]
-                                          for row in signals)}
+            "exposure_cents": sum(int(row["exposure"]) for row in cases),
+            "signals": sum(int(row["n"]) for row in signals),
+            "signals_by_kind": by_kind,
+            "signals_by_source": by_source}
