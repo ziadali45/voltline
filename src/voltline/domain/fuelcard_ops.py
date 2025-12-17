@@ -39,8 +39,7 @@ def issue_card(conn: sqlite3.Connection, *, actor: str,
                       holder=require_text(
                           holder, "a card names its holder",
                           code="blank_holder"),
-                      status="active",
-                      monthly_limit_cents=monthly_limit_cents,
+                      status="active", monthly_limit_cents=monthly_limit_cents,
                       issued_on=issued_on.isoformat())
 
 
@@ -81,8 +80,7 @@ def fuelcard_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         "SELECT status, COUNT(*) AS n, SUM(amount_cents) AS cents,"
         " SUM(litres) AS litres FROM fuel_txns"
         " WHERE transacted_on >= ? AND transacted_on <= ?"
-        " GROUP BY status",
-        (card_period[0], card_period[1])).fetchall()
+        " GROUP BY status", (card_period[0], card_period[1])).fetchall()
     total = sum(int(row["n"]) for row in txns)
     approved = [row for row in txns if row["status"] == "approved"]
     return {"period": card_period, "txn_count": total,
