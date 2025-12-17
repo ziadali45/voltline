@@ -246,8 +246,7 @@ def fraud_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     cases = conn.execute(
         "SELECT status, COUNT(*) AS n, SUM(exposure_cents) AS exposure"
         " FROM fraud_cases WHERE opened_on >= ? AND opened_on <= ?"
-        " GROUP BY status",
-        (start.isoformat(), end.isoformat())).fetchall()
+        " GROUP BY status", (start.isoformat(), end.isoformat())).fetchall()
     signals = conn.execute(
         "SELECT s.kind, s.source, COUNT(*) AS n FROM fraud_signals s"
         " JOIN fraud_cases c ON c.id = s.fraud_case_id"
