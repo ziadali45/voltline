@@ -285,19 +285,24 @@ def statements_due(conn: sqlite3.Connection, today: date, *, within_days: int = 
 def host_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Host share burden for statements whose period ends in range."""
     rows = conn.execute(
-        "SELECT status, gross_cents, share_cents, minimum_topup_cents,"
-        " total_cents, paid_cents, session_count FROM host_statements"
-        " WHERE period_end >= ? AND period_end <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(gross_cents) AS gross,"
+        " SUM(share_cents) AS share,"
+        " SUM(minimum_topup_cents) AS topup,"
+        " SUM(total_cents) AS total, SUM(paid_cents) AS paid,"
+        " SUM(session_count) AS sessions FROM host_statements"
+        " WHERE period_end >= ? AND period_end <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
-    gross = sum(int(row["gross_cents"]) for row in rows)
-    total = sum(int(row["total_cents"]) for row in rows)
-    return {"period": checked_period(start, end), "statements": len(rows),
-            "by_status": count_by(row["status"] for row in rows),
-            "sessions": sum(int(row["session_count"]) for row in rows), "gross_cents": gross,
-            "share_cents": sum(int(row["share_cents"]) for row in rows),
-            "minimum_topup_cents": sum(int(row["minimum_topup_cents"])
+    gross = sum(int(row["gross"]) for row in rows)
+    total = sum(int(row["total"]) for row in rows)
+    return {"period": checked_period(start, end),
+            "statements": sum(int(row["n"]) for row in rows),
+            "by_status": {row["status"]: int(row["n"]) for row in rows},
+            "sessions": sum(int(row["sessions"]) for row in rows),
+            "gross_cents": gross,
+            "share_cents": sum(int(row["share"]) for row in rows),
+            "minimum_topup_cents": sum(int(row["topup"])
                                        for row in rows),
             "total_cents": total,
-            "paid_cents": sum(int(row["paid_cents"]) for row in rows),
+            "paid_cents": sum(int(row["paid"]) for row in rows),
             "effective_share_permille": permille_of(total, gross)
             if gross else None}

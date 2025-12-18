@@ -158,16 +158,23 @@ def identity_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Identity checks submitted and approval rate in a period."""
     identity_period = checked_period(start, end)
     checks = conn.execute(
-        "SELECT status, document_kind FROM identity_checks"
-        " WHERE submitted_on >= ? AND submitted_on <= ?",
+        "SELECT status, document_kind, COUNT(*) AS n"
+        " FROM identity_checks WHERE submitted_on >= ?"
+        " AND submitted_on <= ? GROUP BY status, document_kind",
         (start.isoformat(), end.isoformat())).fetchall()
-    decided = [row for row in checks
-               if row["status"] in ("approved", "rejected", "expired")]
-    approved = [row for row in checks
-                if row["status"] in ("approved", "expired")]
-    return {"period": identity_period, "checks": len(checks),
-            "by_status": count_by(row["status"] for row in checks),
-            "by_document_kind": count_by(row["document_kind"]
-                                         for row in checks),
-            "approval_permille": permille_of(len(approved), len(decided))
+    decided = sum(int(row["n"]) for row in checks
+                  if row["status"] in ("approved", "rejected",
+                                       "expired"))
+    approved = sum(int(row["n"]) for row in checks
+                   if row["status"] in ("approved", "expired"))
+    by_status: dict[str, int] = {}
+    by_kind: dict[str, int] = {}
+    for row in checks:
+        by_status[row["status"]] = by_status.get(row["status"], 0) + int(row["n"])
+        by_kind[row["document_kind"]] = (by_kind.get(row["document_kind"], 0)
+                                         + int(row["n"]))
+    return {"period": identity_period,
+            "checks": sum(int(row["n"]) for row in checks),
+            "by_status": by_status, "by_document_kind": by_kind,
+            "approval_permille": permille_of(approved, decided)
             if decided else None}
