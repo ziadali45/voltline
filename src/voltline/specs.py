@@ -77,6 +77,7 @@ from voltline.specs_patrol import PATROL_ENTITIES
 from voltline.specs_people import PEOPLE_ENTITIES
 from voltline.specs_platform import PLATFORM_ENTITIES
 from voltline.specs_pricing import PRICING_ENTITIES
+from voltline.specs_printroom import PRINTROOM_ENTITIES
 from voltline.specs_privacy import PRIVACY_ENTITIES
 from voltline.specs_procurement import PROCUREMENT_ENTITIES
 from voltline.specs_queue import QUEUE_ENTITIES
@@ -205,6 +206,7 @@ ENTITIES: tuple[Entity, ...] = (
     *PATROL_ENTITIES,
     *GROUNDS_ENTITIES,
     *FUELCARD_ENTITIES,
+    *PRINTROOM_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,

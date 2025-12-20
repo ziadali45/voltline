@@ -119,6 +119,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `security-patrol`, `security-incident`,
 `grounds-visit`, `tree-inspection`,
 `fuel-card`, `fuel-txn`,
+`print-job`, `paper-stock`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
