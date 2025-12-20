@@ -278,29 +278,37 @@ def install_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Survey pass rate and quote conversion for a period."""
     install_period = checked_period(start, end)
     surveys = conn.execute(
-        "SELECT status FROM installation_surveys"
-        " WHERE survey_on >= ? AND survey_on <= ?",
+        "SELECT status, COUNT(*) AS n FROM installation_surveys"
+        " WHERE survey_on >= ? AND survey_on <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
     quotes = conn.execute(
-        "SELECT status, total_cents FROM installation_quotes"
-        " WHERE issued_on >= ? AND issued_on <= ?", (start.isoformat(), end.isoformat())).fetchall()
-    visits = conn.execute(
-        "SELECT status, kind FROM installation_visits"
-        " WHERE visit_on >= ? AND visit_on <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(total_cents) AS cents"
+        " FROM installation_quotes"
+        " WHERE issued_on >= ? AND issued_on <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
-    decided_surveys = sum(1 for row in surveys
+    visits = conn.execute(
+        "SELECT status, COUNT(*) AS n FROM installation_visits"
+        " WHERE visit_on >= ? AND visit_on <= ? GROUP BY status",
+        (start.isoformat(), end.isoformat())).fetchall()
+    decided_surveys = sum(int(row["n"]) for row in surveys
                           if row["status"] in ("passed", "failed"))
-    passed = sum(1 for row in surveys if row["status"] == "passed")
-    decided_quotes = sum(1 for row in quotes
+    passed = sum(int(row["n"]) for row in surveys
+                 if row["status"] == "passed")
+    decided_quotes = sum(int(row["n"]) for row in quotes
                          if row["status"] in ("accepted", "declined",
                                               "expired"))
-    accepted = sum(1 for row in quotes if row["status"] == "accepted")
-    return {"period": install_period, "surveys": len(surveys),
+    accepted = sum(int(row["n"]) for row in quotes
+                   if row["status"] == "accepted")
+    return {"period": install_period,
+            "surveys": sum(int(row["n"]) for row in surveys),
             "survey_pass_permille": permille_of(passed, decided_surveys)
             if decided_surveys else None,
-            "quotes": len(quotes), "quote_conversion_permille": permille_of(accepted,
+            "quotes": sum(int(row["n"]) for row in quotes),
+            "quote_conversion_permille": permille_of(accepted,
                                                      decided_quotes)
             if decided_quotes else None,
-            "accepted_cents": sum(int(row["total_cents"]) for row in quotes
-                                  if row["status"] == "accepted"), "visits": len(visits),
-            "visits_by_status": count_by(row["status"] for row in visits)}
+            "accepted_cents": sum(int(row["cents"]) for row in quotes
+                                  if row["status"] == "accepted"),
+            "visits": sum(int(row["n"]) for row in visits),
+            "visits_by_status": {row["status"]: int(row["n"])
+                                 for row in visits}}
