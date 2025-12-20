@@ -18,7 +18,6 @@ from voltline.domain.common import (
     as_int,
     as_str,
     checked_period,
-    count_by,
     horizon_after,
     horizon_window,
     insert,
@@ -290,19 +289,23 @@ def renewals_due(conn: sqlite3.Connection, today: date, *,
 def insurance_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Premium, claims and loss ratio for incidents in a period."""
     claims = conn.execute(
-        "SELECT status, claimed_cents, settled_cents FROM insurance_claims"
-        " WHERE incident_on >= ? AND incident_on <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(claimed_cents) AS claimed,"
+        " COALESCE(SUM(settled_cents), 0) AS settled"
+        " FROM insurance_claims"
+        " WHERE incident_on >= ? AND incident_on <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
-    by_status = count_by(row["status"] for row in claims)
-    claimed = sum(int(row["claimed_cents"]) for row in claims)
-    settled = sum(int(row["settled_cents"] or 0) for row in claims)
+    claimed = sum(int(row["claimed"]) for row in claims)
+    settled = sum(int(row["settled"]) for row in claims)
     premiums = conn.execute(
         "SELECT COALESCE(SUM(amount_cents), 0) AS due,"
         " COALESCE(SUM(CASE WHEN status = 'paid' THEN amount_cents ELSE 0 END),"
         " 0) AS paid FROM premium_instalments"
-        " WHERE due_on >= ? AND due_on <= ?", (start.isoformat(), end.isoformat())).fetchone()
+        " WHERE due_on >= ? AND due_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchone()
     premium_due = int(premiums["due"])
-    return {"period": checked_period(start, end), "claims": len(claims), "by_status": by_status,
+    return {"period": checked_period(start, end),
+            "claims": sum(int(row["n"]) for row in claims),
+            "by_status": {row["status"]: int(row["n"]) for row in claims},
             "claimed_cents": claimed, "settled_cents": settled,
             "premium_due_cents": premium_due,
             "premium_paid_cents": int(premiums["paid"]),
