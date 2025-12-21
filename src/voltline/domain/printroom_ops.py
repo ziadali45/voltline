@@ -26,8 +26,7 @@ def request_job(conn: sqlite3.Connection, *, actor: str,
                 copies: int, requested_on: date) -> Record:
     """Request a print job with department chargeback."""
     if paper_size not in PAPER_SIZES:
-        raise ValidationError(f"unknown paper size {paper_size!r}",
-                              code="bad_paper_size")
+        raise ValidationError(f"unknown paper size {paper_size!r}", code="bad_paper_size")
     if pages < 1 or copies < 1:
         raise ValidationError("pages and copies must be positive",
                               code="bad_print_quantity")
@@ -59,8 +58,7 @@ def count_stock(conn: sqlite3.Connection, *, actor: str,
                 counted_on: date) -> Record:
     """Record a paper stock count."""
     if paper_size not in PAPER_SIZES:
-        raise ValidationError(f"unknown paper size {paper_size!r}",
-                              code="bad_paper_size")
+        raise ValidationError(f"unknown paper size {paper_size!r}", code="bad_paper_size")
     with transaction(conn):
         return insert(conn, "paper_stock", actor,
                       paper_size=paper_size, reams=reams,
@@ -74,14 +72,12 @@ def printroom_report(conn: sqlite3.Connection, start: date, end: date) -> Record
         "SELECT department, status, COUNT(*) AS n,"
         " SUM(pages * copies) AS pages,"
         " SUM(charge_cents) AS cents FROM print_jobs"
-        " WHERE requested_on >= ? AND requested_on <= ?"
-        " GROUP BY department, status",
+        " WHERE requested_on >= ? AND requested_on <= ?" " GROUP BY department, status",
         (print_period[0], print_period[1])).fetchall()
     total = sum(int(row["n"]) for row in jobs)
     done = [row for row in jobs if row["status"] == "done"]
     return {"period": print_period, "job_count": total,
-            "completion_permille": permille_of(
-                sum(int(row["n"]) for row in done), total),
+            "completion_permille": permille_of( sum(int(row["n"]) for row in done), total),
             "pages_printed": sum(int(row["pages"]) for row in done),
             "chargeback_cents": sum(int(row["cents"])
                                     for row in done)}
