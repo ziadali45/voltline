@@ -282,8 +282,7 @@ def install_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " WHERE survey_on >= ? AND survey_on <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
     quotes = conn.execute(
-        "SELECT status, COUNT(*) AS n, SUM(total_cents) AS cents"
-        " FROM installation_quotes"
+        "SELECT status, COUNT(*) AS n, SUM(total_cents) AS cents" " FROM installation_quotes"
         " WHERE issued_on >= ? AND issued_on <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
     visits = conn.execute(
