@@ -68,8 +68,7 @@ def cleaning_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         "SELECT status, COUNT(*) AS n," " COALESCE(SUM(quality_score), 0) AS score,"
         " SUM(CASE WHEN quality_score >= ? THEN 1 ELSE 0 END)"
         " AS passing FROM cleaning_visits"
-        " WHERE visit_on >= ? AND visit_on <= ? GROUP BY status",
-        (QUALITY_FLOOR, visit_period[0],
+        " WHERE visit_on >= ? AND visit_on <= ? GROUP BY status", (QUALITY_FLOOR, visit_period[0],
          visit_period[1])).fetchall()
     done = [row for row in visits if row["status"] == "done"]
     done_count = sum(int(row["n"]) for row in done)

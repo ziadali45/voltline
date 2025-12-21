@@ -90,8 +90,7 @@ def partner_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     total = sum(int(row["n"]) for row in bookings)
     return {"period": booking_period, "booking_count": total,
             "revenue_cents": sum(int(row["cents"]) for row in done),
-            "completion_permille": permille_of(
-                sum(int(row["n"]) for row in done), total),
+            "completion_permille": permille_of( sum(int(row["n"]) for row in done), total),
             "mean_rating_x10": round_ratio(
                 10 * sum(int(row["rating"]) for row in done),
                 rated) if rated else 0}

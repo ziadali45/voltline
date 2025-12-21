@@ -303,8 +303,7 @@ def insurance_report(conn: sqlite3.Connection, start: date, end: date) -> Record
         " WHERE due_on >= ? AND due_on <= ?",
         (start.isoformat(), end.isoformat())).fetchone()
     premium_due = int(premiums["due"])
-    return {"period": checked_period(start, end),
-            "claims": sum(int(row["n"]) for row in claims),
+    return {"period": checked_period(start, end), "claims": sum(int(row["n"]) for row in claims),
             "by_status": {row["status"]: int(row["n"]) for row in claims},
             "claimed_cents": claimed, "settled_cents": settled,
             "premium_due_cents": premium_due,

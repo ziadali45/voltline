@@ -16,12 +16,10 @@ def test_limit_declines(conn: sqlite3.Connection) -> None:
         conn, actor=ACTOR, card_code="FC1", holder="Ana",
         monthly_limit_cents=10_000, issued_on=date(2026, 12, 1))
     first = fuelcard_ops.transact(
-        conn, rid(card), actor=ACTOR, merchant="FuelCo",
-        amount_cents=8_000, litres=50,
+        conn, rid(card), actor=ACTOR, merchant="FuelCo", amount_cents=8_000, litres=50,
         transacted_on=date(2026, 12, 10))
     second = fuelcard_ops.transact(
-        conn, rid(card), actor=ACTOR, merchant="FuelCo",
-        amount_cents=3_000, litres=20,
+        conn, rid(card), actor=ACTOR, merchant="FuelCo", amount_cents=3_000, litres=20,
         transacted_on=date(2026, 12, 12))
     assert first["status"] == "approved"
     assert second["status"] == "declined"

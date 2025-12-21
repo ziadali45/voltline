@@ -80,8 +80,7 @@ def settlement_preview(
         "period_start": period_start.isoformat(), "period_end": period_end.isoformat(),
         "session_count": int(row["n"]),
         "energy_mwh": int(row["energy"]),
-        "gross_cents": gross,
-        "commission_bps": as_int(partner, "commission_bps"),
+        "gross_cents": gross, "commission_bps": as_int(partner, "commission_bps"),
         "commission_cents": commission,
         "net_cents": gross - commission,
     }
