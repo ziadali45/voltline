@@ -21,7 +21,6 @@ from voltline.domain.common import (
     as_int,
     as_str,
     checked_period,
-    count_by,
     insert,
     load,
     permille_of,
@@ -310,22 +309,32 @@ def overdue_orders(conn: sqlite3.Connection, today: date) -> Record:
 def procurement_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Ordering and receiving performance for orders placed in a period."""
     orders = conn.execute(
-        "SELECT id, supplier, status, total_cents, ordered_on, expected_on"
-        " FROM purchase_orders WHERE ordered_on >= ? AND ordered_on <= ?",
+        "SELECT supplier, status, COUNT(*) AS n,"
+        " SUM(total_cents) AS ordered, SUM(received) AS received"
+        " FROM (SELECT po.id, po.supplier, po.status,"
+        " po.total_cents,"
+        " COALESCE(SUM(pol.received_quantity"
+        " * pol.unit_price_cents), 0) AS received"
+        " FROM purchase_orders po"
+        " LEFT JOIN purchase_order_lines pol"
+        " ON pol.purchase_order_id = po.id"
+        " WHERE po.ordered_on >= ? AND po.ordered_on <= ?"
+        " GROUP BY po.id) GROUP BY supplier, status",
         (start.isoformat(), end.isoformat())).fetchall()
-    by_status = count_by(row["status"] for row in orders)
+    by_status: dict[str, int] = {}
     by_supplier: dict[str, dict[str, int]] = {}
     ordered_value = received_value = 0
     for row in orders:
+        by_status[row["status"]] = (by_status.get(row["status"], 0)
+                                    + int(row["n"]))
         supplier = by_supplier.setdefault(
             str(row["supplier"]), {"orders": 0, "ordered_cents": 0,
                                    "received_cents": 0})
-        supplier["orders"] += 1
-        supplier["ordered_cents"] += int(row["total_cents"])
-        summary = order_summary(conn, int(row["id"]))
-        supplier["received_cents"] += as_int(summary, "received_value_cents")
-        ordered_value += int(row["total_cents"])
-        received_value += as_int(summary, "received_value_cents")
+        supplier["orders"] += int(row["n"])
+        supplier["ordered_cents"] += int(row["ordered"])
+        supplier["received_cents"] += int(row["received"])
+        ordered_value += int(row["ordered"])
+        received_value += int(row["received"])
     receipts = conn.execute(
         "SELECT COALESCE(SUM(accepted_quantity), 0) AS accepted,"
         " COALESCE(SUM(rejected_quantity), 0) AS rejected FROM goods_receipts"
@@ -333,13 +342,15 @@ def procurement_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
         (start.isoformat(), end.isoformat())).fetchone()
     accepted_units = int(receipts["accepted"])
     rejected_units = int(receipts["rejected"])
-    return {"period": checked_period(start, end), "orders_placed": len(orders),
+    return {"period": checked_period(start, end),
+            "orders_placed": sum(int(row["n"]) for row in orders),
             "by_status": by_status, "by_supplier": by_supplier,
             "ordered_value_cents": ordered_value,
             "received_value_cents": received_value,
             "value_fill_permille": permille_of(received_value, ordered_value)
             if ordered_value else None,
-            "units_accepted": accepted_units, "units_rejected": rejected_units,
+            "units_accepted": accepted_units,
+            "units_rejected": rejected_units,
             "rejection_permille": permille_of(
                 rejected_units, accepted_units + rejected_units)
             if accepted_units + rejected_units else None,
