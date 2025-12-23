@@ -64,6 +64,7 @@ from voltline.specs_lease import LEASE_ENTITIES
 from voltline.specs_legal import LEGAL_ENTITIES
 from voltline.specs_localisation import LOCALISATION_ENTITIES
 from voltline.specs_lostproperty import LOSTPROPERTY_ENTITIES
+from voltline.specs_mailroom import MAILROOM_ENTITIES
 from voltline.specs_media import MEDIA_ENTITIES
 from voltline.specs_mentoring import MENTORING_ENTITIES
 from voltline.specs_network import NETWORK_ENTITIES
@@ -207,6 +208,7 @@ ENTITIES: tuple[Entity, ...] = (
     *GROUNDS_ENTITIES,
     *FUELCARD_ENTITIES,
     *PRINTROOM_ENTITIES,
+    *MAILROOM_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
