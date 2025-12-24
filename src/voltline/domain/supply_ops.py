@@ -22,7 +22,6 @@ from voltline.domain.common import (
     as_int,
     as_str,
     checked_period,
-    count_by,
     horizon_after,
     horizon_window,
     insert,
@@ -348,31 +347,41 @@ def expiring_contracts(conn: sqlite3.Connection, today: date, *,
 def supply_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Billed versus expected across bills whose period starts in window."""
     rows = conn.execute(
-        "SELECT sb.status, sb.billed_amount_cents, sb.expected_amount_cents,"
-        " sb.variance_cents, sb.metered_energy_mwh, sb.billed_energy_mwh,"
-        " sc.supplier FROM supply_bills sb"
+        "SELECT sb.status, sc.supplier, COUNT(*) AS n,"
+        " SUM(sb.billed_amount_cents) AS billed,"
+        " SUM(sb.expected_amount_cents) AS expected,"
+        " SUM(sb.variance_cents) AS variance,"
+        " SUM(sb.metered_energy_mwh) AS metered,"
+        " SUM(sb.billed_energy_mwh) AS billed_energy"
+        " FROM supply_bills sb"
         " JOIN supply_contracts sc ON sc.id = sb.supply_contract_id"
-        " WHERE sb.period_start >= ? AND sb.period_start <= ?",
+        " WHERE sb.period_start >= ? AND sb.period_start <= ?"
+        " GROUP BY sb.status, sc.supplier",
         (start.isoformat(), end.isoformat())).fetchall()
-    by_status = count_by(row["status"] for row in rows)
+    by_status: dict[str, int] = {}
     by_supplier: dict[str, dict[str, int]] = {}
     billed = expected = metered = billed_energy = 0
     for row in rows:
+        by_status[row["status"]] = (by_status.get(row["status"], 0)
+                                    + int(row["n"]))
         supplier = by_supplier.setdefault(
             str(row["supplier"]), {"bills": 0, "billed_cents": 0,
                                    "variance_cents": 0, "disputed": 0})
-        supplier["bills"] += 1
-        supplier["billed_cents"] += int(row["billed_amount_cents"])
-        supplier["variance_cents"] += int(row["variance_cents"])
-        supplier["disputed"] += row["status"] == "disputed"
-        billed += int(row["billed_amount_cents"])
-        expected += int(row["expected_amount_cents"])
-        metered += int(row["metered_energy_mwh"])
-        billed_energy += int(row["billed_energy_mwh"])
-    return {"period": checked_period(start, end), "bills": len(rows), "by_status": by_status,
-            "by_supplier": by_supplier, "billed_cents": billed,
-            "expected_cents": expected, "variance_cents": billed - expected,
+        supplier["bills"] += int(row["n"])
+        supplier["billed_cents"] += int(row["billed"])
+        supplier["variance_cents"] += int(row["variance"])
+        supplier["disputed"] += int(row["n"]) if row["status"] == "disputed" else 0
+        billed += int(row["billed"])
+        expected += int(row["expected"])
+        metered += int(row["metered"])
+        billed_energy += int(row["billed_energy"])
+    return {"period": checked_period(start, end),
+            "bills": sum(int(row["n"]) for row in rows),
+            "by_status": by_status, "by_supplier": by_supplier,
+            "billed_cents": billed, "expected_cents": expected,
+            "variance_cents": billed - expected,
             "variance_permille_of_expected": permille_of(
                 abs(billed - expected), expected) if expected else None,
-            "metered_energy_mwh": metered, "billed_energy_mwh": billed_energy,
+            "metered_energy_mwh": metered,
+            "billed_energy_mwh": billed_energy,
             "energy_gap_mwh": billed_energy - metered}
