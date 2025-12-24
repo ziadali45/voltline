@@ -177,18 +177,30 @@ def security_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Vulnerabilities disclosed and deployments in a period."""
     security_period = checked_period(start, end)
     vulns = conn.execute(
-        "SELECT severity, status FROM vulnerabilities"
-        " WHERE disclosed_on >= ? AND disclosed_on <= ?",
+        "SELECT severity, status, COUNT(*) AS n"
+        " FROM vulnerabilities"
+        " WHERE disclosed_on >= ? AND disclosed_on <= ?"
+        " GROUP BY severity, status",
         (start.isoformat(), end.isoformat())).fetchall()
     deployments = conn.execute(
-        "SELECT status FROM patch_deployments"
-        " WHERE scheduled_on >= ? AND scheduled_on <= ?",
+        "SELECT status, COUNT(*) AS n FROM patch_deployments"
+        " WHERE scheduled_on >= ? AND scheduled_on <= ?"
+        " GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
-    fixed = sum(1 for row in vulns if row["status"] == "fixed")
-    return {"period": security_period, "vulnerabilities": len(vulns),
-            "by_severity": count_by(row["severity"] for row in vulns),
-            "by_status": count_by(row["status"] for row in vulns),
-            "fixed_permille": permille_of(fixed, len(vulns))
-            if vulns else None,
-            "deployments": len(deployments), "deployments_by_status": count_by(row["status"]
-                                              for row in deployments)}
+    fixed = sum(int(row["n"]) for row in vulns
+                if row["status"] == "fixed")
+    vuln_count = sum(int(row["n"]) for row in vulns)
+    by_severity: dict[str, int] = {}
+    by_status: dict[str, int] = {}
+    for row in vulns:
+        by_severity[row["severity"]] = (by_severity.get(row["severity"], 0)
+                                        + int(row["n"]))
+        by_status[row["status"]] = (by_status.get(row["status"], 0)
+                                    + int(row["n"]))
+    return {"period": security_period, "vulnerabilities": vuln_count,
+            "by_severity": by_severity, "by_status": by_status,
+            "fixed_permille": permille_of(fixed, vuln_count)
+            if vuln_count else None,
+            "deployments": sum(int(row["n"]) for row in deployments),
+            "deployments_by_status": {row["status"]: int(row["n"])
+                                      for row in deployments}}
