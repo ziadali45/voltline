@@ -180,8 +180,7 @@ def security_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         "SELECT severity, status, COUNT(*) AS n"
         " FROM vulnerabilities"
         " WHERE disclosed_on >= ? AND disclosed_on <= ?"
-        " GROUP BY severity, status",
-        (start.isoformat(), end.isoformat())).fetchall()
+        " GROUP BY severity, status", (start.isoformat(), end.isoformat())).fetchall()
     deployments = conn.execute(
         "SELECT status, COUNT(*) AS n FROM patch_deployments"
         " WHERE scheduled_on >= ? AND scheduled_on <= ?"
@@ -193,10 +192,8 @@ def security_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     by_severity: dict[str, int] = {}
     by_status: dict[str, int] = {}
     for row in vulns:
-        by_severity[row["severity"]] = (by_severity.get(row["severity"], 0)
-                                        + int(row["n"]))
-        by_status[row["status"]] = (by_status.get(row["status"], 0)
-                                    + int(row["n"]))
+        by_severity[row["severity"]] = (by_severity.get(row["severity"], 0) + int(row["n"]))
+        by_status[row["status"]] = (by_status.get(row["status"], 0) + int(row["n"]))
     return {"period": security_period, "vulnerabilities": vuln_count,
             "by_severity": by_severity, "by_status": by_status,
             "fixed_permille": permille_of(fixed, vuln_count)

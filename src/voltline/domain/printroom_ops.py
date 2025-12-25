@@ -32,10 +32,8 @@ def request_job(conn: sqlite3.Connection, *, actor: str,
                               code="bad_print_quantity")
     with transaction(conn):
         return insert(conn, "print_job", actor,
-                      department=require_text(
-                          department, "a job names its department",
-                          code="blank_department"),
-                      paper_size=paper_size, status="queued",
+                      department=require_text( department, "a job names its department",
+                          code="blank_department"), paper_size=paper_size, status="queued",
                       pages=pages, copies=copies,
                       charge_cents=PAGE_RATES[paper_size] * pages
                       * copies,

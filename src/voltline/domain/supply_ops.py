@@ -362,8 +362,7 @@ def supply_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     by_supplier: dict[str, dict[str, int]] = {}
     billed = expected = metered = billed_energy = 0
     for row in rows:
-        by_status[row["status"]] = (by_status.get(row["status"], 0)
-                                    + int(row["n"]))
+        by_status[row["status"]] = (by_status.get(row["status"], 0) + int(row["n"]))
         supplier = by_supplier.setdefault(
             str(row["supplier"]), {"bills": 0, "billed_cents": 0,
                                    "variance_cents": 0, "disputed": 0})
@@ -375,8 +374,7 @@ def supply_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         expected += int(row["expected"])
         metered += int(row["metered"])
         billed_energy += int(row["billed_energy"])
-    return {"period": checked_period(start, end),
-            "bills": sum(int(row["n"]) for row in rows),
+    return {"period": checked_period(start, end), "bills": sum(int(row["n"]) for row in rows),
             "by_status": by_status, "by_supplier": by_supplier,
             "billed_cents": billed, "expected_cents": expected,
             "variance_cents": billed - expected,
