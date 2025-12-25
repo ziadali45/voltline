@@ -56,10 +56,8 @@ def frank_post(conn: sqlite3.Connection, *, actor: str,
                               code="bad_franking_items")
     with transaction(conn):
         return insert(conn, "franking", actor,
-                      department=require_text(
-                          department, "franking names its department",
-                          code="blank_department"),
-                      items=items, cost_cents=cost_cents,
+                      department=require_text( department, "franking names its department",
+                          code="blank_department"), items=items, cost_cents=cost_cents,
                       franked_on=franked_on.isoformat())
 
 

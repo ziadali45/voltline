@@ -422,8 +422,7 @@ def connectivity_report(conn: sqlite3.Connection, start: date, end: date) -> Rec
     by_status: dict[str, int] = {}
     for row in commands:
         by_kind[row["kind"]] = by_kind.get(row["kind"], 0) + int(row["n"])
-        by_status[row["status"]] = (by_status.get(row["status"], 0)
-                                    + int(row["n"]))
+        by_status[row["status"]] = (by_status.get(row["status"], 0) + int(row["n"]))
     command_count = sum(int(row["n"]) for row in commands)
     latency_count = sum(int(row["latency_count"]) for row in commands)
     answered = sum(int(row["n"]) for row in commands
