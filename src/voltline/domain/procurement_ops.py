@@ -325,8 +325,7 @@ def procurement_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
     by_supplier: dict[str, dict[str, int]] = {}
     ordered_value = received_value = 0
     for row in orders:
-        by_status[row["status"]] = (by_status.get(row["status"], 0)
-                                    + int(row["n"]))
+        by_status[row["status"]] = (by_status.get(row["status"], 0) + int(row["n"]))
         supplier = by_supplier.setdefault(
             str(row["supplier"]), {"orders": 0, "ordered_cents": 0,
                                    "received_cents": 0})
