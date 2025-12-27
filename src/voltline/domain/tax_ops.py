@@ -291,14 +291,17 @@ def filings_due(conn: sqlite3.Connection, today: date, *,
 def tax_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Filed tax burden for periods ending in the range."""
     rows = conn.execute(
-        "SELECT status, session_count, taxable_cents, tax_cents"
-        " FROM tax_filings WHERE period_end >= ? AND period_end <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(session_count) AS sessions,"
+        " SUM(taxable_cents) AS taxable, SUM(tax_cents) AS tax"
+        " FROM tax_filings WHERE period_end >= ? AND period_end <= ?"
+        " GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
-    taxable = sum(int(row["taxable_cents"]) for row in rows)
-    tax = sum(int(row["tax_cents"]) for row in rows)
-    return {"period": checked_period(start, end), "filings": len(rows),
-            "by_status": count_by(row["status"] for row in rows),
-            "sessions": sum(int(row["session_count"]) for row in rows),
+    taxable = sum(int(row["taxable"]) for row in rows)
+    tax = sum(int(row["tax"]) for row in rows)
+    return {"period": checked_period(start, end),
+            "filings": sum(int(row["n"]) for row in rows),
+            "by_status": {row["status"]: int(row["n"]) for row in rows},
+            "sessions": sum(int(row["sessions"]) for row in rows),
             "taxable_cents": taxable, "tax_cents": tax,
             "effective_rate_permille": permille_of(tax, taxable)
             if taxable else None}
