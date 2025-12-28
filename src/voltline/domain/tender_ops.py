@@ -190,20 +190,25 @@ def tender_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Tenders opened and awards made in a period."""
     tender_period = checked_period(start, end)
     tenders = conn.execute(
-        "SELECT status, budget_cents FROM tenders"
-        " WHERE opens_on >= ? AND opens_on <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(budget_cents) AS budget"
+        " FROM tenders WHERE opens_on >= ? AND opens_on <= ?"
+        " GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
     awards = conn.execute(
-        "SELECT amount_cents, saving_cents FROM tender_awards"
+        "SELECT COUNT(*) AS n,"
+        " COALESCE(SUM(amount_cents), 0) AS amount,"
+        " COALESCE(SUM(saving_cents), 0) AS saving"
+        " FROM tender_awards"
         " WHERE awarded_on >= ? AND awarded_on <= ?",
-        (start.isoformat(), end.isoformat())).fetchall()
-    budget = sum(int(row["budget_cents"]) for row in tenders)
-    saving = sum(int(row["saving_cents"]) for row in awards)
-    return {"period": tender_period, "tenders": len(tenders),
-            "tenders_by_status": count_by(row["status"] for row in tenders),
-            "budget_cents": budget, "awards": len(awards),
-            "awarded_cents": sum(int(row["amount_cents"])
-                                 for row in awards),
+        (start.isoformat(), end.isoformat())).fetchone()
+    budget = sum(int(row["budget"]) for row in tenders)
+    saving = int(awards["saving"])
+    return {"period": tender_period,
+            "tenders": sum(int(row["n"]) for row in tenders),
+            "tenders_by_status": {row["status"]: int(row["n"])
+                                  for row in tenders},
+            "budget_cents": budget, "awards": int(awards["n"]),
+            "awarded_cents": int(awards["amount"]),
             "saving_cents": saving,
             "saving_permille": permille_of(saving, budget)
             if budget else None}
