@@ -121,6 +121,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `fuel-card`, `fuel-txn`,
 `print-job`, `paper-stock`,
 `inbound-mail`, `franking`,
+`pest-visit`, `pest-finding`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
