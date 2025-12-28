@@ -220,19 +220,24 @@ def terminal_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Terminal sales and settlement net for a period."""
     terminal_period = checked_period(start, end)
     sales = conn.execute(
-        "SELECT status, amount_cents, refunded_cents FROM terminal_sales"
-        " WHERE sold_on >= ? AND sold_on <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(amount_cents) AS amount,"
+        " SUM(refunded_cents) AS refunded FROM terminal_sales"
+        " WHERE sold_on >= ? AND sold_on <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
     settlements = conn.execute(
-        "SELECT status, gross_cents, fee_cents, net_cents"
+        "SELECT COUNT(*) AS n,"
+        " COALESCE(SUM(fee_cents), 0) AS fees,"
+        " COALESCE(SUM(net_cents), 0) AS net"
         " FROM terminal_settlements"
         " WHERE settlement_day >= ? AND settlement_day <= ?",
-        (start.isoformat(), end.isoformat())).fetchall()
-    approved = [row for row in sales if row["status"] != "declined"]
-    return {"period": terminal_period, "sales": len(sales),
-            "sales_by_status": count_by(row["status"] for row in sales),
-            "gross_cents": sum(int(row["amount_cents"]) for row in approved),
-            "refund_cents": sum(int(row["refunded_cents"]) for row in sales),
-            "settlements": len(settlements),
-            "fee_cents": sum(int(row["fee_cents"]) for row in settlements),
-            "net_cents": sum(int(row["net_cents"]) for row in settlements)}
+        (start.isoformat(), end.isoformat())).fetchone()
+    return {"period": terminal_period,
+            "sales": sum(int(row["n"]) for row in sales),
+            "sales_by_status": {row["status"]: int(row["n"])
+                                for row in sales},
+            "gross_cents": sum(int(row["amount"]) for row in sales
+                               if row["status"] != "declined"),
+            "refund_cents": sum(int(row["refunded"]) for row in sales),
+            "settlements": int(settlements["n"]),
+            "fee_cents": int(settlements["fees"]),
+            "net_cents": int(settlements["net"])}
