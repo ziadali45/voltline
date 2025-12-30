@@ -225,8 +225,7 @@ def terminal_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " WHERE sold_on >= ? AND sold_on <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
     settlements = conn.execute(
-        "SELECT COUNT(*) AS n,"
-        " COALESCE(SUM(fee_cents), 0) AS fees,"
+        "SELECT COUNT(*) AS n," " COALESCE(SUM(fee_cents), 0) AS fees,"
         " COALESCE(SUM(net_cents), 0) AS net"
         " FROM terminal_settlements"
         " WHERE settlement_day >= ? AND settlement_day <= ?",

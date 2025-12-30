@@ -294,12 +294,10 @@ def tax_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         "SELECT status, COUNT(*) AS n, SUM(session_count) AS sessions,"
         " SUM(taxable_cents) AS taxable, SUM(tax_cents) AS tax"
         " FROM tax_filings WHERE period_end >= ? AND period_end <= ?"
-        " GROUP BY status",
-        (start.isoformat(), end.isoformat())).fetchall()
+        " GROUP BY status", (start.isoformat(), end.isoformat())).fetchall()
     taxable = sum(int(row["taxable"]) for row in rows)
     tax = sum(int(row["tax"]) for row in rows)
-    return {"period": checked_period(start, end),
-            "filings": sum(int(row["n"]) for row in rows),
+    return {"period": checked_period(start, end), "filings": sum(int(row["n"]) for row in rows),
             "by_status": {row["status"]: int(row["n"]) for row in rows},
             "sessions": sum(int(row["sessions"]) for row in rows),
             "taxable_cents": taxable, "tax_cents": tax,

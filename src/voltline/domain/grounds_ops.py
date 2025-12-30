@@ -22,8 +22,7 @@ from voltline.store import Record, transaction
 TREE_INSPECTION_DAYS = 365
 
 
-def schedule_visit(conn: sqlite3.Connection, *, actor: str,
-                   site_id: int, kind: str,
+def schedule_visit(conn: sqlite3.Connection, *, actor: str, site_id: int, kind: str,
                    visit_on: date) -> Record:
     """Schedule a grounds maintenance visit."""
     if kind not in WORK_KINDS:
@@ -59,8 +58,7 @@ def inspect_tree(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "tree_inspection", actor,
-                      site_id=as_int(site, "id"),
-                      tree_ref=require_text(
+                      site_id=as_int(site, "id"), tree_ref=require_text(
                           tree_ref, "an inspection names its tree",
                           code="blank_tree_ref"),
                       status=status, inspected_on=inspected_on.isoformat(),
