@@ -184,8 +184,7 @@ def security_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     deployments = conn.execute(
         "SELECT status, COUNT(*) AS n FROM patch_deployments"
         " WHERE scheduled_on >= ? AND scheduled_on <= ?"
-        " GROUP BY status",
-        (start.isoformat(), end.isoformat())).fetchall()
+        " GROUP BY status", (start.isoformat(), end.isoformat())).fetchall()
     fixed = sum(int(row["n"]) for row in vulns
                 if row["status"] == "fixed")
     vuln_count = sum(int(row["n"]) for row in vulns)

@@ -38,8 +38,7 @@ def start_contract(conn: sqlite3.Connection, *, actor: str,
         return insert(conn, "cleaning_contract", actor,
                       site_id=as_int(site, "id"), provider=require_text(
                           provider, "a contract names its provider",
-                          code="blank_provider"),
-                      frequency=frequency, status="active",
+                          code="blank_provider"), frequency=frequency, status="active",
                       monthly_cents=monthly_cents,
                       starts_on=starts_on.isoformat(), ends_on=ends_on.isoformat())
 
@@ -73,8 +72,7 @@ def cleaning_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     done = [row for row in visits if row["status"] == "done"]
     done_count = sum(int(row["n"]) for row in done)
     return {"period": visit_period,
-            "visit_count": sum(int(row["n"]) for row in visits),
-            "mean_quality": round_ratio(
+            "visit_count": sum(int(row["n"]) for row in visits), "mean_quality": round_ratio(
                 sum(int(row["score"]) for row in done),
                 done_count) if done_count else 0,
             "passing_permille": permille_of(
