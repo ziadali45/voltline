@@ -67,8 +67,7 @@ def mailroom_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     mail = conn.execute(
         "SELECT kind, status, COUNT(*) AS n FROM inbound_mail"
         " WHERE received_on >= ? AND received_on <= ?"
-        " GROUP BY kind, status",
-        (mail_period[0], mail_period[1])).fetchall()
+        " GROUP BY kind, status", (mail_period[0], mail_period[1])).fetchall()
     franking = conn.execute(
         "SELECT COALESCE(SUM(items), 0) AS items,"
         " COALESCE(SUM(cost_cents), 0) AS cents FROM frankings"

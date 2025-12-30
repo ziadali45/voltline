@@ -20,18 +20,15 @@ from voltline.specs_pest import PEST_KINDS
 from voltline.store import Record, transaction
 
 
-def schedule_visit(conn: sqlite3.Connection, *, actor: str,
-                   site_id: int, provider: str,
+def schedule_visit(conn: sqlite3.Connection, *, actor: str, site_id: int, provider: str,
                    visit_on: date) -> Record:
     """Schedule a pest control visit."""
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "pest_visit", actor,
-                      site_id=as_int(site, "id"),
-                      provider=require_text(
+                      site_id=as_int(site, "id"), provider=require_text(
                           provider, "a visit names its provider",
-                          code="blank_provider"),
-                      status="scheduled",
+                          code="blank_provider"), status="scheduled",
                       visit_on=visit_on.isoformat(),
                       stations_checked=0)
 
@@ -77,22 +74,19 @@ def pest_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Visits and finding clearance in a period."""
     pest_period = checked_period(start, end)
     visits = conn.execute(
-        "SELECT status, COUNT(*) AS n,"
-        " SUM(stations_checked) AS stations FROM pest_visits"
+        "SELECT status, COUNT(*) AS n," " SUM(stations_checked) AS stations FROM pest_visits"
         " WHERE visit_on >= ? AND visit_on <= ? GROUP BY status",
         (pest_period[0], pest_period[1])).fetchall()
     findings = conn.execute(
         "SELECT kind, status, COUNT(*) AS n FROM pest_findings"
         " WHERE found_on >= ? AND found_on <= ?"
-        " GROUP BY kind, status",
-        (pest_period[0], pest_period[1])).fetchall()
+        " GROUP BY kind, status", (pest_period[0], pest_period[1])).fetchall()
     total = sum(int(row["n"]) for row in findings)
     return {"period": pest_period,
             "visit_count": sum(int(row["n"]) for row in visits),
             "stations_checked": sum(int(row["stations"])
                                     for row in visits
-                                    if row["status"] == "done"),
-            "finding_count": total,
+                                    if row["status"] == "done"), "finding_count": total,
             "cleared_permille": permille_of(
                 sum(int(row["n"]) for row in findings
                     if row["status"] == "cleared"), total)}

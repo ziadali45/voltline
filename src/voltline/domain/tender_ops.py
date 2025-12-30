@@ -192,11 +192,9 @@ def tender_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     tenders = conn.execute(
         "SELECT status, COUNT(*) AS n, SUM(budget_cents) AS budget"
         " FROM tenders WHERE opens_on >= ? AND opens_on <= ?"
-        " GROUP BY status",
-        (start.isoformat(), end.isoformat())).fetchall()
+        " GROUP BY status", (start.isoformat(), end.isoformat())).fetchall()
     awards = conn.execute(
-        "SELECT COUNT(*) AS n,"
-        " COALESCE(SUM(amount_cents), 0) AS amount,"
+        "SELECT COUNT(*) AS n," " COALESCE(SUM(amount_cents), 0) AS amount,"
         " COALESCE(SUM(saving_cents), 0) AS saving"
         " FROM tender_awards"
         " WHERE awarded_on >= ? AND awarded_on <= ?",
