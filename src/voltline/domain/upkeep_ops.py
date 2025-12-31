@@ -185,12 +185,17 @@ def upkeep_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Upkeep visits and fees in a period."""
     upkeep_period = checked_period(start, end)
     visits = conn.execute(
-        "SELECT status, fee_cents, score FROM upkeep_visits"
-        " WHERE scheduled_on >= ? AND scheduled_on <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(fee_cents) AS fees,"
+        " COALESCE(SUM(score), 0) AS score FROM upkeep_visits"
+        " WHERE scheduled_on >= ? AND scheduled_on <= ?"
+        " GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
     completed = [row for row in visits if row["status"] == "completed"]
-    return {"period": upkeep_period, "visits": len(visits),
-            "visits_by_status": count_by(row["status"] for row in visits),
-            "fees_cents": sum(int(row["fee_cents"]) for row in visits),
+    completed_count = sum(int(row["n"]) for row in completed)
+    return {"period": upkeep_period,
+            "visits": sum(int(row["n"]) for row in visits),
+            "visits_by_status": {row["status"]: int(row["n"])
+                                 for row in visits},
+            "fees_cents": sum(int(row["fees"]) for row in visits),
             "mean_score": sum(int(row["score"]) for row in completed)
-            // len(completed) if completed else None}
+            // completed_count if completed_count else None}
