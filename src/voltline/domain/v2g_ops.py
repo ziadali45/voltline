@@ -293,20 +293,26 @@ def v2g_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Dispatch reliability and earnings accrued in a period."""
     v2g_period = checked_period(start, end)
     dispatches = conn.execute(
-        "SELECT status, discharged_mwh FROM v2g_dispatches" " WHERE substr(starts_at, 1, 10) >= ?"
-        " AND substr(starts_at, 1, 10) <= ?",
+        "SELECT status, COUNT(*) AS n,"
+        " SUM(discharged_mwh) AS discharged FROM v2g_dispatches"
+        " WHERE substr(starts_at, 1, 10) >= ?"
+        " AND substr(starts_at, 1, 10) <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
     earnings = conn.execute(
-        "SELECT status, amount_cents FROM v2g_earnings"
+        "SELECT COALESCE(SUM(amount_cents), 0) AS cents"
+        " FROM v2g_earnings"
         " WHERE accrued_on >= ? AND accrued_on <= ?",
-        (start.isoformat(), end.isoformat())).fetchall()
-    decided = sum(1 for row in dispatches
+        (start.isoformat(), end.isoformat())).fetchone()
+    decided = sum(int(row["n"]) for row in dispatches
                   if row["status"] in ("completed", "failed"))
-    completed = sum(1 for row in dispatches
+    completed = sum(int(row["n"]) for row in dispatches
                     if row["status"] == "completed")
-    return {"period": v2g_period, "dispatches": len(dispatches),
-            "by_status": count_by(row["status"] for row in dispatches),
+    return {"period": v2g_period,
+            "dispatches": sum(int(row["n"]) for row in dispatches),
+            "by_status": {row["status"]: int(row["n"])
+                          for row in dispatches},
             "completion_permille": permille_of(completed, decided)
-            if decided else None, "discharged_mwh": sum(int(row["discharged_mwh"])
+            if decided else None,
+            "discharged_mwh": sum(int(row["discharged"])
                                   for row in dispatches),
-            "accrued_cents": sum(int(row["amount_cents"]) for row in earnings)}
+            "accrued_cents": int(earnings["cents"])}
