@@ -242,19 +242,31 @@ def webhook_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Delivery health for payloads queued in a period."""
     webhook_period = checked_period(start, end)
     rows = conn.execute(
-        "SELECT status, event_type, attempts FROM webhook_deliveries"
-        " WHERE queued_on >= ? AND queued_on <= ?",
+        "SELECT status, event_type, COUNT(*) AS n,"
+        " SUM(attempts) AS attempts FROM webhook_deliveries"
+        " WHERE queued_on >= ? AND queued_on <= ?"
+        " GROUP BY status, event_type",
         (start.isoformat(), end.isoformat())).fetchall()
     subscriptions = conn.execute(
-        "SELECT status FROM webhook_subscriptions").fetchall()
-    delivered = sum(1 for row in rows if row["status"] == "delivered")
-    decided = sum(1 for row in rows
+        "SELECT status, COUNT(*) AS n FROM webhook_subscriptions"
+        " GROUP BY status").fetchall()
+    delivered = sum(int(row["n"]) for row in rows
+                    if row["status"] == "delivered")
+    decided = sum(int(row["n"]) for row in rows
                   if row["status"] in ("delivered", "exhausted"))
-    return {"period": webhook_period, "deliveries": len(rows),
-            "by_status": count_by(row["status"] for row in rows),
-            "by_event": count_by(row["event_type"] for row in rows),
-            "delivery_permille": permille_of(delivered, decided) if decided else None,
+    by_status: dict[str, int] = {}
+    by_event: dict[str, int] = {}
+    for row in rows:
+        by_status[row["status"]] = by_status.get(row["status"], 0) + int(row["n"])
+        by_event[row["event_type"]] = (by_event.get(row["event_type"], 0)
+                                       + int(row["n"]))
+    return {"period": webhook_period,
+            "deliveries": sum(int(row["n"]) for row in rows),
+            "by_status": by_status, "by_event": by_event,
+            "delivery_permille": permille_of(delivered, decided)
+            if decided else None,
             "attempts": sum(int(row["attempts"]) for row in rows),
-            "subscriptions": len(subscriptions),
-            "subscriptions_by_status": count_by(
-                row["status"] for row in subscriptions)}
+            "subscriptions": sum(int(row["n"])
+                                 for row in subscriptions),
+            "subscriptions_by_status": {row["status"]: int(row["n"])
+                                        for row in subscriptions}}

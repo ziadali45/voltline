@@ -217,16 +217,19 @@ def voucher_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Redemptions applied and reversed in a period."""
     voucher_period = checked_period(start, end)
     rows = conn.execute(
-        "SELECT status, amount_cents FROM voucher_redemptions"
-        " WHERE redeemed_on >= ? AND redeemed_on <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(amount_cents) AS cents"
+        " FROM voucher_redemptions"
+        " WHERE redeemed_on >= ? AND redeemed_on <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
     applied = [row for row in rows if row["status"] == "applied"]
     reversed_rows = [row for row in rows if row["status"] == "reversed"]
-    applied_cents = sum(int(row["amount_cents"]) for row in applied)
-    return {"period": voucher_period, "redemptions": len(rows),
-            "applied": len(applied), "applied_cents": applied_cents,
-            "reversed": len(reversed_rows),
-            "reversed_cents": sum(int(row["amount_cents"])
+    total = sum(int(row["n"]) for row in rows)
+    reversed_count = sum(int(row["n"]) for row in reversed_rows)
+    return {"period": voucher_period, "redemptions": total,
+            "applied": sum(int(row["n"]) for row in applied),
+            "applied_cents": sum(int(row["cents"]) for row in applied),
+            "reversed": reversed_count,
+            "reversed_cents": sum(int(row["cents"])
                                   for row in reversed_rows),
-            "reversal_permille": permille_of(len(reversed_rows), len(rows))
-            if rows else None}
+            "reversal_permille": permille_of(reversed_count, total)
+            if total else None}
