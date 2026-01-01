@@ -122,6 +122,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `print-job`, `paper-stock`,
 `inbound-mail`, `franking`,
 `pest-visit`, `pest-finding`,
+`winter-run`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 

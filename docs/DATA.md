@@ -3,7 +3,7 @@
 ## Storage
 
 One SQLite database (WAL mode, foreign keys enforced, `0600` on POSIX).
-283 entity tables derived from the specs in `src/voltline/specs_*.py`,
+284 entity tables derived from the specs in `src/voltline/specs_*.py`,
 plus `schema_meta` (schema version) and `audit_log` (actor, action,
 entity, id, before/after JSON for every mutation; hidden fields are
 excluded before the audit row is written).

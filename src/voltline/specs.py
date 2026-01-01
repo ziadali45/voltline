@@ -114,6 +114,7 @@ from voltline.specs_voucher import VOUCHER_ENTITIES
 from voltline.specs_waste import WASTE_ENTITIES
 from voltline.specs_weather import WEATHER_ENTITIES
 from voltline.specs_webhook import WEBHOOK_ENTITIES
+from voltline.specs_winter import WINTER_ENTITIES
 from voltline.specs_workplace import WORKPLACE_ENTITIES
 
 ENTITIES: tuple[Entity, ...] = (
@@ -211,6 +212,7 @@ ENTITIES: tuple[Entity, ...] = (
     *PRINTROOM_ENTITIES,
     *MAILROOM_ENTITIES,
     *PEST_ENTITIES,
+    *WINTER_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
