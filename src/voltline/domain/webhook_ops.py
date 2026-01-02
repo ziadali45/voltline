@@ -264,8 +264,7 @@ def webhook_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "deliveries": sum(int(row["n"]) for row in rows),
             "by_status": by_status, "by_event": by_event,
             "delivery_permille": permille_of(delivered, decided)
-            if decided else None,
-            "attempts": sum(int(row["attempts"]) for row in rows),
+            if decided else None, "attempts": sum(int(row["attempts"]) for row in rows),
             "subscriptions": sum(int(row["n"])
                                  for row in subscriptions),
             "subscriptions_by_status": {row["status"]: int(row["n"])

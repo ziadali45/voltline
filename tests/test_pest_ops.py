@@ -18,8 +18,7 @@ def test_pest_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None
     pest_ops.complete_visit(conn, rid(visit), actor=ACTOR,
                             stations_checked=12)
     finding = pest_ops.log_finding(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        kind="rodent", found_on=date(2026, 12, 10))
+        conn, actor=ACTOR, site_id=rid(network["site"]), kind="rodent", found_on=date(2026, 12, 10))
     pest_ops.clear_finding(conn, rid(finding), actor=ACTOR,
                            cleared_on=date(2026, 12, 20))
     report = pest_ops.pest_report(conn, *DECEMBER)
@@ -29,7 +28,6 @@ def test_pest_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None
 
 def test_pest_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     visit = cli_json(db_path, "pest-visit", "schedule",
-                     "--site-id", str(cli_network["site"]),
-                     "--provider", "PestCo",
+                     "--site-id", str(cli_network["site"]), "--provider", "PestCo",
                      "--visit-on", "2026-12-10")
     assert visit["status"] == "scheduled"
