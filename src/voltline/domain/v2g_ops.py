@@ -293,14 +293,12 @@ def v2g_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Dispatch reliability and earnings accrued in a period."""
     v2g_period = checked_period(start, end)
     dispatches = conn.execute(
-        "SELECT status, COUNT(*) AS n,"
-        " SUM(discharged_mwh) AS discharged FROM v2g_dispatches"
+        "SELECT status, COUNT(*) AS n," " SUM(discharged_mwh) AS discharged FROM v2g_dispatches"
         " WHERE substr(starts_at, 1, 10) >= ?"
         " AND substr(starts_at, 1, 10) <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
     earnings = conn.execute(
-        "SELECT COALESCE(SUM(amount_cents), 0) AS cents"
-        " FROM v2g_earnings"
+        "SELECT COALESCE(SUM(amount_cents), 0) AS cents" " FROM v2g_earnings"
         " WHERE accrued_on >= ? AND accrued_on <= ?",
         (start.isoformat(), end.isoformat())).fetchone()
     decided = sum(int(row["n"]) for row in dispatches
@@ -309,10 +307,8 @@ def v2g_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                     if row["status"] == "completed")
     return {"period": v2g_period,
             "dispatches": sum(int(row["n"]) for row in dispatches),
-            "by_status": {row["status"]: int(row["n"])
-                          for row in dispatches},
+            "by_status": {row["status"]: int(row["n"]) for row in dispatches},
             "completion_permille": permille_of(completed, decided)
-            if decided else None,
-            "discharged_mwh": sum(int(row["discharged"])
+            if decided else None, "discharged_mwh": sum(int(row["discharged"])
                                   for row in dispatches),
             "accrued_cents": int(earnings["cents"])}

@@ -156,8 +156,7 @@ def plan_summary(conn: sqlite3.Connection, plan_id: int) -> Record:
             "visits_by_status": count_by(row["status"] for row in visits),
             "completion_permille": permille_of(len(completed),
                                                len(decided))
-            if decided else None,
-            "mean_score": sum(int(row["score"]) for row in completed)
+            if decided else None, "mean_score": sum(int(row["score"]) for row in completed)
             // len(completed) if completed else None,
             "fees_cents": sum(int(row["fee_cents"]) for row in visits),
             "open_issues": sum(1 for row in issues
@@ -187,15 +186,13 @@ def upkeep_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     visits = conn.execute(
         "SELECT status, COUNT(*) AS n, SUM(fee_cents) AS fees,"
         " COALESCE(SUM(score), 0) AS score FROM upkeep_visits"
-        " WHERE scheduled_on >= ? AND scheduled_on <= ?"
-        " GROUP BY status",
+        " WHERE scheduled_on >= ? AND scheduled_on <= ?" " GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
     completed = [row for row in visits if row["status"] == "completed"]
     completed_count = sum(int(row["n"]) for row in completed)
     return {"period": upkeep_period,
             "visits": sum(int(row["n"]) for row in visits),
-            "visits_by_status": {row["status"]: int(row["n"])
-                                 for row in visits},
+            "visits_by_status": {row["status"]: int(row["n"]) for row in visits},
             "fees_cents": sum(int(row["fees"]) for row in visits),
             "mean_score": sum(int(row["score"]) for row in completed)
             // completed_count if completed_count else None}

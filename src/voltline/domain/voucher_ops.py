@@ -217,8 +217,7 @@ def voucher_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Redemptions applied and reversed in a period."""
     voucher_period = checked_period(start, end)
     rows = conn.execute(
-        "SELECT status, COUNT(*) AS n, SUM(amount_cents) AS cents"
-        " FROM voucher_redemptions"
+        "SELECT status, COUNT(*) AS n, SUM(amount_cents) AS cents" " FROM voucher_redemptions"
         " WHERE redeemed_on >= ? AND redeemed_on <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
     applied = [row for row in rows if row["status"] == "applied"]
