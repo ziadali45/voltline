@@ -115,6 +115,7 @@ from voltline.cli_voucher import VOUCHER_VERBS
 from voltline.cli_waste import WASTE_VERBS
 from voltline.cli_weather import WEATHER_VERBS
 from voltline.cli_webhook import WEBHOOK_VERBS
+from voltline.cli_winter import WINTER_VERBS
 from voltline.cli_workflows import WORKFLOW_VERBS
 from voltline.cli_workplace import WORKPLACE_VERBS
 from voltline.errors import PartialError, VoltlineError
@@ -228,6 +229,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     PRINTROOM_VERBS,
     MAILROOM_VERBS,
     PEST_VERBS,
+    WINTER_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
