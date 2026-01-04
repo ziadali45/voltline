@@ -276,21 +276,27 @@ def workplace_report(conn: sqlite3.Connection, start: date, end: date) -> Record
     """Allowance use and overage for periods ending in range."""
     workplace_period = checked_period(start, end)
     rows = conn.execute(
-        "SELECT status, allowance_mwh, used_mwh, overage_mwh,"
-        " overage_cents, session_count FROM allowance_periods"
-        " WHERE period_end >= ? AND period_end <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(allowance_mwh) AS allowance,"
+        " SUM(used_mwh) AS used, SUM(overage_mwh) AS overage,"
+        " SUM(overage_cents) AS overage_cents,"
+        " SUM(session_count) AS sessions FROM allowance_periods"
+        " WHERE period_end >= ? AND period_end <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
     schemes = conn.execute(
-        "SELECT status FROM workplace_schemes").fetchall()
-    allowance = sum(int(row["allowance_mwh"]) for row in rows)
-    used = sum(int(row["used_mwh"]) for row in rows)
-    return {"period": workplace_period, "periods": len(rows),
-            "by_status": count_by(row["status"] for row in rows),
+        "SELECT status, COUNT(*) AS n FROM workplace_schemes"
+        " GROUP BY status").fetchall()
+    allowance = sum(int(row["allowance"]) for row in rows)
+    used = sum(int(row["used"]) for row in rows)
+    return {"period": workplace_period,
+            "periods": sum(int(row["n"]) for row in rows),
+            "by_status": {row["status"]: int(row["n"]) for row in rows},
             "allowance_mwh": allowance, "used_mwh": used,
             "used_permille": permille_of(used, allowance)
             if allowance else None,
-            "overage_mwh": sum(int(row["overage_mwh"]) for row in rows),
-            "overage_cents": sum(int(row["overage_cents"]) for row in rows),
-            "sessions": sum(int(row["session_count"]) for row in rows), "schemes": len(schemes),
-            "schemes_by_status": count_by(row["status"]
-                                          for row in schemes)}
+            "overage_mwh": sum(int(row["overage"]) for row in rows),
+            "overage_cents": sum(int(row["overage_cents"])
+                                 for row in rows),
+            "sessions": sum(int(row["sessions"]) for row in rows),
+            "schemes": sum(int(row["n"]) for row in schemes),
+            "schemes_by_status": {row["status"]: int(row["n"])
+                                  for row in schemes}}
