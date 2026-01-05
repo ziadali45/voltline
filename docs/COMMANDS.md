@@ -123,6 +123,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `inbound-mail`, `franking`,
 `pest-visit`, `pest-finding`,
 `winter-run`,
+`statutory-check`, `compliance-action`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
