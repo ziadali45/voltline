@@ -29,6 +29,7 @@ from voltline.specs_coaching import COACHING_ENTITIES
 from voltline.specs_commissioning import COMMISSIONING_ENTITIES
 from voltline.specs_community import COMMUNITY_ENTITIES
 from voltline.specs_competitor import COMPETITOR_ENTITIES
+from voltline.specs_compliance import COMPLIANCE_ENTITIES
 from voltline.specs_connectivity import CONNECTIVITY_ENTITIES
 from voltline.specs_courier import COURIER_ENTITIES
 from voltline.specs_dataimport import DATAIMPORT_ENTITIES
@@ -213,6 +214,7 @@ ENTITIES: tuple[Entity, ...] = (
     *MAILROOM_ENTITIES,
     *PEST_ENTITIES,
     *WINTER_ENTITIES,
+    *COMPLIANCE_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
