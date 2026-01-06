@@ -299,8 +299,7 @@ def host_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "sessions": sum(int(row["sessions"]) for row in rows),
             "gross_cents": gross, "share_cents": sum(int(row["share"]) for row in rows),
             "minimum_topup_cents": sum(int(row["topup"])
-                                       for row in rows),
-            "total_cents": total,
+                                       for row in rows), "total_cents": total,
             "paid_cents": sum(int(row["paid"]) for row in rows),
             "effective_share_permille": permille_of(total, gross)
             if gross else None}
