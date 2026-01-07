@@ -13,7 +13,6 @@ from voltline.domain.common import (
     apply,
     apply_many,
     as_int,
-    count_by,
     insert,
     load,
     permille_of,
@@ -98,15 +97,18 @@ def coverage(conn: sqlite3.Connection, locale_id: int) -> Record:
     """Reviewed coverage of a locale against its catalogue."""
     locale = load(conn, "locale", locale_id)
     rows = conn.execute(
-        "SELECT status FROM translations WHERE locale_id = ?",
+        "SELECT status, COUNT(*) AS n FROM translations"
+        " WHERE locale_id = ? GROUP BY status",
         (locale_id,)).fetchall()
-    reviewed = sum(1 for row in rows if row["status"] == "reviewed")
+    reviewed = sum(int(row["n"]) for row in rows
+                   if row["status"] == "reviewed")
     return {"locale_id": locale_id, "code": locale["code"],
             "source_strings": as_int(locale, "source_strings"),
             "reviewed": reviewed,
             "coverage_permille": permille_of(
                 reviewed, as_int(locale, "source_strings")),
-            "by_status": count_by(row["status"] for row in rows)}
+            "by_status": {row["status"]: int(row["n"])
+                          for row in rows}}
 
 
 def ship_release(conn: sqlite3.Connection, locale_id: int, *,
