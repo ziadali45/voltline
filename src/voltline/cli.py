@@ -32,6 +32,7 @@ from voltline.cli_commissioning import COMMISSIONING_VERBS
 from voltline.cli_common import Context, Handler, Verb, register_verbs
 from voltline.cli_community import COMMUNITY_VERBS
 from voltline.cli_competitor import COMPETITOR_VERBS
+from voltline.cli_compliance import COMPLIANCE_VERBS
 from voltline.cli_connectivity import CONNECTIVITY_VERBS
 from voltline.cli_courier import COURIER_VERBS
 from voltline.cli_dataimport import DATAIMPORT_VERBS
@@ -230,6 +231,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     MAILROOM_VERBS,
     PEST_VERBS,
     WINTER_VERBS,
+    COMPLIANCE_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
