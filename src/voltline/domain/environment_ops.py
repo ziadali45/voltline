@@ -102,7 +102,6 @@ def environment_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
             "kinds_over_limit": exceedances,
             "water_litres": int(water["litres"]),
             "action_count": sum(int(row["n"]) for row in actions),
-            "actions_done_permille": permille_of(
-                sum(int(row["n"]) for row in actions
+            "actions_done_permille": permille_of( sum(int(row["n"]) for row in actions
                     if row["status"] in ("done", "verified")),
                 sum(int(row["n"]) for row in actions))}
