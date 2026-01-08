@@ -23,23 +23,18 @@ CHECK_INTERVAL_DAYS = {"fire_alarm": 182, "legionella": 30,
                        "lift": 182, "emergency_lighting": 365}
 
 
-def record_check(conn: sqlite3.Connection, *, actor: str,
-                 site_id: int, kind: str, result: str,
+def record_check(conn: sqlite3.Connection, *, actor: str, site_id: int, kind: str, result: str,
                  checked_on: date) -> Record:
     """Record a statutory check with its next due date."""
     if kind not in CHECK_KINDS:
-        raise ValidationError(f"unknown check kind {kind!r}",
-                              code="bad_check_kind")
+        raise ValidationError(f"unknown check kind {kind!r}", code="bad_check_kind")
     if result not in CHECK_RESULTS:
-        raise ValidationError(f"unknown check result {result!r}",
-                              code="bad_check_result")
+        raise ValidationError(f"unknown check result {result!r}", code="bad_check_result")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "statutory_check", actor,
-                      site_id=as_int(site, "id"), kind=kind,
-                      result=result,
-                      checked_on=checked_on.isoformat(),
-                      next_due_on=(checked_on + timedelta(
+                      site_id=as_int(site, "id"), kind=kind, result=result,
+                      checked_on=checked_on.isoformat(), next_due_on=(checked_on + timedelta(
                           days=CHECK_INTERVAL_DAYS[kind])).isoformat())
 
 
@@ -74,8 +69,7 @@ def compliance_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
     compliance_period = checked_period(start, end)
     checks = conn.execute(
         "SELECT kind, result, COUNT(*) AS n FROM statutory_checks"
-        " WHERE checked_on >= ? AND checked_on <= ?"
-        " GROUP BY kind, result",
+        " WHERE checked_on >= ? AND checked_on <= ?" " GROUP BY kind, result",
         (compliance_period[0], compliance_period[1])).fetchall()
     actions = conn.execute(
         "SELECT status, COUNT(*) AS n FROM compliance_actions"
@@ -83,11 +77,8 @@ def compliance_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
         (compliance_period[0], compliance_period[1])).fetchall()
     total = sum(int(row["n"]) for row in checks)
     return {"period": compliance_period, "check_count": total,
-            "pass_permille": permille_of(
-                sum(int(row["n"]) for row in checks
+            "pass_permille": permille_of( sum(int(row["n"]) for row in checks
                     if row["result"] != "fail"), total),
             "action_count": sum(int(row["n"]) for row in actions),
-            "actions_done_permille": permille_of(
-                sum(int(row["n"]) for row in actions
-                    if row["status"] == "done"),
-                sum(int(row["n"]) for row in actions))}
+            "actions_done_permille": permille_of( sum(int(row["n"]) for row in actions
+                    if row["status"] == "done"), sum(int(row["n"]) for row in actions))}

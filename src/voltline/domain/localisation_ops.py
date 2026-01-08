@@ -107,8 +107,7 @@ def coverage(conn: sqlite3.Connection, locale_id: int) -> Record:
             "reviewed": reviewed,
             "coverage_permille": permille_of(
                 reviewed, as_int(locale, "source_strings")),
-            "by_status": {row["status"]: int(row["n"])
-                          for row in rows}}
+            "by_status": {row["status"]: int(row["n"]) for row in rows}}
 
 
 def ship_release(conn: sqlite3.Connection, locale_id: int, *,
