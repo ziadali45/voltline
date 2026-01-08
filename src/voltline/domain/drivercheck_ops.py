@@ -22,16 +22,13 @@ VALIDITY_DAYS = {"licence": 1_825, "medical": 1_095,
 MAX_POINTS = 12
 
 
-def record_check(conn: sqlite3.Connection, *, actor: str,
-                 driver_name: str, kind: str, result: str,
+def record_check(conn: sqlite3.Connection, *, actor: str, driver_name: str, kind: str, result: str,
                  checked_on: date, points: int = 0) -> Record:
     """Record a driver check, superseding the previous one."""
     if kind not in CHECK_KINDS:
-        raise ValidationError(f"unknown check kind {kind!r}",
-                              code="bad_check_kind")
+        raise ValidationError(f"unknown check kind {kind!r}", code="bad_check_kind")
     if result not in CHECK_RESULTS:
-        raise ValidationError(f"unknown check result {result!r}",
-                              code="bad_check_result")
+        raise ValidationError(f"unknown check result {result!r}", code="bad_check_result")
     if points > MAX_POINTS:
         raise ValidationError("points exceed the licence maximum",
                               code="bad_driver_points")
@@ -51,8 +48,7 @@ def record_check(conn: sqlite3.Connection, *, actor: str,
         return insert(conn, "driver_check", actor,
                       driver_name=named_driver, kind=kind,
                       result=result, status="valid",
-                      checked_on=checked_on.isoformat(),
-                      expires_on=expires.isoformat(),
+                      checked_on=checked_on.isoformat(), expires_on=expires.isoformat(),
                       points=points)
 
 
@@ -74,8 +70,7 @@ def drivercheck_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
     check_period = checked_period(start, end)
     checks = conn.execute(
         "SELECT kind, result, COUNT(*) AS n FROM driver_checks"
-        " WHERE checked_on >= ? AND checked_on <= ?"
-        " GROUP BY kind, result",
+        " WHERE checked_on >= ? AND checked_on <= ?" " GROUP BY kind, result",
         (check_period[0], check_period[1])).fetchall()
     total = sum(int(row["n"]) for row in checks)
     passed = sum(int(row["n"]) for row in checks if row["result"] != "fail")

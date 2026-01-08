@@ -300,8 +300,7 @@ def calibration_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
     return {"period": checked_period(start, end),
             "calibrations": sum(int(row["n"]) for row in rows),
             "by_status": {row["status"]: int(row["n"]) for row in rows},
-            "pass_permille": permille_of(
-                sum(int(row["n"]) for row in verdicts
+            "pass_permille": permille_of( sum(int(row["n"]) for row in verdicts
                     if row["status"] == "passed"), verdict_count),
             "average_max_error_bps": (
                 sum(int(row["error_sum"]) for row in verdicts)
