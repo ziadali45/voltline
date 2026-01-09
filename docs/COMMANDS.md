@@ -124,6 +124,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `pest-visit`, `pest-finding`,
 `winter-run`,
 `statutory-check`, `compliance-action`,
+`energy-audit`, `audit-recommendation`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
