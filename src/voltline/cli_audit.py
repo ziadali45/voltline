@@ -13,6 +13,7 @@ from voltline.cli_common import (
     today_verb,
 )
 from voltline.domain import audit_ops
+from voltline.specs_audit import SEVERITIES
 
 AUDIT_VERBS: tuple[Verb, ...] = (
     Verb("internal-audit", "plan", "plan an internal audit",
@@ -25,7 +26,7 @@ AUDIT_VERBS: tuple[Verb, ...] = (
              arg("--started-on", date_arg, required=True),)),
     Verb("internal-audit", "raise-finding", "raise a finding on an audit",
          audit_ops.raise_finding, with_id=True, args=(
-             arg("--severity", required=True, choices=("low", "medium", "high", "critical")),
+             arg("--severity", required=True, choices=SEVERITIES),
              arg("--title", required=True), arg("--evidence", required=True),
              arg("--raised-on", date_arg, required=True))),
     Verb("audit-finding", "add-action", "add a corrective action",

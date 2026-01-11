@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from voltline.cli_common import Verb, arg, date_arg, period_verb
 from voltline.domain import battery_ops
+from voltline.specs_battery import CHEMISTRIES, DESTINATIONS
 
 BATTERY_VERBS: tuple[Verb, ...] = (
     Verb("battery-passport", "register", "register a battery passport",
          battery_ops.register_passport, args=(
              arg("--serial", required=True), arg("--chemistry", required=True,
-                 choices=("nmc", "lfp", "nca", "lto")),
+                 choices=CHEMISTRIES),
              arg("--capacity-mwh", int, required=True),
              arg("--manufactured-on", date_arg, required=True),
              arg("--vehicle-id", int))),
@@ -25,8 +26,7 @@ BATTERY_VERBS: tuple[Verb, ...] = (
          "assign a removed battery to its next use",
          battery_ops.repurpose_battery, with_id=True, args=(
              arg("--destination", required=True,
-                 choices=("stationary_storage", "second_vehicle",
-                          "recycling")),
+                 choices=DESTINATIONS),
              arg("--recipient", required=True), arg("--assigned-on", date_arg, required=True))),
     Verb("battery-repurpose", "complete", "complete a repurposing",
          battery_ops.complete_repurpose, with_id=True, args=(
