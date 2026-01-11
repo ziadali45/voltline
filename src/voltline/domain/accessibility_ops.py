@@ -26,8 +26,7 @@ from voltline.specs_accessibility import SEVERITIES
 from voltline.store import Record, transaction
 
 
-def schedule_audit(conn: sqlite3.Connection, *, actor: str,
-                   site_id: int, auditor: str,
+def schedule_audit(conn: sqlite3.Connection, *, actor: str, site_id: int, auditor: str,
                    scheduled_on: date) -> Record:
     """Schedule an accessibility audit at a site."""
     named_auditor = require_text(auditor, "an audit names its auditor",
@@ -40,8 +39,7 @@ def schedule_audit(conn: sqlite3.Connection, *, actor: str,
                       scheduled_on=scheduled_on.isoformat())
 
 
-def complete_audit(conn: sqlite3.Connection, audit_id: int, *,
-                   actor: str, completed_on: date,
+def complete_audit(conn: sqlite3.Connection, audit_id: int, *, actor: str, completed_on: date,
                    score: int) -> Record:
     """Complete an audit with its accessibility score."""
     if not 0 <= score <= 100:
