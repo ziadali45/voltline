@@ -227,8 +227,7 @@ def audit_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     by_severity: dict[str, int] = {}
     for row in findings:
         by_severity[row["severity"]] = (by_severity.get(row["severity"], 0) + int(row["n"]))
-    return {"period": audit_period,
-            "audits": sum(int(row["n"]) for row in audits),
+    return {"period": audit_period, "audits": sum(int(row["n"]) for row in audits),
             "audits_by_status": {row["status"]: int(row["n"])
                                  for row in audits},
             "findings": finding_count,
