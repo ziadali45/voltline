@@ -11,6 +11,7 @@ from voltline.cli_common import (
     today_verb,
 )
 from voltline.domain import accessibility_ops
+from voltline.specs_accessibility import SEVERITIES
 
 ACCESSIBILITY_VERBS: tuple[Verb, ...] = (
     Verb("accessibility-audit", "schedule", "schedule an audit",
@@ -22,7 +23,7 @@ ACCESSIBILITY_VERBS: tuple[Verb, ...] = (
              arg("--completed-on", date_arg, required=True), arg("--score", int, required=True))),
     Verb("accessibility-audit", "log-barrier", "log a barrier",
          accessibility_ops.log_barrier, with_id=True, args=(
-             arg("--severity", required=True, choices=("minor", "major", "blocking")),
+             arg("--severity", required=True, choices=SEVERITIES),
              arg("--description", required=True), arg("--owner", required=True),
              arg("--due-on", date_arg, required=True))),
     Verb("access-barrier", "fix", "mark a barrier fixed",
