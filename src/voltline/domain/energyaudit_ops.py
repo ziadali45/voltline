@@ -19,8 +19,7 @@ from voltline.money import round_ratio
 from voltline.store import Record, transaction
 
 
-def schedule_audit(conn: sqlite3.Connection, *, actor: str,
-                   site_id: int, auditor: str,
+def schedule_audit(conn: sqlite3.Connection, *, actor: str, site_id: int, auditor: str,
                    audit_on: date) -> Record:
     """Schedule a site energy audit."""
     with transaction(conn):
@@ -91,8 +90,7 @@ def energyaudit_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
     implemented = [row for row in measures
                    if row["status"] == "implemented"]
     saving = sum(int(row["saving"]) for row in implemented)
-    return {"period": audit_period,
-            "audit_count": sum(int(row["n"]) for row in audits),
+    return {"period": audit_period, "audit_count": sum(int(row["n"]) for row in audits),
             "measure_count": sum(int(row["n"]) for row in measures),
             "implemented_saving_cents": saving,
             "payback_months": round_ratio(
