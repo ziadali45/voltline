@@ -13,8 +13,7 @@ from voltline.store import Record, rid
 
 def test_audit_payback(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     audit = energyaudit_ops.schedule_audit(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        auditor="Ana", audit_on=date(2026, 12, 10))
+        conn, actor=ACTOR, site_id=rid(network["site"]), auditor="Ana", audit_on=date(2026, 12, 10))
     energyaudit_ops.complete_audit(
         conn, rid(audit), actor=ACTOR, baseline_kwh=50_000)
     measure = energyaudit_ops.propose_measure(
@@ -29,7 +28,6 @@ def test_audit_payback(conn: sqlite3.Connection, network: dict[str, Record]) -> 
 
 def test_energyaudit_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     audit = cli_json(db_path, "energy-audit", "schedule",
-                     "--site-id", str(cli_network["site"]),
-                     "--auditor", "Ana",
+                     "--site-id", str(cli_network["site"]), "--auditor", "Ana",
                      "--audit-on", "2026-12-10")
     assert audit["status"] == "scheduled"
