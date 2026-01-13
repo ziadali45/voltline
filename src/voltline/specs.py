@@ -16,6 +16,7 @@ from voltline.specs_accessibility import ACCESSIBILITY_ENTITIES
 from voltline.specs_adjustments import ADJUSTMENT_ENTITIES
 from voltline.specs_apprentice import APPRENTICE_ENTITIES
 from voltline.specs_archive import ARCHIVE_ENTITIES
+from voltline.specs_asbestos import ASBESTOS_ENTITIES
 from voltline.specs_asset import ASSET_ENTITIES
 from voltline.specs_audit import AUDIT_ENTITIES
 from voltline.specs_battery import BATTERY_ENTITIES
@@ -217,6 +218,7 @@ ENTITIES: tuple[Entity, ...] = (
     *WINTER_ENTITIES,
     *COMPLIANCE_ENTITIES,
     *ENERGYAUDIT_ENTITIES,
+    *ASBESTOS_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
