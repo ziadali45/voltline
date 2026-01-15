@@ -25,8 +25,7 @@ def schedule_audit(conn: sqlite3.Connection, *, actor: str, site_id: int, audito
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "energy_audit", actor,
-                      site_id=as_int(site, "id"),
-                      auditor=require_text(
+                      site_id=as_int(site, "id"), auditor=require_text(
                           auditor, "an audit names its auditor",
                           code="blank_auditor"),
                       status="scheduled",
