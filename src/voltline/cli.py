@@ -19,6 +19,7 @@ from voltline.cli_access import ACCESS_VERBS
 from voltline.cli_accessibility import ACCESSIBILITY_VERBS
 from voltline.cli_apprentice import APPRENTICE_VERBS
 from voltline.cli_archive import ARCHIVE_VERBS
+from voltline.cli_asbestos import ASBESTOS_VERBS
 from voltline.cli_asset import ASSET_VERBS
 from voltline.cli_audit import AUDIT_VERBS
 from voltline.cli_battery import BATTERY_VERBS
@@ -234,6 +235,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     WINTER_VERBS,
     COMPLIANCE_VERBS,
     ENERGYAUDIT_VERBS,
+    ASBESTOS_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
