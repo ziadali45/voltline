@@ -171,8 +171,7 @@ def land_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     land_period = checked_period(start, end)
     parcels = conn.execute(
         "SELECT status, region, COUNT(*) AS n FROM land_parcels"
-        " WHERE identified_on >= ? AND identified_on <= ?"
-        " GROUP BY status, region",
+        " WHERE identified_on >= ? AND identified_on <= ?" " GROUP BY status, region",
         (land_period[0], land_period[1])).fetchall()
     checks = conn.execute(
         "SELECT status, COUNT(*) AS n FROM due_diligence_items"

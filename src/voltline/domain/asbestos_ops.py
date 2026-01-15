@@ -32,8 +32,7 @@ def register_entry(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "asbestos_entry", actor,
-                      site_id=as_int(site, "id"),
-                      location=require_text(
+                      site_id=as_int(site, "id"), location=require_text(
                           location, "an entry names its location",
                           code="blank_location"),
                       material=require_text(
@@ -66,8 +65,7 @@ def record_survey(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "asbestos_survey", actor,
-                      site_id=as_int(site, "id"), kind=kind,
-                      surveyor=require_text(
+                      site_id=as_int(site, "id"), kind=kind, surveyor=require_text(
                           surveyor, "a survey names its surveyor",
                           code="blank_surveyor"),
                       surveyed_on=surveyed_on.isoformat(),
@@ -79,8 +77,7 @@ def asbestos_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     register_period = checked_period(start, end)
     entries = conn.execute(
         "SELECT risk, status, COUNT(*) AS n FROM asbestos_entries"
-        " WHERE identified_on >= ? AND identified_on <= ?"
-        " GROUP BY risk, status",
+        " WHERE identified_on >= ? AND identified_on <= ?" " GROUP BY risk, status",
         (register_period[0], register_period[1])).fetchall()
     surveys = conn.execute(
         "SELECT COUNT(*) AS n, COALESCE(SUM(samples), 0) AS samples"
