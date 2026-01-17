@@ -18,8 +18,7 @@ def test_asbestos_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> 
         risk="high", identified_on=date(2026, 12, 10))
     assert entry["reinspect_on"] == "2027-03-10"
     asbestos_ops.record_survey(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        kind="management", surveyor="Ana",
+        conn, actor=ACTOR, site_id=rid(network["site"]), kind="management", surveyor="Ana",
         surveyed_on=date(2026, 12, 10), samples=5)
     report = asbestos_ops.asbestos_report(conn, *DECEMBER)
     assert report["high_risk_permille"] == 1000
