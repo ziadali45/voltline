@@ -28,8 +28,7 @@ def schedule_audit(conn: sqlite3.Connection, *, actor: str, site_id: int, audito
                       site_id=as_int(site, "id"), auditor=require_text(
                           auditor, "an audit names its auditor",
                           code="blank_auditor"),
-                      status="scheduled",
-                      audit_on=audit_on.isoformat(),
+                      status="scheduled", audit_on=audit_on.isoformat(),
                       baseline_kwh=0)
 
 

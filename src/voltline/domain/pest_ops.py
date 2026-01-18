@@ -29,8 +29,7 @@ def schedule_visit(conn: sqlite3.Connection, *, actor: str, site_id: int, provid
                       site_id=as_int(site, "id"), provider=require_text(
                           provider, "a visit names its provider",
                           code="blank_provider"), status="scheduled",
-                      visit_on=visit_on.isoformat(),
-                      stations_checked=0)
+                      visit_on=visit_on.isoformat(), stations_checked=0)
 
 
 def complete_visit(conn: sqlite3.Connection, visit_id: int, *,

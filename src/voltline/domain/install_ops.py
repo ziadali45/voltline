@@ -169,8 +169,7 @@ def schedule_visit(conn: sqlite3.Connection, quote_id: int, *,
                    engineer: str | None = None) -> Record:
     """Schedule an install visit against an accepted quote."""
     if kind not in VISIT_KINDS:
-        raise ValidationError(f"unknown visit kind {kind!r}",
-                              code="bad_visit_kind")
+        raise ValidationError(f"unknown visit kind {kind!r}", code="bad_visit_kind")
     with transaction(conn):
         quote = load(conn, "installation_quote", quote_id)
         if kind == "install":

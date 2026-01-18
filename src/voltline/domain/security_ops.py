@@ -177,8 +177,7 @@ def security_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Vulnerabilities disclosed and deployments in a period."""
     security_period = checked_period(start, end)
     vulns = conn.execute(
-        "SELECT severity, status, COUNT(*) AS n"
-        " FROM vulnerabilities"
+        "SELECT severity, status, COUNT(*) AS n" " FROM vulnerabilities"
         " WHERE disclosed_on >= ? AND disclosed_on <= ?"
         " GROUP BY severity, status", (start.isoformat(), end.isoformat())).fetchall()
     deployments = conn.execute(
