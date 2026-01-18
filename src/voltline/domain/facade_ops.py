@@ -25,15 +25,12 @@ def schedule_visit(conn: sqlite3.Connection, *, actor: str,
                    visit_on: date) -> Record:
     """Schedule a facade service visit."""
     if kind not in VISIT_KINDS:
-        raise ValidationError(f"unknown visit kind {kind!r}",
-                              code="bad_visit_kind")
+        raise ValidationError(f"unknown visit kind {kind!r}", code="bad_visit_kind")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "facade_visit", actor,
-                      site_id=as_int(site, "id"), kind=kind,
-                      status="scheduled",
-                      visit_on=visit_on.isoformat(),
-                      panels_cleaned=0)
+                      site_id=as_int(site, "id"), kind=kind, status="scheduled",
+                      visit_on=visit_on.isoformat(), panels_cleaned=0)
 
 
 def complete_visit(conn: sqlite3.Connection, visit_id: int, *,
@@ -62,8 +59,7 @@ def log_defect(conn: sqlite3.Connection, *, actor: str,
         return insert(conn, "facade_defect", actor,
                       site_id=as_int(site, "id"),
                       elevation=elevation,
-                      description=require_text(
-                          description,
+                      description=require_text( description,
                           "a defect describes the damage",
                           code="blank_defect_description"),
                       severity=severity, status="open",
@@ -85,14 +81,12 @@ def facade_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Visits, panels and defects in a period."""
     facade_period = checked_period(start, end)
     visits = conn.execute(
-        "SELECT status, COUNT(*) AS n,"
-        " COALESCE(SUM(panels_cleaned), 0) AS panels"
+        "SELECT status, COUNT(*) AS n," " COALESCE(SUM(panels_cleaned), 0) AS panels"
         " FROM facade_visits WHERE visit_on >= ?"
         " AND visit_on <= ? GROUP BY status",
         (facade_period[0], facade_period[1])).fetchall()
     defects = conn.execute(
-        "SELECT severity, status, COUNT(*) AS n"
-        " FROM facade_defects WHERE found_on >= ?"
+        "SELECT severity, status, COUNT(*) AS n" " FROM facade_defects WHERE found_on >= ?"
         " AND found_on <= ? GROUP BY severity, status",
         (facade_period[0], facade_period[1])).fetchall()
     total_visits = sum(int(row["n"]) for row in visits)
