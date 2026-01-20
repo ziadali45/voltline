@@ -59,6 +59,7 @@ from voltline.specs_grant import GRANT_ENTITIES
 from voltline.specs_grid import GRID_ENTITIES
 from voltline.specs_grounds import GROUNDS_ENTITIES
 from voltline.specs_host import HOST_ENTITIES
+from voltline.specs_hvac import HVAC_ENTITIES
 from voltline.specs_identity import IDENTITY_ENTITIES
 from voltline.specs_install import INSTALL_ENTITIES
 from voltline.specs_insurance import INSURANCE_ENTITIES
@@ -221,6 +222,7 @@ ENTITIES: tuple[Entity, ...] = (
     *ENERGYAUDIT_ENTITIES,
     *ASBESTOS_ENTITIES,
     *FACADE_ENTITIES,
+    *HVAC_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
