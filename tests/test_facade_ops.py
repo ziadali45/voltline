@@ -28,7 +28,6 @@ def test_facade_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> No
 
 def test_facade_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     visit = cli_json(db_path, "facade-visit", "schedule",
-                     "--site-id", str(cli_network["site"]),
-                     "--kind", "gutter_clear",
+                     "--site-id", str(cli_network["site"]), "--kind", "gutter_clear",
                      "--visit-on", "2026-12-10")
     assert visit["status"] == "scheduled"
