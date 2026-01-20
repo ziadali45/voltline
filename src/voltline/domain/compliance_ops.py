@@ -46,8 +46,7 @@ def raise_action(conn: sqlite3.Connection, check_id: int, *,
         load(conn, "statutory_check", check_id)
         return insert(conn, "compliance_action", actor,
                       statutory_check_id=check_id,
-                      description=require_text( description,
-                          "an action describes the remedy",
+                      description=require_text( description, "an action describes the remedy",
                           code="blank_action_description"),
                       status="open", due_on=due_on.isoformat())
 
