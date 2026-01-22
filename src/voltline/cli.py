@@ -62,6 +62,7 @@ from voltline.cli_grant import GRANT_VERBS
 from voltline.cli_grid import GRID_VERBS
 from voltline.cli_grounds import GROUNDS_VERBS
 from voltline.cli_host import HOST_VERBS
+from voltline.cli_hvac import HVAC_VERBS
 from voltline.cli_identity import IDENTITY_VERBS
 from voltline.cli_insights import INSIGHT_VERBS
 from voltline.cli_install import INSTALL_VERBS
@@ -238,6 +239,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     ENERGYAUDIT_VERBS,
     ASBESTOS_VERBS,
     FACADE_VERBS,
+    HVAC_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
