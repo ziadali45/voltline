@@ -30,8 +30,7 @@ def register_unit(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "hvac_unit", actor,
-                      site_id=as_int(site, "id"),
-                      label=require_text(
+                      site_id=as_int(site, "id"), label=require_text(
                           label, "a unit carries a label",
                           code="blank_unit_label"),
                       kind=kind, status="running",
@@ -65,16 +64,14 @@ def schedule_visit(conn: sqlite3.Connection, unit_id: int, *,
                       visit_on=visit_on.isoformat())
 
 
-def complete_visit(conn: sqlite3.Connection, visit_id: int, *,
-                   actor: str, engineer: str) -> Record:
+def complete_visit(conn: sqlite3.Connection, visit_id: int, *, actor: str, engineer: str) -> Record:
     """Complete a visit and return its unit to running."""
     with transaction(conn):
         visit = load(conn, "hvac_visit", visit_id)
         require_status(visit, "hvac_visit", ("scheduled",),
                        "complete")
         done = apply(conn, "hvac_visit", visit_id, actor,
-                     status="done",
-                     engineer=require_text(
+                     status="done", engineer=require_text(
                          engineer, "a visit names its engineer",
                          code="blank_engineer"))
         unit = load(conn, "hvac_unit", as_int(visit, "hvac_unit"))
@@ -88,8 +85,7 @@ def hvac_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Units, faults and visits in a period."""
     hvac_period = checked_period(start, end)
     units = conn.execute(
-        "SELECT status, COUNT(*) AS n,"
-        " COALESCE(SUM(capacity_kw), 0) AS capacity"
+        "SELECT status, COUNT(*) AS n," " COALESCE(SUM(capacity_kw), 0) AS capacity"
         " FROM hvac_units GROUP BY status").fetchall()
     visits = conn.execute(
         "SELECT status, COUNT(*) AS n FROM hvac_visits"

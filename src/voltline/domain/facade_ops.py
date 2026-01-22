@@ -57,8 +57,7 @@ def log_defect(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "facade_defect", actor,
-                      site_id=as_int(site, "id"),
-                      elevation=elevation,
+                      site_id=as_int(site, "id"), elevation=elevation,
                       description=require_text( description, "a defect describes the damage",
                           code="blank_defect_description"),
                       severity=severity, status="open",
