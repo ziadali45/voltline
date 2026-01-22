@@ -40,8 +40,7 @@ def complete_visit(conn: sqlite3.Connection, visit_id: int, *,
         require_status(visit, "pest_visit",
                        ("scheduled",), "complete")
         return apply(conn, "pest_visit", visit_id, actor,
-                     status="done",
-                     stations_checked=stations_checked)
+                     status="done", stations_checked=stations_checked)
 
 
 def log_finding(conn: sqlite3.Connection, *, actor: str,
