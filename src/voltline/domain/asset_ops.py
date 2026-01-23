@@ -15,7 +15,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     permille_of,
@@ -168,14 +167,17 @@ def asset_summary(conn: sqlite3.Connection, asset_id: int) -> Record:
 def register_summary(conn: sqlite3.Connection) -> Record:
     """The whole register: cost, accumulated and book value."""
     assets = conn.execute(
-        "SELECT status, cost_cents, accumulated_cents FROM fixed_assets"
-    ).fetchall()
+        "SELECT status, COUNT(*) AS n, SUM(cost_cents) AS cost,"
+        " SUM(accumulated_cents) AS accumulated"
+        " FROM fixed_assets GROUP BY status").fetchall()
     live = [row for row in assets if row["status"] != "disposed"]
-    cost = sum(int(row["cost_cents"]) for row in live)
-    accumulated = sum(int(row["accumulated_cents"]) for row in live)
-    return {"assets": len(assets),
-            "by_status": count_by(row["status"] for row in assets),
-            "live_assets": len(live), "cost_cents": cost,
+    cost = sum(int(row["cost"]) for row in live)
+    accumulated = sum(int(row["accumulated"]) for row in live)
+    return {"assets": sum(int(row["n"]) for row in assets),
+            "by_status": {row["status"]: int(row["n"])
+                          for row in assets},
+            "live_assets": sum(int(row["n"]) for row in live),
+            "cost_cents": cost,
             "accumulated_cents": accumulated,
             "book_value_cents": cost - accumulated,
             "depreciated_permille": permille_of(accumulated, cost)
