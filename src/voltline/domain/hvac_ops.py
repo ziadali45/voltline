@@ -74,7 +74,7 @@ def complete_visit(conn: sqlite3.Connection, visit_id: int, *, actor: str, engin
                      status="done", engineer=require_text(
                          engineer, "a visit names its engineer",
                          code="blank_engineer"))
-        unit = load(conn, "hvac_unit", as_int(visit, "hvac_unit"))
+        unit = load(conn, "hvac_unit", as_int(visit, "hvac_unit_id"))
         if unit["status"] == "fault":
             apply(conn, "hvac_unit", as_int(unit, "id"), actor,
                   status="running")
