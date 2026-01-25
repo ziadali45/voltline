@@ -14,8 +14,7 @@ LOAD_STATUSES = ("applied", "reversed")
 GIFT_CARD = entity(
     "gift_card", "gift_cards",
     "A prepaid gift card for charging.",
-    status(CARD_STATUSES, "active"),
-    text("code", required=True, max_length=64, unique=True),
+    status(CARD_STATUSES, "active"), text("code", required=True, max_length=64, unique=True),
     cents("balance_cents", default=0, minimum=0, protected=True),
     day("issued_on", required=True, indexed=True), day("expires_on", required=True, indexed=True))
 

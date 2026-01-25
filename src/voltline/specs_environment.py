@@ -15,25 +15,21 @@ ACTION_STATUSES = ("planned", "done", "verified")
 
 ENV_READING = entity(
     "env_reading", "env_readings", "An environmental reading.",
-    ref_to("site"),
-    enum("kind", READING_KINDS, required=True, indexed=True),
+    ref_to("site"), enum("kind", READING_KINDS, required=True, indexed=True),
     integer("value", required=True, minimum=0),
     day("read_on", required=True, indexed=True))
 
 WATER_USAGE = entity(
     "water_usage", "water_usages", "Monthly site water usage.",
-    ref_to("site"),
-    integer("litres", required=True, minimum=0),
+    ref_to("site"), integer("litres", required=True, minimum=0),
     day("period_end", required=True, indexed=True))
 
 BIODIVERSITY_ACTION = entity(
     "biodiversity_action", "biodiversity_actions",
     "A biodiversity action at a site.",
-    ref_to("site"),
-    enum("kind", ACTION_KINDS, required=True, indexed=True),
+    ref_to("site"), enum("kind", ACTION_KINDS, required=True, indexed=True),
     status(ACTION_STATUSES, "planned"),
-    integer("quantity", required=True, minimum=1),
-    day("planned_on", required=True, indexed=True),
+    integer("quantity", required=True, minimum=1), day("planned_on", required=True, indexed=True),
     day("done_on", protected=True))
 
 ENVIRONMENT_ENTITIES = (ENV_READING, WATER_USAGE,

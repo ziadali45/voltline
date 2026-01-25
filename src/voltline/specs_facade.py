@@ -16,17 +16,14 @@ DEFECT_STATUSES = ("open", "repaired")
 
 FACADE_VISIT = entity(
     "facade_visit", "facade_visits", "A facade service visit.",
-    ref_to("site"),
-    enum("kind", VISIT_KINDS, required=True, indexed=True),
-    status(VISIT_STATUSES, "scheduled"),
-    day("visit_on", required=True, indexed=True),
+    ref_to("site"), enum("kind", VISIT_KINDS, required=True, indexed=True),
+    status(VISIT_STATUSES, "scheduled"), day("visit_on", required=True, indexed=True),
     integer("panels_cleaned", default=0, minimum=0,
             protected=True))
 
 FACADE_DEFECT = entity(
     "facade_defect", "facade_defects", "A facade defect.",
-    ref_to("site"),
-    enum("elevation", ELEVATIONS, required=True, indexed=True),
+    ref_to("site"), enum("elevation", ELEVATIONS, required=True, indexed=True),
     text("description", required=True, max_length=300),
     enum("severity", DEFECT_SEVERITIES, required=True),
     status(DEFECT_STATUSES, "open"),

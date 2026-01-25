@@ -26,8 +26,7 @@ EXPANSION_PROJECT = entity(
     integer("additional_charge_points", required=True, minimum=1, maximum=500),
     integer("additional_capacity_kw", required=True, minimum=1,
             maximum=100_000),
-    cents("budget_cents", required=True, minimum=0),
-    day("target_on", required=True, indexed=True),
+    cents("budget_cents", required=True, minimum=0), day("target_on", required=True, indexed=True),
     text("business_case", required=True, max_length=2000),
     text("approved_by", max_length=120, protected=True), day("approved_on", protected=True),
     day("completed_on", protected=True), text("cancelled_reason", max_length=500, protected=True))
