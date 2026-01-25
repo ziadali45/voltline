@@ -17,8 +17,7 @@ FOUND_ITEM = entity(
     ref_to("site"), status(ITEM_STATUSES, "held"),
     text("description", required=True, max_length=500),
     text("found_by", required=True, max_length=120),
-    day("found_on", required=True, indexed=True),
-    day("dispose_after", required=True, indexed=True,
+    day("found_on", required=True, indexed=True), day("dispose_after", required=True, indexed=True,
         protected=True))
 
 ITEM_CLAIM = entity(
