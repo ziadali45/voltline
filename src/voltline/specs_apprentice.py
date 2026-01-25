@@ -25,8 +25,7 @@ PLACEMENT = entity(
     "placement", "placements", "An apprentice placement.",
     ref_to("apprentice"), ref_to("site"),
     status(PLACEMENT_STATUSES, "planned"),
-    day("starts_on", required=True, indexed=True),
-    day("ends_on", required=True))
+    day("starts_on", required=True, indexed=True), day("ends_on", required=True))
 
 MODULE_ASSESSMENT = entity(
     "module_assessment", "module_assessments",

@@ -14,8 +14,7 @@ RECOMMENDATION_STATUSES = ("proposed", "accepted", "implemented",
 
 ENERGY_AUDIT = entity(
     "energy_audit", "energy_audits", "A site energy audit.",
-    ref_to("site"),
-    text("auditor", required=True, max_length=200),
+    ref_to("site"), text("auditor", required=True, max_length=200),
     status(AUDIT_STATUSES, "scheduled"),
     day("audit_on", required=True, indexed=True),
     integer("baseline_kwh", default=0, minimum=0, protected=True))
