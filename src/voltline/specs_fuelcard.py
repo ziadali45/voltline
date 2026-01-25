@@ -15,8 +15,7 @@ FUEL_CARD = entity(
     "fuel_card", "fuel_cards", "A fleet fuel card.",
     text("card_code", required=True, max_length=50, indexed=True),
     text("holder", required=True, max_length=200),
-    status(CARD_STATUSES, "active"),
-    cents("monthly_limit_cents", required=True, minimum=0),
+    status(CARD_STATUSES, "active"), cents("monthly_limit_cents", required=True, minimum=0),
     day("issued_on", required=True, indexed=True))
 
 FUEL_TXN = entity(
@@ -25,7 +24,6 @@ FUEL_TXN = entity(
     text("merchant", required=True, max_length=200),
     status(TXN_STATUSES, "approved"),
     cents("amount_cents", required=True, minimum=0),
-    integer("litres", required=True, minimum=0),
-    day("transacted_on", required=True, indexed=True))
+    integer("litres", required=True, minimum=0), day("transacted_on", required=True, indexed=True))
 
 FUELCARD_ENTITIES = (FUEL_CARD, FUEL_TXN)
