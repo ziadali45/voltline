@@ -16,8 +16,7 @@ SOURCES = ("partner", "legacy", "manual", "migration")
 IMPORT_JOB = entity(
     "import_job", "import_jobs",
     "A bulk data import from a file.",
-    status(JOB_STATUSES, "queued"),
-    enum("source", SOURCES, required=True, indexed=True),
+    status(JOB_STATUSES, "queued"), enum("source", SOURCES, required=True, indexed=True),
     text("filename", required=True, max_length=300),
     day("received_on", required=True, indexed=True),
     integer("total_rows", default=0, minimum=0, protected=True),

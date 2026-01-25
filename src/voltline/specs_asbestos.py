@@ -15,8 +15,7 @@ SURVEY_KINDS = ("management", "refurbishment", "demolition")
 ASBESTOS_ENTRY = entity(
     "asbestos_entry", "asbestos_entries",
     "A registered asbestos material.",
-    ref_to("site"),
-    text("location", required=True, max_length=300),
+    ref_to("site"), text("location", required=True, max_length=300),
     text("material", required=True, max_length=200),
     enum("risk", RISK_RATINGS, required=True, indexed=True),
     status(ENTRY_STATUSES, "present"),
@@ -25,8 +24,7 @@ ASBESTOS_ENTRY = entity(
 
 ASBESTOS_SURVEY = entity(
     "asbestos_survey", "asbestos_surveys", "An asbestos survey.",
-    ref_to("site"),
-    enum("kind", SURVEY_KINDS, required=True),
+    ref_to("site"), enum("kind", SURVEY_KINDS, required=True),
     text("surveyor", required=True, max_length=200),
     day("surveyed_on", required=True, indexed=True),
     integer("samples", required=True, minimum=0))
