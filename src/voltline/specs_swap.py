@@ -13,8 +13,7 @@ SWAP_STATUSES = ("completed", "failed", "refunded")
 
 SWAP_PACK = entity(
     "swap_pack", "swap_packs", "A swappable battery pack.",
-    ref_to("site"),
-    text("pack_code", required=True, max_length=50, indexed=True),
+    ref_to("site"), text("pack_code", required=True, max_length=50, indexed=True),
     status(PACK_STATUSES, "charged"),
     integer("health_permille", required=True, minimum=0),
     integer("cycles", default=0, minimum=0, protected=True))
