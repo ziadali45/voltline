@@ -15,8 +15,7 @@ PRINT_JOB = entity(
     "print_job", "print_jobs", "An internal print job.",
     text("department", required=True, max_length=100, indexed=True),
     enum("paper_size", PAPER_SIZES, required=True),
-    status(JOB_STATUSES, "queued"),
-    integer("pages", required=True, minimum=1),
+    status(JOB_STATUSES, "queued"), integer("pages", required=True, minimum=1),
     integer("copies", default=1, minimum=1),
     cents("charge_cents", default=0, minimum=0, protected=True),
     day("requested_on", required=True, indexed=True))

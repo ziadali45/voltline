@@ -16,8 +16,7 @@ INCIDENT_STATUSES = ("open", "investigating", "closed")
 
 SECURITY_PATROL = entity(
     "security_patrol", "security_patrols", "A security patrol.",
-    ref_to("site"),
-    text("guard_name", required=True, max_length=200),
+    ref_to("site"), text("guard_name", required=True, max_length=200),
     status(PATROL_STATUSES, "scheduled"),
     day("patrol_on", required=True, indexed=True),
     integer("checkpoints_total", required=True, minimum=1),
@@ -27,8 +26,7 @@ SECURITY_PATROL = entity(
 SECURITY_INCIDENT = entity(
     "security_incident", "security_incidents",
     "A security incident at a site.",
-    ref_to("site"),
-    enum("kind", INCIDENT_KINDS, required=True, indexed=True),
+    ref_to("site"), enum("kind", INCIDENT_KINDS, required=True, indexed=True),
     enum("severity", INCIDENT_SEVERITIES, required=True),
     status(INCIDENT_STATUSES, "open"),
     day("occurred_on", required=True, indexed=True))
