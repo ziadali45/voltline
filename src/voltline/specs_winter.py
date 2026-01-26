@@ -13,8 +13,7 @@ RUN_STATUSES = ("scheduled", "done", "missed")
 
 WINTER_RUN = entity(
     "winter_run", "winter_runs", "A winter treatment run.",
-    ref_to("site"),
-    enum("kind", RUN_KINDS, required=True, indexed=True),
+    ref_to("site"), enum("kind", RUN_KINDS, required=True, indexed=True),
     status(RUN_STATUSES, "scheduled"),
     day("run_on", required=True, indexed=True),
     integer("salt_kg", default=0, minimum=0, protected=True),

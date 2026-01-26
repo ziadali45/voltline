@@ -23,8 +23,7 @@ OFFICE_MOVE = entity(
 MOVE_CRATE = entity(
     "move_crate", "move_crates", "A packed moving crate.",
     text("crate_code", required=True, max_length=50, indexed=True),
-    text("contents", required=True, max_length=300),
-    status(CRATE_STATUSES, "packed"),
+    text("contents", required=True, max_length=300), status(CRATE_STATUSES, "packed"),
     day("packed_on", required=True, indexed=True))
 
 DESK_ASSIGNMENT = entity(
