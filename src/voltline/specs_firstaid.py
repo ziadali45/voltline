@@ -16,8 +16,7 @@ FIRSTAID_DEVICE = entity(
     "firstaid_device", "firstaid_devices",
     "A first aid device at a site.", ref_to("site"),
     enum("kind", DEVICE_KINDS, required=True, indexed=True),
-    text("location", required=True, max_length=200),
-    status(DEVICE_STATUSES, "ready"),
+    text("location", required=True, max_length=200), status(DEVICE_STATUSES, "ready"),
     day("pads_expire_on", indexed=True),
     day("last_checked_on", protected=True))
 
