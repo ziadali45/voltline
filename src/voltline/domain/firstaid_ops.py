@@ -29,8 +29,7 @@ def register_device(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "firstaid_device", actor,
-                      site_id=as_int(site, "id"), kind=kind,
-                      location=require_text(
+                      site_id=as_int(site, "id"), kind=kind, location=require_text(
                           location, "a device names its location",
                           code="blank_device_location"),
                       status="ready",
