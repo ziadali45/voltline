@@ -16,7 +16,6 @@ from voltline.domain.common import (
     apply_many,
     as_int,
     checked_period,
-    count_by,
     horizon_after,
     horizon_window,
     insert,
@@ -173,22 +172,35 @@ def audit_summary(conn: sqlite3.Connection, audit_id: int) -> Record:
     """One audit: findings by severity and action completion."""
     audit = load(conn, "internal_audit", audit_id)
     findings = conn.execute(
-        "SELECT severity, status FROM audit_findings"
-        " WHERE internal_audit_id = ?", (audit_id,)).fetchall()
+        "SELECT severity, status, COUNT(*) AS n FROM audit_findings"
+        " WHERE internal_audit_id = ? GROUP BY severity, status",
+        (audit_id,)).fetchall()
     actions = conn.execute(
-        "SELECT a.status FROM audit_actions a"
+        "SELECT a.status AS status, COUNT(*) AS n"
+        " FROM audit_actions a"
         " JOIN audit_findings f ON f.id = a.audit_finding_id"
-        " WHERE f.internal_audit_id = ?", (audit_id,)).fetchall()
-    finished = sum(1 for row in actions
+        " WHERE f.internal_audit_id = ? GROUP BY a.status",
+        (audit_id,)).fetchall()
+    total_actions = sum(int(row["n"]) for row in actions)
+    finished = sum(int(row["n"]) for row in actions
                    if row["status"] in ("done", "verified"))
+    by_severity: dict[str, int] = {}
+    by_status: dict[str, int] = {}
+    for row in findings:
+        by_severity[row["severity"]] = (
+            by_severity.get(row["severity"], 0) + int(row["n"]))
+        by_status[row["status"]] = (
+            by_status.get(row["status"], 0) + int(row["n"]))
     return {"audit_id": audit_id, "scope": audit["scope"],
-            "status": audit["status"], "findings": len(findings),
-            "findings_by_severity": count_by(row["severity"] for row in findings),
-            "findings_by_status": count_by(row["status"]
-                                           for row in findings), "actions": len(actions),
-            "actions_by_status": count_by(row["status"] for row in actions),
-            "actions_done_permille": permille_of(finished, len(actions))
-            if actions else None}
+            "status": audit["status"],
+            "findings": sum(int(row["n"]) for row in findings),
+            "findings_by_severity": by_severity,
+            "findings_by_status": by_status,
+            "actions": total_actions,
+            "actions_by_status": {row["status"]: int(row["n"])
+                                  for row in actions},
+            "actions_done_permille": permille_of(
+                finished, total_actions) if total_actions else None}
 
 
 def actions_due(conn: sqlite3.Connection, today: date, *, within_days: int = 14) -> Record:
