@@ -177,8 +177,7 @@ def audit_summary(conn: sqlite3.Connection, audit_id: int) -> Record:
         (audit_id,)).fetchall()
     actions = conn.execute(
         "SELECT a.status AS status, COUNT(*) AS n"
-        " FROM audit_actions a"
-        " JOIN audit_findings f ON f.id = a.audit_finding_id"
+        " FROM audit_actions a" " JOIN audit_findings f ON f.id = a.audit_finding_id"
         " WHERE f.internal_audit_id = ? GROUP BY a.status",
         (audit_id,)).fetchall()
     total_actions = sum(int(row["n"]) for row in actions)
@@ -194,8 +193,7 @@ def audit_summary(conn: sqlite3.Connection, audit_id: int) -> Record:
     return {"audit_id": audit_id, "scope": audit["scope"],
             "status": audit["status"],
             "findings": sum(int(row["n"]) for row in findings),
-            "findings_by_severity": by_severity,
-            "findings_by_status": by_status,
+            "findings_by_severity": by_severity, "findings_by_status": by_status,
             "actions": total_actions,
             "actions_by_status": {row["status"]: int(row["n"])
                                   for row in actions},
@@ -208,8 +206,7 @@ def actions_due(conn: sqlite3.Connection, today: date, *, within_days: int = 14)
     action_horizon = horizon_after(today, within_days)
     rows = conn.execute(
         "SELECT a.id, a.owner, a.due_on, f.severity, f.title"
-        " FROM audit_actions a"
-        " JOIN audit_findings f ON f.id = a.audit_finding_id"
+        " FROM audit_actions a" " JOIN audit_findings f ON f.id = a.audit_finding_id"
         " WHERE a.status IN ('open', 'overdue') AND a.due_on <= ?"
         " ORDER BY a.due_on, a.id",
         (action_horizon.isoformat(),)).fetchall()
