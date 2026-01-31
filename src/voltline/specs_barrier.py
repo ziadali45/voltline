@@ -23,8 +23,7 @@ ENTRY_BARRIER = entity(
 BARRIER_EVENT = entity(
     "barrier_event", "barrier_events", "A barrier access event.",
     ref_to("entry_barrier"),
-    enum("kind", EVENT_KINDS, required=True, indexed=True),
-    text("plate", max_length=20),
+    enum("kind", EVENT_KINDS, required=True, indexed=True), text("plate", max_length=20),
     day("event_on", required=True, indexed=True))
 
 BARRIER_ENTITIES = (ENTRY_BARRIER, BARRIER_EVENT)
