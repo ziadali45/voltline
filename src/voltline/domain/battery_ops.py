@@ -185,8 +185,7 @@ def fleet_health(conn: sqlite3.Connection) -> Record:
     by_status: dict[str, int] = {}
     by_chemistry: dict[str, int] = {}
     for row in passports:
-        by_status[row["status"]] = (
-            by_status.get(row["status"], 0) + int(row["n"]))
+        by_status[row["status"]] = ( by_status.get(row["status"], 0) + int(row["n"]))
         by_chemistry[row["chemistry"]] = (
             by_chemistry.get(row["chemistry"], 0) + int(row["n"]))
     grades = {grade: sum(int(row[f"grade_{grade.lower()}"])
