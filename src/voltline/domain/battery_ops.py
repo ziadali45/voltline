@@ -16,7 +16,6 @@ from voltline.domain.common import (
     apply_many,
     as_int,
     checked_period,
-    count_by,
     insert,
     load,
     permille_of,
@@ -171,18 +170,36 @@ def passport_summary(conn: sqlite3.Connection, passport_id: int) -> Record:
 def fleet_health(conn: sqlite3.Connection) -> Record:
     """All passports by status, chemistry and grade."""
     passports = conn.execute(
-        "SELECT status, chemistry, soh_permille, capacity_mwh"
-        " FROM battery_passports").fetchall()
-    grades = count_by(health_grade(int(row["soh_permille"]))
-                      for row in passports)
-    mean_soh = (sum(int(row["soh_permille"]) for row in passports)
-                // len(passports)) if passports else None
-    return {"passports": len(passports),
-            "by_status": count_by(row["status"] for row in passports),
-            "by_chemistry": count_by(row["chemistry"]
-                                     for row in passports),
-            "by_grade": grades, "mean_soh_permille": mean_soh,
-            "capacity_mwh": sum(int(row["capacity_mwh"])
+        "SELECT status, chemistry, COUNT(*) AS n,"
+        " SUM(soh_permille) AS soh, SUM(capacity_mwh) AS capacity,"
+        " SUM(CASE WHEN soh_permille >= 900 THEN 1 ELSE 0 END)"
+        " AS grade_a,"
+        " SUM(CASE WHEN soh_permille >= 800"
+        " AND soh_permille < 900 THEN 1 ELSE 0 END) AS grade_b,"
+        " SUM(CASE WHEN soh_permille >= 700"
+        " AND soh_permille < 800 THEN 1 ELSE 0 END) AS grade_c,"
+        " SUM(CASE WHEN soh_permille < 700 THEN 1 ELSE 0 END)"
+        " AS grade_d FROM battery_passports"
+        " GROUP BY status, chemistry").fetchall()
+    total = sum(int(row["n"]) for row in passports)
+    by_status: dict[str, int] = {}
+    by_chemistry: dict[str, int] = {}
+    for row in passports:
+        by_status[row["status"]] = (
+            by_status.get(row["status"], 0) + int(row["n"]))
+        by_chemistry[row["chemistry"]] = (
+            by_chemistry.get(row["chemistry"], 0) + int(row["n"]))
+    grades = {grade: sum(int(row[f"grade_{grade.lower()}"])
+                         for row in passports)
+              for grade in ("A", "B", "C", "D")}
+    return {"passports": total, "by_status": by_status,
+            "by_chemistry": by_chemistry,
+            "by_grade": {grade: count for grade, count
+                         in grades.items() if count},
+            "mean_soh_permille": (
+                sum(int(row["soh"]) for row in passports) // total
+                if total else None),
+            "capacity_mwh": sum(int(row["capacity"])
                                 for row in passports)}
 
 
