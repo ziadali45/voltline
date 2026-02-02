@@ -188,8 +188,7 @@ def audit_summary(conn: sqlite3.Connection, audit_id: int) -> Record:
     for row in findings:
         by_severity[row["severity"]] = (
             by_severity.get(row["severity"], 0) + int(row["n"]))
-        by_status[row["status"]] = (
-            by_status.get(row["status"], 0) + int(row["n"]))
+        by_status[row["status"]] = ( by_status.get(row["status"], 0) + int(row["n"]))
     return {"audit_id": audit_id, "scope": audit["scope"],
             "status": audit["status"],
             "findings": sum(int(row["n"]) for row in findings),

@@ -55,8 +55,7 @@ def log_event(conn: sqlite3.Connection, barrier_id: int, *,
               event_on: date) -> Record:
     """Log a barrier access event."""
     if kind not in EVENT_KINDS:
-        raise ValidationError(f"unknown event kind {kind!r}",
-                              code="bad_event_kind")
+        raise ValidationError(f"unknown event kind {kind!r}", code="bad_event_kind")
     with transaction(conn):
         barrier = load(conn, "entry_barrier", barrier_id)
         if barrier["status"] == "fault" and kind != "denied":

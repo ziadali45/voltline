@@ -26,8 +26,7 @@ def plan_event(conn: sqlite3.Connection, *, actor: str, site_id: int,
                cost_cents: int = 0) -> Record:
     """Plan a community event at a site."""
     if kind not in EVENT_KINDS:
-        raise ValidationError(f"unknown event kind {kind!r}",
-                              code="bad_event_kind")
+        raise ValidationError(f"unknown event kind {kind!r}", code="bad_event_kind")
     if cost_cents < 0:
         raise ValidationError("cost must not be negative", code="bad_event_cost")
     event_title = require_text(title, "an event carries its title",
