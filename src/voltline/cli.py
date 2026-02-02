@@ -22,6 +22,7 @@ from voltline.cli_archive import ARCHIVE_VERBS
 from voltline.cli_asbestos import ASBESTOS_VERBS
 from voltline.cli_asset import ASSET_VERBS
 from voltline.cli_audit import AUDIT_VERBS
+from voltline.cli_barrier import BARRIER_VERBS
 from voltline.cli_battery import BATTERY_VERBS
 from voltline.cli_billing_run import BILLING_RUN_VERBS
 from voltline.cli_brand import BRAND_VERBS
@@ -242,6 +243,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     FACADE_VERBS,
     HVAC_VERBS,
     FIRSTAID_VERBS,
+    BARRIER_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
