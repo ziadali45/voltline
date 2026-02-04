@@ -14,8 +14,7 @@ EVENT_KINDS = ("entry", "exit", "denied", "tailgate")
 
 ENTRY_BARRIER = entity(
     "entry_barrier", "entry_barriers", "A site entry barrier.",
-    ref_to("site"),
-    text("label", required=True, max_length=200),
+    ref_to("site"), text("label", required=True, max_length=200),
     enum("kind", BARRIER_KINDS, required=True, indexed=True),
     status(BARRIER_STATUSES, "working"),
     day("installed_on", required=True))
