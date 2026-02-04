@@ -14,8 +14,7 @@ REQUESTER_KINDS = ("police", "insurer", "customer", "internal")
 
 CCTV_CAMERA = entity(
     "cctv_camera", "cctv_cameras", "A site security camera.",
-    ref_to("site"),
-    text("label", required=True, max_length=200),
+    ref_to("site"), text("label", required=True, max_length=200),
     status(CAMERA_STATUSES, "recording"),
     integer("retention_days", required=True, minimum=1),
     day("installed_on", required=True))
