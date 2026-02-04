@@ -25,6 +25,7 @@ from voltline.specs_billing_run import BILLING_RUN_ENTITIES
 from voltline.specs_brand import BRAND_ENTITIES
 from voltline.specs_calibration import CALIBRATION_ENTITIES
 from voltline.specs_carbon import CARBON_ENTITIES
+from voltline.specs_cctv import CCTV_ENTITIES
 from voltline.specs_charging import CHARGING_ENTITIES
 from voltline.specs_cleaning import CLEANING_ENTITIES
 from voltline.specs_coaching import COACHING_ENTITIES
@@ -227,6 +228,7 @@ ENTITIES: tuple[Entity, ...] = (
     *HVAC_ENTITIES,
     *FIRSTAID_ENTITIES,
     *BARRIER_ENTITIES,
+    *CCTV_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
