@@ -130,6 +130,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `hvac-unit`, `hvac-visit`,
 `firstaid-device`, `firstaid-check`,
 `entry-barrier`, `barrier-event`,
+`cctv-camera`, `footage-request`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
