@@ -16,7 +16,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     horizon_after,
     horizon_window,
     insert,
@@ -203,27 +202,33 @@ def customer_risk(conn: sqlite3.Connection, customer_id: int, today: date) -> Re
     """One customer: live case score, holds and signal mix."""
     risk_customer = load(conn, "customer", customer_id)
     cases = conn.execute(
-        "SELECT status, risk_score, exposure_cents FROM fraud_cases"
-        " WHERE customer_id = ?", (as_int(risk_customer, "id"),)).fetchall()
+        "SELECT status, COUNT(*) AS n, MAX(risk_score) AS score,"
+        " SUM(exposure_cents) AS exposure FROM fraud_cases"
+        " WHERE customer_id = ? GROUP BY status",
+        (as_int(risk_customer, "id"),)).fetchall()
     holds = conn.execute(
-        "SELECT kind, status, expires_on FROM account_holds"
-        " WHERE customer_id = ?", (customer_id,)).fetchall()
+        "SELECT kind FROM account_holds"
+        " WHERE customer_id = ? AND status = 'active'"
+        " ORDER BY id", (customer_id,)).fetchall()
     signals = conn.execute(
-        "SELECT s.kind FROM fraud_signals s"
+        "SELECT s.kind AS kind, COUNT(*) AS n FROM fraud_signals s"
         " JOIN fraud_cases c ON c.id = s.fraud_case_id"
-        " WHERE c.customer_id = ? AND s.dismissed_reason IS NULL",
-        (customer_id,)).fetchall()
+        " WHERE c.customer_id = ? AND s.dismissed_reason IS NULL"
+        " GROUP BY s.kind", (customer_id,)).fetchall()
     live = [row for row in cases
             if row["status"] in ("open", "investigating")]
-    return {"customer_id": customer_id, "today": today.isoformat(),
-            "cases": len(cases),
-            "by_status": count_by(row["status"] for row in cases),
-            "live_risk_score": max((int(row["risk_score"]) for row in live),
-                                   default=0), "exposure_cents": sum(int(row["exposure_cents"])
+    return {"customer_id": customer_id,
+            "today": today.isoformat(),
+            "cases": sum(int(row["n"]) for row in cases),
+            "by_status": {row["status"]: int(row["n"])
+                          for row in cases},
+            "live_risk_score": max(
+                (int(row["score"]) for row in live), default=0),
+            "exposure_cents": sum(int(row["exposure"])
                                   for row in live),
-            "active_holds": [str(row["kind"]) for row in holds
-                             if row["status"] == "active"],
-            "signals_by_kind": count_by(row["kind"] for row in signals)}
+            "active_holds": [str(row["kind"]) for row in holds],
+            "signals_by_kind": {row["kind"]: int(row["n"])
+                                for row in signals}}
 
 
 def holds_expiring(conn: sqlite3.Connection, today: date, *, within_days: int = 14) -> Record:
