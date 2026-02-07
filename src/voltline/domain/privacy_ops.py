@@ -406,8 +406,7 @@ def customer_privacy_summary(
     sessions = conn.execute(
         "SELECT COUNT(*) AS n FROM sessions WHERE customer_id = ?",
         (customer_id,)).fetchone()
-    return {"customer_id": customer_id,
-            "customer_status": as_str(summarised_customer, "status"),
+    return {"customer_id": customer_id, "customer_status": as_str(summarised_customer, "status"),
             "consents": consents,
             "requests": [{
                 "request_id": int(row["id"]), "kind": str(row["kind"]),
