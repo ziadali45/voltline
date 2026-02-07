@@ -28,8 +28,7 @@ def register_camera(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "cctv_camera", actor,
-                      site_id=as_int(site, "id"),
-                      label=require_text(
+                      site_id=as_int(site, "id"), label=require_text(
                           label, "a camera carries a label",
                           code="blank_camera_label"),
                       status="recording",
@@ -77,8 +76,7 @@ def cctv_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " GROUP BY status").fetchall()
     requests = conn.execute(
         "SELECT status, COUNT(*) AS n FROM footage_requests"
-        " WHERE requested_on >= ? AND requested_on <= ?"
-        " GROUP BY status",
+        " WHERE requested_on >= ? AND requested_on <= ?" " GROUP BY status",
         (cctv_period[0], cctv_period[1])).fetchall()
     total = sum(int(row["n"]) for row in cameras)
     return {"period": cctv_period, "camera_count": total,
