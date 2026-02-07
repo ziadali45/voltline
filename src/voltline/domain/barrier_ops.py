@@ -29,8 +29,7 @@ def register_barrier(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "entry_barrier", actor,
-                      site_id=as_int(site, "id"),
-                      label=require_text(
+                      site_id=as_int(site, "id"), label=require_text(
                           label, "a barrier carries a label",
                           code="blank_barrier_label"),
                       kind=kind, status="working",

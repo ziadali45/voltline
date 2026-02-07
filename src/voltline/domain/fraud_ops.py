@@ -217,10 +217,8 @@ def customer_risk(conn: sqlite3.Connection, customer_id: int, today: date) -> Re
         " GROUP BY s.kind", (customer_id,)).fetchall()
     live = [row for row in cases
             if row["status"] in ("open", "investigating")]
-    return {"customer_id": customer_id,
-            "today": today.isoformat(),
-            "cases": sum(int(row["n"]) for row in cases),
-            "by_status": {row["status"]: int(row["n"])
+    return {"customer_id": customer_id, "today": today.isoformat(),
+            "cases": sum(int(row["n"]) for row in cases), "by_status": {row["status"]: int(row["n"])
                           for row in cases},
             "live_risk_score": max(
                 (int(row["score"]) for row in live), default=0),
