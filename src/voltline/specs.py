@@ -70,6 +70,7 @@ from voltline.specs_itops import ITOPS_ENTITIES
 from voltline.specs_land import LAND_ENTITIES
 from voltline.specs_lease import LEASE_ENTITIES
 from voltline.specs_legal import LEGAL_ENTITIES
+from voltline.specs_lighting import LIGHTING_ENTITIES
 from voltline.specs_localisation import LOCALISATION_ENTITIES
 from voltline.specs_lostproperty import LOSTPROPERTY_ENTITIES
 from voltline.specs_mailroom import MAILROOM_ENTITIES
@@ -229,6 +230,7 @@ ENTITIES: tuple[Entity, ...] = (
     *FIRSTAID_ENTITIES,
     *BARRIER_ENTITIES,
     *CCTV_ENTITIES,
+    *LIGHTING_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
