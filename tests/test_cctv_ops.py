@@ -13,8 +13,7 @@ from voltline.store import Record, rid
 
 def test_cctv_expiry(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     camera = cctv_ops.register_camera(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        label="Forecourt", retention_days=30,
+        conn, actor=ACTOR, site_id=rid(network["site"]), label="Forecourt", retention_days=30,
         installed_on=date(2024, 1, 10))
     fresh = cctv_ops.request_footage(
         conn, rid(camera), actor=ACTOR, requester="police",
@@ -32,8 +31,7 @@ def test_cctv_expiry(conn: sqlite3.Connection, network: dict[str, Record]) -> No
 
 def test_cctv_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     camera = cli_json(db_path, "cctv-camera", "register",
-                      "--site-id", str(cli_network["site"]),
-                      "--label", "Gate",
+                      "--site-id", str(cli_network["site"]), "--label", "Gate",
                       "--retention-days", "30",
                       "--installed-on", "2024-01-10")
     assert camera["status"] == "recording"
