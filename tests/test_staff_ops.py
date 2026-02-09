@@ -15,8 +15,7 @@ from voltline.store import Record, rid
 
 
 def test_roster_and_report(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    shift = staff_ops.roster_shift(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    shift = staff_ops.roster_shift( conn, actor=ACTOR, site_id=rid(network["site"]),
         staff_name="Ana", kind="early", shift_on=date(2026, 12, 10),
         hours=8)
     with pytest.raises(StateError):
