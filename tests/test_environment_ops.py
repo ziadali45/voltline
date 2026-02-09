@@ -12,11 +12,9 @@ from voltline.store import Record, rid
 
 
 def test_environment_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    environment_ops.record_reading(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    environment_ops.record_reading( conn, actor=ACTOR, site_id=rid(network["site"]),
         kind="noise_db", value=90, read_on=date(2026, 12, 10))
-    environment_ops.record_water(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    environment_ops.record_water( conn, actor=ACTOR, site_id=rid(network["site"]),
         litres=5_000, period_end=date(2026, 12, 31))
     action = environment_ops.plan_action(
         conn, actor=ACTOR, site_id=rid(network["site"]), kind="tree_planting", quantity=20,

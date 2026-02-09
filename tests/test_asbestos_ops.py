@@ -12,8 +12,7 @@ from voltline.store import Record, rid
 
 
 def test_asbestos_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    entry = asbestos_ops.register_entry(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    entry = asbestos_ops.register_entry( conn, actor=ACTOR, site_id=rid(network["site"]),
         location="Boiler room", material="Pipe lagging",
         risk="high", identified_on=date(2026, 12, 10))
     assert entry["reinspect_on"] == "2027-03-10"

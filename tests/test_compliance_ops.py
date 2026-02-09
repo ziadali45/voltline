@@ -12,8 +12,7 @@ from voltline.store import Record, rid
 
 
 def test_compliance_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    check = compliance_ops.record_check(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    check = compliance_ops.record_check( conn, actor=ACTOR, site_id=rid(network["site"]),
         kind="legionella", result="pass_with_actions",
         checked_on=date(2026, 12, 10))
     assert check["next_due_on"] == "2027-01-09"
