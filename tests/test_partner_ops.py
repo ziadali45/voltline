@@ -15,8 +15,7 @@ from voltline.store import Record, rid
 
 
 def test_booking_capacity(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    service = partner_ops.offer_service(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    service = partner_ops.offer_service( conn, actor=ACTOR, site_id=rid(network["site"]),
         kind="valet", partner="ValetCo", price_cents=2_000,
         capacity_daily=1)
     booking = partner_ops.book_service(

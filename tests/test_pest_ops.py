@@ -12,8 +12,7 @@ from voltline.store import Record, rid
 
 
 def test_pest_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    visit = pest_ops.schedule_visit(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    visit = pest_ops.schedule_visit( conn, actor=ACTOR, site_id=rid(network["site"]),
         provider="PestCo", visit_on=date(2026, 12, 10))
     pest_ops.complete_visit(conn, rid(visit), actor=ACTOR,
                             stations_checked=12)

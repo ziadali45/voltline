@@ -12,13 +12,11 @@ from voltline.store import Record, rid
 
 
 def test_facade_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    visit = facade_ops.schedule_visit(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    visit = facade_ops.schedule_visit( conn, actor=ACTOR, site_id=rid(network["site"]),
         kind="window_clean", visit_on=date(2026, 12, 10))
     facade_ops.complete_visit(conn, rid(visit), actor=ACTOR,
                               panels_cleaned=120)
-    facade_ops.log_defect(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    facade_ops.log_defect( conn, actor=ACTOR, site_id=rid(network["site"]),
         elevation="south", description="Cracked pane",
         severity="urgent", found_on=date(2026, 12, 10))
     report = facade_ops.facade_report(conn, *DECEMBER)

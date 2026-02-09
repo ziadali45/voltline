@@ -12,8 +12,7 @@ from voltline.store import Record, rid
 
 
 def test_hvac_fault_repair(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    unit = hvac_ops.register_unit(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    unit = hvac_ops.register_unit( conn, actor=ACTOR, site_id=rid(network["site"]),
         label="Boiler 1", kind="boiler", capacity_kw=200,
         installed_on=date(2024, 1, 10))
     hvac_ops.report_fault(conn, rid(unit), actor=ACTOR)

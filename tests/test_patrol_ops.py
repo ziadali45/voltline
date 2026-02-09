@@ -12,8 +12,7 @@ from voltline.store import Record, rid
 
 
 def test_patrol_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    patrol = patrol_ops.schedule_patrol(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    patrol = patrol_ops.schedule_patrol( conn, actor=ACTOR, site_id=rid(network["site"]),
         guard_name="Ana", patrol_on=date(2026, 12, 10),
         checkpoints_total=10)
     patrol_ops.complete_patrol(conn, rid(patrol), actor=ACTOR,
