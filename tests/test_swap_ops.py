@@ -14,8 +14,7 @@ from voltline.store import Record, rid
 def test_swap_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     pack = swap_ops.register_pack(
         conn, actor=ACTOR, site_id=rid(network["site"]), pack_code="P1", health_permille=950)
-    swap = swap_ops.perform_swap(
-        conn, actor=ACTOR, customer_id=rid(network["customer"]),
+    swap = swap_ops.perform_swap( conn, actor=ACTOR, customer_id=rid(network["customer"]),
         site_id=rid(network["site"]), duration_minutes=6,
         swapped_on=date(2026, 12, 10))
     assert swap["fee_cents"] == 1_500
