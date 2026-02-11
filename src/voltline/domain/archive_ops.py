@@ -78,8 +78,7 @@ def return_box(conn: sqlite3.Connection, retrieval_id: int, *,
                      status="returned", returned_on=returned_on.isoformat())
 
 
-def destroy_due(conn: sqlite3.Connection, today: date, *,
-                actor: str) -> Record:
+def destroy_due(conn: sqlite3.Connection, today: date, *, actor: str) -> Record:
     """Destroy stored boxes past their retention date."""
     with transaction(conn):
         due = conn.execute(

@@ -62,8 +62,7 @@ def propose_measure(conn: sqlite3.Connection, audit_id: int, *,
 
 
 def implement_measure(conn: sqlite3.Connection,
-                      recommendation_id: int, *,
-                      actor: str) -> Record:
+                      recommendation_id: int, *, actor: str) -> Record:
     """Mark a recommendation implemented."""
     with transaction(conn):
         recommendation = load(conn, "audit_recommendation",

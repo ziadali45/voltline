@@ -38,8 +38,7 @@ def register_luminaire(conn: sqlite3.Connection, *, actor: str,
                       installed_on=installed_on.isoformat())
 
 
-def report_failure(conn: sqlite3.Connection, luminaire_id: int, *,
-                   actor: str) -> Record:
+def report_failure(conn: sqlite3.Connection, luminaire_id: int, *, actor: str) -> Record:
     """Mark a fitting failed."""
     with transaction(conn):
         fitting = load(conn, "luminaire", luminaire_id)
