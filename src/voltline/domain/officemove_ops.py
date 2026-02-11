@@ -77,8 +77,7 @@ def pack_crate(conn: sqlite3.Connection, *, actor: str,
                       packed_on=packed_on.isoformat())
 
 
-def deliver_crate(conn: sqlite3.Connection, crate_id: int, *,
-                  actor: str) -> Record:
+def deliver_crate(conn: sqlite3.Connection, crate_id: int, *, actor: str) -> Record:
     """Mark a crate delivered."""
     with transaction(conn):
         crate = load(conn, "move_crate", crate_id)

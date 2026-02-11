@@ -40,8 +40,7 @@ def request_job(conn: sqlite3.Connection, *, actor: str,
                       requested_on=requested_on.isoformat())
 
 
-def complete_job(conn: sqlite3.Connection, job_id: int, *,
-                 actor: str) -> Record:
+def complete_job(conn: sqlite3.Connection, job_id: int, *, actor: str) -> Record:
     """Mark a print job done."""
     with transaction(conn):
         job = load(conn, "print_job", job_id)

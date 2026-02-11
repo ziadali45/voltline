@@ -44,8 +44,7 @@ def register_entry(conn: sqlite3.Connection, *, actor: str,
                           days=REINSPECT_DAYS[risk])).isoformat())
 
 
-def remove_entry(conn: sqlite3.Connection, entry_id: int, *,
-                 actor: str) -> Record:
+def remove_entry(conn: sqlite3.Connection, entry_id: int, *, actor: str) -> Record:
     """Mark a registered material removed."""
     with transaction(conn):
         entry = load(conn, "asbestos_entry", entry_id)
