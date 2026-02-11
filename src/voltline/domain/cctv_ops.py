@@ -57,8 +57,7 @@ def request_footage(conn: sqlite3.Connection, camera_id: int, *,
                       requested_on=requested_on.isoformat())
 
 
-def disclose_footage(conn: sqlite3.Connection, request_id: int, *,
-                     actor: str) -> Record:
+def disclose_footage(conn: sqlite3.Connection, request_id: int, *, actor: str) -> Record:
     """Disclose requested footage."""
     with transaction(conn):
         request = load(conn, "footage_request", request_id)

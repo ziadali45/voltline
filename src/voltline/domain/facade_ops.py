@@ -64,8 +64,7 @@ def log_defect(conn: sqlite3.Connection, *, actor: str,
                       found_on=found_on.isoformat())
 
 
-def repair_defect(conn: sqlite3.Connection, defect_id: int, *,
-                  actor: str) -> Record:
+def repair_defect(conn: sqlite3.Connection, defect_id: int, *, actor: str) -> Record:
     """Mark a facade defect repaired."""
     with transaction(conn):
         defect = load(conn, "facade_defect", defect_id)

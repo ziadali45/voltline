@@ -38,8 +38,7 @@ def register_unit(conn: sqlite3.Connection, *, actor: str,
                       installed_on=installed_on.isoformat())
 
 
-def report_fault(conn: sqlite3.Connection, unit_id: int, *,
-                 actor: str) -> Record:
+def report_fault(conn: sqlite3.Connection, unit_id: int, *, actor: str) -> Record:
     """Mark a unit as faulted."""
     with transaction(conn):
         unit = load(conn, "hvac_unit", unit_id)
