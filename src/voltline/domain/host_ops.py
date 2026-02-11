@@ -18,7 +18,6 @@ from voltline.domain.common import (
     as_int,
     as_str,
     checked_period,
-    count_by,
     horizon_after,
     horizon_window,
     insert,
@@ -243,22 +242,29 @@ def host_summary(conn: sqlite3.Connection, agreement_id: int, today: date) -> Re
     """One agreement's position: statements, owed and paid to date."""
     agreement = load(conn, "host_agreement", agreement_id)
     rows = conn.execute(
-        "SELECT status, total_cents, paid_cents, due_on FROM host_statements"
-        " WHERE host_agreement_id = ?", (agreement_id,)).fetchall()
-    owed = sum(int(row["total_cents"]) - int(row["paid_cents"])
-               for row in rows if row["status"] in ("issued", "disputed"))
-    overdue = sum(1 for row in rows if row["status"] == "issued"
-                  and row["due_on"] is not None and str(row["due_on"]) < today.isoformat())
+        "SELECT status, COUNT(*) AS n, SUM(total_cents) AS total,"
+        " SUM(paid_cents) AS paid,"
+        " SUM(CASE WHEN status = 'issued' AND due_on IS NOT NULL"
+        " AND due_on < ? THEN 1 ELSE 0 END) AS overdue"
+        " FROM host_statements WHERE host_agreement_id = ?"
+        " GROUP BY status",
+        (today.isoformat(), agreement_id)).fetchall()
+    owed = sum(int(row["total"]) - int(row["paid"]) for row in rows
+               if row["status"] in ("issued", "disputed"))
     return {"agreement_id": agreement_id,
             "host_name": as_str(agreement, "host_name"),
             "site_id": as_int(agreement, "site_id"),
             "status": as_str(agreement, "status"),
-            "revenue_share_bps": as_int(agreement, "revenue_share_bps"),
-            "statements": len(rows),
-            "by_status": count_by(row["status"] for row in rows),
-            "total_cents": sum(int(row["total_cents"]) for row in rows),
-            "paid_cents": sum(int(row["paid_cents"]) for row in rows),
-            "outstanding_cents": owed, "overdue_statements": overdue,
+            "revenue_share_bps": as_int(agreement,
+                                        "revenue_share_bps"),
+            "statements": sum(int(row["n"]) for row in rows),
+            "by_status": {row["status"]: int(row["n"])
+                          for row in rows},
+            "total_cents": sum(int(row["total"]) for row in rows),
+            "paid_cents": sum(int(row["paid"]) for row in rows),
+            "outstanding_cents": owed,
+            "overdue_statements": sum(int(row["overdue"])
+                                      for row in rows),
             "today": today.isoformat()}
 
 
