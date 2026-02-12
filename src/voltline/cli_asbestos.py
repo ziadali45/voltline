@@ -17,8 +17,7 @@ ASBESTOS_VERBS: tuple[Verb, ...] = (
          asbestos_ops.remove_entry, with_id=True),
     Verb("asbestos-survey", "record", "record a survey",
          asbestos_ops.record_survey, args=(
-             SITE_ID_ARG,
-             arg("--kind", required=True, choices=SURVEY_KINDS),
+             SITE_ID_ARG, arg("--kind", required=True, choices=SURVEY_KINDS),
              arg("--surveyor", required=True),
              arg("--surveyed-on", date_arg, required=True),
              arg("--samples", int, required=True))),
