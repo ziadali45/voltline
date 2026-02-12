@@ -14,8 +14,7 @@ BARRIER_VERBS: tuple[Verb, ...] = (
              arg("--installed-on", date_arg, required=True))),
     Verb("entry-barrier", "set-status", "set barrier status",
          barrier_ops.set_barrier_status, with_id=True, args=(
-             arg("--status", required=True,
-                 choices=("working", "fault", "manual")),)),
+             arg("--status", required=True, choices=("working", "fault", "manual")),)),
     Verb("barrier-event", "log", "log a barrier event",
          barrier_ops.log_event, with_id=True, args=(
              arg("--kind", required=True, choices=EVENT_KINDS),
