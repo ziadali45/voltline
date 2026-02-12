@@ -9,8 +9,7 @@ from voltline.specs_apprentice import MODULE_RESULTS
 APPRENTICE_VERBS: tuple[Verb, ...] = (
     Verb("apprentice", "enrol", "enrol an apprentice",
          apprentice_ops.enrol_apprentice, args=(
-             arg("--name", required=True),
-             arg("--cohort", required=True),
+             arg("--name", required=True), arg("--cohort", required=True),
              arg("--started-on", date_arg, required=True))),
     Verb("placement", "start", "start a placement",
          apprentice_ops.start_placement, args=(
@@ -22,8 +21,7 @@ APPRENTICE_VERBS: tuple[Verb, ...] = (
              arg("--apprentice-id", int, required=True),
              arg("--module", required=True),
              arg("--result", required=True, choices=MODULE_RESULTS),
-             arg("--score", int, required=True),
-             arg("--assessed-on", date_arg, required=True))),
+             arg("--score", int, required=True), arg("--assessed-on", date_arg, required=True))),
     period_verb("apprentice", "report", "apprentices in a period",
                 apprentice_ops.apprentice_report),
 )
