@@ -9,10 +9,8 @@ from voltline.specs_firstaid import CHECK_RESULTS, DEVICE_KINDS
 FIRSTAID_VERBS: tuple[Verb, ...] = (
     Verb("firstaid-device", "register", "register a device",
          firstaid_ops.register_device, args=(
-             SITE_ID_ARG,
-             arg("--kind", required=True, choices=DEVICE_KINDS),
-             arg("--location", required=True),
-             arg("--pads-expire-on", date_arg))),
+             SITE_ID_ARG, arg("--kind", required=True, choices=DEVICE_KINDS),
+             arg("--location", required=True), arg("--pads-expire-on", date_arg))),
     Verb("firstaid-device", "check", "check a device",
          firstaid_ops.check_device, with_id=True, args=(
              arg("--result", required=True,
