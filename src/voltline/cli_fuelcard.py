@@ -15,8 +15,7 @@ FUELCARD_VERBS: tuple[Verb, ...] = (
     Verb("fuel-card", "transact", "record a transaction",
          fuelcard_ops.transact, with_id=True, args=(
              arg("--merchant", required=True),
-             arg("--amount-cents", int, required=True),
-             arg("--litres", int, required=True),
+             arg("--amount-cents", int, required=True), arg("--litres", int, required=True),
              arg("--transacted-on", date_arg, required=True))),
     period_verb("fuel-card", "report",
                 "fuel transactions in a period",

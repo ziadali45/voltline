@@ -9,8 +9,7 @@ from voltline.specs_grounds import TREE_STATUSES, WORK_KINDS
 GROUNDS_VERBS: tuple[Verb, ...] = (
     Verb("grounds-visit", "schedule", "schedule a grounds visit",
          grounds_ops.schedule_visit, args=(
-             SITE_ID_ARG,
-             arg("--kind", required=True, choices=WORK_KINDS),
+             SITE_ID_ARG, arg("--kind", required=True, choices=WORK_KINDS),
              arg("--visit-on", date_arg, required=True))),
     Verb("grounds-visit", "complete", "complete a visit",
          grounds_ops.complete_visit, with_id=True, args=(
