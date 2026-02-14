@@ -18,8 +18,7 @@ OFFICEMOVE_VERBS: tuple[Verb, ...] = (
     Verb("move-crate", "pack", "pack a crate",
          officemove_ops.pack_crate, args=(
              arg("--crate-code", required=True),
-             arg("--contents", required=True),
-             arg("--packed-on", date_arg, required=True))),
+             arg("--contents", required=True), arg("--packed-on", date_arg, required=True))),
     Verb("move-crate", "deliver", "deliver a crate",
          officemove_ops.deliver_crate, with_id=True),
     Verb("desk-assignment", "assign", "assign a desk",
