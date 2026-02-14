@@ -48,8 +48,7 @@ LEGAL_VERBS: tuple[Verb, ...] = (
              arg("--due-on", date_arg, required=True))),
     Verb("settlement-agreement", "pay", "pay toward a settlement",
          legal_ops.pay_settlement, with_id=True, args=(
-             arg("--amount-cents", int, required=True),)),
-    period_verb("legal-matter", "report",
+             arg("--amount-cents", int, required=True),)), period_verb("legal-matter", "report",
                 "matters and settlements in a period",
                 legal_ops.legal_report),
 )
