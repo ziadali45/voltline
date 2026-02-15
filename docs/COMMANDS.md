@@ -132,6 +132,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `entry-barrier`, `barrier-event`,
 `cctv-camera`, `footage-request`,
 `luminaire`, `lamp-replacement`,
+`plumbing-job`, `water-meter`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
