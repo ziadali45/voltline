@@ -17,10 +17,8 @@ PATROL_VERBS: tuple[Verb, ...] = (
              arg("--checkpoints-hit", int, required=True),)),
     Verb("security-incident", "log", "log an incident",
          patrol_ops.log_incident, args=(
-             SITE_ID_ARG,
-             arg("--kind", required=True, choices=INCIDENT_KINDS),
-             arg("--severity", required=True,
-                 choices=INCIDENT_SEVERITIES),
+             SITE_ID_ARG, arg("--kind", required=True, choices=INCIDENT_KINDS),
+             arg("--severity", required=True, choices=INCIDENT_SEVERITIES),
              arg("--occurred-on", date_arg, required=True))),
     period_verb("security-patrol", "report",
                 "patrols in a period", patrol_ops.patrol_report),

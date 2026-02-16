@@ -26,8 +26,7 @@ QUEUE_VERBS: tuple[Verb, ...] = (
              arg("--status", choices=QUEUE_POLICY_STATUSES, default="active"))),
     Verb("queue-entry", "join", "join a site's connector waiting list",
          queue_ops.join_queue, args=(
-             CUSTOMER_ID_ARG, SITE_ID_ARG,
-             arg("--connector-standard", required=True,
+             CUSTOMER_ID_ARG, SITE_ID_ARG, arg("--connector-standard", required=True,
                  choices=CONNECTOR_STANDARDS),
              arg("--joined-at", ts_arg, required=True),
              arg("--vehicle-id", int), arg("--min-power-kw", int, default=0),

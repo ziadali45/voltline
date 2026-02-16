@@ -16,8 +16,7 @@ from voltline.specs_partner_services import SERVICE_KINDS
 PARTNER_VERBS: tuple[Verb, ...] = (
     Verb("partner-service", "offer", "offer a partner service",
          partner_ops.offer_service, args=(
-             SITE_ID_ARG,
-             arg("--kind", required=True, choices=SERVICE_KINDS),
+             SITE_ID_ARG, arg("--kind", required=True, choices=SERVICE_KINDS),
              arg("--partner", required=True),
              arg("--price-cents", int, required=True),
              arg("--capacity-daily", int, required=True))),

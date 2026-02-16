@@ -17,8 +17,7 @@ SOLAR_VERBS: tuple[Verb, ...] = (
          solar_ops.register_array, args=(
              SITE_ID_ARG, arg("--name", required=True), arg("--mounting", required=True,
                  choices=MOUNTINGS),
-             arg("--capacity-kw", int, required=True),
-             arg("--panel-count", int, required=True),
+             arg("--capacity-kw", int, required=True), arg("--panel-count", int, required=True),
              arg("--installed-on", date_arg, required=True))),
     Verb("solar-array", "set-status", "activate or degrade an array",
          solar_ops.set_array_status, with_id=True, args=(
