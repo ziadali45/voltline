@@ -16,8 +16,7 @@ PEST_VERBS: tuple[Verb, ...] = (
              arg("--stations-checked", int, required=True),)),
     Verb("pest-finding", "log", "log a pest finding",
          pest_ops.log_finding, args=(
-             SITE_ID_ARG,
-             arg("--kind", required=True, choices=PEST_KINDS),
+             SITE_ID_ARG, arg("--kind", required=True, choices=PEST_KINDS),
              arg("--found-on", date_arg, required=True))),
     Verb("pest-finding", "clear", "clear a finding",
          pest_ops.clear_finding, with_id=True, args=(
