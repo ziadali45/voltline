@@ -16,13 +16,11 @@ TRAINING_VERBS: tuple[Verb, ...] = (
              arg("--capacity", int, default=20))),
     Verb("training-course", "set-status", "publish or retire a course",
          training_ops.set_course_status, with_id=True, args=(
-             arg("--status", required=True,
-                 choices=("published", "retired")),)),
+             arg("--status", required=True, choices=("published", "retired")),)),
     Verb("training-course", "schedule-session", "schedule a session",
          training_ops.schedule_session, with_id=True, args=(
              arg("--session-on", date_arg, required=True),
-             arg("--location", required=True),
-             arg("--trainer", required=True))),
+             arg("--location", required=True), arg("--trainer", required=True))),
     Verb("course-session", "enrol", "enrol a learner",
          training_ops.enrol_learner, with_id=True, args=(
              arg("--learner-name", required=True),
@@ -36,8 +34,7 @@ TRAINING_VERBS: tuple[Verb, ...] = (
          training_ops.cancel_enrolment, with_id=True),
     Verb("training-enrolment", "assess", "score an assessment",
          training_ops.record_assessment, with_id=True, args=(
-             arg("--score", int, required=True),
-             arg("--assessed-on", date_arg, required=True),
+             arg("--score", int, required=True), arg("--assessed-on", date_arg, required=True),
              arg("--assessor", required=True))),
     Verb("course-session", "roster", "learners on a session",
          training_ops.session_roster, with_id=True, actor=False),
