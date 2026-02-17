@@ -22,8 +22,7 @@ SWAP_VERBS: tuple[Verb, ...] = (
              arg("--health-permille", int, required=True),)),
     Verb("battery-swap", "perform", "perform a battery swap",
          swap_ops.perform_swap, args=(
-             CUSTOMER_ID_ARG, SITE_ID_ARG,
-             arg("--duration-minutes", int, required=True),
+             CUSTOMER_ID_ARG, SITE_ID_ARG, arg("--duration-minutes", int, required=True),
              arg("--swapped-on", date_arg, required=True))),
     period_verb("battery-swap", "report", "swaps in a period",
                 swap_ops.swap_report),
