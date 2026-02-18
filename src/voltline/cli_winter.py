@@ -9,8 +9,7 @@ from voltline.specs_winter import RUN_KINDS
 WINTER_VERBS: tuple[Verb, ...] = (
     Verb("winter-run", "schedule", "schedule a winter run",
          winter_ops.schedule_run, args=(
-             SITE_ID_ARG,
-             arg("--kind", required=True, choices=RUN_KINDS),
+             SITE_ID_ARG, arg("--kind", required=True, choices=RUN_KINDS),
              arg("--run-on", date_arg, required=True))),
     Verb("winter-run", "complete", "complete a winter run",
          winter_ops.complete_run, with_id=True, args=(
