@@ -30,8 +30,7 @@ def register_luminaire(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "luminaire", actor,
-                      site_id=as_int(site, "id"),
-                      label=require_text(
+                      site_id=as_int(site, "id"), label=require_text(
                           label, "a fitting carries a label",
                           code="blank_fitting_label"),
                       lamp=lamp, status="working", watts=watts,

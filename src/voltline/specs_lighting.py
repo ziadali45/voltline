@@ -14,8 +14,7 @@ REPLACEMENT_REASONS = ("failure", "upgrade", "damage")
 
 LUMINAIRE = entity(
     "luminaire", "luminaires", "A site light fitting.",
-    ref_to("site"),
-    text("label", required=True, max_length=200),
+    ref_to("site"), text("label", required=True, max_length=200),
     enum("lamp", LAMP_KINDS, required=True, indexed=True),
     status(LAMP_STATUSES, "working"),
     integer("watts", required=True, minimum=1),

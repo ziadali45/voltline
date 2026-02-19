@@ -88,8 +88,7 @@ def facade_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (facade_period[0], facade_period[1])).fetchall()
     total_visits = sum(int(row["n"]) for row in visits)
     return {"period": facade_period, "visit_count": total_visits,
-            "done_permille": permille_of(
-                sum(int(row["n"]) for row in visits
+            "done_permille": permille_of( sum(int(row["n"]) for row in visits
                     if row["status"] == "done"), total_visits),
             "panels_cleaned": sum(int(row["panels"])
                                   for row in visits),
