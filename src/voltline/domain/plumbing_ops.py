@@ -28,13 +28,11 @@ def raise_job(conn: sqlite3.Connection, *, actor: str,
         raise ValidationError(f"unknown job kind {kind!r}",
                               code="bad_job_kind")
     if priority not in JOB_PRIORITIES:
-        raise ValidationError(f"unknown priority {priority!r}",
-                              code="bad_priority")
+        raise ValidationError(f"unknown priority {priority!r}", code="bad_priority")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "plumbing_job", actor,
-                      site_id=as_int(site, "id"), kind=kind,
-                      priority=priority, status="raised",
+                      site_id=as_int(site, "id"), kind=kind, priority=priority, status="raised",
                       raised_on=raised_on.isoformat(),
                       cost_cents=0)
 
@@ -56,8 +54,7 @@ def register_meter(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "water_meter", actor,
-                      site_id=as_int(site, "id"),
-                      serial=require_text(
+                      site_id=as_int(site, "id"), serial=require_text(
                           serial, "a meter carries a serial",
                           code="blank_meter_serial"),
                       last_reading_litres=0)
@@ -88,13 +85,11 @@ def plumbing_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     jobs = conn.execute(
         "SELECT status, priority, COUNT(*) AS n,"
         " SUM(cost_cents) AS cost FROM plumbing_jobs"
-        " WHERE raised_on >= ? AND raised_on <= ?"
-        " GROUP BY status, priority",
+        " WHERE raised_on >= ? AND raised_on <= ?" " GROUP BY status, priority",
         (plumbing_period[0], plumbing_period[1])).fetchall()
     total = sum(int(row["n"]) for row in jobs)
     return {"period": plumbing_period, "job_count": total,
-            "done_permille": permille_of(
-                sum(int(row["n"]) for row in jobs
+            "done_permille": permille_of( sum(int(row["n"]) for row in jobs
                     if row["status"] == "done"), total),
             "emergency_count": sum(
                 int(row["n"]) for row in jobs

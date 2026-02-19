@@ -26,8 +26,7 @@ def raise_ticket(conn: sqlite3.Connection, *, actor: str,
                  opened_on: date) -> Record:
     """Raise a helpdesk ticket."""
     if priority not in TICKET_PRIORITIES:
-        raise ValidationError(f"unknown priority {priority!r}",
-                              code="bad_ticket_priority")
+        raise ValidationError(f"unknown priority {priority!r}", code="bad_ticket_priority")
     with transaction(conn):
         return insert(conn, "helpdesk_ticket", actor,
                       requester=require_text( requester, "a ticket names its requester",
