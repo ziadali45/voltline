@@ -258,14 +258,11 @@ def host_summary(conn: sqlite3.Connection, agreement_id: int, today: date) -> Re
             "revenue_share_bps": as_int(agreement,
                                         "revenue_share_bps"),
             "statements": sum(int(row["n"]) for row in rows),
-            "by_status": {row["status"]: int(row["n"])
-                          for row in rows},
+            "by_status": {row["status"]: int(row["n"]) for row in rows},
             "total_cents": sum(int(row["total"]) for row in rows),
-            "paid_cents": sum(int(row["paid"]) for row in rows),
-            "outstanding_cents": owed,
+            "paid_cents": sum(int(row["paid"]) for row in rows), "outstanding_cents": owed,
             "overdue_statements": sum(int(row["overdue"])
-                                      for row in rows),
-            "today": today.isoformat()}
+                                      for row in rows), "today": today.isoformat()}
 
 
 def statements_due(conn: sqlite3.Connection, today: date, *, within_days: int = 14) -> Record:

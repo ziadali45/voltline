@@ -27,8 +27,7 @@ def test_lighting_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> 
 
 def test_lighting_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     fitting = cli_json(db_path, "luminaire", "register",
-                       "--site-id", str(cli_network["site"]),
-                       "--label", "Bay 2", "--lamp", "led",
+                       "--site-id", str(cli_network["site"]), "--label", "Bay 2", "--lamp", "led",
                        "--watts", "80",
                        "--installed-on", "2024-01-10")
     assert fitting["status"] == "working"
