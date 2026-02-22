@@ -46,6 +46,7 @@ from voltline.cli_disputes import DISPUTE_VERBS
 from voltline.cli_document import DOCUMENT_VERBS
 from voltline.cli_drill import DRILL_VERBS
 from voltline.cli_drivercheck import DRIVERCHECK_VERBS
+from voltline.cli_electrical import ELECTRICAL_VERBS
 from voltline.cli_energyaudit import ENERGYAUDIT_VERBS
 from voltline.cli_entities import register_entity_commands
 from voltline.cli_environment import ENVIRONMENT_VERBS
@@ -250,6 +251,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     CCTV_VERBS,
     LIGHTING_VERBS,
     PLUMBING_VERBS,
+    ELECTRICAL_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
