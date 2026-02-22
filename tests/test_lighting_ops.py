@@ -13,8 +13,7 @@ from voltline.store import Record, rid
 
 def test_lighting_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     fitting = lighting_ops.register_luminaire(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        label="Bay 1", lamp="sodium", watts=150,
+        conn, actor=ACTOR, site_id=rid(network["site"]), label="Bay 1", lamp="sodium", watts=150,
         installed_on=date(2024, 1, 10))
     lighting_ops.report_failure(conn, rid(fitting), actor=ACTOR)
     lighting_ops.replace_lamp(
