@@ -71,8 +71,7 @@ def electrical_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
     tests = conn.execute(
         "SELECT result, COUNT(*) AS n FROM appliance_tests"
         " WHERE tested_on >= ? AND tested_on <= ?"
-        " GROUP BY result",
-        (electrical_period[0], electrical_period[1])).fetchall()
+        " GROUP BY result", (electrical_period[0], electrical_period[1])).fetchall()
     total = sum(int(row["n"]) for row in appliances)
     return {"period": electrical_period,
             "appliance_count": total,
