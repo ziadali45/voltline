@@ -69,8 +69,7 @@ def firstaid_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     checks = conn.execute(
         "SELECT result, COUNT(*) AS n FROM firstaid_checks"
         " WHERE checked_on >= ? AND checked_on <= ?"
-        " GROUP BY result",
-        (firstaid_period[0], firstaid_period[1])).fetchall()
+        " GROUP BY result", (firstaid_period[0], firstaid_period[1])).fetchall()
     total = sum(int(row["n"]) for row in devices)
     return {"period": firstaid_period, "device_count": total,
             "ready_permille": permille_of(
