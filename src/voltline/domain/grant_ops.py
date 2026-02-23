@@ -15,7 +15,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     horizon_after,
     horizon_window,
     insert,
@@ -171,8 +170,9 @@ def programme_summary(conn: sqlite3.Connection,
     """One programme: budget committed, paid and remaining."""
     programme = load(conn, "grant_programme", programme_id)
     claims = conn.execute(
-        "SELECT status, grant_cents, paid_cents FROM grant_claims"
-        " WHERE grant_programme_id = ?", (programme_id,)).fetchall()
+        "SELECT status, COUNT(*) AS n, SUM(paid_cents) AS paid"
+        " FROM grant_claims WHERE grant_programme_id = ?"
+        " GROUP BY status", (programme_id,)).fetchall()
     budget = as_int(programme, "budget_cents")
     committed = as_int(programme, "committed_cents")
     return {"programme_id": programme_id, "name": programme["name"],
@@ -180,9 +180,10 @@ def programme_summary(conn: sqlite3.Connection,
             "committed_cents": committed,
             "remaining_cents": budget - committed,
             "committed_permille": permille_of(committed, budget),
-            "claims": len(claims),
-            "claims_by_status": count_by(row["status"] for row in claims),
-            "paid_cents": sum(int(row["paid_cents"]) for row in claims)}
+            "claims": sum(int(row["n"]) for row in claims),
+            "claims_by_status": {row["status"]: int(row["n"])
+                                  for row in claims},
+            "paid_cents": sum(int(row["paid"]) for row in claims)}
 
 
 def tranches_due(conn: sqlite3.Connection, today: date, *,
