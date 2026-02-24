@@ -181,8 +181,7 @@ def programme_summary(conn: sqlite3.Connection,
             "remaining_cents": budget - committed,
             "committed_permille": permille_of(committed, budget),
             "claims": sum(int(row["n"]) for row in claims),
-            "claims_by_status": {row["status"]: int(row["n"])
-                                  for row in claims},
+            "claims_by_status": {row["status"]: int(row["n"]) for row in claims},
             "paid_cents": sum(int(row["paid"]) for row in claims)}
 
 
@@ -216,8 +215,7 @@ def grant_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     granted = sum(int(row["granted"]) for row in claims)
     return {"period": grant_period,
             "claims": sum(int(row["n"]) for row in claims),
-            "claims_by_status": {row["status"]: int(row["n"])
-                                 for row in claims},
+            "claims_by_status": {row["status"]: int(row["n"]) for row in claims},
             "eligible_cents": eligible, "grant_cents": granted,
             "paid_cents": sum(int(row["paid"]) for row in claims),
             "grant_permille": permille_of(granted, eligible)
