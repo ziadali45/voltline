@@ -134,6 +134,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `luminaire`, `lamp-replacement`,
 `plumbing-job`, `water-meter`,
 `appliance`, `appliance-test`,
+`extinguisher`, `extinguisher-service`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
