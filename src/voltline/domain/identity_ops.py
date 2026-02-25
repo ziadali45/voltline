@@ -14,7 +14,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     horizon_after,
     horizon_window,
     insert,
@@ -128,15 +127,21 @@ def customer_verification(conn: sqlite3.Connection, customer_id: int, today: dat
     """Whether a customer is currently identity-verified."""
     verified_customer = load(conn, "customer", customer_id)
     checks = conn.execute(
-        "SELECT status, expires_on, submitted_on FROM identity_checks"
-        " WHERE customer_id = ? ORDER BY id",
+        "SELECT status, COUNT(*) AS n, MAX(expires_on) AS latest"
+        " FROM identity_checks WHERE customer_id = ?"
+        " GROUP BY status",
         (as_int(verified_customer, "id"),)).fetchall()
-    live = [row for row in checks if row["status"] == "approved"
-            and str(row["expires_on"]) >= today.isoformat()]
-    return {"customer_id": customer_id, "verified": bool(live),
-            "expires_on": str(live[-1]["expires_on"]) if live else None,
-            "checks": len(checks),
-            "checks_by_status": count_by(row["status"] for row in checks)}
+    approved = [row for row in checks
+                if row["status"] == "approved"
+                and row["latest"] is not None
+                and str(row["latest"]) >= today.isoformat()]
+    return {"customer_id": customer_id,
+            "verified": bool(approved),
+            "expires_on": (str(approved[0]["latest"])
+                           if approved else None),
+            "checks": sum(int(row["n"]) for row in checks),
+            "checks_by_status": {row["status"]: int(row["n"])
+                                 for row in checks}}
 
 
 def checks_expiring(conn: sqlite3.Connection, today: date, *,
