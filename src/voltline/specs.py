@@ -50,6 +50,7 @@ from voltline.specs_environment import ENVIRONMENT_ENTITIES
 from voltline.specs_expansion import EXPANSION_ENTITIES
 from voltline.specs_expense import EXPENSE_ENTITIES
 from voltline.specs_experiment import EXPERIMENT_ENTITIES
+from voltline.specs_extinguisher import EXTINGUISHER_ENTITIES
 from voltline.specs_facade import FACADE_ENTITIES
 from voltline.specs_facilities import FACILITIES_ENTITIES
 from voltline.specs_finance import FINANCE_ENTITIES
@@ -235,6 +236,7 @@ ENTITIES: tuple[Entity, ...] = (
     *LIGHTING_ENTITIES,
     *PLUMBING_ENTITIES,
     *ELECTRICAL_ENTITIES,
+    *EXTINGUISHER_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
