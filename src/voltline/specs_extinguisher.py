@@ -14,8 +14,7 @@ SERVICE_RESULTS = ("pass", "recharged", "condemned")
 
 EXTINGUISHER = entity(
     "extinguisher", "extinguishers", "A fire extinguisher.",
-    ref_to("site"),
-    text("location", required=True, max_length=200),
+    ref_to("site"), text("location", required=True, max_length=200),
     enum("agent", AGENT_KINDS, required=True, indexed=True),
     status(EXTINGUISHER_STATUSES, "ready"),
     integer("size_kg", required=True, minimum=1),

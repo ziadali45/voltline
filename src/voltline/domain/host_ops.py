@@ -247,8 +247,7 @@ def host_summary(conn: sqlite3.Connection, agreement_id: int, today: date) -> Re
         " SUM(CASE WHEN status = 'issued' AND due_on IS NOT NULL"
         " AND due_on < ? THEN 1 ELSE 0 END) AS overdue"
         " FROM host_statements WHERE host_agreement_id = ?"
-        " GROUP BY status",
-        (today.isoformat(), agreement_id)).fetchall()
+        " GROUP BY status", (today.isoformat(), agreement_id)).fetchall()
     owed = sum(int(row["total"]) - int(row["paid"]) for row in rows
                if row["status"] in ("issued", "disputed"))
     return {"agreement_id": agreement_id,

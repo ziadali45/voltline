@@ -129,8 +129,7 @@ def customer_verification(conn: sqlite3.Connection, customer_id: int, today: dat
     checks = conn.execute(
         "SELECT status, COUNT(*) AS n, MAX(expires_on) AS latest"
         " FROM identity_checks WHERE customer_id = ?"
-        " GROUP BY status",
-        (as_int(verified_customer, "id"),)).fetchall()
+        " GROUP BY status", (as_int(verified_customer, "id"),)).fetchall()
     approved = [row for row in checks
                 if row["status"] == "approved"
                 and row["latest"] is not None
