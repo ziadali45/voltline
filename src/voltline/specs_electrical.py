@@ -15,8 +15,7 @@ TEST_RESULTS = ("pass", "fail")
 
 APPLIANCE = entity(
     "appliance", "appliances", "A portable electrical appliance.",
-    ref_to("site"),
-    text("label", required=True, max_length=200),
+    ref_to("site"), text("label", required=True, max_length=200),
     enum("kind", APPLIANCE_KINDS, required=True, indexed=True),
     status(APPLIANCE_STATUSES, "in_service"),
     day("next_test_on", required=True, indexed=True))
