@@ -13,8 +13,7 @@ FIRSTAID_VERBS: tuple[Verb, ...] = (
              arg("--location", required=True), arg("--pads-expire-on", date_arg))),
     Verb("firstaid-device", "check", "check a device",
          firstaid_ops.check_device, with_id=True, args=(
-             arg("--result", required=True,
-                 choices=CHECK_RESULTS),
+             arg("--result", required=True, choices=CHECK_RESULTS),
              arg("--checker", required=True),
              arg("--checked-on", date_arg, required=True))),
     period_verb("firstaid-device", "report",
