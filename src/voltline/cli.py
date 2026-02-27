@@ -53,6 +53,7 @@ from voltline.cli_environment import ENVIRONMENT_VERBS
 from voltline.cli_expansion import EXPANSION_VERBS
 from voltline.cli_expense import EXPENSE_VERBS
 from voltline.cli_experiment import EXPERIMENT_VERBS
+from voltline.cli_extinguisher import EXTINGUISHER_VERBS
 from voltline.cli_facade import FACADE_VERBS
 from voltline.cli_facilities import FACILITIES_VERBS
 from voltline.cli_finance import FINANCE_VERBS
@@ -252,6 +253,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     LIGHTING_VERBS,
     PLUMBING_VERBS,
     ELECTRICAL_VERBS,
+    EXTINGUISHER_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
