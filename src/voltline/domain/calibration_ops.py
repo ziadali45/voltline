@@ -19,6 +19,7 @@ from voltline.domain.common import (
     as_opt_str,
     as_str,
     checked_period,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -299,7 +300,7 @@ def calibration_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
     error_count = sum(int(row["error_count"]) for row in verdicts)
     return {"period": checked_period(start, end),
             "calibrations": sum(int(row["n"]) for row in rows),
-            "by_status": {row["status"]: int(row["n"]) for row in rows},
+            "by_status": grouped_counts(rows),
             "pass_permille": permille_of( sum(int(row["n"]) for row in verdicts
                     if row["status"] == "passed"), verdict_count),
             "average_max_error_bps": (
@@ -310,5 +311,4 @@ def calibration_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
                  if row["worst"] is not None), default=None),
             "certificates_issued": sum(int(row["n"])
                                        for row in certificates),
-            "certificates_by_status": {row["status"]: int(row["n"])
-                                       for row in certificates}}
+            "certificates_by_status": grouped_counts(certificates)}

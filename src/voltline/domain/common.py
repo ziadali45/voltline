@@ -172,6 +172,12 @@ def count_by(values: Iterable[object],
     return tally
 
 
+def grouped_counts(rows: Iterable[sqlite3.Row],
+                   key: str = "status") -> dict[str, int]:
+    """Status tallies from grouped SQL rows carrying an n count."""
+    return {str(row[key]): int(row["n"]) for row in rows}
+
+
 def permille_of(part: int, total: int) -> int:
     """Part as permille of total, zero when there is no total.
 

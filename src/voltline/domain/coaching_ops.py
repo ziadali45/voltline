@@ -14,6 +14,7 @@ from voltline.domain.common import (
     apply_many,
     as_int,
     checked_period,
+    grouped_counts,
     insert,
     load,
     require_status,
@@ -130,7 +131,6 @@ def coaching_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " FROM challenge_entries").fetchone()
     return {"period": coaching_period,
             "challenge_count": sum(int(row["n"]) for row in challenges),
-            "challenges_by_status": {row["status"]: int(row["n"])
-                                     for row in challenges},
+            "challenges_by_status": grouped_counts(challenges),
             "entry_count": int(entries["n"]),
             "trips_scored": int(entries["trips"])}

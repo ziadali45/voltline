@@ -16,6 +16,7 @@ from voltline.domain.common import (
     apply_many,
     as_int,
     checked_period,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -194,8 +195,7 @@ def audit_summary(conn: sqlite3.Connection, audit_id: int) -> Record:
             "findings": sum(int(row["n"]) for row in findings),
             "findings_by_severity": by_severity, "findings_by_status": by_status,
             "actions": total_actions,
-            "actions_by_status": {row["status"]: int(row["n"])
-                                  for row in actions},
+            "actions_by_status": grouped_counts(actions),
             "actions_done_permille": permille_of(
                 finished, total_actions) if total_actions else None}
 
@@ -236,8 +236,7 @@ def audit_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     for row in findings:
         by_severity[row["severity"]] = (by_severity.get(row["severity"], 0) + int(row["n"]))
     return {"period": audit_period, "audits": sum(int(row["n"]) for row in audits),
-            "audits_by_status": {row["status"]: int(row["n"])
-                                 for row in audits},
+            "audits_by_status": grouped_counts(audits),
             "findings": finding_count,
             "findings_by_severity": by_severity,
             "verified_permille": permille_of(verified, finding_count)

@@ -15,6 +15,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
+    grouped_counts,
     insert,
     load,
     permille_of,
@@ -174,7 +175,7 @@ def register_summary(conn: sqlite3.Connection) -> Record:
     cost = sum(int(row["cost"]) for row in live)
     accumulated = sum(int(row["accumulated"]) for row in live)
     return {"assets": sum(int(row["n"]) for row in assets),
-            "by_status": {row["status"]: int(row["n"]) for row in assets},
+            "by_status": grouped_counts(assets),
             "live_assets": sum(int(row["n"]) for row in live),
             "cost_cents": cost,
             "accumulated_cents": accumulated,
