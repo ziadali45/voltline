@@ -13,6 +13,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
+    grouped_counts,
     insert,
     load,
     require_status,
@@ -134,5 +135,4 @@ def drill_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                                 for row in drills),
             "mean_score": round_ratio( sum(int(row["score"]) for row in drills), drill_count)
             if drill_count else 0,
-            "findings_by_status": {row["status"]: int(row["n"])
-                                   for row in findings}}
+            "findings_by_status": grouped_counts(findings)}

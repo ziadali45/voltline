@@ -13,6 +13,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
+    grouped_counts,
     insert,
     load,
     require_status,
@@ -141,8 +142,7 @@ def decommission_report(conn: sqlite3.Connection, start: date, end: date) -> Rec
         (project_period[0], project_period[1])).fetchall()
     return {"period": project_period,
             "project_count": sum(int(row["n"]) for row in projects),
-            "projects_by_status": {row["status"]: int(row["n"])
-                                   for row in projects},
+            "projects_by_status": grouped_counts(projects),
             "spent_cents": sum(int(row["spent"]) for row in projects),
             "removals_by_disposal": {row["disposal"]: int(row["n"])
                                      for row in removals},

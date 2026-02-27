@@ -13,6 +13,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
+    grouped_counts,
     insert,
     load,
     permille_of,
@@ -132,8 +133,7 @@ def import_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     imported = sum(int(row["imported"]) for row in jobs)
     return {"period": import_period,
             "job_count": sum(int(row["n"]) for row in jobs),
-            "jobs_by_status": {row["status"]: int(row["n"])
-                               for row in jobs},
+            "jobs_by_status": grouped_counts(jobs),
             "total_rows": total, "imported_rows": imported,
             "error_rows": sum(int(row["errors"]) for row in jobs),
             "success_permille": permille_of(imported, total)}
