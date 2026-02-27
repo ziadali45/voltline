@@ -16,6 +16,7 @@ from voltline.domain.common import (
     as_int,
     checked_period,
     count_by,
+    grouped_counts,
     insert,
     load,
     permille_of,
@@ -200,7 +201,6 @@ def debt_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     recovered = sum(int(row["recovered"]) for row in rows)
     return {"period": debt_period,
             "case_count": sum(int(row["n"]) for row in rows),
-            "cases_by_status": {row["status"]: int(row["n"])
-                                for row in rows},
+            "cases_by_status": grouped_counts(rows),
             "balance_cents": balance, "recovered_cents": recovered,
             "recovered_permille": permille_of(recovered, balance)}
