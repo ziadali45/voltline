@@ -18,6 +18,7 @@ from voltline.domain.common import (
     as_int,
     as_str,
     checked_period,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -257,7 +258,7 @@ def host_summary(conn: sqlite3.Connection, agreement_id: int, today: date) -> Re
             "revenue_share_bps": as_int(agreement,
                                         "revenue_share_bps"),
             "statements": sum(int(row["n"]) for row in rows),
-            "by_status": {row["status"]: int(row["n"]) for row in rows},
+            "by_status": grouped_counts(rows),
             "total_cents": sum(int(row["total"]) for row in rows),
             "paid_cents": sum(int(row["paid"]) for row in rows), "outstanding_cents": owed,
             "overdue_statements": sum(int(row["overdue"])
@@ -297,7 +298,7 @@ def host_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     gross = sum(int(row["gross"]) for row in rows)
     total = sum(int(row["total"]) for row in rows)
     return {"period": checked_period(start, end), "statements": sum(int(row["n"]) for row in rows),
-            "by_status": {row["status"]: int(row["n"]) for row in rows},
+            "by_status": grouped_counts(rows),
             "sessions": sum(int(row["sessions"]) for row in rows),
             "gross_cents": gross, "share_cents": sum(int(row["share"]) for row in rows),
             "minimum_topup_cents": sum(int(row["topup"])

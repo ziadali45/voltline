@@ -18,6 +18,7 @@ from voltline.domain.common import (
     as_int,
     as_str,
     checked_period,
+    grouped_counts,
     insert,
     load,
     permille_of,
@@ -353,8 +354,7 @@ def expansion_report(conn: sqlite3.Connection, start: date, end: date) -> Record
         (start.isoformat(), end.isoformat())).fetchone()
     return {"period": checked_period(start, end),
             "projects": sum(int(row["n"]) for row in projects),
-            "by_status": {row["status"]: int(row["n"])
-                          for row in projects}, "capacity_planned_kw": capacity,
+            "by_status": grouped_counts(projects), "capacity_planned_kw": capacity,
             "charge_points_planned": points,
             "budget_cents": budget,
             "cost_per_kw_cents": budget // capacity if capacity else None,
