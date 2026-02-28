@@ -16,6 +16,7 @@ from voltline.domain.common import (
     as_int,
     checked_period,
     count_by,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -308,4 +309,4 @@ def install_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "accepted_cents": sum(int(row["cents"]) for row in quotes
                                   if row["status"] == "accepted"),
             "visits": sum(int(row["n"]) for row in visits),
-            "visits_by_status": {row["status"]: int(row["n"]) for row in visits}}
+            "visits_by_status": grouped_counts(visits)}
