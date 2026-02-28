@@ -9,6 +9,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
+    grouped_counts,
     insert,
     load,
     permille_of,
@@ -84,5 +85,4 @@ def grounds_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "completion_permille": permille_of(done, total),
             "cost_cents": sum(int(row["cents"]) for row in visits
                               if row["status"] == "done"),
-            "trees_by_status": {row["status"]: int(row["n"])
-                                for row in trees}}
+            "trees_by_status": grouped_counts(trees)}

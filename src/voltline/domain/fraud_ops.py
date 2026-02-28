@@ -16,6 +16,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -218,8 +219,7 @@ def customer_risk(conn: sqlite3.Connection, customer_id: int, today: date) -> Re
     live = [row for row in cases
             if row["status"] in ("open", "investigating")]
     return {"customer_id": customer_id, "today": today.isoformat(),
-            "cases": sum(int(row["n"]) for row in cases), "by_status": {row["status"]: int(row["n"])
-                          for row in cases},
+            "cases": sum(int(row["n"]) for row in cases), "by_status": grouped_counts(cases),
             "live_risk_score": max(
                 (int(row["score"]) for row in live), default=0),
             "exposure_cents": sum(int(row["exposure"])
@@ -268,7 +268,7 @@ def fraud_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                                     + int(row["n"]))
     return {"period": fraud_period,
             "cases": sum(int(row["n"]) for row in cases),
-            "by_status": {row["status"]: int(row["n"]) for row in cases},
+            "by_status": grouped_counts(cases),
             "confirmed_permille": permille_of(confirmed, closed)
             if closed else None,
             "exposure_cents": sum(int(row["exposure"]) for row in cases),

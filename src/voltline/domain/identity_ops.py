@@ -14,6 +14,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -139,8 +140,7 @@ def customer_verification(conn: sqlite3.Connection, customer_id: int, today: dat
             "expires_on": (str(approved[0]["latest"])
                            if approved else None),
             "checks": sum(int(row["n"]) for row in checks),
-            "checks_by_status": {row["status"]: int(row["n"])
-                                 for row in checks}}
+            "checks_by_status": grouped_counts(checks)}
 
 
 def checks_expiring(conn: sqlite3.Connection, today: date, *,

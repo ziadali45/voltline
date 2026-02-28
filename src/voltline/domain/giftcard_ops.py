@@ -13,6 +13,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
+    grouped_counts,
     insert,
     load,
     require_positive_cents,
@@ -131,8 +132,7 @@ def giftcard_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (card_period[0], card_period[1])).fetchone()
     return {"period": card_period,
             "card_count": sum(int(row["n"]) for row in cards),
-            "cards_by_status": {row["status"]: int(row["n"])
-                                for row in cards},
+            "cards_by_status": grouped_counts(cards),
             "loaded_cents": int(loads["cents"]),
             "redeemed_cents": int(redemptions["cents"]),
             "outstanding_cents": sum(int(row["cents"])
