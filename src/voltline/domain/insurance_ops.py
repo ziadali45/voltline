@@ -18,6 +18,7 @@ from voltline.domain.common import (
     as_int,
     as_str,
     checked_period,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -304,7 +305,7 @@ def insurance_report(conn: sqlite3.Connection, start: date, end: date) -> Record
         (start.isoformat(), end.isoformat())).fetchone()
     premium_due = int(premiums["due"])
     return {"period": checked_period(start, end), "claims": sum(int(row["n"]) for row in claims),
-            "by_status": {row["status"]: int(row["n"]) for row in claims},
+            "by_status": grouped_counts(claims),
             "claimed_cents": claimed, "settled_cents": settled,
             "premium_due_cents": premium_due,
             "premium_paid_cents": int(premiums["paid"]),

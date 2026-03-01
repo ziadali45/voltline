@@ -13,6 +13,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
+    grouped_counts,
     insert,
     load,
     permille_of,
@@ -148,8 +149,7 @@ def recruitment_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
     candidate_count = sum(int(row["n"]) for row in candidates)
     return {"period": hiring_period,
             "candidate_count": candidate_count,
-            "candidates_by_status": {row["status"]: int(row["n"])
-                                     for row in candidates},
+            "candidates_by_status": grouped_counts(candidates),
             "hire_permille": permille_of(hired, candidate_count),
             "mean_interview_score": round_ratio(
                 int(interviews["score"]), int(interviews["n"]))
