@@ -13,6 +13,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
+    grouped_counts,
     insert,
     load,
     require_status,
@@ -100,6 +101,4 @@ def lostproperty_report(conn: sqlite3.Connection, start: date, end: date) -> Rec
         (item_period[0], item_period[1])).fetchall()
     return {"period": item_period,
             "item_count": sum(int(row["n"]) for row in items),
-            "items_by_status": {row["status"]: int(row["n"])
-                                for row in items}, "claims_by_status": {row["status"]: int(row["n"])
-                                 for row in claims}}
+            "items_by_status": grouped_counts(items), "claims_by_status": grouped_counts(claims)}
