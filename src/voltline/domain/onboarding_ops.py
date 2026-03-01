@@ -12,6 +12,7 @@ from datetime import date
 from voltline.domain.common import (
     apply,
     checked_period,
+    grouped_counts,
     insert,
     load,
     require_status,
@@ -124,7 +125,6 @@ def onboarding_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
         by_kind[row["kind"]] = by_kind.get(row["kind"], 0) + int(row["n"])
     return {"period": onboarding_period,
             "partner_count": sum(int(row["n"]) for row in partners),
-            "partners_by_status": {row["status"]: int(row["n"])
-                                   for row in partners},
+            "partners_by_status": grouped_counts(partners),
             "checks_by_status": by_status,
             "checks_by_kind": by_kind}

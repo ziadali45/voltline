@@ -13,6 +13,7 @@ from voltline.domain.common import (
     apply,
     apply_many,
     as_int,
+    grouped_counts,
     insert,
     load,
     permille_of,
@@ -107,7 +108,7 @@ def coverage(conn: sqlite3.Connection, locale_id: int) -> Record:
             "reviewed": reviewed,
             "coverage_permille": permille_of(
                 reviewed, as_int(locale, "source_strings")),
-            "by_status": {row["status"]: int(row["n"]) for row in rows}}
+            "by_status": grouped_counts(rows)}
 
 
 def ship_release(conn: sqlite3.Connection, locale_id: int, *,

@@ -14,6 +14,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -209,8 +210,7 @@ def legal_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (legal_period[0], legal_period[1])).fetchone()
     return {"period": legal_period,
             "matter_count": sum(int(row["n"]) for row in matters),
-            "matters_by_status": {row["status"]: int(row["n"])
-                                  for row in matters},
+            "matters_by_status": grouped_counts(matters),
             "exposure_cents": sum(int(row["exposure"]) for row in matters),
             "settlement_count": int(settlements["n"]),
             "settled_permille": permille_of(int(settlements["paid"]),
