@@ -16,6 +16,7 @@ from voltline.domain.common import (
     as_int,
     checked_period,
     count_by,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -232,8 +233,7 @@ def terminal_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (start.isoformat(), end.isoformat())).fetchone()
     return {"period": terminal_period,
             "sales": sum(int(row["n"]) for row in sales),
-            "sales_by_status": {row["status"]: int(row["n"])
-                                for row in sales},
+            "sales_by_status": grouped_counts(sales),
             "gross_cents": sum(int(row["amount"]) for row in sales
                                if row["status"] != "declined"),
             "refund_cents": sum(int(row["refunded"]) for row in sales),

@@ -19,6 +19,7 @@ from voltline.domain.common import (
     as_str,
     checked_period,
     count_by,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -298,7 +299,7 @@ def tax_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     taxable = sum(int(row["taxable"]) for row in rows)
     tax = sum(int(row["tax"]) for row in rows)
     return {"period": checked_period(start, end), "filings": sum(int(row["n"]) for row in rows),
-            "by_status": {row["status"]: int(row["n"]) for row in rows},
+            "by_status": grouped_counts(rows),
             "sessions": sum(int(row["sessions"]) for row in rows),
             "taxable_cents": taxable, "tax_cents": tax,
             "effective_rate_permille": permille_of(tax, taxable)

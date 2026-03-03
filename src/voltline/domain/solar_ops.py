@@ -15,6 +15,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
+    grouped_counts,
     insert,
     load,
     permille_of,
@@ -194,7 +195,6 @@ def solar_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "generated_mwh": generated, "exported_mwh": exported,
             "export_permille": permille_of(exported, generated),
             "settlement_count": sum(int(row["n"]) for row in settlements),
-            "settlements_by_status": {row["status"]: int(row["n"])
-                                      for row in settlements},
+            "settlements_by_status": grouped_counts(settlements),
             "settled_cents": sum(int(row["cents"]) for row in settlements
                                  if row["status"] == "paid")}

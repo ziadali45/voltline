@@ -14,6 +14,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
+    grouped_counts,
     insert,
     load,
     require_positive_cents,
@@ -163,8 +164,7 @@ def rental_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (rental_period[0], rental_period[1])).fetchone()
     return {"period": rental_period,
             "booking_count": sum(int(row["n"]) for row in bookings),
-            "bookings_by_status": {row["status"]: int(row["n"])
-                                   for row in bookings},
+            "bookings_by_status": grouped_counts(bookings),
             "charged_cents": sum(int(row["cents"]) for row in bookings),
             "damage_count": int(damages["n"]),
             "damage_cents": int(damages["cents"])}
