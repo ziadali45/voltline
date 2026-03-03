@@ -15,6 +15,7 @@ from voltline.domain.common import (
     as_int,
     checked_period,
     count_by,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -203,8 +204,7 @@ def tender_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     saving = int(awards["saving"])
     return {"period": tender_period,
             "tenders": sum(int(row["n"]) for row in tenders),
-            "tenders_by_status": {row["status"]: int(row["n"])
-                                  for row in tenders},
+            "tenders_by_status": grouped_counts(tenders),
             "budget_cents": budget, "awards": int(awards["n"]),
             "awarded_cents": int(awards["amount"]),
             "saving_cents": saving,
