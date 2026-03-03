@@ -14,6 +14,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
+    grouped_counts,
     insert,
     load,
     permille_of,
@@ -141,8 +142,7 @@ def retention_report(conn: sqlite3.Connection, start: date, end: date) -> Record
     offer_count = sum(int(row["n"]) for row in offers)
     return {"period": retention_period,
             "risk_count": sum(int(row["n"]) for row in risks),
-            "risks_by_status": {row["status"]: int(row["n"])
-                                for row in risks},
+            "risks_by_status": grouped_counts(risks),
             "offer_count": offer_count,
             "acceptance_permille": permille_of(accepted, offer_count),
             "discount_cents": sum(int(row["cents"]) for row in offers

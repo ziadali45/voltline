@@ -14,6 +14,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
+    grouped_counts,
     insert,
     load,
     permille_of,
@@ -165,8 +166,6 @@ def survey_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     count = sum(int(row["n"]) for row in responses)
     total_score = sum(int(row["total"]) for row in responses)
     return {"period": survey_period, "response_count": count,
-            "responses_by_status": {row["status"]: int(row["n"])
-                                    for row in responses},
+            "responses_by_status": grouped_counts(responses),
             "mean_score_x10": round_ratio(total_score * 10, count)
-            if count else 0, "followups_by_status": {row["status"]: int(row["n"])
-                                    for row in followups}}
+            if count else 0, "followups_by_status": grouped_counts(followups)}
