@@ -15,6 +15,7 @@ from voltline.domain.common import (
     as_int,
     checked_period,
     count_by,
+    grouped_counts,
     insert,
     load,
     permille_of,
@@ -188,7 +189,6 @@ def training_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     assessed = sum(int(row["n"]) for row in results)
     return {"period": training_period,
             "enrolment_count": sum(int(row["n"]) for row in enrolments),
-            "enrolments_by_status": {row["status"]: int(row["n"])
-                                     for row in enrolments},
+            "enrolments_by_status": grouped_counts(enrolments),
             "assessment_count": assessed, "passed_count": passed,
             "pass_permille": permille_of(passed, assessed)}
