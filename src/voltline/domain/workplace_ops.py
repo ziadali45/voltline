@@ -16,6 +16,7 @@ from voltline.domain.common import (
     as_int,
     checked_period,
     count_by,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -289,7 +290,7 @@ def workplace_report(conn: sqlite3.Connection, start: date, end: date) -> Record
     used = sum(int(row["used"]) for row in rows)
     return {"period": workplace_period,
             "periods": sum(int(row["n"]) for row in rows),
-            "by_status": {row["status"]: int(row["n"]) for row in rows},
+            "by_status": grouped_counts(rows),
             "allowance_mwh": allowance, "used_mwh": used,
             "used_permille": permille_of(used, allowance)
             if allowance else None,
@@ -298,5 +299,4 @@ def workplace_report(conn: sqlite3.Connection, start: date, end: date) -> Record
                                  for row in rows),
             "sessions": sum(int(row["sessions"]) for row in rows),
             "schemes": sum(int(row["n"]) for row in schemes),
-            "schemes_by_status": {row["status"]: int(row["n"])
-                                  for row in schemes}}
+            "schemes_by_status": grouped_counts(schemes)}

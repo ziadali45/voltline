@@ -9,6 +9,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
+    grouped_counts,
     insert,
     load,
     permille_of,
@@ -91,7 +92,6 @@ def tours_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     booked = sum(int(row["booked"]) for row in tours)
     return {"period": tour_period,
             "tour_count": sum(int(row["n"]) for row in tours),
-            "tours_by_status": {row["status"]: int(row["n"])
-                                for row in tours},
+            "tours_by_status": grouped_counts(tours),
             "visitors_booked": booked,
             "fill_permille": permille_of(booked, capacity)}

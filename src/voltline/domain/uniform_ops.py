@@ -13,6 +13,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
+    grouped_counts,
     insert,
     load,
     require_status,
@@ -120,10 +121,8 @@ def uniform_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " FROM ppe_items").fetchone()
     return {"period": uniform_period,
             "issue_count": sum(int(row["n"]) for row in issues),
-            "issues_by_status": {row["status"]: int(row["n"])
-                                 for row in issues},
-            "inspections_by_status": {row["status"]: int(row["n"])
-                                      for row in inspections},
+            "issues_by_status": grouped_counts(issues),
+            "inspections_by_status": grouped_counts(inspections),
             "stock_total": int(stock["total"])}
 
 

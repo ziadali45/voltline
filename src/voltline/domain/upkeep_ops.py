@@ -16,6 +16,7 @@ from voltline.domain.common import (
     as_int,
     checked_period,
     count_by,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -192,7 +193,7 @@ def upkeep_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     completed_count = sum(int(row["n"]) for row in completed)
     return {"period": upkeep_period,
             "visits": sum(int(row["n"]) for row in visits),
-            "visits_by_status": {row["status"]: int(row["n"]) for row in visits},
+            "visits_by_status": grouped_counts(visits),
             "fees_cents": sum(int(row["fees"]) for row in visits),
             "mean_score": sum(int(row["score"]) for row in completed)
             // completed_count if completed_count else None}

@@ -13,6 +13,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
+    grouped_counts,
     insert,
     load,
     require_status,
@@ -160,8 +161,7 @@ def timesheet_report(conn: sqlite3.Connection, start: date, end: date) -> Record
         (sheet_period[0], sheet_period[1])).fetchall()
     return {"period": sheet_period,
             "sheet_count": sum(int(row["n"]) for row in sheets),
-            "sheets_by_status": {row["status"]: int(row["n"])
-                                 for row in sheets},
+            "sheets_by_status": grouped_counts(sheets),
             "regular_minutes": sum(int(row["regular"])
                                    for row in sheets),
             "overtime_minutes": sum(int(row["minutes"])

@@ -16,6 +16,7 @@ from voltline.domain.common import (
     as_int,
     checked_period,
     count_by,
+    grouped_counts,
     insert,
     load,
     permille_of,
@@ -267,5 +268,4 @@ def webhook_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             if decided else None, "attempts": sum(int(row["attempts"]) for row in rows),
             "subscriptions": sum(int(row["n"])
                                  for row in subscriptions),
-            "subscriptions_by_status": {row["status"]: int(row["n"])
-                                        for row in subscriptions}}
+            "subscriptions_by_status": grouped_counts(subscriptions)}
