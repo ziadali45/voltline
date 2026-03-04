@@ -102,6 +102,7 @@ from voltline.cli_relocation import RELOCATION_VERBS
 from voltline.cli_rental import RENTAL_VERBS
 from voltline.cli_retention import RETENTION_VERBS
 from voltline.cli_roadside import ROADSIDE_VERBS
+from voltline.cli_roof import ROOF_VERBS
 from voltline.cli_safety import SAFETY_VERBS
 from voltline.cli_security import SECURITY_VERBS
 from voltline.cli_signage import SIGNAGE_VERBS
@@ -254,6 +255,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     PLUMBING_VERBS,
     ELECTRICAL_VERBS,
     EXTINGUISHER_VERBS,
+    ROOF_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
