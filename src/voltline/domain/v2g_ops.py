@@ -18,6 +18,7 @@ from voltline.domain.common import (
     as_opt_int,
     checked_period,
     count_by,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -307,7 +308,7 @@ def v2g_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                     if row["status"] == "completed")
     return {"period": v2g_period,
             "dispatches": sum(int(row["n"]) for row in dispatches),
-            "by_status": {row["status"]: int(row["n"]) for row in dispatches},
+            "by_status": grouped_counts(dispatches),
             "completion_permille": permille_of(completed, decided)
             if decided else None, "discharged_mwh": sum(int(row["discharged"])
                                   for row in dispatches),
