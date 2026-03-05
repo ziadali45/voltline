@@ -9,8 +9,7 @@ from voltline.specs_asbestos import RISK_RATINGS, SURVEY_KINDS
 ASBESTOS_VERBS: tuple[Verb, ...] = (
     Verb("asbestos-entry", "register", "register a material",
          asbestos_ops.register_entry, args=(
-             SITE_ID_ARG, arg("--location", required=True),
-             arg("--material", required=True),
+             SITE_ID_ARG, arg("--location", required=True), arg("--material", required=True),
              arg("--risk", required=True, choices=RISK_RATINGS),
              arg("--identified-on", date_arg, required=True))),
     Verb("asbestos-entry", "remove", "mark material removed",
