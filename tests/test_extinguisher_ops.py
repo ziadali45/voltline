@@ -26,8 +26,7 @@ def test_extinguisher_condemned(conn: sqlite3.Connection, network: dict[str, Rec
 
 def test_extinguisher_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     unit = cli_json(db_path, "extinguisher", "register",
-                    "--site-id", str(cli_network["site"]),
-                    "--location", "Office", "--agent", "co2",
+                    "--site-id", str(cli_network["site"]), "--location", "Office", "--agent", "co2",
                     "--size-kg", "2",
                     "--next-service-on", "2026-12-10")
     assert unit["status"] == "ready"

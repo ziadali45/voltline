@@ -13,8 +13,7 @@ from voltline.store import Record, rid
 
 def test_appliance_fail(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     appliance = electrical_ops.register_appliance(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        label="Kettle", kind="kettle",
+        conn, actor=ACTOR, site_id=rid(network["site"]), label="Kettle", kind="kettle",
         next_test_on=date(2026, 12, 10))
     electrical_ops.test_appliance(
         conn, rid(appliance), actor=ACTOR, result="fail",
