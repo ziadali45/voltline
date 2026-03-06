@@ -83,8 +83,7 @@ def inspect_sign(conn: sqlite3.Connection, sign_id: int, *,
         if not passed:
             insert(conn, "sign_remediation", actor,
                    sign_inspection_id=as_int(inspection, "id"),
-                   status="open",
-                   description=defects or "Restore brand standard",
+                   status="open", description=defects or "Restore brand standard",
                    due_on=(inspected_on
                            + timedelta(days=14)).isoformat())
         return inspection

@@ -34,8 +34,7 @@ def inspect_roof(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "roof_inspection", actor,
-                      site_id=as_int(site, "id"),
-                      roof_kind=roof_kind, result=result,
+                      site_id=as_int(site, "id"), roof_kind=roof_kind, result=result,
                       inspector=require_text(
                           inspector,
                           "an inspection names its inspector",
@@ -50,12 +49,10 @@ def report_leak(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "roof_leak", actor,
-                      site_id=as_int(site, "id"),
-                      location=require_text(
+                      site_id=as_int(site, "id"), location=require_text(
                           location, "a leak names its location",
                           code="blank_leak_location"),
-                      status="open",
-                      reported_on=reported_on.isoformat(),
+                      status="open", reported_on=reported_on.isoformat(),
                       repair_cost_cents=0)
 
 
@@ -80,8 +77,7 @@ def roof_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " AND inspected_on <= ? GROUP BY result",
         (roof_period[0], roof_period[1])).fetchall()
     leaks = conn.execute(
-        "SELECT status, COUNT(*) AS n,"
-        " SUM(repair_cost_cents) AS cost FROM roof_leaks"
+        "SELECT status, COUNT(*) AS n," " SUM(repair_cost_cents) AS cost FROM roof_leaks"
         " WHERE reported_on >= ? AND reported_on <= ?"
         " GROUP BY status",
         (roof_period[0], roof_period[1])).fetchall()

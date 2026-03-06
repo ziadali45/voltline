@@ -290,8 +290,7 @@ def workplace_report(conn: sqlite3.Connection, start: date, end: date) -> Record
     used = sum(int(row["used"]) for row in rows)
     return {"period": workplace_period,
             "periods": sum(int(row["n"]) for row in rows),
-            "by_status": grouped_counts(rows),
-            "allowance_mwh": allowance, "used_mwh": used,
+            "by_status": grouped_counts(rows), "allowance_mwh": allowance, "used_mwh": used,
             "used_permille": permille_of(used, allowance)
             if allowance else None,
             "overage_mwh": sum(int(row["overage"]) for row in rows),

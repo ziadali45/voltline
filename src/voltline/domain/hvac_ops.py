@@ -93,8 +93,7 @@ def hvac_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     total_units = sum(int(row["n"]) for row in units)
     return {"period": hvac_period, "unit_count": total_units,
             "running_permille": permille_of(
-                sum(int(row["n"]) for row in units
-                    if row["status"] == "running"), total_units),
+                sum(int(row["n"]) for row in units if row["status"] == "running"), total_units),
             "capacity_kw": sum(int(row["capacity"])
                                for row in units),
             "visit_count": sum(int(row["n"]) for row in visits)}
