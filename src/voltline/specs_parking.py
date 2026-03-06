@@ -41,8 +41,7 @@ BAY_OBSTRUCTION = entity(
     ref_to("site"), ref_to("charge_point", required=False),
     status(OBSTRUCTION_STATUSES, "reported"),
     text("plate", required=True, max_length=20, indexed=True),
-    day("reported_on", required=True, indexed=True),
-    day("cleared_on", protected=True),
+    day("reported_on", required=True, indexed=True), day("cleared_on", protected=True),
     text("reporter", required=True, max_length=120))
 
 PARKING_ENTITIES = (PARKING_PERMIT, PARKING_FINE, BAY_OBSTRUCTION)

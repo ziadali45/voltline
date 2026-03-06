@@ -33,8 +33,7 @@ def register_extinguisher(conn: sqlite3.Connection, *,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "extinguisher", actor,
-                      site_id=as_int(site, "id"),
-                      location=require_text(
+                      site_id=as_int(site, "id"), location=require_text(
                           location,
                           "an extinguisher names its location",
                           code="blank_extinguisher_location"),
@@ -55,8 +54,7 @@ def service_extinguisher(conn: sqlite3.Connection,
         load(conn, "extinguisher", extinguisher_id)
         service = insert(conn, "extinguisher_service", actor,
                          extinguisher_id=extinguisher_id,
-                         result=result,
-                         engineer=require_text(
+                         result=result, engineer=require_text(
                              engineer,
                              "a service names its engineer",
                              code="blank_engineer"),
@@ -84,8 +82,6 @@ def extinguisher_report(conn: sqlite3.Connection, start: date, end: date) -> Rec
          extinguisher_period[1])).fetchall()
     total = sum(int(row["n"]) for row in units)
     return {"period": extinguisher_period, "unit_count": total,
-            "ready_permille": permille_of(
-                sum(int(row["n"]) for row in units
-                    if row["status"] == "ready"), total),
-            "service_count": sum(int(row["n"])
+            "ready_permille": permille_of( sum(int(row["n"]) for row in units
+                    if row["status"] == "ready"), total), "service_count": sum(int(row["n"])
                                  for row in services)}

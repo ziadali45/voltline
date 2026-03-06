@@ -48,8 +48,7 @@ def check_device(conn: sqlite3.Connection, device_id: int, *,
         load(conn, "firstaid_device", device_id)
         check = insert(conn, "firstaid_check", actor,
                        firstaid_device_id=device_id,
-                       result=result,
-                       checker=require_text(
+                       result=result, checker=require_text(
                            checker, "a check names its checker",
                            code="blank_checker"),
                        checked_on=checked_on.isoformat())
@@ -72,7 +71,6 @@ def firstaid_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " GROUP BY result", (firstaid_period[0], firstaid_period[1])).fetchall()
     total = sum(int(row["n"]) for row in devices)
     return {"period": firstaid_period, "device_count": total,
-            "ready_permille": permille_of(
-                sum(int(row["n"]) for row in devices
+            "ready_permille": permille_of( sum(int(row["n"]) for row in devices
                     if row["status"] == "ready"), total),
             "check_count": sum(int(row["n"]) for row in checks)}
