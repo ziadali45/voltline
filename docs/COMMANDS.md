@@ -136,6 +136,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `appliance`, `appliance-test`,
 `extinguisher`, `extinguisher-service`,
 `roof-inspection`, `roof-leak`,
+`passenger-lift`, `lift-exam`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
