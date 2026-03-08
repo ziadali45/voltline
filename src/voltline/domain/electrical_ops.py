@@ -31,8 +31,7 @@ def register_appliance(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "appliance", actor,
-                      site_id=as_int(site, "id"),
-                      label=require_text(
+                      site_id=as_int(site, "id"), label=require_text(
                           label, "an appliance carries a label",
                           code="blank_appliance_label"),
                       kind=kind, status="in_service",
@@ -75,8 +74,7 @@ def electrical_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
     total = sum(int(row["n"]) for row in appliances)
     return {"period": electrical_period,
             "appliance_count": total,
-            "in_service_permille": permille_of(
-                sum(int(row["n"]) for row in appliances
+            "in_service_permille": permille_of( sum(int(row["n"]) for row in appliances
                     if row["status"] == "in_service"), total),
             "test_count": sum(int(row["n"]) for row in tests),
             "fail_count": sum(int(row["n"]) for row in tests
