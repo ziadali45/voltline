@@ -33,8 +33,7 @@ def register_extinguisher(conn: sqlite3.Connection, *,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "extinguisher", actor,
-                      site_id=as_int(site, "id"), location=require_text(
-                          location,
+                      site_id=as_int(site, "id"), location=require_text( location,
                           "an extinguisher names its location",
                           code="blank_extinguisher_location"),
                       agent=agent, status="ready",
@@ -77,8 +76,7 @@ def extinguisher_report(conn: sqlite3.Connection, start: date, end: date) -> Rec
         "SELECT result, COUNT(*) AS n"
         " FROM extinguisher_services"
         " WHERE serviced_on >= ? AND serviced_on <= ?"
-        " GROUP BY result",
-        (extinguisher_period[0],
+        " GROUP BY result", (extinguisher_period[0],
          extinguisher_period[1])).fetchall()
     total = sum(int(row["n"]) for row in units)
     return {"period": extinguisher_period, "unit_count": total,

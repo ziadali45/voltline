@@ -29,8 +29,7 @@ def register_lift(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "passenger_lift", actor,
-                      site_id=as_int(site, "id"),
-                      label=require_text(
+                      site_id=as_int(site, "id"), label=require_text(
                           label, "a lift carries a label",
                           code="blank_lift_label"),
                       status="in_service",
@@ -70,12 +69,10 @@ def lift_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     exams = conn.execute(
         "SELECT result, COUNT(*) AS n FROM lift_exams"
         " WHERE examined_on >= ? AND examined_on <= ?"
-        " GROUP BY result",
-        (lift_period[0], lift_period[1])).fetchall()
+        " GROUP BY result", (lift_period[0], lift_period[1])).fetchall()
     total = sum(int(row["n"]) for row in lifts)
     return {"period": lift_period, "lift_count": total,
-            "in_service_permille": permille_of(
-                sum(int(row["n"]) for row in lifts
+            "in_service_permille": permille_of( sum(int(row["n"]) for row in lifts
                     if row["status"] == "in_service"), total),
             "exam_count": sum(int(row["n"]) for row in exams),
             "fail_count": sum(int(row["n"]) for row in exams
