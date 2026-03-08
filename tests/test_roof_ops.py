@@ -28,7 +28,6 @@ def test_roof_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None
 
 def test_roof_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     leak = cli_json(db_path, "roof-leak", "report",
-                    "--site-id", str(cli_network["site"]),
-                    "--location", "Bay 1",
+                    "--site-id", str(cli_network["site"]), "--location", "Bay 1",
                     "--reported-on", "2026-12-10")
     assert leak["status"] == "open"
