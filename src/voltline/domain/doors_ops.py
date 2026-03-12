@@ -35,8 +35,7 @@ def register_door(conn: sqlite3.Connection, *, actor: str,
                       entrance=require_text(
                           entrance, "a door names its entrance",
                           code="blank_entrance"),
-                      kind=kind, status="working",
-                      next_service_on=next_service_on.isoformat())
+                      kind=kind, status="working", next_service_on=next_service_on.isoformat())
 
 
 def service_door(conn: sqlite3.Connection, door_id: int, *,
@@ -44,22 +43,18 @@ def service_door(conn: sqlite3.Connection, door_id: int, *,
                  serviced_on: date) -> Record:
     """Service a door; failures stay faulted."""
     if result not in SERVICE_RESULTS:
-        raise ValidationError(f"unknown service result {result!r}",
-                              code="bad_service_result")
+        raise ValidationError(f"unknown service result {result!r}", code="bad_service_result")
     with transaction(conn):
         load(conn, "automatic_door", door_id)
         service = insert(conn, "door_service", actor,
                          automatic_door_id=door_id,
                          result=result,
                          engineer=require_text(
-                             engineer,
-                             "a service names its engineer",
-                             code="blank_engineer"),
-                         serviced_on=serviced_on.isoformat())
+                             engineer, "a service names its engineer",
+                             code="blank_engineer"), serviced_on=serviced_on.isoformat())
         apply(conn, "automatic_door", door_id, actor,
               status="fault" if result == "failed" else "working",
-              next_service_on=(serviced_on + timedelta(
-                  days=SERVICE_INTERVAL_DAYS)).isoformat())
+              next_service_on=(serviced_on + timedelta( days=SERVICE_INTERVAL_DAYS)).isoformat())
         return service
 
 
@@ -71,13 +66,10 @@ def doors_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " GROUP BY status").fetchall()
     services = conn.execute(
         "SELECT result, COUNT(*) AS n FROM door_services"
-        " WHERE serviced_on >= ? AND serviced_on <= ?"
-        " GROUP BY result",
+        " WHERE serviced_on >= ? AND serviced_on <= ?" " GROUP BY result",
         (doors_period[0], doors_period[1])).fetchall()
     total = sum(int(row["n"]) for row in doors)
     return {"period": doors_period, "door_count": total,
-            "working_permille": permille_of(
-                sum(int(row["n"]) for row in doors
-                    if row["status"] == "working"), total),
-            "service_count": sum(int(row["n"])
+            "working_permille": permille_of( sum(int(row["n"]) for row in doors
+                    if row["status"] == "working"), total), "service_count": sum(int(row["n"])
                                  for row in services)}
