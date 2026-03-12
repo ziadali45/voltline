@@ -238,20 +238,35 @@ def customer_installations(conn: sqlite3.Connection, customer_id: int, today: da
         " WHERE customer_id = ?", (customer_id,)).fetchall()
     survey_ids = [int(row["id"]) for row in surveys]
     quotes = conn.execute(
-        "SELECT q.status, q.total_cents FROM installation_quotes q"
-        " JOIN installation_surveys s ON s.id = q.installation_survey_id"
-        " WHERE s.customer_id = ?", (customer_id,)).fetchall()
+        "SELECT q.status AS status, COUNT(*) AS n,"
+        " SUM(q.total_cents) AS total"
+        " FROM installation_quotes q"
+        " JOIN installation_surveys s"
+        " ON s.id = q.installation_survey_id"
+        " WHERE s.customer_id = ? GROUP BY q.status",
+        (customer_id,)).fetchall()
     visits = conn.execute(
-        "SELECT v.status, v.kind FROM installation_visits v"
-        " JOIN installation_quotes q ON q.id = v.installation_quote_id"
-        " JOIN installation_surveys s ON s.id = q.installation_survey_id"
-        " WHERE s.customer_id = ?", (customer_id,)).fetchall()
-    return {"customer_id": customer_id, "today": today.isoformat(), "surveys": len(surveys),
-            "surveys_by_status": count_by(row["status"] for row in surveys),
-            "quotes": len(quotes), "quotes_by_status": count_by(row["status"] for row in quotes),
-            "accepted_cents": sum(int(row["total_cents"]) for row in quotes
-                                  if row["status"] == "accepted"), "visits": len(visits),
-            "visits_by_status": count_by(row["status"] for row in visits), "survey_ids": survey_ids}
+        "SELECT v.status AS status, COUNT(*) AS n"
+        " FROM installation_visits v"
+        " JOIN installation_quotes q"
+        " ON q.id = v.installation_quote_id"
+        " JOIN installation_surveys s"
+        " ON s.id = q.installation_survey_id"
+        " WHERE s.customer_id = ? GROUP BY v.status",
+        (customer_id,)).fetchall()
+    return {"customer_id": customer_id,
+            "today": today.isoformat(),
+            "surveys": len(surveys),
+            "surveys_by_status": count_by(
+                row["status"] for row in surveys),
+            "quotes": sum(int(row["n"]) for row in quotes),
+            "quotes_by_status": grouped_counts(quotes),
+            "accepted_cents": sum(
+                int(row["total"]) for row in quotes
+                if row["status"] == "accepted"),
+            "visits": sum(int(row["n"]) for row in visits),
+            "visits_by_status": grouped_counts(visits),
+            "survey_ids": survey_ids}
 
 
 def visits_due(conn: sqlite3.Connection, today: date, *, within_days: int = 14) -> Record:
