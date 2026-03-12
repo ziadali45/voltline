@@ -13,8 +13,7 @@ EXAM_RESULTS = ("pass", "pass_with_defects", "fail")
 
 PASSENGER_LIFT = entity(
     "passenger_lift", "passenger_lifts", "A passenger lift.",
-    ref_to("site"),
-    text("label", required=True, max_length=200),
+    ref_to("site"), text("label", required=True, max_length=200),
     status(LIFT_STATUSES, "in_service"),
     integer("capacity_persons", required=True, minimum=1),
     day("next_exam_on", required=True, indexed=True))

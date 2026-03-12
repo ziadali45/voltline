@@ -32,8 +32,7 @@ def register_barrier(conn: sqlite3.Connection, *, actor: str,
                       site_id=as_int(site, "id"), label=require_text(
                           label, "a barrier carries a label",
                           code="blank_barrier_label"),
-                      kind=kind, status="working",
-                      installed_on=installed_on.isoformat())
+                      kind=kind, status="working", installed_on=installed_on.isoformat())
 
 
 def set_barrier_status(conn: sqlite3.Connection,

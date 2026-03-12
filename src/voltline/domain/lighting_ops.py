@@ -81,10 +81,8 @@ def lighting_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (lighting_period[0], lighting_period[1])).fetchall()
     total = sum(int(row["n"]) for row in fittings)
     return {"period": lighting_period, "fitting_count": total,
-            "working_permille": permille_of(
-                sum(int(row["n"]) for row in fittings
-                    if row["status"] == "working"), total),
-            "connected_watts": sum(int(row["watts"])
+            "working_permille": permille_of( sum(int(row["n"]) for row in fittings
+                    if row["status"] == "working"), total), "connected_watts": sum(int(row["watts"])
                                    for row in fittings),
             "replacement_count": sum(int(row["n"])
                                      for row in replacements)}
