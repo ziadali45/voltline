@@ -23,8 +23,7 @@ EXTINGUISHER = entity(
 EXTINGUISHER_SERVICE = entity(
     "extinguisher_service", "extinguisher_services",
     "An extinguisher service.", ref_to("extinguisher"),
-    enum("result", SERVICE_RESULTS, required=True),
-    text("engineer", required=True, max_length=200),
+    enum("result", SERVICE_RESULTS, required=True), text("engineer", required=True, max_length=200),
     day("serviced_on", required=True, indexed=True))
 
 EXTINGUISHER_ENTITIES = (EXTINGUISHER, EXTINGUISHER_SERVICE)

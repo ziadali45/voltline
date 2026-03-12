@@ -47,22 +47,18 @@ def service_extinguisher(conn: sqlite3.Connection,
                          serviced_on: date) -> Record:
     """Service an extinguisher."""
     if result not in SERVICE_RESULTS:
-        raise ValidationError(f"unknown service result {result!r}",
-                              code="bad_service_result")
+        raise ValidationError(f"unknown service result {result!r}", code="bad_service_result")
     with transaction(conn):
         load(conn, "extinguisher", extinguisher_id)
         service = insert(conn, "extinguisher_service", actor,
                          extinguisher_id=extinguisher_id,
                          result=result, engineer=require_text(
-                             engineer,
-                             "a service names its engineer",
-                             code="blank_engineer"),
-                         serviced_on=serviced_on.isoformat())
+                             engineer, "a service names its engineer",
+                             code="blank_engineer"), serviced_on=serviced_on.isoformat())
         apply(conn, "extinguisher", extinguisher_id, actor,
               status="condemned" if result == "condemned"
               else "ready",
-              next_service_on=(serviced_on + timedelta(
-                  days=SERVICE_INTERVAL_DAYS)).isoformat())
+              next_service_on=(serviced_on + timedelta( days=SERVICE_INTERVAL_DAYS)).isoformat())
         return service
 
 
@@ -75,8 +71,7 @@ def extinguisher_report(conn: sqlite3.Connection, start: date, end: date) -> Rec
     services = conn.execute(
         "SELECT result, COUNT(*) AS n"
         " FROM extinguisher_services"
-        " WHERE serviced_on >= ? AND serviced_on <= ?"
-        " GROUP BY result", (extinguisher_period[0],
+        " WHERE serviced_on >= ? AND serviced_on <= ?" " GROUP BY result", (extinguisher_period[0],
          extinguisher_period[1])).fetchall()
     total = sum(int(row["n"]) for row in units)
     return {"period": extinguisher_period, "unit_count": total,
