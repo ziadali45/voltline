@@ -13,8 +13,7 @@ from voltline.store import Record, rid
 
 def test_door_service_fail(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     door = doors_ops.register_door(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        entrance="Main", kind="sliding",
+        conn, actor=ACTOR, site_id=rid(network["site"]), entrance="Main", kind="sliding",
         next_service_on=date(2026, 12, 10))
     doors_ops.service_door(
         conn, rid(door), actor=ACTOR, result="failed",
@@ -26,7 +25,6 @@ def test_door_service_fail(conn: sqlite3.Connection, network: dict[str, Record])
 
 def test_doors_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     door = cli_json(db_path, "automatic-door", "register",
-                    "--site-id", str(cli_network["site"]),
-                    "--entrance", "Rear", "--kind", "swing",
+                    "--site-id", str(cli_network["site"]), "--entrance", "Rear", "--kind", "swing",
                     "--next-service-on", "2026-12-10")
     assert door["status"] == "working"

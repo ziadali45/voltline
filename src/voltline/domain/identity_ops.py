@@ -135,8 +135,7 @@ def customer_verification(conn: sqlite3.Connection, customer_id: int, today: dat
                 if row["status"] == "approved"
                 and row["latest"] is not None
                 and str(row["latest"]) >= today.isoformat()]
-    return {"customer_id": customer_id,
-            "verified": bool(approved),
+    return {"customer_id": customer_id, "verified": bool(approved),
             "expires_on": (str(approved[0]["latest"])
                            if approved else None),
             "checks": sum(int(row["n"]) for row in checks),
