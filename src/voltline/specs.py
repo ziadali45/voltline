@@ -34,6 +34,7 @@ from voltline.specs_community import COMMUNITY_ENTITIES
 from voltline.specs_competitor import COMPETITOR_ENTITIES
 from voltline.specs_compliance import COMPLIANCE_ENTITIES
 from voltline.specs_connectivity import CONNECTIVITY_ENTITIES
+from voltline.specs_cooler import COOLER_ENTITIES
 from voltline.specs_courier import COURIER_ENTITIES
 from voltline.specs_dataimport import DATAIMPORT_ENTITIES
 from voltline.specs_debt import DEBT_ENTITIES
@@ -243,6 +244,7 @@ ENTITIES: tuple[Entity, ...] = (
     *ROOF_ENTITIES,
     *LIFT_ENTITIES,
     *DOORS_ENTITIES,
+    *COOLER_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
