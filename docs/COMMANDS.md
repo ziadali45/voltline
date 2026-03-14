@@ -138,6 +138,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `roof-inspection`, `roof-leak`,
 `passenger-lift`, `lift-exam`,
 `automatic-door`, `door-service`,
+`water-cooler`, `bottle-delivery`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
