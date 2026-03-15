@@ -15,7 +15,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     grouped_counts,
     horizon_after,
     horizon_window,
@@ -142,20 +141,23 @@ def vuln_summary(conn: sqlite3.Connection, vuln_id: int, today: date) -> Record:
     """One vulnerability: SLA position and rollout progress."""
     vuln = load(conn, "vulnerability", vuln_id)
     deployments = conn.execute(
-        "SELECT d.status FROM patch_deployments d"
+        "SELECT d.status AS status, COUNT(*) AS n"
+        " FROM patch_deployments d"
         " JOIN patch_releases p ON p.id = d.patch_release_id"
-        " WHERE p.vulnerability_id = ?", (vuln_id,)).fetchall()
-    verified = sum(1 for row in deployments
+        " WHERE p.vulnerability_id = ? GROUP BY d.status",
+        (vuln_id,)).fetchall()
+    total = sum(int(row["n"]) for row in deployments)
+    verified = sum(int(row["n"]) for row in deployments
                    if row["status"] == "verified")
     return {"vuln_id": vuln_id, "cve_id": vuln["cve_id"],
-            "severity": vuln["severity"], "status": vuln["status"],
-            "due_on": vuln["due_on"],
+            "severity": vuln["severity"],
+            "status": vuln["status"], "due_on": vuln["due_on"],
             "overdue": vuln["status"] in ("open", "mitigated")
             and str(vuln["due_on"]) < today.isoformat(),
-            "deployments": len(deployments), "deployments_by_status": count_by(row["status"]
-                                              for row in deployments),
-            "verified_permille": permille_of(verified, len(deployments))
-            if deployments else None}
+            "deployments": total,
+            "deployments_by_status": grouped_counts(deployments),
+            "verified_permille": permille_of(verified, total)
+            if total else None}
 
 
 def vulns_due(conn: sqlite3.Connection, today: date, *, within_days: int = 14) -> Record:
