@@ -32,8 +32,7 @@ def register_lift(conn: sqlite3.Connection, *, actor: str,
                       site_id=as_int(site, "id"), label=require_text(
                           label, "a lift carries a label",
                           code="blank_lift_label"),
-                      status="in_service",
-                      capacity_persons=capacity_persons,
+                      status="in_service", capacity_persons=capacity_persons,
                       next_exam_on=next_exam_on.isoformat())
 
 
