@@ -31,8 +31,7 @@ def register_door(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "automatic_door", actor,
-                      site_id=as_int(site, "id"),
-                      entrance=require_text(
+                      site_id=as_int(site, "id"), entrance=require_text(
                           entrance, "a door names its entrance",
                           code="blank_entrance"),
                       kind=kind, status="working", next_service_on=next_service_on.isoformat())

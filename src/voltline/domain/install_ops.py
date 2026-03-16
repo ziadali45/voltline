@@ -251,8 +251,7 @@ def customer_installations(conn: sqlite3.Connection, customer_id: int, today: da
         " JOIN installation_surveys s" " ON s.id = q.installation_survey_id"
         " WHERE s.customer_id = ? GROUP BY v.status",
         (customer_id,)).fetchall()
-    return {"customer_id": customer_id, "today": today.isoformat(),
-            "surveys": len(surveys),
+    return {"customer_id": customer_id, "today": today.isoformat(), "surveys": len(surveys),
             "surveys_by_status": count_by(
                 row["status"] for row in surveys),
             "quotes": sum(int(row["n"]) for row in quotes),
