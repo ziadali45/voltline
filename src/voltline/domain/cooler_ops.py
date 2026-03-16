@@ -31,12 +31,10 @@ def register_cooler(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "water_cooler", actor,
-                      site_id=as_int(site, "id"),
-                      location=require_text(
+                      site_id=as_int(site, "id"), location=require_text(
                           location, "a cooler names its location",
                           code="blank_cooler_location"),
-                      kind=kind, status="in_service",
-                      next_sanitise_on=(
+                      kind=kind, status="in_service", next_sanitise_on=(
                           next_sanitise_on.isoformat()),
                       bottles_in_stock=0)
 
@@ -64,8 +62,7 @@ def sanitise_cooler(conn: sqlite3.Connection, cooler_id: int, *,
     with transaction(conn):
         load(conn, "water_cooler", cooler_id)
         return apply(conn, "water_cooler", cooler_id, actor,
-                     status="in_service",
-                     next_sanitise_on=(sanitised_on + timedelta(
+                     status="in_service", next_sanitise_on=(sanitised_on + timedelta(
                          days=SANITISE_INTERVAL_DAYS)).isoformat())
 
 
@@ -73,8 +70,7 @@ def cooler_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Coolers in service and bottles delivered in a period."""
     cooler_period = checked_period(start, end)
     coolers = conn.execute(
-        "SELECT status, COUNT(*) AS n,"
-        " SUM(bottles_in_stock) AS stock FROM water_coolers"
+        "SELECT status, COUNT(*) AS n," " SUM(bottles_in_stock) AS stock FROM water_coolers"
         " GROUP BY status").fetchall()
     deliveries = conn.execute(
         "SELECT COUNT(*) AS n, COALESCE(SUM(bottles), 0) AS bottles"

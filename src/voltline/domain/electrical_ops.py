@@ -34,8 +34,7 @@ def register_appliance(conn: sqlite3.Connection, *, actor: str,
                       site_id=as_int(site, "id"), label=require_text(
                           label, "an appliance carries a label",
                           code="blank_appliance_label"),
-                      kind=kind, status="in_service",
-                      next_test_on=next_test_on.isoformat())
+                      kind=kind, status="in_service", next_test_on=next_test_on.isoformat())
 
 
 def test_appliance(conn: sqlite3.Connection, appliance_id: int, *,
