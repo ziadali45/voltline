@@ -37,6 +37,7 @@ from voltline.cli_community import COMMUNITY_VERBS
 from voltline.cli_competitor import COMPETITOR_VERBS
 from voltline.cli_compliance import COMPLIANCE_VERBS
 from voltline.cli_connectivity import CONNECTIVITY_VERBS
+from voltline.cli_cooler import COOLER_VERBS
 from voltline.cli_courier import COURIER_VERBS
 from voltline.cli_dataimport import DATAIMPORT_VERBS
 from voltline.cli_debt import DEBT_VERBS
@@ -260,6 +261,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     ROOF_VERBS,
     LIFT_VERBS,
     DOORS_VERBS,
+    COOLER_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
