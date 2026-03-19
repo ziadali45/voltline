@@ -91,6 +91,7 @@ from voltline.specs_parts import PART_ENTITIES
 from voltline.specs_patrol import PATROL_ENTITIES
 from voltline.specs_people import PEOPLE_ENTITIES
 from voltline.specs_pest import PEST_ENTITIES
+from voltline.specs_plants import PLANTS_ENTITIES
 from voltline.specs_platform import PLATFORM_ENTITIES
 from voltline.specs_plumbing import PLUMBING_ENTITIES
 from voltline.specs_pricing import PRICING_ENTITIES
@@ -245,6 +246,7 @@ ENTITIES: tuple[Entity, ...] = (
     *LIFT_ENTITIES,
     *DOORS_ENTITIES,
     *COOLER_ENTITIES,
+    *PLANTS_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
