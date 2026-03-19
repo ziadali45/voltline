@@ -13,8 +13,7 @@ from voltline.store import Record, rid
 
 def test_cooler_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     cooler = cooler_ops.register_cooler(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        location="Kitchen", kind="bottled",
+        conn, actor=ACTOR, site_id=rid(network["site"]), location="Kitchen", kind="bottled",
         next_sanitise_on=date(2026, 12, 10))
     cooler_ops.deliver_bottles(
         conn, rid(cooler), actor=ACTOR, bottles=4,
