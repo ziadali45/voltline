@@ -14,7 +14,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     grouped_counts,
     horizon_after,
     horizon_window,
@@ -157,18 +156,29 @@ def tender_summary(conn: sqlite3.Connection, tender_id: int) -> Record:
     """One tender: bids, spread against budget and the winner."""
     tender = load(conn, "tender", tender_id)
     bids = conn.execute(
-        "SELECT status, amount_cents, total_score_x100, supplier"
-        " FROM tender_bids WHERE tender_id = ?", (tender_id,)).fetchall()
-    amounts = [int(row["amount_cents"]) for row in bids]
-    winner = [row for row in bids if row["status"] == "won"]
+        "SELECT status, COUNT(*) AS n,"
+        " MIN(amount_cents) AS lowest,"
+        " MAX(amount_cents) AS highest FROM tender_bids"
+        " WHERE tender_id = ? GROUP BY status",
+        (tender_id,)).fetchall()
+    winner = conn.execute(
+        "SELECT supplier FROM tender_bids"
+        " WHERE tender_id = ? AND status = 'won'"
+        " ORDER BY id LIMIT 1", (tender_id,)).fetchone()
+    total = sum(int(row["n"]) for row in bids)
     return {"tender_id": tender_id, "title": tender["title"],
             "status": tender["status"],
             "budget_cents": as_int(tender, "budget_cents"),
-            "bids": len(bids),
-            "bids_by_status": count_by(row["status"] for row in bids),
-            "lowest_cents": min(amounts) if amounts else None,
-            "highest_cents": max(amounts) if amounts else None,
-            "winner": str(winner[0]["supplier"]) if winner else None}
+            "bids": total,
+            "bids_by_status": grouped_counts(bids),
+            "lowest_cents": (min(int(row["lowest"])
+                                 for row in bids)
+                             if total else None),
+            "highest_cents": (max(int(row["highest"])
+                                  for row in bids)
+                              if total else None),
+            "winner": (str(winner["supplier"])
+                       if winner is not None else None)}
 
 
 def tenders_closing(conn: sqlite3.Connection, today: date, *, within_days: int = 14) -> Record:
