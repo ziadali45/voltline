@@ -156,8 +156,7 @@ def tender_summary(conn: sqlite3.Connection, tender_id: int) -> Record:
     """One tender: bids, spread against budget and the winner."""
     tender = load(conn, "tender", tender_id)
     bids = conn.execute(
-        "SELECT status, COUNT(*) AS n,"
-        " MIN(amount_cents) AS lowest,"
+        "SELECT status, COUNT(*) AS n," " MIN(amount_cents) AS lowest,"
         " MAX(amount_cents) AS highest FROM tender_bids"
         " WHERE tender_id = ? GROUP BY status",
         (tender_id,)).fetchall()
@@ -172,11 +171,9 @@ def tender_summary(conn: sqlite3.Connection, tender_id: int) -> Record:
             "bids": total,
             "bids_by_status": grouped_counts(bids),
             "lowest_cents": (min(int(row["lowest"])
-                                 for row in bids)
-                             if total else None),
+                                 for row in bids) if total else None),
             "highest_cents": (max(int(row["highest"])
-                                  for row in bids)
-                              if total else None),
+                                  for row in bids) if total else None),
             "winner": (str(winner["supplier"])
                        if winner is not None else None)}
 

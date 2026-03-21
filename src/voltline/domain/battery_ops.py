@@ -197,8 +197,7 @@ def fleet_health(conn: sqlite3.Connection) -> Record:
                          in grades.items() if count},
             "mean_soh_permille": (
                 sum(int(row["soh"]) for row in passports) // total
-                if total else None),
-            "capacity_mwh": sum(int(row["capacity"])
+                if total else None), "capacity_mwh": sum(int(row["capacity"])
                                 for row in passports)}
 
 
