@@ -13,8 +13,7 @@ COOLER_STATUSES = ("in_service", "fault", "removed")
 
 WATER_COOLER = entity(
     "water_cooler", "water_coolers", "A drinking water cooler.",
-    ref_to("site"),
-    text("location", required=True, max_length=200),
+    ref_to("site"), text("location", required=True, max_length=200),
     enum("kind", COOLER_KINDS, required=True, indexed=True),
     status(COOLER_STATUSES, "in_service"),
     day("next_sanitise_on", required=True, indexed=True),

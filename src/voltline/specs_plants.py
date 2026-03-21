@@ -14,8 +14,7 @@ VISIT_RESULTS = ("watered", "pruned", "replaced", "treated")
 
 INDOOR_PLANT = entity(
     "indoor_plant", "indoor_plants", "An office plant.",
-    ref_to("site"),
-    text("location", required=True, max_length=200),
+    ref_to("site"), text("location", required=True, max_length=200),
     enum("kind", PLANT_KINDS, required=True, indexed=True),
     status(PLANT_STATUSES, "healthy"),
     day("installed_on", required=True))
