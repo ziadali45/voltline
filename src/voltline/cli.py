@@ -93,6 +93,7 @@ from voltline.cli_partner import PARTNER_VERBS
 from voltline.cli_parts import PART_VERBS
 from voltline.cli_patrol import PATROL_VERBS
 from voltline.cli_pest import PEST_VERBS
+from voltline.cli_plants import PLANTS_VERBS
 from voltline.cli_platform import register_platform_commands
 from voltline.cli_plumbing import PLUMBING_VERBS
 from voltline.cli_printroom import PRINTROOM_VERBS
@@ -262,6 +263,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     LIFT_VERBS,
     DOORS_VERBS,
     COOLER_VERBS,
+    PLANTS_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
