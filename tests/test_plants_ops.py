@@ -13,8 +13,7 @@ from voltline.store import Record, rid
 
 def test_plants_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     plant = plants_ops.register_plant(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        location="Lobby", kind="palm",
+        conn, actor=ACTOR, site_id=rid(network["site"]), location="Lobby", kind="palm",
         installed_on=date(2024, 1, 10))
     visit = plants_ops.visit_plant(
         conn, rid(plant), actor=ACTOR, result="replaced",
