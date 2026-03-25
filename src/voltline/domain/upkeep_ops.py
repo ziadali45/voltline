@@ -15,7 +15,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     grouped_counts,
     horizon_after,
     horizon_window,
@@ -142,25 +141,33 @@ def plan_summary(conn: sqlite3.Connection, plan_id: int) -> Record:
     """One plan: completion rate, mean score, fees and open issues."""
     plan = load(conn, "upkeep_plan", plan_id)
     visits = conn.execute(
-        "SELECT status, score, fee_cents FROM upkeep_visits"
-        " WHERE upkeep_plan_id = ?", (plan_id,)).fetchall()
+        "SELECT status, COUNT(*) AS n, SUM(score) AS score,"
+        " SUM(fee_cents) AS fees FROM upkeep_visits"
+        " WHERE upkeep_plan_id = ? GROUP BY status",
+        (plan_id,)).fetchall()
     issues = conn.execute(
-        "SELECT i.status FROM upkeep_issues i"
+        "SELECT i.status AS status, COUNT(*) AS n"
+        " FROM upkeep_issues i"
         " JOIN upkeep_visits v ON v.id = i.upkeep_visit_id"
-        " WHERE v.upkeep_plan_id = ?", (plan_id,)).fetchall()
-    completed = [row for row in visits if row["status"] == "completed"]
-    decided = [row for row in visits
-               if row["status"] in ("completed", "missed")]
-    return {"plan_id": plan_id, "contractor": plan["contractor"],
-            "status": plan["status"], "next_due_on": plan["next_due_on"],
-            "visits": len(visits),
-            "visits_by_status": count_by(row["status"] for row in visits),
-            "completion_permille": permille_of(len(completed),
-                                               len(decided))
-            if decided else None, "mean_score": sum(int(row["score"]) for row in completed)
-            // len(completed) if completed else None,
-            "fees_cents": sum(int(row["fee_cents"]) for row in visits),
-            "open_issues": sum(1 for row in issues
+        " WHERE v.upkeep_plan_id = ? GROUP BY i.status",
+        (plan_id,)).fetchall()
+    completed = sum(int(row["n"]) for row in visits
+                    if row["status"] == "completed")
+    decided = sum(int(row["n"]) for row in visits
+                  if row["status"] in ("completed", "missed"))
+    return {"plan_id": plan_id,
+            "contractor": plan["contractor"],
+            "status": plan["status"],
+            "next_due_on": plan["next_due_on"],
+            "visits": sum(int(row["n"]) for row in visits),
+            "visits_by_status": grouped_counts(visits),
+            "completion_permille": permille_of(completed, decided)
+            if decided else None,
+            "mean_score": (sum(int(row["score"]) for row in visits
+                               if row["status"] == "completed")
+                           // completed if completed else None),
+            "fees_cents": sum(int(row["fees"]) for row in visits),
+            "open_issues": sum(int(row["n"]) for row in issues
                                if row["status"] == "open")}
 
 
