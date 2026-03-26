@@ -161,8 +161,7 @@ def plan_summary(conn: sqlite3.Connection, plan_id: int) -> Record:
             "next_due_on": plan["next_due_on"],
             "visits": sum(int(row["n"]) for row in visits),
             "visits_by_status": grouped_counts(visits),
-            "completion_permille": permille_of(completed, decided)
-            if decided else None,
+            "completion_permille": permille_of(completed, decided) if decided else None,
             "mean_score": (sum(int(row["score"]) for row in visits
                                if row["status"] == "completed")
                            // completed if completed else None),

@@ -31,8 +31,7 @@ def register_plant(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "indoor_plant", actor,
-                      site_id=as_int(site, "id"),
-                      location=require_text(
+                      site_id=as_int(site, "id"), location=require_text(
                           location, "a plant names its location",
                           code="blank_plant_location"),
                       kind=kind, status="healthy",
