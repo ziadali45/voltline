@@ -29,8 +29,7 @@ def register_rack(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "cycle_rack", actor,
-                      site_id=as_int(site, "id"), kind=kind,
-                      status="available", spaces=spaces,
+                      site_id=as_int(site, "id"), kind=kind, status="available", spaces=spaces,
                       occupied=0)
 
 
@@ -55,8 +54,7 @@ def register_locker(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "bike_locker", actor,
-                      site_id=as_int(site, "id"),
-                      label=require_text(
+                      site_id=as_int(site, "id"), label=require_text(
                           label, "a locker carries a label",
                           code="blank_locker_label"),
                       status="free")
@@ -72,8 +70,7 @@ def allocate_locker(conn: sqlite3.Connection, locker_id: int, *,
                        "allocate")
         return apply(conn, "bike_locker", locker_id, actor,
                      status="allocated",
-                     holder=require_text(
-                         holder, "a locker names its holder",
+                     holder=require_text( holder, "a locker names its holder",
                          code="blank_locker_holder"),
                      allocated_on=allocated_on.isoformat())
 
