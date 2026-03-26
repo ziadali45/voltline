@@ -36,8 +36,7 @@ def issue_card(conn: sqlite3.Connection, *, actor: str,
                              code="card_code_taken")
         return insert(conn, "fuel_card", actor,
                       card_code=named_card,
-                      holder=require_text(
-                          holder, "a card names its holder",
+                      holder=require_text( holder, "a card names its holder",
                           code="blank_holder"),
                       status="active", monthly_limit_cents=monthly_limit_cents,
                       issued_on=issued_on.isoformat())
