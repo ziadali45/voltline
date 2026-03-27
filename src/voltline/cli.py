@@ -39,6 +39,7 @@ from voltline.cli_compliance import COMPLIANCE_VERBS
 from voltline.cli_connectivity import CONNECTIVITY_VERBS
 from voltline.cli_cooler import COOLER_VERBS
 from voltline.cli_courier import COURIER_VERBS
+from voltline.cli_cyclerack import CYCLERACK_VERBS
 from voltline.cli_dataimport import DATAIMPORT_VERBS
 from voltline.cli_debt import DEBT_VERBS
 from voltline.cli_decommission import DECOMMISSION_VERBS
@@ -264,6 +265,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     DOORS_VERBS,
     COOLER_VERBS,
     PLANTS_VERBS,
+    CYCLERACK_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
