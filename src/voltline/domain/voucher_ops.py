@@ -15,7 +15,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -176,10 +176,12 @@ def batch_summary(conn: sqlite3.Connection, batch_id: int) -> Record:
     """One batch: issued, redeemed, outstanding and breakage."""
     batch = load(conn, "voucher_batch", batch_id)
     vouchers = conn.execute(
-        "SELECT status, face_cents, balance_cents FROM vouchers"
-        " WHERE voucher_batch_id = ?", (batch_id,)).fetchall()
-    face = sum(int(row["face_cents"]) for row in vouchers)
-    outstanding = sum(int(row["balance_cents"]) for row in vouchers)
+        "SELECT status, COUNT(*) AS n, SUM(face_cents) AS face,"
+        " SUM(balance_cents) AS balance FROM vouchers"
+        " WHERE voucher_batch_id = ? GROUP BY status",
+        (batch_id,)).fetchall()
+    face = sum(int(row["face"]) for row in vouchers)
+    outstanding = sum(int(row["balance"]) for row in vouchers)
     redeemed = conn.execute(
         "SELECT COALESCE(SUM(r.amount_cents), 0) AS cents"
         " FROM voucher_redemptions r JOIN vouchers v ON v.id = r.voucher_id"
@@ -193,7 +195,7 @@ def batch_summary(conn: sqlite3.Connection, batch_id: int) -> Record:
             - as_int(batch, "issued_count"),
             "face_cents": face, "outstanding_cents": outstanding,
             "redeemed_cents": int(redeemed["cents"]),
-            "by_status": count_by(row["status"] for row in vouchers)}
+            "by_status": grouped_counts(vouchers)}
 
 
 def vouchers_expiring(conn: sqlite3.Connection, today: date, *,
