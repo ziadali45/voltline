@@ -232,13 +232,10 @@ def subscription_summary(conn: sqlite3.Connection,
             "event_type": subscription["event_type"],
             "status": subscription["status"],
             "deliveries": sum(int(row["n"])
-                              for row in deliveries),
-            "by_status": grouped_counts(deliveries),
-            "delivery_permille": permille_of(delivered, decided)
-            if decided else None,
+                              for row in deliveries), "by_status": grouped_counts(deliveries),
+            "delivery_permille": permille_of(delivered, decided) if decided else None,
             "attempts": sum(int(row["attempts"])
-                            for row in deliveries),
-            "consecutive_failures": as_int(
+                            for row in deliveries), "consecutive_failures": as_int(
                 subscription, "consecutive_failures"),
             "last_delivered_at": subscription.get(
                 "last_delivered_at")}

@@ -13,13 +13,11 @@ from voltline.store import Record, rid
 
 def test_cyclerack_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     rack = cyclerack_ops.register_rack(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        kind="shelter", spaces=10)
+        conn, actor=ACTOR, site_id=rid(network["site"]), kind="shelter", spaces=10)
     cyclerack_ops.count_rack(conn, rid(rack), actor=ACTOR,
                              occupied=5)
     locker = cyclerack_ops.register_locker(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        label="L1")
+        conn, actor=ACTOR, site_id=rid(network["site"]), label="L1")
     cyclerack_ops.allocate_locker(
         conn, rid(locker), actor=ACTOR, holder="Ana",
         allocated_on=date(2026, 12, 10))
@@ -30,6 +28,5 @@ def test_cyclerack_flow(conn: sqlite3.Connection, network: dict[str, Record]) ->
 
 def test_cyclerack_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     rack = cli_json(db_path, "cycle-rack", "register",
-                    "--site-id", str(cli_network["site"]),
-                    "--kind", "sheffield", "--spaces", "6")
+                    "--site-id", str(cli_network["site"]), "--kind", "sheffield", "--spaces", "6")
     assert rack["status"] == "available"
