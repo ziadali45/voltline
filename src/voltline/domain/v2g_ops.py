@@ -17,7 +17,6 @@ from voltline.domain.common import (
     as_int,
     as_opt_int,
     checked_period,
-    count_by,
     grouped_counts,
     horizon_after,
     horizon_window,
@@ -250,23 +249,33 @@ def enrolment_summary(conn: sqlite3.Connection, enrolment_id: int, today: date) 
     """One enrolment: dispatches, energy and earnings position."""
     enrolment = load(conn, "v2g_enrolment", enrolment_id)
     dispatches = conn.execute(
-        "SELECT status, discharged_mwh FROM v2g_dispatches"
-        " WHERE v2g_enrolment_id = ?", (enrolment_id,)).fetchall()
+        "SELECT status, COUNT(*) AS n,"
+        " SUM(discharged_mwh) AS discharged FROM v2g_dispatches"
+        " WHERE v2g_enrolment_id = ? GROUP BY status",
+        (enrolment_id,)).fetchall()
     earnings = conn.execute(
-        "SELECT e.status, e.amount_cents FROM v2g_earnings e"
+        "SELECT e.status AS status, COUNT(*) AS n,"
+        " SUM(e.amount_cents) AS amount FROM v2g_earnings e"
         " JOIN v2g_dispatches d ON d.id = e.v2g_dispatch_id"
-        " WHERE d.v2g_enrolment_id = ?", (enrolment_id,)).fetchall()
-    completed = [row for row in dispatches if row["status"] == "completed"]
+        " WHERE d.v2g_enrolment_id = ? GROUP BY e.status",
+        (enrolment_id,)).fetchall()
     return {"enrolment_id": enrolment_id,
-            "status": enrolment["status"], "today": today.isoformat(),
-            "min_soc_percent": as_int(enrolment, "min_soc_percent"),
-            "dispatches": len(dispatches),
-            "by_status": count_by(row["status"] for row in dispatches),
-            "discharged_mwh": sum(int(row["discharged_mwh"]) for row in completed),
-            "accrued_cents": sum(int(row["amount_cents"]) for row in earnings
-                                 if row["status"] == "accrued"),
-            "paid_cents": sum(int(row["amount_cents"]) for row in earnings
-                              if row["status"] == "paid")}
+            "status": enrolment["status"],
+            "today": today.isoformat(),
+            "min_soc_percent": as_int(enrolment,
+                                      "min_soc_percent"),
+            "dispatches": sum(int(row["n"])
+                              for row in dispatches),
+            "by_status": grouped_counts(dispatches),
+            "discharged_mwh": sum(
+                int(row["discharged"]) for row in dispatches
+                if row["status"] == "completed"),
+            "accrued_cents": sum(
+                int(row["amount"]) for row in earnings
+                if row["status"] == "accrued"),
+            "paid_cents": sum(
+                int(row["amount"]) for row in earnings
+                if row["status"] == "paid")}
 
 
 def upcoming_dispatches(conn: sqlite3.Connection, today: date, *,
