@@ -249,8 +249,7 @@ def enrolment_summary(conn: sqlite3.Connection, enrolment_id: int, today: date) 
     """One enrolment: dispatches, energy and earnings position."""
     enrolment = load(conn, "v2g_enrolment", enrolment_id)
     dispatches = conn.execute(
-        "SELECT status, COUNT(*) AS n,"
-        " SUM(discharged_mwh) AS discharged FROM v2g_dispatches"
+        "SELECT status, COUNT(*) AS n," " SUM(discharged_mwh) AS discharged FROM v2g_dispatches"
         " WHERE v2g_enrolment_id = ? GROUP BY status",
         (enrolment_id,)).fetchall()
     earnings = conn.execute(
@@ -261,21 +260,16 @@ def enrolment_summary(conn: sqlite3.Connection, enrolment_id: int, today: date) 
         (enrolment_id,)).fetchall()
     return {"enrolment_id": enrolment_id,
             "status": enrolment["status"],
-            "today": today.isoformat(),
-            "min_soc_percent": as_int(enrolment,
+            "today": today.isoformat(), "min_soc_percent": as_int(enrolment,
                                       "min_soc_percent"),
             "dispatches": sum(int(row["n"])
-                              for row in dispatches),
-            "by_status": grouped_counts(dispatches),
+                              for row in dispatches), "by_status": grouped_counts(dispatches),
             "discharged_mwh": sum(
                 int(row["discharged"]) for row in dispatches
-                if row["status"] == "completed"),
-            "accrued_cents": sum(
-                int(row["amount"]) for row in earnings
-                if row["status"] == "accrued"),
+                if row["status"] == "completed"), "accrued_cents": sum(
+                int(row["amount"]) for row in earnings if row["status"] == "accrued"),
             "paid_cents": sum(
-                int(row["amount"]) for row in earnings
-                if row["status"] == "paid")}
+                int(row["amount"]) for row in earnings if row["status"] == "paid")}
 
 
 def upcoming_dispatches(conn: sqlite3.Connection, today: date, *,
@@ -320,5 +314,4 @@ def v2g_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "by_status": grouped_counts(dispatches),
             "completion_permille": permille_of(completed, decided)
             if decided else None, "discharged_mwh": sum(int(row["discharged"])
-                                  for row in dispatches),
-            "accrued_cents": int(earnings["cents"])}
+                                  for row in dispatches), "accrued_cents": int(earnings["cents"])}
