@@ -110,6 +110,7 @@ from voltline.cli_roadside import ROADSIDE_VERBS
 from voltline.cli_roof import ROOF_VERBS
 from voltline.cli_safety import SAFETY_VERBS
 from voltline.cli_security import SECURITY_VERBS
+from voltline.cli_showers import SHOWERS_VERBS
 from voltline.cli_signage import SIGNAGE_VERBS
 from voltline.cli_solar import SOLAR_VERBS
 from voltline.cli_splits import CLI_SPLITS_VERBS
@@ -266,6 +267,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     COOLER_VERBS,
     PLANTS_VERBS,
     CYCLERACK_VERBS,
+    SHOWERS_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
