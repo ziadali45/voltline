@@ -15,7 +15,6 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
     grouped_counts,
     horizon_after,
     horizon_window,
@@ -233,24 +232,32 @@ def scheme_summary(conn: sqlite3.Connection, scheme_id: int, today: date) -> Rec
     """One scheme: enrolments, allowance use and overage owed."""
     scheme = load(conn, "workplace_scheme", scheme_id)
     enrolments = conn.execute(
-        "SELECT status FROM workplace_enrolments"
-        " WHERE workplace_scheme_id = ?", (scheme_id,)).fetchall()
+        "SELECT status, COUNT(*) AS n FROM workplace_enrolments"
+        " WHERE workplace_scheme_id = ? GROUP BY status",
+        (scheme_id,)).fetchall()
     periods = conn.execute(
-        "SELECT p.status, p.used_mwh, p.overage_cents"
+        "SELECT p.status AS status, COUNT(*) AS n,"
+        " SUM(p.used_mwh) AS used,"
+        " SUM(p.overage_cents) AS overage"
         " FROM allowance_periods p"
-        " JOIN workplace_enrolments e ON e.id = p.workplace_enrolment_id"
-        " WHERE e.workplace_scheme_id = ?", (scheme_id,)).fetchall()
+        " JOIN workplace_enrolments e"
+        " ON e.id = p.workplace_enrolment_id"
+        " WHERE e.workplace_scheme_id = ? GROUP BY p.status",
+        (scheme_id,)).fetchall()
     return {"scheme_id": scheme_id,
             "employer_name": scheme["employer_name"],
-            "status": scheme["status"], "today": today.isoformat(),
-            "monthly_allowance_mwh": as_int(scheme,
-                                            "monthly_allowance_mwh"), "enrolments": len(enrolments),
-            "enrolments_by_status": count_by(row["status"]
-                                             for row in enrolments),
-            "periods": len(periods),
-            "periods_by_status": count_by(row["status"] for row in periods),
-            "used_mwh": sum(int(row["used_mwh"]) for row in periods),
-            "overage_cents": sum(int(row["overage_cents"]) for row in periods)}
+            "status": scheme["status"],
+            "today": today.isoformat(),
+            "monthly_allowance_mwh": as_int(
+                scheme, "monthly_allowance_mwh"),
+            "enrolments": sum(int(row["n"])
+                              for row in enrolments),
+            "enrolments_by_status": grouped_counts(enrolments),
+            "periods": sum(int(row["n"]) for row in periods),
+            "periods_by_status": grouped_counts(periods),
+            "used_mwh": sum(int(row["used"]) for row in periods),
+            "overage_cents": sum(int(row["overage"])
+                                 for row in periods)}
 
 
 def periods_closing(conn: sqlite3.Connection, today: date, *, within_days: int = 14) -> Record:
