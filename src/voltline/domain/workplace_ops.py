@@ -239,16 +239,14 @@ def scheme_summary(conn: sqlite3.Connection, scheme_id: int, today: date) -> Rec
         "SELECT p.status AS status, COUNT(*) AS n,"
         " SUM(p.used_mwh) AS used,"
         " SUM(p.overage_cents) AS overage"
-        " FROM allowance_periods p"
-        " JOIN workplace_enrolments e"
+        " FROM allowance_periods p" " JOIN workplace_enrolments e"
         " ON e.id = p.workplace_enrolment_id"
         " WHERE e.workplace_scheme_id = ? GROUP BY p.status",
         (scheme_id,)).fetchall()
     return {"scheme_id": scheme_id,
             "employer_name": scheme["employer_name"],
             "status": scheme["status"],
-            "today": today.isoformat(),
-            "monthly_allowance_mwh": as_int(
+            "today": today.isoformat(), "monthly_allowance_mwh": as_int(
                 scheme, "monthly_allowance_mwh"),
             "enrolments": sum(int(row["n"])
                               for row in enrolments),
