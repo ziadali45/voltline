@@ -142,6 +142,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `indoor-plant`, `plant-visit`,
 `cycle-rack`, `bike-locker`,
 `staff-room`, `room-clean`,
+`staff-locker`, `locker-audit`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
