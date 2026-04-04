@@ -20,22 +20,18 @@ from voltline.specs_lockers import AUDIT_RESULTS
 from voltline.store import Record, transaction
 
 
-def register_locker(conn: sqlite3.Connection, *, actor: str,
-                    site_id: int, label: str,
+def register_locker(conn: sqlite3.Connection, *, actor: str, site_id: int, label: str,
                     team: str | None) -> Record:
     """Register a staff locker."""
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "staff_locker", actor,
-                      site_id=as_int(site, "id"),
-                      label=require_text(
-                          label, "a locker carries a label",
-                          code="blank_locker_label"),
+                      site_id=as_int(site, "id"), label=require_text(
+                          label, "a locker carries a label", code="blank_locker_label"),
                       team=team, status="free")
 
 
-def allocate_locker(conn: sqlite3.Connection, locker_id: int, *,
-                    actor: str, holder: str,
+def allocate_locker(conn: sqlite3.Connection, locker_id: int, *, actor: str, holder: str,
                     allocated_on: date) -> Record:
     """Allocate a free staff locker."""
     with transaction(conn):
@@ -43,11 +39,9 @@ def allocate_locker(conn: sqlite3.Connection, locker_id: int, *,
         require_status(locker, "staff_locker", ("free",),
                        "allocate")
         return apply(conn, "staff_locker", locker_id, actor,
-                     status="allocated",
-                     holder=require_text(
+                     status="allocated", holder=require_text(
                          holder, "a locker names its holder",
-                         code="blank_locker_holder"),
-                     allocated_on=allocated_on.isoformat())
+                         code="blank_locker_holder"), allocated_on=allocated_on.isoformat())
 
 
 def audit_locker(conn: sqlite3.Connection, locker_id: int, *,
@@ -62,15 +56,12 @@ def audit_locker(conn: sqlite3.Connection, locker_id: int, *,
         audit = insert(conn, "locker_audit", actor,
                        staff_locker_id=locker_id, result=result,
                        auditor=require_text(
-                           auditor, "an audit names its auditor",
-                           code="blank_auditor"),
+                           auditor, "an audit names its auditor", code="blank_auditor"),
                        audited_on=audited_on.isoformat())
         if result == "cleared":
-            apply(conn, "staff_locker", locker_id, actor,
-                  status="free", holder=None)
+            apply(conn, "staff_locker", locker_id, actor, status="free", holder=None)
         elif result == "damaged":
-            apply(conn, "staff_locker", locker_id, actor,
-                  status="damaged")
+            apply(conn, "staff_locker", locker_id, actor, status="damaged")
         return audit
 
 
@@ -83,8 +74,7 @@ def lockers_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     audits = conn.execute(
         "SELECT result, COUNT(*) AS n FROM locker_audits"
         " WHERE audited_on >= ? AND audited_on <= ?"
-        " GROUP BY result",
-        (lockers_period[0], lockers_period[1])).fetchall()
+        " GROUP BY result", (lockers_period[0], lockers_period[1])).fetchall()
     total = sum(int(row["n"]) for row in lockers)
     return {"period": lockers_period, "locker_count": total,
             "allocated_permille": permille_of(

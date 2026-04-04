@@ -14,8 +14,7 @@ CLEAN_RESULTS = ("clean", "deep_clean", "fault_found")
 
 STAFF_ROOM = entity(
     "staff_room", "staff_rooms", "A staff facility room.",
-    ref_to("site"),
-    text("label", required=True, max_length=200),
+    ref_to("site"), text("label", required=True, max_length=200),
     enum("kind", ROOM_KINDS, required=True, indexed=True),
     status(ROOM_STATUSES, "open"),
     integer("capacity", required=True, minimum=1))

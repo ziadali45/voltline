@@ -22,8 +22,7 @@ CYCLE_RACK = entity(
 BIKE_LOCKER = entity(
     "bike_locker", "bike_lockers", "A staff bike locker.",
     ref_to("site"), text("label", required=True, max_length=100),
-    status(LOCKER_STATUSES, "free"),
-    text("holder", max_length=200),
+    status(LOCKER_STATUSES, "free"), text("holder", max_length=200),
     day("allocated_on", protected=True))
 
 CYCLERACK_ENTITIES = (CYCLE_RACK, BIKE_LOCKER)
