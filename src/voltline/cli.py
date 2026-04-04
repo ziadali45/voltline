@@ -82,6 +82,7 @@ from voltline.cli_legal import LEGAL_VERBS
 from voltline.cli_lift import LIFT_VERBS
 from voltline.cli_lighting import LIGHTING_VERBS
 from voltline.cli_localisation import LOCALISATION_VERBS
+from voltline.cli_lockers import LOCKERS_VERBS
 from voltline.cli_lostproperty import LOSTPROPERTY_VERBS
 from voltline.cli_mailroom import MAILROOM_VERBS
 from voltline.cli_media import MEDIA_VERBS
@@ -268,6 +269,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     PLANTS_VERBS,
     CYCLERACK_VERBS,
     SHOWERS_VERBS,
+    LOCKERS_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
