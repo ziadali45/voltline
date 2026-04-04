@@ -29,8 +29,7 @@ def register_room(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "staff_room", actor,
-                      site_id=as_int(site, "id"),
-                      label=require_text(
+                      site_id=as_int(site, "id"), label=require_text(
                           label, "a room carries a label",
                           code="blank_room_label"),
                       kind=kind, status="open",
@@ -67,8 +66,7 @@ def showers_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     cleans = conn.execute(
         "SELECT result, COUNT(*) AS n FROM room_cleans"
         " WHERE cleaned_on >= ? AND cleaned_on <= ?"
-        " GROUP BY result",
-        (showers_period[0], showers_period[1])).fetchall()
+        " GROUP BY result", (showers_period[0], showers_period[1])).fetchall()
     total = sum(int(row["n"]) for row in rooms)
     return {"period": showers_period, "room_count": total,
             "open_permille": permille_of(

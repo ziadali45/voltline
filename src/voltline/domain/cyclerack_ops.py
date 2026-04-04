@@ -48,20 +48,17 @@ def count_rack(conn: sqlite3.Connection, rack_id: int, *,
                      == as_int(rack, "spaces") else "available")
 
 
-def register_locker(conn: sqlite3.Connection, *, actor: str,
-                    site_id: int, label: str) -> Record:
+def register_locker(conn: sqlite3.Connection, *, actor: str, site_id: int, label: str) -> Record:
     """Register a bike locker."""
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "bike_locker", actor,
                       site_id=as_int(site, "id"), label=require_text(
-                          label, "a locker carries a label",
-                          code="blank_locker_label"),
+                          label, "a locker carries a label", code="blank_locker_label"),
                       status="free")
 
 
-def allocate_locker(conn: sqlite3.Connection, locker_id: int, *,
-                    actor: str, holder: str,
+def allocate_locker(conn: sqlite3.Connection, locker_id: int, *, actor: str, holder: str,
                     allocated_on: date) -> Record:
     """Allocate a free locker to a holder."""
     with transaction(conn):
@@ -69,10 +66,8 @@ def allocate_locker(conn: sqlite3.Connection, locker_id: int, *,
         require_status(locker, "bike_locker", ("free",),
                        "allocate")
         return apply(conn, "bike_locker", locker_id, actor,
-                     status="allocated",
-                     holder=require_text( holder, "a locker names its holder",
-                         code="blank_locker_holder"),
-                     allocated_on=allocated_on.isoformat())
+                     status="allocated", holder=require_text( holder, "a locker names its holder",
+                         code="blank_locker_holder"), allocated_on=allocated_on.isoformat())
 
 
 def cyclerack_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
