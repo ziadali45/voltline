@@ -19,8 +19,7 @@ def test_cyclerack_flow(conn: sqlite3.Connection, network: dict[str, Record]) ->
     locker = cyclerack_ops.register_locker(
         conn, actor=ACTOR, site_id=rid(network["site"]), label="L1")
     cyclerack_ops.allocate_locker(
-        conn, rid(locker), actor=ACTOR, holder="Ana",
-        allocated_on=date(2026, 12, 10))
+        conn, rid(locker), actor=ACTOR, holder="Ana", allocated_on=date(2026, 12, 10))
     report = cyclerack_ops.cyclerack_report(conn, *DECEMBER)
     assert report["occupancy_permille"] == 500
     assert report["allocated_lockers"] == 1
