@@ -13,8 +13,7 @@ AUDIT_RESULTS = ("in_use", "cleared", "damaged")
 
 STAFF_LOCKER = entity(
     "staff_locker", "staff_lockers", "A staff locker.",
-    ref_to("site"), text("label", required=True, max_length=100),
-    text("team", max_length=100),
+    ref_to("site"), text("label", required=True, max_length=100), text("team", max_length=100),
     status(LOCKER_STATUSES, "free"), text("holder", max_length=200),
     day("allocated_on", protected=True))
 
