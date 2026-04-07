@@ -62,8 +62,7 @@ def register_asset(conn: sqlite3.Connection, *, actor: str, kind: str, title: st
                    site_id: int | None = None) -> Record:
     """Register a media asset with its rights expiry."""
     if kind not in ASSET_KINDS:
-        raise ValidationError(f"unknown asset kind {kind!r}",
-                              code="bad_asset_kind")
+        raise ValidationError(f"unknown asset kind {kind!r}", code="bad_asset_kind")
     asset_title = require_text(title, "an asset carries its title",
                                code="blank_asset_title")
     asset_ref = require_text(storage_ref,
