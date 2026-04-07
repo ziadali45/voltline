@@ -26,8 +26,7 @@ def offer_service(conn: sqlite3.Connection, *, actor: str,
                   price_cents: int, capacity_daily: int) -> Record:
     """Offer a partner service at a site."""
     if kind not in SERVICE_KINDS:
-        raise ValidationError(f"unknown service kind {kind!r}",
-                              code="bad_service_kind")
+        raise ValidationError(f"unknown service kind {kind!r}", code="bad_service_kind")
     if capacity_daily < 1:
         raise ValidationError("capacity must be positive", code="bad_service_capacity")
     with transaction(conn):

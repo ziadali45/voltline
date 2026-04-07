@@ -47,8 +47,7 @@ def service_door(conn: sqlite3.Connection, door_id: int, *,
         load(conn, "automatic_door", door_id)
         service = insert(conn, "door_service", actor,
                          automatic_door_id=door_id,
-                         result=result,
-                         engineer=require_text(
+                         result=result, engineer=require_text(
                              engineer, "a service names its engineer",
                              code="blank_engineer"), serviced_on=serviced_on.isoformat())
         apply(conn, "automatic_door", door_id, actor,
