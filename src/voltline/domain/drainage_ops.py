@@ -25,18 +25,15 @@ from voltline.store import Record, transaction
 SERVICE_INTERVAL_DAYS = 182
 
 
-def register_asset(conn: sqlite3.Connection, *, actor: str,
-                   site_id: int, kind: str, location: str,
+def register_asset(conn: sqlite3.Connection, *, actor: str, site_id: int, kind: str, location: str,
                    next_service_on: date) -> Record:
     """Register a drainage asset."""
     if kind not in ASSET_KINDS:
-        raise ValidationError(f"unknown asset kind {kind!r}",
-                              code="bad_asset_kind")
+        raise ValidationError(f"unknown asset kind {kind!r}", code="bad_asset_kind")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "drainage_asset", actor,
-                      site_id=as_int(site, "id"), kind=kind,
-                      location=require_text(
+                      site_id=as_int(site, "id"), kind=kind, location=require_text(
                           location, "an asset names its location",
                           code="blank_asset_location"),
                       status="clear",
@@ -48,8 +45,7 @@ def service_asset(conn: sqlite3.Connection, asset_id: int, *,
                   serviced_on: date) -> Record:
     """Service a drainage asset."""
     if kind not in SERVICE_KINDS:
-        raise ValidationError(f"unknown service kind {kind!r}",
-                              code="bad_service_kind")
+        raise ValidationError(f"unknown service kind {kind!r}", code="bad_service_kind")
     if result not in SERVICE_RESULTS:
         raise ValidationError(f"unknown service result {result!r}",
                               code="bad_service_result")
@@ -57,8 +53,7 @@ def service_asset(conn: sqlite3.Connection, asset_id: int, *,
         load(conn, "drainage_asset", asset_id)
         service = insert(conn, "drainage_service", actor,
                          drainage_asset_id=asset_id, kind=kind,
-                         result=result,
-                         serviced_on=serviced_on.isoformat())
+                         result=result, serviced_on=serviced_on.isoformat())
         apply(conn, "drainage_asset", asset_id, actor,
               status="clear" if result == "clear" else "blocked",
               next_service_on=(serviced_on + timedelta(
