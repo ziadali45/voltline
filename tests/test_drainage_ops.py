@@ -13,8 +13,7 @@ from voltline.store import Record, rid
 
 def test_drainage_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     asset = drainage_ops.register_asset(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        kind="interceptor", location="Forecourt",
+        conn, actor=ACTOR, site_id=rid(network["site"]), kind="interceptor", location="Forecourt",
         next_service_on=date(2026, 12, 10))
     drainage_ops.service_asset(
         conn, rid(asset), actor=ACTOR, kind="emptying",
