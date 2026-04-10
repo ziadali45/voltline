@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from voltline.cli_common import SITE_ID_ARG, Verb, arg, date_arg, period_verb
 from voltline.domain import barrier_ops
-from voltline.specs_barrier import BARRIER_KINDS, EVENT_KINDS
+from voltline.specs_barrier import BARRIER_KINDS, BARRIER_STATUSES, EVENT_KINDS
 
 BARRIER_VERBS: tuple[Verb, ...] = (
     Verb("entry-barrier", "register", "register a barrier",
@@ -14,7 +14,7 @@ BARRIER_VERBS: tuple[Verb, ...] = (
              arg("--installed-on", date_arg, required=True))),
     Verb("entry-barrier", "set-status", "set barrier status",
          barrier_ops.set_barrier_status, with_id=True, args=(
-             arg("--status", required=True, choices=("working", "fault", "manual")),)),
+             arg("--status", required=True, choices=BARRIER_STATUSES),)),
     Verb("barrier-event", "log", "log a barrier event",
          barrier_ops.log_event, with_id=True, args=(
              arg("--kind", required=True, choices=EVENT_KINDS),
