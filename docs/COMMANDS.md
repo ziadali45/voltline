@@ -144,6 +144,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `staff-room`, `room-clean`,
 `staff-locker`, `locker-audit`,
 `drainage-asset`, `drainage-service`,
+`surface-area`, `surface-defect`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
