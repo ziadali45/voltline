@@ -78,8 +78,7 @@ def roof_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (roof_period[0], roof_period[1])).fetchall()
     leaks = conn.execute(
         "SELECT status, COUNT(*) AS n," " SUM(repair_cost_cents) AS cost FROM roof_leaks"
-        " WHERE reported_on >= ? AND reported_on <= ?"
-        " GROUP BY status",
+        " WHERE reported_on >= ? AND reported_on <= ?" " GROUP BY status",
         (roof_period[0], roof_period[1])).fetchall()
     total_leaks = sum(int(row["n"]) for row in leaks)
     return {"period": roof_period,
@@ -91,5 +90,4 @@ def roof_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                 sum(int(row["n"]) for row in inspections)),
             "leak_count": total_leaks,
             "leaks_by_status": grouped_counts(leaks),
-            "repair_cost_cents": sum(int(row["cost"])
-                                     for row in leaks)}
+            "repair_cost_cents": sum(int(row["cost"]) for row in leaks)}
