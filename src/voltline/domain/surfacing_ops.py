@@ -56,8 +56,7 @@ def report_defect(conn: sqlite3.Connection, area_id: int, *,
         return insert(conn, "surface_defect", actor,
                       surface_area_id=area_id, kind=kind,
                       priority=priority, status="open",
-                      reported_on=reported_on.isoformat(),
-                      repair_cost_cents=0)
+                      reported_on=reported_on.isoformat(), repair_cost_cents=0)
 
 
 def patch_defect(conn: sqlite3.Connection, defect_id: int, *,
@@ -81,8 +80,7 @@ def surfacing_report(conn: sqlite3.Connection, start: date, end: date) -> Record
     defects = conn.execute(
         "SELECT status, priority, COUNT(*) AS n,"
         " SUM(repair_cost_cents) AS cost FROM surface_defects"
-        " WHERE reported_on >= ? AND reported_on <= ?"
-        " GROUP BY status, priority",
+        " WHERE reported_on >= ? AND reported_on <= ?" " GROUP BY status, priority",
         (surfacing_period[0], surfacing_period[1])).fetchall()
     total = sum(int(row["n"]) for row in defects)
     return {"period": surfacing_period,
@@ -92,9 +90,7 @@ def surfacing_report(conn: sqlite3.Connection, start: date, end: date) -> Record
             "patched_permille": permille_of(
                 sum(int(row["n"]) for row in defects
                     if row["status"] != "open"), total),
-            "urgent_open": sum(
-                int(row["n"]) for row in defects
+            "urgent_open": sum( int(row["n"]) for row in defects
                 if row["priority"] == "urgent"
                 and row["status"] == "open"),
-            "repair_cost_cents": sum(int(row["cost"])
-                                     for row in defects)}
+            "repair_cost_cents": sum(int(row["cost"]) for row in defects)}

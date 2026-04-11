@@ -83,8 +83,7 @@ def plumbing_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Jobs, emergencies and cost in a period."""
     plumbing_period = checked_period(start, end)
     jobs = conn.execute(
-        "SELECT status, priority, COUNT(*) AS n,"
-        " SUM(cost_cents) AS cost FROM plumbing_jobs"
+        "SELECT status, priority, COUNT(*) AS n," " SUM(cost_cents) AS cost FROM plumbing_jobs"
         " WHERE raised_on >= ? AND raised_on <= ?" " GROUP BY status, priority",
         (plumbing_period[0], plumbing_period[1])).fetchall()
     total = sum(int(row["n"]) for row in jobs)

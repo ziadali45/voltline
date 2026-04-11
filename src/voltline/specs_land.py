@@ -23,8 +23,7 @@ LAND_PARCEL = entity(
     status(PARCEL_STATUSES, "identified"),
     text("address", required=True, max_length=300),
     text("region", required=True, max_length=120, indexed=True),
-    integer("area_sqm", required=True, minimum=1),
-    cents("asking_cents", default=0, minimum=0),
+    integer("area_sqm", required=True, minimum=1), cents("asking_cents", default=0, minimum=0),
     day("identified_on", required=True, indexed=True))
 
 ACQUISITION_OFFER = entity(

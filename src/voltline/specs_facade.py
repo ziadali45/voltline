@@ -26,7 +26,6 @@ FACADE_DEFECT = entity(
     ref_to("site"), enum("elevation", ELEVATIONS, required=True, indexed=True),
     text("description", required=True, max_length=300),
     enum("severity", DEFECT_SEVERITIES, required=True),
-    status(DEFECT_STATUSES, "open"),
-    day("found_on", required=True, indexed=True))
+    status(DEFECT_STATUSES, "open"), day("found_on", required=True, indexed=True))
 
 FACADE_ENTITIES = (FACADE_VISIT, FACADE_DEFECT)
