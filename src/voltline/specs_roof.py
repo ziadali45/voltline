@@ -25,7 +25,6 @@ ROOF_LEAK = entity(
     text("location", required=True, max_length=300),
     status(LEAK_STATUSES, "open"),
     day("reported_on", required=True, indexed=True),
-    cents("repair_cost_cents", default=0, minimum=0,
-          protected=True))
+    cents("repair_cost_cents", default=0, minimum=0, protected=True))
 
 ROOF_ENTITIES = (ROOF_INSPECTION, ROOF_LEAK)

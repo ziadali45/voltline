@@ -93,7 +93,6 @@ def facade_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "panels_cleaned": sum(int(row["panels"])
                                   for row in visits),
             "defect_count": sum(int(row["n"]) for row in defects),
-            "urgent_open": sum(
-                int(row["n"]) for row in defects
+            "urgent_open": sum( int(row["n"]) for row in defects
                 if row["severity"] == "urgent"
                 and row["status"] == "open")}
