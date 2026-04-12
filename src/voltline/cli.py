@@ -120,6 +120,7 @@ from voltline.cli_staff import STAFF_VERBS
 from voltline.cli_subscription import SUBSCRIPTION_VERBS
 from voltline.cli_supply import SUPPLY_VERBS
 from voltline.cli_support import SUPPORT_VERBS
+from voltline.cli_surfacing import SURFACING_VERBS
 from voltline.cli_survey import SURVEY_VERBS
 from voltline.cli_swap import SWAP_VERBS
 from voltline.cli_tax import TAX_VERBS
@@ -272,6 +273,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     SHOWERS_VERBS,
     LOCKERS_VERBS,
     DRAINAGE_VERBS,
+    SURFACING_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
