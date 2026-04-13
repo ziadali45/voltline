@@ -14,10 +14,8 @@ DOORS_VERBS: tuple[Verb, ...] = (
              arg("--next-service-on", date_arg, required=True))),
     Verb("automatic-door", "service", "service a door",
          doors_ops.service_door, with_id=True, args=(
-             arg("--result", required=True,
-                 choices=SERVICE_RESULTS),
-             arg("--engineer", required=True),
-             arg("--serviced-on", date_arg, required=True))),
+             arg("--result", required=True, choices=SERVICE_RESULTS),
+             arg("--engineer", required=True), arg("--serviced-on", date_arg, required=True))),
     period_verb("automatic-door", "report",
                 "door services in a period",
                 doors_ops.doors_report),
