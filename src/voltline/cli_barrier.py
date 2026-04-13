@@ -19,8 +19,7 @@ BARRIER_VERBS: tuple[Verb, ...] = (
          barrier_ops.log_event, with_id=True, args=(
              arg("--kind", required=True, choices=EVENT_KINDS),
              arg("--plate"), arg("--event-on", date_arg,
-                                 required=True))),
-    period_verb("entry-barrier", "report",
+                                 required=True))), period_verb("entry-barrier", "report",
                 "barrier events in a period",
                 barrier_ops.barrier_report),
 )

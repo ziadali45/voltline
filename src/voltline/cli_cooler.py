@@ -12,8 +12,7 @@ COOLER_VERBS: tuple[Verb, ...] = (
              SITE_ID_ARG, arg("--location", required=True),
              arg("--kind", required=True, choices=COOLER_KINDS),
              arg("--next-sanitise-on", date_arg,
-                 required=True))),
-    Verb("water-cooler", "deliver", "deliver bottles",
+                 required=True))), Verb("water-cooler", "deliver", "deliver bottles",
          cooler_ops.deliver_bottles, with_id=True, args=(
              arg("--bottles", int, required=True),
              arg("--delivered-on", date_arg, required=True))),
