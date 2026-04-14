@@ -28,7 +28,6 @@ def test_surfacing_flow(conn: sqlite3.Connection, network: dict[str, Record]) ->
 
 def test_surfacing_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     area = cli_json(db_path, "surface-area", "register",
-                    "--site-id", str(cli_network["site"]),
-                    "--label", "Yard", "--kind", "concrete",
+                    "--site-id", str(cli_network["site"]), "--label", "Yard", "--kind", "concrete",
                     "--area-sqm", "300")
     assert area["kind"] == "concrete"
