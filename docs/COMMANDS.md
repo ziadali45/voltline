@@ -145,6 +145,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `staff-locker`, `locker-audit`,
 `drainage-asset`, `drainage-service`,
 `surface-area`, `surface-defect`,
+`charging-canopy`, `canopy-inspection`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
