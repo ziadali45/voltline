@@ -90,7 +90,6 @@ def surfacing_report(conn: sqlite3.Connection, start: date, end: date) -> Record
             "patched_permille": permille_of(
                 sum(int(row["n"]) for row in defects
                     if row["status"] != "open"), total),
-            "urgent_open": sum( int(row["n"]) for row in defects
-                if row["priority"] == "urgent"
+            "urgent_open": sum( int(row["n"]) for row in defects if row["priority"] == "urgent"
                 and row["status"] == "open"),
             "repair_cost_cents": sum(int(row["cost"]) for row in defects)}
