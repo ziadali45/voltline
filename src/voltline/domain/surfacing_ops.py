@@ -34,8 +34,7 @@ def register_area(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "surface_area", actor,
-                      site_id=as_int(site, "id"),
-                      label=require_text(
+                      site_id=as_int(site, "id"), label=require_text(
                           label, "an area carries a label",
                           code="blank_area_label"),
                       kind=kind, area_sqm=area_sqm)

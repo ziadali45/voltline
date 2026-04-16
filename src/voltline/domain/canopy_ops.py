@@ -32,8 +32,7 @@ def register_canopy(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "charging_canopy", actor,
-                      site_id=as_int(site, "id"),
-                      label=require_text(
+                      site_id=as_int(site, "id"), label=require_text(
                           label, "a canopy carries a label",
                           code="blank_canopy_label"),
                       kind=kind, status="sound",
@@ -47,17 +46,14 @@ def inspect_canopy(conn: sqlite3.Connection, canopy_id: int, *,
                    inspected_on: date) -> Record:
     """Inspect a canopy; major defects close it."""
     if result not in INSPECTION_RESULTS:
-        raise ValidationError(f"unknown result {result!r}",
-                              code="bad_inspection_result")
+        raise ValidationError(f"unknown result {result!r}", code="bad_inspection_result")
     with transaction(conn):
         load(conn, "charging_canopy", canopy_id)
         inspection = insert(conn, "canopy_inspection", actor,
                             charging_canopy_id=canopy_id,
                             result=result,
-                            inspector=require_text(
-                                inspector,
-                                "an inspection names its inspector",
-                                code="blank_inspector"),
+                            inspector=require_text( inspector,
+                                "an inspection names its inspector", code="blank_inspector"),
                             inspected_on=inspected_on.isoformat())
         apply(conn, "charging_canopy", canopy_id, actor,
               status={"sound": "sound", "minor": "defects",
@@ -75,15 +71,12 @@ def canopy_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " FROM charging_canopies GROUP BY status").fetchall()
     inspections = conn.execute(
         "SELECT result, COUNT(*) AS n FROM canopy_inspections"
-        " WHERE inspected_on >= ? AND inspected_on <= ?"
-        " GROUP BY result",
+        " WHERE inspected_on >= ? AND inspected_on <= ?" " GROUP BY result",
         (canopy_period[0], canopy_period[1])).fetchall()
     total = sum(int(row["n"]) for row in canopies)
     return {"period": canopy_period, "canopy_count": total,
-            "sound_permille": permille_of(
-                sum(int(row["n"]) for row in canopies
+            "sound_permille": permille_of( sum(int(row["n"]) for row in canopies
                     if row["status"] == "sound"), total),
             "bays_covered": sum(int(row["bays"])
                                 for row in canopies),
-            "inspection_count": sum(int(row["n"])
-                                    for row in inspections)}
+            "inspection_count": sum(int(row["n"]) for row in inspections)}

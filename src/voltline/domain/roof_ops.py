@@ -29,16 +29,13 @@ def inspect_roof(conn: sqlite3.Connection, *, actor: str,
         raise ValidationError(f"unknown roof kind {roof_kind!r}",
                               code="bad_roof_kind")
     if result not in INSPECTION_RESULTS:
-        raise ValidationError(f"unknown result {result!r}",
-                              code="bad_inspection_result")
+        raise ValidationError(f"unknown result {result!r}", code="bad_inspection_result")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "roof_inspection", actor,
                       site_id=as_int(site, "id"), roof_kind=roof_kind, result=result,
-                      inspector=require_text(
-                          inspector,
-                          "an inspection names its inspector",
-                          code="blank_inspector"),
+                      inspector=require_text( inspector,
+                          "an inspection names its inspector", code="blank_inspector"),
                       inspected_on=inspected_on.isoformat())
 
 
@@ -82,10 +79,8 @@ def roof_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (roof_period[0], roof_period[1])).fetchall()
     total_leaks = sum(int(row["n"]) for row in leaks)
     return {"period": roof_period,
-            "inspection_count": sum(int(row["n"])
-                                    for row in inspections),
-            "sound_permille": permille_of(
-                sum(int(row["n"]) for row in inspections
+            "inspection_count": sum(int(row["n"]) for row in inspections),
+            "sound_permille": permille_of( sum(int(row["n"]) for row in inspections
                     if row["status"] == "sound"),
                 sum(int(row["n"]) for row in inspections)),
             "leak_count": total_leaks,
