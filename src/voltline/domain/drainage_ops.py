@@ -70,8 +70,7 @@ def drainage_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     services = conn.execute(
         "SELECT result, COUNT(*) AS n FROM drainage_services"
         " WHERE serviced_on >= ? AND serviced_on <= ?"
-        " GROUP BY result",
-        (drainage_period[0], drainage_period[1])).fetchall()
+        " GROUP BY result", (drainage_period[0], drainage_period[1])).fetchall()
     total = sum(int(row["n"]) for row in assets)
     return {"period": drainage_period, "asset_count": total,
             "clear_permille": permille_of(
