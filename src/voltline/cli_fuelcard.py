@@ -9,8 +9,7 @@ FUELCARD_VERBS: tuple[Verb, ...] = (
     Verb("fuel-card", "issue", "issue a fuel card",
          fuelcard_ops.issue_card, args=(
              arg("--card-code", required=True),
-             arg("--holder", required=True),
-             arg("--monthly-limit-cents", int, required=True),
+             arg("--holder", required=True), arg("--monthly-limit-cents", int, required=True),
              arg("--issued-on", date_arg, required=True))),
     Verb("fuel-card", "transact", "record a transaction",
          fuelcard_ops.transact, with_id=True, args=(
