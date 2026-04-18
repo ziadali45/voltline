@@ -26,8 +26,7 @@ def test_canopy_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> No
 
 def test_canopy_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     canopy = cli_json(db_path, "charging-canopy", "register",
-                      "--site-id", str(cli_network["site"]),
-                      "--label", "Canopy", "--kind", "steel",
+                      "--site-id", str(cli_network["site"]), "--label", "Canopy", "--kind", "steel",
                       "--bays-covered", "4",
                       "--next-inspection-on", "2026-12-10")
     assert canopy["status"] == "sound"
