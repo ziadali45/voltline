@@ -146,6 +146,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `drainage-asset`, `drainage-service`,
 `surface-area`, `surface-defect`,
 `charging-canopy`, `canopy-inspection`,
+`bollard`, `bollard-strike`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
