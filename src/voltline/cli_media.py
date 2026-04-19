@@ -28,8 +28,7 @@ MEDIA_VERBS: tuple[Verb, ...] = (
              arg("--declined", bool_arg, default=False))),
     Verb("media-asset", "register", "register a media asset",
          media_ops.register_asset, args=(
-             arg("--kind", required=True, choices=ASSET_KINDS),
-             arg("--title", required=True),
+             arg("--kind", required=True, choices=ASSET_KINDS), arg("--title", required=True),
              arg("--storage-ref", required=True),
              arg("--rights-expire-on", date_arg, required=True),
              arg("--site-id", int))), sweep_verb("media-asset", "expire", "expire asset rights",
