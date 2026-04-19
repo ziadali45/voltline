@@ -14,8 +14,7 @@ LIFT_VERBS: tuple[Verb, ...] = (
              arg("--next-exam-on", date_arg, required=True))),
     Verb("passenger-lift", "examine", "examine a lift",
          lift_ops.examine_lift, with_id=True, args=(
-             arg("--result", required=True,
-                 choices=EXAM_RESULTS),
+             arg("--result", required=True, choices=EXAM_RESULTS),
              arg("--examiner", required=True),
              arg("--examined-on", date_arg, required=True))),
     period_verb("passenger-lift", "report",

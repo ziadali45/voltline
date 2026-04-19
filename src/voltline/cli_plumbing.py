@@ -10,8 +10,7 @@ PLUMBING_VERBS: tuple[Verb, ...] = (
     Verb("plumbing-job", "raise", "raise a plumbing job",
          plumbing_ops.raise_job, args=(
              SITE_ID_ARG, arg("--kind", required=True, choices=JOB_KINDS),
-             arg("--priority", required=True,
-                 choices=JOB_PRIORITIES),
+             arg("--priority", required=True, choices=JOB_PRIORITIES),
              arg("--raised-on", date_arg, required=True))),
     Verb("plumbing-job", "complete", "complete a plumbing job",
          plumbing_ops.complete_job, with_id=True, args=(

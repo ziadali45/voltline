@@ -14,8 +14,7 @@ PLANTS_VERBS: tuple[Verb, ...] = (
              arg("--installed-on", date_arg, required=True))),
     Verb("indoor-plant", "visit", "maintain a plant",
          plants_ops.visit_plant, with_id=True, args=(
-             arg("--result", required=True,
-                 choices=VISIT_RESULTS),
+             arg("--result", required=True, choices=VISIT_RESULTS),
              arg("--visited-on", date_arg, required=True))),
     period_verb("indoor-plant", "report",
                 "plant visits in a period",
