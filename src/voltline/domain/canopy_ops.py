@@ -35,8 +35,7 @@ def register_canopy(conn: sqlite3.Connection, *, actor: str,
                       site_id=as_int(site, "id"), label=require_text(
                           label, "a canopy carries a label",
                           code="blank_canopy_label"),
-                      kind=kind, status="sound",
-                      bays_covered=bays_covered,
+                      kind=kind, status="sound", bays_covered=bays_covered,
                       next_inspection_on=(
                           next_inspection_on.isoformat()))
 
@@ -76,7 +75,6 @@ def canopy_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     total = sum(int(row["n"]) for row in canopies)
     return {"period": canopy_period, "canopy_count": total,
             "sound_permille": permille_of( sum(int(row["n"]) for row in canopies
-                    if row["status"] == "sound"), total),
-            "bays_covered": sum(int(row["bays"])
+                    if row["status"] == "sound"), total), "bays_covered": sum(int(row["bays"])
                                 for row in canopies),
             "inspection_count": sum(int(row["n"]) for row in inspections)}
