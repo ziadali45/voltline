@@ -35,8 +35,7 @@ def register_bollard(conn: sqlite3.Connection, *, actor: str,
                       location=require_text(
                           location, "a bollard names its location",
                           code="blank_bollard_location"),
-                      kind=kind, status="sound",
-                      installed_on=installed_on.isoformat())
+                      kind=kind, status="sound", installed_on=installed_on.isoformat())
 
 
 def record_strike(conn: sqlite3.Connection, bollard_id: int, *,
@@ -44,8 +43,7 @@ def record_strike(conn: sqlite3.Connection, bollard_id: int, *,
                   struck_on: date) -> Record:
     """Record a vehicle strike on a bollard."""
     if severity not in STRIKE_SEVERITIES:
-        raise ValidationError(f"unknown severity {severity!r}",
-                              code="bad_severity")
+        raise ValidationError(f"unknown severity {severity!r}", code="bad_severity")
     with transaction(conn):
         load(conn, "bollard", bollard_id)
         strike = insert(conn, "bollard_strike", actor,
@@ -68,8 +66,7 @@ def bollards_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         "SELECT severity, COUNT(*) AS n,"
         " SUM(repair_cost_cents) AS cost FROM bollard_strikes"
         " WHERE struck_on >= ? AND struck_on <= ?"
-        " GROUP BY severity",
-        (bollards_period[0], bollards_period[1])).fetchall()
+        " GROUP BY severity", (bollards_period[0], bollards_period[1])).fetchall()
     total = sum(int(row["n"]) for row in bollards)
     return {"period": bollards_period, "bollard_count": total,
             "sound_permille": permille_of(
