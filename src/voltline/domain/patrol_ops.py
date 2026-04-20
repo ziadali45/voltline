@@ -80,8 +80,7 @@ def patrol_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     incidents = conn.execute(
         "SELECT severity, COUNT(*) AS n FROM security_incidents"
         " WHERE occurred_on >= ? AND occurred_on <= ?"
-        " GROUP BY severity",
-        (patrol_period[0], patrol_period[1])).fetchall()
+        " GROUP BY severity", (patrol_period[0], patrol_period[1])).fetchall()
     completed = [row for row in patrols
                  if row["status"] == "completed"]
     return {"period": patrol_period,

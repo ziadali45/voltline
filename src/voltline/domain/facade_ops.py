@@ -52,8 +52,7 @@ def log_defect(conn: sqlite3.Connection, *, actor: str,
         raise ValidationError(f"unknown elevation {elevation!r}",
                               code="bad_elevation")
     if severity not in DEFECT_SEVERITIES:
-        raise ValidationError(f"unknown severity {severity!r}",
-                              code="bad_severity")
+        raise ValidationError(f"unknown severity {severity!r}", code="bad_severity")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "facade_defect", actor,
