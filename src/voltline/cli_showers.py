@@ -14,8 +14,7 @@ SHOWERS_VERBS: tuple[Verb, ...] = (
              arg("--capacity", int, required=True))),
     Verb("staff-room", "clean", "clean a staff room",
          showers_ops.clean_room, with_id=True, args=(
-             arg("--result", required=True,
-                 choices=CLEAN_RESULTS),
+             arg("--result", required=True, choices=CLEAN_RESULTS),
              arg("--cleaner", required=True),
              arg("--cleaned-on", date_arg, required=True))),
     period_verb("staff-room", "report",
