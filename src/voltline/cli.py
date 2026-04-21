@@ -25,6 +25,7 @@ from voltline.cli_audit import AUDIT_VERBS
 from voltline.cli_barrier import BARRIER_VERBS
 from voltline.cli_battery import BATTERY_VERBS
 from voltline.cli_billing_run import BILLING_RUN_VERBS
+from voltline.cli_bollards import BOLLARDS_VERBS
 from voltline.cli_brand import BRAND_VERBS
 from voltline.cli_calibration import CALIBRATION_VERBS
 from voltline.cli_canopy import CANOPY_VERBS
@@ -276,6 +277,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     DRAINAGE_VERBS,
     SURFACING_VERBS,
     CANOPY_VERBS,
+    BOLLARDS_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
