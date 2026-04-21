@@ -9,11 +9,9 @@ from voltline.specs_roof import INSPECTION_RESULTS, ROOF_KINDS
 ROOF_VERBS: tuple[Verb, ...] = (
     Verb("roof-inspection", "record", "record a roof inspection",
          roof_ops.inspect_roof, args=(
-             SITE_ID_ARG,
-             arg("--roof-kind", required=True,
+             SITE_ID_ARG, arg("--roof-kind", required=True,
                  choices=ROOF_KINDS),
-             arg("--result", required=True,
-                 choices=INSPECTION_RESULTS),
+             arg("--result", required=True, choices=INSPECTION_RESULTS),
              arg("--inspector", required=True),
              arg("--inspected-on", date_arg, required=True))),
     Verb("roof-leak", "report", "report a roof leak",
