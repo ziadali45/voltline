@@ -13,8 +13,7 @@ from voltline.store import Record, rid
 
 def test_bollards_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     bollard = bollards_ops.register_bollard(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
-        location="Bay 1", kind="fixed",
+        conn, actor=ACTOR, site_id=rid(network["site"]), location="Bay 1", kind="fixed",
         installed_on=date(2024, 1, 10))
     strike = bollards_ops.record_strike(
         conn, rid(bollard), actor=ACTOR, severity="bent",
