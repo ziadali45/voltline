@@ -19,8 +19,7 @@ SURFACING_VERBS: tuple[Verb, ...] = (
     Verb("surface-area", "report-defect", "report a defect",
          surfacing_ops.report_defect, with_id=True, args=(
              arg("--kind", required=True, choices=DEFECT_KINDS),
-             arg("--priority", required=True,
-                 choices=DEFECT_PRIORITIES),
+             arg("--priority", required=True, choices=DEFECT_PRIORITIES),
              arg("--reported-on", date_arg, required=True))),
     Verb("surface-defect", "patch", "patch a defect",
          surfacing_ops.patch_defect, with_id=True, args=(
