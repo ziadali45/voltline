@@ -14,8 +14,7 @@ STRIKE_SEVERITIES = ("scuff", "bent", "destroyed")
 
 BOLLARD = entity(
     "bollard", "bollards", "A protective bollard.",
-    ref_to("site"),
-    text("location", required=True, max_length=200),
+    ref_to("site"), text("location", required=True, max_length=200),
     enum("kind", BOLLARD_KINDS, required=True, indexed=True),
     status(BOLLARD_STATUSES, "sound"),
     day("installed_on", required=True))
