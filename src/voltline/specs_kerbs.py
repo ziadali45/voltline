@@ -14,8 +14,7 @@ REPAIR_KINDS = ("reset", "replace", "patch")
 
 KERB_SECTION = entity(
     "kerb_section", "kerb_sections", "A kerb or wheel stop run.",
-    ref_to("site"),
-    text("location", required=True, max_length=200),
+    ref_to("site"), text("location", required=True, max_length=200),
     enum("kind", KERB_KINDS, required=True, indexed=True),
     status(KERB_STATUSES, "sound"),
     integer("length_m", required=True, minimum=1))

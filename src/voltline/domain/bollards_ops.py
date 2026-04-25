@@ -31,8 +31,7 @@ def register_bollard(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "bollard", actor,
-                      site_id=as_int(site, "id"),
-                      location=require_text(
+                      site_id=as_int(site, "id"), location=require_text(
                           location, "a bollard names its location",
                           code="blank_bollard_location"),
                       kind=kind, status="sound", installed_on=installed_on.isoformat())
@@ -69,9 +68,7 @@ def bollards_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " GROUP BY severity", (bollards_period[0], bollards_period[1])).fetchall()
     total = sum(int(row["n"]) for row in bollards)
     return {"period": bollards_period, "bollard_count": total,
-            "sound_permille": permille_of(
-                sum(int(row["n"]) for row in bollards
+            "sound_permille": permille_of( sum(int(row["n"]) for row in bollards
                     if row["status"] == "sound"), total),
             "strike_count": sum(int(row["n"]) for row in strikes),
-            "repair_cost_cents": sum(int(row["cost"])
-                                     for row in strikes)}
+            "repair_cost_cents": sum(int(row["cost"]) for row in strikes)}
