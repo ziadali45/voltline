@@ -79,6 +79,7 @@ from voltline.cli_insights import INSIGHT_VERBS
 from voltline.cli_install import INSTALL_VERBS
 from voltline.cli_insurance import INSURANCE_VERBS
 from voltline.cli_itops import ITOPS_VERBS
+from voltline.cli_kerbs import KERBS_VERBS
 from voltline.cli_land import LAND_VERBS
 from voltline.cli_lease import LEASE_VERBS
 from voltline.cli_legal import LEGAL_VERBS
@@ -278,6 +279,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     SURFACING_VERBS,
     CANOPY_VERBS,
     BOLLARDS_VERBS,
+    KERBS_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
