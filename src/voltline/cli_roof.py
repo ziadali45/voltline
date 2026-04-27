@@ -12,8 +12,7 @@ ROOF_VERBS: tuple[Verb, ...] = (
              SITE_ID_ARG, arg("--roof-kind", required=True,
                  choices=ROOF_KINDS),
              arg("--result", required=True, choices=INSPECTION_RESULTS),
-             arg("--inspector", required=True),
-             arg("--inspected-on", date_arg, required=True))),
+             arg("--inspector", required=True), arg("--inspected-on", date_arg, required=True))),
     Verb("roof-leak", "report", "report a roof leak",
          roof_ops.report_leak, args=(
              SITE_ID_ARG, arg("--location", required=True),
