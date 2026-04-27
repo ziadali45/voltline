@@ -18,8 +18,7 @@ CANOPY_VERBS: tuple[Verb, ...] = (
          canopy_ops.inspect_canopy, with_id=True, args=(
              arg("--result", required=True,
                  choices=INSPECTION_RESULTS),
-             arg("--inspector", required=True),
-             arg("--inspected-on", date_arg, required=True))),
+             arg("--inspector", required=True), arg("--inspected-on", date_arg, required=True))),
     period_verb("charging-canopy", "report",
                 "canopy inspections in a period",
                 canopy_ops.canopy_report),
