@@ -12,8 +12,7 @@ from voltline.store import Record, rid
 
 
 def test_extinguisher_condemned(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    unit = extinguisher_ops.register_extinguisher(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    unit = extinguisher_ops.register_extinguisher( conn, actor=ACTOR, site_id=rid(network["site"]),
         location="Workshop", agent="powder", size_kg=6,
         next_service_on=date(2026, 12, 10))
     extinguisher_ops.service_extinguisher(

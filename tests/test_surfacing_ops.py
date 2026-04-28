@@ -12,8 +12,7 @@ from voltline.store import Record, rid
 
 
 def test_surfacing_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    area = surfacing_ops.register_area(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    area = surfacing_ops.register_area( conn, actor=ACTOR, site_id=rid(network["site"]),
         label="Forecourt", kind="tarmac", area_sqm=800)
     defect = surfacing_ops.report_defect(
         conn, rid(area), actor=ACTOR, kind="pothole",

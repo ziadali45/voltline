@@ -12,12 +12,10 @@ from voltline.store import Record, rid
 
 
 def test_roof_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    roof_ops.inspect_roof(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    roof_ops.inspect_roof( conn, actor=ACTOR, site_id=rid(network["site"]),
         roof_kind="flat", result="leaking", inspector="Ana",
         inspected_on=date(2026, 12, 10))
-    leak = roof_ops.report_leak(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    leak = roof_ops.report_leak( conn, actor=ACTOR, site_id=rid(network["site"]),
         location="Above office", reported_on=date(2026, 12, 10))
     roof_ops.repair_leak(conn, rid(leak), actor=ACTOR,
                          repair_cost_cents=40_000)
