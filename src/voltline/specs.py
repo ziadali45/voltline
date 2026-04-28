@@ -59,6 +59,7 @@ from voltline.specs_experiment import EXPERIMENT_ENTITIES
 from voltline.specs_extinguisher import EXTINGUISHER_ENTITIES
 from voltline.specs_facade import FACADE_ENTITIES
 from voltline.specs_facilities import FACILITIES_ENTITIES
+from voltline.specs_fences import FENCES_ENTITIES
 from voltline.specs_finance import FINANCE_ENTITIES
 from voltline.specs_firstaid import FIRSTAID_ENTITIES
 from voltline.specs_fleet import FLEET_ENTITIES
@@ -263,6 +264,7 @@ ENTITIES: tuple[Entity, ...] = (
     *CANOPY_ENTITIES,
     *BOLLARDS_ENTITIES,
     *KERBS_ENTITIES,
+    *FENCES_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
