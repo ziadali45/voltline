@@ -12,8 +12,7 @@ from voltline.store import Record, rid
 
 
 def test_showers_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    room = showers_ops.register_room(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    room = showers_ops.register_room( conn, actor=ACTOR, site_id=rid(network["site"]),
         label="Shower 1", kind="shower", capacity=4)
     showers_ops.clean_room(
         conn, rid(room), actor=ACTOR, result="fault_found",

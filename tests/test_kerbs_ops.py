@@ -12,8 +12,7 @@ from voltline.store import Record, rid
 
 
 def test_kerbs_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    section = kerbs_ops.register_section(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    section = kerbs_ops.register_section( conn, actor=ACTOR, site_id=rid(network["site"]),
         location="Bay 1", kind="wheel_stop", length_m=12)
     kerbs_ops.report_damage(conn, rid(section), actor=ACTOR)
     kerbs_ops.repair_section(

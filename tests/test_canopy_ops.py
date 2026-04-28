@@ -12,8 +12,7 @@ from voltline.store import Record, rid
 
 
 def test_canopy_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    canopy = canopy_ops.register_canopy(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    canopy = canopy_ops.register_canopy( conn, actor=ACTOR, site_id=rid(network["site"]),
         label="Bay canopy", kind="solar", bays_covered=6,
         next_inspection_on=date(2026, 12, 10))
     canopy_ops.inspect_canopy(
