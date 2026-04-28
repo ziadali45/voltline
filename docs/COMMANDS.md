@@ -148,6 +148,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `charging-canopy`, `canopy-inspection`,
 `bollard`, `bollard-strike`,
 `kerb-section`, `kerb-repair`,
+`fence-section`, `fence-repair`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
