@@ -24,8 +24,7 @@ FENCE_SECTION = entity(
 FENCE_REPAIR = entity(
     "fence_repair", "fence_repairs", "A fence repair.",
     ref_to("fence_section"),
-    enum("kind", REPAIR_KINDS, required=True),
-    day("repaired_on", required=True, indexed=True),
+    enum("kind", REPAIR_KINDS, required=True), day("repaired_on", required=True, indexed=True),
     cents("cost_cents", required=True, minimum=0))
 
 FENCES_ENTITIES = (FENCE_SECTION, FENCE_REPAIR)

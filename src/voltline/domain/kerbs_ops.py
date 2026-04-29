@@ -31,10 +31,8 @@ def register_section(conn: sqlite3.Connection, *, actor: str,
         site = load(conn, "site", site_id)
         return insert(conn, "kerb_section", actor,
                       site_id=as_int(site, "id"), location=require_text(
-                          location, "a section names its location",
-                          code="blank_kerb_location"),
-                      kind=kind, status="sound",
-                      length_m=length_m)
+                          location, "a section names its location", code="blank_kerb_location"),
+                      kind=kind, status="sound", length_m=length_m)
 
 
 def report_damage(conn: sqlite3.Connection, section_id: int, *,
@@ -53,14 +51,12 @@ def repair_section(conn: sqlite3.Connection, section_id: int, *,
                    cost_cents: int) -> Record:
     """Repair a kerb section."""
     if kind not in REPAIR_KINDS:
-        raise ValidationError(f"unknown repair kind {kind!r}",
-                              code="bad_repair_kind")
+        raise ValidationError(f"unknown repair kind {kind!r}", code="bad_repair_kind")
     with transaction(conn):
         load(conn, "kerb_section", section_id)
         repair = insert(conn, "kerb_repair", actor,
                         kerb_section_id=section_id, kind=kind,
-                        repaired_on=repaired_on.isoformat(),
-                        cost_cents=cost_cents)
+                        repaired_on=repaired_on.isoformat(), cost_cents=cost_cents)
         apply(conn, "kerb_section", section_id, actor,
               status="sound")
         return repair
@@ -75,8 +71,7 @@ def kerbs_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     repairs = conn.execute(
         "SELECT kind, COUNT(*) AS n, SUM(cost_cents) AS cost"
         " FROM kerb_repairs WHERE repaired_on >= ?"
-        " AND repaired_on <= ? GROUP BY kind",
-        (kerbs_period[0], kerbs_period[1])).fetchall()
+        " AND repaired_on <= ? GROUP BY kind", (kerbs_period[0], kerbs_period[1])).fetchall()
     total = sum(int(row["n"]) for row in sections)
     return {"period": kerbs_period, "section_count": total,
             "sound_permille": permille_of( sum(int(row["n"]) for row in sections
