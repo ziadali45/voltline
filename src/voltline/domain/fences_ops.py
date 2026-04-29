@@ -32,10 +32,8 @@ def register_section(conn: sqlite3.Connection, *, actor: str,
         return insert(conn, "fence_section", actor,
                       site_id=as_int(site, "id"),
                       location=require_text(
-                          location, "a section names its location",
-                          code="blank_fence_location"),
-                      kind=kind, status="sound",
-                      length_m=length_m)
+                          location, "a section names its location", code="blank_fence_location"),
+                      kind=kind, status="sound", length_m=length_m)
 
 
 def report_breach(conn: sqlite3.Connection, section_id: int, *,
@@ -54,14 +52,12 @@ def repair_section(conn: sqlite3.Connection, section_id: int, *,
                    cost_cents: int) -> Record:
     """Repair a fence section."""
     if kind not in REPAIR_KINDS:
-        raise ValidationError(f"unknown repair kind {kind!r}",
-                              code="bad_repair_kind")
+        raise ValidationError(f"unknown repair kind {kind!r}", code="bad_repair_kind")
     with transaction(conn):
         load(conn, "fence_section", section_id)
         repair = insert(conn, "fence_repair", actor,
                         fence_section_id=section_id, kind=kind,
-                        repaired_on=repaired_on.isoformat(),
-                        cost_cents=cost_cents)
+                        repaired_on=repaired_on.isoformat(), cost_cents=cost_cents)
         apply(conn, "fence_section", section_id, actor,
               status="sound",
               last_inspected_on=repaired_on.isoformat())
@@ -77,14 +73,11 @@ def fences_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     repairs = conn.execute(
         "SELECT kind, COUNT(*) AS n, SUM(cost_cents) AS cost"
         " FROM fence_repairs WHERE repaired_on >= ?"
-        " AND repaired_on <= ? GROUP BY kind",
-        (fences_period[0], fences_period[1])).fetchall()
+        " AND repaired_on <= ? GROUP BY kind", (fences_period[0], fences_period[1])).fetchall()
     total = sum(int(row["n"]) for row in sections)
     return {"period": fences_period, "section_count": total,
             "sound_permille": permille_of(
                 sum(int(row["n"]) for row in sections
-                    if row["status"] == "sound"), total),
-            "length_m": sum(int(row["length"])
-                            for row in sections),
-            "repair_cost_cents": sum(int(row["cost"])
+                    if row["status"] == "sound"), total), "length_m": sum(int(row["length"])
+                            for row in sections), "repair_cost_cents": sum(int(row["cost"])
                                      for row in repairs)}
