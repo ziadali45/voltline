@@ -22,8 +22,7 @@ KERB_SECTION = entity(
 KERB_REPAIR = entity(
     "kerb_repair", "kerb_repairs", "A kerb repair.",
     ref_to("kerb_section"),
-    enum("kind", REPAIR_KINDS, required=True),
-    day("repaired_on", required=True, indexed=True),
+    enum("kind", REPAIR_KINDS, required=True), day("repaired_on", required=True, indexed=True),
     cents("cost_cents", required=True, minimum=0))
 
 KERBS_ENTITIES = (KERB_SECTION, KERB_REPAIR)
