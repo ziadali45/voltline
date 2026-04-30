@@ -62,6 +62,7 @@ from voltline.cli_experiment import EXPERIMENT_VERBS
 from voltline.cli_extinguisher import EXTINGUISHER_VERBS
 from voltline.cli_facade import FACADE_VERBS
 from voltline.cli_facilities import FACILITIES_VERBS
+from voltline.cli_fences import FENCES_VERBS
 from voltline.cli_finance import FINANCE_VERBS
 from voltline.cli_firstaid import FIRSTAID_VERBS
 from voltline.cli_fleet import FLEET_VERBS
@@ -280,6 +281,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     CANOPY_VERBS,
     BOLLARDS_VERBS,
     KERBS_VERBS,
+    FENCES_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
