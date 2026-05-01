@@ -35,8 +35,7 @@ def register_section(conn: sqlite3.Connection, *, actor: str,
                       kind=kind, status="sound", length_m=length_m)
 
 
-def report_damage(conn: sqlite3.Connection, section_id: int, *,
-                  actor: str) -> Record:
+def report_damage(conn: sqlite3.Connection, section_id: int, *, actor: str) -> Record:
     """Mark a kerb section damaged."""
     with transaction(conn):
         section = load(conn, "kerb_section", section_id)
