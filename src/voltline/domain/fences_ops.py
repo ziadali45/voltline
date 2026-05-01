@@ -36,8 +36,7 @@ def register_section(conn: sqlite3.Connection, *, actor: str,
                       kind=kind, status="sound", length_m=length_m)
 
 
-def report_breach(conn: sqlite3.Connection, section_id: int, *,
-                  actor: str) -> Record:
+def report_breach(conn: sqlite3.Connection, section_id: int, *, actor: str) -> Record:
     """Mark a fence section breached."""
     with transaction(conn):
         section = load(conn, "fence_section", section_id)
