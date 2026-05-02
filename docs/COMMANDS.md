@@ -149,6 +149,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `bollard`, `bollard-strike`,
 `kerb-section`, `kerb-repair`,
 `fence-section`, `fence-repair`,
+`outdoor-item`, `item-repair`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
