@@ -18,8 +18,7 @@ KERBS_VERBS: tuple[Verb, ...] = (
          kerbs_ops.repair_section, with_id=True, args=(
              arg("--kind", required=True, choices=REPAIR_KINDS),
              arg("--repaired-on", date_arg, required=True),
-             arg("--cost-cents", int, required=True))),
-    period_verb("kerb-section", "report",
+             arg("--cost-cents", int, required=True))), period_verb("kerb-section", "report",
                 "kerb repairs in a period",
                 kerbs_ops.kerbs_report),
 )

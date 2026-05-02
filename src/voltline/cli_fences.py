@@ -18,8 +18,7 @@ FENCES_VERBS: tuple[Verb, ...] = (
          fences_ops.repair_section, with_id=True, args=(
              arg("--kind", required=True, choices=REPAIR_KINDS),
              arg("--repaired-on", date_arg, required=True),
-             arg("--cost-cents", int, required=True))),
-    period_verb("fence-section", "report",
+             arg("--cost-cents", int, required=True))), period_verb("fence-section", "report",
                 "fence repairs in a period",
                 fences_ops.fences_report),
 )
