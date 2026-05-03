@@ -12,8 +12,7 @@ from voltline.store import Record, rid
 
 
 def test_fences_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    section = fences_ops.register_section(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    section = fences_ops.register_section( conn, actor=ACTOR, site_id=rid(network["site"]),
         location="North boundary", kind="palisade", length_m=60)
     fences_ops.report_breach(conn, rid(section), actor=ACTOR)
     fences_ops.repair_section(
