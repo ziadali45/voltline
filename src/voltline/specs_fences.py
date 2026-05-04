@@ -14,8 +14,7 @@ REPAIR_KINDS = ("patch", "panel_replace", "clear_vegetation")
 
 FENCE_SECTION = entity(
     "fence_section", "fence_sections", "A perimeter fence run.",
-    ref_to("site"),
-    text("location", required=True, max_length=200),
+    ref_to("site"), text("location", required=True, max_length=200),
     enum("kind", FENCE_KINDS, required=True, indexed=True),
     status(FENCE_STATUSES, "sound"),
     integer("length_m", required=True, minimum=1),

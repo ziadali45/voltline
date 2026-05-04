@@ -25,13 +25,11 @@ def register_item(conn: sqlite3.Connection, *, actor: str,
                   installed_on: date) -> Record:
     """Register an outdoor furniture item."""
     if kind not in ITEM_KINDS:
-        raise ValidationError(f"unknown item kind {kind!r}",
-                              code="bad_item_kind")
+        raise ValidationError(f"unknown item kind {kind!r}", code="bad_item_kind")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "outdoor_item", actor,
-                      site_id=as_int(site, "id"),
-                      location=require_text(
+                      site_id=as_int(site, "id"), location=require_text(
                           location, "an item names its location",
                           code="blank_item_location"),
                       kind=kind, status="sound",
@@ -80,8 +78,7 @@ def furniture_report(conn: sqlite3.Connection, start: date, end: date) -> Record
         (furniture_period[0], furniture_period[1])).fetchall()
     total = sum(int(row["n"]) for row in items)
     return {"period": furniture_period, "item_count": total,
-            "sound_permille": permille_of(
-                sum(int(row["n"]) for row in items
+            "sound_permille": permille_of( sum(int(row["n"]) for row in items
                     if row["status"] == "sound"), total),
             "repair_count": sum(int(row["n"]) for row in repairs),
             "repair_cost_cents": sum(int(row["cost"])
