@@ -14,10 +14,8 @@ REPAIR_KINDS = ("patch", "replace_slats", "repaint", "replace")
 
 OUTDOOR_ITEM = entity(
     "outdoor_item", "outdoor_items", "An outdoor furniture item.",
-    ref_to("site"),
-    text("location", required=True, max_length=200),
-    enum("kind", ITEM_KINDS, required=True, indexed=True),
-    status(ITEM_STATUSES, "sound"),
+    ref_to("site"), text("location", required=True, max_length=200),
+    enum("kind", ITEM_KINDS, required=True, indexed=True), status(ITEM_STATUSES, "sound"),
     day("installed_on", required=True))
 
 ITEM_REPAIR = entity(

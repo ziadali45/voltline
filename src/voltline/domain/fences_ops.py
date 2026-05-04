@@ -30,8 +30,7 @@ def register_section(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "fence_section", actor,
-                      site_id=as_int(site, "id"),
-                      location=require_text(
+                      site_id=as_int(site, "id"), location=require_text(
                           location, "a section names its location", code="blank_fence_location"),
                       kind=kind, status="sound", length_m=length_m)
 
@@ -75,8 +74,7 @@ def fences_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " AND repaired_on <= ? GROUP BY kind", (fences_period[0], fences_period[1])).fetchall()
     total = sum(int(row["n"]) for row in sections)
     return {"period": fences_period, "section_count": total,
-            "sound_permille": permille_of(
-                sum(int(row["n"]) for row in sections
+            "sound_permille": permille_of( sum(int(row["n"]) for row in sections
                     if row["status"] == "sound"), total), "length_m": sum(int(row["length"])
                             for row in sections), "repair_cost_cents": sum(int(row["cost"])
                                      for row in repairs)}

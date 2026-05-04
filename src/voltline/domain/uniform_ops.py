@@ -29,8 +29,7 @@ def stock_item(conn: sqlite3.Connection, *, actor: str, kind: str,
                expires_on: date | None = None) -> Record:
     """Add PPE stock of a kind and size."""
     if kind not in ITEM_KINDS:
-        raise ValidationError(f"unknown item kind {kind!r}",
-                              code="bad_item_kind")
+        raise ValidationError(f"unknown item kind {kind!r}", code="bad_item_kind")
     if quantity < 1:
         raise ValidationError("stock quantity is at least one",
                               code="bad_stock_quantity")
