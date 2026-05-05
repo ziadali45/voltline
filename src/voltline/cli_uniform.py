@@ -16,8 +16,7 @@ from voltline.specs_uniform import ITEM_KINDS
 UNIFORM_VERBS: tuple[Verb, ...] = (
     Verb("ppe-item", "stock", "add PPE stock",
          uniform_ops.stock_item, args=(
-             arg("--kind", required=True, choices=ITEM_KINDS),
-             arg("--size", required=True),
+             arg("--kind", required=True, choices=ITEM_KINDS), arg("--size", required=True),
              arg("--quantity", int, required=True),
              arg("--expires-on", date_arg))), Verb("ppe-item", "issue", "issue PPE to staff",
          uniform_ops.issue_ppe, with_id=True, args=(
