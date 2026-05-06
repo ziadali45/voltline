@@ -150,6 +150,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `kerb-section`, `kerb-repair`,
 `fence-section`, `fence-repair`,
 `outdoor-item`, `item-repair`,
+`flagpole`, `flag-replacement`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
