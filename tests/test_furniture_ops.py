@@ -12,8 +12,7 @@ from voltline.store import Record, rid
 
 
 def test_furniture_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    item = furniture_ops.register_item(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    item = furniture_ops.register_item( conn, actor=ACTOR, site_id=rid(network["site"]),
         location="Waiting area", kind="bench",
         installed_on=date(2024, 1, 10))
     furniture_ops.report_damage(conn, rid(item), actor=ACTOR)
