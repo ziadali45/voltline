@@ -52,8 +52,7 @@ def replace_lamp(conn: sqlite3.Connection, luminaire_id: int, *,
                  replaced_on: date) -> Record:
     """Replace a lamp and return the fitting to working."""
     if reason not in REPLACEMENT_REASONS:
-        raise ValidationError(f"unknown reason {reason!r}",
-                              code="bad_replacement_reason")
+        raise ValidationError(f"unknown reason {reason!r}", code="bad_replacement_reason")
     if new_lamp not in LAMP_KINDS:
         raise ValidationError(f"unknown lamp kind {new_lamp!r}",
                               code="bad_lamp_kind")
@@ -84,5 +83,4 @@ def lighting_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "working_permille": permille_of( sum(int(row["n"]) for row in fittings
                     if row["status"] == "working"), total), "connected_watts": sum(int(row["watts"])
                                    for row in fittings),
-            "replacement_count": sum(int(row["n"])
-                                     for row in replacements)}
+            "replacement_count": sum(int(row["n"]) for row in replacements)}
