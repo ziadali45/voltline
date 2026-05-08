@@ -23,8 +23,7 @@ LUMINAIRE = entity(
 LAMP_REPLACEMENT = entity(
     "lamp_replacement", "lamp_replacements",
     "A lamp replacement.", ref_to("luminaire"),
-    enum("reason", REPLACEMENT_REASONS, required=True),
-    enum("new_lamp", LAMP_KINDS, required=True),
+    enum("reason", REPLACEMENT_REASONS, required=True), enum("new_lamp", LAMP_KINDS, required=True),
     day("replaced_on", required=True, indexed=True))
 
 LIGHTING_ENTITIES = (LUMINAIRE, LAMP_REPLACEMENT)
