@@ -26,7 +26,6 @@ def test_flags_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
 
 def test_flags_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     pole = cli_json(db_path, "flagpole", "register",
-                    "--site-id", str(cli_network["site"]),
-                    "--location", "Yard", "--height-m", "6",
+                    "--site-id", str(cli_network["site"]), "--location", "Yard", "--height-m", "6",
                     "--current-flag", "safety")
     assert pole["status"] == "sound"

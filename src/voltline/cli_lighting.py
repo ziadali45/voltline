@@ -17,8 +17,7 @@ LIGHTING_VERBS: tuple[Verb, ...] = (
          lighting_ops.report_failure, with_id=True),
     Verb("luminaire", "replace-lamp", "replace a lamp",
          lighting_ops.replace_lamp, with_id=True, args=(
-             arg("--reason", required=True,
-                 choices=REPLACEMENT_REASONS),
+             arg("--reason", required=True, choices=REPLACEMENT_REASONS),
              arg("--new-lamp", required=True,
                  choices=LAMP_KINDS),
              arg("--replaced-on", date_arg, required=True))),
