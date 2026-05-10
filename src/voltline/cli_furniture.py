@@ -18,8 +18,7 @@ FURNITURE_VERBS: tuple[Verb, ...] = (
          furniture_ops.repair_item, with_id=True, args=(
              arg("--kind", required=True, choices=REPAIR_KINDS),
              arg("--repaired-on", date_arg, required=True),
-             arg("--cost-cents", int, required=True))),
-    period_verb("outdoor-item", "report",
+             arg("--cost-cents", int, required=True))), period_verb("outdoor-item", "report",
                 "item repairs in a period",
                 furniture_ops.furniture_report),
 )
