@@ -133,6 +133,7 @@ from voltline.specs_technician import TECHNICIAN_ENTITIES
 from voltline.specs_tender import TENDER_ENTITIES
 from voltline.specs_terminal import TERMINAL_ENTITIES
 from voltline.specs_timesheet import TIMESHEET_ENTITIES
+from voltline.specs_totem import TOTEM_ENTITIES
 from voltline.specs_tours import TOUR_ENTITIES
 from voltline.specs_training import TRAINING_ENTITIES
 from voltline.specs_uniform import UNIFORM_ENTITIES
@@ -269,6 +270,7 @@ ENTITIES: tuple[Entity, ...] = (
     *FENCES_ENTITIES,
     *FURNITURE_ENTITIES,
     *FLAGS_ENTITIES,
+    *TOTEM_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
