@@ -12,8 +12,7 @@ from voltline.store import Record, rid
 
 
 def test_flags_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    pole = flags_ops.register_pole(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    pole = flags_ops.register_pole( conn, actor=ACTOR, site_id=rid(network["site"]),
         location="Entrance", height_m=8, current_flag="brand")
     flags_ops.replace_flag(
         conn, rid(pole), actor=ACTOR, reason="faded",
