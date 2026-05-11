@@ -151,6 +151,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `fence-section`, `fence-repair`,
 `outdoor-item`, `item-repair`,
 `flagpole`, `flag-replacement`,
+`price-totem`, `totem-update`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
