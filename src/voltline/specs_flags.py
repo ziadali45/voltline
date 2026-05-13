@@ -14,8 +14,7 @@ REPLACEMENT_REASONS = ("faded", "torn", "rebrand", "storm")
 
 FLAGPOLE = entity(
     "flagpole", "flagpoles", "A site flagpole.",
-    ref_to("site"),
-    text("location", required=True, max_length=200), status(POLE_STATUSES, "sound"),
+    ref_to("site"), text("location", required=True, max_length=200), status(POLE_STATUSES, "sound"),
     integer("height_m", required=True, minimum=1),
     enum("current_flag", FLAG_KINDS, required=True))
 

@@ -29,8 +29,7 @@ def register_pole(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "flagpole", actor,
-                      site_id=as_int(site, "id"),
-                      location=require_text(
+                      site_id=as_int(site, "id"), location=require_text(
                           location, "a pole names its location",
                           code="blank_pole_location"),
                       status="sound", height_m=height_m,

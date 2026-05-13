@@ -30,8 +30,7 @@ def register_totem(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "price_totem", actor,
-                      site_id=as_int(site, "id"),
-                      location=require_text(
+                      site_id=as_int(site, "id"), location=require_text(
                           location, "a totem names its location",
                           code="blank_totem_location"),
                       display=display, status="working",
@@ -69,8 +68,7 @@ def totem_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     updates = conn.execute(
         "SELECT reason, COUNT(*) AS n FROM totem_updates"
         " WHERE updated_on >= ? AND updated_on <= ?"
-        " GROUP BY reason",
-        (totem_period[0], totem_period[1])).fetchall()
+        " GROUP BY reason", (totem_period[0], totem_period[1])).fetchall()
     total = sum(int(row["n"]) for row in totems)
     return {"period": totem_period, "totem_count": total,
             "working_permille": permille_of(
