@@ -134,6 +134,7 @@ from voltline.cli_technician import TECHNICIAN_VERBS
 from voltline.cli_tender import TENDER_VERBS
 from voltline.cli_terminal import TERMINAL_VERBS
 from voltline.cli_timesheet import TIMESHEET_VERBS
+from voltline.cli_totem import TOTEM_VERBS
 from voltline.cli_tours import TOUR_VERBS
 from voltline.cli_training import TRAINING_VERBS
 from voltline.cli_uniform import UNIFORM_VERBS
@@ -286,6 +287,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     FENCES_VERBS,
     FURNITURE_VERBS,
     FLAGS_VERBS,
+    TOTEM_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
