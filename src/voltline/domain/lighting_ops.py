@@ -76,8 +76,7 @@ def lighting_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     replacements = conn.execute(
         "SELECT reason, COUNT(*) AS n FROM lamp_replacements"
         " WHERE replaced_on >= ? AND replaced_on <= ?"
-        " GROUP BY reason",
-        (lighting_period[0], lighting_period[1])).fetchall()
+        " GROUP BY reason", (lighting_period[0], lighting_period[1])).fetchall()
     total = sum(int(row["n"]) for row in fittings)
     return {"period": lighting_period, "fitting_count": total,
             "working_permille": permille_of( sum(int(row["n"]) for row in fittings
