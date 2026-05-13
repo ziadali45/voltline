@@ -9,8 +9,7 @@ from voltline.specs_totem import DISPLAY_KINDS, UPDATE_REASONS
 TOTEM_VERBS: tuple[Verb, ...] = (
     Verb("price-totem", "register", "register a price totem",
          totem_ops.register_totem, args=(
-             SITE_ID_ARG, arg("--location", required=True),
-             arg("--display", required=True,
+             SITE_ID_ARG, arg("--location", required=True), arg("--display", required=True,
                  choices=DISPLAY_KINDS),
              arg("--displayed-cents-per-kwh", int,
                  required=True),
