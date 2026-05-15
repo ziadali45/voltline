@@ -24,6 +24,7 @@ from voltline.specs_battery import BATTERY_ENTITIES
 from voltline.specs_billing_run import BILLING_RUN_ENTITIES
 from voltline.specs_bollards import BOLLARDS_ENTITIES
 from voltline.specs_brand import BRAND_ENTITIES
+from voltline.specs_cables import CABLES_ENTITIES
 from voltline.specs_calibration import CALIBRATION_ENTITIES
 from voltline.specs_canopy import CANOPY_ENTITIES
 from voltline.specs_carbon import CARBON_ENTITIES
@@ -271,6 +272,7 @@ ENTITIES: tuple[Entity, ...] = (
     *FURNITURE_ENTITIES,
     *FLAGS_ENTITIES,
     *TOTEM_ENTITIES,
+    *CABLES_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
