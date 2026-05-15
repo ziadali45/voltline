@@ -152,6 +152,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `outdoor-item`, `item-repair`,
 `flagpole`, `flag-replacement`,
 `price-totem`, `totem-update`,
+`charging-cable`, `cable-inspection`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
