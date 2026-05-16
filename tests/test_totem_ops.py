@@ -12,8 +12,7 @@ from voltline.store import Record, rid
 
 
 def test_totem_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    totem = totem_ops.register_totem(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    totem = totem_ops.register_totem( conn, actor=ACTOR, site_id=rid(network["site"]),
         location="Forecourt", display="led",
         displayed_cents_per_kwh=55,
         installed_on=date(2024, 1, 10))
