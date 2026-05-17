@@ -53,8 +53,7 @@ def examine_lift(conn: sqlite3.Connection, lift_id: int, *,
                       examined_on=examined_on.isoformat())
         apply(conn, "passenger_lift", lift_id, actor,
               status="out_of_service" if result == "fail"
-              else "in_service",
-              next_exam_on=(examined_on + timedelta(
+              else "in_service", next_exam_on=(examined_on + timedelta(
                   days=EXAM_INTERVAL_DAYS)).isoformat())
         return exam
 

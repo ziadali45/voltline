@@ -64,8 +64,7 @@ def inspect_sign(conn: sqlite3.Connection, sign_id: int, *,
     if not 0 <= score <= 100:
         raise ValidationError("score sits outside 0..100", code="bad_sign_score")
     named_inspector = require_text(
-        inspector, "an inspection names its inspector",
-        code="blank_inspector")
+        inspector, "an inspection names its inspector", code="blank_inspector")
     with transaction(conn):
         sign = load(conn, "site_sign", sign_id)
         require_status(sign, "site_sign", ("installed", "damaged"),

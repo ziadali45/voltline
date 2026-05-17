@@ -79,8 +79,7 @@ def cooler_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (cooler_period[0], cooler_period[1])).fetchone()
     total = sum(int(row["n"]) for row in coolers)
     return {"period": cooler_period, "cooler_count": total,
-            "in_service_permille": permille_of(
-                sum(int(row["n"]) for row in coolers
+            "in_service_permille": permille_of( sum(int(row["n"]) for row in coolers
                     if row["status"] == "in_service"), total),
             "bottles_in_stock": sum(int(row["stock"])
                                     for row in coolers),
