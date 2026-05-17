@@ -17,8 +17,7 @@ FENCE_SECTION = entity(
     ref_to("site"), text("location", required=True, max_length=200),
     enum("kind", FENCE_KINDS, required=True, indexed=True),
     status(FENCE_STATUSES, "sound"),
-    integer("length_m", required=True, minimum=1),
-    day("last_inspected_on", protected=True))
+    integer("length_m", required=True, minimum=1), day("last_inspected_on", protected=True))
 
 FENCE_REPAIR = entity(
     "fence_repair", "fence_repairs", "A fence repair.",
