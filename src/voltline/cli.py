@@ -27,6 +27,7 @@ from voltline.cli_battery import BATTERY_VERBS
 from voltline.cli_billing_run import BILLING_RUN_VERBS
 from voltline.cli_bollards import BOLLARDS_VERBS
 from voltline.cli_brand import BRAND_VERBS
+from voltline.cli_cables import CABLES_VERBS
 from voltline.cli_calibration import CALIBRATION_VERBS
 from voltline.cli_canopy import CANOPY_VERBS
 from voltline.cli_carbon import CARBON_VERBS
@@ -288,6 +289,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     FURNITURE_VERBS,
     FLAGS_VERBS,
     TOTEM_VERBS,
+    CABLES_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
