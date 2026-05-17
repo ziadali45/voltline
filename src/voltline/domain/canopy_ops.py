@@ -36,8 +36,7 @@ def register_canopy(conn: sqlite3.Connection, *, actor: str,
                           label, "a canopy carries a label",
                           code="blank_canopy_label"),
                       kind=kind, status="sound", bays_covered=bays_covered,
-                      next_inspection_on=(
-                          next_inspection_on.isoformat()))
+                      next_inspection_on=( next_inspection_on.isoformat()))
 
 
 def inspect_canopy(conn: sqlite3.Connection, canopy_id: int, *,

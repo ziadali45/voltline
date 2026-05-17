@@ -38,8 +38,7 @@ def register_cable(conn: sqlite3.Connection, *, actor: str,
                       connector=connector,
                       status="in_service", length_m=length_m,
                       installed_on=installed_on.isoformat(),
-                      next_inspection_on=(
-                          next_inspection_on.isoformat()))
+                      next_inspection_on=( next_inspection_on.isoformat()))
 
 
 def inspect_cable(conn: sqlite3.Connection, cable_id: int, *,
@@ -55,16 +54,13 @@ def inspect_cable(conn: sqlite3.Connection, cable_id: int, *,
             conn, "cable_inspection", actor,
             charging_cable_id=cable_id, result=result,
             inspector=require_text(
-                inspector, "an inspection names its inspector",
-                code="blank_inspector"),
-            inspected_on=inspected_on.isoformat(),
-            replacement_cost_cents=(
+                inspector, "an inspection names its inspector", code="blank_inspector"),
+            inspected_on=inspected_on.isoformat(), replacement_cost_cents=(
                 REPLACEMENT_COSTS[str(cable["connector"])]
                 if result == "fail" else 0))
         apply(conn, "charging_cable", cable_id, actor,
               status="damaged" if result == "fail"
-              else "in_service",
-              next_inspection_on=(inspected_on + timedelta(
+              else "in_service", next_inspection_on=(inspected_on + timedelta(
                   days=INSPECTION_INTERVAL_DAYS)).isoformat())
         return inspection
 
@@ -79,14 +75,11 @@ def cables_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         "SELECT result, COUNT(*) AS n,"
         " SUM(replacement_cost_cents) AS cost"
         " FROM cable_inspections WHERE inspected_on >= ?"
-        " AND inspected_on <= ? GROUP BY result",
-        (cables_period[0], cables_period[1])).fetchall()
+        " AND inspected_on <= ? GROUP BY result", (cables_period[0], cables_period[1])).fetchall()
     total = sum(int(row["n"]) for row in cables)
     return {"period": cables_period, "cable_count": total,
-            "in_service_permille": permille_of(
-                sum(int(row["n"]) for row in cables
-                    if row["status"] == "in_service"), total),
-            "inspection_count": sum(int(row["n"])
+            "in_service_permille": permille_of( sum(int(row["n"]) for row in cables
+                    if row["status"] == "in_service"), total), "inspection_count": sum(int(row["n"])
                                     for row in inspections),
             "replacement_cost_cents": sum(
                 int(row["cost"]) for row in inspections)}
