@@ -9,17 +9,14 @@ from voltline.specs_cables import CONNECTOR_KINDS, INSPECTION_RESULTS
 CABLES_VERBS: tuple[Verb, ...] = (
     Verb("charging-cable", "register", "register a cable",
          cables_ops.register_cable, args=(
-             arg("--charge-point-id", int, required=True),
-             arg("--connector", required=True,
+             arg("--charge-point-id", int, required=True), arg("--connector", required=True,
                  choices=CONNECTOR_KINDS),
              arg("--length-m", int, required=True),
              arg("--installed-on", date_arg, required=True),
-             arg("--next-inspection-on", date_arg,
-                 required=True))),
+             arg("--next-inspection-on", date_arg, required=True))),
     Verb("charging-cable", "inspect", "inspect a cable",
          cables_ops.inspect_cable, with_id=True, args=(
-             arg("--result", required=True,
-                 choices=INSPECTION_RESULTS),
+             arg("--result", required=True, choices=INSPECTION_RESULTS),
              arg("--inspector", required=True),
              arg("--inspected-on", date_arg, required=True))),
     period_verb("charging-cable", "report",
