@@ -73,6 +73,7 @@ from voltline.specs_giftcard import GIFTCARD_ENTITIES
 from voltline.specs_grant import GRANT_ENTITIES
 from voltline.specs_grid import GRID_ENTITIES
 from voltline.specs_grounds import GROUNDS_ENTITIES
+from voltline.specs_holsters import HOLSTERS_ENTITIES
 from voltline.specs_host import HOST_ENTITIES
 from voltline.specs_hvac import HVAC_ENTITIES
 from voltline.specs_identity import IDENTITY_ENTITIES
@@ -273,6 +274,7 @@ ENTITIES: tuple[Entity, ...] = (
     *FLAGS_ENTITIES,
     *TOTEM_ENTITIES,
     *CABLES_ENTITIES,
+    *HOLSTERS_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,

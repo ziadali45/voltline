@@ -153,6 +153,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `flagpole`, `flag-replacement`,
 `price-totem`, `totem-update`,
 `charging-cable`, `cable-inspection`,
+`connector-holster`, `holster-repair`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
