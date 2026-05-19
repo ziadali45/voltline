@@ -14,8 +14,7 @@ from voltline.store import Record, rid
 def test_charger_moves_site(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     destination = make(conn, "site")
     move = relocation_ops.plan_relocation(
-        conn, actor=ACTOR,
-        charge_point_id=rid(network["charge_point"]),
+        conn, actor=ACTOR, charge_point_id=rid(network["charge_point"]),
         site_id=rid(destination), reason="demand shifted",
         planned_on=date(2026, 12, 5), cost_cents=80_000)
     relocation_ops.book_transport(
