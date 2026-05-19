@@ -13,8 +13,7 @@ from voltline.store import Record, rid
 
 def test_cables_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     cable = cables_ops.register_cable(
-        conn, actor=ACTOR,
-        charge_point_id=rid(network["charge_point"]),
+        conn, actor=ACTOR, charge_point_id=rid(network["charge_point"]),
         connector="ccs", length_m=5,
         installed_on=date(2024, 1, 10),
         next_inspection_on=date(2026, 12, 10))
