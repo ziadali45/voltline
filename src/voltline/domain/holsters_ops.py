@@ -29,8 +29,7 @@ def register_holster(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         point = load(conn, "charge_point", charge_point_id)
         return insert(conn, "connector_holster", actor,
-                      charge_point_id=as_int(point, "id"),
-                      kind=kind, status="sound",
+                      charge_point_id=as_int(point, "id"), kind=kind, status="sound",
                       installed_on=installed_on.isoformat())
 
 
@@ -50,15 +49,13 @@ def repair_holster(conn: sqlite3.Connection, holster_id: int, *,
                    cost_cents: int) -> Record:
     """Repair a connector holster."""
     if kind not in REPAIR_KINDS:
-        raise ValidationError(f"unknown repair kind {kind!r}",
-                              code="bad_repair_kind")
+        raise ValidationError(f"unknown repair kind {kind!r}", code="bad_repair_kind")
     with transaction(conn):
         load(conn, "connector_holster", holster_id)
         repair = insert(conn, "holster_repair", actor,
                         connector_holster_id=holster_id,
                         kind=kind,
-                        repaired_on=repaired_on.isoformat(),
-                        cost_cents=cost_cents)
+                        repaired_on=repaired_on.isoformat(), cost_cents=cost_cents)
         apply(conn, "connector_holster", holster_id, actor,
               status="sound")
         return repair
@@ -73,13 +70,10 @@ def holsters_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     repairs = conn.execute(
         "SELECT kind, COUNT(*) AS n, SUM(cost_cents) AS cost"
         " FROM holster_repairs WHERE repaired_on >= ?"
-        " AND repaired_on <= ? GROUP BY kind",
-        (holsters_period[0], holsters_period[1])).fetchall()
+        " AND repaired_on <= ? GROUP BY kind", (holsters_period[0], holsters_period[1])).fetchall()
     total = sum(int(row["n"]) for row in holsters)
     return {"period": holsters_period, "holster_count": total,
-            "sound_permille": permille_of(
-                sum(int(row["n"]) for row in holsters
+            "sound_permille": permille_of( sum(int(row["n"]) for row in holsters
                     if row["status"] == "sound"), total),
             "repair_count": sum(int(row["n"]) for row in repairs),
-            "repair_cost_cents": sum(int(row["cost"])
-                                     for row in repairs)}
+            "repair_cost_cents": sum(int(row["cost"]) for row in repairs)}
