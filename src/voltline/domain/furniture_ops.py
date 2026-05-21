@@ -32,8 +32,7 @@ def register_item(conn: sqlite3.Connection, *, actor: str,
                       site_id=as_int(site, "id"), location=require_text(
                           location, "an item names its location",
                           code="blank_item_location"),
-                      kind=kind, status="sound",
-                      installed_on=installed_on.isoformat())
+                      kind=kind, status="sound", installed_on=installed_on.isoformat())
 
 
 def report_damage(conn: sqlite3.Connection, item_id: int, *,
@@ -52,14 +51,12 @@ def repair_item(conn: sqlite3.Connection, item_id: int, *,
                 cost_cents: int) -> Record:
     """Repair an outdoor item."""
     if kind not in REPAIR_KINDS:
-        raise ValidationError(f"unknown repair kind {kind!r}",
-                              code="bad_repair_kind")
+        raise ValidationError(f"unknown repair kind {kind!r}", code="bad_repair_kind")
     with transaction(conn):
         load(conn, "outdoor_item", item_id)
         repair = insert(conn, "item_repair", actor,
                         outdoor_item_id=item_id, kind=kind,
-                        repaired_on=repaired_on.isoformat(),
-                        cost_cents=cost_cents)
+                        repaired_on=repaired_on.isoformat(), cost_cents=cost_cents)
         apply(conn, "outdoor_item", item_id, actor,
               status="sound")
         return repair
@@ -81,5 +78,4 @@ def furniture_report(conn: sqlite3.Connection, start: date, end: date) -> Record
             "sound_permille": permille_of( sum(int(row["n"]) for row in items
                     if row["status"] == "sound"), total),
             "repair_count": sum(int(row["n"]) for row in repairs),
-            "repair_cost_cents": sum(int(row["cost"])
-                                     for row in repairs)}
+            "repair_cost_cents": sum(int(row["cost"]) for row in repairs)}

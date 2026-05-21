@@ -70,8 +70,7 @@ def flags_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (flags_period[0], flags_period[1])).fetchall()
     total = sum(int(row["n"]) for row in poles)
     return {"period": flags_period, "pole_count": total,
-            "sound_permille": permille_of(
-                sum(int(row["n"]) for row in poles
+            "sound_permille": permille_of( sum(int(row["n"]) for row in poles
                     if row["status"] == "sound"), total), "replacement_count": sum(int(row["n"])
                                      for row in replacements),
             "cost_cents": sum(int(row["cost"])
