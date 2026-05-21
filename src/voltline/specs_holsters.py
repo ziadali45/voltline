@@ -22,8 +22,7 @@ CONNECTOR_HOLSTER = entity(
 HOLSTER_REPAIR = entity(
     "holster_repair", "holster_repairs", "A holster repair.",
     ref_to("connector_holster"),
-    enum("kind", REPAIR_KINDS, required=True),
-    day("repaired_on", required=True, indexed=True),
+    enum("kind", REPAIR_KINDS, required=True), day("repaired_on", required=True, indexed=True),
     cents("cost_cents", required=True, minimum=0))
 
 HOLSTERS_ENTITIES = (CONNECTOR_HOLSTER, HOLSTER_REPAIR)

@@ -21,8 +21,7 @@ OUTDOOR_ITEM = entity(
 ITEM_REPAIR = entity(
     "item_repair", "item_repairs", "An outdoor item repair.",
     ref_to("outdoor_item"),
-    enum("kind", REPAIR_KINDS, required=True),
-    day("repaired_on", required=True, indexed=True),
+    enum("kind", REPAIR_KINDS, required=True), day("repaired_on", required=True, indexed=True),
     cents("cost_cents", required=True, minimum=0))
 
 FURNITURE_ENTITIES = (OUTDOOR_ITEM, ITEM_REPAIR)

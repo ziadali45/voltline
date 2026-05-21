@@ -34,8 +34,7 @@ def register_cable(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         point = load(conn, "charge_point", charge_point_id)
         return insert(conn, "charging_cable", actor,
-                      charge_point_id=as_int(point, "id"),
-                      connector=connector,
+                      charge_point_id=as_int(point, "id"), connector=connector,
                       status="in_service", length_m=length_m,
                       installed_on=installed_on.isoformat(),
                       next_inspection_on=( next_inspection_on.isoformat()))
