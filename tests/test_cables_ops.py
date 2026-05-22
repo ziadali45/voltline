@@ -27,8 +27,7 @@ def test_cables_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> No
 
 def test_cables_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     cable = cli_json(db_path, "charging-cable", "register",
-                     "--charge-point-id",
-                     str(cli_network["charge_point"]),
+                     "--charge-point-id", str(cli_network["charge_point"]),
                      "--connector", "type2", "--length-m", "7",
                      "--installed-on", "2024-01-10",
                      "--next-inspection-on", "2026-12-10")
