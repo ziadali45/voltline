@@ -110,6 +110,7 @@ from voltline.specs_printroom import PRINTROOM_ENTITIES
 from voltline.specs_privacy import PRIVACY_ENTITIES
 from voltline.specs_procurement import PROCUREMENT_ENTITIES
 from voltline.specs_queue import QUEUE_ENTITIES
+from voltline.specs_readers import READERS_ENTITIES
 from voltline.specs_recruitment import RECRUITMENT_ENTITIES
 from voltline.specs_referral import REFERRAL_ENTITIES
 from voltline.specs_relocation import RELOCATION_ENTITIES
@@ -275,6 +276,7 @@ ENTITIES: tuple[Entity, ...] = (
     *TOTEM_ENTITIES,
     *CABLES_ENTITIES,
     *HOLSTERS_ENTITIES,
+    *READERS_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
     *AUDIT_ENTITIES,
