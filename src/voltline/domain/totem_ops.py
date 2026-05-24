@@ -71,7 +71,6 @@ def totem_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " GROUP BY reason", (totem_period[0], totem_period[1])).fetchall()
     total = sum(int(row["n"]) for row in totems)
     return {"period": totem_period, "totem_count": total,
-            "working_permille": permille_of(
-                sum(int(row["n"]) for row in totems
+            "working_permille": permille_of( sum(int(row["n"]) for row in totems
                     if row["status"] == "working"), total),
             "update_count": sum(int(row["n"]) for row in updates)}

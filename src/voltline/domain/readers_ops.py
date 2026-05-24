@@ -47,8 +47,7 @@ def check_reader(conn: sqlite3.Connection, reader_id: int, *,
                  reads_failed: int, checked_on: date) -> Record:
     """Check a reader; failed reads cannot exceed tested."""
     if result not in CHECK_RESULTS:
-        raise ValidationError(f"unknown check result {result!r}",
-                              code="bad_check_result")
+        raise ValidationError(f"unknown check result {result!r}", code="bad_check_result")
     if reads_failed > reads_tested:
         raise ValidationError(
             "failed reads cannot exceed tested reads",
@@ -74,17 +73,14 @@ def readers_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         "SELECT status, COUNT(*) AS n FROM card_readers"
         " GROUP BY status").fetchall()
     checks = conn.execute(
-        "SELECT result, COUNT(*) AS n,"
-        " SUM(reads_tested) AS tested,"
+        "SELECT result, COUNT(*) AS n," " SUM(reads_tested) AS tested,"
         " SUM(reads_failed) AS failed FROM reader_checks"
-        " WHERE checked_on >= ? AND checked_on <= ?"
-        " GROUP BY result",
+        " WHERE checked_on >= ? AND checked_on <= ?" " GROUP BY result",
         (readers_period[0], readers_period[1])).fetchall()
     total = sum(int(row["n"]) for row in readers)
     tested = sum(int(row["tested"]) for row in checks)
     return {"period": readers_period, "reader_count": total,
-            "working_permille": permille_of(
-                sum(int(row["n"]) for row in readers
+            "working_permille": permille_of( sum(int(row["n"]) for row in readers
                     if row["status"] == "working"), total),
             "check_count": sum(int(row["n"]) for row in checks),
             "read_failure_permille": (

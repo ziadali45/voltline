@@ -27,7 +27,6 @@ def test_holsters_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> 
 
 def test_holsters_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     holster = cli_json(db_path, "connector-holster", "register",
-                       "--charge-point-id", str(cli_network["charge_point"]),
-                       "--kind", "wall",
+                       "--charge-point-id", str(cli_network["charge_point"]), "--kind", "wall",
                        "--installed-on", "2024-01-10")
     assert holster["status"] == "sound"
