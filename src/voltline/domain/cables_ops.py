@@ -71,8 +71,7 @@ def cables_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         "SELECT status, COUNT(*) AS n FROM charging_cables"
         " GROUP BY status").fetchall()
     inspections = conn.execute(
-        "SELECT result, COUNT(*) AS n,"
-        " SUM(replacement_cost_cents) AS cost"
+        "SELECT result, COUNT(*) AS n," " SUM(replacement_cost_cents) AS cost"
         " FROM cable_inspections WHERE inspected_on >= ?"
         " AND inspected_on <= ? GROUP BY result", (cables_period[0], cables_period[1])).fetchall()
     total = sum(int(row["n"]) for row in cables)

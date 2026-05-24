@@ -14,8 +14,7 @@ INSPECTION_RESULTS = ("pass", "wear", "fail")
 
 CHARGING_CABLE = entity(
     "charging_cable", "charging_cables", "A tethered cable.",
-    ref_to("charge_point"),
-    enum("connector", CONNECTOR_KINDS, required=True,
+    ref_to("charge_point"), enum("connector", CONNECTOR_KINDS, required=True,
          indexed=True), status(CABLE_STATUSES, "in_service"),
     integer("length_m", required=True, minimum=1), day("installed_on", required=True),
     day("next_inspection_on", required=True, indexed=True))
