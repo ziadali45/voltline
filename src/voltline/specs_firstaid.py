@@ -23,8 +23,7 @@ FIRSTAID_DEVICE = entity(
 FIRSTAID_CHECK = entity(
     "firstaid_check", "firstaid_checks",
     "A monthly first aid device check.", ref_to("firstaid_device"),
-    enum("result", CHECK_RESULTS, required=True),
-    text("checker", required=True, max_length=200),
+    enum("result", CHECK_RESULTS, required=True), text("checker", required=True, max_length=200),
     day("checked_on", required=True, indexed=True))
 
 FIRSTAID_ENTITIES = (FIRSTAID_DEVICE, FIRSTAID_CHECK)

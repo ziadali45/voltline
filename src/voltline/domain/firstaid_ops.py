@@ -42,8 +42,7 @@ def check_device(conn: sqlite3.Connection, device_id: int, *,
                  checked_on: date) -> Record:
     """Check a device and update its readiness."""
     if result not in CHECK_RESULTS:
-        raise ValidationError(f"unknown check result {result!r}",
-                              code="bad_check_result")
+        raise ValidationError(f"unknown check result {result!r}", code="bad_check_result")
     with transaction(conn):
         load(conn, "firstaid_device", device_id)
         check = insert(conn, "firstaid_check", actor,
