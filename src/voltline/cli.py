@@ -111,6 +111,7 @@ from voltline.cli_printroom import PRINTROOM_VERBS
 from voltline.cli_privacy import PRIVACY_VERBS
 from voltline.cli_procurement import PROCUREMENT_VERBS
 from voltline.cli_queue import QUEUE_VERBS
+from voltline.cli_readers import READERS_VERBS
 from voltline.cli_recruitment import RECRUITMENT_VERBS
 from voltline.cli_referral import REFERRAL_VERBS
 from voltline.cli_relocation import RELOCATION_VERBS
@@ -292,6 +293,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     TOTEM_VERBS,
     CABLES_VERBS,
     HOLSTERS_VERBS,
+    READERS_VERBS,
     IDENTITY_VERBS,
     TENDER_VERBS,
 )
