@@ -20,8 +20,7 @@ READERS_VERBS: tuple[Verb, ...] = (
                  choices=CHECK_RESULTS),
              arg("--reads-tested", int, required=True),
              arg("--reads-failed", int, required=True),
-             arg("--checked-on", date_arg, required=True))),
-    period_verb("card-reader", "report",
+             arg("--checked-on", date_arg, required=True))), period_verb("card-reader", "report",
                 "reader checks in a period",
                 readers_ops.readers_report),
 )
