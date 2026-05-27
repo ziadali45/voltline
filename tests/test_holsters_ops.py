@@ -13,8 +13,7 @@ from voltline.store import Record, rid
 
 def test_holsters_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     holster = holsters_ops.register_holster(
-        conn, actor=ACTOR,
-        charge_point_id=rid(network["charge_point"]),
+        conn, actor=ACTOR, charge_point_id=rid(network["charge_point"]),
         kind="pedestal", installed_on=date(2024, 1, 10))
     holsters_ops.report_broken(conn, rid(holster), actor=ACTOR)
     holsters_ops.repair_holster(
