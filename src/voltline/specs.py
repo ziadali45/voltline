@@ -44,6 +44,7 @@ from voltline.specs_dataimport import DATAIMPORT_ENTITIES
 from voltline.specs_debt import DEBT_ENTITIES
 from voltline.specs_decommission import DECOMMISSION_ENTITIES
 from voltline.specs_depot import DEPOT_ENTITIES
+from voltline.specs_displays import DISPLAYS_ENTITIES
 from voltline.specs_disputes import DISPUTE_ENTITIES
 from voltline.specs_document import DOCUMENT_ENTITIES
 from voltline.specs_doors import DOORS_ENTITIES
@@ -276,6 +277,7 @@ ENTITIES: tuple[Entity, ...] = (
     *TOTEM_ENTITIES,
     *CABLES_ENTITIES,
     *HOLSTERS_ENTITIES,
+    *DISPLAYS_ENTITIES,
     *READERS_ENTITIES,
     *VOUCHER_ENTITIES,
     *TERMINAL_ENTITIES,
