@@ -13,11 +13,9 @@ from voltline.store import Record, rid
 
 def test_readers_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     reader = readers_ops.register_reader(
-        conn, actor=ACTOR,
-        charge_point_id=rid(network["charge_point"]),
+        conn, actor=ACTOR, charge_point_id=rid(network["charge_point"]),
         kind="rfid", firmware="2.1",
-        installed_on=date(2024, 1, 10),
-        next_check_on=date(2026, 12, 10))
+        installed_on=date(2024, 1, 10), next_check_on=date(2026, 12, 10))
     readers_ops.check_reader(
         conn, rid(reader), actor=ACTOR, result="intermittent",
         reads_tested=100, reads_failed=5,
@@ -32,6 +30,5 @@ def test_readers_cli(db_path: Path, cli_network: dict[str, int]) -> None:
                       "--charge-point-id",
                       str(cli_network["charge_point"]),
                       "--kind", "nfc", "--firmware", "1.0",
-                      "--installed-on", "2024-01-10",
-                      "--next-check-on", "2026-12-10")
+                      "--installed-on", "2024-01-10", "--next-check-on", "2026-12-10")
     assert reader["status"] == "working"
