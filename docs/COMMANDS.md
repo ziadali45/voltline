@@ -155,6 +155,7 @@ Entities: `site`, `charge-point`, `connector`, `customer`, `vehicle`,
 `charging-cable`, `cable-inspection`,
 `connector-holster`, `holster-repair`,
 `card-reader`, `reader-check`,
+`info-display`, `display-update`,
 `identity-check`, `identity-document`, `verification-review`,
 `tender`, `tender-bid`, `tender-award`.
 
