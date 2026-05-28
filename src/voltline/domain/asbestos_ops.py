@@ -34,8 +34,7 @@ def register_entry(conn: sqlite3.Connection, *, actor: str,
         return insert(conn, "asbestos_entry", actor,
                       site_id=as_int(site, "id"), location=require_text(
                           location, "an entry names its location",
-                          code="blank_location"),
-                      material=require_text(
+                          code="blank_location"), material=require_text(
                           material, "an entry names its material",
                           code="blank_material"),
                       risk=risk, status="present",

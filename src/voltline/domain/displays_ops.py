@@ -33,12 +33,10 @@ def register_display(conn: sqlite3.Connection, *, actor: str,
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "info_display", actor,
-                      site_id=as_int(site, "id"), kind=kind,
-                      status="live",
+                      site_id=as_int(site, "id"), kind=kind, status="live",
                       location=require_text(
                           location, "a display names its spot",
-                          code="blank_location"),
-                      installed_on=installed_on.isoformat(),
+                          code="blank_location"), installed_on=installed_on.isoformat(),
                       brightness_pct=brightness_pct)
 
 
@@ -77,8 +75,7 @@ def displays_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " GROUP BY status").fetchall()
     updates = conn.execute(
         "SELECT outcome, COUNT(*) AS n FROM display_updates"
-        " WHERE updated_on >= ? AND updated_on <= ?"
-        " GROUP BY outcome",
+        " WHERE updated_on >= ? AND updated_on <= ?" " GROUP BY outcome",
         (displays_period[0], displays_period[1])).fetchall()
     total = sum(int(row["n"]) for row in displays)
     shown = sum(int(row["n"]) for row in updates
