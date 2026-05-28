@@ -16,8 +16,7 @@ INFO_DISPLAY = entity(
     ref_to("site"),
     enum("kind", DISPLAY_KINDS, required=True, indexed=True),
     status(DISPLAY_STATUSES, "live"),
-    text("location", required=True, max_length=200),
-    day("installed_on", required=True),
+    text("location", required=True, max_length=200), day("installed_on", required=True),
     integer("brightness_pct", required=True, minimum=0, maximum=100))
 
 DISPLAY_UPDATE = entity(
