@@ -47,6 +47,7 @@ from voltline.cli_dataimport import DATAIMPORT_VERBS
 from voltline.cli_debt import DEBT_VERBS
 from voltline.cli_decommission import DECOMMISSION_VERBS
 from voltline.cli_depot import DEPOT_VERBS
+from voltline.cli_displays import DISPLAYS_VERBS
 from voltline.cli_disputes import DISPUTE_VERBS
 from voltline.cli_document import DOCUMENT_VERBS
 from voltline.cli_doors import DOORS_VERBS
@@ -292,6 +293,7 @@ _VERB_TABLES: tuple[tuple[Verb, ...], ...] = (
     FLAGS_VERBS,
     TOTEM_VERBS,
     CABLES_VERBS,
+    DISPLAYS_VERBS,
     HOLSTERS_VERBS,
     READERS_VERBS,
     IDENTITY_VERBS,
