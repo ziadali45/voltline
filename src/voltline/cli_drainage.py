@@ -14,8 +14,7 @@ DRAINAGE_VERBS: tuple[Verb, ...] = (
     Verb("drainage-asset", "register", "register an asset",
          drainage_ops.register_asset, args=(
              SITE_ID_ARG, arg("--kind", required=True, choices=ASSET_KINDS),
-             arg("--location", required=True),
-             arg("--next-service-on", date_arg, required=True))),
+             arg("--location", required=True), arg("--next-service-on", date_arg, required=True))),
     Verb("drainage-asset", "service", "service an asset",
          drainage_ops.service_asset, with_id=True, args=(
              arg("--kind", required=True, choices=SERVICE_KINDS),
