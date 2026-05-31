@@ -87,3 +87,15 @@ def displays_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                     if row["status"] == "live"), total),
             "update_count": updates_total,
             "shown_permille": permille_of(shown, updates_total)}
+
+
+def set_brightness(conn: sqlite3.Connection, display_id: int, *,
+                   actor: str, brightness_pct: int) -> Record:
+    """Set display brightness for daylight conditions."""
+    if not 0 <= brightness_pct <= 100:
+        raise ValidationError("brightness is a percent",
+                              code="bad_brightness")
+    with transaction(conn):
+        load(conn, "info_display", display_id)
+        return apply(conn, "info_display", display_id, actor,
+                     brightness_pct=brightness_pct)
