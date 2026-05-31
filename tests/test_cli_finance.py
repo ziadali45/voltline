@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import io
 from pathlib import Path
 
 import pytest
@@ -67,7 +66,8 @@ def test_roaming_settlement_flow(
 
 
 def test_customer_status_and_api_key_verbs(
-    db_path: Path, cli_network: dict[str, int]
+    db_path: Path, cli_network: dict[str, int],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     payload = cli_json(
         db_path, "api-key", "issue", "--label", "app", "--customer-id", "1",
@@ -76,17 +76,18 @@ def test_customer_status_and_api_key_verbs(
     secret = str(payload["secret"])
     assert secret.startswith("vlk_")
     assert "key_hash" not in payload
-    payload = cli_json(db_path, "api-key", "verify", secret,
+    monkeypatch.setenv("VOLTLINE_API_KEY", secret)
+    payload = cli_json(db_path, "api-key", "verify",
                                 "--scope", "charge")
     assert payload["valid"] is True
-    code, payload, _ = run_json(db_path, "api-key", "verify", secret,
+    code, payload, _ = run_json(db_path, "api-key", "verify",
                                 "--scope", "admin")
     assert code == 1  # negative answer, not an error
     assert payload["valid"] is False
     payload = cli_json(db_path, "api-key", "list")
     assert "key_hash" not in str(payload)
     cli_ok(db_path, "api-key", "revoke", "1")
-    code, payload, _ = run_json(db_path, "api-key", "verify", secret)
+    code, payload, _ = run_json(db_path, "api-key", "verify")
     assert code == 1
     payload = cli_json(db_path, "api-key", "expire-sweep")
     assert payload["expired"] == 0
@@ -122,16 +123,18 @@ def test_campaign_and_notification_verbs(
     assert payload["status"] == "sent"
 
 
-def test_api_key_verify_reads_secret_from_stdin(
+def test_api_key_verify_reads_secret_from_environment(
     db_path: Path, cli_network: dict[str, int],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     payload = cli_json(db_path, "api-key", "issue", "--label", "stdin-app")
     secret = payload["secret"]
     assert isinstance(secret, str)
-    monkeypatch.setattr("sys.stdin", io.StringIO(secret + "\n"))
-    payload = cli_json(db_path, "api-key", "verify", "-")
+    monkeypatch.setenv("VOLTLINE_API_KEY", secret)
+    payload = cli_json(db_path, "api-key", "verify")
     assert payload["valid"] is True
-    monkeypatch.setattr("sys.stdin", io.StringIO("  \n"))
-    code, _payload, err = run_json(db_path, "api-key", "verify", "-")
+    monkeypatch.delenv("VOLTLINE_API_KEY")
+    code, _payload, err = run_json(db_path, "api-key", "verify")
     assert code == 2 and "missing_secret" in err
+    with pytest.raises(SystemExit):
+        run_json(db_path, "api-key", "verify", secret)

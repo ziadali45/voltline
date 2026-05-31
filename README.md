@@ -86,6 +86,7 @@ default. See [.env.example](.env.example) for the annotated list.
 | `VOLTLINE_ACTOR` | unset | Audit actor for mutations (`--actor`) |
 | `VOLTLINE_LOG_JSON` | unset | `1` renders structured logs as JSON |
 | `VOLTLINE_DEBUG` | unset | `1` re-raises unexpected errors |
+| `VOLTLINE_API_KEY` | unset | Secret for `api-key verify` (never argv) |
 | `SENTRY_DSN` | unset | Enables Sentry error tracking when set |
 
 Mutations refuse to run without an actor: the audit trail records who
