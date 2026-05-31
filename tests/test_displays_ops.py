@@ -19,6 +19,9 @@ def test_displays_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> 
     displays_ops.update_display(
         conn, rid(display), actor=ACTOR, outcome="shown",
         updated_on=date(2026, 12, 10))
+    bright = displays_ops.set_brightness(
+        conn, rid(display), actor=ACTOR, brightness_pct=90)
+    assert bright["brightness_pct"] == 90
     report = displays_ops.displays_report(conn, *DECEMBER)
     assert report["shown_permille"] == 1000
     assert report["live_permille"] == 1000
