@@ -153,3 +153,30 @@ def due_ids(conn: sqlite3.Connection, entity: Entity, *,
         f" AND {ident(date_field)} < ? ORDER BY {ident('id')}",
         (*from_statuses, before)).fetchall()
     return [int(row["id"]) for row in rows]
+
+
+def grouped_rows(conn: sqlite3.Connection, entity_name: str,
+                 group: str, *, date_field: str | None = None,
+                 period: tuple[str, ...] | list[str] | None = None,
+                 sums: tuple[str, ...] = ()) -> list[sqlite3.Row]:
+    """Grouped count rows for one entity, optionally in a period.
+
+    Report families all tally one entity by a status/kind column,
+    sometimes summing measure columns over a date period; this is
+    that query in one home. Identifiers pass through the schema
+    allowlist and the entity must be declared; period bounds are
+    bound parameters. Sum columns come back under their own names
+    with COALESCE so an empty group reads zero, not NULL.
+    """
+    entity = BY_NAME[entity_name]
+    columns = [ident(group), "COUNT(*) AS n"]
+    columns += [f"COALESCE(SUM({ident(name)}), 0) AS {ident(name)}"
+                for name in sums]
+    sql = (f"SELECT {', '.join(columns)} FROM {ident(entity.table)}")
+    params: tuple[str, ...] = ()
+    if date_field is not None and period is not None:
+        sql += (f" WHERE {ident(date_field)} >= ?"
+                f" AND {ident(date_field)} <= ?")
+        params = tuple(period)
+    sql += f" GROUP BY {ident(group)}"
+    return conn.execute(sql, params).fetchall()

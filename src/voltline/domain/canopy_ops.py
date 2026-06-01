@@ -12,9 +12,13 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_text,
+    rows_share,
+    rows_sum,
+    rows_total,
 )
-from voltline.errors import ValidationError
+from voltline.queries import grouped_rows
 from voltline.specs_canopy import CANOPY_KINDS, INSPECTION_RESULTS
 from voltline.store import Record, transaction
 
@@ -26,9 +30,7 @@ def register_canopy(conn: sqlite3.Connection, *, actor: str,
                     bays_covered: int,
                     next_inspection_on: date) -> Record:
     """Register a charging canopy."""
-    if kind not in CANOPY_KINDS:
-        raise ValidationError(f"unknown canopy kind {kind!r}",
-                              code="bad_canopy_kind")
+    require_choice(kind, CANOPY_KINDS, "canopy kind", code="bad_canopy_kind")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "charging_canopy", actor,
@@ -43,8 +45,7 @@ def inspect_canopy(conn: sqlite3.Connection, canopy_id: int, *,
                    actor: str, result: str, inspector: str,
                    inspected_on: date) -> Record:
     """Inspect a canopy; major defects close it."""
-    if result not in INSPECTION_RESULTS:
-        raise ValidationError(f"unknown result {result!r}", code="bad_inspection_result")
+    require_choice(result, INSPECTION_RESULTS, "result", code="bad_inspection_result")
     with transaction(conn):
         load(conn, "charging_canopy", canopy_id)
         inspection = insert(conn, "canopy_inspection", actor,
@@ -64,16 +65,14 @@ def inspect_canopy(conn: sqlite3.Connection, canopy_id: int, *,
 def canopy_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Canopies sound, bays covered, inspections in a period."""
     canopy_period = checked_period(start, end)
-    canopies = conn.execute(
-        "SELECT status, COUNT(*) AS n, SUM(bays_covered) AS bays"
-        " FROM charging_canopies GROUP BY status").fetchall()
-    inspections = conn.execute(
-        "SELECT result, COUNT(*) AS n FROM canopy_inspections"
-        " WHERE inspected_on >= ? AND inspected_on <= ?" " GROUP BY result",
-        (canopy_period[0], canopy_period[1])).fetchall()
-    total = sum(int(row["n"]) for row in canopies)
+    canopies = grouped_rows(conn, "charging_canopy", "status",
+                            sums=("bays_covered",))
+    inspections = grouped_rows(
+        conn, "canopy_inspection", "result",
+        date_field="inspected_on", period=canopy_period)
+    total = rows_total(canopies)
     return {"period": canopy_period, "canopy_count": total,
-            "sound_permille": permille_of( sum(int(row["n"]) for row in canopies
-                    if row["status"] == "sound"), total), "bays_covered": sum(int(row["bays"])
-                                for row in canopies),
-            "inspection_count": sum(int(row["n"]) for row in inspections)}
+            "sound_permille": permille_of(
+                rows_share(canopies, "status", "sound"), total),
+            "bays_covered": rows_sum(canopies, "bays_covered"),
+            "inspection_count": rows_total(inspections)}
