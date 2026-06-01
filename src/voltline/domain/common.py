@@ -178,6 +178,30 @@ def grouped_counts(rows: Iterable[sqlite3.Row],
     return {str(row[key]): int(row["n"]) for row in rows}
 
 
+def require_choice(value: str, choices: tuple[str, ...],
+                   label: str, *, code: str) -> str:
+    """The value when it is a declared choice, else a typed error."""
+    if value not in choices:
+        raise ValidationError(f"unknown {label} {value!r}", code=code)
+    return value
+
+
+def rows_total(rows: Iterable[sqlite3.Row]) -> int:
+    """Total count across grouped rows carrying an n count."""
+    return sum(int(row["n"]) for row in rows)
+
+
+def rows_share(rows: Iterable[sqlite3.Row], key: str,
+               value: str) -> int:
+    """Count in grouped rows whose key equals value."""
+    return sum(int(row["n"]) for row in rows if row[key] == value)
+
+
+def rows_sum(rows: Iterable[sqlite3.Row], column: str) -> int:
+    """Sum of a measure column across grouped rows."""
+    return sum(int(row[column]) for row in rows)
+
+
 def permille_of(part: int, total: int) -> int:
     """Part as permille of total, zero when there is no total.
 

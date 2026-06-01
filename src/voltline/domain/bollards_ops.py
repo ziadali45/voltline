@@ -12,9 +12,13 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_text,
+    rows_share,
+    rows_sum,
+    rows_total,
 )
-from voltline.errors import ValidationError
+from voltline.queries import grouped_rows
 from voltline.specs_bollards import BOLLARD_KINDS, STRIKE_SEVERITIES
 from voltline.store import Record, transaction
 
@@ -25,9 +29,7 @@ def register_bollard(conn: sqlite3.Connection, *, actor: str,
                      site_id: int, location: str, kind: str,
                      installed_on: date) -> Record:
     """Register a protective bollard."""
-    if kind not in BOLLARD_KINDS:
-        raise ValidationError(f"unknown bollard kind {kind!r}",
-                              code="bad_bollard_kind")
+    require_choice(kind, BOLLARD_KINDS, "bollard kind", code="bad_bollard_kind")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "bollard", actor,
@@ -41,8 +43,7 @@ def record_strike(conn: sqlite3.Connection, bollard_id: int, *,
                   actor: str, severity: str,
                   struck_on: date) -> Record:
     """Record a vehicle strike on a bollard."""
-    if severity not in STRIKE_SEVERITIES:
-        raise ValidationError(f"unknown severity {severity!r}", code="bad_severity")
+    require_choice(severity, STRIKE_SEVERITIES, "severity", code="bad_severity")
     with transaction(conn):
         load(conn, "bollard", bollard_id)
         strike = insert(conn, "bollard_strike", actor,
@@ -58,17 +59,15 @@ def record_strike(conn: sqlite3.Connection, bollard_id: int, *,
 def bollards_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Bollards sound, strikes and cost in a period."""
     bollards_period = checked_period(start, end)
-    bollards = conn.execute(
-        "SELECT status, COUNT(*) AS n FROM bollards"
-        " GROUP BY status").fetchall()
-    strikes = conn.execute(
-        "SELECT severity, COUNT(*) AS n,"
-        " SUM(repair_cost_cents) AS cost FROM bollard_strikes"
-        " WHERE struck_on >= ? AND struck_on <= ?"
-        " GROUP BY severity", (bollards_period[0], bollards_period[1])).fetchall()
-    total = sum(int(row["n"]) for row in bollards)
+    bollards = grouped_rows(conn, "bollard", "status")
+    strikes = grouped_rows(
+        conn, "bollard_strike", "severity",
+        date_field="struck_on", period=bollards_period,
+        sums=("repair_cost_cents",))
+    total = rows_total(bollards)
     return {"period": bollards_period, "bollard_count": total,
-            "sound_permille": permille_of( sum(int(row["n"]) for row in bollards
-                    if row["status"] == "sound"), total),
-            "strike_count": sum(int(row["n"]) for row in strikes),
-            "repair_cost_cents": sum(int(row["cost"]) for row in strikes)}
+            "sound_permille": permille_of(
+                rows_share(bollards, "status", "sound"), total),
+            "strike_count": rows_total(strikes),
+            "repair_cost_cents": rows_sum(strikes,
+                                          "repair_cost_cents")}
