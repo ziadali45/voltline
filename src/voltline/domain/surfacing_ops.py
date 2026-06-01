@@ -12,10 +12,10 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
 )
-from voltline.errors import ValidationError
 from voltline.specs_surfacing import (
     DEFECT_KINDS,
     DEFECT_PRIORITIES,
@@ -28,9 +28,7 @@ def register_area(conn: sqlite3.Connection, *, actor: str,
                   site_id: int, label: str, kind: str,
                   area_sqm: int) -> Record:
     """Register a surfaced area."""
-    if kind not in SURFACE_KINDS:
-        raise ValidationError(f"unknown surface kind {kind!r}",
-                              code="bad_surface_kind")
+    require_choice(kind, SURFACE_KINDS, "surface kind", code="bad_surface_kind")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "surface_area", actor,
@@ -44,12 +42,8 @@ def report_defect(conn: sqlite3.Connection, area_id: int, *,
                   actor: str, kind: str, priority: str,
                   reported_on: date) -> Record:
     """Report a surfacing defect."""
-    if kind not in DEFECT_KINDS:
-        raise ValidationError(f"unknown defect kind {kind!r}",
-                              code="bad_defect_kind")
-    if priority not in DEFECT_PRIORITIES:
-        raise ValidationError(f"unknown priority {priority!r}",
-                              code="bad_priority")
+    require_choice(kind, DEFECT_KINDS, "defect kind", code="bad_defect_kind")
+    require_choice(priority, DEFECT_PRIORITIES, "priority", code="bad_priority")
     with transaction(conn):
         load(conn, "surface_area", area_id)
         return insert(conn, "surface_defect", actor,
