@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from datetime import date, timedelta
 from typing import TypeVar, cast
 
@@ -178,7 +178,7 @@ def grouped_counts(rows: Iterable[sqlite3.Row],
     return {str(row[key]): int(row["n"]) for row in rows}
 
 
-def require_choice(value: str, choices: tuple[str, ...],
+def require_choice(value: str, choices: Collection[str],
                    label: str, *, code: str) -> str:
     """The value when it is a declared choice, else a typed error."""
     if value not in choices:
