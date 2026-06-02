@@ -12,6 +12,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_text,
 )
 from voltline.errors import ValidationError
@@ -23,9 +24,7 @@ def register_barrier(conn: sqlite3.Connection, *, actor: str,
                      site_id: int, label: str, kind: str,
                      installed_on: date) -> Record:
     """Register an entry barrier."""
-    if kind not in BARRIER_KINDS:
-        raise ValidationError(f"unknown barrier kind {kind!r}",
-                              code="bad_barrier_kind")
+    require_choice(kind, BARRIER_KINDS, "barrier kind", code="bad_barrier_kind")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "entry_barrier", actor,
@@ -52,8 +51,7 @@ def log_event(conn: sqlite3.Connection, barrier_id: int, *,
               actor: str, kind: str, plate: str | None,
               event_on: date) -> Record:
     """Log a barrier access event."""
-    if kind not in EVENT_KINDS:
-        raise ValidationError(f"unknown event kind {kind!r}", code="bad_event_kind")
+    require_choice(kind, EVENT_KINDS, "event kind", code="bad_event_kind")
     with transaction(conn):
         barrier = load(conn, "entry_barrier", barrier_id)
         if barrier["status"] == "fault" and kind != "denied":

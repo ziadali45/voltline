@@ -12,6 +12,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
 )
@@ -63,9 +64,7 @@ def assess_module(conn: sqlite3.Connection, *, actor: str,
                   apprentice_id: int, module: str, result: str,
                   score: int, assessed_on: date) -> Record:
     """Assess a module; qualifying needs enough passes."""
-    if result not in MODULE_RESULTS:
-        raise ValidationError(f"unknown module result {result!r}",
-                              code="bad_module_result")
+    require_choice(result, MODULE_RESULTS, "module result", code="bad_module_result")
     if not 0 <= score <= 100:
         raise ValidationError("score must be 0 to 100",
                               code="bad_module_score")
