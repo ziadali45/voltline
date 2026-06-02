@@ -19,6 +19,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
     transition,
@@ -47,9 +48,7 @@ def register_passport(conn: sqlite3.Connection, *, actor: str,
                       manufactured_on: date,
                       vehicle_id: int | None = None) -> Record:
     """Register a battery passport at manufacture health."""
-    if chemistry not in CHEMISTRIES:
-        raise ValidationError(f"unknown chemistry {chemistry!r}",
-                              code="bad_chemistry")
+    require_choice(chemistry, CHEMISTRIES, "chemistry", code="bad_chemistry")
     if capacity_mwh < 1:
         raise ValidationError("capacity must be positive", code="bad_capacity")
     battery_serial = require_text(serial, "a battery carries its serial",
@@ -114,9 +113,7 @@ def repurpose_battery(conn: sqlite3.Connection, passport_id: int, *,
                       actor: str, destination: str, recipient: str,
                       assigned_on: date) -> Record:
     """Assign a removed battery to a destination its health allows."""
-    if destination not in DESTINATION_FLOOR:
-        raise ValidationError(f"unknown destination {destination!r}",
-                              code="bad_destination")
+    require_choice(destination, DESTINATION_FLOOR, "destination", code="bad_destination")
     repurpose_recipient = require_text(recipient,
                                        "name who receives the battery",
                                        code="blank_recipient")

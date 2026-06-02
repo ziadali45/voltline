@@ -12,9 +12,9 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_text,
 )
-from voltline.errors import ValidationError
 from voltline.specs_cables import CONNECTOR_KINDS, INSPECTION_RESULTS
 from voltline.store import Record, transaction
 
@@ -28,9 +28,7 @@ def register_cable(conn: sqlite3.Connection, *, actor: str,
                    length_m: int, installed_on: date,
                    next_inspection_on: date) -> Record:
     """Register a tethered charging cable."""
-    if connector not in CONNECTOR_KINDS:
-        raise ValidationError(f"unknown connector {connector!r}",
-                              code="bad_connector")
+    require_choice(connector, CONNECTOR_KINDS, "connector", code="bad_connector")
     with transaction(conn):
         point = load(conn, "charge_point", charge_point_id)
         return insert(conn, "charging_cable", actor,
@@ -44,9 +42,7 @@ def inspect_cable(conn: sqlite3.Connection, cable_id: int, *,
                   actor: str, result: str, inspector: str,
                   inspected_on: date) -> Record:
     """Inspect a cable; failures are costed for replacement."""
-    if result not in INSPECTION_RESULTS:
-        raise ValidationError(f"unknown result {result!r}",
-                              code="bad_inspection_result")
+    require_choice(result, INSPECTION_RESULTS, "result", code="bad_inspection_result")
     with transaction(conn):
         cable = load(conn, "charging_cable", cable_id)
         inspection = insert(

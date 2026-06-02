@@ -17,6 +17,7 @@ from voltline.domain.common import (
     horizon_window,
     insert,
     load,
+    require_choice,
     require_status,
     require_text,
 )
@@ -56,8 +57,7 @@ def log_barrier(conn: sqlite3.Connection, audit_id: int, *,
                 actor: str, severity: str, description: str,
                 owner: str, due_on: date) -> Record:
     """Log a barrier found by an audit."""
-    if severity not in SEVERITIES:
-        raise ValidationError(f"unknown severity {severity!r}", code="bad_severity")
+    require_choice(severity, SEVERITIES, "severity", code="bad_severity")
     stated = require_text(description, "a barrier states its nature",
                           code="blank_barrier")
     barrier_owner = require_text(owner, "a barrier names its owner",
