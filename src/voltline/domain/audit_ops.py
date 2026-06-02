@@ -22,12 +22,13 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
     sweep_due,
     transition,
 )
-from voltline.errors import StateError, ValidationError
+from voltline.errors import StateError
 from voltline.store import Record, transaction
 
 SEVERITIES = ("low", "medium", "high", "critical")
@@ -60,8 +61,7 @@ def raise_finding(conn: sqlite3.Connection, audit_id: int, *, actor: str,
                   severity: str, title: str, evidence: str,
                   raised_on: date) -> Record:
     """Raise a finding on an audit in progress."""
-    if severity not in SEVERITIES:
-        raise ValidationError(f"unknown severity {severity!r}", code="bad_severity")
+    require_choice(severity, SEVERITIES, "severity", code="bad_severity")
     finding_title = require_text(title, "a finding carries a title",
                                  code="blank_finding_title")
     finding_evidence = require_text(evidence, "a finding cites evidence",

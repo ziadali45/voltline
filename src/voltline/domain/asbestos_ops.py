@@ -12,10 +12,10 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
 )
-from voltline.errors import ValidationError
 from voltline.specs_asbestos import RISK_RATINGS, SURVEY_KINDS
 from voltline.store import Record, transaction
 
@@ -26,9 +26,7 @@ def register_entry(conn: sqlite3.Connection, *, actor: str,
                    site_id: int, location: str, material: str,
                    risk: str, identified_on: date) -> Record:
     """Register an asbestos material."""
-    if risk not in RISK_RATINGS:
-        raise ValidationError(f"unknown risk rating {risk!r}",
-                              code="bad_risk_rating")
+    require_choice(risk, RISK_RATINGS, "risk rating", code="bad_risk_rating")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "asbestos_entry", actor,
@@ -57,9 +55,7 @@ def record_survey(conn: sqlite3.Connection, *, actor: str,
                   site_id: int, kind: str, surveyor: str,
                   surveyed_on: date, samples: int) -> Record:
     """Record an asbestos survey."""
-    if kind not in SURVEY_KINDS:
-        raise ValidationError(f"unknown survey kind {kind!r}",
-                              code="bad_survey_kind")
+    require_choice(kind, SURVEY_KINDS, "survey kind", code="bad_survey_kind")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "asbestos_survey", actor,

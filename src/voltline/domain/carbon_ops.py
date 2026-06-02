@@ -20,6 +20,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
 )
@@ -44,8 +45,7 @@ def register_factor(conn: sqlite3.Connection, *, actor: str,
                     ends_on: date | None = None, reference: str | None = None) -> Record:
     """Register a dated emission factor; windows never overlap."""
     country = _country(country_code)
-    if source not in FACTOR_SOURCES:
-        raise ValidationError(f"unknown factor source {source!r}", code="bad_factor_source")
+    require_choice(source, FACTOR_SOURCES, "factor source", code="bad_factor_source")
     if not 0 <= grams_co2e_per_kwh <= 5000:
         raise ValidationError("grams per kWh sits outside 0..5000",
                               code="bad_factor_grams")
@@ -87,8 +87,7 @@ def factor_for(conn: sqlite3.Connection, *, country_code: str,
                source: str, on: date) -> Record:
     """The factor in force for a country and source on a date."""
     country = _country(country_code)
-    if source not in FACTOR_SOURCES:
-        raise ValidationError(f"unknown factor source {source!r}", code="bad_factor_source")
+    require_choice(source, FACTOR_SOURCES, "factor source", code="bad_factor_source")
     row = conn.execute(
         "SELECT id, grams_co2e_per_kwh, starts_on, ends_on, reference"
         " FROM emission_factors WHERE country_code = ? AND source = ?"
@@ -175,9 +174,7 @@ def register_project(conn: sqlite3.Connection, *, actor: str, name: str,
                         code="blank_project_name")
     registry = require_text(registry, "a project names its registry",
                             code="blank_registry")
-    if project_type not in PROJECT_TYPES:
-        raise ValidationError(f"unknown project type {project_type!r}",
-                              code="bad_project_type")
+    require_choice(project_type, PROJECT_TYPES, "project type", code="bad_project_type")
     if price_cents_per_tonne < 0:
         raise ValidationError("price per tonne must not be negative",
                               code="bad_offset_price")

@@ -12,10 +12,10 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
 )
-from voltline.errors import ValidationError
 from voltline.specs_cctv import REQUESTER_KINDS
 from voltline.store import Record, transaction
 
@@ -41,9 +41,7 @@ def request_footage(conn: sqlite3.Connection, camera_id: int, *,
                     incident_on: date,
                     requested_on: date) -> Record:
     """Request footage; expired footage is refused at once."""
-    if requester not in REQUESTER_KINDS:
-        raise ValidationError(f"unknown requester {requester!r}",
-                              code="bad_requester")
+    require_choice(requester, REQUESTER_KINDS, "requester", code="bad_requester")
     with transaction(conn):
         camera = load(conn, "cctv_camera", camera_id)
         retention = as_int(camera, "retention_days")
