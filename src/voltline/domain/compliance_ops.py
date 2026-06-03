@@ -12,10 +12,10 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
 )
-from voltline.errors import ValidationError
 from voltline.specs_compliance import CHECK_KINDS, CHECK_RESULTS
 from voltline.store import Record, transaction
 
@@ -26,10 +26,8 @@ CHECK_INTERVAL_DAYS = {"fire_alarm": 182, "legionella": 30,
 def record_check(conn: sqlite3.Connection, *, actor: str, site_id: int, kind: str, result: str,
                  checked_on: date) -> Record:
     """Record a statutory check with its next due date."""
-    if kind not in CHECK_KINDS:
-        raise ValidationError(f"unknown check kind {kind!r}", code="bad_check_kind")
-    if result not in CHECK_RESULTS:
-        raise ValidationError(f"unknown check result {result!r}", code="bad_check_result")
+    require_choice(kind, CHECK_KINDS, "check kind", code="bad_check_kind")
+    require_choice(result, CHECK_RESULTS, "check result", code="bad_check_result")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "statutory_check", actor,

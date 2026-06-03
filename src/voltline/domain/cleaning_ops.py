@@ -11,6 +11,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
 )
@@ -27,9 +28,7 @@ def start_contract(conn: sqlite3.Connection, *, actor: str,
                    monthly_cents: int, starts_on: date,
                    ends_on: date) -> Record:
     """Start a site cleaning contract."""
-    if frequency not in FREQUENCIES:
-        raise ValidationError(f"unknown frequency {frequency!r}",
-                              code="bad_cleaning_frequency")
+    require_choice(frequency, FREQUENCIES, "frequency", code="bad_cleaning_frequency")
     if ends_on < starts_on:
         raise ValidationError("contract ends before it starts",
                               code="bad_contract_window")

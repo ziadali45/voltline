@@ -26,6 +26,7 @@ from voltline.domain.common import (
     load,
     permille_of,
     refuse_if_exists,
+    require_choice,
     require_text,
 )
 from voltline.errors import StateError, ValidationError
@@ -82,9 +83,7 @@ def schedule_check(conn: sqlite3.Connection, project_id: int, *, actor: str,
     refuses — two pending earth tests would leave acceptance
     reading whichever finished last instead of the evidence.
     """
-    if kind not in CHECK_KINDS:
-        raise ValidationError(f"unknown commissioning check {kind!r}",
-                              code="bad_check_kind")
+    require_choice(kind, CHECK_KINDS, "commissioning check", code="bad_check_kind")
     with transaction(conn):
         project = _project(conn, project_id)
         _require_open(project, "schedule checks on")
