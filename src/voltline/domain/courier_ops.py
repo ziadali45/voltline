@@ -12,6 +12,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
 )
@@ -35,9 +36,7 @@ def book_parcel(conn: sqlite3.Connection, *, actor: str,
                 destination: str, service_level: str,
                 weight_grams: int, booked_on: date) -> Record:
     """Book a courier parcel."""
-    if service_level not in SERVICE_LEVELS:
-        raise ValidationError(f"unknown service level {service_level!r}",
-                              code="bad_service_level")
+    require_choice(service_level, SERVICE_LEVELS, "service level", code="bad_service_level")
     if weight_grams < 1:
         raise ValidationError("weight must be positive",
                               code="bad_parcel_weight")

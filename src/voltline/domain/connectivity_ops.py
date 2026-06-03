@@ -25,6 +25,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
 )
@@ -44,9 +45,7 @@ def queue_command(conn: sqlite3.Connection, *, actor: str,
                   connector_id: int | None = None, payload_summary: str | None = None,
                   timeout_seconds: int = 120, at: datetime | None = None) -> Record:
     """Queue a remote command for a charge point."""
-    if kind not in COMMAND_KINDS:
-        raise ValidationError(f"unknown remote command {kind!r}",
-                              code="bad_command_kind")
+    require_choice(kind, COMMAND_KINDS, "remote command", code="bad_command_kind")
     if not 5 <= timeout_seconds <= 3600:
         raise ValidationError(f"command timeout {timeout_seconds}s sits "
                               "outside 5..3600", code="bad_command_timeout")
@@ -230,9 +229,7 @@ def escalate_outage(conn: sqlite3.Connection, outage_id: int, *,
 def restore_connectivity(conn: sqlite3.Connection, charge_point_id: int, *,
                          actor: str, cause: str = "unknown", at: datetime | None = None) -> Record:
     """Close a unit's open outage and bring it back online."""
-    if cause not in OUTAGE_CAUSES:
-        raise ValidationError(f"unknown outage cause {cause!r}",
-                              code="bad_outage_cause")
+    require_choice(cause, OUTAGE_CAUSES, "outage cause", code="bad_outage_cause")
     restored_at = resolve_moment(at)
     with transaction(conn):
         unit = load(conn, "charge_point", charge_point_id)

@@ -12,9 +12,9 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_text,
 )
-from voltline.errors import ValidationError
 from voltline.specs_cooler import COOLER_KINDS
 from voltline.store import Record, transaction
 
@@ -25,9 +25,7 @@ def register_cooler(conn: sqlite3.Connection, *, actor: str,
                     site_id: int, location: str, kind: str,
                     next_sanitise_on: date) -> Record:
     """Register a water cooler."""
-    if kind not in COOLER_KINDS:
-        raise ValidationError(f"unknown cooler kind {kind!r}",
-                              code="bad_cooler_kind")
+    require_choice(kind, COOLER_KINDS, "cooler kind", code="bad_cooler_kind")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "water_cooler", actor,
