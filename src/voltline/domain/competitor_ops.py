@@ -14,6 +14,7 @@ from voltline.domain.common import (
     checked_period,
     insert,
     load,
+    require_choice,
     require_text,
     transition,
 )
@@ -59,9 +60,7 @@ def observe_price(conn: sqlite3.Connection, competitor_id: int, *,
                   session_fee_cents: int = 0,
                   location: str | None = None) -> Record:
     """Record one observed rival price."""
-    if source not in OBSERVATION_SOURCES:
-        raise ValidationError(f"unknown observation source {source!r}",
-                              code="bad_observation_source")
+    require_choice(source, OBSERVATION_SOURCES, "observation source", code="bad_observation_source")
     if price_cents_per_kwh < 0 or session_fee_cents < 0:
         raise ValidationError("observed prices must not be negative",
                               code="bad_observed_price")

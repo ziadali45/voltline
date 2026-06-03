@@ -12,6 +12,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
 )
@@ -23,9 +24,7 @@ from voltline.store import Record, transaction
 def register_rack(conn: sqlite3.Connection, *, actor: str,
                   site_id: int, kind: str, spaces: int) -> Record:
     """Register a cycle rack."""
-    if kind not in RACK_KINDS:
-        raise ValidationError(f"unknown rack kind {kind!r}",
-                              code="bad_rack_kind")
+    require_choice(kind, RACK_KINDS, "rack kind", code="bad_rack_kind")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "cycle_rack", actor,
