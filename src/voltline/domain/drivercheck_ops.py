@@ -11,6 +11,7 @@ from voltline.domain.common import (
     horizon_after,
     insert,
     permille_of,
+    require_choice,
     require_text,
 )
 from voltline.errors import ValidationError
@@ -25,10 +26,8 @@ MAX_POINTS = 12
 def record_check(conn: sqlite3.Connection, *, actor: str, driver_name: str, kind: str, result: str,
                  checked_on: date, points: int = 0) -> Record:
     """Record a driver check, superseding the previous one."""
-    if kind not in CHECK_KINDS:
-        raise ValidationError(f"unknown check kind {kind!r}", code="bad_check_kind")
-    if result not in CHECK_RESULTS:
-        raise ValidationError(f"unknown check result {result!r}", code="bad_check_result")
+    require_choice(kind, CHECK_KINDS, "check kind", code="bad_check_kind")
+    require_choice(result, CHECK_RESULTS, "check result", code="bad_check_result")
     if points > MAX_POINTS:
         raise ValidationError("points exceed the licence maximum",
                               code="bad_driver_points")

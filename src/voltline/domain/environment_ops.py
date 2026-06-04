@@ -12,6 +12,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
 )
 from voltline.errors import ValidationError
@@ -26,9 +27,7 @@ def record_reading(conn: sqlite3.Connection, *, actor: str,
                    site_id: int, kind: str, value: int,
                    read_on: date) -> Record:
     """Record an environmental reading."""
-    if kind not in READING_KINDS:
-        raise ValidationError(f"unknown reading kind {kind!r}",
-                              code="bad_reading_kind")
+    require_choice(kind, READING_KINDS, "reading kind", code="bad_reading_kind")
     if value < 0:
         raise ValidationError("reading must not be negative",
                               code="bad_reading_value")
@@ -56,9 +55,7 @@ def plan_action(conn: sqlite3.Connection, *, actor: str,
                 site_id: int, kind: str, quantity: int,
                 planned_on: date) -> Record:
     """Plan a biodiversity action."""
-    if kind not in ACTION_KINDS:
-        raise ValidationError(f"unknown action kind {kind!r}",
-                              code="bad_action_kind")
+    require_choice(kind, ACTION_KINDS, "action kind", code="bad_action_kind")
     if quantity < 1:
         raise ValidationError("action quantity must be positive",
                               code="bad_action_quantity")
