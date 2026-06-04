@@ -16,6 +16,7 @@ from voltline.domain.common import (
     grouped_counts,
     insert,
     load,
+    require_choice,
     require_status,
     require_text,
 )
@@ -51,9 +52,7 @@ def add_removal(conn: sqlite3.Connection, project_id: int, *,
                 actor: str, asset_label: str,
                 disposal: str) -> Record:
     """Schedule removal of one asset."""
-    if disposal not in DISPOSAL_ROUTES:
-        raise ValidationError(f"unknown disposal {disposal!r}",
-                              code="bad_disposal")
+    require_choice(disposal, DISPOSAL_ROUTES, "disposal", code="bad_disposal")
     label = require_text(asset_label, "a removal labels its asset",
                          code="blank_asset_label")
     with transaction(conn):

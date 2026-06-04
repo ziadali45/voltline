@@ -17,6 +17,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
     transition,
@@ -30,8 +31,7 @@ def queue_import(conn: sqlite3.Connection, *, actor: str,
                  source: str, filename: str,
                  received_on: date) -> Record:
     """Queue a data import job."""
-    if source not in SOURCES:
-        raise ValidationError(f"unknown source {source!r}", code="bad_import_source")
+    require_choice(source, SOURCES, "source", code="bad_import_source")
     named_file = require_text(filename, "an import names its file",
                               code="blank_filename")
     with transaction(conn):
@@ -103,8 +103,7 @@ def resolve_error(conn: sqlite3.Connection, error_id: int, *,
 def map_field(conn: sqlite3.Connection, *, actor: str, source: str,
               source_column: str, target_field: str) -> Record:
     """Map a source column to a target field."""
-    if source not in SOURCES:
-        raise ValidationError(f"unknown source {source!r}", code="bad_import_source")
+    require_choice(source, SOURCES, "source", code="bad_import_source")
     column = require_text(source_column, "a mapping names its column",
                           code="blank_source_column")
     target = require_text(target_field, "a mapping names its target",

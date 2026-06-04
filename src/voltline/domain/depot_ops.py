@@ -12,6 +12,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
 )
@@ -26,9 +27,7 @@ WASH_PRICES = {"exterior": 800, "interior": 1_200, "full": 1_800}
 def register_bay(conn: sqlite3.Connection, *, actor: str,
                  site_id: int, bay_code: str, kind: str) -> Record:
     """Register a depot bay."""
-    if kind not in BAY_KINDS:
-        raise ValidationError(f"unknown bay kind {kind!r}",
-                              code="bad_bay_kind")
+    require_choice(kind, BAY_KINDS, "bay kind", code="bad_bay_kind")
     named_bay = require_text(bay_code, "a bay needs its code",
                              code="blank_bay_code")
     with transaction(conn):
@@ -65,9 +64,7 @@ def log_movement(conn: sqlite3.Connection, *, actor: str,
                  site_id: int, registration: str, kind: str,
                  moved_on: date, odometer_km: int) -> Record:
     """Log a vehicle movement with odometer reading."""
-    if kind not in MOVEMENT_KINDS:
-        raise ValidationError(f"unknown movement kind {kind!r}",
-                              code="bad_movement_kind")
+    require_choice(kind, MOVEMENT_KINDS, "movement kind", code="bad_movement_kind")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "vehicle_movement", actor,
@@ -80,9 +77,7 @@ def log_movement(conn: sqlite3.Connection, *, actor: str,
 def book_wash(conn: sqlite3.Connection, *, actor: str,
               registration: str, kind: str, booked_on: date) -> Record:
     """Book a vehicle wash at the kind price."""
-    if kind not in WASH_KINDS:
-        raise ValidationError(f"unknown wash kind {kind!r}",
-                              code="bad_wash_kind")
+    require_choice(kind, WASH_KINDS, "wash kind", code="bad_wash_kind")
     with transaction(conn):
         return insert(conn, "vehicle_wash", actor,
                       registration=require_text( registration, "a wash names its vehicle",
