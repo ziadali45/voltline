@@ -20,6 +20,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_positive_cents,
     require_status,
     require_text,
@@ -127,12 +128,8 @@ def log_contact(conn: sqlite3.Connection, case_id: int, *, actor: str,
                 channel: str, outcome: str, contacted_on: date,
                 note: str | None = None) -> Record:
     """Log one collection contact against a live case."""
-    if channel not in CONTACT_CHANNELS:
-        raise ValidationError(f"unknown contact channel {channel!r}",
-                              code="bad_contact_channel")
-    if outcome not in CONTACT_OUTCOMES:
-        raise ValidationError(f"unknown contact outcome {outcome!r}",
-                              code="bad_contact_outcome")
+    require_choice(channel, CONTACT_CHANNELS, "contact channel", code="bad_contact_channel")
+    require_choice(outcome, CONTACT_OUTCOMES, "contact outcome", code="bad_contact_outcome")
     with transaction(conn):
         case = load(conn, "debt_case", case_id)
         require_status(case, "debt_case",

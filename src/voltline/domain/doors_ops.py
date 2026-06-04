@@ -12,9 +12,9 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_text,
 )
-from voltline.errors import ValidationError
 from voltline.specs_doors import DOOR_KINDS, SERVICE_RESULTS
 from voltline.store import Record, transaction
 
@@ -25,9 +25,7 @@ def register_door(conn: sqlite3.Connection, *, actor: str,
                   site_id: int, entrance: str, kind: str,
                   next_service_on: date) -> Record:
     """Register an automatic door."""
-    if kind not in DOOR_KINDS:
-        raise ValidationError(f"unknown door kind {kind!r}",
-                              code="bad_door_kind")
+    require_choice(kind, DOOR_KINDS, "door kind", code="bad_door_kind")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "automatic_door", actor,
@@ -41,8 +39,7 @@ def service_door(conn: sqlite3.Connection, door_id: int, *,
                  actor: str, result: str, engineer: str,
                  serviced_on: date) -> Record:
     """Service a door; failures stay faulted."""
-    if result not in SERVICE_RESULTS:
-        raise ValidationError(f"unknown service result {result!r}", code="bad_service_result")
+    require_choice(result, SERVICE_RESULTS, "service result", code="bad_service_result")
     with transaction(conn):
         load(conn, "automatic_door", door_id)
         service = insert(conn, "door_service", actor,
