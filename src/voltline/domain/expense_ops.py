@@ -18,6 +18,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_positive_cents,
     require_status,
     require_text,
@@ -47,9 +48,7 @@ def add_item(conn: sqlite3.Connection, claim_id: int, *, actor: str,
              category: str, description: str, amount_cents: int,
              spent_on: date, receipt_ref: str | None = None) -> Record:
     """Add an item to a draft claim, updating its total."""
-    if category not in ITEM_CATEGORIES:
-        raise ValidationError(f"unknown expense category {category!r}",
-                              code="bad_expense_category")
+    require_choice(category, ITEM_CATEGORIES, "expense category", code="bad_expense_category")
     require_positive_cents(amount_cents, "expense amount")
     item_description = require_text(
         description, "an item states what was bought",
@@ -152,9 +151,7 @@ def book_travel(conn: sqlite3.Connection, *, actor: str, kind: str,
                 starts_on: date, ends_on: date,
                 expense_claim_id: int | None = None) -> Record:
     """Book a travel leg or stay, optionally on a claim."""
-    if kind not in BOOKING_KINDS:
-        raise ValidationError(f"unknown booking kind {kind!r}",
-                              code="bad_booking_kind")
+    require_choice(kind, BOOKING_KINDS, "booking kind", code="bad_booking_kind")
     if cost_cents < 0:
         raise ValidationError("booking cost must not be negative",
                               code="bad_booking_cost")

@@ -16,6 +16,7 @@ from voltline.domain.common import (
     grouped_counts,
     insert,
     load,
+    require_choice,
     require_status,
     require_text,
 )
@@ -29,9 +30,7 @@ def schedule_drill(conn: sqlite3.Connection, *, actor: str,
                    site_id: int, kind: str,
                    scheduled_on: date) -> Record:
     """Schedule an emergency drill at a site."""
-    if kind not in DRILL_KINDS:
-        raise ValidationError(f"unknown drill kind {kind!r}",
-                              code="bad_drill_kind")
+    require_choice(kind, DRILL_KINDS, "drill kind", code="bad_drill_kind")
     with transaction(conn):
         drill_site = load(conn, "site", site_id)
         return insert(conn, "emergency_drill", actor,

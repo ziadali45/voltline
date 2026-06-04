@@ -12,9 +12,9 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_text,
 )
-from voltline.errors import ValidationError
 from voltline.specs_electrical import APPLIANCE_KINDS, TEST_RESULTS
 from voltline.store import Record, transaction
 
@@ -25,9 +25,7 @@ def register_appliance(conn: sqlite3.Connection, *, actor: str,
                        site_id: int, label: str, kind: str,
                        next_test_on: date) -> Record:
     """Register a portable appliance."""
-    if kind not in APPLIANCE_KINDS:
-        raise ValidationError(f"unknown appliance kind {kind!r}",
-                              code="bad_appliance_kind")
+    require_choice(kind, APPLIANCE_KINDS, "appliance kind", code="bad_appliance_kind")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "appliance", actor,
@@ -41,9 +39,7 @@ def test_appliance(conn: sqlite3.Connection, appliance_id: int, *,
                    actor: str, result: str, tester: str,
                    tested_on: date) -> Record:
     """Test an appliance; failures leave service."""
-    if result not in TEST_RESULTS:
-        raise ValidationError(f"unknown test result {result!r}",
-                              code="bad_test_result")
+    require_choice(result, TEST_RESULTS, "test result", code="bad_test_result")
     with transaction(conn):
         load(conn, "appliance", appliance_id)
         test = insert(conn, "appliance_test", actor,

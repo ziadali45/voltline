@@ -22,6 +22,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_text,
 )
 from voltline.errors import StateError, ValidationError
@@ -93,9 +94,7 @@ def add_milestone(conn: sqlite3.Connection, project_id: int, *, actor: str,
     """Add one milestone gate to an approved or running project."""
     owner = require_text(owner, "a milestone needs its owner",
                          code="blank_owner")
-    if kind not in MILESTONE_KINDS:
-        raise ValidationError(f"unknown milestone kind {kind!r}",
-                              code="bad_milestone_kind")
+    require_choice(kind, MILESTONE_KINDS, "milestone kind", code="bad_milestone_kind")
     with transaction(conn):
         project = load(conn, "expansion_project", project_id)
         if as_str(project, "status") not in ("approved", "in_progress"):
@@ -167,9 +166,7 @@ def set_budget_line(conn: sqlite3.Connection, project_id: int, *, actor: str,
                     category: str, budgeted_cents: int,
                     notes: str | None = None) -> Record:
     """Set one category budget; lines may not exceed the project budget."""
-    if category not in BUDGET_CATEGORIES:
-        raise ValidationError(f"unknown budget category {category!r}",
-                              code="bad_budget_category")
+    require_choice(category, BUDGET_CATEGORIES, "budget category", code="bad_budget_category")
     if budgeted_cents < 0:
         raise ValidationError("budgeted amount must not be negative",
                               code="bad_budget")
