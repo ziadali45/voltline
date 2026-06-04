@@ -12,9 +12,9 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_text,
 )
-from voltline.errors import ValidationError
 from voltline.specs_extinguisher import AGENT_KINDS, SERVICE_RESULTS
 from voltline.store import Record, transaction
 
@@ -27,9 +27,7 @@ def register_extinguisher(conn: sqlite3.Connection, *,
                           size_kg: int,
                           next_service_on: date) -> Record:
     """Register a fire extinguisher."""
-    if agent not in AGENT_KINDS:
-        raise ValidationError(f"unknown agent {agent!r}",
-                              code="bad_agent")
+    require_choice(agent, AGENT_KINDS, "agent", code="bad_agent")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "extinguisher", actor,
@@ -46,8 +44,7 @@ def service_extinguisher(conn: sqlite3.Connection,
                          result: str, engineer: str,
                          serviced_on: date) -> Record:
     """Service an extinguisher."""
-    if result not in SERVICE_RESULTS:
-        raise ValidationError(f"unknown service result {result!r}", code="bad_service_result")
+    require_choice(result, SERVICE_RESULTS, "service result", code="bad_service_result")
     with transaction(conn):
         load(conn, "extinguisher", extinguisher_id)
         service = insert(conn, "extinguisher_service", actor,
