@@ -12,6 +12,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_text,
 )
 from voltline.errors import ValidationError
@@ -24,9 +25,7 @@ def register_display(conn: sqlite3.Connection, *, actor: str,
                      installed_on: date,
                      brightness_pct: int) -> Record:
     """Register a status display."""
-    if kind not in DISPLAY_KINDS:
-        raise ValidationError(f"unknown display kind {kind!r}",
-                              code="bad_display_kind")
+    require_choice(kind, DISPLAY_KINDS, "display kind", code="bad_display_kind")
     if not 0 <= brightness_pct <= 100:
         raise ValidationError("brightness is a percent",
                               code="bad_brightness")
