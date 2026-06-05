@@ -12,9 +12,9 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_text,
 )
-from voltline.errors import ValidationError
 from voltline.specs_flags import FLAG_KINDS, REPLACEMENT_REASONS
 from voltline.store import Record, transaction
 
@@ -23,9 +23,7 @@ def register_pole(conn: sqlite3.Connection, *, actor: str,
                   site_id: int, location: str, height_m: int,
                   current_flag: str) -> Record:
     """Register a flagpole."""
-    if current_flag not in FLAG_KINDS:
-        raise ValidationError(f"unknown flag kind {current_flag!r}",
-                              code="bad_flag_kind")
+    require_choice(current_flag, FLAG_KINDS, "flag kind", code="bad_flag_kind")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "flagpole", actor,
@@ -40,11 +38,8 @@ def replace_flag(conn: sqlite3.Connection, pole_id: int, *,
                  actor: str, reason: str, new_flag: str,
                  replaced_on: date, cost_cents: int) -> Record:
     """Replace the flag on a pole."""
-    if reason not in REPLACEMENT_REASONS:
-        raise ValidationError(f"unknown reason {reason!r}", code="bad_replacement_reason")
-    if new_flag not in FLAG_KINDS:
-        raise ValidationError(f"unknown flag kind {new_flag!r}",
-                              code="bad_flag_kind")
+    require_choice(reason, REPLACEMENT_REASONS, "reason", code="bad_replacement_reason")
+    require_choice(new_flag, FLAG_KINDS, "flag kind", code="bad_flag_kind")
     with transaction(conn):
         load(conn, "flagpole", pole_id)
         replacement = insert(conn, "flag_replacement", actor,
