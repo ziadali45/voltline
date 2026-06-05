@@ -22,6 +22,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
     sweep_due,
@@ -84,12 +85,8 @@ def add_signal(conn: sqlite3.Connection, case_id: int, *, actor: str,
                kind: str, source: str, score: int,
                observed_at: datetime, detail: str) -> Record:
     """Add scored evidence to a live case and rescore it."""
-    if kind not in SIGNAL_KINDS:
-        raise ValidationError(f"unknown signal kind {kind!r}",
-                              code="bad_signal_kind")
-    if source not in SIGNAL_SOURCES:
-        raise ValidationError(f"unknown signal source {source!r}",
-                              code="bad_signal_source")
+    require_choice(kind, SIGNAL_KINDS, "signal kind", code="bad_signal_kind")
+    require_choice(source, SIGNAL_SOURCES, "signal source", code="bad_signal_source")
     if not 1 <= score <= 1000:
         raise ValidationError("signal score sits outside 1..1000",
                               code="bad_signal_score")
@@ -125,9 +122,7 @@ def close_case(conn: sqlite3.Connection, case_id: int, *, actor: str,
                outcome: str, closed_on: date,
                outcome_note: str) -> Record:
     """Close a case with an outcome and the reasoning kept."""
-    if outcome not in OUTCOMES:
-        raise ValidationError(f"unknown case outcome {outcome!r}",
-                              code="bad_outcome")
+    require_choice(outcome, OUTCOMES, "case outcome", code="bad_outcome")
     note = require_text(outcome_note, "closing a case states the outcome",
                         code="blank_outcome_note")
     with transaction(conn):
@@ -145,9 +140,7 @@ def place_hold(conn: sqlite3.Connection, *, actor: str, customer_id: int,
                expires_on: date,
                fraud_case_id: int | None = None) -> Record:
     """Place a time-boxed hold; one live hold per kind per customer."""
-    if kind not in HOLD_KINDS:
-        raise ValidationError(f"unknown hold kind {kind!r}",
-                              code="bad_hold_kind")
+    require_choice(kind, HOLD_KINDS, "hold kind", code="bad_hold_kind")
     reason = require_text(reason, "a hold states its grounds",
                           code="blank_hold_reason")
     if expires_on < placed_on:

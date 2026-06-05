@@ -12,9 +12,9 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_text,
 )
-from voltline.errors import ValidationError
 from voltline.specs_firstaid import CHECK_RESULTS, DEVICE_KINDS
 from voltline.store import Record, transaction
 
@@ -23,9 +23,7 @@ def register_device(conn: sqlite3.Connection, *, actor: str,
                     site_id: int, kind: str, location: str,
                     pads_expire_on: date | None) -> Record:
     """Register a first aid device."""
-    if kind not in DEVICE_KINDS:
-        raise ValidationError(f"unknown device kind {kind!r}",
-                              code="bad_device_kind")
+    require_choice(kind, DEVICE_KINDS, "device kind", code="bad_device_kind")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "firstaid_device", actor,
@@ -41,8 +39,7 @@ def check_device(conn: sqlite3.Connection, device_id: int, *,
                  actor: str, result: str, checker: str,
                  checked_on: date) -> Record:
     """Check a device and update its readiness."""
-    if result not in CHECK_RESULTS:
-        raise ValidationError(f"unknown check result {result!r}", code="bad_check_result")
+    require_choice(result, CHECK_RESULTS, "check result", code="bad_check_result")
     with transaction(conn):
         load(conn, "firstaid_device", device_id)
         check = insert(conn, "firstaid_check", actor,

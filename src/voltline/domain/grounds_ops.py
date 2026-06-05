@@ -13,6 +13,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
 )
@@ -26,9 +27,7 @@ TREE_INSPECTION_DAYS = 365
 def schedule_visit(conn: sqlite3.Connection, *, actor: str, site_id: int, kind: str,
                    visit_on: date) -> Record:
     """Schedule a grounds maintenance visit."""
-    if kind not in WORK_KINDS:
-        raise ValidationError(f"unknown work kind {kind!r}",
-                              code="bad_work_kind")
+    require_choice(kind, WORK_KINDS, "work kind", code="bad_work_kind")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "grounds_visit", actor,
@@ -53,9 +52,7 @@ def inspect_tree(conn: sqlite3.Connection, *, actor: str,
                  site_id: int, tree_ref: str, status: str,
                  inspected_on: date) -> Record:
     """Inspect a tree and set its next due date."""
-    if status not in TREE_STATUSES:
-        raise ValidationError(f"unknown tree status {status!r}",
-                              code="bad_tree_status")
+    require_choice(status, TREE_STATUSES, "tree status", code="bad_tree_status")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "tree_inspection", actor,

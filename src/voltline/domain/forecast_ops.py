@@ -17,6 +17,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
 )
@@ -31,9 +32,7 @@ def draft_forecast(conn: sqlite3.Connection, *, actor: str,
                    forecast_sessions: int,
                    forecast_kwh: int) -> Record:
     """Draft a monthly demand forecast for a site."""
-    if scenario not in SCENARIOS:
-        raise ValidationError(f"unknown scenario {scenario!r}",
-                              code="bad_scenario")
+    require_choice(scenario, SCENARIOS, "scenario", code="bad_scenario")
     if forecast_sessions < 0 or forecast_kwh < 0:
         raise ValidationError("forecast values must not be negative",
                               code="bad_forecast_values")
