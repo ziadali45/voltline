@@ -12,10 +12,10 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
 )
-from voltline.errors import ValidationError
 from voltline.specs_facade import DEFECT_SEVERITIES, ELEVATIONS, VISIT_KINDS
 from voltline.store import Record, transaction
 
@@ -24,8 +24,7 @@ def schedule_visit(conn: sqlite3.Connection, *, actor: str,
                    site_id: int, kind: str,
                    visit_on: date) -> Record:
     """Schedule a facade service visit."""
-    if kind not in VISIT_KINDS:
-        raise ValidationError(f"unknown visit kind {kind!r}", code="bad_visit_kind")
+    require_choice(kind, VISIT_KINDS, "visit kind", code="bad_visit_kind")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "facade_visit", actor,
@@ -48,11 +47,8 @@ def log_defect(conn: sqlite3.Connection, *, actor: str,
                site_id: int, elevation: str, description: str,
                severity: str, found_on: date) -> Record:
     """Log a facade defect."""
-    if elevation not in ELEVATIONS:
-        raise ValidationError(f"unknown elevation {elevation!r}",
-                              code="bad_elevation")
-    if severity not in DEFECT_SEVERITIES:
-        raise ValidationError(f"unknown severity {severity!r}", code="bad_severity")
+    require_choice(elevation, ELEVATIONS, "elevation", code="bad_elevation")
+    require_choice(severity, DEFECT_SEVERITIES, "severity", code="bad_severity")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "facade_defect", actor,

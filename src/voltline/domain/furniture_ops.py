@@ -12,10 +12,10 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
 )
-from voltline.errors import ValidationError
 from voltline.specs_furniture import ITEM_KINDS, REPAIR_KINDS
 from voltline.store import Record, transaction
 
@@ -24,8 +24,7 @@ def register_item(conn: sqlite3.Connection, *, actor: str,
                   site_id: int, location: str, kind: str,
                   installed_on: date) -> Record:
     """Register an outdoor furniture item."""
-    if kind not in ITEM_KINDS:
-        raise ValidationError(f"unknown item kind {kind!r}", code="bad_item_kind")
+    require_choice(kind, ITEM_KINDS, "item kind", code="bad_item_kind")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "outdoor_item", actor,
@@ -50,8 +49,7 @@ def repair_item(conn: sqlite3.Connection, item_id: int, *,
                 actor: str, kind: str, repaired_on: date,
                 cost_cents: int) -> Record:
     """Repair an outdoor item."""
-    if kind not in REPAIR_KINDS:
-        raise ValidationError(f"unknown repair kind {kind!r}", code="bad_repair_kind")
+    require_choice(kind, REPAIR_KINDS, "repair kind", code="bad_repair_kind")
     with transaction(conn):
         load(conn, "outdoor_item", item_id)
         repair = insert(conn, "item_repair", actor,
