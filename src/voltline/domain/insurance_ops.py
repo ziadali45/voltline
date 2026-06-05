@@ -25,6 +25,7 @@ from voltline.domain.common import (
     load,
     permille_of,
     refuse_if_exists,
+    require_choice,
     require_text,
     sweep_due,
 )
@@ -46,9 +47,7 @@ def quote_policy(conn: sqlite3.Connection, *, actor: str, insurer: str,
     policy_number = require_text(policy_number,
                                  "a policy needs its number",
                                  code="blank_policy_number")
-    if cover_kind not in COVER_KINDS:
-        raise ValidationError(f"unknown cover kind {cover_kind!r}",
-                              code="bad_cover_kind")
+    require_choice(cover_kind, COVER_KINDS, "cover kind", code="bad_cover_kind")
     if ends_on <= starts_on:
         raise ValidationError(f"policy ends {ends_on} no later than it "
                               f"starts {starts_on}", code="bad_policy_term")

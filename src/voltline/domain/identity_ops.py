@@ -20,11 +20,12 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
     sweep_due,
 )
-from voltline.errors import StateError, ValidationError
+from voltline.errors import StateError
 from voltline.specs_identity import DOCUMENT_KINDS
 from voltline.store import Record, transaction
 
@@ -35,9 +36,7 @@ def submit_check(conn: sqlite3.Connection, *, actor: str,
                  customer_id: int, document_kind: str,
                  document_ref: str, submitted_on: date) -> Record:
     """Submit an identity check; one pending per customer."""
-    if document_kind not in DOCUMENT_KINDS:
-        raise ValidationError(f"unknown document kind {document_kind!r}",
-                              code="bad_document_kind")
+    require_choice(document_kind, DOCUMENT_KINDS, "document kind", code="bad_document_kind")
     check_ref = require_text(document_ref,
                              "a check references its document",
                              code="blank_document_ref")
