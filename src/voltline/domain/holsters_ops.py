@@ -12,9 +12,9 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
 )
-from voltline.errors import ValidationError
 from voltline.specs_holsters import HOLSTER_KINDS, REPAIR_KINDS
 from voltline.store import Record, transaction
 
@@ -23,9 +23,7 @@ def register_holster(conn: sqlite3.Connection, *, actor: str,
                      charge_point_id: int, kind: str,
                      installed_on: date) -> Record:
     """Register a connector holster."""
-    if kind not in HOLSTER_KINDS:
-        raise ValidationError(f"unknown holster kind {kind!r}",
-                              code="bad_holster_kind")
+    require_choice(kind, HOLSTER_KINDS, "holster kind", code="bad_holster_kind")
     with transaction(conn):
         point = load(conn, "charge_point", charge_point_id)
         return insert(conn, "connector_holster", actor,
@@ -48,8 +46,7 @@ def repair_holster(conn: sqlite3.Connection, holster_id: int, *,
                    actor: str, kind: str, repaired_on: date,
                    cost_cents: int) -> Record:
     """Repair a connector holster."""
-    if kind not in REPAIR_KINDS:
-        raise ValidationError(f"unknown repair kind {kind!r}", code="bad_repair_kind")
+    require_choice(kind, REPAIR_KINDS, "repair kind", code="bad_repair_kind")
     with transaction(conn):
         load(conn, "connector_holster", holster_id)
         repair = insert(conn, "holster_repair", actor,

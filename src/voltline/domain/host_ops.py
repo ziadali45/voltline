@@ -24,6 +24,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
 )
@@ -196,9 +197,7 @@ def record_payout(conn: sqlite3.Connection, statement_id: int, *,
     if amount_cents <= 0:
         raise ValidationError("a payout must be positive",
                               code="bad_payout_amount")
-    if method not in PAYOUT_METHODS:
-        raise ValidationError(f"unknown payout method {method!r}",
-                              code="bad_payout_method")
+    require_choice(method, PAYOUT_METHODS, "payout method", code="bad_payout_method")
     with transaction(conn):
         statement = load(conn, "host_statement", statement_id)
         require_status(statement, "host_statement", ("issued",), "pay")

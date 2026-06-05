@@ -22,6 +22,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
     sweep_due,
@@ -58,9 +59,7 @@ def record_survey(conn: sqlite3.Connection, survey_id: int, *,
                   cable_run_m: int, findings: str,
                   consumer_unit_upgrade: bool = False) -> Record:
     """Record survey findings; weak supply fails the survey."""
-    if supply_type not in SUPPLY_TYPES:
-        raise ValidationError(f"unknown supply type {supply_type!r}",
-                              code="bad_supply_type")
+    require_choice(supply_type, SUPPLY_TYPES, "supply type", code="bad_supply_type")
     if not 1 <= supply_amps <= 400:
         raise ValidationError("supply amps sits outside 1..400",
                               code="bad_supply_amps")
@@ -169,8 +168,7 @@ def schedule_visit(conn: sqlite3.Connection, quote_id: int, *,
                    actor: str, kind: str, visit_on: date,
                    engineer: str | None = None) -> Record:
     """Schedule an install visit against an accepted quote."""
-    if kind not in VISIT_KINDS:
-        raise ValidationError(f"unknown visit kind {kind!r}", code="bad_visit_kind")
+    require_choice(kind, VISIT_KINDS, "visit kind", code="bad_visit_kind")
     with transaction(conn):
         quote = load(conn, "installation_quote", quote_id)
         if kind == "install":

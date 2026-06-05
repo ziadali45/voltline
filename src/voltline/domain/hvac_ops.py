@@ -12,10 +12,10 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
 )
-from voltline.errors import ValidationError
 from voltline.specs_hvac import UNIT_KINDS, VISIT_KINDS
 from voltline.store import Record, transaction
 
@@ -24,9 +24,7 @@ def register_unit(conn: sqlite3.Connection, *, actor: str,
                   site_id: int, label: str, kind: str,
                   capacity_kw: int, installed_on: date) -> Record:
     """Register an HVAC plant unit."""
-    if kind not in UNIT_KINDS:
-        raise ValidationError(f"unknown unit kind {kind!r}",
-                              code="bad_unit_kind")
+    require_choice(kind, UNIT_KINDS, "unit kind", code="bad_unit_kind")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "hvac_unit", actor,
@@ -52,9 +50,7 @@ def schedule_visit(conn: sqlite3.Connection, unit_id: int, *,
                    actor: str, kind: str,
                    visit_on: date) -> Record:
     """Schedule an HVAC visit."""
-    if kind not in VISIT_KINDS:
-        raise ValidationError(f"unknown visit kind {kind!r}",
-                              code="bad_visit_kind")
+    require_choice(kind, VISIT_KINDS, "visit kind", code="bad_visit_kind")
     with transaction(conn):
         load(conn, "hvac_unit", unit_id)
         return insert(conn, "hvac_visit", actor,
