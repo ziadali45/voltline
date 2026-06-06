@@ -20,6 +20,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_positive_cents,
     require_status,
     require_text,
@@ -35,9 +36,7 @@ def open_matter(conn: sqlite3.Connection, *, actor: str, title: str,
                 exposure_cents: int = 0,
                 customer_id: int | None = None, site_id: int | None = None) -> Record:
     """Open a legal matter with named counsel."""
-    if matter_type not in MATTER_TYPES:
-        raise ValidationError(f"unknown matter type {matter_type!r}",
-                              code="bad_matter_type")
+    require_choice(matter_type, MATTER_TYPES, "matter type", code="bad_matter_type")
     if exposure_cents < 0:
         raise ValidationError("exposure must not be negative",
                               code="bad_exposure")
@@ -93,9 +92,7 @@ def add_deadline(conn: sqlite3.Connection, matter_id: int, *,
                  actor: str, kind: str, description: str,
                  due_on: date) -> Record:
     """Add a court deadline to a live matter."""
-    if kind not in DEADLINE_KINDS:
-        raise ValidationError(f"unknown deadline kind {kind!r}",
-                              code="bad_deadline_kind")
+    require_choice(kind, DEADLINE_KINDS, "deadline kind", code="bad_deadline_kind")
     stated = require_text(description, "a deadline states what is due",
                           code="blank_deadline")
     with transaction(conn):

@@ -12,10 +12,10 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
 )
-from voltline.errors import ValidationError
 from voltline.specs_lighting import LAMP_KINDS, REPLACEMENT_REASONS
 from voltline.store import Record, transaction
 
@@ -24,9 +24,7 @@ def register_luminaire(conn: sqlite3.Connection, *, actor: str,
                        site_id: int, label: str, lamp: str,
                        watts: int, installed_on: date) -> Record:
     """Register a light fitting."""
-    if lamp not in LAMP_KINDS:
-        raise ValidationError(f"unknown lamp kind {lamp!r}",
-                              code="bad_lamp_kind")
+    require_choice(lamp, LAMP_KINDS, "lamp kind", code="bad_lamp_kind")
     with transaction(conn):
         site = load(conn, "site", site_id)
         return insert(conn, "luminaire", actor,
@@ -51,11 +49,8 @@ def replace_lamp(conn: sqlite3.Connection, luminaire_id: int, *,
                  actor: str, reason: str, new_lamp: str,
                  replaced_on: date) -> Record:
     """Replace a lamp and return the fitting to working."""
-    if reason not in REPLACEMENT_REASONS:
-        raise ValidationError(f"unknown reason {reason!r}", code="bad_replacement_reason")
-    if new_lamp not in LAMP_KINDS:
-        raise ValidationError(f"unknown lamp kind {new_lamp!r}",
-                              code="bad_lamp_kind")
+    require_choice(reason, REPLACEMENT_REASONS, "reason", code="bad_replacement_reason")
+    require_choice(new_lamp, LAMP_KINDS, "lamp kind", code="bad_lamp_kind")
     with transaction(conn):
         load(conn, "luminaire", luminaire_id)
         replacement = insert(conn, "lamp_replacement", actor,
