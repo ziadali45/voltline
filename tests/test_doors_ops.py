@@ -22,6 +22,12 @@ def test_door_service_fail(conn: sqlite3.Connection, network: dict[str, Record])
     assert report["working_permille"] == 0
     assert report["service_count"] == 1
 
+    assert report["door_count"] == 1
+    row = conn.execute(
+        "SELECT status, next_service_on FROM automatic_doors"
+        " WHERE id = ?", (rid(door),)).fetchone()
+    assert row["status"] == "fault"
+    assert row["next_service_on"] == "2027-06-10"
 
 def test_doors_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     door = cli_json(db_path, "automatic-door", "register",

@@ -22,6 +22,12 @@ def test_firstaid_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> 
     assert report["ready_permille"] == 0
     assert report["check_count"] == 1
 
+    assert report["device_count"] == 1
+    row = conn.execute(
+        "SELECT status, last_checked_on FROM firstaid_devices"
+        " WHERE id = ?", (rid(device),)).fetchone()
+    assert row["status"] == "needs_attention"
+    assert row["last_checked_on"] == "2026-12-10"
 
 def test_firstaid_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     device = cli_json(db_path, "firstaid-device", "register",
