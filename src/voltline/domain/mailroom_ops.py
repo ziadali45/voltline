@@ -11,6 +11,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
 )
@@ -23,9 +24,7 @@ def receive_mail(conn: sqlite3.Connection, *, actor: str,
                  recipient: str, kind: str,
                  received_on: date) -> Record:
     """Log an inbound mail item."""
-    if kind not in MAIL_KINDS:
-        raise ValidationError(f"unknown mail kind {kind!r}",
-                              code="bad_mail_kind")
+    require_choice(kind, MAIL_KINDS, "mail kind", code="bad_mail_kind")
     with transaction(conn):
         return insert(conn, "inbound_mail", actor,
                       recipient=require_text(

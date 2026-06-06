@@ -12,9 +12,9 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_text,
 )
-from voltline.errors import ValidationError
 from voltline.specs_lift import EXAM_RESULTS
 from voltline.store import Record, transaction
 
@@ -40,9 +40,7 @@ def examine_lift(conn: sqlite3.Connection, lift_id: int, *,
                  actor: str, result: str, examiner: str,
                  examined_on: date) -> Record:
     """Examine a lift; failures leave service."""
-    if result not in EXAM_RESULTS:
-        raise ValidationError(f"unknown exam result {result!r}",
-                              code="bad_exam_result")
+    require_choice(result, EXAM_RESULTS, "exam result", code="bad_exam_result")
     with transaction(conn):
         load(conn, "passenger_lift", lift_id)
         exam = insert(conn, "lift_exam", actor,

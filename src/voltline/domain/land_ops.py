@@ -17,6 +17,7 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_positive_cents,
     require_status,
     require_text,
@@ -64,8 +65,7 @@ def add_check(conn: sqlite3.Connection, parcel_id: int, *,
               actor: str, kind: str, owner: str,
               due_on: date) -> Record:
     """Add a due-diligence check to a parcel."""
-    if kind not in CHECK_KINDS:
-        raise ValidationError(f"unknown check kind {kind!r}", code="bad_check_kind")
+    require_choice(kind, CHECK_KINDS, "check kind", code="bad_check_kind")
     check_owner = require_text(owner, "a check names its owner", code="blank_check_owner")
     with transaction(conn):
         parcel = load(conn, "land_parcel", parcel_id)

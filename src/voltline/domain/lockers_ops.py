@@ -12,10 +12,10 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
 )
-from voltline.errors import ValidationError
 from voltline.specs_lockers import AUDIT_RESULTS
 from voltline.store import Record, transaction
 
@@ -48,9 +48,7 @@ def audit_locker(conn: sqlite3.Connection, locker_id: int, *,
                  actor: str, result: str, auditor: str,
                  audited_on: date) -> Record:
     """Audit a locker; cleared lockers return to free."""
-    if result not in AUDIT_RESULTS:
-        raise ValidationError(f"unknown audit result {result!r}",
-                              code="bad_audit_result")
+    require_choice(result, AUDIT_RESULTS, "audit result", code="bad_audit_result")
     with transaction(conn):
         load(conn, "staff_locker", locker_id)
         audit = insert(conn, "locker_audit", actor,
