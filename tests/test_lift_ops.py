@@ -22,6 +22,13 @@ def test_lift_fail(conn: sqlite3.Connection, network: dict[str, Record]) -> None
     assert report["in_service_permille"] == 0
     assert report["fail_count"] == 1
 
+    assert report["lift_count"] == 1
+    assert report["exam_count"] == 1
+    row = conn.execute(
+        "SELECT status, next_exam_on FROM passenger_lifts"
+        " WHERE id = ?", (rid(lift),)).fetchone()
+    assert row["status"] == "out_of_service"
+    assert row["next_exam_on"] == "2027-06-10"
 
 def test_lift_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     lift = cli_json(db_path, "passenger-lift", "register",

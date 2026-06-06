@@ -512,6 +512,19 @@ def insert(
     ``hidden`` additionally permits hidden fields (the API-key hash);
     it exists for that one caller and stays explicit at the call site.
     """
+    return insert_fields(conn, entity_name, actor, values, hidden=hidden)
+
+
+def insert_fields(
+    conn: sqlite3.Connection, entity_name: str, actor: str,
+    values: dict[str, object], *, hidden: bool = False,
+) -> Record:
+    """Create a record from a built field mapping; see :func:`insert`.
+
+    Callers that assemble fields programmatically (the family
+    engine sets the parent reference itself) pass the mapping
+    whole instead of splatting it past the ``hidden`` flag.
+    """
     return create_record(
         conn, get_entity(entity_name), values,
         actor=actor, allow_protected=True, allow_hidden=hidden,
