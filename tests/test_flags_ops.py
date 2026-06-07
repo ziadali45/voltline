@@ -22,6 +22,8 @@ def test_flags_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
     assert report["replacement_count"] == 1
     assert report["cost_cents"] == 9_000
 
+    assert report["pole_count"] == 1
+    assert report["sound_permille"] == 1000
 
 def test_flags_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     pole = cli_json(db_path, "flagpole", "register",
