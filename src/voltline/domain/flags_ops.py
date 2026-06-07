@@ -5,68 +5,37 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import (
-    apply,
-    as_int,
-    checked_period,
-    insert,
-    load,
-    permille_of,
-    require_choice,
-    require_text,
-)
+from voltline.domain.common import require_choice, require_text
+from voltline.domain.family import create_child, family_report
 from voltline.specs_flags import FLAG_KINDS, REPLACEMENT_REASONS
-from voltline.store import Record, transaction
+from voltline.store import Record
 
 
-def register_pole(conn: sqlite3.Connection, *, actor: str,
-                  site_id: int, location: str, height_m: int,
-                  current_flag: str) -> Record:
+def register_pole(conn: sqlite3.Connection, *, actor: str, site_id: int, location: str,
+                  height_m: int, current_flag: str) -> Record:
     """Register a flagpole."""
     require_choice(current_flag, FLAG_KINDS, "flag kind", code="bad_flag_kind")
-    with transaction(conn):
-        site = load(conn, "site", site_id)
-        return insert(conn, "flagpole", actor,
-                      site_id=as_int(site, "id"), location=require_text(
-                          location, "a pole names its location",
-                          code="blank_pole_location"),
-                      status="sound", height_m=height_m,
-                      current_flag=current_flag)
+    return create_child(conn, actor, "flagpole", "site", site_id, "site_id",
+                        location=require_text(location, "a pole names its location",
+                                              code="blank_pole_location"),
+                        status="sound", height_m=height_m, current_flag=current_flag)
 
 
-def replace_flag(conn: sqlite3.Connection, pole_id: int, *,
-                 actor: str, reason: str, new_flag: str,
-                 replaced_on: date, cost_cents: int) -> Record:
+def replace_flag(conn: sqlite3.Connection, pole_id: int, *, actor: str, reason: str,
+                 new_flag: str, replaced_on: date, cost_cents: int) -> Record:
     """Replace the flag on a pole."""
     require_choice(reason, REPLACEMENT_REASONS, "reason", code="bad_replacement_reason")
     require_choice(new_flag, FLAG_KINDS, "flag kind", code="bad_flag_kind")
-    with transaction(conn):
-        load(conn, "flagpole", pole_id)
-        replacement = insert(conn, "flag_replacement", actor,
-                             flagpole_id=pole_id, reason=reason,
-                             new_flag=new_flag,
-                             replaced_on=replaced_on.isoformat(),
-                             cost_cents=cost_cents)
-        apply(conn, "flagpole", pole_id, actor,
-              current_flag=new_flag, status="sound")
-        return replacement
+    return create_child(conn, actor, "flag_replacement", "flagpole", pole_id, "flagpole_id",
+                        {"current_flag": new_flag, "status": "sound"},
+                        reason=reason, new_flag=new_flag, cost_cents=cost_cents,
+                        replaced_on=replaced_on.isoformat())
 
 
 def flags_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Poles sound and replacements in a period."""
-    flags_period = checked_period(start, end)
-    poles = conn.execute(
-        "SELECT status, COUNT(*) AS n FROM flagpoles"
-        " GROUP BY status").fetchall()
-    replacements = conn.execute(
-        "SELECT reason, COUNT(*) AS n, SUM(cost_cents) AS cost"
-        " FROM flag_replacements WHERE replaced_on >= ?"
-        " AND replaced_on <= ? GROUP BY reason",
-        (flags_period[0], flags_period[1])).fetchall()
-    total = sum(int(row["n"]) for row in poles)
-    return {"period": flags_period, "pole_count": total,
-            "sound_permille": permille_of( sum(int(row["n"]) for row in poles
-                    if row["status"] == "sound"), total), "replacement_count": sum(int(row["n"])
-                                     for row in replacements),
-            "cost_cents": sum(int(row["cost"])
-                              for row in replacements)}
+    return family_report(conn, start, end, "flagpole", "flag_replacement",
+                         child_group="reason", child_date="replaced_on", count_key="pole_count",
+                         good_status="sound", permille_key="sound_permille",
+                         child_count_key="replacement_count",
+                         child_sums=(("cost_cents", "cost_cents"),))

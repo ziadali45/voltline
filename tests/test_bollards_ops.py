@@ -22,6 +22,11 @@ def test_bollards_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> 
     report = bollards_ops.bollards_report(conn, *DECEMBER)
     assert report["sound_permille"] == 0
 
+    assert report["bollard_count"] == 1
+    assert report["strike_count"] == 1
+    assert report["repair_cost_cents"] == 18_000
+    row = conn.execute("SELECT status FROM bollards WHERE id = ?", (rid(bollard),)).fetchone()
+    assert row["status"] == "damaged"
 
 def test_bollards_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     bollard = cli_json(db_path, "bollard", "register",

@@ -22,6 +22,12 @@ def test_appliance_fail(conn: sqlite3.Connection, network: dict[str, Record]) ->
     assert report["in_service_permille"] == 0
     assert report["fail_count"] == 1
 
+    assert report["appliance_count"] == 1
+    assert report["test_count"] == 1
+    row = conn.execute(
+        "SELECT status, next_test_on FROM appliances WHERE id = ?",
+        (rid(appliance),)).fetchone()
+    assert (row["status"], row["next_test_on"]) == ("failed", "2027-12-10")
 
 def test_electrical_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     appliance = cli_json(db_path, "appliance", "register",
