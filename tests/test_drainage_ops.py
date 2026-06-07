@@ -22,6 +22,11 @@ def test_drainage_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> 
     assert report["clear_permille"] == 0
     assert report["service_count"] == 1
 
+    assert report["asset_count"] == 1
+    row = conn.execute(
+        "SELECT status, next_service_on FROM drainage_assets WHERE id = ?",
+        (rid(asset),)).fetchone()
+    assert (row["status"], row["next_service_on"]) == ("blocked", "2027-06-10")
 
 def test_drainage_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     asset = cli_json(db_path, "drainage-asset", "register",
