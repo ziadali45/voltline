@@ -31,7 +31,7 @@ from voltline.domain.common import (
     rows_sum,
     rows_total,
 )
-from voltline.errors import NegativeAnswerError, StateError, ValidationError
+from voltline.errors import StateError, ValidationError, VoltlineError
 from voltline.queries import due_rows, grouped_rows
 from voltline.specs import get_entity
 from voltline.store import Record, transaction
@@ -151,7 +151,7 @@ def load_not_status(conn: sqlite3.Connection, entity: str, record_id: int,
 
 
 def refuse_when(condition: bool, message: str, *, code: str,
-                error: type[NegativeAnswerError] = StateError) -> None:
+                error: type[VoltlineError] = StateError) -> None:
     """Refuse with the family's wording/code when ``condition`` holds.
 
     Budget ceilings, outstanding gates and spent-money checks all

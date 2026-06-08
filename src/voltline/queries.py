@@ -158,7 +158,8 @@ def due_ids(conn: sqlite3.Connection, entity: Entity, *,
 def grouped_rows(conn: sqlite3.Connection, entity_name: str,
                  group: str, *, date_field: str | None = None,
                  period: tuple[str, ...] | list[str] | None = None,
-                 sums: tuple[str, ...] = ()) -> list[sqlite3.Row]:
+                 sums: tuple[str, ...] = (),
+                 filters: dict[str, object] | None = None) -> list[sqlite3.Row]:
     """Grouped count rows for one entity, optionally in a period.
 
     Report families all tally one entity by a status/kind column,
@@ -172,13 +173,15 @@ def grouped_rows(conn: sqlite3.Connection, entity_name: str,
     columns = [ident(group), "COUNT(*) AS n"]
     columns += [f"COALESCE(SUM({ident(name)}), 0) AS {ident(name)}"
                 for name in sums]
-    sql = (f"SELECT {', '.join(columns)} FROM {ident(entity.table)}")
-    params: tuple[str, ...] = ()
+    clauses, bound = _filter_clauses(entity, filters or {})
+    params: list[object] = list(bound)
     if date_field is not None and period is not None:
-        sql += (f" WHERE {ident(date_field)} >= ?"
-                f" AND {ident(date_field)} <= ?")
-        params = tuple(period)
-    sql += f" GROUP BY {ident(group)}"
+        clauses.append(f"{ident(date_field)} >= ?")
+        clauses.append(f"{ident(date_field)} <= ?")
+        params.extend(period)
+    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+    sql = (f"SELECT {', '.join(columns)} FROM {ident(entity.table)}"
+           f"{where} GROUP BY {ident(group)}")
     return conn.execute(sql, params).fetchall()
 
 
