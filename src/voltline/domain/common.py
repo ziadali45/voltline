@@ -440,6 +440,27 @@ def require_positive_cents(amount_cents: int, label: str = "amount") -> None:
         raise ValidationError(f"{label} must be positive", code="bad_amount")
 
 
+def require_non_negative(value: int, message: str, *, code: str) -> int:
+    """The value when not negative, else the family's typed refusal."""
+    if value < 0:
+        raise ValidationError(message, code=code)
+    return value
+
+
+def require_score(score: int, message: str, *, code: str) -> int:
+    """A 0..100 score, refusing outside instead of clamping it."""
+    if not 0 <= score <= 100:
+        raise ValidationError(message, code=code)
+    return score
+
+
+def require_window(starts_on: date, ends_on: date, message: str,
+                   *, code: str, strict: bool = False) -> None:
+    """Refuse a window ending before it starts (or on it, if strict)."""
+    if ends_on < starts_on or (strict and ends_on == starts_on):
+        raise ValidationError(message, code=code)
+
+
 def load(conn: sqlite3.Connection, entity_name: str, record_id: int) -> Record:
     return get_record(conn, get_entity(entity_name), record_id)
 

@@ -91,3 +91,104 @@ def test_tally_grouped_accumulates(conn: sqlite3.Connection, network: Net) -> No
     assert tally_grouped(rows, "status") == {"working": 1}
     assert tally_grouped(rows, "kind") == {"sliding": 1}
     assert tally_grouped([], "status") == {}
+
+
+def test_status_guards_keep_family_wording_and_code(
+        conn: sqlite3.Connection, network: Net) -> None:
+    from voltline.domain.family import (
+        guard_status,
+        load_in_status,
+        load_not_status,
+        move_record,
+        refuse_status,
+        refuse_when,
+        require_row,
+    )
+    from voltline.errors import StateError
+
+    door = _door(conn, network, entrance="Guarded")
+    assert guard_status(door, ("working", "fault"), "door is {status}",
+                        code="door_not_working") == "working"
+    with pytest.raises(StateError) as refused:
+        refuse_status(door, ("working",), "door {id} already {status}",
+                      code="door_already_working")
+    assert refused.value.code == "door_already_working"
+    moved = move_record(conn, "automatic_door", rid(door), ACTOR,
+                        ("working",), "locked_open", "door is {status}",
+                        code="door_not_working")
+    assert moved["status"] == "locked_open"
+    with pytest.raises(StateError) as again:
+        move_record(conn, "automatic_door", rid(door), ACTOR,
+                    ("working",), "fault", "door is {status}",
+                    code="door_not_working")
+    assert again.value.code == "door_not_working"
+    loaded = load_in_status(conn, "automatic_door", rid(door),
+                            ("locked_open",), "door is {status}",
+                            code="door_not_locked")
+    assert loaded["entrance"] == "Guarded"
+    with pytest.raises(StateError) as closed:
+        load_not_status(conn, "automatic_door", rid(door),
+                        ("locked_open",), "door is {status}",
+                        code="door_locked")
+    assert closed.value.code == "door_locked"
+    refuse_when(False, "never raised", code="never")
+    with pytest.raises(StateError) as when:
+        refuse_when(True, "budget ceiling hit", code="ceiling_hit")
+    assert when.value.code == "ceiling_hit"
+    assert require_row(door, "door missing", code="door_missing") is door
+    with pytest.raises(StateError) as missing:
+        require_row(None, "door missing", code="door_missing")
+    assert missing.value.code == "door_missing"
+
+
+def test_child_queries_and_due_listing(
+        conn: sqlite3.Connection, network: Net) -> None:
+    from voltline.domain.family import due_listing
+    from voltline.queries import child_rows, column_total, count_rows, find_row
+
+    door = _door(conn, network, entrance="Listed")
+    _service(conn, door, "failed", date(2026, 12, 10))
+    _service(conn, door, "pass", date(2026, 12, 11))
+    services = child_rows(conn, "door_service",
+                          {"automatic_door_id": rid(door)},
+                          order_by="serviced_on")
+    assert [row["result"] for row in services] == ["failed", "pass"]
+    found = find_row(conn, "door_service", result="failed")
+    assert found is not None and found["engineer"] == "Ana"
+    assert find_row(conn, "door_service", result="adjusted") is None
+    assert count_rows(conn, "door_service",
+                      automatic_door_id=rid(door)) == 2
+    assert column_total(conn, "bollard_strike", "repair_cost_cents") == 0
+    listing = due_listing(conn, date(2026, 12, 1), 14, "automatic_door",
+                          statuses=("working",), date_field="next_service_on",
+                          count_key="door_count", rows_key="doors",
+                          extra_counts=(("sliding_count", "kind", "sliding"),))
+    assert listing["door_count"] == 1
+    assert listing["sliding_count"] == 1
+    assert listing["today"] == "2026-12-01"
+    doors = listing["doors"]
+    assert isinstance(doors, list) and doors[0]["entrance"] == "Listed"
+
+
+def test_shared_value_guards() -> None:
+    from voltline.domain.common import (
+        require_non_negative,
+        require_score,
+        require_window,
+    )
+    from voltline.errors import ValidationError as Refused
+
+    assert require_non_negative(0, "budget negative", code="bad_budget") == 0
+    assert require_score(100, "score range", code="bad_score") == 100
+    require_window(date(2026, 12, 1), date(2026, 12, 1), "window",
+                   code="bad_window")
+    for call in (
+            lambda: require_non_negative(-1, "budget negative",
+                                         code="bad_budget"),
+            lambda: require_score(101, "score range", code="bad_score"),
+            lambda: require_window(date(2026, 12, 2), date(2026, 12, 1),
+                                   "window", code="bad_window"),
+            lambda: require_window(date(2026, 12, 1), date(2026, 12, 1),
+                                   "window", code="bad_window", strict=True)):
+        with pytest.raises(Refused):
+            call()
