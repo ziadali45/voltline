@@ -16,11 +16,14 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Iterable
 from datetime import date
+from typing import TypeVar
 
 from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
+    horizon_after,
+    horizon_window,
     insert_fields,
     load,
     permille_of,
@@ -28,7 +31,9 @@ from voltline.domain.common import (
     rows_sum,
     rows_total,
 )
-from voltline.queries import grouped_rows
+from voltline.errors import NegativeAnswerError, StateError, ValidationError
+from voltline.queries import due_rows, grouped_rows
+from voltline.specs import get_entity
 from voltline.store import Record, transaction
 
 
@@ -104,3 +109,106 @@ def tally_grouped(rows: Iterable[sqlite3.Row], key: str) -> dict[str, int]:
         label = str(row[key])
         tally[label] = tally.get(label, 0) + int(row["n"])
     return tally
+
+
+def _guarded_status(record: Record, statuses: tuple[str, ...], message: str,
+                    code: str, *, forbidden: bool) -> str:
+    status = str(record["status"])
+    if (status in statuses) == forbidden:
+        raise StateError(message.format(status=status, id=record["id"]), code=code)
+    return status
+
+
+def guard_status(record: Record, allowed: tuple[str, ...], message: str, *, code: str) -> str:
+    """The record's status when allowed, else the family's refusal.
+
+    ``message`` may carry ``{status}`` and ``{id}``; the wording and
+    stable code stay with the family, the check lives here so a
+    lifecycle guard cannot drift into a silent pass.
+    """
+    return _guarded_status(record, allowed, message, code, forbidden=False)
+
+
+def refuse_status(record: Record, forbidden: tuple[str, ...], message: str, *, code: str) -> str:
+    """The record's status unless it is a closed/forbidden one."""
+    return _guarded_status(record, forbidden, message, code, forbidden=True)
+
+
+def load_in_status(conn: sqlite3.Connection, entity: str, record_id: int,
+                   allowed: tuple[str, ...], message: str, *, code: str) -> Record:
+    """Load a record and guard its status in one step; see guard_status."""
+    record = load(conn, entity, record_id)
+    guard_status(record, allowed, message, code=code)
+    return record
+
+
+def load_not_status(conn: sqlite3.Connection, entity: str, record_id: int,
+                    forbidden: tuple[str, ...], message: str, *, code: str) -> Record:
+    """Load a record refusing closed statuses; see refuse_status."""
+    record = load(conn, entity, record_id)
+    refuse_status(record, forbidden, message, code=code)
+    return record
+
+
+def refuse_when(condition: bool, message: str, *, code: str,
+                error: type[NegativeAnswerError] = StateError) -> None:
+    """Refuse with the family's wording/code when ``condition`` holds.
+
+    Budget ceilings, outstanding gates and spent-money checks all
+    share this shape; the condition and message stay with the
+    family, the typed refusal lives here.
+    """
+    if condition:
+        raise error(message, code=code)
+
+
+_RowT = TypeVar("_RowT")
+
+
+def require_row(row: _RowT | None, message: str, *, code: str) -> _RowT:
+    """The probed row, refusing when the probe found nothing."""
+    if row is None:
+        raise StateError(message, code=code)
+    return row
+
+
+def move_record(conn: sqlite3.Connection, entity: str, record_id: int,
+                actor: str, allowed: tuple[str, ...], target: str,
+                message: str, *, code: str, **values: object) -> Record:
+    """Move one record to ``target`` under the family's status guard.
+
+    Load, guard and write share one transaction; ``values`` carry
+    the stamps the move records beside the new status.
+    """
+    with transaction(conn):
+        load_in_status(conn, entity, record_id, allowed, message, code=code)
+        return apply(conn, entity, record_id, actor, status=target, **values)
+
+
+def due_listing(conn: sqlite3.Connection, today: date, within_days: int,
+                entity: str, *, statuses: tuple[str, ...], date_field: str,
+                count_key: str, rows_key: str,
+                extra_counts: tuple[tuple[str, str, str], ...] = (),
+                priority: tuple[str, str] | None = None) -> Record:
+    """Open records due within the horizon, soonest first.
+
+    ``priority`` names one (field, value) slice sorted first (a
+    blocking barrier before merely open ones); ``extra_counts``
+    names (output key, field, value) tallies over the listed rows.
+    The horizon guard and echo are the shared ones, so a negative
+    window refuses identically everywhere.
+    """
+    window = horizon_window(today, within_days)
+    horizon = horizon_after(today, within_days).isoformat()
+    spec = get_entity(entity)
+    for _key, field, _value in extra_counts:
+        if spec.field(field) is None:
+            raise ValidationError(f"{entity} has no field {field!r}",
+                                  code="bad_filter")
+    rows = due_rows(conn, entity, statuses=statuses, date_field=date_field,
+                    horizon=horizon, priority=priority)
+    listing: Record = {count_key: len(rows), **window}
+    for key, field, value in extra_counts:
+        listing[key] = sum(1 for row in rows if row[field] == value)
+    listing[rows_key] = [dict(row) for row in rows]
+    return listing

@@ -180,3 +180,105 @@ def grouped_rows(conn: sqlite3.Connection, entity_name: str,
         params = tuple(period)
     sql += f" GROUP BY {ident(group)}"
     return conn.execute(sql, params).fetchall()
+
+
+def _declared(entity: Entity, field: str) -> str:
+    """Quoted identifier for a field the entity spec declares."""
+    if entity.field(field) is None:
+        raise ConflictError(f"{entity.name} has no field {field!r}",
+                            code="bad_filter")
+    return ident(field)
+
+
+def _filter_clauses(entity: Entity, filters: dict[str, object],
+                    ) -> tuple[list[str], list[object]]:
+    """Equality/IN clauses for declared fields, values bound.
+
+    A tuple value means IN (status sets); anything else is one
+    equality. Field names must be declared on the entity, so a
+    caller cannot smuggle a column the spec does not own.
+    """
+    clauses: list[str] = []
+    params: list[object] = []
+    for name, value in filters.items():
+        if isinstance(value, tuple):
+            marks = ", ".join("?" for _ in value)
+            clauses.append(f"{_declared(entity, name)} IN ({marks})")
+            params.extend(value)
+        else:
+            clauses.append(f"{_declared(entity, name)} = ?")
+            params.append(value)
+    return clauses, params
+
+
+def _where(entity: Entity, filters: dict[str, object],
+           ) -> tuple[str, list[object]]:
+    clauses, params = _filter_clauses(entity, filters)
+    return (f" WHERE {' AND '.join(clauses)}" if clauses else ""), params
+
+
+def child_rows(conn: sqlite3.Connection, entity_name: str,
+               filters: dict[str, object], *,
+               order_by: str | None = None) -> list[sqlite3.Row]:
+    """Rows of one entity matching declared-field filters.
+
+    The ``SELECT * FROM child WHERE parent_id = ?`` read every
+    family spelled out; identifiers pass the schema allowlist and
+    every value is a bound parameter.
+    """
+    entity = BY_NAME[entity_name]
+    where, params = _where(entity, filters)
+    sql = f"SELECT * FROM {ident(entity.table)}{where}"
+    if order_by is not None:
+        sql += f" ORDER BY {_declared(entity, order_by)}"
+    return conn.execute(sql, params).fetchall()
+
+
+def find_row(conn: sqlite3.Connection, entity_name: str,
+             **filters: object) -> sqlite3.Row | None:
+    """The first row matching the filters, or None (uniqueness probes)."""
+    rows = child_rows(conn, entity_name, filters)
+    return rows[0] if rows else None
+
+
+def _scalar(conn: sqlite3.Connection, entity_name: str, expression: str,
+            filters: dict[str, object]) -> int:
+    entity = BY_NAME[entity_name]
+    where, params = _where(entity, filters)
+    sql = f"SELECT {expression} AS n FROM {ident(entity.table)}{where}"
+    return int(conn.execute(sql, params).fetchone()["n"])
+
+
+def column_total(conn: sqlite3.Connection, entity_name: str, column: str,
+                 **filters: object) -> int:
+    """Sum of one declared column over filtered rows, zero when empty."""
+    declared = _declared(BY_NAME[entity_name], column)
+    return _scalar(conn, entity_name, f"COALESCE(SUM({declared}), 0)", filters)
+
+
+def count_rows(conn: sqlite3.Connection, entity_name: str,
+               **filters: object) -> int:
+    """Count of rows matching declared-field filters."""
+    return _scalar(conn, entity_name, "COUNT(*)", filters)
+
+
+def due_rows(conn: sqlite3.Connection, entity_name: str, *,
+             statuses: tuple[str, ...], date_field: str, horizon: str,
+             priority: tuple[str, str] | None = None) -> list[sqlite3.Row]:
+    """Open rows due on/before ``horizon``, soonest first.
+
+    ``priority`` sorts one (field, value) slice first. Identifiers
+    are declared fields through the allowlist; statuses, horizon
+    and the priority value are bound parameters.
+    """
+    entity = BY_NAME[entity_name]
+    marks = ", ".join("?" for _ in statuses)
+    order = _declared(entity, date_field)
+    params: list[object] = [*statuses, horizon]
+    if priority is not None:
+        order = f"{_declared(entity, priority[0])} = ? DESC, {order}"
+        params.append(priority[1])
+    return conn.execute(
+        f"SELECT * FROM {ident(entity.table)} WHERE {ident('status')}"
+        f" IN ({marks}) AND {_declared(entity, date_field)} <= ?"
+        f" ORDER BY {order}", params).fetchall()
