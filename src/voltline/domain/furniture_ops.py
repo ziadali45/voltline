@@ -5,75 +5,42 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import (
-    apply,
-    as_int,
-    checked_period,
-    insert,
-    load,
-    permille_of,
-    require_choice,
-    require_status,
-    require_text,
-)
+from voltline.domain.common import require_choice, require_text
+from voltline.domain.family import create_child, family_report, move_record
 from voltline.specs_furniture import ITEM_KINDS, REPAIR_KINDS
-from voltline.store import Record, transaction
+from voltline.store import Record
 
 
-def register_item(conn: sqlite3.Connection, *, actor: str,
-                  site_id: int, location: str, kind: str,
-                  installed_on: date) -> Record:
+def register_item(conn: sqlite3.Connection, *, actor: str, site_id: int, location: str,
+                  kind: str, installed_on: date) -> Record:
     """Register an outdoor furniture item."""
     require_choice(kind, ITEM_KINDS, "item kind", code="bad_item_kind")
-    with transaction(conn):
-        site = load(conn, "site", site_id)
-        return insert(conn, "outdoor_item", actor,
-                      site_id=as_int(site, "id"), location=require_text(
-                          location, "an item names its location",
-                          code="blank_item_location"),
-                      kind=kind, status="sound", installed_on=installed_on.isoformat())
+    return create_child(conn, actor, "outdoor_item", "site", site_id, "site_id",
+                        location=require_text(location, "an item names its location",
+                                              code="blank_item_location"),
+                        kind=kind, status="sound", installed_on=installed_on.isoformat())
 
 
-def report_damage(conn: sqlite3.Connection, item_id: int, *,
-                  actor: str) -> Record:
+def report_damage(conn: sqlite3.Connection, item_id: int, *, actor: str) -> Record:
     """Mark an outdoor item damaged."""
-    with transaction(conn):
-        item = load(conn, "outdoor_item", item_id)
-        require_status(item, "outdoor_item", ("sound",),
-                       "report damage on")
-        return apply(conn, "outdoor_item", item_id, actor,
-                     status="damaged")
+    return move_record(conn, "outdoor_item", item_id, actor, ("sound",), "damaged",
+                       f"cannot report damage on outdoor_item {item_id} while it is"
+                       " {status} (allowed: sound)", code="invalid_state")
 
 
-def repair_item(conn: sqlite3.Connection, item_id: int, *,
-                actor: str, kind: str, repaired_on: date,
-                cost_cents: int) -> Record:
+def repair_item(conn: sqlite3.Connection, item_id: int, *, actor: str, kind: str,
+                repaired_on: date, cost_cents: int) -> Record:
     """Repair an outdoor item."""
     require_choice(kind, REPAIR_KINDS, "repair kind", code="bad_repair_kind")
-    with transaction(conn):
-        load(conn, "outdoor_item", item_id)
-        repair = insert(conn, "item_repair", actor,
-                        outdoor_item_id=item_id, kind=kind,
-                        repaired_on=repaired_on.isoformat(), cost_cents=cost_cents)
-        apply(conn, "outdoor_item", item_id, actor,
-              status="sound")
-        return repair
+    return create_child(conn, actor, "item_repair", "outdoor_item", item_id, "outdoor_item_id",
+                        {"status": "sound"}, kind=kind, repaired_on=repaired_on.isoformat(),
+                        cost_cents=cost_cents)
 
 
 def furniture_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Items sound and repair cost in a period."""
-    furniture_period = checked_period(start, end)
-    items = conn.execute(
-        "SELECT status, COUNT(*) AS n FROM outdoor_items"
-        " GROUP BY status").fetchall()
-    repairs = conn.execute(
-        "SELECT kind, COUNT(*) AS n, SUM(cost_cents) AS cost"
-        " FROM item_repairs WHERE repaired_on >= ?"
-        " AND repaired_on <= ? GROUP BY kind",
-        (furniture_period[0], furniture_period[1])).fetchall()
-    total = sum(int(row["n"]) for row in items)
-    return {"period": furniture_period, "item_count": total,
-            "sound_permille": permille_of( sum(int(row["n"]) for row in items
-                    if row["status"] == "sound"), total),
-            "repair_count": sum(int(row["n"]) for row in repairs),
-            "repair_cost_cents": sum(int(row["cost"]) for row in repairs)}
+    return family_report(conn, start, end, "outdoor_item", "item_repair",
+                         child_group="kind", child_date="repaired_on", count_key="item_count",
+                         good_status="sound", permille_key="sound_permille",
+                         child_count_key="repair_count",
+                         child_sums=(("repair_cost_cents", "cost_cents"),))
