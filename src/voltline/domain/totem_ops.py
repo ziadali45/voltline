@@ -5,72 +5,37 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import (
-    apply,
-    as_int,
-    checked_period,
-    insert,
-    load,
-    permille_of,
-    require_text,
-)
-from voltline.errors import ValidationError
+from voltline.domain.common import require_choice, require_text
+from voltline.domain.family import create_child, family_report
 from voltline.specs_totem import DISPLAY_KINDS, UPDATE_REASONS
-from voltline.store import Record, transaction
+from voltline.store import Record
 
 
-def register_totem(conn: sqlite3.Connection, *, actor: str,
-                   site_id: int, location: str, display: str,
-                   displayed_cents_per_kwh: int,
-                   installed_on: date) -> Record:
+def register_totem(conn: sqlite3.Connection, *, actor: str, site_id: int, location: str,
+                   display: str, displayed_cents_per_kwh: int, installed_on: date) -> Record:
     """Register a price totem."""
-    if display not in DISPLAY_KINDS:
-        raise ValidationError(f"unknown display kind {display!r}",
-                              code="bad_display_kind")
-    with transaction(conn):
-        site = load(conn, "site", site_id)
-        return insert(conn, "price_totem", actor,
-                      site_id=as_int(site, "id"), location=require_text(
-                          location, "a totem names its location",
-                          code="blank_totem_location"),
-                      display=display, status="working",
-                      displayed_cents_per_kwh=(
-                          displayed_cents_per_kwh),
-                      installed_on=installed_on.isoformat())
+    require_choice(display, DISPLAY_KINDS, "display kind", code="bad_display_kind")
+    return create_child(conn, actor, "price_totem", "site", site_id, "site_id",
+                        location=require_text(location, "a totem names its location",
+                                              code="blank_totem_location"),
+                        display=display, status="working",
+                        displayed_cents_per_kwh=displayed_cents_per_kwh,
+                        installed_on=installed_on.isoformat())
 
 
-def update_totem(conn: sqlite3.Connection, totem_id: int, *,
-                 actor: str, reason: str,
-                 new_cents_per_kwh: int,
-                 updated_on: date) -> Record:
+def update_totem(conn: sqlite3.Connection, totem_id: int, *, actor: str, reason: str,
+                 new_cents_per_kwh: int, updated_on: date) -> Record:
     """Update a totem display price."""
-    if reason not in UPDATE_REASONS:
-        raise ValidationError(f"unknown update reason {reason!r}",
-                              code="bad_update_reason")
-    with transaction(conn):
-        load(conn, "price_totem", totem_id)
-        update = insert(conn, "totem_update", actor,
-                        price_totem_id=totem_id, reason=reason,
-                        new_cents_per_kwh=new_cents_per_kwh,
+    require_choice(reason, UPDATE_REASONS, "update reason", code="bad_update_reason")
+    return create_child(conn, actor, "totem_update", "price_totem", totem_id, "price_totem_id",
+                        {"displayed_cents_per_kwh": new_cents_per_kwh, "status": "working"},
+                        reason=reason, new_cents_per_kwh=new_cents_per_kwh,
                         updated_on=updated_on.isoformat())
-        apply(conn, "price_totem", totem_id, actor,
-              displayed_cents_per_kwh=new_cents_per_kwh,
-              status="working")
-        return update
 
 
 def totem_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Totems working and updates in a period."""
-    totem_period = checked_period(start, end)
-    totems = conn.execute(
-        "SELECT status, COUNT(*) AS n FROM price_totems"
-        " GROUP BY status").fetchall()
-    updates = conn.execute(
-        "SELECT reason, COUNT(*) AS n FROM totem_updates"
-        " WHERE updated_on >= ? AND updated_on <= ?"
-        " GROUP BY reason", (totem_period[0], totem_period[1])).fetchall()
-    total = sum(int(row["n"]) for row in totems)
-    return {"period": totem_period, "totem_count": total,
-            "working_permille": permille_of( sum(int(row["n"]) for row in totems
-                    if row["status"] == "working"), total),
-            "update_count": sum(int(row["n"]) for row in updates)}
+    return family_report(conn, start, end, "price_totem", "totem_update",
+                         child_group="reason", child_date="updated_on", count_key="totem_count",
+                         good_status="working", permille_key="working_permille",
+                         child_count_key="update_count")

@@ -64,21 +64,24 @@ def family_report(conn: sqlite3.Connection, start: date, end: date,
                   parent_entity: str, child_entity: str, *,
                   child_group: str, child_date: str, count_key: str,
                   good_status: str, permille_key: str,
-                  child_count_key: str,
+                  child_count_key: str | None = None,
                   child_sums: tuple[tuple[str, str], ...] = (),
-                  child_share: tuple[str, str] | None = None) -> Record:
+                  child_share: tuple[str, str] | None = None,
+                  parent_sums: tuple[tuple[str, str], ...] = ()) -> Record:
     """Parent status mix beside child events in a period.
 
     Parents are tallied by status over all time (the estate as it
     stands); children are tallied by ``child_group`` inside the
     validated period on ``child_date``. ``child_sums`` names
     (output key, column) money/quantity totals over the period's
-    children; ``child_share`` names one (output key, group value)
+    children; ``parent_sums`` totals estate columns (bays covered,
+    kerb length); ``child_share`` names one (output key, group value)
     count, e.g. failures among examinations. An empty estate reads
     zero permille rather than dividing by zero.
     """
     period = checked_period(start, end)
-    parents = grouped_rows(conn, parent_entity, "status")
+    parents = grouped_rows(conn, parent_entity, "status",
+                           sums=tuple(column for _key, column in parent_sums))
     children = grouped_rows(
         conn, child_entity, child_group, date_field=child_date,
         period=period, sums=tuple(column for _key, column in child_sums))
@@ -87,8 +90,11 @@ def family_report(conn: sqlite3.Connection, start: date, end: date,
         "period": period, count_key: total,
         permille_key: permille_of(
             rows_share(parents, "status", good_status), total),
-        child_count_key: rows_total(children),
     }
+    if child_count_key is not None:
+        report[child_count_key] = rows_total(children)
+    for key, column in parent_sums:
+        report[key] = rows_sum(parents, column)
     for key, column in child_sums:
         report[key] = rows_sum(children, column)
     if child_share is not None:
