@@ -156,6 +156,31 @@ SESSION_START_ARGS = (CONNECTOR_ID_ARG, TARIFF_ID_ARG, START_METER_ARG)
 WINDOW_ARGS = (arg("--starts-at", ts_arg, required=True),
                arg("--ends-at", ts_arg, required=True))
 
+# The register/report field shapes the operational verb tables
+# spell identically (required name/label/location text, required
+# lifecycle dates, required cent amounts), declared once here.
+NAME_ARG = arg("--name", required=True)
+LABEL_ARG = arg("--label", required=True)
+LOCATION_ARG = arg("--location", required=True)
+TITLE_ARG = arg("--title", required=True)
+DESCRIPTION_ARG = arg("--description", required=True)
+CODE_ARG = arg("--code", required=True)
+OWNER_ARG = arg("--owner", required=True)
+STAFF_NAME_ARG = arg("--staff-name", required=True)
+NOTES_ARG = arg("--notes")
+INSTALLED_ON_ARG = arg("--installed-on", date_arg, required=True)
+ENDS_ON_ARG = arg("--ends-on", date_arg, required=True)
+ON_ARG = arg("--on", date_arg, required=True)
+DUE_ON_ARG = arg("--due-on", date_arg, required=True)
+PAID_ON_ARG = arg("--paid-on", date_arg, required=True)
+ISSUED_ON_ARG = arg("--issued-on", date_arg, required=True)
+EXPIRES_ON_ARG = arg("--expires-on", date_arg, required=True)
+PERIOD_START_ARG = arg("--period-start", date_arg, required=True)
+PERIOD_END_ARG = arg("--period-end", date_arg, required=True)
+COST_CENTS_ARG = arg("--cost-cents", int, required=True)
+SCORE_ARG = arg("--score", int, required=True)
+WITHIN_DAYS_ARG = arg("--within-days", int, default=14)
+
 
 @dataclass(frozen=True)
 class Verb:

@@ -10,6 +10,14 @@ from __future__ import annotations
 
 from voltline.cli_common import (
     AMOUNT_CENTS_ARG,
+    CHARGE_POINT_ID_ARG,
+    ENDS_ON_ARG,
+    ISSUED_ON_ARG,
+    NAME_ARG,
+    NOTES_ARG,
+    PERIOD_END_ARG,
+    PERIOD_START_ARG,
+    SCORE_ARG,
     SITE_ID_ARG,
     STARTS_ON_ARG,
     TODAY_DATE_ARG,
@@ -36,7 +44,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
              arg("--tier", required=True, choices=CONTRACT_TIERS),
              arg("--monthly-fee-cents", int, required=True),
              arg("--response-hours", int, required=True),
-             STARTS_ON_ARG, arg("--ends-on", date_arg, required=True),
+             STARTS_ON_ARG, ENDS_ON_ARG,
              arg("--auto-renew", bool_arg, default=False),
              arg("--reference"))),
     Verb("service-contract", "activate", "activate a current draft contract",
@@ -53,14 +61,14 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
              TODAY_DATE_ARG,)),
     Verb("inspection", "schedule", "book an inspection for a charge point",
          service_ops.schedule_inspection, args=(
-             arg("--charge-point-id", int, required=True),
+             CHARGE_POINT_ID_ARG,
              arg("--kind", required=True, choices=INSPECTION_KINDS),
              arg("--scheduled-for", date_arg, required=True), arg("--inspector"))),
     Verb("inspection", "start", "start a scheduled inspection",
          service_ops.start_inspection, with_id=True),
     Verb("inspection", "complete", "score an inspection; score decides pass/fail",
          service_ops.complete_inspection, with_id=True, args=(
-             arg("--score", int, required=True), arg("--completed-on", date_arg, required=True),
+             SCORE_ARG, arg("--completed-on", date_arg, required=True),
              arg("--findings"))),
     Verb("inspection", "waive", "waive a scheduled inspection with a reason",
          service_ops.waive_inspection, with_id=True, args=(
@@ -71,7 +79,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
              arg("--limit", int, default=50))),
     Verb("warranty-claim", "file", "file a warranty claim for a charge point",
          service_ops.file_warranty_claim, args=(
-             arg("--charge-point-id", int, required=True), arg("--vendor", required=True),
+             CHARGE_POINT_ID_ARG, arg("--vendor", required=True),
              arg("--claimed-on", date_arg, required=True),
              AMOUNT_CENTS_ARG, arg("--fault-id", int), arg("--reference"))),
     Verb("warranty-claim", "review", "mark a filed claim under review",
@@ -89,7 +97,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
              arg("--today", date_arg, required=True, positional=True),)),
     Verb("storage-unit", "install", "register a battery at a site",
          energy_ops.install_storage_unit, args=(
-             SITE_ID_ARG, arg("--name", required=True),
+             SITE_ID_ARG, NAME_ARG,
              arg("--chemistry", required=True, choices=STORAGE_CHEMISTRIES),
              arg("--capacity-kwh", int, required=True),
              arg("--max-discharge-kw", int, required=True),
@@ -124,8 +132,8 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
     Verb("renewable-certificate", "register", "register an issued certificate",
          energy_ops.register_certificate, args=(
              SITE_ID_ARG, arg("--source", required=True, choices=CERTIFICATE_SOURCES),
-             arg("--serial", required=True), arg("--period-start", date_arg, required=True),
-             arg("--period-end", date_arg, required=True),
+             arg("--serial", required=True), PERIOD_START_ARG,
+             PERIOD_END_ARG,
              arg("--energy-mwh", int, required=True), arg("--registry"))),
     Verb("renewable-certificate", "retire", "retire a certificate against sales",
          energy_ops.retire_certificate, with_id=True, args=(
@@ -146,10 +154,10 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
          adjustments.draft_credit_note, args=(
              arg("--invoice-id", int, required=True),
              AMOUNT_CENTS_ARG, arg("--reason", required=True, choices=CREDIT_REASONS),
-             arg("--reference"), arg("--notes"))),
+             arg("--reference"), NOTES_ARG)),
     Verb("credit-note", "issue", "issue a drafted credit note",
          adjustments.issue_credit_note, with_id=True, args=(
-             arg("--issued-on", date_arg, required=True),)),
+             ISSUED_ON_ARG,)),
     Verb("credit-note", "apply", "apply an issued credit to its invoice",
          adjustments.apply_credit_note, with_id=True, args=(
              arg("--applied-on", date_arg, required=True),)),
@@ -173,7 +181,7 @@ WORKFLOW_VERBS: tuple[Verb, ...] = (
     Verb("dunning-case", "open", "open a collection case for an invoice",
          adjustments.open_dunning_case, args=(
              arg("--invoice-id", int, required=True),
-             arg("--opened-on", date_arg, required=True), arg("--notes"))),
+             arg("--opened-on", date_arg, required=True), NOTES_ARG)),
     Verb("dunning-case", "escalate", "move a dunning case one stage up",
          adjustments.escalate_dunning_case, with_id=True),
     Verb("dunning-case", "promise", "record a payment promise date",
