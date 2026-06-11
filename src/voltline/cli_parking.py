@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 from voltline.cli_common import (
+    AMOUNT_CENTS_ARG,
+    EXPIRES_ON_ARG,
+    ISSUED_ON_ARG,
+    PAID_ON_ARG,
     SITE_ID_ARG,
+    STARTS_ON_ARG,
     Verb,
     arg,
     bool_arg,
@@ -20,8 +25,8 @@ PARKING_VERBS: tuple[Verb, ...] = (
          parking_ops.issue_permit, args=(
              SITE_ID_ARG, arg("--plate", required=True), arg("--permit-type", required=True,
                  choices=PERMIT_TYPES),
-             arg("--starts-on", date_arg, required=True),
-             arg("--expires-on", date_arg, required=True), arg("--fee-cents", int, default=0),
+             STARTS_ON_ARG,
+             EXPIRES_ON_ARG, arg("--fee-cents", int, default=0),
              arg("--customer-id", int))),
     Verb("parking-permit", "revoke", "revoke a parking permit",
          parking_ops.revoke_permit, with_id=True),
@@ -36,10 +41,10 @@ PARKING_VERBS: tuple[Verb, ...] = (
          parking_ops.issue_fine, args=(
              SITE_ID_ARG, arg("--plate", required=True), arg("--reason", required=True,
                  choices=FINE_REASONS),
-             arg("--amount-cents", int, required=True), arg("--issued-on", date_arg, required=True),
+             AMOUNT_CENTS_ARG, ISSUED_ON_ARG,
              arg("--customer-id", int))), Verb("parking-fine", "pay", "settle a fine in full",
          parking_ops.pay_fine, with_id=True, args=(
-             arg("--paid-on", date_arg, required=True),)),
+             PAID_ON_ARG,)),
     Verb("parking-fine", "appeal", "appeal an open fine",
          parking_ops.appeal_fine, with_id=True, args=(
              arg("--appeal-note", required=True),)),
