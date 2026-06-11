@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 from voltline.cli_common import (
+    AMOUNT_CENTS_ARG,
+    DESCRIPTION_ARG,
+    DUE_ON_ARG,
+    TITLE_ARG,
+    WITHIN_DAYS_ARG,
     Verb,
     arg,
     date_arg,
@@ -16,7 +21,7 @@ from voltline.specs_legal import DEADLINE_KINDS, MATTER_TYPES
 LEGAL_VERBS: tuple[Verb, ...] = (
     Verb("legal-matter", "open-matter", "open a legal matter",
          legal_ops.open_matter, args=(
-             arg("--title", required=True), arg("--matter-type", required=True,
+             TITLE_ARG, arg("--matter-type", required=True,
                  choices=MATTER_TYPES),
              arg("--counsel", required=True),
              arg("--opened-on", date_arg, required=True), arg("--exposure-cents", int, default=0),
@@ -29,26 +34,26 @@ LEGAL_VERBS: tuple[Verb, ...] = (
     Verb("legal-matter", "add-deadline", "add a court deadline",
          legal_ops.add_deadline, with_id=True, args=(
              arg("--kind", required=True, choices=DEADLINE_KINDS),
-             arg("--description", required=True), arg("--due-on", date_arg, required=True))),
+             DESCRIPTION_ARG, DUE_ON_ARG)),
     Verb("court-deadline", "meet", "mark a deadline met",
          legal_ops.meet_deadline, with_id=True, args=(
              arg("--met-on", date_arg, required=True),)),
     Verb("court-deadline", "extend", "extend a deadline",
          legal_ops.extend_deadline, with_id=True, args=(
-             arg("--due-on", date_arg, required=True),)),
+             DUE_ON_ARG,)),
     sweep_verb("court-deadline", "sweep-missed",
                "mark pending deadlines missed",
                legal_ops.sweep_deadlines),
     today_verb("court-deadline", "due", "deadlines inside the horizon",
                legal_ops.deadlines_due,
-               extra=(arg("--within-days", int, default=14),)),
+               extra=(WITHIN_DAYS_ARG,)),
     Verb("legal-matter", "agree-settlement", "agree settlement terms",
          legal_ops.agree_settlement, with_id=True, args=(
-             arg("--amount-cents", int, required=True), arg("--agreed-on", date_arg, required=True),
-             arg("--due-on", date_arg, required=True))),
+             AMOUNT_CENTS_ARG, arg("--agreed-on", date_arg, required=True),
+             DUE_ON_ARG)),
     Verb("settlement-agreement", "pay", "pay toward a settlement",
          legal_ops.pay_settlement, with_id=True, args=(
-             arg("--amount-cents", int, required=True),)), period_verb("legal-matter", "report",
+             AMOUNT_CENTS_ARG,)), period_verb("legal-matter", "report",
                 "matters and settlements in a period",
                 legal_ops.legal_report),
 )
