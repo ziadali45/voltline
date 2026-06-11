@@ -6,87 +6,69 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import (
-    apply,
-    as_int,
     checked_period,
-    insert,
-    load,
     permille_of,
     require_choice,
-    require_status,
     require_text,
+    rows_share,
+    rows_sum,
+    rows_total,
 )
+from voltline.domain.family import create_child, move_record
+from voltline.queries import grouped_rows
 from voltline.specs_facade import DEFECT_SEVERITIES, ELEVATIONS, VISIT_KINDS
-from voltline.store import Record, transaction
+from voltline.store import Record
 
 
-def schedule_visit(conn: sqlite3.Connection, *, actor: str,
-                   site_id: int, kind: str,
+def schedule_visit(conn: sqlite3.Connection, *, actor: str, site_id: int, kind: str,
                    visit_on: date) -> Record:
     """Schedule a facade service visit."""
     require_choice(kind, VISIT_KINDS, "visit kind", code="bad_visit_kind")
-    with transaction(conn):
-        site = load(conn, "site", site_id)
-        return insert(conn, "facade_visit", actor,
-                      site_id=as_int(site, "id"), kind=kind, status="scheduled",
-                      visit_on=visit_on.isoformat(), panels_cleaned=0)
+    return create_child(conn, actor, "facade_visit", "site", site_id, "site_id",
+                        kind=kind, status="scheduled", visit_on=visit_on.isoformat(),
+                        panels_cleaned=0)
 
 
-def complete_visit(conn: sqlite3.Connection, visit_id: int, *,
-                   actor: str, panels_cleaned: int) -> Record:
+def complete_visit(conn: sqlite3.Connection, visit_id: int, *, actor: str,
+                   panels_cleaned: int) -> Record:
     """Complete a facade visit."""
-    with transaction(conn):
-        visit = load(conn, "facade_visit", visit_id)
-        require_status(visit, "facade_visit",
-                       ("scheduled",), "complete")
-        return apply(conn, "facade_visit", visit_id, actor,
-                     status="done", panels_cleaned=panels_cleaned)
+    return move_record(conn, "facade_visit", visit_id, actor, ("scheduled",), "done",
+                       f"cannot complete facade_visit {visit_id} while it is"
+                       " {status} (allowed: scheduled)", code="invalid_state",
+                       panels_cleaned=panels_cleaned)
 
 
-def log_defect(conn: sqlite3.Connection, *, actor: str,
-               site_id: int, elevation: str, description: str,
-               severity: str, found_on: date) -> Record:
+def log_defect(conn: sqlite3.Connection, *, actor: str, site_id: int, elevation: str,
+               description: str, severity: str, found_on: date) -> Record:
     """Log a facade defect."""
     require_choice(elevation, ELEVATIONS, "elevation", code="bad_elevation")
     require_choice(severity, DEFECT_SEVERITIES, "severity", code="bad_severity")
-    with transaction(conn):
-        site = load(conn, "site", site_id)
-        return insert(conn, "facade_defect", actor,
-                      site_id=as_int(site, "id"), elevation=elevation,
-                      description=require_text( description, "a defect describes the damage",
-                          code="blank_defect_description"),
-                      severity=severity, status="open",
-                      found_on=found_on.isoformat())
+    return create_child(conn, actor, "facade_defect", "site", site_id, "site_id",
+                        elevation=elevation,
+                        description=require_text(description, "a defect describes the damage",
+                                                 code="blank_defect_description"),
+                        severity=severity, status="open", found_on=found_on.isoformat())
 
 
 def repair_defect(conn: sqlite3.Connection, defect_id: int, *, actor: str) -> Record:
     """Mark a facade defect repaired."""
-    with transaction(conn):
-        defect = load(conn, "facade_defect", defect_id)
-        require_status(defect, "facade_defect", ("open",),
-                       "repair")
-        return apply(conn, "facade_defect", defect_id, actor,
-                     status="repaired")
+    return move_record(conn, "facade_defect", defect_id, actor, ("open",), "repaired",
+                       f"cannot repair facade_defect {defect_id} while it is"
+                       " {status} (allowed: open)", code="invalid_state")
 
 
 def facade_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Visits, panels and defects in a period."""
     facade_period = checked_period(start, end)
-    visits = conn.execute(
-        "SELECT status, COUNT(*) AS n," " COALESCE(SUM(panels_cleaned), 0) AS panels"
-        " FROM facade_visits WHERE visit_on >= ?"
-        " AND visit_on <= ? GROUP BY status",
-        (facade_period[0], facade_period[1])).fetchall()
-    defects = conn.execute(
-        "SELECT severity, status, COUNT(*) AS n" " FROM facade_defects WHERE found_on >= ?"
-        " AND found_on <= ? GROUP BY severity, status",
-        (facade_period[0], facade_period[1])).fetchall()
-    total_visits = sum(int(row["n"]) for row in visits)
-    return {"period": facade_period, "visit_count": total_visits,
-            "done_permille": permille_of( sum(int(row["n"]) for row in visits
-                    if row["status"] == "done"), total_visits),
-            "panels_cleaned": sum(int(row["panels"])
-                                  for row in visits),
-            "defect_count": sum(int(row["n"]) for row in defects),
-            "urgent_open": sum( int(row["n"]) for row in defects if row["severity"] == "urgent"
-                and row["status"] == "open")}
+    visits = grouped_rows(conn, "facade_visit", "status", date_field="visit_on",
+                          period=facade_period, sums=("panels_cleaned",))
+    defects = grouped_rows(conn, "facade_defect", "status", date_field="found_on",
+                           period=facade_period)
+    urgent = grouped_rows(conn, "facade_defect", "severity", date_field="found_on",
+                          period=facade_period, filters={"status": "open"})
+    return {"period": facade_period, "visit_count": rows_total(visits),
+            "done_permille": permille_of(rows_share(visits, "status", "done"),
+                                         rows_total(visits)),
+            "panels_cleaned": rows_sum(visits, "panels_cleaned"),
+            "defect_count": rows_total(defects),
+            "urgent_open": rows_share(urgent, "severity", "urgent")}
