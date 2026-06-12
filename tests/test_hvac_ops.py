@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json
+from conftest import ACTOR, DECEMBER, site_register
 from voltline.domain import hvac_ops
 from voltline.store import Record, rid
 
@@ -27,9 +27,9 @@ def test_hvac_fault_repair(conn: sqlite3.Connection, network: dict[str, Record])
 
 
 def test_hvac_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    unit = cli_json(db_path, "hvac-unit", "register",
-                    "--site-id", str(cli_network["site"]),
-                    "--label", "Chiller 1", "--kind", "chiller",
-                    "--capacity-kw", "150",
-                    "--installed-on", "2024-01-10")
+    unit = site_register(db_path, cli_network, "hvac-unit",
+                         "--label", "Chiller 1", "--kind", "chiller",
+                         "--capacity-kw", "150")
     assert unit["status"] == "running"
+    assert unit["capacity_kw"] == 150
+    assert unit["installed_on"] == "2024-01-10"
