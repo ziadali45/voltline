@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json
+from conftest import ACTOR, DECEMBER, charge_point_register
 from voltline.domain import holsters_ops
 from voltline.store import Record, rid
 
@@ -25,7 +25,8 @@ def test_holsters_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> 
 
 
 def test_holsters_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    holster = cli_json(db_path, "connector-holster", "register",
-                       "--charge-point-id", str(cli_network["charge_point"]), "--kind", "wall",
-                       "--installed-on", "2024-01-10")
+    holster = charge_point_register(db_path, cli_network,
+                                    "connector-holster", "--kind", "wall")
     assert holster["status"] == "sound"
+    assert holster["kind"] == "wall"
+    assert holster["installed_on"] == "2024-01-10"

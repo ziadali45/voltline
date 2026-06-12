@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json
+from conftest import ACTOR, DECEMBER, site_cli
 from voltline.domain import canopy_ops
 from voltline.store import Record, rid
 
@@ -24,8 +24,10 @@ def test_canopy_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> No
 
 
 def test_canopy_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    canopy = cli_json(db_path, "charging-canopy", "register",
-                      "--site-id", str(cli_network["site"]), "--label", "Canopy", "--kind", "steel",
+    canopy = site_cli(db_path, cli_network, "charging-canopy", "register",
+                      "--label", "Canopy", "--kind", "steel",
                       "--bays-covered", "4",
                       "--next-inspection-on", "2026-12-10")
     assert canopy["status"] == "sound"
+    assert canopy["bays_covered"] == 4
+    assert canopy["label"] == "Canopy"
