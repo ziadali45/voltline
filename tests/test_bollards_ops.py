@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json
+from conftest import ACTOR, DECEMBER, site_register
 from voltline.domain import bollards_ops
 from voltline.store import Record, rid
 
@@ -29,8 +29,8 @@ def test_bollards_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> 
     assert row["status"] == "damaged"
 
 def test_bollards_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    bollard = cli_json(db_path, "bollard", "register",
-                       "--site-id", str(cli_network["site"]),
-                       "--location", "Bay 2", "--kind", "flexible",
-                       "--installed-on", "2024-01-10")
+    bollard = site_register(db_path, cli_network, "bollard",
+                            "--location", "Bay 2", "--kind", "flexible")
     assert bollard["status"] == "sound"
+    assert bollard["location"] == "Bay 2"
+    assert bollard["installed_on"] == "2024-01-10"

@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json
+from conftest import ACTOR, DECEMBER, charge_point_register
 from voltline.domain import readers_ops
 from voltline.store import Record, rid
 
@@ -26,9 +26,9 @@ def test_readers_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> N
 
 
 def test_readers_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    reader = cli_json(db_path, "card-reader", "register",
-                      "--charge-point-id",
-                      str(cli_network["charge_point"]),
-                      "--kind", "nfc", "--firmware", "1.0",
-                      "--installed-on", "2024-01-10", "--next-check-on", "2026-12-10")
+    reader = charge_point_register(
+        db_path, cli_network, "card-reader", "--kind", "nfc",
+        "--firmware", "1.0", "--next-check-on", "2026-12-10")
     assert reader["status"] == "working"
+    assert reader["firmware"] == "1.0"
+    assert reader["installed_on"] == "2024-01-10"

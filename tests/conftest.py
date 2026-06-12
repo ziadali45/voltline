@@ -121,8 +121,22 @@ def site_register(db_path: Path, cli_network: dict[str, int], group: str,
     installed 2024-01-10) and differ only in their own flags, which
     the caller spells in ``extra``.
     """
-    return cli_json(db_path, group, "register", "--site-id",
-                    str(cli_network["site"]), *extra,
+    return site_cli(db_path, cli_network, group, "register", *extra,
+                    "--installed-on", "2024-01-10")
+
+
+def site_cli(db_path: Path, cli_network: dict[str, int], group: str,
+             verb: str, *extra: str) -> dict:
+    """One site-scoped CLI verb against the seeded site."""
+    return cli_json(db_path, group, verb, "--site-id",
+                    str(cli_network["site"]), *extra)
+
+
+def charge_point_register(db_path: Path, cli_network: dict[str, int],
+                          group: str, *extra: str) -> dict:
+    """Register a charge-point asset, standard install date."""
+    return cli_json(db_path, group, "register", "--charge-point-id",
+                    str(cli_network["charge_point"]), *extra,
                     "--installed-on", "2024-01-10")
 
 
