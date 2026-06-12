@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json
+from conftest import ACTOR, DECEMBER, site_register
 from voltline.domain import plants_ops
 from voltline.store import Record, rid
 
@@ -24,8 +24,8 @@ def test_plants_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> No
 
 
 def test_plants_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    plant = cli_json(db_path, "indoor-plant", "register",
-                     "--site-id", str(cli_network["site"]),
-                     "--location", "Office", "--kind", "fern",
-                     "--installed-on", "2024-01-10")
+    plant = site_register(db_path, cli_network, "indoor-plant",
+                          "--location", "Office", "--kind", "fern")
     assert plant["status"] == "healthy"
+    assert plant["location"] == "Office"
+    assert plant["installed_on"] == "2024-01-10"

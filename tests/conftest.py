@@ -113,6 +113,19 @@ def cli_completed_session(db_path: Path) -> None:
     )
 
 
+def site_register(db_path: Path, cli_network: dict[str, int], group: str,
+                  *extra: str) -> dict:
+    """Register a site asset through the CLI, standard install date.
+
+    The site-asset families all register the same way (seeded site,
+    installed 2024-01-10) and differ only in their own flags, which
+    the caller spells in ``extra``.
+    """
+    return cli_json(db_path, group, "register", "--site-id",
+                    str(cli_network["site"]), *extra,
+                    "--installed-on", "2024-01-10")
+
+
 def make(conn: object, entity: str, **overrides: object) -> Record:
     """Create a record with sensible defaults; overrides win."""
     n = next(_counter)

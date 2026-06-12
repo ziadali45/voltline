@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json
+from conftest import ACTOR, DECEMBER, site_register
 from voltline.domain import totem_ops
 from voltline.store import Record, rid
 
@@ -25,9 +25,9 @@ def test_totem_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
 
 
 def test_totem_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    totem = cli_json(db_path, "price-totem", "register",
-                     "--site-id", str(cli_network["site"]),
-                     "--location", "Entrance", "--display", "led",
-                     "--displayed-cents-per-kwh", "55",
-                     "--installed-on", "2024-01-10")
+    totem = site_register(db_path, cli_network, "price-totem",
+                          "--location", "Entrance", "--display", "led",
+                          "--displayed-cents-per-kwh", "55")
     assert totem["status"] == "working"
+    assert totem["displayed_cents_per_kwh"] == 55
+    assert totem["installed_on"] == "2024-01-10"
