@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json
+from conftest import ACTOR, DECEMBER, site_cli
 from voltline.domain import cooler_ops
 from voltline.store import Record, rid
 
@@ -24,8 +24,9 @@ def test_cooler_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> No
 
 
 def test_cooler_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    cooler = cli_json(db_path, "water-cooler", "register",
-                      "--site-id", str(cli_network["site"]),
+    cooler = site_cli(db_path, cli_network, "water-cooler", "register",
                       "--location", "Office", "--kind", "mains_fed",
                       "--next-sanitise-on", "2026-12-10")
     assert cooler["status"] == "in_service"
+    assert cooler["location"] == "Office"
+    assert cooler["kind"] == "mains_fed"

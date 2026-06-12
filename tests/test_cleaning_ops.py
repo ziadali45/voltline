@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json
+from conftest import ACTOR, DECEMBER, site_cli
 from voltline.domain import cleaning_ops
 from voltline.store import Record, rid
 
@@ -26,10 +26,11 @@ def test_cleaning_quality(conn: sqlite3.Connection, network: dict[str, Record]) 
 
 
 def test_cleaning_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    contract = cli_json(db_path, "cleaning-contract", "start",
-                        "--site-id", str(cli_network["site"]), "--provider", "CleanCo",
-                        "--frequency", "daily",
+    contract = site_cli(db_path, cli_network, "cleaning-contract", "start",
+                        "--provider", "CleanCo", "--frequency", "daily",
                         "--monthly-cents", "60000",
                         "--starts-on", "2026-12-01",
                         "--ends-on", "2027-12-01")
     assert contract["status"] == "active"
+    assert contract["monthly_cents"] == 60000
+    assert contract["provider"] == "CleanCo"
