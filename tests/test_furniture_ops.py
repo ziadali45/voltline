@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json
+from conftest import ACTOR, DECEMBER, site_register
 from voltline.domain import furniture_ops
 from voltline.store import Record, rid
 
@@ -25,8 +25,8 @@ def test_furniture_flow(conn: sqlite3.Connection, network: dict[str, Record]) ->
 
 
 def test_furniture_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    item = cli_json(db_path, "outdoor-item", "register",
-                    "--site-id", str(cli_network["site"]),
-                    "--location", "Entrance", "--kind", "bin",
-                    "--installed-on", "2024-01-10")
+    item = site_register(db_path, cli_network, "outdoor-item",
+                         "--location", "Entrance", "--kind", "bin")
     assert item["status"] == "sound"
+    assert item["location"] == "Entrance"
+    assert item["installed_on"] == "2024-01-10"

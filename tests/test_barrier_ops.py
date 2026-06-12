@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, DECEMBER, cli_json
+from conftest import ACTOR, DECEMBER, site_register
 from voltline.domain import barrier_ops
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
@@ -32,7 +32,8 @@ def test_barrier_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> N
 
 
 def test_barrier_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    barrier = cli_json(db_path, "entry-barrier", "register",
-                       "--site-id", str(cli_network["site"]), "--label", "Gate", "--kind", "gate",
-                       "--installed-on", "2024-01-10")
+    barrier = site_register(db_path, cli_network, "entry-barrier",
+                            "--label", "Gate", "--kind", "gate")
     assert barrier["status"] == "working"
+    assert barrier["label"] == "Gate"
+    assert barrier["installed_on"] == "2024-01-10"

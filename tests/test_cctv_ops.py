@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json
+from conftest import ACTOR, DECEMBER, site_register
 from voltline.domain import cctv_ops
 from voltline.store import Record, rid
 
@@ -30,8 +30,8 @@ def test_cctv_expiry(conn: sqlite3.Connection, network: dict[str, Record]) -> No
 
 
 def test_cctv_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    camera = cli_json(db_path, "cctv-camera", "register",
-                      "--site-id", str(cli_network["site"]), "--label", "Gate",
-                      "--retention-days", "30",
-                      "--installed-on", "2024-01-10")
+    camera = site_register(db_path, cli_network, "cctv-camera",
+                           "--label", "Gate", "--retention-days", "30")
     assert camera["status"] == "recording"
+    assert camera["retention_days"] == 30
+    assert camera["installed_on"] == "2024-01-10"
