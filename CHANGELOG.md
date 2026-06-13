@@ -5,6 +5,26 @@ Keep a Changelog; versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- Conversion round: 41 of the 132 operational families now run on
+  the shared register/event/report engine in `domain/family.py`
+  (typed wrappers kept, outputs unchanged), shared CLI argument
+  shapes are declared once in `cli_common.py`, and operational CLI
+  tests seed through shared `conftest` helpers with deeper outcome
+  assertions. The duplication gate remains red against ceilings of
+  5.34% filtered / extra 668 (repeated blocks 0): currently
+  10.52% / extra 3854, down from 10.84% / extra 4038 before this
+  round. (The 12.48% / extra 3277 figures in the 0.6.0 entry are
+  that release's historical measurement, not the current state.)
+  Ceilings were not raised; the gate is reported red, not adjusted.
+
+### Fixed
+
+- `api-key verify` reads the secret from the `VOLTLINE_API_KEY`
+  environment variable only; the positional argv form, which leaked
+  the secret into process listings and shell history, is refused.
+
 ## [0.7.0] - 2024-12-26
 
 ### Added

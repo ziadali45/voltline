@@ -20,13 +20,17 @@ surface for integrations.
 
 ## API keys
 
-Keys are generated with `secrets.token_urlsafe`, shown exactly once at
-issue, and stored only as SHA-256 hashes. The hash column is a hidden
-spec field: it is never rendered by record commands, never included in
-JSON exports, and never written to the audit trail. Verification uses
-`hmac.compare_digest`, honours expiry and scopes (`read`, `charge`,
-`reserve`, `admin`; admin implies the rest), and keys can be revoked.
-There is no way to recover a lost secret — revoke and reissue.
+Keys are generated with `secrets.token_urlsafe(32)` (256 bits of
+entropy), shown exactly once at issue, and stored only as SHA-256
+hashes. The digest is unsalted by design: salting and stretching
+defend low-entropy passwords, and a random 256-bit token has no
+dictionary to defend against — the digest itself is the lookup
+index. The hash column is a hidden spec field: it is never rendered
+by record commands, never included in JSON exports, and never
+written to the audit trail. Verification honours expiry and scopes
+(`read`, `charge`, `reserve`, `admin`; admin implies the rest), and
+keys can be revoked. There is no way to recover a lost secret —
+revoke and reissue.
 
 ## Input handling
 
