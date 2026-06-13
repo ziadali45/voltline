@@ -5,91 +5,57 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import (
-    apply,
-    as_int,
-    checked_period,
-    insert,
-    load,
-    permille_of,
-    require_choice,
-    require_status,
-    require_text,
-)
+from voltline.domain.common import apply, as_int, load, require_choice, require_status, require_text
+from voltline.domain.family import create_child, family_report, move_record
 from voltline.specs_hvac import UNIT_KINDS, VISIT_KINDS
 from voltline.store import Record, transaction
 
 
-def register_unit(conn: sqlite3.Connection, *, actor: str,
-                  site_id: int, label: str, kind: str,
-                  capacity_kw: int, installed_on: date) -> Record:
+def register_unit(conn: sqlite3.Connection, *, actor: str, site_id: int, label: str,
+                  kind: str, capacity_kw: int, installed_on: date) -> Record:
     """Register an HVAC plant unit."""
     require_choice(kind, UNIT_KINDS, "unit kind", code="bad_unit_kind")
-    with transaction(conn):
-        site = load(conn, "site", site_id)
-        return insert(conn, "hvac_unit", actor,
-                      site_id=as_int(site, "id"), label=require_text(
-                          label, "a unit carries a label",
-                          code="blank_unit_label"),
-                      kind=kind, status="running",
-                      capacity_kw=capacity_kw,
-                      installed_on=installed_on.isoformat())
+    return create_child(conn, actor, "hvac_unit", "site", site_id, "site_id",
+                        label=require_text(label, "a unit carries a label",
+                                           code="blank_unit_label"),
+                        kind=kind, status="running", capacity_kw=capacity_kw,
+                        installed_on=installed_on.isoformat())
 
 
 def report_fault(conn: sqlite3.Connection, unit_id: int, *, actor: str) -> Record:
     """Mark a unit as faulted."""
-    with transaction(conn):
-        unit = load(conn, "hvac_unit", unit_id)
-        require_status(unit, "hvac_unit", ("running",),
-                       "report a fault on")
-        return apply(conn, "hvac_unit", unit_id, actor,
-                     status="fault")
+    return move_record(conn, "hvac_unit", unit_id, actor, ("running",), "fault",
+                       f"cannot report a fault on hvac_unit {unit_id} while it is"
+                       " {status} (allowed: running)", code="invalid_state")
 
 
-def schedule_visit(conn: sqlite3.Connection, unit_id: int, *,
-                   actor: str, kind: str,
+def schedule_visit(conn: sqlite3.Connection, unit_id: int, *, actor: str, kind: str,
                    visit_on: date) -> Record:
     """Schedule an HVAC visit."""
     require_choice(kind, VISIT_KINDS, "visit kind", code="bad_visit_kind")
-    with transaction(conn):
-        load(conn, "hvac_unit", unit_id)
-        return insert(conn, "hvac_visit", actor,
-                      hvac_unit_id=unit_id, kind=kind,
-                      status="scheduled",
-                      visit_on=visit_on.isoformat())
+    return create_child(conn, actor, "hvac_visit", "hvac_unit", unit_id, "hvac_unit_id",
+                        kind=kind, status="scheduled", visit_on=visit_on.isoformat())
 
 
-def complete_visit(conn: sqlite3.Connection, visit_id: int, *, actor: str, engineer: str) -> Record:
+def complete_visit(conn: sqlite3.Connection, visit_id: int, *, actor: str,
+                   engineer: str) -> Record:
     """Complete a visit and return its unit to running."""
     with transaction(conn):
         visit = load(conn, "hvac_visit", visit_id)
-        require_status(visit, "hvac_visit", ("scheduled",),
-                       "complete")
-        done = apply(conn, "hvac_visit", visit_id, actor,
-                     status="done", engineer=require_text(
-                         engineer, "a visit names its engineer",
-                         code="blank_engineer"))
+        require_status(visit, "hvac_visit", ("scheduled",), "complete")
+        done = apply(conn, "hvac_visit", visit_id, actor, status="done",
+                     engineer=require_text(engineer, "a visit names its engineer",
+                                           code="blank_engineer"))
         unit = load(conn, "hvac_unit", as_int(visit, "hvac_unit_id"))
         if unit["status"] == "fault":
-            apply(conn, "hvac_unit", as_int(unit, "id"), actor,
-                  status="running")
+            apply(conn, "hvac_unit", as_int(unit, "id"), actor, status="running")
         return done
 
 
 def hvac_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Units, faults and visits in a period."""
-    hvac_period = checked_period(start, end)
-    units = conn.execute(
-        "SELECT status, COUNT(*) AS n," " COALESCE(SUM(capacity_kw), 0) AS capacity"
-        " FROM hvac_units GROUP BY status").fetchall()
-    visits = conn.execute(
-        "SELECT status, COUNT(*) AS n FROM hvac_visits"
-        " WHERE visit_on >= ? AND visit_on <= ? GROUP BY status",
-        (hvac_period[0], hvac_period[1])).fetchall()
-    total_units = sum(int(row["n"]) for row in units)
-    return {"period": hvac_period, "unit_count": total_units,
-            "running_permille": permille_of(
-                sum(int(row["n"]) for row in units if row["status"] == "running"), total_units),
-            "capacity_kw": sum(int(row["capacity"])
-                               for row in units),
-            "visit_count": sum(int(row["n"]) for row in visits)}
+    return family_report(conn, start, end, "hvac_unit", "hvac_visit",
+                         child_group="status", child_date="visit_on",
+                         count_key="unit_count", good_status="running",
+                         permille_key="running_permille", child_count_key="visit_count",
+                         parent_sums=(("capacity_kw", "capacity_kw"),))
