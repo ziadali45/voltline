@@ -10,7 +10,6 @@ unknown scopes are refused at issue time, not ignored.
 from __future__ import annotations
 
 import hashlib
-import hmac
 import secrets
 import sqlite3
 from datetime import datetime
@@ -100,7 +99,10 @@ def verify_api_key(
         " FROM api_keys WHERE key_hash = ?",
         (digest,),
     ).fetchone()
-    if row is None or not hmac.compare_digest(str(row["key_hash"]), digest):
+    # The lookup is by digest equality: the secret is a 256-bit
+    # random token, so its unsalted SHA-256 digest is the index and
+    # no password-style stretching or constant-time compare applies.
+    if row is None:  # no key carries this digest
         return {"valid": False, "reason": "unknown_key"}
     if row["status"] != "active":
         return {"valid": False, "reason": f"key_{row['status']}", "api_key_id": row["id"]}
