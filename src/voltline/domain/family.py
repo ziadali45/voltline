@@ -32,7 +32,7 @@ from voltline.domain.common import (
     rows_total,
 )
 from voltline.errors import StateError, ValidationError, VoltlineError
-from voltline.queries import due_rows, grouped_rows
+from voltline.queries import due_rows, find_row, grouped_rows
 from voltline.specs import get_entity
 from voltline.store import Record, transaction
 
@@ -218,3 +218,25 @@ def due_listing(conn: sqlite3.Connection, today: date, within_days: int,
         listing[key] = sum(1 for row in rows if row[field] == value)
     listing[rows_key] = [dict(row) for row in rows]
     return listing
+
+
+def require_unique(conn: sqlite3.Connection, entity: str, message: str, *,
+                   code: str, **filters: object) -> None:
+    """Refuse when a row already matches ``filters``.
+
+    Tracking codes, pack codes and live-move probes all spelled
+    out select-then-refuse; the probe and typed refusal live here,
+    the wording and stable code stay with the family. Callers run
+    it inside their transaction so probe and insert commit together.
+    """
+    refuse_when(find_row(conn, entity, **filters) is not None, message, code=code)
+
+
+def grouped_sum(rows: Iterable[sqlite3.Row], key: str, value: str, column: str) -> int:
+    """Sum ``column`` over grouped rows whose ``key`` equals ``value``.
+
+    Revenue from done bookings, fees from completed swaps: reports
+    repeatedly filtered grouped rows to one status then summed a
+    measure; that arithmetic lives here once.
+    """
+    return sum(int(row[column]) for row in rows if row[key] == value)
