@@ -6,105 +6,87 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import (
-    apply,
     as_int,
     checked_period,
-    insert,
     load,
     permille_of,
-    require_status,
     require_text,
+    rows_share,
+    rows_total,
 )
-from voltline.errors import StateError, ValidationError
+from voltline.domain.family import (
+    create_child,
+    grouped_sum,
+    move_record,
+    refuse_when,
+    require_row,
+    require_unique,
+)
+from voltline.errors import ValidationError
 from voltline.money import round_ratio
+from voltline.queries import grouped_rows
 from voltline.store import Record, transaction
 
 RETIRE_HEALTH = 700
 SWAP_FEE_CENTS = 1_500
 
 
-def register_pack(conn: sqlite3.Connection, *, actor: str,
-                  site_id: int, pack_code: str,
+def register_pack(conn: sqlite3.Connection, *, actor: str, site_id: int, pack_code: str,
                   health_permille: int) -> Record:
     """Register a swappable pack at a station."""
-    if not 0 <= health_permille <= 1_000:
-        raise ValidationError("health must be 0 to 1000 permille",
-                              code="bad_pack_health")
-    named_pack = require_text(pack_code, "a pack needs its code",
-                              code="blank_pack_code")
+    refuse_when(not 0 <= health_permille <= 1_000, "health must be 0 to 1000 permille",
+                code="bad_pack_health", error=ValidationError)
+    named_pack = require_text(pack_code, "a pack needs its code", code="blank_pack_code")
     with transaction(conn):
-        site = load(conn, "site", site_id)
-        clash = conn.execute(
-            "SELECT id FROM swap_packs WHERE pack_code = ?",
-            (named_pack,)).fetchone()
-        if clash is not None:
-            raise StateError("pack code already registered",
-                             code="pack_code_taken")
-        return insert(conn, "swap_pack", actor,
-                      site_id=as_int(site, "id"), pack_code=named_pack, status="charged",
-                      health_permille=health_permille, cycles=0)
+        load(conn, "site", site_id)
+        require_unique(conn, "swap_pack", "pack code already registered",
+                       code="pack_code_taken", pack_code=named_pack)
+        return create_child(conn, actor, "swap_pack", "site", site_id, "site_id",
+                            pack_code=named_pack, status="charged",
+                            health_permille=health_permille, cycles=0)
 
 
-def perform_swap(conn: sqlite3.Connection, *, actor: str,
-                 customer_id: int, site_id: int,
+def perform_swap(conn: sqlite3.Connection, *, actor: str, customer_id: int, site_id: int,
                  duration_minutes: int, swapped_on: date) -> Record:
     """Swap a depleted pack for a charged one at a station."""
-    if duration_minutes < 0:
-        raise ValidationError("duration must not be negative",
-                              code="bad_swap_duration")
+    refuse_when(duration_minutes < 0, "duration must not be negative",
+                code="bad_swap_duration", error=ValidationError)
     with transaction(conn):
-        driver = load(conn, "customer", customer_id)
-        site = load(conn, "site", site_id)
-        pack = conn.execute(
-            "SELECT id, cycles FROM swap_packs WHERE site_id = ?"
-            " AND status = 'charged' ORDER BY health_permille DESC"
-            " LIMIT 1", (site_id,)).fetchone()
-        if pack is None:
-            raise StateError("no charged pack at this station",
-                             code="no_charged_pack")
-        conn.execute(
-            "UPDATE swap_packs SET status = 'depleted',"
-            " cycles = cycles + 1 WHERE id = ?", (pack["id"],))
-        return insert(conn, "battery_swap", actor,
-                      customer_id=as_int(driver, "id"), site_id=as_int(site, "id"),
-                      status="completed", duration_minutes=duration_minutes,
-                      fee_cents=SWAP_FEE_CENTS,
-                      swapped_on=swapped_on.isoformat())
+        customer = load(conn, "customer", customer_id)
+        load(conn, "site", site_id)
+        pack = require_row(conn.execute(
+            "SELECT id, cycles FROM swap_packs WHERE site_id = ? AND status = 'charged'"
+            " ORDER BY health_permille DESC LIMIT 1", (site_id,)).fetchone(),
+            "no charged pack at this station", code="no_charged_pack")
+        conn.execute("UPDATE swap_packs SET status = 'depleted', cycles = cycles + 1"
+                     " WHERE id = ?", (pack["id"],))
+        return create_child(conn, actor, "battery_swap", "site", site_id, "site_id",
+                            customer_id=as_int(customer, "id"), status="completed",
+                            duration_minutes=duration_minutes, fee_cents=SWAP_FEE_CENTS,
+                            swapped_on=swapped_on.isoformat())
 
 
-def recharge_pack(conn: sqlite3.Connection, pack_id: int, *,
-                  actor: str, health_permille: int) -> Record:
+def recharge_pack(conn: sqlite3.Connection, pack_id: int, *, actor: str,
+                  health_permille: int) -> Record:
     """Return a depleted pack to charged, or retire it."""
-    with transaction(conn):
-        pack = load(conn, "swap_pack", pack_id)
-        require_status(pack, "swap_pack",
-                       ("depleted", "charging"), "recharge")
-        status = ("retired" if health_permille < RETIRE_HEALTH
-                  else "charged")
-        return apply(conn, "swap_pack", pack_id, actor,
-                     status=status, health_permille=health_permille)
+    status = "retired" if health_permille < RETIRE_HEALTH else "charged"
+    return move_record(conn, "swap_pack", pack_id, actor, ("depleted", "charging"), status,
+                       f"cannot recharge swap_pack {pack_id} while it is"
+                       " {status} (allowed: depleted, charging)", code="invalid_state",
+                       health_permille=health_permille)
 
 
 def swap_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Swaps, fees and pack availability in a period."""
-    swap_period = checked_period(start, end)
-    swaps = conn.execute(
-        "SELECT status, COUNT(*) AS n, SUM(fee_cents) AS cents,"
-        " SUM(duration_minutes) AS minutes FROM battery_swaps"
-        " WHERE swapped_on >= ? AND swapped_on <= ? GROUP BY status",
-        (swap_period[0], swap_period[1])).fetchall()
-    packs = conn.execute(
-        "SELECT status, COUNT(*) AS n FROM swap_packs"
-        " GROUP BY status").fetchall()
-    completed = [row for row in swaps if row["status"] == "completed"]
-    completed_count = sum(int(row["n"]) for row in completed)
-    total_packs = sum(int(row["n"]) for row in packs)
-    charged = sum(int(row["n"]) for row in packs
-                  if row["status"] == "charged")
-    return {"period": swap_period,
-            "swap_count": sum(int(row["n"]) for row in swaps),
-            "fee_cents": sum(int(row["cents"]) for row in completed),
+    period = checked_period(start, end)
+    swaps = grouped_rows(conn, "battery_swap", "status", date_field="swapped_on",
+                         period=period, sums=("fee_cents", "duration_minutes"))
+    packs = grouped_rows(conn, "swap_pack", "status")
+    completed_count = rows_share(swaps, "status", "completed")
+    return {"period": period, "swap_count": rows_total(swaps),
+            "fee_cents": grouped_sum(swaps, "status", "completed", "fee_cents"),
             "mean_duration_minutes": round_ratio(
-                sum(int(row["minutes"]) for row in completed),
+                grouped_sum(swaps, "status", "completed", "duration_minutes"),
                 completed_count) if completed_count else 0,
-            "charged_permille": permille_of(charged, total_packs)}
+            "charged_permille": permille_of(rows_share(packs, "status", "charged"),
+                                            rows_total(packs))}
