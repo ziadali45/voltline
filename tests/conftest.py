@@ -29,6 +29,7 @@ from voltline.domain import (
     reservations,
     roaming,
 )
+from voltline.errors import VoltlineError
 from voltline.specs import get_entity
 from voltline.store import Record, connect, create_record, get_record, initialise, rid
 from voltline.timeutil import UTC
@@ -99,6 +100,18 @@ def cli_json(db_path: Path, *argv: str, actor: str | None = ACTOR) -> dict:
     assert code == 0, err
     assert isinstance(payload, dict)
     return payload
+
+
+def refusal_code(call: Callable[[], object]) -> str:
+    """The stable code of the typed refusal ``call`` raises.
+
+    Refusal tests all spelled out raises-plus-code-assert; the
+    capture lives here so each test states only the call and the
+    code it must refuse with.
+    """
+    with pytest.raises(VoltlineError) as caught:
+        _refused = call()
+    return caught.value.code
 
 
 def cli_completed_session(db_path: Path) -> None:
