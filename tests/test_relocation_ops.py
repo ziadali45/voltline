@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, cli_json, make
+from conftest import ACTOR, DECEMBER, cli_json, make, refusal_code
 from voltline.domain import relocation_ops
 from voltline.store import Record, rid
 
@@ -28,6 +28,11 @@ def test_charger_moves_site(conn: sqlite3.Connection, network: dict[str, Record]
         "SELECT site_id FROM charge_points WHERE id = ?",
         (rid(network["charge_point"]),)).fetchone()["site_id"]
     assert site_id == rid(destination)
+    assert refusal_code(lambda: relocation_ops.install_charger(
+        conn, rid(move), actor=ACTOR, installed_on=date(2026, 12, 10))) == "invalid_state"
+    report = relocation_ops.relocation_report(conn, *DECEMBER)
+    assert (report["move_count"], report["cost_cents"]) == (1, 80_000)
+    assert report["moves_by_status"] == {"installed": 1}
 
 
 def test_relocation_cli(db_path: Path, cli_network: dict[str, int]) -> None:
@@ -40,3 +45,5 @@ def test_relocation_cli(db_path: Path, cli_network: dict[str, int]) -> None:
         "--site-id", str(destination["id"]), "--reason", "demand",
         "--planned-on", "2026-12-05")
     assert move["status"] == "planned"
+
+

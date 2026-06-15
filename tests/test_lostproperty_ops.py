@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json, refusal_code
 from voltline.domain import lostproperty_ops
 from voltline.store import Record, rid
 
@@ -25,6 +25,11 @@ def test_claim_releases_item(conn: sqlite3.Connection, network: dict[str, Record
         "SELECT status FROM found_items WHERE id = ?",
         (rid(item),)).fetchone()["status"]
     assert status == "claimed"
+    assert refusal_code(lambda: lostproperty_ops.claim_item(
+        conn, rid(item), actor=ACTOR, claimant="Late", proof="photo",
+        claimed_on=date(2026, 12, 6))) == "invalid_state"
+    report = lostproperty_ops.lostproperty_report(conn, *DECEMBER)
+    assert (report["item_count"], report["claims_by_status"]) == (1, {"approved": 1})
 
 
 def test_lostproperty_cli(db_path: Path, cli_network: dict[str, int]) -> None:
@@ -33,3 +38,5 @@ def test_lostproperty_cli(db_path: Path, cli_network: dict[str, int]) -> None:
         str(cli_network["site"]), "--description", "keys",
         "--found-by", "Attendant", "--found-on", "2026-12-03")
     assert item["status"] == "held"
+
+

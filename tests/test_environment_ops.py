@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json
+from conftest import ACTOR, DECEMBER, cli_json, refusal_code
 from voltline.domain import environment_ops
 from voltline.store import Record, rid
 
@@ -25,6 +25,12 @@ def test_environment_flow(conn: sqlite3.Connection, network: dict[str, Record]) 
     assert report["kinds_over_limit"] == 1
     assert report["water_litres"] == 5_000
     assert report["actions_done_permille"] == 1000
+    assert (report["reading_count"], report["action_count"]) == (1, 1)
+    assert refusal_code(lambda: environment_ops.record_reading(
+        conn, actor=ACTOR, site_id=rid(network["site"]), kind="pm25", value=-1,
+        read_on=date(2026, 12, 10))) == "bad_reading_value"
+    assert refusal_code(lambda: environment_ops.complete_action(
+        conn, rid(action), actor=ACTOR, done_on=date(2026, 12, 21))) == "invalid_state"
 
 
 def test_environment_cli(db_path: Path, cli_network: dict[str, int]) -> None:
@@ -32,3 +38,5 @@ def test_environment_cli(db_path: Path, cli_network: dict[str, int]) -> None:
                        "--site-id", str(cli_network["site"]), "--kind", "pm25", "--value", "12",
                        "--read-on", "2026-12-10")
     assert reading["value"] == 12
+
+
