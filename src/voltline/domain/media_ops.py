@@ -6,116 +6,85 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import (
-    apply,
     as_int,
     checked_period,
     grouped_counts,
-    horizon_after,
-    horizon_window,
     insert,
     load,
-    require_status,
+    require_choice,
     require_text,
+    rows_total,
     sweep_due,
 )
+from voltline.domain.family import due_listing, move_record, refuse_when
 from voltline.errors import ValidationError
+from voltline.queries import grouped_rows
 from voltline.specs_media import ASSET_KINDS
 from voltline.store import Record, transaction
 
 
-def log_enquiry(conn: sqlite3.Connection, *, actor: str, outlet: str,
-                journalist: str, topic: str, received_on: date,
-                deadline_on: date) -> Record:
+def log_enquiry(conn: sqlite3.Connection, *, actor: str, outlet: str, journalist: str,
+                topic: str, received_on: date, deadline_on: date) -> Record:
     """Log a press enquiry with its deadline."""
-    if deadline_on < received_on:
-        raise ValidationError("deadline before receipt",
-                              code="deadline_before_received")
-    named_outlet = require_text(outlet, "an enquiry names its outlet",
-                                code="blank_outlet")
-    named_journalist = require_text(
-        journalist, "an enquiry names its journalist",
-        code="blank_journalist")
-    stated_topic = require_text(topic, "an enquiry states its topic",
-                                code="blank_topic")
+    refuse_when(deadline_on < received_on, "deadline before receipt",
+                code="deadline_before_received", error=ValidationError)
     with transaction(conn):
         return insert(conn, "press_enquiry", actor, status="open",
-                      outlet=named_outlet, journalist=named_journalist,
-                      topic=stated_topic,
-                      received_on=received_on.isoformat(),
-                      deadline_on=deadline_on.isoformat())
+                      outlet=require_text(outlet, "an enquiry names its outlet",
+                                          code="blank_outlet"),
+                      journalist=require_text(journalist, "an enquiry names its journalist",
+                                              code="blank_journalist"),
+                      topic=require_text(topic, "an enquiry states its topic", code="blank_topic"),
+                      received_on=received_on.isoformat(), deadline_on=deadline_on.isoformat())
 
 
-def respond_enquiry(conn: sqlite3.Connection, enquiry_id: int, *,
-                    actor: str, responded_on: date,
-                    declined: bool = False) -> Record:
+def respond_enquiry(conn: sqlite3.Connection, enquiry_id: int, *, actor: str,
+                    responded_on: date, declined: bool = False) -> Record:
     """Respond to or decline a press enquiry."""
-    with transaction(conn):
-        enquiry = load(conn, "press_enquiry", enquiry_id)
-        require_status(enquiry, "press_enquiry", ("open",), "respond")
-        return apply(conn, "press_enquiry", enquiry_id, actor,
-                     status="declined" if declined else "responded",
-                     responded_on=responded_on.isoformat())
+    return move_record(conn, "press_enquiry", enquiry_id, actor, ("open",),
+                       "declined" if declined else "responded",
+                       f"cannot respond press_enquiry {enquiry_id} while it is"
+                       " {status} (allowed: open)", code="invalid_state",
+                       responded_on=responded_on.isoformat())
 
 
-def register_asset(conn: sqlite3.Connection, *, actor: str, kind: str, title: str, storage_ref: str,
-                   rights_expire_on: date,
+def register_asset(conn: sqlite3.Connection, *, actor: str, kind: str, title: str,
+                   storage_ref: str, rights_expire_on: date,
                    site_id: int | None = None) -> Record:
     """Register a media asset with its rights expiry."""
-    if kind not in ASSET_KINDS:
-        raise ValidationError(f"unknown asset kind {kind!r}", code="bad_asset_kind")
-    asset_title = require_text(title, "an asset carries its title",
-                               code="blank_asset_title")
-    asset_ref = require_text(storage_ref,
-                             "an asset states where it lives",
-                             code="blank_storage_ref")
+    require_choice(kind, ASSET_KINDS, "asset kind", code="bad_asset_kind")
     with transaction(conn):
-        linked_site_id = None
-        if site_id is not None:
-            linked = load(conn, "site", site_id)
-            linked_site_id = as_int(linked, "id")
-        return insert(conn, "media_asset", actor,
-                      site_id=linked_site_id, status="active",
-                      kind=kind, title=asset_title,
-                      storage_ref=asset_ref,
+        linked_site_id = as_int(load(conn, "site", site_id), "id") if site_id is not None else None
+        return insert(conn, "media_asset", actor, site_id=linked_site_id, status="active",
+                      kind=kind,
+                      title=require_text(title, "an asset carries its title",
+                                         code="blank_asset_title"),
+                      storage_ref=require_text(storage_ref, "an asset states where it lives",
+                                               code="blank_storage_ref"),
                       rights_expire_on=rights_expire_on.isoformat())
 
 
 def expire_assets(conn: sqlite3.Connection, today: date, *, actor: str) -> Record:
     """Expire media assets past their rights date."""
-    ids = sweep_due(conn, "media_asset", actor=actor,
-                    date_field="rights_expire_on", before=today,
-                    from_statuses=("active",), target="expired")
+    ids = sweep_due(conn, "media_asset", actor=actor, date_field="rights_expire_on",
+                    before=today, from_statuses=("active",), target="expired")
     return {"expired": len(ids), "today": today.isoformat()}
 
 
-def deadlines_due(conn: sqlite3.Connection, today: date, *,
-                  within_days: int = 7) -> Record:
+def deadlines_due(conn: sqlite3.Connection, today: date, *, within_days: int = 7) -> Record:
     """Open enquiries with deadlines in the horizon."""
-    window = horizon_window(today, within_days)
-    horizon = horizon_after(today, within_days).isoformat()
-    rows = conn.execute(
-        "SELECT * FROM press_enquiries WHERE status = 'open'"
-        " AND deadline_on <= ? ORDER BY deadline_on",
-        (horizon,)).fetchall()
-    return {"enquiry_count": len(rows), **window,
-            "enquiries": [dict(row) for row in rows]}
+    return due_listing(conn, today, within_days, "press_enquiry", statuses=("open",),
+                       date_field="deadline_on", count_key="enquiry_count",
+                       rows_key="enquiries")
 
 
 def media_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Enquiries and assets in a period."""
-    media_period = checked_period(start, end)
-    enquiries = conn.execute(
-        "SELECT status, COUNT(*) AS n FROM press_enquiries"
-        " WHERE received_on >= ? AND received_on <= ? GROUP BY status",
-        (media_period[0], media_period[1])).fetchall()
-    assets = conn.execute(
-        "SELECT kind, COUNT(*) AS n FROM media_assets"
-        " WHERE rights_expire_on >= ? AND rights_expire_on <= ?"
-        " GROUP BY kind",
-        (media_period[0], media_period[1])).fetchall()
-    return {"period": media_period,
-            "enquiry_count": sum(int(row["n"]) for row in enquiries),
+    period = checked_period(start, end)
+    enquiries = grouped_rows(conn, "press_enquiry", "status", date_field="received_on",
+                             period=period)
+    assets = grouped_rows(conn, "media_asset", "kind", date_field="rights_expire_on",
+                          period=period)
+    return {"period": period, "enquiry_count": rows_total(enquiries),
             "enquiries_by_status": grouped_counts(enquiries),
-            "asset_count": sum(int(row["n"]) for row in assets),
-            "assets_by_kind": {row["kind"]: int(row["n"])
-                               for row in assets}}
+            "asset_count": rows_total(assets), "assets_by_kind": grouped_counts(assets, "kind")}
