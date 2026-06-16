@@ -6,127 +6,100 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import (
-    apply,
-    as_int,
     checked_period,
+    grouped_counts,
     insert,
-    load,
     require_choice,
     require_positive_cents,
-    require_status,
     require_text,
-    transition,
+    rows_sum,
+    rows_total,
 )
+from voltline.domain.family import create_child, grouped_sum, move_record, refuse_when
 from voltline.errors import ValidationError
+from voltline.queries import grouped_rows
 from voltline.specs_community import EVENT_KINDS
 from voltline.store import Record, transaction
 
 
-def plan_event(conn: sqlite3.Connection, *, actor: str, site_id: int,
-               kind: str, title: str, event_on: date,
-               cost_cents: int = 0) -> Record:
+def plan_event(conn: sqlite3.Connection, *, actor: str, site_id: int, kind: str, title: str,
+               event_on: date, cost_cents: int = 0) -> Record:
     """Plan a community event at a site."""
     require_choice(kind, EVENT_KINDS, "event kind", code="bad_event_kind")
-    if cost_cents < 0:
-        raise ValidationError("cost must not be negative", code="bad_event_cost")
-    event_title = require_text(title, "an event carries its title",
-                               code="blank_event_title")
-    with transaction(conn):
-        event_site = load(conn, "site", site_id)
-        return insert(conn, "community_event", actor,
-                      site_id=as_int(event_site, "id"),
-                      status="planned", kind=kind, title=event_title,
-                      event_on=event_on.isoformat(),
-                      cost_cents=cost_cents)
+    refuse_when(cost_cents < 0, "cost must not be negative", code="bad_event_cost",
+                error=ValidationError)
+    return create_child(conn, actor, "community_event", "site", site_id, "site_id",
+                        status="planned", kind=kind,
+                        title=require_text(title, "an event carries its title",
+                                           code="blank_event_title"),
+                        event_on=event_on.isoformat(), cost_cents=cost_cents)
 
 
-def hold_event(conn: sqlite3.Connection, event_id: int, *,
-               actor: str, attendees: int) -> Record:
+def hold_event(conn: sqlite3.Connection, event_id: int, *, actor: str,
+               attendees: int) -> Record:
     """Record a held event with its attendance."""
-    if attendees < 0:
-        raise ValidationError("attendees must not be negative",
-                              code="bad_attendees")
-    with transaction(conn):
-        event = load(conn, "community_event", event_id)
-        require_status(event, "community_event", ("planned",), "hold")
-        return apply(conn, "community_event", event_id, actor,
-                     status="held", attendees=attendees)
+    refuse_when(attendees < 0, "attendees must not be negative", code="bad_attendees",
+                error=ValidationError)
+    return move_record(conn, "community_event", event_id, actor, ("planned",), "held",
+                       f"cannot hold community_event {event_id} while it is"
+                       " {status} (allowed: planned)", code="invalid_state",
+                       attendees=attendees)
 
 
-def propose_sponsorship(conn: sqlite3.Connection, *, actor: str,
-                        recipient: str, amount_cents: int,
-                        starts_on: date, ends_on: date) -> Record:
+def propose_sponsorship(conn: sqlite3.Connection, *, actor: str, recipient: str,
+                        amount_cents: int, starts_on: date, ends_on: date) -> Record:
     """Propose sponsorship of a local group."""
     require_positive_cents(amount_cents, "sponsorship amount")
-    if ends_on < starts_on:
-        raise ValidationError("sponsorship cannot end before it starts",
-                              code="sponsorship_ends_before_start")
-    named_recipient = require_text(
-        recipient, "sponsorship names its recipient",
-        code="blank_recipient")
+    refuse_when(ends_on < starts_on, "sponsorship cannot end before it starts",
+                code="sponsorship_ends_before_start", error=ValidationError)
     with transaction(conn):
         return insert(conn, "sponsorship", actor, status="proposed",
-                      recipient=named_recipient,
+                      recipient=require_text(recipient, "sponsorship names its recipient",
+                                             code="blank_recipient"),
                       amount_cents=amount_cents, starts_on=starts_on.isoformat(),
                       ends_on=ends_on.isoformat())
 
 
-def decide_sponsorship(conn: sqlite3.Connection, sponsorship_id: int,
-                       *, actor: str, approved: bool) -> Record:
+def decide_sponsorship(conn: sqlite3.Connection, sponsorship_id: int, *, actor: str,
+                       approved: bool) -> Record:
     """Approve or decline a proposed sponsorship."""
-    return transition(conn, "sponsorship", sponsorship_id, actor=actor,
-                      allowed=("proposed",),
-                      target="active" if approved else "declined",
-                      verb="decide")
+    return move_record(conn, "sponsorship", sponsorship_id, actor, ("proposed",),
+                       "active" if approved else "declined",
+                       f"cannot decide sponsorship {sponsorship_id} while it is"
+                       " {status} (allowed: proposed)", code="invalid_state")
 
 
-def schedule_meeting(conn: sqlite3.Connection, *, actor: str,
-                     site_id: int, stakeholder: str,
+def schedule_meeting(conn: sqlite3.Connection, *, actor: str, site_id: int, stakeholder: str,
                      meeting_on: date) -> Record:
     """Schedule a stakeholder meeting for a site."""
-    named_stakeholder = require_text(
-        stakeholder, "a meeting names its stakeholder",
-        code="blank_stakeholder")
-    with transaction(conn):
-        meeting_site = load(conn, "site", site_id)
-        return insert(conn, "stakeholder_meeting", actor,
-                      site_id=as_int(meeting_site, "id"),
-                      status="scheduled", stakeholder=named_stakeholder,
-                      meeting_on=meeting_on.isoformat())
+    return create_child(conn, actor, "stakeholder_meeting", "site", site_id, "site_id",
+                        status="scheduled",
+                        stakeholder=require_text(stakeholder, "a meeting names its stakeholder",
+                                                 code="blank_stakeholder"),
+                        meeting_on=meeting_on.isoformat())
 
 
-def hold_meeting(conn: sqlite3.Connection, meeting_id: int, *,
-                 actor: str, commitments: str) -> Record:
+def hold_meeting(conn: sqlite3.Connection, meeting_id: int, *, actor: str,
+                 commitments: str) -> Record:
     """Record a held meeting and commitments made."""
-    stated = require_text(commitments,
-                          "a meeting records its commitments",
-                          code="blank_commitments")
-    with transaction(conn):
-        meeting = load(conn, "stakeholder_meeting", meeting_id)
-        require_status(meeting, "stakeholder_meeting",
-                       ("scheduled",), "hold")
-        return apply(conn, "stakeholder_meeting", meeting_id, actor,
-                     status="held", commitments=stated)
+    return move_record(conn, "stakeholder_meeting", meeting_id, actor, ("scheduled",), "held",
+                       f"cannot hold stakeholder_meeting {meeting_id} while it is"
+                       " {status} (allowed: scheduled)", code="invalid_state",
+                       commitments=require_text(commitments,
+                                                "a meeting records its commitments",
+                                                code="blank_commitments"))
 
 
 def community_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Events, attendance and sponsorship in a period."""
     community_period = checked_period(start, end)
-    events = conn.execute(
-        "SELECT kind, COUNT(*) AS n, SUM(attendees) AS attendees,"
-        " SUM(cost_cents) AS cost FROM community_events"
-        " WHERE status = 'held' AND event_on >= ? AND event_on <= ?"
-        " GROUP BY kind", (community_period[0], community_period[1])).fetchall()
-    sponsorships = conn.execute(
-        "SELECT status, COUNT(*) AS n, SUM(amount_cents) AS cents"
-        " FROM sponsorships WHERE starts_on >= ? AND starts_on <= ?"
-        " GROUP BY status", (community_period[0], community_period[1])).fetchall()
-    return {"period": community_period,
-            "event_count": sum(int(row["n"]) for row in events),
-            "events_by_kind": {row["kind"]: int(row["n"])
-                               for row in events},
-            "attendees": sum(int(row["attendees"]) for row in events),
-            "event_cost_cents": sum(int(row["cost"]) for row in events),
-            "sponsorship_cents": sum(int(row["cents"])
-                                     for row in sponsorships
-                                     if row["status"] == "active")}
+    events = grouped_rows(conn, "community_event", "kind", date_field="event_on",
+                          period=community_period,
+                          sums=("attendees", "cost_cents"), filters={"status": "held"})
+    sponsorships = grouped_rows(conn, "sponsorship", "status", date_field="starts_on",
+                                period=community_period, sums=("amount_cents",))
+    return {"period": community_period, "event_count": rows_total(events),
+            "events_by_kind": grouped_counts(events, "kind"),
+            "attendees": rows_sum(events, "attendees"),
+            "event_cost_cents": rows_sum(events, "cost_cents"),
+            "sponsorship_cents": grouped_sum(sponsorships, "status", "active", "amount_cents")}
