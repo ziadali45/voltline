@@ -14,7 +14,6 @@ from datetime import date
 from voltline.domain.common import (
     apply,
     apply_many,
-    as_int,
     checked_period,
     grouped_counts,
     horizon_after,
@@ -23,12 +22,13 @@ from voltline.domain.common import (
     load,
     permille_of,
     require_choice,
-    require_status,
     require_text,
+    rows_total,
     sweep_due,
-    transition,
 )
+from voltline.domain.family import create_child, load_in_status, move_record
 from voltline.errors import StateError
+from voltline.queries import grouped_rows
 from voltline.store import Record, transaction
 
 SEVERITIES = ("low", "medium", "high", "critical")
@@ -41,20 +41,16 @@ def plan_audit(conn: sqlite3.Connection, *, actor: str, site_id: int,
                                code="blank_scope")
     auditor = require_text(lead_auditor, "an audit names its lead",
                            code="blank_lead_auditor")
-    with transaction(conn):
-        audit_site = load(conn, "site", site_id)
-        return insert(conn, "internal_audit", actor,
-                      site_id=as_int(audit_site, "id"), status="planned",
-                      scope=audit_scope, lead_auditor=auditor,
-                      planned_on=planned_on.isoformat())
+    return create_child(conn, actor, "internal_audit", "site", site_id, "site_id", status="planned",
+                        scope=audit_scope, lead_auditor=auditor, planned_on=planned_on.isoformat())
 
 
 def start_audit(conn: sqlite3.Connection, audit_id: int, *, actor: str,
                 started_on: date) -> Record:
     """Start a planned audit."""
-    return transition(conn, "internal_audit", audit_id, actor=actor,
-                      allowed=("planned",), target="in_progress",
-                      verb="start", started_on=started_on.isoformat())
+    return move_record(conn, "internal_audit", audit_id, actor, ("planned",), "in_progress",
+                       f"cannot start internal_audit {audit_id} while it is" " {status} (allowed:"
+                       " planned)", code="invalid_state", started_on=started_on.isoformat())
 
 
 def raise_finding(conn: sqlite3.Connection, audit_id: int, *, actor: str,
@@ -67,9 +63,9 @@ def raise_finding(conn: sqlite3.Connection, audit_id: int, *, actor: str,
     finding_evidence = require_text(evidence, "a finding cites evidence",
                                     code="blank_evidence")
     with transaction(conn):
-        audit = load(conn, "internal_audit", audit_id)
-        require_status(audit, "internal_audit", ("in_progress",),
-                       "raise findings on")
+        load_in_status(conn, "internal_audit", audit_id, ("in_progress",),
+                       f"cannot raise findings on internal_audit {audit_id} while it"
+                       " is" " {status} (allowed: in_progress)", code="invalid_state")
         return insert(conn, "audit_finding", actor,
                       internal_audit_id=audit_id, status="open",
                       severity=severity, title=finding_title,
@@ -85,9 +81,9 @@ def add_action(conn: sqlite3.Connection, finding_id: int, *, actor: str,
     action_owner = require_text(owner, "an action names its owner",
                                 code="blank_action_owner")
     with transaction(conn):
-        finding = load(conn, "audit_finding", finding_id)
-        require_status(finding, "audit_finding", ("open", "actioned"),
-                       "add actions to")
+        finding = load_in_status(conn, "audit_finding", finding_id, ("open", "actioned"),
+                                 f"cannot add actions to audit_finding {finding_id} while it"
+                                 " is" " {status} (allowed: open, actioned)", code="invalid_state")
         action = insert(conn, "audit_action", actor,
                         audit_finding_id=finding_id, status="open",
                         description=action_text, owner=action_owner,
@@ -103,17 +99,18 @@ def complete_action(conn: sqlite3.Connection, action_id: int, *, actor: str, don
     """Mark a corrective action done with what was changed."""
     note = require_text(completion_note, "completion says what changed",
                         code="blank_completion_note")
-    return transition(conn, "audit_action", action_id, actor=actor,
-                      allowed=("open", "overdue"), target="done",
-                      verb="complete", done_on=done_on.isoformat(),
-                      completion_note=note)
+    return move_record(conn, "audit_action", action_id, actor, ("open", "overdue"), "done",
+                       f"cannot complete audit_action {action_id} while it is" " {status}"
+                       " (allowed: open, overdue)", code="invalid_state",
+                       done_on=done_on.isoformat(), completion_note=note)
 
 
 def verify_finding(conn: sqlite3.Connection, finding_id: int, *, actor: str) -> Record:
     """Verify a finding once every action under it is done."""
     with transaction(conn):
-        finding = load(conn, "audit_finding", finding_id)
-        require_status(finding, "audit_finding", ("actioned",), "verify")
+        load_in_status(conn, "audit_finding", finding_id, ("actioned",),
+                       f"cannot verify audit_finding {finding_id} while it is" " {status}"
+                       " (allowed: actioned)", code="invalid_state")
         unfinished = conn.execute(
             "SELECT COUNT(*) AS n FROM audit_actions"
             " WHERE audit_finding_id = ? AND status IN ('open', 'overdue')",
@@ -136,9 +133,10 @@ def accept_finding(conn: sqlite3.Connection, finding_id: int, *, actor: str, rea
     """Accept a finding's risk formally instead of fixing it."""
     grounds = require_text(reason, "accepting a finding states why",
                            code="blank_acceptance_reason")
-    return transition(conn, "audit_finding", finding_id, actor=actor,
-                      allowed=("open", "actioned"), target="accepted",
-                      verb="accept", acceptance_reason=grounds)
+    return move_record(conn, "audit_finding", finding_id, actor, ("open", "actioned"), "accepted",
+                       f"cannot accept audit_finding {finding_id} while it is" " {status}"
+                       " (allowed: open, actioned)", code="invalid_state",
+                       acceptance_reason=grounds)
 
 
 def close_audit(conn: sqlite3.Connection, audit_id: int, *, actor: str,
@@ -147,8 +145,9 @@ def close_audit(conn: sqlite3.Connection, audit_id: int, *, actor: str,
     audit_conclusion = require_text(conclusion, "closure states a "
                                     "conclusion", code="blank_conclusion")
     with transaction(conn):
-        audit = load(conn, "internal_audit", audit_id)
-        require_status(audit, "internal_audit", ("in_progress",), "close")
+        load_in_status(conn, "internal_audit", audit_id, ("in_progress",),
+                       f"cannot close internal_audit {audit_id} while it is" " {status} (allowed:"
+                       " in_progress)", code="invalid_state")
         open_findings = conn.execute(
             "SELECT COUNT(*) AS n FROM audit_findings"
             " WHERE internal_audit_id = ?"
@@ -181,7 +180,7 @@ def audit_summary(conn: sqlite3.Connection, audit_id: int) -> Record:
         " FROM audit_actions a" " JOIN audit_findings f ON f.id = a.audit_finding_id"
         " WHERE f.internal_audit_id = ? GROUP BY a.status",
         (audit_id,)).fetchall()
-    total_actions = sum(int(row["n"]) for row in actions)
+    total_actions = rows_total(actions)
     finished = sum(int(row["n"]) for row in actions
                    if row["status"] in ("done", "verified"))
     by_severity: dict[str, int] = {}
@@ -192,7 +191,7 @@ def audit_summary(conn: sqlite3.Connection, audit_id: int) -> Record:
         by_status[row["status"]] = ( by_status.get(row["status"], 0) + int(row["n"]))
     return {"audit_id": audit_id, "scope": audit["scope"],
             "status": audit["status"],
-            "findings": sum(int(row["n"]) for row in findings),
+            "findings": rows_total(findings),
             "findings_by_severity": by_severity, "findings_by_status": by_status,
             "actions": total_actions,
             "actions_by_status": grouped_counts(actions),
@@ -225,17 +224,15 @@ def audit_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         "SELECT severity, status, COUNT(*) AS n FROM audit_findings"
         " WHERE raised_on >= ? AND raised_on <= ?"
         " GROUP BY severity, status", (start.isoformat(), end.isoformat())).fetchall()
-    audits = conn.execute(
-        "SELECT status, COUNT(*) AS n FROM internal_audits"
-        " WHERE planned_on >= ? AND planned_on <= ? GROUP BY status",
-        (start.isoformat(), end.isoformat())).fetchall()
+    audits = grouped_rows(conn, "internal_audit", "status", date_field="planned_on",
+                          period=(start.isoformat(), end.isoformat()))
     verified = sum(int(row["n"]) for row in findings
                    if row["status"] == "verified")
-    finding_count = sum(int(row["n"]) for row in findings)
+    finding_count = rows_total(findings)
     by_severity: dict[str, int] = {}
     for row in findings:
         by_severity[row["severity"]] = (by_severity.get(row["severity"], 0) + int(row["n"]))
-    return {"period": audit_period, "audits": sum(int(row["n"]) for row in audits),
+    return {"period": audit_period, "audits": rows_total(audits),
             "audits_by_status": grouped_counts(audits),
             "findings": finding_count,
             "findings_by_severity": by_severity,

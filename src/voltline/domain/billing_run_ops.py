@@ -33,6 +33,7 @@ from voltline.domain.common import (
     refuse_if_exists,
     require_text,
 )
+from voltline.domain.family import refuse_when
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
 from voltline.timeutil import UTC
@@ -59,9 +60,9 @@ def register_method(conn: sqlite3.Connection, *, actor: str, customer_id: int,
     token_reference = require_text(
         token_reference, "a stored method needs its gateway token reference",
         code="blank_token")
-    if len(last4) != 4 or not last4.isdigit():
-        raise ValidationError("last4 must be exactly the four digits a customer "
-                              "recognises, nothing more", code="bad_last4")
+    refuse_when(len(last4) != 4 or not last4.isdigit(),
+                "last4 must be exactly the four digits a customer recognises, nothing more",
+                code="bad_last4", error=ValidationError)
     if kind == "card" and (expiry_month is None or expiry_year is None):
         raise ValidationError("a stored card needs its expiry month and year",
                               code="missing_expiry")
@@ -69,9 +70,9 @@ def register_method(conn: sqlite3.Connection, *, actor: str, customer_id: int,
         raise ValidationError("expiry_month must be 1..12", code="bad_expiry")
     with transaction(conn):
         method_customer = load(conn, "customer", customer_id)
-        if as_str(method_customer, "status") == "closed":
-            raise StateError(f"customer {customer_id} is closed; no new payment "
-                             "methods", code="customer_closed")
+        refuse_when(as_str(method_customer, "status") == "closed",
+                    f"customer {customer_id} is closed; no new payment methods",
+                    code="customer_closed")
         refuse_if_exists(
             conn, "SELECT id FROM payment_method_records WHERE token_reference = ?",
             (token_reference,), "token already stored as method {id}",
@@ -115,9 +116,8 @@ def revoke_method(conn: sqlite3.Connection, method_id: int, *, actor: str) -> Re
     """Revoke a stored method, promoting the next active one to default."""
     with transaction(conn):
         method = load(conn, "payment_method_record", method_id)
-        if as_str(method, "status") == "revoked":
-            raise StateError(f"method {method_id} is already revoked",
-                             code="method_revoked")
+        refuse_when(as_str(method, "status") == "revoked", f"method {method_id} is already revoked",
+                    code="method_revoked")
         was_default = bool(method["is_default"])
         revoked = apply(conn, "payment_method_record", method_id, actor,
                         status="revoked", is_default=False)
@@ -168,9 +168,8 @@ def create_billing_run(conn: sqlite3.Connection, *, actor: str,
     invoice whose customer has none is skipped with that reason
     on the item, visible in the run instead of silently absent.
     """
-    if period_end < period_start:
-        raise ValidationError("billing period ends before it starts",
-                              code="bad_period")
+    refuse_when(period_end < period_start, "billing period ends before it starts",
+                code="bad_period", error=ValidationError)
     with transaction(conn):
         overlapping = conn.execute(
             "SELECT id FROM billing_runs WHERE status IN ('draft', 'collecting')"
@@ -243,9 +242,9 @@ def attempt_collection(conn: sqlite3.Connection, item_id: int, *, actor: str,
     An invoice already settled elsewhere is skipped, and a
     success against an expired or revoked method refuses.
     """
-    if outcome not in ("success", "failure"):
-        raise ValidationError(f"outcome must be success or failure, not "
-                              f"{outcome!r}", code="bad_outcome")
+    refuse_when(outcome not in ("success", "failure"),
+                f"outcome must be success or failure, not {outcome!r}", code="bad_outcome",
+                error=ValidationError)
     if outcome == "failure":
         failure_reason = require_text(
             failure_reason or "", "a failed attempt needs the gateway's reason",

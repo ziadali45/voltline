@@ -29,6 +29,7 @@ from voltline.domain.common import (
     require_choice,
     require_text,
 )
+from voltline.domain.family import refuse_when
 from voltline.errors import StateError, ValidationError
 from voltline.specs_commissioning import CHECK_KINDS, REQUIRED_CHECK_KINDS
 from voltline.store import Record, transaction
@@ -49,9 +50,9 @@ def open_project(conn: sqlite3.Connection, *, actor: str, site_id: int,
         project_site = load(conn, "site", site_id)
         if charge_point_id is not None:
             point = load(conn, "charge_point", charge_point_id)
-            if as_int(point, "site_id") != as_int(project_site, "id"):
-                raise StateError(f"charge point {charge_point_id} is not at site "
-                                 f"{site_id}", code="charge_point_site")
+            refuse_when(as_int(point, "site_id") != as_int(project_site, "id"),
+                        f"charge point {charge_point_id} is not at site {site_id}",
+                        code="charge_point_site")
         refuse_if_exists(
             conn, "SELECT id FROM commissioning_projects WHERE site_id = ?"
             " AND charge_point_id IS ? AND status IN ('planned', 'in_progress',"
@@ -114,9 +115,9 @@ def record_check_result(conn: sqlite3.Connection, check_id: int, *, actor: str,
                         notes: str | None = None) -> Record:
     """Record a pending check's outcome with who measured what."""
     moment = resolve_moment(at)
-    if result not in ("passed", "failed", "waived"):
-        raise ValidationError(f"check result must be passed, failed or waived, "
-                              f"not {result!r}", code="bad_check_result")
+    refuse_when(result not in ("passed", "failed", "waived"),
+                f"check result must be passed, failed or waived, not {result!r}",
+                code="bad_check_result", error=ValidationError)
     checker = require_text(checker, "a check result needs its checker named",
                            code="blank_checker")
     with transaction(conn):
@@ -126,9 +127,9 @@ def record_check_result(conn: sqlite3.Connection, check_id: int, *, actor: str,
                              f"{check['status']}; schedule a recheck instead",
                              code="check_recorded")
         kind = as_str(check, "kind")
-        if result == "waived" and kind not in _WAIVABLE:
-            raise StateError(f"{kind} evidence cannot be waived; only "
-                             f"{' and '.join(_WAIVABLE)} may", code="check_not_waivable")
+        refuse_when(result == "waived" and kind not in _WAIVABLE,
+                    f"{kind} evidence cannot be waived; only {' and '.join(_WAIVABLE)} may",
+                    code="check_not_waivable")
         if result == "waived":
             notes = require_text(notes or "", "a waiver needs its justification "
                                  "recorded", code="blank_waiver")
@@ -248,8 +249,8 @@ def reject_project(conn: sqlite3.Connection, project_id: int, *, actor: str, rea
 def overdue_projects(conn: sqlite3.Connection, today: date, *,
                      grace_days: int = 14) -> Record:
     """Open projects past their planned date plus grace, with blockers."""
-    if grace_days < 0:
-        raise ValidationError("grace_days must not be negative", code="bad_grace")
+    refuse_when(grace_days < 0, "grace_days must not be negative", code="bad_grace",
+                error=ValidationError)
     rows = conn.execute(
         "SELECT cp.id, cp.site_id, cp.status, cp.contractor, cp.planned_on,"
         " cp.blocked_reason, s.code AS site_code FROM commissioning_projects cp"
