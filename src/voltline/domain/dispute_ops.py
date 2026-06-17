@@ -29,6 +29,7 @@ from voltline.domain.common import (
     require_status,
     require_text,
 )
+from voltline.domain.family import load_in_status, refuse_when
 from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, parse_ts, period_bounds, resolve_moment
@@ -58,24 +59,22 @@ def open_dispute(
     not a second clawback. The evidence deadline defaults to
     seven days after opening and must lie after it.
     """
-    if fee_cents < 0:
-        raise ValidationError("dispute fee must not be negative",
-                              code="bad_fee")
+    refuse_when(fee_cents < 0, "dispute fee must not be negative", code="bad_fee",
+                error=ValidationError)
     due = evidence_due_at or opened_at + timedelta(days=_DEFAULT_EVIDENCE_DAYS)
-    if due <= opened_at:
-        raise ValidationError("evidence deadline must be after opening",
-                              code="bad_evidence_deadline")
+    refuse_when(due <= opened_at, "evidence deadline must be after opening",
+                code="bad_evidence_deadline", error=ValidationError)
     with transaction(conn):
-        payment = load(conn, "payment", payment_id)
-        require_status(payment, "payment", ("completed",), "dispute")
+        payment = load_in_status(conn, "payment", payment_id, ("completed",),
+                                 f"cannot dispute payment {payment_id} while it is" " {status}"
+                                 " (allowed: completed)", code="invalid_state")
         remaining = as_int(payment, "amount_cents") - _processed_refunds(
             conn, payment_id)
         amount = remaining if amount_cents is None else amount_cents
         require_positive_cents(amount, "dispute amount")
-        if amount > remaining:
-            raise ConflictError(
-                f"dispute amount {amount} exceeds the {remaining} remaining"
-                f" on payment {payment_id}", code="dispute_exceeds_payment")
+        refuse_when(amount > remaining,
+                    f"dispute amount {amount} exceeds the {remaining} remaining on payment"
+                    f" {payment_id}", code="dispute_exceeds_payment", error=ConflictError)
         existing = conn.execute(
             "SELECT id FROM payment_disputes WHERE payment_id = ?"
             " AND status IN ('opened', 'under_review')",
@@ -133,16 +132,14 @@ def mark_under_review(conn: sqlite3.Connection, dispute_id: int, *, actor: str) 
     submitted item is required before the case can move.
     """
     with transaction(conn):
-        dispute = load(conn, "payment_dispute", dispute_id)
-        require_status(dispute, "payment_dispute", ("opened",),
-                       "send to review")
+        load_in_status(conn, "payment_dispute", dispute_id, ("opened",),
+                       f"cannot send to review payment_dispute {dispute_id} while it"
+                       " is" " {status} (allowed: opened)", code="invalid_state")
         evidence = conn.execute(
             "SELECT COUNT(*) AS n FROM dispute_evidence"
             " WHERE payment_dispute_id = ?", (dispute_id,)).fetchone()
-        if not int(evidence["n"]):
-            raise StateError(
-                f"dispute {dispute_id} has no evidence to review",
-                code="dispute_without_evidence")
+        refuse_when(not int(evidence["n"]), f"dispute {dispute_id} has no evidence to review",
+                    code="dispute_without_evidence")
         return apply(conn, "payment_dispute", dispute_id, actor, status="under_review")
 
 
@@ -199,14 +196,14 @@ def resolve_dispute(conn: sqlite3.Connection, dispute_id: int, *, actor: str,
     Won leaves every balance untouched; lost claws the amount
     and fee back exactly as accepting would have.
     """
-    if outcome not in ("won", "lost"):
-        raise ValidationError(f"dispute outcome must be won or lost, not"
-                              f" {outcome!r}", code="bad_dispute_outcome")
+    refuse_when(outcome not in ("won", "lost"),
+                f"dispute outcome must be won or lost, not {outcome!r}", code="bad_dispute_outcome",
+                error=ValidationError)
     resolved_at = resolve_moment(at)
     with transaction(conn):
-        dispute = load(conn, "payment_dispute", dispute_id)
-        require_status(dispute, "payment_dispute", ("under_review",),
-                       "resolve")
+        dispute = load_in_status(conn, "payment_dispute", dispute_id, ("under_review",),
+                                 f"cannot resolve payment_dispute {dispute_id} while it"
+                                 " is" " {status} (allowed: under_review)", code="invalid_state")
         if outcome == "lost":
             _claw_back(conn, actor, dispute)
         return apply(conn, "payment_dispute", dispute_id, actor,

@@ -22,11 +22,11 @@ from voltline.domain.common import (
     permille_of,
     require_choice,
     require_positive_cents,
-    require_status,
     require_text,
+    rows_total,
     sweep_due,
-    transition,
 )
+from voltline.domain.family import load_in_status, move_record, refuse_when
 from voltline.errors import StateError, ValidationError
 from voltline.specs_debt import CONTACT_CHANNELS, CONTACT_OUTCOMES
 from voltline.store import Record, transaction
@@ -54,17 +54,16 @@ def open_case(conn: sqlite3.Connection, *, actor: str, customer_id: int,
 def agree_plan(conn: sqlite3.Connection, case_id: int, *, actor: str,
                instalment_count: int, starts_on: date) -> Record:
     """Split the outstanding balance into monthly instalments."""
-    if not 1 <= instalment_count <= 60:
-        raise ValidationError("instalments sit outside 1..60",
-                              code="bad_instalment_count")
+    refuse_when(not (1 <= instalment_count <= 60), "instalments sit outside 1..60",
+                code="bad_instalment_count", error=ValidationError)
     with transaction(conn):
-        case = load(conn, "debt_case", case_id)
-        require_status(case, "debt_case", ("open",), "agree a plan for")
+        case = load_in_status(conn, "debt_case", case_id, ("open",),
+                              f"cannot agree a plan for debt_case {case_id} while it"
+                              " is" " {status} (allowed: open)", code="invalid_state")
         outstanding = (as_int(case, "balance_cents") - as_int(case, "recovered_cents"))
         each = outstanding // instalment_count
-        if each < 1:
-            raise ValidationError("instalments would be under a cent",
-                                  code="instalment_too_small")
+        refuse_when(each < 1, "instalments would be under a cent", code="instalment_too_small",
+                    error=ValidationError)
         plan = insert(conn, "repayment_plan", actor,
                       debt_case_id=case_id, status="active",
                       instalment_count=instalment_count,
@@ -90,13 +89,12 @@ def record_payment(conn: sqlite3.Connection, case_id: int, *,
     """Apply a payment to the earliest unpaid instalments."""
     require_positive_cents(amount_cents, "payment")
     with transaction(conn):
-        case = load(conn, "debt_case", case_id)
-        require_status(case, "debt_case", ("open", "plan_agreed"),
-                       "pay")
+        case = load_in_status(conn, "debt_case", case_id, ("open", "plan_agreed"),
+                              f"cannot pay debt_case {case_id} while it is" " {status} (allowed:"
+                              " open, plan_agreed)", code="invalid_state")
         outstanding = (as_int(case, "balance_cents") - as_int(case, "recovered_cents"))
-        if amount_cents > outstanding:
-            raise ValidationError("payment exceeds the outstanding "
-                                  "balance", code="overpayment")
+        refuse_when(amount_cents > outstanding, "payment exceeds the outstanding balance",
+                    code="overpayment", error=ValidationError)
         remaining = amount_cents
         rows = conn.execute(
             "SELECT i.id, i.amount_cents, i.paid_cents"
@@ -131,9 +129,9 @@ def log_contact(conn: sqlite3.Connection, case_id: int, *, actor: str,
     require_choice(channel, CONTACT_CHANNELS, "contact channel", code="bad_contact_channel")
     require_choice(outcome, CONTACT_OUTCOMES, "contact outcome", code="bad_contact_outcome")
     with transaction(conn):
-        case = load(conn, "debt_case", case_id)
-        require_status(case, "debt_case",
-                       ("open", "plan_agreed", "legal"), "contact")
+        load_in_status(conn, "debt_case", case_id, ("open", "plan_agreed", "legal"),
+                       f"cannot contact debt_case {case_id} while it is" " {status} (allowed:"
+                       " open, plan_agreed, legal)", code="invalid_state")
         return insert(conn, "collection_contact", actor,
                       debt_case_id=case_id, status="logged",
                       channel=channel, outcome=outcome,
@@ -154,9 +152,9 @@ def write_off(conn: sqlite3.Connection, case_id: int, *, actor: str,
     stated = require_text(reason, "a write-off states its reason",
                           code="blank_write_off_reason")
     with transaction(conn):
-        case = load(conn, "debt_case", case_id)
-        require_status(case, "debt_case", ("open", "plan_agreed",
-                                           "legal"), "write off")
+        load_in_status(conn, "debt_case", case_id, ("open", "plan_agreed", "legal"),
+                       f"cannot write off debt_case {case_id} while it is" " {status} (allowed:"
+                       " open, plan_agreed, legal)", code="invalid_state")
         return apply(conn, "debt_case", case_id, actor,
                      status="written_off", closed_on=closed_on.isoformat(),
                      write_off_reason=stated)
@@ -164,9 +162,9 @@ def write_off(conn: sqlite3.Connection, case_id: int, *, actor: str,
 
 def escalate_legal(conn: sqlite3.Connection, case_id: int, *, actor: str) -> Record:
     """Escalate an open case to legal recovery."""
-    return transition(conn, "debt_case", case_id, actor=actor,
-                      allowed=("open", "plan_agreed"), target="legal",
-                      verb="escalate")
+    return move_record(conn, "debt_case", case_id, actor, ("open", "plan_agreed"), "legal",
+                       f"cannot escalate debt_case {case_id} while it is" " {status} (allowed:"
+                       " open, plan_agreed)", code="invalid_state")
 
 
 def case_summary(conn: sqlite3.Connection, case_id: int) -> Record:
@@ -197,7 +195,7 @@ def debt_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     balance = sum(int(row["balance"]) for row in rows)
     recovered = sum(int(row["recovered"]) for row in rows)
     return {"period": debt_period,
-            "case_count": sum(int(row["n"]) for row in rows),
+            "case_count": rows_total(rows),
             "cases_by_status": grouped_counts(rows),
             "balance_cents": balance, "recovered_cents": recovered,
             "recovered_permille": permille_of(recovered, balance)}
