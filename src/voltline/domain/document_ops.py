@@ -18,13 +18,13 @@ from voltline.domain.common import (
     horizon_after,
     horizon_window,
     insert,
-    load,
     require_choice,
-    require_status,
     require_text,
-    transition,
+    rows_total,
 )
-from voltline.errors import StateError, ValidationError
+from voltline.domain.family import load_in_status, move_record, refuse_when, require_unique
+from voltline.errors import ValidationError
+from voltline.queries import due_rows
 from voltline.specs_document import DOCUMENT_KINDS
 from voltline.store import Record, transaction
 
@@ -56,9 +56,9 @@ def add_version(conn: sqlite3.Connection, document_id: int, *,
                                     "a version carries its checksum",
                                     code="blank_checksum")
     with transaction(conn):
-        document = load(conn, "document_record", document_id)
-        require_status(document, "document_record",
-                       ("draft", "current"), "add versions to")
+        load_in_status(conn, "document_record", document_id, ("draft", "current"),
+                       f"cannot add versions to document_record {document_id} while it"
+                       " is" " {status} (allowed: draft, current)", code="invalid_state")
         row = conn.execute(
             "SELECT COALESCE(MAX(version), 0) AS latest"
             " FROM document_versions WHERE document_record_id = ?",
@@ -74,9 +74,9 @@ def approve_version(conn: sqlite3.Connection, version_id: int, *,
                     actor: str, approved_on: date) -> Record:
     """Approve a version, superseding the previous current one."""
     with transaction(conn):
-        version = load(conn, "document_version", version_id)
-        require_status(version, "document_version", ("draft",),
-                       "approve")
+        version = load_in_status(conn, "document_version", version_id, ("draft",),
+                                 f"cannot approve document_version {version_id} while it"
+                                 " is" " {status} (allowed: draft)", code="invalid_state")
         document_id = as_int(version, "document_record_id")
         previous = conn.execute(
             "SELECT id FROM document_versions"
@@ -97,28 +97,24 @@ def approve_version(conn: sqlite3.Connection, version_id: int, *,
 
 def archive_document(conn: sqlite3.Connection, document_id: int, *, actor: str) -> Record:
     """Archive a document out of the live register."""
-    return transition(conn, "document_record", document_id,
-                      actor=actor, allowed=("draft", "current"),
-                      target="archived", verb="archive")
+    return move_record(conn, "document_record", document_id, actor, ("draft", "current"),
+                       "archived",
+                       f"cannot archive document_record {document_id} while it is" " {status}"
+                       " (allowed: draft, current)", code="invalid_state")
 
 
 def set_retention(conn: sqlite3.Connection, *, actor: str, kind: str,
                   keep_years: int, disposal: str) -> Record:
     """Set the retention policy for a document class."""
     require_choice(kind, DOCUMENT_KINDS, "document kind", code="bad_document_kind")
-    if keep_years < 1:
-        raise ValidationError("retention is at least a year",
-                              code="bad_keep_years")
+    refuse_when(keep_years < 1, "retention is at least a year", code="bad_keep_years",
+                error=ValidationError)
     disposal_route = require_text(disposal,
                                   "a policy states disposal",
                                   code="blank_disposal")
     with transaction(conn):
-        clash = conn.execute(
-            "SELECT id FROM retention_policies WHERE kind = ?"
-            " AND status = 'active'", (kind,)).fetchone()
-        if clash is not None:
-            raise StateError(f"{kind} already has a retention policy",
-                             code="policy_exists")
+        require_unique(conn, "retention_policy", f"{kind} already has a retention policy",
+                       code="policy_exists", kind=kind, status="active")
         return insert(conn, "retention_policy", actor, status="active",
                       kind=kind, keep_years=keep_years,
                       disposal=disposal_route)
@@ -128,10 +124,8 @@ def reviews_due(conn: sqlite3.Connection, today: date, *,
                 within_days: int = 30) -> Record:
     """Current documents whose review falls in the horizon."""
     window = horizon_window(today, within_days)
-    rows = conn.execute(
-        "SELECT * FROM document_records WHERE status = 'current'"
-        " AND review_due_on <= ? ORDER BY review_due_on",
-        (horizon_after(today, within_days).isoformat(),)).fetchall()
+    rows = due_rows(conn, "document_record", statuses=("current",), date_field="review_due_on",
+                    horizon=horizon_after(today, within_days).isoformat())
     return {"document_count": len(rows), **window,
             "documents": [dict(row) for row in rows]}
 
@@ -149,5 +143,5 @@ def document_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         by_kind[row["kind"]] = by_kind.get(row["kind"], 0) + int(row["n"])
         by_status[row["status"]] = (by_status.get(row["status"], 0) + int(row["n"]))
     return {"period": document_period,
-            "document_count": sum(int(row["n"]) for row in rows),
+            "document_count": rows_total(rows),
             "by_kind": by_kind, "by_status": by_status}
