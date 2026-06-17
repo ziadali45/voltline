@@ -25,12 +25,14 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
-    require_status,
     require_text,
+    rows_total,
     sweep_due,
 )
+from voltline.domain.family import load_in_status, refuse_when
 from voltline.errors import StateError, ValidationError
 from voltline.money import round_ratio
+from voltline.queries import grouped_rows
 from voltline.store import Record, transaction
 from voltline.timeutil import add_months
 
@@ -45,18 +47,17 @@ def schedule_calibration(conn: sqlite3.Connection, *, actor: str,
                          technician: str | None = None,
                          reference_standard: str | None = None) -> Record:
     """Schedule a meter calibration for a charge point."""
-    if not 1 <= tolerance_bps <= 5000:
-        raise ValidationError(f"tolerance {tolerance_bps} bps sits outside "
-                              "1..5000", code="bad_tolerance")
-    if not 1 <= interval_months <= 60:
-        raise ValidationError(f"interval {interval_months} months sits "
-                              "outside 1..60", code="bad_interval")
+    refuse_when(not (1 <= tolerance_bps <= 5000),
+                f"tolerance {tolerance_bps} bps sits outside 1..5000", code="bad_tolerance",
+                error=ValidationError)
+    refuse_when(not (1 <= interval_months <= 60),
+                f"interval {interval_months} months sits outside 1..60", code="bad_interval",
+                error=ValidationError)
     with transaction(conn):
         unit = load(conn, "charge_point", charge_point_id)
-        if as_str(unit, "status") == "decommissioned":
-            raise StateError(f"charge point {charge_point_id} is "
-                             "decommissioned; its meter needs no accuracy",
-                             code="unit_decommissioned")
+        refuse_when(as_str(unit, "status") == "decommissioned",
+                    f"charge point {charge_point_id} is decommissioned; its meter needs no"
+                    " accuracy", code="unit_decommissioned")
         open_row = conn.execute(
             "SELECT id FROM meter_calibrations WHERE charge_point_id = ?"
             " AND status IN ('scheduled', 'in_progress')", (charge_point_id,)).fetchone()
@@ -76,9 +77,9 @@ def start_calibration(conn: sqlite3.Connection, calibration_id: int, *,
                       actor: str, technician: str | None = None) -> Record:
     """Begin a scheduled calibration, naming who holds the reference."""
     with transaction(conn):
-        calibration = load(conn, "meter_calibration", calibration_id)
-        require_status(calibration, "meter_calibration", ("scheduled",),
-                       "start")
+        load_in_status(conn, "meter_calibration", calibration_id, ("scheduled",),
+                       f"cannot start meter_calibration {calibration_id} while it is" " {status}"
+                       " (allowed: scheduled)", code="invalid_state")
         start_values: dict[str, object] = {"status": "in_progress"}
         if technician is not None:
             start_values["technician"] = require_text(
@@ -91,16 +92,15 @@ def record_reading(conn: sqlite3.Connection, calibration_id: int, *,
                    actor: str, load_percent: int, reference_mwh: int,
                    indicated_mwh: int) -> Record:
     """Record one load point, computing its signed error in bps."""
-    if not 1 <= load_percent <= 100:
-        raise ValidationError(f"load {load_percent}% sits outside 1..100",
-                              code="bad_load_percent")
-    if reference_mwh <= 0 or indicated_mwh < 0:
-        raise ValidationError("reference energy must be positive and "
-                              "indicated energy not negative",
-                              code="bad_reading_energy")
+    refuse_when(not (1 <= load_percent <= 100), f"load {load_percent}% sits outside 1..100",
+                code="bad_load_percent", error=ValidationError)
+    refuse_when(reference_mwh <= 0 or indicated_mwh < 0,
+                "reference energy must be positive and indicated energy not negative",
+                code="bad_reading_energy", error=ValidationError)
     with transaction(conn):
-        calibration = load(conn, "meter_calibration", calibration_id)
-        require_status(calibration, "meter_calibration", ("in_progress",), "record readings for")
+        calibration = load_in_status(conn, "meter_calibration", calibration_id, ("in_progress",),
+            f"cannot record readings for meter_calibration {calibration_id} while it"
+            " is" " {status} (allowed: in_progress)", code="invalid_state")
         duplicate = conn.execute(
             "SELECT id FROM calibration_readings"
             " WHERE meter_calibration_id = ? AND load_percent = ?",
@@ -124,8 +124,9 @@ def complete_calibration(conn: sqlite3.Connection, calibration_id: int, *,
                          actor: str, performed_on: date) -> Record:
     """Verdict a calibration from its readings across load bands."""
     with transaction(conn):
-        calibration = load(conn, "meter_calibration", calibration_id)
-        require_status(calibration, "meter_calibration", ("in_progress",), "complete")
+        calibration = load_in_status(conn, "meter_calibration", calibration_id, ("in_progress",),
+            f"cannot complete meter_calibration {calibration_id} while it is" " {status} (allowed:"
+            " in_progress)", code="invalid_state")
         readings = conn.execute(
             "SELECT load_percent, error_bps, within_tolerance"
             " FROM calibration_readings WHERE meter_calibration_id = ?"
@@ -164,9 +165,9 @@ def issue_certificate(conn: sqlite3.Connection, calibration_id: int, *,
     issuer = require_text(issuer, "a certificate names its issuer",
                           code="blank_issuer")
     with transaction(conn):
-        calibration = load(conn, "meter_calibration", calibration_id)
-        require_status(calibration, "meter_calibration", ("passed",),
-                       "certify")
+        calibration = load_in_status(conn, "meter_calibration", calibration_id, ("passed",),
+            f"cannot certify meter_calibration {calibration_id} while it is" " {status} (allowed:"
+            " passed)", code="invalid_state")
         existing = conn.execute(
             "SELECT id FROM calibration_certificates"
             " WHERE meter_calibration_id = ? AND status = 'issued'",
@@ -193,9 +194,9 @@ def revoke_certificate(conn: sqlite3.Connection, certificate_id: int, *,
     grounds = require_text(reason, "revoking a certificate states why",
                            code="blank_revocation")
     with transaction(conn):
-        certificate = load(conn, "calibration_certificate", certificate_id)
-        require_status(certificate, "calibration_certificate", ("issued",),
-                       "revoke")
+        load_in_status(conn, "calibration_certificate", certificate_id, ("issued",),
+                       f"cannot revoke calibration_certificate {certificate_id} while it"
+                       " is" " {status} (allowed: issued)", code="invalid_state")
         return apply(conn, "calibration_certificate", certificate_id, actor,
                      status="revoked", revoked_reason=grounds)
 
@@ -206,9 +207,9 @@ def cancel_calibration(conn: sqlite3.Connection, calibration_id: int, *,
     grounds = require_text(reason, "cancelling a calibration states why",
                            code="blank_cancel_reason")
     with transaction(conn):
-        calibration = load(conn, "meter_calibration", calibration_id)
-        require_status(calibration, "meter_calibration",
-                       ("scheduled", "in_progress"), "cancel")
+        load_in_status(conn, "meter_calibration", calibration_id, ("scheduled", "in_progress"),
+                       f"cannot cancel meter_calibration {calibration_id} while it is" " {status}"
+                       " (allowed: scheduled, in_progress)", code="invalid_state")
         return apply(conn, "meter_calibration", calibration_id, actor,
                      status="cancelled", cancelled_reason=grounds)
 
@@ -289,17 +290,14 @@ def calibration_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
         " MAX(max_error_bps) AS worst FROM meter_calibrations"
         " WHERE performed_on >= ? AND performed_on <= ?"
         " GROUP BY status", (start.isoformat(), end.isoformat())).fetchall()
-    certificates = conn.execute(
-        "SELECT status, COUNT(*) AS n"
-        " FROM calibration_certificates"
-        " WHERE issued_on >= ? AND issued_on <= ? GROUP BY status",
-        (start.isoformat(), end.isoformat())).fetchall()
+    certificates = grouped_rows(conn, "calibration_certificate", "status", date_field="issued_on",
+                                period=(start.isoformat(), end.isoformat()))
     verdicts = [row for row in rows
                 if row["status"] in ("passed", "failed")]
-    verdict_count = sum(int(row["n"]) for row in verdicts)
+    verdict_count = rows_total(verdicts)
     error_count = sum(int(row["error_count"]) for row in verdicts)
     return {"period": checked_period(start, end),
-            "calibrations": sum(int(row["n"]) for row in rows),
+            "calibrations": rows_total(rows),
             "by_status": grouped_counts(rows),
             "pass_permille": permille_of( sum(int(row["n"]) for row in verdicts
                     if row["status"] == "passed"), verdict_count),

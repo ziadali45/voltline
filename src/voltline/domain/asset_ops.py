@@ -20,10 +20,11 @@ from voltline.domain.common import (
     load,
     permille_of,
     require_positive_cents,
-    require_status,
     require_text,
+    rows_total,
 )
-from voltline.errors import StateError, ValidationError
+from voltline.domain.family import load_in_status, refuse_when
+from voltline.errors import ValidationError
 from voltline.money import round_ratio
 from voltline.store import Record, transaction
 
@@ -40,12 +41,10 @@ def register_asset(conn: sqlite3.Connection, *, actor: str,
                                      "an asset says what it is",
                                      code="blank_description")
     require_positive_cents(cost_cents, "cost")
-    if life_months < 1:
-        raise ValidationError("useful life is at least one month",
-                              code="bad_life_months")
-    if not 0 <= residual_cents < cost_cents:
-        raise ValidationError("residual must be below cost",
-                              code="bad_residual")
+    refuse_when(life_months < 1, "useful life is at least one month", code="bad_life_months",
+                error=ValidationError)
+    refuse_when(not (0 <= residual_cents < cost_cents), "residual must be below cost",
+                code="bad_residual", error=ValidationError)
     with transaction(conn):
         asset_site_id = None
         if site_id is not None:
@@ -79,20 +78,18 @@ def monthly_charge(asset: Record) -> int:
 def post_depreciation(conn: sqlite3.Connection, asset_id: int, *,
                       actor: str, period_month: date) -> Record:
     """Post one month of depreciation for an asset in service."""
-    if period_month.day != 1:
-        raise ValidationError("period_month is the first of the month",
-                              code="bad_period_month")
+    refuse_when(period_month.day != 1, "period_month is the first of the month",
+                code="bad_period_month", error=ValidationError)
     with transaction(conn):
-        asset = load(conn, "fixed_asset", asset_id)
-        require_status(asset, "fixed_asset", ("in_service", "impaired"), "depreciate")
-        if period_month.isoformat() < str(asset["in_service_on"])[:8] + "01":
-            raise ValidationError("cannot depreciate before in-service",
-                                  code="before_in_service")
+        asset = load_in_status(conn, "fixed_asset", asset_id, ("in_service", "impaired"),
+                               f"cannot depreciate fixed_asset {asset_id} while it is" " {status}"
+                               " (allowed: in_service, impaired)", code="invalid_state")
+        refuse_when(period_month.isoformat() < str(asset["in_service_on"])[:8] + "01",
+                    "cannot depreciate before in-service", code="before_in_service",
+                    error=ValidationError)
         charge = monthly_charge(asset)
-        if charge == 0 and as_int(asset, "months_posted") \
-                >= as_int(asset, "life_months"):
-            raise StateError(f"asset {asset_id} is fully depreciated",
-                             code="fully_depreciated")
+        refuse_when(charge == 0 and as_int(asset, "months_posted") >= as_int(asset, "life_months"),
+                    f"asset {asset_id} is fully depreciated", code="fully_depreciated")
         accumulated = as_int(asset, "accumulated_cents") + charge
         run = insert(conn, "depreciation_run", actor,
                      fixed_asset_id=asset_id, status="posted",
@@ -111,12 +108,13 @@ def impair_asset(conn: sqlite3.Connection, asset_id: int, *, actor: str,
     """Write an asset down when its recoverable value falls."""
     require_positive_cents(write_down_cents, "write-down")
     with transaction(conn):
-        asset = load(conn, "fixed_asset", asset_id)
-        require_status(asset, "fixed_asset", ("in_service", "impaired"), "impair")
+        asset = load_in_status(conn, "fixed_asset", asset_id, ("in_service", "impaired"),
+                               f"cannot impair fixed_asset {asset_id} while it is" " {status}"
+                               " (allowed: in_service, impaired)", code="invalid_state")
         floor = as_int(asset, "residual_cents")
-        if _book_value(asset) - write_down_cents < floor:
-            raise ValidationError("write-down would breach residual value",
-                                  code="write_down_below_residual")
+        refuse_when(_book_value(asset) - write_down_cents < floor,
+                    "write-down would breach residual value", code="write_down_below_residual",
+                    error=ValidationError)
         return apply(conn, "fixed_asset", asset_id, actor,
                      status="impaired",
                      accumulated_cents=as_int(asset, "accumulated_cents")
@@ -127,11 +125,12 @@ def dispose_asset(conn: sqlite3.Connection, asset_id: int, *,
                   actor: str, disposed_on: date, proceeds_cents: int,
                   buyer: str | None = None) -> Record:
     """Dispose of an asset, recording gain or loss on book value."""
-    if proceeds_cents < 0:
-        raise ValidationError("proceeds must not be negative", code="bad_proceeds")
+    refuse_when(proceeds_cents < 0, "proceeds must not be negative", code="bad_proceeds",
+                error=ValidationError)
     with transaction(conn):
-        asset = load(conn, "fixed_asset", asset_id)
-        require_status(asset, "fixed_asset", ("in_service", "impaired"), "dispose")
+        asset = load_in_status(conn, "fixed_asset", asset_id, ("in_service", "impaired"),
+                               f"cannot dispose fixed_asset {asset_id} while it is" " {status}"
+                               " (allowed: in_service, impaired)", code="invalid_state")
         book = _book_value(asset)
         disposal = insert(conn, "asset_disposal", actor,
                           fixed_asset_id=asset_id, status="recorded",
@@ -174,9 +173,9 @@ def register_summary(conn: sqlite3.Connection) -> Record:
     live = [row for row in assets if row["status"] != "disposed"]
     cost = sum(int(row["cost"]) for row in live)
     accumulated = sum(int(row["accumulated"]) for row in live)
-    return {"assets": sum(int(row["n"]) for row in assets),
+    return {"assets": rows_total(assets),
             "by_status": grouped_counts(assets),
-            "live_assets": sum(int(row["n"]) for row in live),
+            "live_assets": rows_total(live),
             "cost_cents": cost,
             "accumulated_cents": accumulated,
             "book_value_cents": cost - accumulated,
