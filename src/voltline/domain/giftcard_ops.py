@@ -17,11 +17,12 @@ from voltline.domain.common import (
     insert,
     load,
     require_positive_cents,
-    require_status,
     require_text,
+    rows_sum,
+    rows_total,
     sweep_due,
-    transition,
 )
+from voltline.domain.family import load_in_status, move_record, refuse_when
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
 
@@ -30,12 +31,10 @@ def issue_card(conn: sqlite3.Connection, *, actor: str, code: str,
                issued_on: date, expires_on: date,
                initial_cents: int = 0) -> Record:
     """Issue a gift card, optionally pre-loaded."""
-    if expires_on < issued_on:
-        raise ValidationError("a card cannot expire before issue",
-                              code="card_expires_before_issue")
-    if initial_cents < 0:
-        raise ValidationError("initial load must not be negative",
-                              code="bad_initial_cents")
+    refuse_when(expires_on < issued_on, "a card cannot expire before issue",
+                code="card_expires_before_issue", error=ValidationError)
+    refuse_when(initial_cents < 0, "initial load must not be negative", code="bad_initial_cents",
+                error=ValidationError)
     card_code = require_text(code, "a card carries its code",
                              code="blank_card_code").upper()
     with transaction(conn):
@@ -62,9 +61,9 @@ def load_card(conn: sqlite3.Connection, card_id: int, *,
     """Load money onto an active card."""
     require_positive_cents(amount_cents, "load amount")
     with transaction(conn):
-        card = load(conn, "gift_card", card_id)
-        require_status(card, "gift_card", ("active", "exhausted"),
-                       "load")
+        card = load_in_status(conn, "gift_card", card_id, ("active", "exhausted"),
+                    f"cannot load gift_card {card_id} while it is" " {status} (allowed: active,"
+                    " exhausted)", code="invalid_state")
         insert(conn, "card_load", actor, gift_card_id=card_id,
                status="applied", amount_cents=amount_cents,
                loaded_on=loaded_on.isoformat())
@@ -79,12 +78,12 @@ def redeem_card(conn: sqlite3.Connection, card_id: int, *,
     """Spend card balance, refusing more than the balance."""
     require_positive_cents(amount_cents, "redemption amount")
     with transaction(conn):
-        card = load(conn, "gift_card", card_id)
-        require_status(card, "gift_card", ("active",), "redeem")
+        card = load_in_status(conn, "gift_card", card_id, ("active",),
+                    f"cannot redeem gift_card {card_id} while it is" " {status} (allowed: active)",
+                    code="invalid_state")
         balance = as_int(card, "balance_cents")
-        if amount_cents > balance:
-            raise StateError(f"balance {balance} below redemption",
-                             code="insufficient_card_balance")
+        refuse_when(amount_cents > balance, f"balance {balance} below redemption",
+                    code="insufficient_card_balance")
         linked_customer_id = None
         if customer_id is not None:
             linked = load(conn, "customer", customer_id)
@@ -100,9 +99,9 @@ def redeem_card(conn: sqlite3.Connection, card_id: int, *,
 
 def freeze_card(conn: sqlite3.Connection, card_id: int, *, actor: str) -> Record:
     """Freeze a card against redemption."""
-    return transition(conn, "gift_card", card_id, actor=actor,
-                      allowed=("active",), target="frozen",
-                      verb="freeze")
+    return move_record(conn, "gift_card", card_id, actor, ("active",), "frozen",
+                f"cannot freeze gift_card {card_id} while it is" " {status} (allowed: active)",
+                code="invalid_state")
 
 
 def expire_cards(conn: sqlite3.Connection, today: date, *, actor: str) -> Record:
@@ -131,9 +130,8 @@ def giftcard_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " AND redeemed_on <= ?",
         (card_period[0], card_period[1])).fetchone()
     return {"period": card_period,
-            "card_count": sum(int(row["n"]) for row in cards),
+            "card_count": rows_total(cards),
             "cards_by_status": grouped_counts(cards),
             "loaded_cents": int(loads["cents"]),
             "redeemed_cents": int(redemptions["cents"]),
-            "outstanding_cents": sum(int(row["cents"])
-                                     for row in cards)}
+            "outstanding_cents": rows_sum(cards, "cents")}
