@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json
+from conftest import ACTOR, DECEMBER, cli_json, refusal_code
 from voltline.domain import dataimport_ops
 from voltline.store import rid
 
@@ -28,6 +28,13 @@ def test_partial_import(conn: sqlite3.Connection) -> None:
     assert resolved["status"] == "fixed"
     report = dataimport_ops.import_report(conn, *DECEMBER)
     assert report["success_permille"] == 990
+    assert (report["job_count"], report["error_rows"]) == (1, 1)
+    assert report["jobs_by_status"] == {"partial": 1}
+    assert refusal_code(lambda: dataimport_ops.finish_import(
+        conn, rid(job), actor=ACTOR, imported_rows=100)) == "invalid_state"
+    assert refusal_code(lambda: dataimport_ops.queue_import(
+        conn, actor=ACTOR, source="carrier-pigeon", filename="x.csv",
+        received_on=date(2026, 12, 3))) == "bad_import_source"
 
 
 def test_dataimport_cli(db_path: Path) -> None:
