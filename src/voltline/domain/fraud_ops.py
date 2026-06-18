@@ -23,10 +23,12 @@ from voltline.domain.common import (
     load,
     permille_of,
     require_choice,
-    require_status,
     require_text,
+    rows_sum,
+    rows_total,
     sweep_due,
 )
+from voltline.domain.family import grouped_sum, load_in_status, refuse_when
 from voltline.errors import StateError, ValidationError
 from voltline.specs_fraud import HOLD_KINDS, SIGNAL_KINDS, SIGNAL_SOURCES
 from voltline.store import Record, transaction
@@ -41,8 +43,8 @@ def open_case(conn: sqlite3.Connection, *, actor: str, customer_id: int,
     """Open a fraud case for a customer with no live case."""
     summary = require_text(summary, "a fraud case states its summary",
                            code="blank_case_summary")
-    if exposure_cents < 0:
-        raise ValidationError("exposure must not be negative", code="bad_exposure")
+    refuse_when(exposure_cents < 0, "exposure must not be negative", code="bad_exposure",
+                error=ValidationError)
     with transaction(conn):
         case_customer = load(conn, "customer", customer_id)
         live = conn.execute(
@@ -65,8 +67,9 @@ def assign_case(conn: sqlite3.Connection, case_id: int, *, actor: str,
     assignee = require_text(assigned_to, "assignment names an investigator",
                             code="blank_assignee")
     with transaction(conn):
-        case = load(conn, "fraud_case", case_id)
-        require_status(case, "fraud_case", ("open", "investigating"), "assign")
+        load_in_status(conn, "fraud_case", case_id, ("open", "investigating"),
+                    f"cannot assign fraud_case {case_id} while it is" " {status} (allowed: open,"
+                    " investigating)", code="invalid_state")
         return apply(conn, "fraud_case", case_id, actor,
                      status="investigating", assigned_to=assignee)
 
@@ -87,14 +90,14 @@ def add_signal(conn: sqlite3.Connection, case_id: int, *, actor: str,
     """Add scored evidence to a live case and rescore it."""
     require_choice(kind, SIGNAL_KINDS, "signal kind", code="bad_signal_kind")
     require_choice(source, SIGNAL_SOURCES, "signal source", code="bad_signal_source")
-    if not 1 <= score <= 1000:
-        raise ValidationError("signal score sits outside 1..1000",
-                              code="bad_signal_score")
+    refuse_when(not (1 <= score <= 1000), "signal score sits outside 1..1000",
+                code="bad_signal_score", error=ValidationError)
     detail = require_text(detail, "a signal states what was observed",
                           code="blank_signal_detail")
     with transaction(conn):
-        case = load(conn, "fraud_case", case_id)
-        require_status(case, "fraud_case", ("open", "investigating"), "add signals to")
+        load_in_status(conn, "fraud_case", case_id, ("open", "investigating"),
+                    f"cannot add signals to fraud_case {case_id} while it is" " {status} (allowed:"
+                    " open, investigating)", code="invalid_state")
         signal = insert(conn, "fraud_signal", actor,
                         fraud_case_id=case_id, kind=kind, source=source,
                         score=score, observed_at=format_ts(observed_at),
@@ -126,11 +129,12 @@ def close_case(conn: sqlite3.Connection, case_id: int, *, actor: str,
     note = require_text(outcome_note, "closing a case states the outcome",
                         code="blank_outcome_note")
     with transaction(conn):
-        case = load(conn, "fraud_case", case_id)
-        require_status(case, "fraud_case", ("open", "investigating"), "close")
-        if closed_on.isoformat() < str(case["opened_on"]):
-            raise ValidationError("a case cannot close before it opened",
-                                  code="closed_before_opened")
+        case = load_in_status(conn, "fraud_case", case_id, ("open", "investigating"),
+                    f"cannot close fraud_case {case_id} while it is" " {status} (allowed: open,"
+                    " investigating)", code="invalid_state")
+        refuse_when(closed_on.isoformat() < str(case["opened_on"]),
+                    "a case cannot close before it opened", code="closed_before_opened",
+                    error=ValidationError)
         return apply(conn, "fraud_case", case_id, actor, status=outcome,
                      closed_on=closed_on.isoformat(), outcome_note=note)
 
@@ -143,17 +147,15 @@ def place_hold(conn: sqlite3.Connection, *, actor: str, customer_id: int,
     require_choice(kind, HOLD_KINDS, "hold kind", code="bad_hold_kind")
     reason = require_text(reason, "a hold states its grounds",
                           code="blank_hold_reason")
-    if expires_on < placed_on:
-        raise ValidationError("a hold cannot expire before it is placed",
-                              code="hold_expires_before_placed")
+    refuse_when(expires_on < placed_on, "a hold cannot expire before it is placed",
+                code="hold_expires_before_placed", error=ValidationError)
     with transaction(conn):
         held_customer = load(conn, "customer", customer_id)
         if fraud_case_id is not None:
             case = load(conn, "fraud_case", fraud_case_id)
-            if as_int(case, "customer_id") != as_int(held_customer, "id"):
-                raise StateError(f"case {fraud_case_id} is not about "
-                                 f"customer {customer_id}",
-                                 code="case_customer_mismatch")
+            refuse_when(as_int(case, "customer_id") != as_int(held_customer, "id"),
+                        f"case {fraud_case_id} is not about customer {customer_id}",
+                        code="case_customer_mismatch")
         live = conn.execute(
             "SELECT id FROM account_holds WHERE customer_id = ?"
             " AND kind = ? AND status = 'active'",
@@ -176,8 +178,9 @@ def release_hold(conn: sqlite3.Connection, hold_id: int, *, actor: str,
     grounds = require_text(reason, "releasing a hold states why",
                            code="blank_release")
     with transaction(conn):
-        hold = load(conn, "account_hold", hold_id)
-        require_status(hold, "account_hold", ("active",), "release")
+        load_in_status(conn, "account_hold", hold_id, ("active",),
+                    f"cannot release account_hold {hold_id} while it is" " {status} (allowed:"
+                    " active)", code="invalid_state")
         return apply(conn, "account_hold", hold_id, actor,
                      status="released",
                      released_on=released_on.isoformat(),
@@ -212,11 +215,10 @@ def customer_risk(conn: sqlite3.Connection, customer_id: int, today: date) -> Re
     live = [row for row in cases
             if row["status"] in ("open", "investigating")]
     return {"customer_id": customer_id, "today": today.isoformat(),
-            "cases": sum(int(row["n"]) for row in cases), "by_status": grouped_counts(cases),
+            "cases": rows_total(cases), "by_status": grouped_counts(cases),
             "live_risk_score": max(
                 (int(row["score"]) for row in live), default=0),
-            "exposure_cents": sum(int(row["exposure"])
-                                  for row in live),
+            "exposure_cents": rows_sum(live, "exposure"),
             "active_holds": [str(row["kind"]) for row in holds],
             "signals_by_kind": {row["kind"]: int(row["n"])
                                 for row in signals}}
@@ -251,8 +253,7 @@ def fraud_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (start.isoformat(), end.isoformat())).fetchall()
     closed = sum(int(row["n"]) for row in cases
                  if row["status"] in OUTCOMES)
-    confirmed = sum(int(row["n"]) for row in cases
-                    if row["status"] == "confirmed")
+    confirmed = grouped_sum(cases, "status", "confirmed", "n")
     by_kind: dict[str, int] = {}
     by_source: dict[str, int] = {}
     for row in signals:
@@ -260,11 +261,11 @@ def fraud_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         by_source[row["source"]] = (by_source.get(row["source"], 0)
                                     + int(row["n"]))
     return {"period": fraud_period,
-            "cases": sum(int(row["n"]) for row in cases),
+            "cases": rows_total(cases),
             "by_status": grouped_counts(cases),
             "confirmed_permille": permille_of(confirmed, closed)
             if closed else None,
-            "exposure_cents": sum(int(row["exposure"]) for row in cases),
-            "signals": sum(int(row["n"]) for row in signals),
+            "exposure_cents": rows_sum(cases, "exposure"),
+            "signals": rows_total(signals),
             "signals_by_kind": by_kind,
             "signals_by_source": by_source}
