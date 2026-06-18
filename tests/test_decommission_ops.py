@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json, refusal_code
 from voltline.domain import decommission_ops
 from voltline.errors import StateError
 from voltline.store import Record, rid
@@ -36,6 +36,16 @@ def test_sign_off_gate(conn: sqlite3.Connection, network: dict[str, Record]) -> 
         conn, rid(project), actor=ACTOR, signed_off_on=date(2026, 12, 17))
     assert signed["status"] == "signed_off"
     assert signed["spent_cents"] == 120_000
+    assert refusal_code(
+        lambda: decommission_ops.sign_off(conn, rid(project), actor=ACTOR,
+                                          signed_off_on=date(2026, 12, 18))
+    ) == "invalid_state"
+    assert refusal_code(lambda: decommission_ops.plan_decommission(
+        conn, actor=ACTOR, site_id=rid(network["site"]), reason="again",
+        starts_on=date(2026, 12, 20), budget_cents=-1)) == "bad_budget"
+    report = decommission_ops.decommission_report(conn, *DECEMBER)
+    assert report["project_count"] == 1
+    assert report["proceeds_cents"] == 30_000
 
 
 def test_decommission_cli(db_path: Path, cli_network: dict[str, int]) -> None:
