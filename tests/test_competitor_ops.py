@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, DECEMBER, cli_json
+from conftest import ACTOR, DECEMBER, cli_json, refusal_code
 from voltline.domain import competitor_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -35,6 +35,10 @@ def test_market_position(conn: sqlite3.Connection) -> None:
     assert position["reference_percentile"] == 50
     report = competitor_ops.competitor_report( conn, *DECEMBER)
     assert report["mean_price_cents_per_kwh"] == 55
+    assert report["observation_count"] == 4
+    assert refusal_code(lambda: competitor_ops.track_competitor(
+        conn, actor=ACTOR, name="Alpha", region="Cairo",
+        site_count=3)) == "competitor_tracked"
 
 
 def test_competitor_guards(conn: sqlite3.Connection) -> None:

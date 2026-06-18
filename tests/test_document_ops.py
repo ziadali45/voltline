@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, cli_json, refusal_code
 from voltline.domain import document_ops
 from voltline.store import rid
 
@@ -37,6 +37,12 @@ def test_version_supersession(conn: sqlite3.Connection) -> None:
     due = document_ops.reviews_due(conn, date(2027, 5, 15),
                                    within_days=30)
     assert due["document_count"] == 1
+    assert refusal_code(lambda: document_ops.approve_version(
+        conn, rid(second), actor=ACTOR, approved_on=date(2026, 12, 21))
+    ) == "invalid_state"
+    assert refusal_code(lambda: document_ops.add_version(
+        conn, rid(document), actor=ACTOR, storage_ref="docs/v3.pdf",
+        checksum="  ")) == "blank_checksum"
 
 
 def test_document_cli(db_path: Path) -> None:

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, cli_json, refusal_code
 from voltline.domain import brand_ops
 from voltline.errors import StateError
 from voltline.store import rid
@@ -36,6 +36,14 @@ def test_renewals_extend_from_expiry(conn: sqlite3.Connection) -> None:
                                  within_days=90)
     assert due["domain_count"] == 1
     assert domain["domain"] == "voltline.example"
+    assert refusal_code(lambda: brand_ops.renew_mark(
+        conn, rid(mark), actor=ACTOR, years=0)) == "bad_renewal_years"
+    assert refusal_code(lambda: brand_ops.register_domain(
+        conn, actor=ACTOR, domain="nodot", registrar="RegCo",
+        registered_on=date(2026, 1, 1),
+        expires_on=date(2027, 1, 1))) == "bad_domain"
+    report = brand_ops.brand_report(conn, date(2027, 1, 1), date(2027, 1, 31))
+    assert (report["domain_count"], report["renewal_cents"]) == (1, 1500)
 
 
 def test_brand_cli(db_path: Path) -> None:
