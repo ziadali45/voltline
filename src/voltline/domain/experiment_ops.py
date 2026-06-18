@@ -34,6 +34,7 @@ from voltline.domain.common import (
     refuse_if_exists,
     require_text,
 )
+from voltline.domain.family import refuse_when
 from voltline.errors import StateError, ValidationError
 from voltline.money import round_ratio
 from voltline.store import Record, transaction
@@ -56,15 +57,14 @@ def draft_experiment(conn: sqlite3.Connection, *, actor: str, name: str,
     hypothesis = require_text(
         hypothesis, "an experiment without a hypothesis is a price change "
         "looking for a justification afterwards", code="blank_hypothesis")
-    if ends_on <= starts_on:
-        raise ValidationError(f"experiment ends {ends_on} no later than it "
-                              f"starts {starts_on}", code="bad_experiment_window")
-    if not 0 <= treatment_discount_bps <= 9_000:
-        raise ValidationError("treatment discount must be 0..9000 bps",
-                              code="bad_discount")
-    if not 1 <= allocation_permille <= 999:
-        raise ValidationError("allocation must leave both variants populated: "
-                              "1..999 permille", code="bad_allocation")
+    refuse_when(ends_on <= starts_on,
+                f"experiment ends {ends_on} no later than it starts {starts_on}",
+                code="bad_experiment_window", error=ValidationError)
+    refuse_when(not (0 <= treatment_discount_bps <= 9000), "treatment discount must be 0..9000 bps",
+                code="bad_discount", error=ValidationError)
+    refuse_when(not (1 <= allocation_permille <= 999),
+                "allocation must leave both variants populated: 1..999 permille",
+                code="bad_allocation", error=ValidationError)
     with transaction(conn):
         if tariff_id is not None:
             load(conn, "tariff", tariff_id)
@@ -132,10 +132,10 @@ def assign_customer(conn: sqlite3.Connection, experiment_id: int, *,
             raise StateError(f"experiment {experiment_id} is "
                              f"{experiment['status']}; assignment happens "
                              "while it runs", code="experiment_not_running")
-        if not as_str(experiment, "starts_on") <= on.isoformat() \
-                <= as_str(experiment, "ends_on"):
-            raise ValidationError(f"assignment date {on} sits outside the "
-                                  "experiment window", code="assign_outside_window")
+        refuse_when(not (as_str(experiment, "starts_on") <= on.isoformat()
+                    <= as_str(experiment, "ends_on")),
+                    f"assignment date {on} sits outside the experiment window",
+                    code="assign_outside_window", error=ValidationError)
         assigned_customer = load(conn, "customer", customer_id)
         if as_str(assigned_customer, "status") != "active":
             raise StateError(f"customer {customer_id} is {assigned_customer['status']} "
@@ -249,9 +249,9 @@ def conclude_experiment(conn: sqlite3.Connection, experiment_id: int, *,
     summary = require_text(summary, "concluding needs the decision summary "
                            "future readers will judge it by",
                            code="blank_decision_summary")
-    if decision not in ("adopt", "reject", "inconclusive"):
-        raise ValidationError(f"decision must be adopt, reject or inconclusive, "
-                              f"not {decision!r}", code="bad_decision")
+    refuse_when(decision not in ("adopt", "reject", "inconclusive"),
+                f"decision must be adopt, reject or inconclusive, not {decision!r}",
+                code="bad_decision", error=ValidationError)
     with transaction(conn):
         concluding = _experiment(conn, experiment_id)
         if as_str(concluding, "status") not in ("running", "paused"):
