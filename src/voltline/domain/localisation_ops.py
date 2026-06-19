@@ -17,20 +17,25 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
-    require_status,
     require_text,
-    transition,
+)
+from voltline.domain.family import (
+    grouped_sum,
+    load_in_status,
+    move_record,
+    refuse_when,
+    require_unique,
 )
 from voltline.errors import StateError, ValidationError
+from voltline.queries import grouped_rows
 from voltline.store import Record, transaction
 
 
 def add_locale(conn: sqlite3.Connection, *, actor: str, code: str,
                name: str, source_strings: int) -> Record:
     """Register a locale with its source catalogue size."""
-    if source_strings < 1:
-        raise ValidationError("a catalogue has at least one string",
-                              code="bad_source_strings")
+    refuse_when(source_strings < 1, "a catalogue has at least one string",
+                code="bad_source_strings", error=ValidationError)
     locale_code = require_text(code, "a locale carries its code",
                                code="blank_locale_code").lower()
     locale_name = require_text(name, "a locale carries its name",
@@ -57,12 +62,8 @@ def add_string(conn: sqlite3.Connection, locale_id: int, *,
                                  code="blank_source_text")
     with transaction(conn):
         load(conn, "locale", locale_id)
-        clash = conn.execute(
-            "SELECT id FROM translations WHERE locale_id = ?"
-            " AND key = ?", (locale_id, string_key)).fetchone()
-        if clash is not None:
-            raise StateError(f"key {string_key} already present",
-                             code="translation_key_exists")
+        require_unique(conn, "translation", f"key {string_key} already present",
+                    code="translation_key_exists", locale_id=locale_id, key=string_key)
         return insert(conn, "translation", actor, locale_id=locale_id,
                       status="pending", key=string_key,
                       source_text=stated_source)
@@ -79,9 +80,9 @@ def translate_string(conn: sqlite3.Connection, translation_id: int, *,
         translator, "a translation names its translator",
         code="blank_translator")
     with transaction(conn):
-        row = load(conn, "translation", translation_id)
-        require_status(row, "translation", ("pending", "stale"),
-                       "translate")
+        load_in_status(conn, "translation", translation_id, ("pending", "stale"),
+                    f"cannot translate translation {translation_id} while it is" " {status}"
+                    " (allowed: pending, stale)", code="invalid_state")
         return apply(conn, "translation", translation_id, actor,
                      status="translated", translated_text=stated,
                      translator=named_translator)
@@ -89,20 +90,16 @@ def translate_string(conn: sqlite3.Connection, translation_id: int, *,
 
 def review_string(conn: sqlite3.Connection, translation_id: int, *, actor: str) -> Record:
     """Mark a translated string reviewed."""
-    return transition(conn, "translation", translation_id, actor=actor,
-                      allowed=("translated",), target="reviewed",
-                      verb="review")
+    return move_record(conn, "translation", translation_id, actor, ("translated",), "reviewed",
+                f"cannot review translation {translation_id} while it is" " {status} (allowed:"
+                " translated)", code="invalid_state")
 
 
 def coverage(conn: sqlite3.Connection, locale_id: int) -> Record:
     """Reviewed coverage of a locale against its catalogue."""
     locale = load(conn, "locale", locale_id)
-    rows = conn.execute(
-        "SELECT status, COUNT(*) AS n FROM translations"
-        " WHERE locale_id = ? GROUP BY status",
-        (locale_id,)).fetchall()
-    reviewed = sum(int(row["n"]) for row in rows
-                   if row["status"] == "reviewed")
+    rows = grouped_rows(conn, "translation", "status", filters={"locale_id": locale_id})
+    reviewed = grouped_sum(rows, "status", "reviewed", "n")
     return {"locale_id": locale_id, "code": locale["code"],
             "source_strings": as_int(locale, "source_strings"),
             "reviewed": reviewed,
