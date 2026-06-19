@@ -25,9 +25,11 @@ from voltline.domain.common import (
     load,
     permille_of,
     require_choice,
-    require_status,
     require_text,
+    rows_sum,
+    rows_total,
 )
+from voltline.domain.family import create_child, load_in_status, refuse_when
 from voltline.errors import StateError, ValidationError
 from voltline.money import bps_of, round_ratio
 from voltline.specs_host import PAYOUT_METHODS
@@ -43,32 +45,27 @@ def draft_agreement(conn: sqlite3.Connection, *, actor: str, site_id: int,
     """Draft a revenue-share agreement for a site's host."""
     host_name = require_text(host_name, "an agreement names its host",
                              code="blank_host_name")
-    if not 0 <= revenue_share_bps <= 10_000:
-        raise ValidationError(f"share {revenue_share_bps} bps sits outside "
-                              "0..10000", code="bad_share_bps")
-    if minimum_monthly_cents < 0 or not 0 <= payment_terms_days <= 180:
-        raise ValidationError("minimum and payment terms must be sane",
-                              code="bad_agreement_terms")
-    if ends_on <= starts_on:
-        raise ValidationError(f"agreement ends {ends_on} no later than it "
-                              f"starts {starts_on}", code="bad_agreement_term")
-    with transaction(conn):
-        host_site = load(conn, "site", site_id)
-        return insert(conn, "host_agreement", actor, site_id=as_int(host_site, "id"),
-                      status="draft", host_name=host_name,
-                      host_email=host_email,
-                      revenue_share_bps=revenue_share_bps,
-                      minimum_monthly_cents=minimum_monthly_cents,
-                      starts_on=starts_on.isoformat(), ends_on=ends_on.isoformat(),
-                      payment_terms_days=payment_terms_days)
+    refuse_when(not (0 <= revenue_share_bps <= 10000),
+                f"share {revenue_share_bps} bps sits outside 0..10000", code="bad_share_bps",
+                error=ValidationError)
+    refuse_when(minimum_monthly_cents < 0 or not (0 <= payment_terms_days <= 180),
+                "minimum and payment terms must be sane", code="bad_agreement_terms",
+                error=ValidationError)
+    refuse_when(ends_on <= starts_on,
+                f"agreement ends {ends_on} no later than it starts {starts_on}",
+                code="bad_agreement_term", error=ValidationError)
+    return create_child(conn, actor, "host_agreement", "site", site_id, "site_id", status="draft",
+                host_name=host_name, host_email=host_email, revenue_share_bps=revenue_share_bps,
+                minimum_monthly_cents=minimum_monthly_cents, starts_on=starts_on.isoformat(),
+                ends_on=ends_on.isoformat(), payment_terms_days=payment_terms_days)
 
 
 def activate_agreement(conn: sqlite3.Connection, agreement_id: int, *, actor: str) -> Record:
     """Activate an agreement; one active host per site at a time."""
     with transaction(conn):
-        agreement = load(conn, "host_agreement", agreement_id)
-        require_status(agreement, "host_agreement", ("draft", "suspended"),
-                       "activate")
+        agreement = load_in_status(conn, "host_agreement", agreement_id, ("draft", "suspended"),
+                    f"cannot activate host_agreement {agreement_id} while it is" " {status}"
+                    " (allowed: draft, suspended)", code="invalid_state")
         clash = conn.execute(
             "SELECT id FROM host_agreements WHERE site_id = ?"
             " AND status = 'active' AND id != ?"
@@ -88,8 +85,9 @@ def suspend_agreement(conn: sqlite3.Connection, agreement_id: int, *,
     require_text(reason, "suspending an agreement states why",
                  code="blank_suspension")
     with transaction(conn):
-        agreement = load(conn, "host_agreement", agreement_id)
-        require_status(agreement, "host_agreement", ("active",), "suspend")
+        load_in_status(conn, "host_agreement", agreement_id, ("active",),
+                    f"cannot suspend host_agreement {agreement_id} while it is" " {status}"
+                    " (allowed: active)", code="invalid_state")
         return apply(conn, "host_agreement", agreement_id, actor, status="suspended")
 
 
@@ -99,12 +97,13 @@ def end_agreement(conn: sqlite3.Connection, agreement_id: int, *,
     grounds = require_text(reason, "ending an agreement states why",
                            code="blank_ending")
     with transaction(conn):
-        agreement = load(conn, "host_agreement", agreement_id)
-        require_status(agreement, "host_agreement",
-                       ("draft", "active", "suspended"), "end")
-        if ended_on.isoformat() < as_str(agreement, "starts_on"):
-            raise ValidationError("an agreement cannot end before it starts",
-                                  code="ended_before_start")
+        agreement = load_in_status(conn, "host_agreement", agreement_id,
+                    ("draft", "active", "suspended"),
+                    f"cannot end host_agreement {agreement_id} while it is" " {status} (allowed:"
+                    " draft, active, suspended)", code="invalid_state")
+        refuse_when(ended_on.isoformat() < as_str(agreement, "starts_on"),
+                    "an agreement cannot end before it starts", code="ended_before_start",
+                    error=ValidationError)
         return apply(conn, "host_agreement", agreement_id, actor,
                      status="ended", ended_on=ended_on.isoformat(),
                      ended_reason=grounds)
@@ -115,9 +114,9 @@ def generate_statement(conn: sqlite3.Connection, agreement_id: int, *,
     """Compute one period's host share from completed sessions."""
     checked_period(period_start, period_end)
     with transaction(conn):
-        agreement = load(conn, "host_agreement", agreement_id)
-        require_status(agreement, "host_agreement", ("active", "suspended"),
-                       "generate statements for")
+        agreement = load_in_status(conn, "host_agreement", agreement_id, ("active", "suspended"),
+                    f"cannot generate statements for host_agreement {agreement_id} while it"
+                    " is" " {status} (allowed: active, suspended)", code="invalid_state")
         if period_start.isoformat() < as_str(agreement, "starts_on") \
                 or period_end.isoformat() > as_str(agreement, "ends_on"):
             raise ValidationError(
@@ -158,8 +157,9 @@ def generate_statement(conn: sqlite3.Connection, agreement_id: int, *,
 def issue_statement(conn: sqlite3.Connection, statement_id: int, *, actor: str) -> Record:
     """Issue a draft statement; due date follows payment terms."""
     with transaction(conn):
-        statement = load(conn, "host_statement", statement_id)
-        require_status(statement, "host_statement", ("draft",), "issue")
+        statement = load_in_status(conn, "host_statement", statement_id, ("draft",),
+                    f"cannot issue host_statement {statement_id} while it is" " {status} (allowed:"
+                    " draft)", code="invalid_state")
         agreement = load(conn, "host_agreement",
                          as_int(statement, "host_agreement_id"))
         due = date.fromisoformat(as_str(statement, "period_end")) + timedelta(
@@ -174,8 +174,9 @@ def dispute_statement(conn: sqlite3.Connection, statement_id: int, *,
     grounds = require_text(reason, "a dispute states what is contested",
                            code="blank_dispute")
     with transaction(conn):
-        statement = load(conn, "host_statement", statement_id)
-        require_status(statement, "host_statement", ("issued",), "dispute")
+        load_in_status(conn, "host_statement", statement_id, ("issued",),
+                    f"cannot dispute host_statement {statement_id} while it is" " {status}"
+                    " (allowed: issued)", code="invalid_state")
         return apply(conn, "host_statement", statement_id, actor,
                      status="disputed", dispute_reason=grounds)
 
@@ -183,9 +184,9 @@ def dispute_statement(conn: sqlite3.Connection, statement_id: int, *,
 def resolve_statement_dispute(conn: sqlite3.Connection, statement_id: int, *, actor: str) -> Record:
     """Return a disputed statement to issued, payable again."""
     with transaction(conn):
-        statement = load(conn, "host_statement", statement_id)
-        require_status(statement, "host_statement", ("disputed",),
-                       "resolve the dispute on")
+        load_in_status(conn, "host_statement", statement_id, ("disputed",),
+                    f"cannot resolve the dispute on host_statement {statement_id} while it"
+                    " is" " {status} (allowed: disputed)", code="invalid_state")
         return apply(conn, "host_statement", statement_id, actor,
                      status="issued", dispute_reason=None)
 
@@ -194,19 +195,18 @@ def record_payout(conn: sqlite3.Connection, statement_id: int, *,
                   actor: str, amount_cents: int, paid_on: date,
                   method: str, reference: str | None = None) -> Record:
     """Pay part or all of an issued statement, never more than owed."""
-    if amount_cents <= 0:
-        raise ValidationError("a payout must be positive",
-                              code="bad_payout_amount")
+    refuse_when(amount_cents <= 0, "a payout must be positive", code="bad_payout_amount",
+                error=ValidationError)
     require_choice(method, PAYOUT_METHODS, "payout method", code="bad_payout_method")
     with transaction(conn):
-        statement = load(conn, "host_statement", statement_id)
-        require_status(statement, "host_statement", ("issued",), "pay")
+        statement = load_in_status(conn, "host_statement", statement_id, ("issued",),
+                    f"cannot pay host_statement {statement_id} while it is" " {status} (allowed:"
+                    " issued)", code="invalid_state")
         outstanding = as_int(statement, "total_cents") \
             - as_int(statement, "paid_cents")
-        if amount_cents > outstanding:
-            raise StateError(f"payout {amount_cents} exceeds the "
-                             f"{outstanding} cents outstanding on statement "
-                             f"{statement_id}", code="payout_exceeds_owed")
+        refuse_when(amount_cents > outstanding,
+                    f"payout {amount_cents} exceeds the {outstanding} cents outstanding on"
+                    f" statement {statement_id}", code="payout_exceeds_owed")
         payout = insert(conn, "host_payout", actor,
                         host_statement_id=statement_id, status="recorded",
                         amount_cents=amount_cents, paid_on=paid_on.isoformat(), method=method,
@@ -224,8 +224,9 @@ def reverse_payout(conn: sqlite3.Connection, payout_id: int, *, actor: str, reas
     grounds = require_text(reason, "reversing a payout states why",
                            code="blank_reversal")
     with transaction(conn):
-        payout = load(conn, "host_payout", payout_id)
-        require_status(payout, "host_payout", ("recorded",), "reverse")
+        payout = load_in_status(conn, "host_payout", payout_id, ("recorded",),
+                    f"cannot reverse host_payout {payout_id} while it is" " {status} (allowed:"
+                    " recorded)", code="invalid_state")
         statement = load(conn, "host_statement",
                          as_int(payout, "host_statement_id"))
         reversed_payout = apply(conn, "host_payout", payout_id, actor,
@@ -256,12 +257,11 @@ def host_summary(conn: sqlite3.Connection, agreement_id: int, today: date) -> Re
             "status": as_str(agreement, "status"),
             "revenue_share_bps": as_int(agreement,
                                         "revenue_share_bps"),
-            "statements": sum(int(row["n"]) for row in rows),
+            "statements": rows_total(rows),
             "by_status": grouped_counts(rows),
-            "total_cents": sum(int(row["total"]) for row in rows),
-            "paid_cents": sum(int(row["paid"]) for row in rows), "outstanding_cents": owed,
-            "overdue_statements": sum(int(row["overdue"])
-                                      for row in rows), "today": today.isoformat()}
+            "total_cents": rows_sum(rows, "total"),
+            "paid_cents": rows_sum(rows, "paid"), "outstanding_cents": owed,
+            "overdue_statements": rows_sum(rows, "overdue"), "today": today.isoformat()}
 
 
 def statements_due(conn: sqlite3.Connection, today: date, *, within_days: int = 14) -> Record:
@@ -294,14 +294,13 @@ def host_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " SUM(session_count) AS sessions FROM host_statements"
         " WHERE period_end >= ? AND period_end <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
-    gross = sum(int(row["gross"]) for row in rows)
-    total = sum(int(row["total"]) for row in rows)
-    return {"period": checked_period(start, end), "statements": sum(int(row["n"]) for row in rows),
+    gross = rows_sum(rows, "gross")
+    total = rows_sum(rows, "total")
+    return {"period": checked_period(start, end), "statements": rows_total(rows),
             "by_status": grouped_counts(rows),
-            "sessions": sum(int(row["sessions"]) for row in rows),
-            "gross_cents": gross, "share_cents": sum(int(row["share"]) for row in rows),
-            "minimum_topup_cents": sum(int(row["topup"])
-                                       for row in rows), "total_cents": total,
-            "paid_cents": sum(int(row["paid"]) for row in rows),
+            "sessions": rows_sum(rows, "sessions"),
+            "gross_cents": gross, "share_cents": rows_sum(rows, "share"),
+            "minimum_topup_cents": rows_sum(rows, "topup"), "total_cents": total,
+            "paid_cents": rows_sum(rows, "paid"),
             "effective_share_permille": permille_of(total, gross)
             if gross else None}

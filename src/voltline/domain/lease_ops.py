@@ -26,6 +26,7 @@ from voltline.domain.common import (
     require_text,
     sweep_due,
 )
+from voltline.domain.family import refuse_when
 from voltline.errors import StateError, ValidationError
 from voltline.money import round_ratio
 from voltline.store import Record, transaction
@@ -46,16 +47,13 @@ def draft_lease(conn: sqlite3.Connection, *, actor: str, site_id: int,
     lease_reference = require_text(lease_reference,
                                    "a lease needs its reference",
                                    code="blank_lease_reference")
-    if ends_on <= starts_on:
-        raise ValidationError(f"lease ends {ends_on} no later than it starts "
-                              f"{starts_on}", code="bad_lease_term")
-    if rent_frequency not in _FREQUENCY_MONTHS:
-        raise ValidationError(f"rent frequency must be monthly, quarterly or "
-                              f"annual, not {rent_frequency!r}",
-                              code="bad_rent_frequency")
-    if rent_cents < 0 or deposit_cents < 0:
-        raise ValidationError("rent and deposit must not be negative",
-                              code="bad_rent")
+    refuse_when(ends_on <= starts_on, f"lease ends {ends_on} no later than it starts {starts_on}",
+                code="bad_lease_term", error=ValidationError)
+    refuse_when(rent_frequency not in _FREQUENCY_MONTHS,
+                f"rent frequency must be monthly, quarterly or annual, not {rent_frequency!r}",
+                code="bad_rent_frequency", error=ValidationError)
+    refuse_when(rent_cents < 0 or deposit_cents < 0, "rent and deposit must not be negative",
+                code="bad_rent", error=ValidationError)
     if break_on is not None and not starts_on < break_on < ends_on:
         raise ValidationError(f"break date {break_on} sits outside the term "
                               f"{starts_on}..{ends_on}", code="bad_break_date")
@@ -138,25 +136,22 @@ def record_rent_review(conn: sqlite3.Connection, lease_id: int, *,
     """Apply a rent review, repricing instalments not yet due."""
     basis = require_text(basis, "a rent review states its basis",
                          code="blank_review_basis")
-    if kind not in ("index", "market", "fixed_uplift"):
-        raise ValidationError(f"unknown review kind {kind!r}",
-                              code="bad_review_kind")
-    if new_rent_cents < 0:
-        raise ValidationError("reviewed rent must not be negative",
-                              code="bad_rent")
+    refuse_when(kind not in ("index", "market", "fixed_uplift"), f"unknown review kind {kind!r}",
+                code="bad_review_kind", error=ValidationError)
+    refuse_when(new_rent_cents < 0, "reviewed rent must not be negative", code="bad_rent",
+                error=ValidationError)
     with transaction(conn):
         lease = load(conn, "site_lease", lease_id)
         if as_str(lease, "status") not in ("active", "notice_served"):
             raise StateError(f"lease {lease_id} is {lease['status']}; reviews "
                              "apply to live leases", code="lease_not_live")
-        if not as_str(lease, "starts_on") <= effective_on.isoformat() \
-                < as_str(lease, "ends_on"):
-            raise ValidationError(f"review effective {effective_on} sits outside "
-                                  "the term", code="review_outside_term")
+        refuse_when(not (as_str(lease, "starts_on")
+                    <= effective_on.isoformat() < as_str(lease, "ends_on")),
+                    f"review effective {effective_on} sits outside the term",
+                    code="review_outside_term", error=ValidationError)
         previous = as_int(lease, "rent_cents")
-        if new_rent_cents == previous:
-            raise ValidationError("a review that changes nothing records no "
-                                  "review", code="review_unchanged")
+        refuse_when(new_rent_cents == previous, "a review that changes nothing records no review",
+                    code="review_unchanged", error=ValidationError)
         review = insert(
             conn, "rent_review", actor, site_lease_id=lease_id, kind=kind,
             effective_on=effective_on.isoformat(),
@@ -184,10 +179,9 @@ def pay_rent(conn: sqlite3.Connection, payment_id: int, *, actor: str,
         if as_str(payment, "status") not in ("due", "late"):
             raise StateError(f"instalment {payment_id} is {payment['status']}; "
                              "only due rent is paid", code="rent_not_due")
-        if paid_on.isoformat() < as_str(payment, "period_start"):
-            raise ValidationError("rent paid before its period starts is a "
-                                  "deposit, not an instalment",
-                                  code="paid_before_period")
+        refuse_when(paid_on.isoformat() < as_str(payment, "period_start"),
+                    "rent paid before its period starts is a deposit, not an instalment",
+                    code="paid_before_period", error=ValidationError)
         return apply(conn, "lease_payment", payment_id, actor, status="paid",
                      paid_on=paid_on.isoformat(),
                      payment_reference=payment_reference)
@@ -230,11 +224,10 @@ def serve_notice(conn: sqlite3.Connection, lease_id: int, *, actor: str,
         else:
             end_date = date.fromisoformat(as_str(lease, "ends_on"))
         latest = end_date - timedelta(days=notice_days)
-        if served_on > latest:
-            raise StateError(
-                f"notice for {end_date} needed serving by {latest} "
-                f"({notice_days} days); serving on {served_on} misses it and "
-                "the lease runs on", code="notice_too_late")
+        refuse_when(served_on > latest,
+                    f"notice for {end_date} needed serving by {latest} ({notice_days} days);"
+                    f" serving on {served_on} misses it and the lease runs on",
+                    code="notice_too_late")
         updated = apply(conn, "site_lease", lease_id, actor,
                         status="notice_served",
                         notice_served_on=served_on.isoformat())
