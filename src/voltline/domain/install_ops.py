@@ -25,9 +25,12 @@ from voltline.domain.common import (
     require_choice,
     require_status,
     require_text,
+    rows_total,
     sweep_due,
 )
+from voltline.domain.family import grouped_sum, load_in_status, refuse_when
 from voltline.errors import StateError, ValidationError
+from voltline.queries import grouped_rows
 from voltline.specs_install import SUPPLY_TYPES, VISIT_KINDS
 from voltline.store import Record, transaction
 
@@ -60,17 +63,16 @@ def record_survey(conn: sqlite3.Connection, survey_id: int, *,
                   consumer_unit_upgrade: bool = False) -> Record:
     """Record survey findings; weak supply fails the survey."""
     require_choice(supply_type, SUPPLY_TYPES, "supply type", code="bad_supply_type")
-    if not 1 <= supply_amps <= 400:
-        raise ValidationError("supply amps sits outside 1..400",
-                              code="bad_supply_amps")
-    if cable_run_m < 0:
-        raise ValidationError("cable run must not be negative",
-                              code="bad_cable_run")
+    refuse_when(not (1 <= supply_amps <= 400), "supply amps sits outside 1..400",
+                code="bad_supply_amps", error=ValidationError)
+    refuse_when(cable_run_m < 0, "cable run must not be negative", code="bad_cable_run",
+                error=ValidationError)
     findings = require_text(findings, "a survey records its findings",
                             code="blank_findings")
     with transaction(conn):
-        survey = load(conn, "installation_survey", survey_id)
-        require_status(survey, "installation_survey", ("booked",), "record")
+        load_in_status(conn, "installation_survey", survey_id, ("booked",),
+                    f"cannot record installation_survey {survey_id} while it is" " {status}"
+                    " (allowed: booked)", code="invalid_state")
         failure = None
         if supply_type == "looped_service":
             failure = "looped service needs network operator unlooping"
@@ -88,8 +90,9 @@ def record_survey(conn: sqlite3.Connection, survey_id: int, *,
 def cancel_survey(conn: sqlite3.Connection, survey_id: int, *, actor: str) -> Record:
     """Cancel a booked survey that has not happened yet."""
     with transaction(conn):
-        survey = load(conn, "installation_survey", survey_id)
-        require_status(survey, "installation_survey", ("booked",), "cancel")
+        load_in_status(conn, "installation_survey", survey_id, ("booked",),
+                    f"cannot cancel installation_survey {survey_id} while it is" " {status}"
+                    " (allowed: booked)", code="invalid_state")
         return apply(conn, "installation_survey", survey_id, actor, status="cancelled")
 
 
@@ -103,20 +106,17 @@ def draft_quote(conn: sqlite3.Connection, survey_id: int, *, actor: str,
                           ("labour", labour_cents),
                           ("materials", materials_cents),
                           ("grant", grant_cents)):
-        if amount < 0:
-            raise ValidationError(f"{label} amount must not be negative",
-                                  code="bad_quote_amount")
-    if expires_on < issued_on:
-        raise ValidationError("a quote cannot expire before it is issued",
-                              code="quote_expires_before_issue")
+        refuse_when(amount < 0, f"{label} amount must not be negative", code="bad_quote_amount",
+                    error=ValidationError)
+    refuse_when(expires_on < issued_on, "a quote cannot expire before it is issued",
+                code="quote_expires_before_issue", error=ValidationError)
     total = charger_cents + labour_cents + materials_cents - grant_cents
-    if total < 0:
-        raise ValidationError("the grant cannot exceed the quote total",
-                              code="grant_exceeds_quote")
+    refuse_when(total < 0, "the grant cannot exceed the quote total", code="grant_exceeds_quote",
+                error=ValidationError)
     with transaction(conn):
-        survey = load(conn, "installation_survey", survey_id)
-        require_status(survey, "installation_survey", ("passed",),
-                       "quote against")
+        load_in_status(conn, "installation_survey", survey_id, ("passed",),
+                    f"cannot quote against installation_survey {survey_id} while it is" " {status}"
+                    " (allowed: passed)", code="invalid_state")
         return insert(conn, "installation_quote", actor,
                       installation_survey_id=survey_id, status="draft",
                       charger_cents=charger_cents,
@@ -129,8 +129,9 @@ def draft_quote(conn: sqlite3.Connection, survey_id: int, *, actor: str,
 def send_quote(conn: sqlite3.Connection, quote_id: int, *, actor: str) -> Record:
     """Send a drafted quote to the customer."""
     with transaction(conn):
-        quote = load(conn, "installation_quote", quote_id)
-        require_status(quote, "installation_quote", ("draft",), "send")
+        load_in_status(conn, "installation_quote", quote_id, ("draft",),
+                    f"cannot send installation_quote {quote_id} while it is" " {status} (allowed:"
+                    " draft)", code="invalid_state")
         return apply(conn, "installation_quote", quote_id, actor, status="sent")
 
 
@@ -138,8 +139,9 @@ def accept_quote(conn: sqlite3.Connection, quote_id: int, *, actor: str,
                  accepted_on: date) -> Record:
     """Accept a sent quote before it expires."""
     with transaction(conn):
-        quote = load(conn, "installation_quote", quote_id)
-        require_status(quote, "installation_quote", ("sent",), "accept")
+        quote = load_in_status(conn, "installation_quote", quote_id, ("sent",),
+                    f"cannot accept installation_quote {quote_id} while it is" " {status}"
+                    " (allowed: sent)", code="invalid_state")
         if accepted_on.isoformat() > str(quote["expires_on"]):
             raise StateError(f"quote {quote_id} expired on "
                              f"{quote['expires_on']}",
@@ -151,8 +153,9 @@ def accept_quote(conn: sqlite3.Connection, quote_id: int, *, actor: str,
 def decline_quote(conn: sqlite3.Connection, quote_id: int, *, actor: str) -> Record:
     """Record the customer declining a sent quote."""
     with transaction(conn):
-        quote = load(conn, "installation_quote", quote_id)
-        require_status(quote, "installation_quote", ("sent",), "decline")
+        load_in_status(conn, "installation_quote", quote_id, ("sent",),
+                    f"cannot decline installation_quote {quote_id} while it is" " {status}"
+                    " (allowed: sent)", code="invalid_state")
         return apply(conn, "installation_quote", quote_id, actor, status="declined")
 
 
@@ -195,11 +198,12 @@ def complete_visit(conn: sqlite3.Connection, visit_id: int, *, actor: str, outco
     note = require_text(outcome_note, "a completed visit states outcome",
                         code="blank_outcome")
     with transaction(conn):
-        visit = load(conn, "installation_visit", visit_id)
-        require_status(visit, "installation_visit", ("scheduled",), "complete")
-        if visit["kind"] == "install" and not (charger_serial or "").strip():
-            raise ValidationError("an install records the charger serial",
-                                  code="blank_charger_serial")
+        visit = load_in_status(conn, "installation_visit", visit_id, ("scheduled",),
+                    f"cannot complete installation_visit {visit_id} while it is" " {status}"
+                    " (allowed: scheduled)", code="invalid_state")
+        refuse_when(visit["kind"] == "install" and not (charger_serial or "").strip(),
+                    "an install records the charger serial", code="blank_charger_serial",
+                    error=ValidationError)
         if commissioned_kw is not None and not 1 <= commissioned_kw <= 350:
             raise ValidationError("commissioned kW sits outside 1..350",
                                   code="bad_commissioned_kw")
@@ -214,8 +218,9 @@ def fail_visit(conn: sqlite3.Connection, visit_id: int, *, actor: str, reason: s
     grounds = require_text(reason, "failing a visit states why",
                            code="blank_visit_failure")
     with transaction(conn):
-        visit = load(conn, "installation_visit", visit_id)
-        require_status(visit, "installation_visit", ("scheduled",), "fail")
+        load_in_status(conn, "installation_visit", visit_id, ("scheduled",),
+                    f"cannot fail installation_visit {visit_id} while it is" " {status} (allowed:"
+                    " scheduled)", code="invalid_state")
         return apply(conn, "installation_visit", visit_id, actor,
                      status="failed", failure_reason=grounds)
 
@@ -223,8 +228,9 @@ def fail_visit(conn: sqlite3.Connection, visit_id: int, *, actor: str, reason: s
 def cancel_visit(conn: sqlite3.Connection, visit_id: int, *, actor: str) -> Record:
     """Cancel a scheduled visit before the engineer travels."""
     with transaction(conn):
-        visit = load(conn, "installation_visit", visit_id)
-        require_status(visit, "installation_visit", ("scheduled",), "cancel")
+        load_in_status(conn, "installation_visit", visit_id, ("scheduled",),
+                    f"cannot cancel installation_visit {visit_id} while it is" " {status}"
+                    " (allowed: scheduled)", code="invalid_state")
         return apply(conn, "installation_visit", visit_id, actor, status="cancelled")
 
 
@@ -252,11 +258,11 @@ def customer_installations(conn: sqlite3.Connection, customer_id: int, today: da
     return {"customer_id": customer_id, "today": today.isoformat(), "surveys": len(surveys),
             "surveys_by_status": count_by(
                 row["status"] for row in surveys),
-            "quotes": sum(int(row["n"]) for row in quotes),
+            "quotes": rows_total(quotes),
             "quotes_by_status": grouped_counts(quotes),
             "accepted_cents": sum(
                 int(row["total"]) for row in quotes
-                if row["status"] == "accepted"), "visits": sum(int(row["n"]) for row in visits),
+                if row["status"] == "accepted"), "visits": rows_total(visits),
             "visits_by_status": grouped_counts(visits), "survey_ids": survey_ids}
 
 
@@ -283,36 +289,29 @@ def visits_due(conn: sqlite3.Connection, today: date, *, within_days: int = 14) 
 def install_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Survey pass rate and quote conversion for a period."""
     install_period = checked_period(start, end)
-    surveys = conn.execute(
-        "SELECT status, COUNT(*) AS n FROM installation_surveys"
-        " WHERE survey_on >= ? AND survey_on <= ? GROUP BY status",
-        (start.isoformat(), end.isoformat())).fetchall()
+    surveys = grouped_rows(conn, "installation_survey", "status", date_field="survey_on",
+                period=(start.isoformat(), end.isoformat()))
     quotes = conn.execute(
         "SELECT status, COUNT(*) AS n, SUM(total_cents) AS cents" " FROM installation_quotes"
         " WHERE issued_on >= ? AND issued_on <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
-    visits = conn.execute(
-        "SELECT status, COUNT(*) AS n FROM installation_visits"
-        " WHERE visit_on >= ? AND visit_on <= ? GROUP BY status",
-        (start.isoformat(), end.isoformat())).fetchall()
+    visits = grouped_rows(conn, "installation_visit", "status", date_field="visit_on",
+                period=(start.isoformat(), end.isoformat()))
     decided_surveys = sum(int(row["n"]) for row in surveys
                           if row["status"] in ("passed", "failed"))
-    passed = sum(int(row["n"]) for row in surveys
-                 if row["status"] == "passed")
+    passed = grouped_sum(surveys, "status", "passed", "n")
     decided_quotes = sum(int(row["n"]) for row in quotes
                          if row["status"] in ("accepted", "declined",
                                               "expired"))
-    accepted = sum(int(row["n"]) for row in quotes
-                   if row["status"] == "accepted")
+    accepted = grouped_sum(quotes, "status", "accepted", "n")
     return {"period": install_period,
-            "surveys": sum(int(row["n"]) for row in surveys),
+            "surveys": rows_total(surveys),
             "survey_pass_permille": permille_of(passed, decided_surveys)
             if decided_surveys else None,
-            "quotes": sum(int(row["n"]) for row in quotes),
+            "quotes": rows_total(quotes),
             "quote_conversion_permille": permille_of(accepted,
                                                      decided_quotes)
             if decided_quotes else None,
-            "accepted_cents": sum(int(row["cents"]) for row in quotes
-                                  if row["status"] == "accepted"),
-            "visits": sum(int(row["n"]) for row in visits),
+            "accepted_cents": grouped_sum(quotes, "status", "accepted", "cents"),
+            "visits": rows_total(visits),
             "visits_by_status": grouped_counts(visits)}
