@@ -19,9 +19,12 @@ from voltline.domain.common import (
     permille_of,
     require_status,
     require_text,
+    rows_total,
 )
-from voltline.errors import StateError, ValidationError
+from voltline.domain.family import grouped_sum, load_in_status, refuse_when, require_unique
+from voltline.errors import ValidationError
 from voltline.money import round_ratio
+from voltline.queries import grouped_rows
 from voltline.store import Record, transaction
 
 
@@ -29,12 +32,10 @@ def open_vacancy(conn: sqlite3.Connection, *, actor: str, title: str,
                  team: str, headcount: int, opened_on: date,
                  salary_cents: int = 0) -> Record:
     """Open a vacancy for a team."""
-    if headcount < 1:
-        raise ValidationError("headcount is at least one",
-                              code="bad_headcount")
-    if salary_cents < 0:
-        raise ValidationError("salary must not be negative",
-                              code="bad_salary")
+    refuse_when(headcount < 1, "headcount is at least one", code="bad_headcount",
+                error=ValidationError)
+    refuse_when(salary_cents < 0, "salary must not be negative", code="bad_salary",
+                error=ValidationError)
     vacancy_title = require_text(title, "a vacancy carries its title",
                                  code="blank_vacancy_title")
     named_team = require_text(team, "a vacancy names its team",
@@ -56,17 +57,14 @@ def apply_candidate(conn: sqlite3.Connection, vacancy_id: int, *,
     candidate_email = require_text(
         email, "a candidate carries an email",
         code="blank_candidate_email").lower()
-    if "@" not in candidate_email:
-        raise ValidationError("email must contain @", code="bad_candidate_email")
+    refuse_when("@" not in candidate_email, "email must contain @", code="bad_candidate_email",
+                error=ValidationError)
     with transaction(conn):
-        vacancy = load(conn, "vacancy", vacancy_id)
-        require_status(vacancy, "vacancy", ("open",), "apply to")
-        clash = conn.execute(
-            "SELECT id FROM candidates WHERE vacancy_id = ?"
-            " AND email = ?", (vacancy_id, candidate_email)).fetchone()
-        if clash is not None:
-            raise StateError("candidate already applied",
-                             code="candidate_already_applied")
+        load_in_status(conn, "vacancy", vacancy_id, ("open",),
+                    f"cannot apply to vacancy {vacancy_id} while it is" " {status} (allowed: open)",
+                    code="invalid_state")
+        require_unique(conn, "candidate", "candidate already applied",
+                    code="candidate_already_applied", vacancy_id=vacancy_id, email=candidate_email)
         return insert(conn, "candidate", actor, vacancy_id=vacancy_id,
                       status="applied", name=candidate_name,
                       email=candidate_email,
@@ -81,10 +79,9 @@ def schedule_interview(conn: sqlite3.Connection, candidate_id: int, *,
         interviewer, "an interview names its interviewer",
         code="blank_interviewer")
     with transaction(conn):
-        candidate = load(conn, "candidate", candidate_id)
-        require_status(candidate, "candidate",
-                       ("applied", "screening", "interviewing"),
-                       "interview")
+        load_in_status(conn, "candidate", candidate_id, ("applied", "screening", "interviewing"),
+                    f"cannot interview candidate {candidate_id} while it is" " {status} (allowed:"
+                    " applied, screening, interviewing)", code="invalid_state")
         apply(conn, "candidate", candidate_id, actor,
               status="interviewing")
         return insert(conn, "interview", actor,
@@ -96,12 +93,12 @@ def schedule_interview(conn: sqlite3.Connection, candidate_id: int, *,
 def score_interview(conn: sqlite3.Connection, interview_id: int, *,
                     actor: str, score: int) -> Record:
     """Record an interview score out of 100."""
-    if not 0 <= score <= 100:
-        raise ValidationError("score sits outside 0..100", code="bad_interview_score")
+    refuse_when(not (0 <= score <= 100), "score sits outside 0..100", code="bad_interview_score",
+                error=ValidationError)
     with transaction(conn):
-        interview = load(conn, "interview", interview_id)
-        require_status(interview, "interview", ("scheduled",),
-                       "score")
+        load_in_status(conn, "interview", interview_id, ("scheduled",),
+                    f"cannot score interview {interview_id} while it is" " {status} (allowed:"
+                    " scheduled)", code="invalid_state")
         return apply(conn, "interview", interview_id, actor,
                      status="held", score=score)
 
@@ -109,8 +106,8 @@ def score_interview(conn: sqlite3.Connection, interview_id: int, *,
 def decide_candidate(conn: sqlite3.Connection, candidate_id: int, *,
                      actor: str, outcome: str) -> Record:
     """Offer, hire or reject a candidate; hires fill vacancies."""
-    if outcome not in ("offered", "hired", "rejected"):
-        raise ValidationError(f"unknown outcome {outcome!r}", code="bad_candidate_outcome")
+    refuse_when(outcome not in ("offered", "hired", "rejected"), f"unknown outcome {outcome!r}",
+                code="bad_candidate_outcome", error=ValidationError)
     with transaction(conn):
         candidate = load(conn, "candidate", candidate_id)
         allowed = ("interviewing",) if outcome == "offered" else (
@@ -135,18 +132,15 @@ def decide_candidate(conn: sqlite3.Connection, candidate_id: int, *,
 def recruitment_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Applications, hires and conversion in a period."""
     hiring_period = checked_period(start, end)
-    candidates = conn.execute(
-        "SELECT status, COUNT(*) AS n FROM candidates"
-        " WHERE applied_on >= ? AND applied_on <= ? GROUP BY status",
-        (hiring_period[0], hiring_period[1])).fetchall()
+    candidates = grouped_rows(conn, "candidate", "status", date_field="applied_on",
+                period=hiring_period)
     interviews = conn.execute(
         "SELECT COUNT(*) AS n, COALESCE(SUM(score), 0) AS score"
         " FROM interviews WHERE interview_on >= ?"
         " AND interview_on <= ? AND status = 'held'",
         (hiring_period[0], hiring_period[1])).fetchone()
-    hired = sum(int(row["n"]) for row in candidates
-                if row["status"] == "hired")
-    candidate_count = sum(int(row["n"]) for row in candidates)
+    hired = grouped_sum(candidates, "status", "hired", "n")
+    candidate_count = rows_total(candidates)
     return {"period": hiring_period,
             "candidate_count": candidate_count,
             "candidates_by_status": grouped_counts(candidates),
