@@ -18,9 +18,11 @@ from voltline.domain.common import (
     insert,
     load,
     require_positive_cents,
-    require_status,
     require_text,
+    rows_sum,
+    rows_total,
 )
+from voltline.domain.family import load_in_status, refuse_when, require_unique
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
 
@@ -36,12 +38,8 @@ def add_vehicle(conn: sqlite3.Connection, *, actor: str, site_id: int,
                                  code="blank_model")
     with transaction(conn):
         pool_site = load(conn, "site", site_id)
-        clash = conn.execute(
-            "SELECT id FROM rental_vehicles WHERE plate = ?",
-            (vehicle_plate,)).fetchone()
-        if clash is not None:
-            raise StateError(f"plate {vehicle_plate} already pooled",
-                             code="plate_pooled")
+        require_unique(conn, "rental_vehicle", f"plate {vehicle_plate} already pooled",
+                    code="plate_pooled", plate=vehicle_plate)
         return insert(conn, "rental_vehicle", actor,
                       site_id=as_int(pool_site, "id"),
                       status="available", plate=vehicle_plate,
@@ -53,13 +51,12 @@ def book_vehicle(conn: sqlite3.Connection, vehicle_id: int, *,
                  actor: str, customer_id: int, starts_on: date,
                  ends_on: date) -> Record:
     """Book a vehicle without overlapping an existing hire."""
-    if ends_on < starts_on:
-        raise ValidationError("a booking cannot end before it starts",
-                              code="booking_ends_before_start")
+    refuse_when(ends_on < starts_on, "a booking cannot end before it starts",
+                code="booking_ends_before_start", error=ValidationError)
     with transaction(conn):
-        vehicle = load(conn, "rental_vehicle", vehicle_id)
-        require_status(vehicle, "rental_vehicle",
-                       ("available", "rented"), "book")
+        load_in_status(conn, "rental_vehicle", vehicle_id, ("available", "rented"),
+                    f"cannot book rental_vehicle {vehicle_id} while it is" " {status} (allowed:"
+                    " available, rented)", code="invalid_state")
         hirer = load(conn, "customer", customer_id)
         clash = conn.execute(
             "SELECT id FROM rental_bookings"
@@ -79,9 +76,9 @@ def book_vehicle(conn: sqlite3.Connection, vehicle_id: int, *,
 def collect_vehicle(conn: sqlite3.Connection, booking_id: int, *, actor: str) -> Record:
     """Hand the vehicle over, marking it rented."""
     with transaction(conn):
-        booking = load(conn, "rental_booking", booking_id)
-        require_status(booking, "rental_booking", ("booked",),
-                       "collect")
+        booking = load_in_status(conn, "rental_booking", booking_id, ("booked",),
+                    f"cannot collect rental_booking {booking_id} while it is" " {status} (allowed:"
+                    " booked)", code="invalid_state")
         result = apply(conn, "rental_booking", booking_id, actor, status="active")
         apply(conn, "rental_vehicle",
               as_int(booking, "rental_vehicle_id"), actor,
@@ -93,18 +90,16 @@ def return_vehicle(conn: sqlite3.Connection, booking_id: int, *,
                    actor: str, returned_on: date,
                    odometer_km: int) -> Record:
     """Return the vehicle and charge the days hired."""
-    if odometer_km < 0:
-        raise ValidationError("odometer must not be negative",
-                              code="bad_odometer")
+    refuse_when(odometer_km < 0, "odometer must not be negative", code="bad_odometer",
+                error=ValidationError)
     with transaction(conn):
-        booking = load(conn, "rental_booking", booking_id)
-        require_status(booking, "rental_booking", ("active",),
-                       "return")
+        booking = load_in_status(conn, "rental_booking", booking_id, ("active",),
+                    f"cannot return rental_booking {booking_id} while it is" " {status} (allowed:"
+                    " active)", code="invalid_state")
         vehicle = load(conn, "rental_vehicle",
                        as_int(booking, "rental_vehicle_id"))
-        if odometer_km < as_int(vehicle, "odometer_km"):
-            raise ValidationError("odometer cannot go backwards",
-                                  code="odometer_backwards")
+        refuse_when(odometer_km < as_int(vehicle, "odometer_km"), "odometer cannot go backwards",
+                    code="odometer_backwards", error=ValidationError)
         days = max(1, (returned_on - date.fromisoformat(
             str(booking["starts_on"]))).days + 1)
         charge = days * as_int(vehicle, "daily_rate_cents")
@@ -124,9 +119,9 @@ def report_damage(conn: sqlite3.Connection, booking_id: int, *,
     stated = require_text(description, "damage states what broke",
                           code="blank_damage")
     with transaction(conn):
-        booking = load(conn, "rental_booking", booking_id)
-        require_status(booking, "rental_booking", ("returned",),
-                       "report damage on")
+        load_in_status(conn, "rental_booking", booking_id, ("returned",),
+                    f"cannot report damage on rental_booking {booking_id} while it is" " {status}"
+                    " (allowed: returned)", code="invalid_state")
         return insert(conn, "rental_damage", actor,
                       rental_booking_id=booking_id,
                       status="reported", description=stated,
@@ -137,9 +132,9 @@ def report_damage(conn: sqlite3.Connection, booking_id: int, *,
 def charge_damage(conn: sqlite3.Connection, damage_id: int, *, actor: str) -> Record:
     """Charge reported damage to the booking total."""
     with transaction(conn):
-        damage = load(conn, "rental_damage", damage_id)
-        require_status(damage, "rental_damage", ("reported",),
-                       "charge")
+        damage = load_in_status(conn, "rental_damage", damage_id, ("reported",),
+                    f"cannot charge rental_damage {damage_id} while it is" " {status} (allowed:"
+                    " reported)", code="invalid_state")
         booking = load(conn, "rental_booking",
                        as_int(damage, "rental_booking_id"))
         result = apply(conn, "rental_damage", damage_id, actor,
@@ -163,8 +158,8 @@ def rental_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " AND reported_on <= ?",
         (rental_period[0], rental_period[1])).fetchone()
     return {"period": rental_period,
-            "booking_count": sum(int(row["n"]) for row in bookings),
+            "booking_count": rows_total(bookings),
             "bookings_by_status": grouped_counts(bookings),
-            "charged_cents": sum(int(row["cents"]) for row in bookings),
+            "charged_cents": rows_sum(bookings, "cents"),
             "damage_count": int(damages["n"]),
             "damage_cents": int(damages["cents"])}
