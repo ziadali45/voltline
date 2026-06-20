@@ -19,9 +19,11 @@ from voltline.domain.common import (
     insert,
     load,
     permille_of,
-    require_status,
     require_text,
+    rows_sum,
+    rows_total,
 )
+from voltline.domain.family import create_child, grouped_sum, load_in_status, refuse_when
 from voltline.errors import ValidationError
 from voltline.money import round_ratio
 from voltline.specs_signage import SIGN_KINDS
@@ -33,26 +35,21 @@ BRAND_MIN_SCORE = 80
 def plan_sign(conn: sqlite3.Connection, *, actor: str, site_id: int,
               kind: str, location: str) -> Record:
     """Plan a sign at a site."""
-    if kind not in SIGN_KINDS:
-        raise ValidationError(f"unknown sign kind {kind!r}",
-                              code="bad_sign_kind")
+    refuse_when(kind not in SIGN_KINDS, f"unknown sign kind {kind!r}", code="bad_sign_kind",
+                error=ValidationError)
     sign_location = require_text(location, "a sign states its location",
                                  code="blank_sign_location")
-    with transaction(conn):
-        sign_site = load(conn, "site", site_id)
-        return insert(conn, "site_sign", actor,
-                      site_id=as_int(sign_site, "id"),
-                      status="planned", kind=kind,
-                      location=sign_location)
+    return create_child(conn, actor, "site_sign", "site", site_id, "site_id", status="planned",
+                kind=kind, location=sign_location)
 
 
 def install_sign(conn: sqlite3.Connection, sign_id: int, *,
                  actor: str, installed_on: date) -> Record:
     """Mark a planned sign installed."""
     with transaction(conn):
-        sign = load(conn, "site_sign", sign_id)
-        require_status(sign, "site_sign", ("planned", "damaged"),
-                       "install")
+        load_in_status(conn, "site_sign", sign_id, ("planned", "damaged"),
+                    f"cannot install site_sign {sign_id} while it is" " {status} (allowed:"
+                    " planned, damaged)", code="invalid_state")
         return apply(conn, "site_sign", sign_id, actor,
                      status="installed", installed_on=installed_on.isoformat())
 
@@ -61,14 +58,14 @@ def inspect_sign(conn: sqlite3.Connection, sign_id: int, *,
                  actor: str, inspected_on: date, inspector: str,
                  score: int, defects: str | None = None) -> Record:
     """Inspect a sign; failure opens remediation."""
-    if not 0 <= score <= 100:
-        raise ValidationError("score sits outside 0..100", code="bad_sign_score")
+    refuse_when(not (0 <= score <= 100), "score sits outside 0..100", code="bad_sign_score",
+                error=ValidationError)
     named_inspector = require_text(
         inspector, "an inspection names its inspector", code="blank_inspector")
     with transaction(conn):
-        sign = load(conn, "site_sign", sign_id)
-        require_status(sign, "site_sign", ("installed", "damaged"),
-                       "inspect")
+        load_in_status(conn, "site_sign", sign_id, ("installed", "damaged"),
+                    f"cannot inspect site_sign {sign_id} while it is" " {status} (allowed:"
+                    " installed, damaged)", code="invalid_state")
         passed = score >= BRAND_MIN_SCORE
         inspection = insert(conn, "sign_inspection", actor,
                             site_sign_id=sign_id,
@@ -93,9 +90,9 @@ def complete_remediation(conn: sqlite3.Connection,
                          done_on: date) -> Record:
     """Complete remediation, returning the sign to installed."""
     with transaction(conn):
-        remediation = load(conn, "sign_remediation", remediation_id)
-        require_status(remediation, "sign_remediation", ("open",),
-                       "complete")
+        remediation = load_in_status(conn, "sign_remediation", remediation_id, ("open",),
+                    f"cannot complete sign_remediation {remediation_id} while it is" " {status}"
+                    " (allowed: open)", code="invalid_state")
         inspection = load(conn, "sign_inspection",
                           as_int(remediation, "sign_inspection_id"))
         result = apply(conn, "sign_remediation", remediation_id, actor,
@@ -128,11 +125,10 @@ def signage_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " FROM sign_inspections WHERE inspected_on >= ?"
         " AND inspected_on <= ? GROUP BY status",
         (signage_period[0], signage_period[1])).fetchall()
-    passed = sum(int(row["n"]) for row in inspections
-                 if row["status"] == "passed")
-    total = sum(int(row["n"]) for row in inspections)
+    passed = grouped_sum(inspections, "status", "passed", "n")
+    total = rows_total(inspections)
     return {"period": signage_period, "inspection_count": total,
             "passed_count": passed,
             "pass_permille": permille_of(passed, total),
-            "mean_score": round_ratio( sum(int(row["score"]) for row in inspections),
+            "mean_score": round_ratio( rows_sum(inspections, "score"),
                 total) if total else 0}
