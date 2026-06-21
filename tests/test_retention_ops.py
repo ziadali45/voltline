@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json
+from conftest import ACTOR, DECEMBER, cli_json, refusal_code
 from voltline.domain import retention_ops
 from voltline.store import Record, rid
 
@@ -28,6 +28,13 @@ def test_offer_acceptance_saves(conn: sqlite3.Connection, network: dict[str, Rec
     report = retention_ops.retention_report( conn, *DECEMBER)
     assert report["acceptance_permille"] == 1000
     assert report["discount_cents"] == 2000
+    assert report["risks_by_status"] == {"saved": 1}
+    assert refusal_code(lambda: retention_ops.decide_offer(
+        conn, rid(offer), actor=ACTOR, accepted=False)) == "invalid_state"
+    assert refusal_code(lambda: retention_ops.flag_risk(
+        conn, actor=ACTOR, risk_score=1001,
+        customer_id=rid(network["customer"]), signal="score out of range",
+        flagged_on=date(2026, 12, 3))) == "bad_risk_score"
 
 
 def test_retention_cli(db_path: Path, cli_network: dict[str, int]) -> None:
