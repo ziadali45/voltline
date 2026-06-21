@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, DECEMBER, cli_json
+from conftest import ACTOR, DECEMBER, cli_json, refusal_code
 from voltline.domain import giftcard_ops
 from voltline.errors import StateError
 from voltline.store import rid
@@ -37,6 +37,15 @@ def test_card_balance(conn: sqlite3.Connection) -> None:
     report = giftcard_ops.giftcard_report(conn, *DECEMBER)
     assert report["loaded_cents"] == 8500
     assert report["redeemed_cents"] == 7500
+    assert report["outstanding_cents"] == 1000
+    assert refusal_code(lambda: giftcard_ops.issue_card(
+        conn, actor=ACTOR, code="GC-1", issued_on=date(2026, 12, 2),
+        expires_on=date(2027, 12, 2),
+        initial_cents=100)) == "card_code_issued"
+    assert refusal_code(lambda: giftcard_ops.issue_card(
+        conn, actor=ACTOR, issued_on=date(2026, 12, 2), code="GC-2",
+        expires_on=date(2026, 12, 1),
+        initial_cents=100)) == "card_expires_before_issue"
 
 
 def test_giftcard_cli(db_path: Path) -> None:
