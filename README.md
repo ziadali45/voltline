@@ -110,6 +110,16 @@ the honest limits of that model and the file-permission guarantees.
   session, generating an invoice, importing a file) commit or roll
   back as a unit, under `BEGIN IMMEDIATE` so concurrent writers
   serialise instead of interleaving.
+- **Operational families.** Beyond the charging core, the estate is
+  run through operational families (access credentials, calibration,
+  decommissioning, rental, signage and many more), each a small set of
+  typed verbs over its own records. Most families share one
+  register/event/report engine: the transaction boundary, parent load,
+  child insert, status guard and grouped period arithmetic live in a
+  single module, while each family keeps its own signatures, choice
+  sets, refusal wording and stable error codes. A new family is a spec
+  module, an operations module of typed verbs, and its CLI verbs; the
+  record shape, validation and transfer schema derive from the spec.
 - **No silent correction.** Invalid input, overlapping tariff bands,
   overpayment, double billing and similar states fail loudly with a
   typed error, a stable machine-readable code and exit code `1` or `2`.
