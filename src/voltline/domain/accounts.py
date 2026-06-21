@@ -1,8 +1,11 @@
 """Customer account status and API keys.
 
 API keys are generated with ``secrets``, stored only as SHA-256 hashes,
-shown once at issue, and verified with ``hmac.compare_digest``. The
-hash column is a hidden spec field, so it cannot leak through record
+and shown once at issue. Verification hashes the presented secret and
+looks the digest up by equality: the secret is a 256-bit random token,
+so its unsalted digest is the index and no password-style stretching
+or constant-time comparison applies. The hash column is a hidden spec
+field, so it cannot leak through record
 rendering, JSON export or the audit trail. Scopes are a closed set;
 unknown scopes are refused at issue time, not ignored.
 """
