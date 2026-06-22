@@ -59,7 +59,7 @@ def agree_plan(conn: sqlite3.Connection, case_id: int, *, actor: str,
     with transaction(conn):
         case = load_in_status(conn, "debt_case", case_id, ("open",),
                               f"cannot agree a plan for debt_case {case_id} while it"
-                              " is" " {status} (allowed: open)", code="invalid_state")
+                              " is {status} (allowed: open)", code="invalid_state")
         outstanding = (as_int(case, "balance_cents") - as_int(case, "recovered_cents"))
         each = outstanding // instalment_count
         refuse_when(each < 1, "instalments would be under a cent", code="instalment_too_small",
