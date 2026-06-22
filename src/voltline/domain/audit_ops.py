@@ -65,7 +65,7 @@ def raise_finding(conn: sqlite3.Connection, audit_id: int, *, actor: str,
     with transaction(conn):
         load_in_status(conn, "internal_audit", audit_id, ("in_progress",),
                        f"cannot raise findings on internal_audit {audit_id} while it"
-                       " is" " {status} (allowed: in_progress)", code="invalid_state")
+                       " is {status} (allowed: in_progress)", code="invalid_state")
         return insert(conn, "audit_finding", actor,
                       internal_audit_id=audit_id, status="open",
                       severity=severity, title=finding_title,
@@ -83,7 +83,7 @@ def add_action(conn: sqlite3.Connection, finding_id: int, *, actor: str,
     with transaction(conn):
         finding = load_in_status(conn, "audit_finding", finding_id, ("open", "actioned"),
                                  f"cannot add actions to audit_finding {finding_id} while it"
-                                 " is" " {status} (allowed: open, actioned)", code="invalid_state")
+                                 " is {status} (allowed: open, actioned)", code="invalid_state")
         action = insert(conn, "audit_action", actor,
                         audit_finding_id=finding_id, status="open",
                         description=action_text, owner=action_owner,
