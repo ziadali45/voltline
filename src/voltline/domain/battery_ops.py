@@ -80,7 +80,7 @@ def record_health_test(conn: sqlite3.Connection, passport_id: int, *,
     with transaction(conn):
         passport = load_in_status(conn, "battery_passport", passport_id, ("in_vehicle", "removed"),
                                   f"cannot test battery_passport {passport_id} while it"
-                                  " is" " {status} (allowed: in_vehicle, removed)",
+                                  " is {status} (allowed: in_vehicle, removed)",
                                   code="invalid_state")
         refuse_when(cycle_count < as_int(passport, "cycle_count"),
                     "cycle count cannot go backwards", code="cycles_regressed",
@@ -120,7 +120,7 @@ def repurpose_battery(conn: sqlite3.Connection, passport_id: int, *,
     with transaction(conn):
         passport = load_in_status(conn, "battery_passport", passport_id, ("removed",),
                                   f"cannot repurpose battery_passport {passport_id} while it"
-                                  " is" " {status} (allowed: removed)", code="invalid_state")
+                                  " is {status} (allowed: removed)", code="invalid_state")
         soh = as_int(passport, "soh_permille")
         if soh < DESTINATION_FLOOR[destination]:
             raise StateError(

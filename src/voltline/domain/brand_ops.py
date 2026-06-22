@@ -100,7 +100,7 @@ def renew_domain(conn: sqlite3.Connection, domain_id: int, *,
     with transaction(conn):
         domain = load_in_status(conn, "domain_registration", domain_id, ("active", "expiring"),
                                 f"cannot renew domain_registration {domain_id} while it"
-                                " is" " {status} (allowed: active, expiring)", code="invalid_state")
+                                " is {status} (allowed: active, expiring)", code="invalid_state")
         expiry = date.fromisoformat(str(domain["expires_on"]))
         return apply(conn, "domain_registration", domain_id, actor,
                      status="active", expires_on=(expiry + timedelta(

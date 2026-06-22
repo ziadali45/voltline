@@ -40,7 +40,7 @@ def issue_credential(
     with transaction(conn):
         load_in_status(conn, "customer", customer_id, ("active",),
                        f"cannot issue a credential to customer {customer_id} while it"
-                       " is" " {status} (allowed: active)", code="invalid_state")
+                       " is {status} (allowed: active)", code="invalid_state")
         return insert(conn, "access_credential", actor,
             customer_id=customer_id, identifier=identifier.strip(), kind=kind,
             status="active", expires_on=expires_on.isoformat(), label=label)
@@ -58,7 +58,7 @@ def unblock_credential(conn: sqlite3.Connection, credential_id: int,
     with transaction(conn):
         credential = load_in_status(conn, "access_credential", credential_id, ("blocked",),
                                     f"cannot unblock access_credential {credential_id} while it"
-                                    " is" " {status} (allowed: blocked)", code="invalid_state")
+                                    " is {status} (allowed: blocked)", code="invalid_state")
         if as_str(credential, "expires_on") < today.isoformat():
             raise ConflictError(
                 f"credential {credential_id} expired"

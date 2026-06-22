@@ -100,7 +100,7 @@ def record_reading(conn: sqlite3.Connection, calibration_id: int, *,
     with transaction(conn):
         calibration = load_in_status(conn, "meter_calibration", calibration_id, ("in_progress",),
             f"cannot record readings for meter_calibration {calibration_id} while it"
-            " is" " {status} (allowed: in_progress)", code="invalid_state")
+            " is {status} (allowed: in_progress)", code="invalid_state")
         duplicate = conn.execute(
             "SELECT id FROM calibration_readings"
             " WHERE meter_calibration_id = ? AND load_percent = ?",
@@ -196,7 +196,7 @@ def revoke_certificate(conn: sqlite3.Connection, certificate_id: int, *,
     with transaction(conn):
         load_in_status(conn, "calibration_certificate", certificate_id, ("issued",),
                        f"cannot revoke calibration_certificate {certificate_id} while it"
-                       " is" " {status} (allowed: issued)", code="invalid_state")
+                       " is {status} (allowed: issued)", code="invalid_state")
         return apply(conn, "calibration_certificate", certificate_id, actor,
                      status="revoked", revoked_reason=grounds)
 

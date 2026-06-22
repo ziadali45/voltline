@@ -92,7 +92,7 @@ def dispatch_command(conn: sqlite3.Connection, command_id: int, *, actor: str,
     with transaction(conn):
         command = load_in_status(conn, "remote_command", command_id, ("queued",),
                                  f"cannot dispatch remote_command {command_id} while it"
-                                 " is" " {status} (allowed: queued)", code="invalid_state")
+                                 " is {status} (allowed: queued)", code="invalid_state")
         unit = load(conn, "charge_point", as_int(command, "charge_point_id"))
         if as_str(unit, "status") != "online":
             raise StateError(f"charge point {unit['id']} is "
@@ -110,7 +110,7 @@ def acknowledge_command(conn: sqlite3.Connection, command_id: int, *,
     with transaction(conn):
         answered = load_in_status(conn, "remote_command", command_id, ("sent",),
                                   f"cannot acknowledge remote_command {command_id} while it"
-                                  " is" " {status} (allowed: sent)", code="invalid_state")
+                                  " is {status} (allowed: sent)", code="invalid_state")
         sent_text = as_opt_str(answered, "sent_at")
         if sent_text is None:
             raise StateError(f"command {command_id} is sent without a "
@@ -215,7 +215,7 @@ def escalate_outage(conn: sqlite3.Connection, outage_id: int, *,
     with transaction(conn):
         outage = load_in_status(conn, "connectivity_outage", outage_id, ("open",),
                                 f"cannot escalate connectivity_outage {outage_id} while it"
-                                " is" " {status} (allowed: open)", code="invalid_state")
+                                " is {status} (allowed: open)", code="invalid_state")
         open_for = escalated_at - parse_ts(as_str(outage, "detected_at"))
         if open_for < timedelta(hours=1):
             raise StateError(f"outage {outage_id} has been open "
@@ -333,7 +333,7 @@ def confirm_configuration(conn: sqlite3.Connection, configuration_id: int, *,
     with transaction(conn):
         load_in_status(conn, "charger_configuration", configuration_id, ("pending",),
                        f"cannot confirm charger_configuration {configuration_id} while it"
-                       " is" " {status} (allowed: pending)", code="invalid_state")
+                       " is {status} (allowed: pending)", code="invalid_state")
         if not accepted:
             grounds = require_text(reason or "",
                                    "a rejected configuration says why",
