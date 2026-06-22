@@ -7,17 +7,18 @@ Keep a Changelog; versions follow Semantic Versioning.
 
 ### Changed
 
-- Conversion round: 41 of the 132 operational families now run on
+- Conversion round: 100 of the 132 operational families now run on
   the shared register/event/report engine in `domain/family.py`
   (typed wrappers kept, outputs unchanged), shared CLI argument
   shapes are declared once in `cli_common.py`, and operational CLI
   tests seed through shared `conftest` helpers with deeper outcome
-  assertions. The duplication gate remains red against ceilings of
-  5.34% filtered / extra 668 (repeated blocks 0): currently
-  10.52% / extra 3854, down from 10.84% / extra 4038 before this
-  round. (The 12.48% / extra 3277 figures in the 0.6.0 entry are
-  that release's historical measurement, not the current state.)
-  Ceilings were not raised; the gate is reported red, not adjusted.
+  and refusal-code assertions. The duplication gate remains red
+  against ceilings of 5.34% filtered / extra 668 (repeated blocks
+  0): currently 10.42% / extra 3815, down from 10.84% / extra 4038
+  before this round. (The 12.48% / extra 3277 figures in the 0.6.0
+  entry are that release's historical measurement, not the current
+  state.) Ceilings were not raised; the gate is reported red, not
+  adjusted.
 
 ### Fixed
 
