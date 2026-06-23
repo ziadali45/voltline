@@ -94,7 +94,7 @@ def set_state_of_charge(conn: sqlite3.Connection, unit_id: int, *, actor: str,
     with transaction(conn):
         load_in_status(conn, "storage_unit", unit_id, ("commissioning", "online", "offline"),
                     f"cannot measure state of charge on storage_unit {unit_id} while it"
-                    " is" " {status} (allowed: commissioning, online, offline)",
+                    " is {status} (allowed: commissioning, online, offline)",
                     code="invalid_state")
         return apply(conn, "storage_unit", unit_id, actor, state_of_charge_pct=state_of_charge_pct)
 
@@ -168,7 +168,7 @@ def complete_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
     with transaction(conn):
         dispatch = load_in_status(conn, "storage_dispatch", dispatch_id, ("scheduled", "running"),
                     f"cannot complete dispatch storage_dispatch {dispatch_id} while it"
-                    " is" " {status} (allowed: scheduled, running)", code="invalid_state")
+                    " is {status} (allowed: scheduled, running)", code="invalid_state")
         unit_id = as_int(dispatch, "storage_unit_id")
         unit = load(conn, "storage_unit", unit_id)
         capacity_mwh = as_int(unit, "capacity_kwh") * 1_000_000
@@ -223,7 +223,7 @@ def retire_certificate(conn: sqlite3.Connection, certificate_id: int, *,
     with transaction(conn):
         certificate = load_in_status(conn, "renewable_certificate", certificate_id, ("issued",),
                     f"cannot retire certificate renewable_certificate {certificate_id} while it"
-                    " is" " {status} (allowed: issued)", code="invalid_state")
+                    " is {status} (allowed: issued)", code="invalid_state")
         if retired_on.isoformat() < as_str(certificate, "period_start"):
             raise ConflictError(
                 f"certificate {certificate_id} retired {retired_on} before"
@@ -241,7 +241,7 @@ def transfer_certificate(conn: sqlite3.Connection, certificate_id: int, *,
     return move_record(conn, "renewable_certificate", certificate_id, actor, ("issued",),
                 "transferred",
                 f"cannot transfer certificate renewable_certificate {certificate_id} while it"
-                " is" " {status} (allowed: issued)", code="invalid_state",
+                " is {status} (allowed: issued)", code="invalid_state",
                 transferred_to=transferred_to)
 
 

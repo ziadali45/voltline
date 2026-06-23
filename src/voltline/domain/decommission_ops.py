@@ -102,7 +102,7 @@ def record_restoration(conn: sqlite3.Connection, project_id: int, *,
         project = load_in_status(conn, "decommission_project", project_id,
                                  ("in_progress", "restored"),
                                  f"cannot restore decommission_project {project_id} while it"
-                                 " is" " {status} (allowed: in_progress, restored)",
+                                 " is {status} (allowed: in_progress, restored)",
                                  code="invalid_state")
         restoration = insert(
             conn, "site_restoration", actor,

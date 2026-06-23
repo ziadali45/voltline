@@ -134,7 +134,7 @@ def mark_under_review(conn: sqlite3.Connection, dispute_id: int, *, actor: str) 
     with transaction(conn):
         load_in_status(conn, "payment_dispute", dispute_id, ("opened",),
                        f"cannot send to review payment_dispute {dispute_id} while it"
-                       " is" " {status} (allowed: opened)", code="invalid_state")
+                       " is {status} (allowed: opened)", code="invalid_state")
         evidence = conn.execute(
             "SELECT COUNT(*) AS n FROM dispute_evidence"
             " WHERE payment_dispute_id = ?", (dispute_id,)).fetchone()
@@ -203,7 +203,7 @@ def resolve_dispute(conn: sqlite3.Connection, dispute_id: int, *, actor: str,
     with transaction(conn):
         dispute = load_in_status(conn, "payment_dispute", dispute_id, ("under_review",),
                                  f"cannot resolve payment_dispute {dispute_id} while it"
-                                 " is" " {status} (allowed: under_review)", code="invalid_state")
+                                 " is {status} (allowed: under_review)", code="invalid_state")
         if outcome == "lost":
             _claw_back(conn, actor, dispute)
         return apply(conn, "payment_dispute", dispute_id, actor,
