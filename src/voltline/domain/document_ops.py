@@ -58,7 +58,7 @@ def add_version(conn: sqlite3.Connection, document_id: int, *,
     with transaction(conn):
         load_in_status(conn, "document_record", document_id, ("draft", "current"),
                        f"cannot add versions to document_record {document_id} while it"
-                       " is" " {status} (allowed: draft, current)", code="invalid_state")
+                       " is {status} (allowed: draft, current)", code="invalid_state")
         row = conn.execute(
             "SELECT COALESCE(MAX(version), 0) AS latest"
             " FROM document_versions WHERE document_record_id = ?",
@@ -76,7 +76,7 @@ def approve_version(conn: sqlite3.Connection, version_id: int, *,
     with transaction(conn):
         version = load_in_status(conn, "document_version", version_id, ("draft",),
                                  f"cannot approve document_version {version_id} while it"
-                                 " is" " {status} (allowed: draft)", code="invalid_state")
+                                 " is {status} (allowed: draft)", code="invalid_state")
         document_id = as_int(version, "document_record_id")
         previous = conn.execute(
             "SELECT id FROM document_versions"

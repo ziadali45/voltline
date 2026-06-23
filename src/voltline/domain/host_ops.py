@@ -116,7 +116,7 @@ def generate_statement(conn: sqlite3.Connection, agreement_id: int, *,
     with transaction(conn):
         agreement = load_in_status(conn, "host_agreement", agreement_id, ("active", "suspended"),
                     f"cannot generate statements for host_agreement {agreement_id} while it"
-                    " is" " {status} (allowed: active, suspended)", code="invalid_state")
+                    " is {status} (allowed: active, suspended)", code="invalid_state")
         if period_start.isoformat() < as_str(agreement, "starts_on") \
                 or period_end.isoformat() > as_str(agreement, "ends_on"):
             raise ValidationError(
@@ -186,7 +186,7 @@ def resolve_statement_dispute(conn: sqlite3.Connection, statement_id: int, *, ac
     with transaction(conn):
         load_in_status(conn, "host_statement", statement_id, ("disputed",),
                     f"cannot resolve the dispute on host_statement {statement_id} while it"
-                    " is" " {status} (allowed: disputed)", code="invalid_state")
+                    " is {status} (allowed: disputed)", code="invalid_state")
         return apply(conn, "host_statement", statement_id, actor,
                      status="issued", dispute_reason=None)
 

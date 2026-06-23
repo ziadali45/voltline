@@ -117,7 +117,7 @@ def allocate_seat(conn: sqlite3.Connection, licence_id: int, *,
     with transaction(conn):
         licence = load_in_status(conn, "software_licence", licence_id, ("active", "expiring"),
                     f"cannot allocate seats on software_licence {licence_id} while it"
-                    " is" " {status} (allowed: active, expiring)", code="invalid_state")
+                    " is {status} (allowed: active, expiring)", code="invalid_state")
         used = as_int(licence, "seats_used") + seats
         refuse_when(used > as_int(licence, "seats_total"), "licence seats exhausted",
                     code="seats_exhausted")
