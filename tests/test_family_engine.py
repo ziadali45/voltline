@@ -192,3 +192,51 @@ def test_shared_value_guards() -> None:
                                    "window", code="bad_window", strict=True)):
         with pytest.raises(Refused):
             call()
+
+
+def test_period_trend_compares_equal_windows(conn: sqlite3.Connection,
+                                              network: Net) -> None:
+    from voltline.domain.family import period_trend
+
+    door = _door(conn, network)
+    _service(conn, door, "pass", date(2026, 11, 15))
+    _service(conn, door, "failed", date(2026, 12, 10))
+    _service(conn, door, "pass", date(2026, 12, 20))
+
+    def report(c: sqlite3.Connection, start: date, end: date) -> Record:
+        return family_report(c, start, end, "automatic_door", "door_service",
+                             child_group="result", child_date="serviced_on",
+                             count_key="door_count", good_status="working",
+                             permille_key="working_permille",
+                             child_count_key="service_count")
+
+    trend = period_trend(conn, *DECEMBER, report)
+    assert trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert trend["period_days"] == 31
+    assert trend["service_count_current"] == 2
+    assert trend["service_count_previous"] == 1
+    assert trend["service_count_delta"] == 1
+    assert trend["door_count_delta"] == 0
+    assert trend["metrics_up"] >= 1
+    assert trend["metrics_flat"] >= 1
+
+
+def test_period_trend_nested_tally_and_refusal(conn: sqlite3.Connection) -> None:
+    from voltline.domain.family import period_trend
+
+    def report(c: sqlite3.Connection, start: date, end: date) -> Record:
+        december = start.month == 12
+        return {"period": [start.isoformat(), end.isoformat()],
+                "by_status": {"open": 3 if december else 1,
+                              "closed": 0 if december else 2},
+                "flag": december, "label": "x"}
+
+    trend = period_trend(conn, *DECEMBER, report)
+    assert trend["by_status_open_delta"] == 2
+    assert trend["by_status_closed_delta"] == -2
+    assert "flag_delta" not in trend
+    assert trend["metrics_up"] == 0
+    with pytest.raises(ValidationError) as refusal:
+        period_trend(conn, date(2026, 12, 31), date(2026, 12, 1), report)
+    assert refusal.value.code == "bad_period"
