@@ -169,6 +169,16 @@ def refuse_when(condition: bool, message: str, *, code: str,
         raise error(message, code=code)
 
 
+def refuse_invalid(condition: bool, message: str, *, code: str) -> None:
+    """Refuse unusable input: ``refuse_when`` as a ValidationError.
+
+    Date-order, amount and window guards are input faults (exit 2),
+    not state conflicts; naming that once stops every family
+    spelling out the error class beside its code.
+    """
+    refuse_when(condition, message, code=code, error=ValidationError)
+
+
 _RowT = TypeVar("_RowT")
 
 

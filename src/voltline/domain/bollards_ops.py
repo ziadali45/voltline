@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import require_choice, require_text
-from voltline.domain.family import create_child, family_report
+from voltline.domain.family import create_child, family_report, period_trend
 from voltline.specs_bollards import BOLLARD_KINDS, STRIKE_SEVERITIES
 from voltline.store import Record
 
@@ -40,3 +40,12 @@ def bollards_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                          good_status="sound", permille_key="sound_permille",
                          child_count_key="strike_count",
                          child_sums=(("repair_cost_cents", "repair_cost_cents"),))
+
+
+def bollards_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Bollards trend against the previous equal period.
+
+    The bollards metrics for ``start``..``end`` beside the equal
+    window before it, one delta per bollards metric.
+    """
+    return period_trend(conn, start, end, bollards_report)
