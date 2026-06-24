@@ -15,10 +15,10 @@ from voltline.domain.family import (
     due_listing,
     load_in_status,
     move_record,
-    refuse_when,
+    period_trend,
+    refuse_invalid,
     tally_grouped,
 )
-from voltline.errors import ValidationError
 from voltline.money import round_ratio
 from voltline.specs_accessibility import SEVERITIES
 from voltline.store import Record, transaction
@@ -37,8 +37,7 @@ def schedule_audit(conn: sqlite3.Connection, *, actor: str, site_id: int, audito
 def complete_audit(conn: sqlite3.Connection, audit_id: int, *, actor: str, completed_on: date,
                    score: int) -> Record:
     """Complete an audit with its accessibility score."""
-    refuse_when(not 0 <= score <= 100, "score sits outside 0..100", code="bad_audit_score",
-                error=ValidationError)
+    refuse_invalid(not 0 <= score <= 100, "score sits outside 0..100", code="bad_audit_score")
     return move_record(conn, "accessibility_audit", audit_id, actor, ("scheduled",), "completed",
                        f"cannot complete accessibility_audit {audit_id} while it is"
                        " {status} (allowed: scheduled)", code="invalid_state",
@@ -96,3 +95,12 @@ def accessibility_report(conn: sqlite3.Connection, start: date, end: date) -> Re
             "mean_score": round_ratio(int(audit["total"]), count) if count else 0,
             "barriers_by_severity": tally_grouped(barriers, "severity"),
             "barriers_by_status": tally_grouped(barriers, "status")}
+
+
+def accessibility_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Accessibility trend against the previous equal period.
+
+    The accessibility metrics for ``start``..``end`` beside the equal
+    window before it, one delta per accessibility metric.
+    """
+    return period_trend(conn, start, end, accessibility_report)

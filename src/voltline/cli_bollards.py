@@ -20,4 +20,7 @@ BOLLARDS_VERBS: tuple[Verb, ...] = (
     period_verb("bollard", "report",
                 "bollard strikes in a period",
                 bollards_ops.bollards_report),
+    period_verb("bollard", "trend",
+                "bollards trend vs previous period",
+                bollards_ops.bollards_trend),
 )

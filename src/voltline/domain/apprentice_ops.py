@@ -18,8 +18,12 @@ from voltline.domain.common import (
     rows_sum,
     rows_total,
 )
-from voltline.domain.family import create_child, load_in_status, refuse_when
-from voltline.errors import ValidationError
+from voltline.domain.family import (
+    create_child,
+    load_in_status,
+    period_trend,
+    refuse_invalid,
+)
 from voltline.money import round_ratio
 from voltline.queries import grouped_rows
 from voltline.specs_apprentice import MODULE_RESULTS
@@ -43,8 +47,8 @@ def enrol_apprentice(conn: sqlite3.Connection, *, actor: str, name: str, cohort:
 def start_placement(conn: sqlite3.Connection, *, actor: str, apprentice_id: int, site_id: int,
                     starts_on: date, ends_on: date) -> Record:
     """Place an apprentice at a site."""
-    refuse_when(ends_on < starts_on, "placement ends before it starts",
-                code="bad_placement_window", error=ValidationError)
+    refuse_invalid(ends_on < starts_on, "placement ends before it starts",
+                code="bad_placement_window")
     with transaction(conn):
         load_in_status(conn, "apprentice", apprentice_id, ("enrolled", "placed"),
                        f"cannot place apprentice {apprentice_id} while it is"
@@ -60,8 +64,7 @@ def assess_module(conn: sqlite3.Connection, *, actor: str, apprentice_id: int, m
                   result: str, score: int, assessed_on: date) -> Record:
     """Assess a module; qualifying needs enough passes."""
     require_choice(result, MODULE_RESULTS, "module result", code="bad_module_result")
-    refuse_when(not 0 <= score <= 100, "score must be 0 to 100", code="bad_module_score",
-                error=ValidationError)
+    refuse_invalid(not 0 <= score <= 100, "score must be 0 to 100", code="bad_module_score")
     with transaction(conn):
         assessment = create_child(
             conn, actor, "module_assessment", "apprentice", apprentice_id, "apprentice_id",
@@ -89,3 +92,12 @@ def apprentice_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
             "qualified_count": rows_share(apprentices, "status", "qualified"),
             "module_count": assessed, "pass_permille": permille_of(passed, assessed),
             "mean_score": round_ratio(rows_sum(modules, "score"), assessed) if assessed else 0}
+
+
+def apprentice_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Apprentice trend against the previous equal period.
+
+    The apprentice metrics for ``start``..``end`` beside the equal
+    window before it, one delta per apprentice metric.
+    """
+    return period_trend(conn, start, end, apprentice_report)

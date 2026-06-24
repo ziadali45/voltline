@@ -15,8 +15,13 @@ from voltline.domain.common import (
     rows_share,
     rows_total,
 )
-from voltline.domain.family import create_child, load_in_status, refuse_when, require_unique
-from voltline.errors import ValidationError
+from voltline.domain.family import (
+    create_child,
+    load_in_status,
+    period_trend,
+    refuse_invalid,
+    require_unique,
+)
 from voltline.queries import grouped_rows
 from voltline.store import Record, transaction
 
@@ -24,8 +29,8 @@ from voltline.store import Record, transaction
 def store_box(conn: sqlite3.Connection, *, actor: str, box_code: str, contents: str,
               location: str, stored_on: date, destroy_after: date) -> Record:
     """Store an archive box offsite."""
-    refuse_when(destroy_after <= stored_on, "destruction must follow storage",
-                code="bad_archive_window", error=ValidationError)
+    refuse_invalid(destroy_after <= stored_on, "destruction must follow storage",
+                code="bad_archive_window")
     named_box = require_text(box_code, "a box needs its code", code="blank_box_code")
     with transaction(conn):
         require_unique(conn, "archive_box", "box code already used", code="box_code_taken",
@@ -85,3 +90,12 @@ def archive_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     total = rows_total(retrievals)
     return {"period": period, "box_count": rows_total(boxes), "retrieval_count": total,
             "returned_permille": permille_of(rows_share(retrievals, "status", "returned"), total)}
+
+
+def archive_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Archive trend against the previous equal period.
+
+    The archive metrics for ``start``..``end`` beside the equal
+    window before it, one delta per archive metric.
+    """
+    return period_trend(conn, start, end, archive_report)

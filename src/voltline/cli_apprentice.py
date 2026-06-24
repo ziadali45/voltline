@@ -24,4 +24,7 @@ APPRENTICE_VERBS: tuple[Verb, ...] = (
              arg("--score", int, required=True), arg("--assessed-on", date_arg, required=True))),
     period_verb("apprentice", "report", "apprentices in a period",
                 apprentice_ops.apprentice_report),
+    period_verb("apprentice", "trend",
+                "apprentice trend vs previous period",
+                apprentice_ops.apprentice_trend),
 )
