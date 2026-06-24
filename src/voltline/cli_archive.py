@@ -23,4 +23,7 @@ ARCHIVE_VERBS: tuple[Verb, ...] = (
                archive_ops.destroy_due),
     period_verb("archive-box", "report", "archive in a period",
                 archive_ops.archive_report),
+    period_verb("archive-box", "trend",
+                "archive trend vs previous period",
+                archive_ops.archive_trend),
 )

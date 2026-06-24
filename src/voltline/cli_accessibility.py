@@ -36,4 +36,7 @@ ACCESSIBILITY_VERBS: tuple[Verb, ...] = (
     period_verb("accessibility-audit", "report",
                 "audits and barriers in a period",
                 accessibility_ops.accessibility_report),
+    period_verb("accessibility-audit", "trend",
+                "accessibility trend vs previous period",
+                accessibility_ops.accessibility_trend),
 )
