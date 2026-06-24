@@ -14,8 +14,8 @@ families.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterable
-from datetime import date
+from collections.abc import Callable, Iterable
+from datetime import date, timedelta
 from typing import TypeVar
 
 from voltline.domain.common import (
@@ -26,6 +26,7 @@ from voltline.domain.common import (
     horizon_window,
     insert_fields,
     load,
+    period_pair,
     permille_of,
     rows_share,
     rows_sum,
@@ -240,3 +241,72 @@ def grouped_sum(rows: Iterable[sqlite3.Row], key: str, value: str, column: str) 
     measure; that arithmetic lives here once.
     """
     return sum(int(row[column]) for row in rows if row[key] == value)
+
+
+def _trend_int(value: object) -> int | None:
+    """The integer a report metric carries, or None for other shapes.
+
+    Booleans are refused as metrics: a flag flipping is not a count
+    moving, and ``isinstance(True, int)`` would otherwise report it
+    as one.
+    """
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value
+
+
+def period_trend(conn: sqlite3.Connection, start: date, end: date,
+                 report: Callable[[sqlite3.Connection, date, date], Record]) -> Record:
+    """A family report beside the equal-length period before it.
+
+    Every integer metric the report returns gains ``_current``,
+    ``_previous`` and ``_delta`` siblings; nested tallies (a status
+    mix) gain one delta per label, seeded from either period so a
+    label that appears or vanishes still moves. The previous window
+    is the same number of days ending the day before ``start``, so
+    a 31-day December compares against 31 days of November, never
+    a calendar month of a different length. ``metrics_up``,
+    ``metrics_down`` and ``metrics_flat`` count the top-level
+    integer metrics by direction; whether up is good stays with
+    the family, whose metrics mix counts, costs and permilles.
+    """
+    period = checked_period(start, end)
+    span_days = (end - start).days + 1
+    previous_end = start - timedelta(days=1)
+    previous_start = previous_end - timedelta(days=span_days - 1)
+    current = report(conn, start, end)
+    previous = report(conn, previous_start, previous_end)
+    trend: Record = {
+        "period": period,
+        "previous_period": period_pair(previous_start, previous_end),
+        "period_days": span_days,
+    }
+    up = down = flat = 0
+    for key, value in current.items():
+        if key in ("period", "previous_period"):
+            continue
+        metric = _trend_int(value)
+        if metric is not None:
+            before = _trend_int(previous.get(key)) or 0
+            trend[f"{key}_current"] = metric
+            trend[f"{key}_previous"] = before
+            trend[f"{key}_delta"] = metric - before
+            if metric > before:
+                up += 1
+            elif metric < before:
+                down += 1
+            else:
+                flat += 1
+            continue
+        if isinstance(value, dict):
+            before_map = previous.get(key)
+            labels = set(value) | (set(before_map) if isinstance(before_map, dict) else set())
+            for label in sorted(labels, key=str):
+                now_count = _trend_int(value.get(label)) or 0
+                was_count = (_trend_int(before_map.get(label)) or 0
+                             if isinstance(before_map, dict) else 0)
+                trend[f"{key}_{label}_delta"] = now_count - was_count
+    trend["metrics_up"] = up
+    trend["metrics_down"] = down
+    trend["metrics_flat"] = flat
+    return trend
