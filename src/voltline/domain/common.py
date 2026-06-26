@@ -489,12 +489,24 @@ def as_opt_str(record: Record, name: str) -> str | None:
     return None if record.get(name) is None else as_str(record, name)
 
 
+def status_message(verb: str, entity_name: str, record_id: object,
+                   allowed: tuple[str, ...]) -> str:
+    """The canonical status-refusal wording, ``{status}`` unfilled.
+
+    Every family refusal reads ``cannot <verb> <entity> <id> while
+    it is <status> (allowed: ...)``; the verb phrase is the only
+    part a call site owns, so the template lives here once and the
+    guard that knows the actual status fills it in.
+    """
+    return (f"cannot {verb} {entity_name} {record_id} while it is"
+            f" {{status}} (allowed: {', '.join(allowed)})")
+
+
 def require_status(record: Record, entity_name: str, allowed: tuple[str, ...], verb: str) -> str:
     status = as_str(record, "status")
     if status not in allowed:
         raise StateError(
-            f"cannot {verb} {entity_name} {record['id']} while it is {status}"
-            f" (allowed: {', '.join(allowed)})"
+            status_message(verb, entity_name, record["id"], allowed).format(status=status)
         )
     return status
 
