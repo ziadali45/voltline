@@ -39,8 +39,7 @@ def issue_credential(
         identifier, 'credential identifier must not be blank', code='blank_identifier')
     with transaction(conn):
         load_in_status(conn, "customer", customer_id, ("active",),
-                       f"cannot issue a credential to customer {customer_id} while it"
-                       " is {status} (allowed: active)", code="invalid_state")
+                       verb="issue a credential to")
         return insert(conn, "access_credential", actor,
             customer_id=customer_id, identifier=identifier.strip(), kind=kind,
             status="active", expires_on=expires_on.isoformat(), label=label)
@@ -48,8 +47,7 @@ def issue_credential(
 
 def block_credential(conn: sqlite3.Connection, credential_id: int, *, actor: str) -> Record:
     return move_record(conn, "access_credential", credential_id, actor, ("active",), "blocked",
-                       f"cannot block access_credential {credential_id} while it is" " {status}"
-                       " (allowed: active)", code="invalid_state")
+                       verb="block")
 
 
 def unblock_credential(conn: sqlite3.Connection, credential_id: int,
@@ -57,8 +55,7 @@ def unblock_credential(conn: sqlite3.Connection, credential_id: int,
     """Unblock a credential that has not passed its expiry date."""
     with transaction(conn):
         credential = load_in_status(conn, "access_credential", credential_id, ("blocked",),
-                                    f"cannot unblock access_credential {credential_id} while it"
-                                    " is {status} (allowed: blocked)", code="invalid_state")
+                                    verb="unblock")
         if as_str(credential, "expires_on") < today.isoformat():
             raise ConflictError(
                 f"credential {credential_id} expired"
@@ -71,8 +68,7 @@ def revoke_credential(conn: sqlite3.Connection, credential_id: int, *, actor: st
     """Revoke a credential and every live grant it holds, atomically."""
     with transaction(conn):
         load_in_status(conn, "access_credential", credential_id, ("active", "blocked", "expired"),
-                       f"cannot revoke access_credential {credential_id} while it is" " {status}"
-                       " (allowed: active, blocked, expired)", code="invalid_state")
+                       verb="revoke")
         cursor = conn.execute(
             "UPDATE access_grants SET status = 'revoked'"
             " WHERE access_credential_id = ?"
@@ -102,16 +98,13 @@ def grant_site_access(
             code="grant_window")
     with transaction(conn):
         credential = load_in_status(conn, "access_credential", access_credential_id, ("active",),
-                                    "cannot grant access for access_credential"
-                                    f" {access_credential_id} while it is" " {status} (allowed:"
-                                    " active)", code="invalid_state")
+                                    verb="grant access for")
         if as_str(credential, "expires_on") < starts_on.isoformat():
             raise ConflictError(
                 f"credential expires {credential['expires_on']} before"
                 f" the grant starts {starts_on}", code="credential_expired")
         load_in_status(conn, "site", site_id, ("planned", "active", "maintenance"),
-                       f"cannot grant access to site {site_id} while it is" " {status} (allowed:"
-                       " planned, active, maintenance)", code="invalid_state")
+                       verb="grant access to")
         refuse_if_exists(
             conn, "SELECT id FROM access_grants WHERE access_credential_id = ?"
             " AND site_id = ? AND status IN ('granted', 'suspended')"
@@ -129,20 +122,17 @@ def grant_site_access(
 
 def suspend_access_grant(conn: sqlite3.Connection, grant_id: int, *, actor: str) -> Record:
     return move_record(conn, "access_grant", grant_id, actor, ("granted",), "suspended",
-                       f"cannot suspend access_grant {grant_id} while it is" " {status} (allowed:"
-                       " granted)", code="invalid_state")
+                       verb="suspend")
 
 
 def reinstate_access_grant(conn: sqlite3.Connection, grant_id: int, *, actor: str) -> Record:
     return move_record(conn, "access_grant", grant_id, actor, ("suspended",), "granted",
-                       f"cannot reinstate access_grant {grant_id} while it is" " {status}"
-                       " (allowed: suspended)", code="invalid_state")
+                       verb="reinstate")
 
 
 def revoke_access_grant(conn: sqlite3.Connection, grant_id: int, *, actor: str) -> Record:
     return move_record(conn, "access_grant", grant_id, actor, ("granted", "suspended"), "revoked",
-                       f"cannot revoke access_grant {grant_id} while it is" " {status} (allowed:"
-                       " granted, suspended)", code="invalid_state")
+                       verb="revoke")
 
 
 def authorize_access(
