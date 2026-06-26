@@ -31,6 +31,7 @@ from voltline.domain.common import (
     rows_share,
     rows_sum,
     rows_total,
+    status_message,
 )
 from voltline.errors import StateError, ValidationError, VoltlineError
 from voltline.queries import due_rows, find_row, grouped_rows
@@ -142,10 +143,18 @@ def refuse_status(record: Record, forbidden: tuple[str, ...], message: str, *, c
 
 
 def load_in_status(conn: sqlite3.Connection, entity: str, record_id: int,
-                   allowed: tuple[str, ...], message: str, *, code: str) -> Record:
-    """Load a record and guard its status in one step; see guard_status."""
+                   allowed: tuple[str, ...], message: str = "", *,
+                   code: str = "invalid_state", verb: str = "") -> Record:
+    """Load a record and guard its status in one step; see guard_status.
+
+    With ``verb`` the canonical status message is derived from the
+    entity, id and allowed tuple already in the call; an explicit
+    ``message`` remains for refusals whose wording differs.
+    """
     record = load(conn, entity, record_id)
-    guard_status(record, allowed, message, code=code)
+    guard_status(record, allowed,
+                 message or status_message(verb, entity, record_id, allowed),
+                 code=code)
     return record
 
 
@@ -191,14 +200,16 @@ def require_row(row: _RowT | None, message: str, *, code: str) -> _RowT:
 
 def move_record(conn: sqlite3.Connection, entity: str, record_id: int,
                 actor: str, allowed: tuple[str, ...], target: str,
-                message: str, *, code: str, **values: object) -> Record:
+                message: str = "", *, code: str = "invalid_state",
+                verb: str = "", **values: object) -> Record:
     """Move one record to ``target`` under the family's status guard.
 
     Load, guard and write share one transaction; ``values`` carry
     the stamps the move records beside the new status.
     """
     with transaction(conn):
-        load_in_status(conn, entity, record_id, allowed, message, code=code)
+        load_in_status(conn, entity, record_id, allowed, message,
+                       code=code, verb=verb)
         return apply(conn, entity, record_id, actor, status=target, **values)
 
 
