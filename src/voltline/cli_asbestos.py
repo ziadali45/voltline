@@ -23,4 +23,7 @@ ASBESTOS_VERBS: tuple[Verb, ...] = (
     period_verb("asbestos-entry", "report",
                 "asbestos register in a period",
                 asbestos_ops.asbestos_report),
+    period_verb("asbestos-entry", "trend",
+                "asbestos trend vs previous period",
+                asbestos_ops.asbestos_trend),
 )
