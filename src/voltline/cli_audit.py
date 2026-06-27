@@ -57,4 +57,7 @@ AUDIT_VERBS: tuple[Verb, ...] = (
     period_verb("internal-audit", "report",
                 "findings raised and audits in a period",
                 audit_ops.audit_report),
+    period_verb("internal-audit", "trend",
+                "audit trend vs previous period",
+                audit_ops.audit_trend),
 )

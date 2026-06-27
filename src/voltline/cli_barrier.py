@@ -22,4 +22,7 @@ BARRIER_VERBS: tuple[Verb, ...] = (
                                  required=True))), period_verb("entry-barrier", "report",
                 "barrier events in a period",
                 barrier_ops.barrier_report),
+    period_verb("entry-barrier", "trend",
+                "barrier trend vs previous period",
+                barrier_ops.barrier_trend),
 )

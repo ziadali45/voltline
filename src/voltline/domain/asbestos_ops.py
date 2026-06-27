@@ -14,7 +14,7 @@ from voltline.domain.common import (
     rows_sum,
     rows_total,
 )
-from voltline.domain.family import create_child, move_record
+from voltline.domain.family import create_child, move_record, period_trend
 from voltline.queries import grouped_rows
 from voltline.specs_asbestos import RISK_RATINGS, SURVEY_KINDS
 from voltline.store import Record
@@ -40,8 +40,7 @@ def remove_entry(conn: sqlite3.Connection, entry_id: int, *, actor: str) -> Reco
     """Mark a registered material removed."""
     return move_record(conn, "asbestos_entry", entry_id, actor, ("present", "encapsulated"),
                        "removed",
-                       f"cannot remove asbestos_entry {entry_id} while it is"
-                       " {status} (allowed: present, encapsulated)", code="invalid_state")
+                       verb="remove")
 
 
 def record_survey(conn: sqlite3.Connection, *, actor: str, site_id: int, kind: str,
@@ -68,3 +67,12 @@ def asbestos_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     return {"period": register_period, "entry_count": total,
             "high_risk_permille": permille_of(rows_share(present, "risk", "high"), total),
             "survey_count": rows_total(surveys), "samples": rows_sum(surveys, "samples")}
+
+
+def asbestos_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Asbestos trend against the previous equal period.
+
+    The asbestos metrics for ``start``..``end`` beside the equal
+    window before it, one delta per asbestos metric.
+    """
+    return period_trend(conn, start, end, asbestos_report)
