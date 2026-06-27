@@ -15,8 +15,7 @@ from voltline.domain.common import (
     rows_share,
     rows_total,
 )
-from voltline.domain.family import create_child, refuse_when
-from voltline.errors import ValidationError
+from voltline.domain.family import create_child, period_trend, refuse_invalid
 from voltline.queries import grouped_rows
 from voltline.specs_barrier import BARRIER_KINDS, EVENT_KINDS
 from voltline.store import Record, transaction
@@ -35,9 +34,8 @@ def register_barrier(conn: sqlite3.Connection, *, actor: str, site_id: int, labe
 def set_barrier_status(conn: sqlite3.Connection, barrier_id: int, *, actor: str,
                        status: str) -> Record:
     """Move a barrier between working, fault and manual."""
-    refuse_when(status not in ("working", "fault", "manual"),
-                f"unknown barrier status {status!r}", code="bad_barrier_status",
-                error=ValidationError)
+    refuse_invalid(status not in ("working", "fault", "manual"),
+                f"unknown barrier status {status!r}", code="bad_barrier_status")
     with transaction(conn):
         load(conn, "entry_barrier", barrier_id)
         return apply(conn, "entry_barrier", barrier_id, actor, status=status)
@@ -48,9 +46,8 @@ def log_event(conn: sqlite3.Connection, barrier_id: int, *, actor: str, kind: st
     """Log a barrier access event."""
     require_choice(kind, EVENT_KINDS, "event kind", code="bad_event_kind")
     barrier = load(conn, "entry_barrier", barrier_id)
-    refuse_when(barrier["status"] == "fault" and kind != "denied",
-                "a faulted barrier only logs denied events", code="barrier_fault",
-                error=ValidationError)
+    refuse_invalid(barrier["status"] == "fault" and kind != "denied",
+                "a faulted barrier only logs denied events", code="barrier_fault")
     return create_child(conn, actor, "barrier_event", "entry_barrier", barrier_id,
                         "entry_barrier_id", kind=kind, plate=plate,
                         event_on=event_on.isoformat())
@@ -67,3 +64,12 @@ def barrier_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     return {"period": barrier_period, "barrier_count": rows_total(barriers),
             "event_count": total_events,
             "denied_permille": permille_of(denied, total_events)}
+
+
+def barrier_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Barrier trend against the previous equal period.
+
+    The barrier metrics for ``start``..``end`` beside the equal
+    window before it, one delta per barrier metric.
+    """
+    return period_trend(conn, start, end, barrier_report)

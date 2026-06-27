@@ -33,4 +33,7 @@ ASSET_VERBS: tuple[Verb, ...] = (
     period_verb("depreciation-run", "report",
                 "depreciation and disposals in a period",
                 asset_ops.asset_report),
+    period_verb("depreciation-run", "trend",
+                "asset trend vs previous period",
+                asset_ops.asset_trend),
 )

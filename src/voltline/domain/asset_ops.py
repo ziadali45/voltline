@@ -23,8 +23,7 @@ from voltline.domain.common import (
     require_text,
     rows_total,
 )
-from voltline.domain.family import load_in_status, refuse_when
-from voltline.errors import ValidationError
+from voltline.domain.family import load_in_status, period_trend, refuse_invalid, refuse_when
 from voltline.money import round_ratio
 from voltline.store import Record, transaction
 
@@ -41,10 +40,9 @@ def register_asset(conn: sqlite3.Connection, *, actor: str,
                                      "an asset says what it is",
                                      code="blank_description")
     require_positive_cents(cost_cents, "cost")
-    refuse_when(life_months < 1, "useful life is at least one month", code="bad_life_months",
-                error=ValidationError)
-    refuse_when(not (0 <= residual_cents < cost_cents), "residual must be below cost",
-                code="bad_residual", error=ValidationError)
+    refuse_invalid(life_months < 1, "useful life is at least one month", code="bad_life_months")
+    refuse_invalid(not (0 <= residual_cents < cost_cents), "residual must be below cost",
+                code="bad_residual")
     with transaction(conn):
         asset_site_id = None
         if site_id is not None:
@@ -78,15 +76,13 @@ def monthly_charge(asset: Record) -> int:
 def post_depreciation(conn: sqlite3.Connection, asset_id: int, *,
                       actor: str, period_month: date) -> Record:
     """Post one month of depreciation for an asset in service."""
-    refuse_when(period_month.day != 1, "period_month is the first of the month",
-                code="bad_period_month", error=ValidationError)
+    refuse_invalid(period_month.day != 1, "period_month is the first of the month",
+                code="bad_period_month")
     with transaction(conn):
         asset = load_in_status(conn, "fixed_asset", asset_id, ("in_service", "impaired"),
-                               f"cannot depreciate fixed_asset {asset_id} while it is" " {status}"
-                               " (allowed: in_service, impaired)", code="invalid_state")
-        refuse_when(period_month.isoformat() < str(asset["in_service_on"])[:8] + "01",
-                    "cannot depreciate before in-service", code="before_in_service",
-                    error=ValidationError)
+                               verb="depreciate")
+        refuse_invalid(period_month.isoformat() < str(asset["in_service_on"])[:8] + "01",
+                    "cannot depreciate before in-service", code="before_in_service")
         charge = monthly_charge(asset)
         refuse_when(charge == 0 and as_int(asset, "months_posted") >= as_int(asset, "life_months"),
                     f"asset {asset_id} is fully depreciated", code="fully_depreciated")
@@ -109,12 +105,10 @@ def impair_asset(conn: sqlite3.Connection, asset_id: int, *, actor: str,
     require_positive_cents(write_down_cents, "write-down")
     with transaction(conn):
         asset = load_in_status(conn, "fixed_asset", asset_id, ("in_service", "impaired"),
-                               f"cannot impair fixed_asset {asset_id} while it is" " {status}"
-                               " (allowed: in_service, impaired)", code="invalid_state")
+                               verb="impair")
         floor = as_int(asset, "residual_cents")
-        refuse_when(_book_value(asset) - write_down_cents < floor,
-                    "write-down would breach residual value", code="write_down_below_residual",
-                    error=ValidationError)
+        refuse_invalid(_book_value(asset) - write_down_cents < floor,
+                    "write-down would breach residual value", code="write_down_below_residual")
         return apply(conn, "fixed_asset", asset_id, actor,
                      status="impaired",
                      accumulated_cents=as_int(asset, "accumulated_cents")
@@ -125,12 +119,10 @@ def dispose_asset(conn: sqlite3.Connection, asset_id: int, *,
                   actor: str, disposed_on: date, proceeds_cents: int,
                   buyer: str | None = None) -> Record:
     """Dispose of an asset, recording gain or loss on book value."""
-    refuse_when(proceeds_cents < 0, "proceeds must not be negative", code="bad_proceeds",
-                error=ValidationError)
+    refuse_invalid(proceeds_cents < 0, "proceeds must not be negative", code="bad_proceeds")
     with transaction(conn):
         asset = load_in_status(conn, "fixed_asset", asset_id, ("in_service", "impaired"),
-                               f"cannot dispose fixed_asset {asset_id} while it is" " {status}"
-                               " (allowed: in_service, impaired)", code="invalid_state")
+                               verb="dispose")
         book = _book_value(asset)
         disposal = insert(conn, "asset_disposal", actor,
                           fixed_asset_id=asset_id, status="recorded",
@@ -202,3 +194,12 @@ def asset_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "disposals": int(disposals["n"]),
             "proceeds_cents": int(disposals["proceeds"]),
             "gain_loss_cents": int(disposals["gain_loss"])}
+
+
+def asset_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Asset trend against the previous equal period.
+
+    The asset metrics for ``start``..``end`` beside the equal
+    window before it, one delta per asset metric.
+    """
+    return period_trend(conn, start, end, asset_report)
