@@ -23,8 +23,13 @@ from voltline.domain.common import (
     require_text,
     rows_total,
 )
-from voltline.domain.family import load_in_status, move_record, refuse_when
-from voltline.errors import StateError, ValidationError
+from voltline.domain.family import (
+    load_in_status,
+    move_record,
+    period_trend,
+    refuse_invalid,
+)
+from voltline.errors import StateError
 from voltline.queries import grouped_rows
 from voltline.specs_battery import CHEMISTRIES
 from voltline.store import Record, transaction
@@ -50,8 +55,7 @@ def register_passport(conn: sqlite3.Connection, *, actor: str,
                       vehicle_id: int | None = None) -> Record:
     """Register a battery passport at manufacture health."""
     require_choice(chemistry, CHEMISTRIES, "chemistry", code="bad_chemistry")
-    refuse_when(capacity_mwh < 1, "capacity must be positive", code="bad_capacity",
-                error=ValidationError)
+    refuse_invalid(capacity_mwh < 1, "capacity must be positive", code="bad_capacity")
     battery_serial = require_text(serial, "a battery carries its serial",
                                   code="blank_battery_serial")
     with transaction(conn):
@@ -71,20 +75,15 @@ def record_health_test(conn: sqlite3.Connection, passport_id: int, *,
                        actor: str, tested_on: date, soh_permille: int,
                        cycle_count: int, tester: str) -> Record:
     """Record a health test, superseding the previous measurement."""
-    refuse_when(not (0 <= soh_permille <= 1000), "soh_permille must be 0..1000", code="bad_soh",
-                error=ValidationError)
-    refuse_when(cycle_count < 0, "cycle count must not be negative", code="bad_cycle_count",
-                error=ValidationError)
+    refuse_invalid(not (0 <= soh_permille <= 1000), "soh_permille must be 0..1000", code="bad_soh")
+    refuse_invalid(cycle_count < 0, "cycle count must not be negative", code="bad_cycle_count")
     test_tester = require_text(tester, "a test names its tester",
                                code="blank_tester")
     with transaction(conn):
         passport = load_in_status(conn, "battery_passport", passport_id, ("in_vehicle", "removed"),
-                                  f"cannot test battery_passport {passport_id} while it"
-                                  " is {status} (allowed: in_vehicle, removed)",
-                                  code="invalid_state")
-        refuse_when(cycle_count < as_int(passport, "cycle_count"),
-                    "cycle count cannot go backwards", code="cycles_regressed",
-                    error=ValidationError)
+                                  verb="test")
+        refuse_invalid(cycle_count < as_int(passport, "cycle_count"),
+                    "cycle count cannot go backwards", code="cycles_regressed")
         previous = conn.execute(
             "SELECT id FROM battery_health_tests"
             " WHERE battery_passport_id = ? AND status = 'recorded'"
@@ -105,8 +104,7 @@ def record_health_test(conn: sqlite3.Connection, passport_id: int, *,
 def remove_battery(conn: sqlite3.Connection, passport_id: int, *, actor: str) -> Record:
     """Remove a battery from its vehicle for assessment."""
     return move_record(conn, "battery_passport", passport_id, actor, ("in_vehicle",), "removed",
-                       f"cannot remove battery_passport {passport_id} while it is" " {status}"
-                       " (allowed: in_vehicle)", code="invalid_state", vehicle_id=None)
+                       verb="remove", vehicle_id=None)
 
 
 def repurpose_battery(conn: sqlite3.Connection, passport_id: int, *,
@@ -119,8 +117,7 @@ def repurpose_battery(conn: sqlite3.Connection, passport_id: int, *,
                                        code="blank_recipient")
     with transaction(conn):
         passport = load_in_status(conn, "battery_passport", passport_id, ("removed",),
-                                  f"cannot repurpose battery_passport {passport_id} while it"
-                                  " is {status} (allowed: removed)", code="invalid_state")
+                                  verb="repurpose")
         soh = as_int(passport, "soh_permille")
         if soh < DESTINATION_FLOOR[destination]:
             raise StateError(
@@ -142,8 +139,7 @@ def complete_repurpose(conn: sqlite3.Connection, repurpose_id: int, *,
                        actor: str, completed_on: date) -> Record:
     """Mark a repurposing assignment completed."""
     return move_record(conn, "battery_repurpose", repurpose_id, actor, ("assigned",), "completed",
-                       f"cannot complete battery_repurpose {repurpose_id} while it is" " {status}"
-                       " (allowed: assigned)", code="invalid_state",
+                       verb="complete",
                        completed_on=completed_on.isoformat())
 
 
@@ -218,3 +214,12 @@ def battery_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "assignments": rows_total(assignments),
             "by_destination": {row["destination"]: int(row["n"])
                                for row in assignments}}
+
+
+def battery_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Battery trend against the previous equal period.
+
+    The battery metrics for ``start``..``end`` beside the equal
+    window before it, one delta per battery metric.
+    """
+    return period_trend(conn, start, end, battery_report)

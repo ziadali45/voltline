@@ -41,4 +41,7 @@ BRAND_VERBS: tuple[Verb, ...] = (
                extra=(arg("--within-days", int, default=90),)),
     period_verb("trademark", "report",
                 "expiries in a period", brand_ops.brand_report),
+    period_verb("trademark", "trend",
+                "brand trend vs previous period",
+                brand_ops.brand_trend),
 )

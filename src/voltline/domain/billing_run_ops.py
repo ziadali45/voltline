@@ -33,7 +33,7 @@ from voltline.domain.common import (
     refuse_if_exists,
     require_text,
 )
-from voltline.domain.family import refuse_when
+from voltline.domain.family import period_trend, refuse_invalid, refuse_when
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, transaction
 from voltline.timeutil import UTC
@@ -60,9 +60,9 @@ def register_method(conn: sqlite3.Connection, *, actor: str, customer_id: int,
     token_reference = require_text(
         token_reference, "a stored method needs its gateway token reference",
         code="blank_token")
-    refuse_when(len(last4) != 4 or not last4.isdigit(),
+    refuse_invalid(len(last4) != 4 or not last4.isdigit(),
                 "last4 must be exactly the four digits a customer recognises, nothing more",
-                code="bad_last4", error=ValidationError)
+                code="bad_last4")
     if kind == "card" and (expiry_month is None or expiry_year is None):
         raise ValidationError("a stored card needs its expiry month and year",
                               code="missing_expiry")
@@ -168,8 +168,8 @@ def create_billing_run(conn: sqlite3.Connection, *, actor: str,
     invoice whose customer has none is skipped with that reason
     on the item, visible in the run instead of silently absent.
     """
-    refuse_when(period_end < period_start, "billing period ends before it starts",
-                code="bad_period", error=ValidationError)
+    refuse_invalid(period_end < period_start, "billing period ends before it starts",
+                code="bad_period")
     with transaction(conn):
         overlapping = conn.execute(
             "SELECT id FROM billing_runs WHERE status IN ('draft', 'collecting')"
@@ -242,9 +242,8 @@ def attempt_collection(conn: sqlite3.Connection, item_id: int, *, actor: str,
     An invoice already settled elsewhere is skipped, and a
     success against an expired or revoked method refuses.
     """
-    refuse_when(outcome not in ("success", "failure"),
-                f"outcome must be success or failure, not {outcome!r}", code="bad_outcome",
-                error=ValidationError)
+    refuse_invalid(outcome not in ("success", "failure"),
+                f"outcome must be success or failure, not {outcome!r}", code="bad_outcome")
     if outcome == "failure":
         failure_reason = require_text(
             failure_reason or "", "a failed attempt needs the gateway's reason",
@@ -391,3 +390,12 @@ def collection_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
             "collection_permille": permille_of(collected_value, due_value) if due_value else None,
             "failure_reasons": {str(row["failure_reason"]): int(row["n"])
                                 for row in failures}}
+
+
+def collection_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Collection trend against the previous equal period.
+
+    The collection metrics for ``start``..``end`` beside the equal
+    window before it, one delta per collection metric.
+    """
+    return period_trend(conn, start, end, collection_report)
