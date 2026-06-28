@@ -39,4 +39,7 @@ BATTERY_VERBS: tuple[Verb, ...] = (
     period_verb("battery-health-test", "report",
                 "health tests and assignments in a period",
                 battery_ops.battery_report),
+    period_verb("battery-health-test", "trend",
+                "battery trend vs previous period",
+                battery_ops.battery_trend),
 )

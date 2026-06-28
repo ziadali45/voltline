@@ -20,8 +20,13 @@ from voltline.domain.common import (
     require_text,
     rows_total,
 )
-from voltline.domain.family import load_in_status, move_record, refuse_when, require_unique
-from voltline.errors import ValidationError
+from voltline.domain.family import (
+    load_in_status,
+    move_record,
+    period_trend,
+    refuse_invalid,
+    require_unique,
+)
 from voltline.queries import due_rows, grouped_rows
 from voltline.store import Record, transaction
 
@@ -30,8 +35,8 @@ def file_trademark(conn: sqlite3.Connection, *, actor: str, mark: str,
                    jurisdiction: str, classes: str, filed_on: date,
                    expires_on: date) -> Record:
     """File a trade mark application."""
-    refuse_when(expires_on < filed_on, "a mark cannot expire before filing",
-                code="mark_expires_before_filed", error=ValidationError)
+    refuse_invalid(expires_on < filed_on, "a mark cannot expire before filing",
+                code="mark_expires_before_filed")
     mark_text = require_text(mark, "a mark states its text",
                              code="blank_mark")
     mark_jurisdiction = require_text(
@@ -50,19 +55,16 @@ def file_trademark(conn: sqlite3.Connection, *, actor: str, mark: str,
 def register_mark(conn: sqlite3.Connection, mark_id: int, *, actor: str) -> Record:
     """Mark an application registered."""
     return move_record(conn, "trademark", mark_id, actor, ("pending", "opposed"), "registered",
-                       f"cannot register trademark {mark_id} while it is" " {status} (allowed:"
-                       " pending, opposed)", code="invalid_state")
+                       verb="register")
 
 
 def renew_mark(conn: sqlite3.Connection, mark_id: int, *,
                actor: str, years: int = 10) -> Record:
     """Renew a registered mark from its current expiry."""
-    refuse_when(years < 1, "renewal is at least a year", code="bad_renewal_years",
-                error=ValidationError)
+    refuse_invalid(years < 1, "renewal is at least a year", code="bad_renewal_years")
     with transaction(conn):
         mark = load_in_status(conn, "trademark", mark_id, ("registered",),
-                              f"cannot renew trademark {mark_id} while it is" " {status} (allowed:"
-                              " registered)", code="invalid_state")
+                              verb="renew")
         expiry = date.fromisoformat(str(mark["expires_on"]))
         return apply(conn, "trademark", mark_id, actor,
                      expires_on=(expiry + timedelta( days=365 * years)).isoformat())
@@ -73,12 +75,11 @@ def register_domain(conn: sqlite3.Connection, *, actor: str,
                     registered_on: date, expires_on: date,
                     renewal_cents: int = 0) -> Record:
     """Record a domain registration."""
-    refuse_when(expires_on < registered_on, "a domain cannot expire before registration",
-                code="domain_expires_before_registered", error=ValidationError)
+    refuse_invalid(expires_on < registered_on, "a domain cannot expire before registration",
+                code="domain_expires_before_registered")
     domain_name = require_text(domain, "a registration names its "
                                "domain", code="blank_domain").lower()
-    refuse_when("." not in domain_name, "a domain contains a dot", code="bad_domain",
-                error=ValidationError)
+    refuse_invalid("." not in domain_name, "a domain contains a dot", code="bad_domain")
     domain_registrar = require_text(
         registrar, "a registration names its registrar",
         code="blank_registrar")
@@ -95,12 +96,10 @@ def register_domain(conn: sqlite3.Connection, *, actor: str,
 def renew_domain(conn: sqlite3.Connection, domain_id: int, *,
                  actor: str, years: int = 1) -> Record:
     """Renew a domain from its current expiry."""
-    refuse_when(years < 1, "renewal is at least a year", code="bad_renewal_years",
-                error=ValidationError)
+    refuse_invalid(years < 1, "renewal is at least a year", code="bad_renewal_years")
     with transaction(conn):
         domain = load_in_status(conn, "domain_registration", domain_id, ("active", "expiring"),
-                                f"cannot renew domain_registration {domain_id} while it"
-                                " is {status} (allowed: active, expiring)", code="invalid_state")
+                                verb="renew")
         expiry = date.fromisoformat(str(domain["expires_on"]))
         return apply(conn, "domain_registration", domain_id, actor,
                      status="active", expires_on=(expiry + timedelta(
@@ -112,10 +111,10 @@ def licence_brand(conn: sqlite3.Connection, *, actor: str,
                   royalty_bps: int = 0,
                   trademark_id: int | None = None) -> Record:
     """Draft a brand licence for a partner."""
-    refuse_when(ends_on < starts_on, "a licence cannot end before it starts",
-                code="licence_ends_before_start", error=ValidationError)
-    refuse_when(not (0 <= royalty_bps <= 10000), "royalty sits outside 0..10000 bps",
-                code="bad_royalty_bps", error=ValidationError)
+    refuse_invalid(ends_on < starts_on, "a licence cannot end before it starts",
+                code="licence_ends_before_start")
+    refuse_invalid(not (0 <= royalty_bps <= 10000), "royalty sits outside 0..10000 bps",
+                code="bad_royalty_bps")
     named_licensee = require_text(licensee, "a licence names licensee",
                                   code="blank_licensee")
     with transaction(conn):
@@ -133,8 +132,7 @@ def licence_brand(conn: sqlite3.Connection, *, actor: str,
 def activate_licence(conn: sqlite3.Connection, licence_id: int, *, actor: str) -> Record:
     """Activate a drafted licence."""
     return move_record(conn, "licence_agreement", licence_id, actor, ("draft",), "active",
-                       f"cannot activate licence_agreement {licence_id} while it is" " {status}"
-                       " (allowed: draft)", code="invalid_state")
+                       verb="activate")
 
 
 def renewals_due(conn: sqlite3.Connection, today: date, *, within_days: int = 90) -> Record:
@@ -166,3 +164,12 @@ def brand_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                                       int(row["n"]) for row in marks},
             "domain_count": int(domains["n"]),
             "renewal_cents": int(domains["cents"])}
+
+
+def brand_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Brand trend against the previous equal period.
+
+    The brand metrics for ``start``..``end`` beside the equal
+    window before it, one delta per brand metric.
+    """
+    return period_trend(conn, start, end, brand_report)

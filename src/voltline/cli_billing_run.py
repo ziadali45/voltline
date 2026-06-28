@@ -53,4 +53,7 @@ BILLING_RUN_VERBS: tuple[Verb, ...] = (
     period_verb("billing-run", "report",
                 "collection rate and failure reasons across runs",
                 billing_run_ops.collection_report),
+    period_verb("billing-run", "trend",
+                "collection trend vs previous period",
+                billing_run_ops.collection_trend),
 )
