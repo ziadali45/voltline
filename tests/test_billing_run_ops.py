@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, issued_invoice, make
+from conftest import ACTOR, DECEMBER, issued_invoice, make, run_json
 from voltline.domain import billing_run_ops
-from voltline.errors import StateError, ValidationError
+from voltline.errors import StateError, ValidationError, VoltlineError
 from voltline.specs import get_entity
 from voltline.store import Record, get_record, rid
 
@@ -227,3 +228,35 @@ def test_run_lifecycle_guards_and_collection_report(
         conn, date(2026, 1, 1), date(2026, 1, 31))
     assert empty["runs"] == 0
     assert empty["collection_permille"] is None
+
+
+def test_collection_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    collection_trend = billing_run_ops.collection_trend(conn, *DECEMBER)
+    assert collection_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert collection_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert collection_trend["period_days"] == 31
+    assert collection_trend["runs_current"] == 0
+    assert collection_trend["runs_delta"] == 0
+    assert collection_trend["completed_runs_current"] == 0
+    assert collection_trend["completed_runs_delta"] == 0
+    assert collection_trend["items_current"] == 0
+    assert collection_trend["items_delta"] == 0
+    assert collection_trend["metrics_up"] == 0
+    assert collection_trend["metrics_down"] == 0
+    assert collection_trend["metrics_flat"] == 6
+
+
+def test_collection_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as collection_trend_refusal:
+        billing_run_ops.collection_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert collection_trend_refusal.value.code == "bad_period"
+
+
+def test_collection_trend_cli(db_path: Path) -> None:
+    collection_trend_code, collection_trend_payload, collection_trend_err = run_json(
+        db_path, "billing-run", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert collection_trend_code == 0, collection_trend_err
+    assert isinstance(collection_trend_payload, dict)
+    assert collection_trend_payload["period_days"] == 31
+    assert collection_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert collection_trend_payload["metrics_flat"] == 6
