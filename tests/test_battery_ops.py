@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, DECEMBER, cli_json, make
+from conftest import ACTOR, DECEMBER, cli_json, make, run_json
 from voltline.domain import battery_ops
-from voltline.errors import StateError, ValidationError
+from voltline.errors import StateError, ValidationError, VoltlineError
 from voltline.store import Record, rid
 
 
@@ -114,3 +114,35 @@ def test_battery_guards_and_grades(conn: sqlite3.Connection, network: dict[str, 
         conn, rid(passport), actor=ACTOR, destination="recycling",
         recipient="MetalCo", assigned_on=date(2026, 12, 5))
     assert recycled["destination"] == "recycling"
+
+
+def test_battery_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    battery_trend = battery_ops.battery_trend(conn, *DECEMBER)
+    assert battery_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert battery_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert battery_trend["period_days"] == 31
+    assert battery_trend["tests_current"] == 0
+    assert battery_trend["tests_delta"] == 0
+    assert battery_trend["below_vehicle_grade_current"] == 0
+    assert battery_trend["below_vehicle_grade_delta"] == 0
+    assert battery_trend["assignments_current"] == 0
+    assert battery_trend["assignments_delta"] == 0
+    assert battery_trend["metrics_up"] == 0
+    assert battery_trend["metrics_down"] == 0
+    assert battery_trend["metrics_flat"] == 3
+
+
+def test_battery_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as battery_trend_refusal:
+        battery_ops.battery_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert battery_trend_refusal.value.code == "bad_period"
+
+
+def test_battery_trend_cli(db_path: Path) -> None:
+    battery_trend_code, battery_trend_payload, battery_trend_err = run_json(
+        db_path, "battery-health-test", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert battery_trend_code == 0, battery_trend_err
+    assert isinstance(battery_trend_payload, dict)
+    assert battery_trend_payload["period_days"] == 31
+    assert battery_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert battery_trend_payload["metrics_flat"] == 3
