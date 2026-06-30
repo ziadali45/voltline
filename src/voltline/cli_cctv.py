@@ -23,4 +23,7 @@ CCTV_VERBS: tuple[Verb, ...] = (
     period_verb("cctv-camera", "report",
                 "CCTV requests in a period",
                 cctv_ops.cctv_report),
+    period_verb("cctv-camera", "trend",
+                "cctv trend vs previous period",
+                cctv_ops.cctv_trend),
 )

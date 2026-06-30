@@ -32,11 +32,12 @@ from voltline.domain.common import (
 from voltline.domain.family import (
     load_in_status,
     move_record,
+    period_trend,
+    refuse_invalid,
     refuse_when,
     require_row,
     tally_grouped,
 )
-from voltline.errors import ValidationError
 from voltline.money import round_ratio
 from voltline.queries import grouped_rows
 from voltline.specs_carbon import FACTOR_SOURCES, PROJECT_TYPES
@@ -46,9 +47,9 @@ from voltline.store import Record, transaction
 def _country(value: str) -> str:
     country = require_text(value, "a country code is required",
                            code="blank_country_code").upper()
-    refuse_when(len(country) != 2 or not country.isalpha(),
+    refuse_invalid(len(country) != 2 or not country.isalpha(),
                 f"country code {value!r} is not two letters",
-                code="bad_country_code", error=ValidationError)
+                code="bad_country_code")
     return country
 
 
@@ -58,9 +59,8 @@ def register_factor(conn: sqlite3.Connection, *, actor: str, country_code: str, 
     """Register a dated emission factor; windows never overlap."""
     country = _country(country_code)
     require_choice(source, FACTOR_SOURCES, "factor source", code="bad_factor_source")
-    refuse_when(not 0 <= grams_co2e_per_kwh <= 5000,
-                "grams per kWh sits outside 0..5000", code="bad_factor_grams",
-                error=ValidationError)
+    refuse_invalid(not 0 <= grams_co2e_per_kwh <= 5000,
+                "grams per kWh sits outside 0..5000", code="bad_factor_grams")
     if ends_on is not None:
         require_window(starts_on, ends_on, "a factor cannot end before it starts",
                        code="factor_ends_before_start")
@@ -82,11 +82,10 @@ def end_factor(conn: sqlite3.Connection, factor_id: int, *, actor: str, ends_on:
     """End a factor window when a successor factor takes over."""
     with transaction(conn):
         factor = load_in_status(conn, "emission_factor", factor_id, ("active",),
-                                f"cannot end emission_factor {factor_id} while it is"
-                                " {status} (allowed: active)", code="invalid_state")
-        refuse_when(ends_on.isoformat() < as_str(factor, "starts_on"),
+                                verb="end")
+        refuse_invalid(ends_on.isoformat() < as_str(factor, "starts_on"),
                     "a factor cannot end before it starts",
-                    code="factor_ends_before_start", error=ValidationError)
+                    code="factor_ends_before_start")
         return apply(conn, "emission_factor", factor_id, actor, status="ended",
                      ends_on=ends_on.isoformat())
 
@@ -184,23 +183,19 @@ def verify_project(conn: sqlite3.Connection, project_id: int, *, actor: str,
     reference = require_text(verification_ref, "verification carries its reference",
                              code="blank_verification_ref")
     return move_record(conn, "offset_project", project_id, actor, ("proposed",), "verified",
-                       f"cannot verify offset_project {project_id} while it is"
-                       " {status} (allowed: proposed)", code="invalid_state",
+                       verb="verify",
                        verification_ref=reference)
 
 
 def set_project_status(conn: sqlite3.Connection, project_id: int, *, actor: str,
                        status: str) -> Record:
     """Suspend, reinstate or close a verified offset project."""
-    refuse_when(status not in ("verified", "suspended", "closed"),
-                f"cannot move a project to {status!r}", code="bad_project_status",
-                error=ValidationError)
+    refuse_invalid(status not in ("verified", "suspended", "closed"),
+                f"cannot move a project to {status!r}", code="bad_project_status")
     with transaction(conn):
         project = load_in_status(conn, "offset_project", project_id,
                                  ("verified", "suspended", "closed"),
-                                 f"cannot move offset_project {project_id} while it is"
-                                 " {status} (allowed: verified, suspended, closed)",
-                                 code="invalid_state")
+                                 verb="move")
         current = as_str(project, "status")
         refuse_when(current == status, f"project {project_id} is already {status}",
                     code="project_unchanged")
@@ -212,12 +207,11 @@ def set_project_status(conn: sqlite3.Connection, project_id: int, *, actor: str,
 def purchase_offsets(conn: sqlite3.Connection, project_id: int, *, actor: str,
                      kg_co2e: int) -> Record:
     """Add purchased kilograms to a verified project's balance."""
-    refuse_when(kg_co2e < 1, "a purchase is at least one kilogram",
-                code="bad_purchase_kg", error=ValidationError)
+    refuse_invalid(kg_co2e < 1, "a purchase is at least one kilogram",
+                code="bad_purchase_kg")
     with transaction(conn):
         project = load_in_status(conn, "offset_project", project_id, ("verified",),
-                                 f"cannot purchase from offset_project {project_id} while it is"
-                                 " {status} (allowed: verified)", code="invalid_state")
+                                 verb="purchase from")
         return apply(conn, "offset_project", project_id, actor,
                      purchased_kg=as_int(project, "purchased_kg") + kg_co2e)
 
@@ -229,12 +223,11 @@ def retire_offsets(conn: sqlite3.Connection, project_id: int, *, actor: str,
     checked_period(period_start, period_end)
     beneficiary = require_text(beneficiary, "a retirement names its beneficiary",
                                code="blank_beneficiary")
-    refuse_when(kg_co2e < 1, "a retirement is at least one kilogram",
-                code="bad_retirement_kg", error=ValidationError)
+    refuse_invalid(kg_co2e < 1, "a retirement is at least one kilogram",
+                code="bad_retirement_kg")
     with transaction(conn):
         project = load_in_status(conn, "offset_project", project_id, ("verified",),
-                                 f"cannot retire from offset_project {project_id} while it is"
-                                 " {status} (allowed: verified)", code="invalid_state")
+                                 verb="retire from")
         available = as_int(project, "purchased_kg") - as_int(project, "retired_kg")
         refuse_when(kg_co2e > available,
                     f"project {project_id} has {available} kg available, not {kg_co2e}",
@@ -254,8 +247,7 @@ def reverse_retirement(conn: sqlite3.Connection, retirement_id: int, *, actor: s
     grounds = require_text(reason, "reversing a retirement states why", code="blank_reversal")
     with transaction(conn):
         retirement = load_in_status(conn, "offset_retirement", retirement_id, ("recorded",),
-                                    f"cannot reverse offset_retirement {retirement_id} while"
-                                    " it is {status} (allowed: recorded)", code="invalid_state")
+                                    verb="reverse")
         project_id = as_int(retirement, "offset_project_id")
         project = load(conn, "offset_project", project_id)
         apply(conn, "offset_project", project_id, actor,
@@ -299,3 +291,12 @@ def carbon_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "by_project_type": {row["project_type"]: int(row["n"]) for row in recorded},
             "projects": int(projects["n"]), "purchased_kg": int(projects["purchased"]),
             "available_kg": int(projects["purchased"]) - int(projects["retired"])}
+
+
+def carbon_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Carbon trend against the previous equal period.
+
+    The carbon metrics for ``start``..``end`` beside the equal
+    window before it, one delta per carbon metric.
+    """
+    return period_trend(conn, start, end, carbon_report)

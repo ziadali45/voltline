@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date, timedelta
 
 from voltline.domain.common import as_int, load, require_choice, require_text
-from voltline.domain.family import create_child, family_report, move_record
+from voltline.domain.family import create_child, family_report, move_record, period_trend
 from voltline.specs_cctv import REQUESTER_KINDS
 from voltline.store import Record
 
@@ -38,8 +38,7 @@ def disclose_footage(conn: sqlite3.Connection, request_id: int, *, actor: str) -
     """Disclose requested footage."""
     return move_record(conn, "footage_request", request_id, actor, ("requested",),
                        "disclosed",
-                       f"cannot disclose footage_request {request_id} while it is"
-                       " {status} (allowed: requested)", code="invalid_state")
+                       verb="disclose")
 
 
 def cctv_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -49,3 +48,12 @@ def cctv_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                          count_key="camera_count", good_status="recording",
                          permille_key="recording_permille", child_count_key="request_count",
                          child_share=("expired_count", "expired"))
+
+
+def cctv_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Cctv trend against the previous equal period.
+
+    The cctv metrics for ``start``..``end`` beside the equal
+    window before it, one delta per cctv metric.
+    """
+    return period_trend(conn, start, end, cctv_report)

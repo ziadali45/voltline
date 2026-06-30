@@ -59,4 +59,7 @@ CALIBRATION_VERBS: tuple[Verb, ...] = (
     period_verb("meter-calibration", "report",
                 "calibration verdicts and error burden for a period",
                 calibration_ops.calibration_report),
+    period_verb("meter-calibration", "trend",
+                "calibration trend vs previous period",
+                calibration_ops.calibration_trend),
 )
