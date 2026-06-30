@@ -20,4 +20,7 @@ CANOPY_VERBS: tuple[Verb, ...] = (
     period_verb("charging-canopy", "report",
                 "canopy inspections in a period",
                 canopy_ops.canopy_report),
+    period_verb("charging-canopy", "trend",
+                "canopy trend vs previous period",
+                canopy_ops.canopy_trend),
 )
