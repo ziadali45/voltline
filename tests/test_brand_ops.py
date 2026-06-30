@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json, refusal_code
+from conftest import ACTOR, DECEMBER, cli_json, refusal_code, run_json
 from voltline.domain import brand_ops
-from voltline.errors import StateError
+from voltline.errors import StateError, VoltlineError
 from voltline.store import rid
 
 
@@ -52,3 +52,35 @@ def test_brand_cli(db_path: Path) -> None:
         "--jurisdiction", "EG", "--classes", "9,37",
         "--filed-on", "2026-01-01", "--expires-on", "2036-01-01")
     assert mark["status"] == "pending"
+
+
+def test_brand_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    brand_trend = brand_ops.brand_trend(conn, *DECEMBER)
+    assert brand_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert brand_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert brand_trend["period_days"] == 31
+    assert brand_trend["mark_count_current"] == 0
+    assert brand_trend["mark_count_delta"] == 0
+    assert brand_trend["domain_count_current"] == 0
+    assert brand_trend["domain_count_delta"] == 0
+    assert brand_trend["renewal_cents_current"] == 0
+    assert brand_trend["renewal_cents_delta"] == 0
+    assert brand_trend["metrics_up"] == 0
+    assert brand_trend["metrics_down"] == 0
+    assert brand_trend["metrics_flat"] == 3
+
+
+def test_brand_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as brand_trend_refusal:
+        brand_ops.brand_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert brand_trend_refusal.value.code == "bad_period"
+
+
+def test_brand_trend_cli(db_path: Path) -> None:
+    brand_trend_code, brand_trend_payload, brand_trend_err = run_json(
+        db_path, "trademark", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert brand_trend_code == 0, brand_trend_err
+    assert isinstance(brand_trend_payload, dict)
+    assert brand_trend_payload["period_days"] == 31
+    assert brand_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert brand_trend_payload["metrics_flat"] == 3
