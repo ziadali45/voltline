@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date, timedelta
 
 from voltline.domain.common import require_choice, require_text
-from voltline.domain.family import create_child, family_report
+from voltline.domain.family import create_child, family_report, period_trend
 from voltline.specs_canopy import CANOPY_KINDS, INSPECTION_RESULTS
 from voltline.store import Record
 
@@ -46,3 +46,12 @@ def canopy_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                          good_status="sound", permille_key="sound_permille",
                          child_count_key="inspection_count",
                          parent_sums=(("bays_covered", "bays_covered"),))
+
+
+def canopy_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Canopy trend against the previous equal period.
+
+    The canopy metrics for ``start``..``end`` beside the equal
+    window before it, one delta per canopy metric.
+    """
+    return period_trend(conn, start, end, canopy_report)

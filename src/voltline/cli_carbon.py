@@ -64,4 +64,7 @@ CARBON_VERBS: tuple[Verb, ...] = (
     period_verb("offset-retirement", "report",
                 "retirements and project balances in range",
                 carbon_ops.carbon_report),
+    period_verb("offset-retirement", "trend",
+                "carbon trend vs previous period",
+                carbon_ops.carbon_trend),
 )
