@@ -17,7 +17,7 @@ from voltline.domain.common import (
     rows_sum,
     rows_total,
 )
-from voltline.domain.family import create_child, load_in_status
+from voltline.domain.family import create_child, load_in_status, period_trend
 from voltline.money import round_ratio
 from voltline.specs_cleaning import FREQUENCIES
 from voltline.store import Record, transaction
@@ -45,8 +45,7 @@ def log_visit(conn: sqlite3.Connection, contract_id: int, *, actor: str, visit_o
     require_score(quality_score, "quality score must be 0 to 100", code="bad_quality_score")
     with transaction(conn):
         load_in_status(conn, "cleaning_contract", contract_id, ("active",),
-                       f"cannot log visits on cleaning_contract {contract_id} while it is"
-                       " {status} (allowed: active)", code="invalid_state")
+                       verb="log visits on")
         return insert(conn, "cleaning_visit", actor, cleaning_contract_id=contract_id,
                       status="done", visit_on=visit_on.isoformat(),
                       quality_score=quality_score)
@@ -66,3 +65,12 @@ def cleaning_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "mean_quality": round_ratio(rows_sum(done, "score"), done_count)
             if done_count else 0,
             "passing_permille": permille_of(rows_sum(done, "passing"), done_count)}
+
+
+def cleaning_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Cleaning trend against the previous equal period.
+
+    The cleaning metrics for ``start``..``end`` beside the equal
+    window before it, one delta per cleaning metric.
+    """
+    return period_trend(conn, start, end, cleaning_report)

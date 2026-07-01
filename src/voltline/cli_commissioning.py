@@ -41,6 +41,9 @@ COMMISSIONING_VERBS: tuple[Verb, ...] = (
     period_verb("commissioning-project", "report",
                 "acceptance throughput and first-time pass rate",
                 commissioning_ops.commissioning_report),
+    period_verb("commissioning-project", "trend",
+                "commissioning trend vs previous period",
+                commissioning_ops.commissioning_trend),
     Verb("site", "commissioning-history", "every acceptance project for a site",
          commissioning_ops.site_commissioning_history, actor=False, with_id=True),
 )
