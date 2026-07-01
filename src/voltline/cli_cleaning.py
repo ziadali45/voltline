@@ -21,4 +21,7 @@ CLEANING_VERBS: tuple[Verb, ...] = (
     period_verb("cleaning-visit", "report",
                 "cleaning visits in a period",
                 cleaning_ops.cleaning_report),
+    period_verb("cleaning-visit", "trend",
+                "cleaning trend vs previous period",
+                cleaning_ops.cleaning_trend),
 )

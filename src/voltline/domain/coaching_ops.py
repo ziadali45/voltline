@@ -24,10 +24,10 @@ from voltline.domain.family import (
     create_child,
     load_in_status,
     move_record,
-    refuse_when,
+    period_trend,
+    refuse_invalid,
     require_unique,
 )
-from voltline.errors import ValidationError
 from voltline.money import round_ratio
 from voltline.queries import grouped_rows
 from voltline.store import Record, transaction
@@ -36,10 +36,10 @@ from voltline.store import Record, transaction
 def plan_challenge(conn: sqlite3.Connection, *, actor: str, name: str, starts_on: date,
                    ends_on: date, target_permille: int = 800) -> Record:
     """Plan an eco-driving challenge."""
-    refuse_when(ends_on < starts_on, "a challenge cannot end before start",
-                code="challenge_ends_before_start", error=ValidationError)
-    refuse_when(not 0 <= target_permille <= 1000, "target sits outside 0..1000",
-                code="bad_target_permille", error=ValidationError)
+    refuse_invalid(ends_on < starts_on, "a challenge cannot end before start",
+                code="challenge_ends_before_start")
+    refuse_invalid(not 0 <= target_permille <= 1000, "target sits outside 0..1000",
+                code="bad_target_permille")
     with transaction(conn):
         return insert(conn, "eco_challenge", actor, status="planned",
                       name=require_text(name, "a challenge carries its name",
@@ -51,8 +51,7 @@ def plan_challenge(conn: sqlite3.Connection, *, actor: str, name: str, starts_on
 def start_challenge(conn: sqlite3.Connection, challenge_id: int, *, actor: str) -> Record:
     """Start a planned challenge."""
     return move_record(conn, "eco_challenge", challenge_id, actor, ("planned",), "running",
-                       f"cannot start eco_challenge {challenge_id} while it is"
-                       " {status} (allowed: planned)", code="invalid_state")
+                       verb="start")
 
 
 def enter_challenge(conn: sqlite3.Connection, challenge_id: int, *, actor: str,
@@ -60,8 +59,7 @@ def enter_challenge(conn: sqlite3.Connection, challenge_id: int, *, actor: str,
     """Enter a customer in a running challenge."""
     with transaction(conn):
         load_in_status(conn, "eco_challenge", challenge_id, ("running",),
-                       f"cannot enter eco_challenge {challenge_id} while it is"
-                       " {status} (allowed: running)", code="invalid_state")
+                       verb="enter")
         entrant = load(conn, "customer", customer_id)
         require_unique(conn, "challenge_entry", "customer already entered",
                        code="already_entered", eco_challenge_id=challenge_id,
@@ -74,12 +72,11 @@ def enter_challenge(conn: sqlite3.Connection, challenge_id: int, *, actor: str,
 def score_trip(conn: sqlite3.Connection, entry_id: int, *, actor: str,
                score_permille: int) -> Record:
     """Score a trip, updating the entry's running mean."""
-    refuse_when(not 0 <= score_permille <= 1000, "score sits outside 0..1000",
-                code="bad_trip_score", error=ValidationError)
+    refuse_invalid(not 0 <= score_permille <= 1000, "score sits outside 0..1000",
+                code="bad_trip_score")
     with transaction(conn):
         entry = load_in_status(conn, "challenge_entry", entry_id, ("entered",),
-                               f"cannot score trips for challenge_entry {entry_id} while it is"
-                               " {status} (allowed: entered)", code="invalid_state")
+                               verb="score trips for")
         trips = as_int(entry, "trips")
         mean = as_int(entry, "score_permille")
         return apply(conn, "challenge_entry", entry_id, actor, trips=trips + 1,
@@ -90,8 +87,7 @@ def end_challenge(conn: sqlite3.Connection, challenge_id: int, *, actor: str) ->
     """End a challenge, completing its entries."""
     with transaction(conn):
         load_in_status(conn, "eco_challenge", challenge_id, ("running",),
-                       f"cannot end eco_challenge {challenge_id} while it is"
-                       " {status} (allowed: running)", code="invalid_state")
+                       verb="end")
         entries = conn.execute("SELECT id FROM challenge_entries WHERE eco_challenge_id = ?"
                                " AND status = 'entered'", (challenge_id,)).fetchall()
         apply_many(conn, "challenge_entry", [int(row["id"]) for row in entries], actor,
@@ -121,3 +117,12 @@ def coaching_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     return {"period": coaching_period, "challenge_count": rows_total(challenges),
             "challenges_by_status": grouped_counts(challenges),
             "entry_count": int(entries["n"]), "trips_scored": int(entries["trips"])}
+
+
+def coaching_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Coaching trend against the previous equal period.
+
+    The coaching metrics for ``start``..``end`` beside the equal
+    window before it, one delta per coaching metric.
+    """
+    return period_trend(conn, start, end, coaching_report)

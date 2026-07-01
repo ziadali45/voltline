@@ -31,4 +31,7 @@ COACHING_VERBS: tuple[Verb, ...] = (
          coaching_ops.leaderboard, with_id=True),
     period_verb("eco-challenge", "report",
                 "coaching in a period", coaching_ops.coaching_report),
+    period_verb("eco-challenge", "trend",
+                "coaching trend vs previous period",
+                coaching_ops.coaching_trend),
 )

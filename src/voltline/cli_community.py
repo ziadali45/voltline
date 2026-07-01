@@ -40,4 +40,7 @@ COMMUNITY_VERBS: tuple[Verb, ...] = (
     period_verb("community-event", "report",
                 "events and sponsorship in a period",
                 community_ops.community_report),
+    period_verb("community-event", "trend",
+                "community trend vs previous period",
+                community_ops.community_trend),
 )

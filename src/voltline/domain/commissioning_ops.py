@@ -29,8 +29,8 @@ from voltline.domain.common import (
     require_choice,
     require_text,
 )
-from voltline.domain.family import refuse_when
-from voltline.errors import StateError, ValidationError
+from voltline.domain.family import period_trend, refuse_invalid, refuse_when
+from voltline.errors import StateError
 from voltline.specs_commissioning import CHECK_KINDS, REQUIRED_CHECK_KINDS
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, resolve_moment
@@ -115,9 +115,9 @@ def record_check_result(conn: sqlite3.Connection, check_id: int, *, actor: str,
                         notes: str | None = None) -> Record:
     """Record a pending check's outcome with who measured what."""
     moment = resolve_moment(at)
-    refuse_when(result not in ("passed", "failed", "waived"),
+    refuse_invalid(result not in ("passed", "failed", "waived"),
                 f"check result must be passed, failed or waived, not {result!r}",
-                code="bad_check_result", error=ValidationError)
+                code="bad_check_result")
     checker = require_text(checker, "a check result needs its checker named",
                            code="blank_checker")
     with transaction(conn):
@@ -249,8 +249,7 @@ def reject_project(conn: sqlite3.Connection, project_id: int, *, actor: str, rea
 def overdue_projects(conn: sqlite3.Connection, today: date, *,
                      grace_days: int = 14) -> Record:
     """Open projects past their planned date plus grace, with blockers."""
-    refuse_when(grace_days < 0, "grace_days must not be negative", code="bad_grace",
-                error=ValidationError)
+    refuse_invalid(grace_days < 0, "grace_days must not be negative", code="bad_grace")
     rows = conn.execute(
         "SELECT cp.id, cp.site_id, cp.status, cp.contractor, cp.planned_on,"
         " cp.blocked_reason, s.code AS site_code FROM commissioning_projects cp"
@@ -329,3 +328,12 @@ def site_commissioning_history(conn: sqlite3.Connection,
             "projects": history, "total_projects": len(history),
             "accepted_projects": sum(1 for p in history
                                      if p["status"] == "accepted")}
+
+
+def commissioning_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Commissioning trend against the previous equal period.
+
+    The commissioning metrics for ``start``..``end`` beside the equal
+    window before it, one delta per commissioning metric.
+    """
+    return period_trend(conn, start, end, commissioning_report)
