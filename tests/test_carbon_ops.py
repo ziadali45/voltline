@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json, completed_session
+from conftest import ACTOR, DECEMBER, cli_json, completed_session, run_json
 from voltline.domain import carbon_ops
-from voltline.errors import StateError, ValidationError
+from voltline.errors import StateError, ValidationError, VoltlineError
 from voltline.specs import get_entity
 from voltline.store import Record, rid, update_record
 
@@ -219,3 +219,35 @@ def test_carbon_guards(conn: sqlite3.Connection) -> None:
             period_start=date(2026, 12, 1), period_end=date(2026, 12, 31),
             retired_on=date(2027, 1, 5), beneficiary="Fleet")
     assert retire.value.code == "bad_retirement_kg"
+
+
+def test_carbon_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    carbon_trend = carbon_ops.carbon_trend(conn, *DECEMBER)
+    assert carbon_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert carbon_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert carbon_trend["period_days"] == 31
+    assert carbon_trend["retirements_current"] == 0
+    assert carbon_trend["retirements_delta"] == 0
+    assert carbon_trend["retired_kg_current"] == 0
+    assert carbon_trend["retired_kg_delta"] == 0
+    assert carbon_trend["projects_current"] == 0
+    assert carbon_trend["projects_delta"] == 0
+    assert carbon_trend["metrics_up"] == 0
+    assert carbon_trend["metrics_down"] == 0
+    assert carbon_trend["metrics_flat"] == 5
+
+
+def test_carbon_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as carbon_trend_refusal:
+        carbon_ops.carbon_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert carbon_trend_refusal.value.code == "bad_period"
+
+
+def test_carbon_trend_cli(db_path: Path) -> None:
+    carbon_trend_code, carbon_trend_payload, carbon_trend_err = run_json(
+        db_path, "offset-retirement", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert carbon_trend_code == 0, carbon_trend_err
+    assert isinstance(carbon_trend_payload, dict)
+    assert carbon_trend_payload["period_days"] == 31
+    assert carbon_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert carbon_trend_payload["metrics_flat"] == 5
