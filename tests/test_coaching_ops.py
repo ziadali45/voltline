@@ -6,8 +6,11 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, cli_json
+import pytest
+
+from conftest import ACTOR, DECEMBER, cli_json, run_json
 from voltline.domain import coaching_ops
+from voltline.errors import VoltlineError
 from voltline.store import Record, rid
 
 
@@ -35,3 +38,35 @@ def test_coaching_cli(db_path: Path) -> None:
         db_path, "eco-challenge", "plan", "--name", "Smooth",
         "--starts-on", "2026-12-01", "--ends-on", "2026-12-31")
     assert challenge["status"] == "planned"
+
+
+def test_coaching_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    coaching_trend = coaching_ops.coaching_trend(conn, *DECEMBER)
+    assert coaching_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert coaching_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert coaching_trend["period_days"] == 31
+    assert coaching_trend["challenge_count_current"] == 0
+    assert coaching_trend["challenge_count_delta"] == 0
+    assert coaching_trend["entry_count_current"] == 0
+    assert coaching_trend["entry_count_delta"] == 0
+    assert coaching_trend["trips_scored_current"] == 0
+    assert coaching_trend["trips_scored_delta"] == 0
+    assert coaching_trend["metrics_up"] == 0
+    assert coaching_trend["metrics_down"] == 0
+    assert coaching_trend["metrics_flat"] == 3
+
+
+def test_coaching_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as coaching_trend_refusal:
+        coaching_ops.coaching_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert coaching_trend_refusal.value.code == "bad_period"
+
+
+def test_coaching_trend_cli(db_path: Path) -> None:
+    coaching_trend_code, coaching_trend_payload, coaching_trend_err = run_json(
+        db_path, "eco-challenge", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert coaching_trend_code == 0, coaching_trend_err
+    assert isinstance(coaching_trend_payload, dict)
+    assert coaching_trend_payload["period_days"] == 31
+    assert coaching_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert coaching_trend_payload["metrics_flat"] == 3
