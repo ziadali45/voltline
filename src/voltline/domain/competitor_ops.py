@@ -18,8 +18,13 @@ from voltline.domain.common import (
     require_text,
     rows_total,
 )
-from voltline.domain.family import move_record, refuse_when, require_unique
-from voltline.errors import ValidationError
+from voltline.domain.family import (
+    move_record,
+    period_trend,
+    refuse_invalid,
+    refuse_when,
+    require_unique,
+)
 from voltline.money import round_ratio
 from voltline.specs_competitor import OBSERVATION_SOURCES
 from voltline.store import Record, transaction
@@ -29,8 +34,7 @@ def track_competitor(conn: sqlite3.Connection, *, actor: str,
                      name: str, region: str,
                      site_count: int = 0) -> Record:
     """Start tracking a rival network in a region."""
-    refuse_when(site_count < 0, "site count must not be negative", code="bad_site_count",
-                error=ValidationError)
+    refuse_invalid(site_count < 0, "site count must not be negative", code="bad_site_count")
     rival_name = require_text(name, "a competitor carries its name",
                               code="blank_competitor_name")
     rival_region = require_text(region, "a competitor names its region",
@@ -46,8 +50,7 @@ def track_competitor(conn: sqlite3.Connection, *, actor: str,
 def ignore_competitor(conn: sqlite3.Connection, competitor_id: int, *, actor: str) -> Record:
     """Stop tracking a rival."""
     return move_record(conn, "competitor", competitor_id, actor, ("tracked",), "ignored",
-                       f"cannot ignore competitor {competitor_id} while it is" " {status}"
-                       " (allowed: tracked)", code="invalid_state")
+                       verb="ignore")
 
 
 def observe_price(conn: sqlite3.Connection, competitor_id: int, *,
@@ -57,9 +60,8 @@ def observe_price(conn: sqlite3.Connection, competitor_id: int, *,
                   location: str | None = None) -> Record:
     """Record one observed rival price."""
     require_choice(source, OBSERVATION_SOURCES, "observation source", code="bad_observation_source")
-    refuse_when(price_cents_per_kwh < 0 or session_fee_cents < 0,
-                "observed prices must not be negative", code="bad_observed_price",
-                error=ValidationError)
+    refuse_invalid(price_cents_per_kwh < 0 or session_fee_cents < 0,
+                "observed prices must not be negative", code="bad_observed_price")
     observed_class = require_text(
         connector_class, "an observation names its connector class",
         code="blank_connector_class")
@@ -78,15 +80,14 @@ def observe_price(conn: sqlite3.Connection, competitor_id: int, *,
 def void_observation(conn: sqlite3.Connection, observation_id: int, *, actor: str) -> Record:
     """Void a mistaken price observation."""
     return move_record(conn, "price_observation", observation_id, actor, ("recorded",), "void",
-                       f"cannot void price_observation {observation_id} while it is" " {status}"
-                       " (allowed: recorded)", code="invalid_state")
+                       verb="void")
 
 
 def open_survey(conn: sqlite3.Connection, *, actor: str, region: str,
                 starts_on: date, ends_on: date, owner: str) -> Record:
     """Open a market survey sweep for a region."""
-    refuse_when(ends_on < starts_on, "a survey cannot end before it starts",
-                code="survey_ends_before_start", error=ValidationError)
+    refuse_invalid(ends_on < starts_on, "a survey cannot end before it starts",
+                code="survey_ends_before_start")
     survey_region = require_text(region, "a survey names its region",
                                  code="blank_region")
     survey_owner = require_text(owner, "a survey names its owner",
@@ -101,16 +102,15 @@ def open_survey(conn: sqlite3.Connection, *, actor: str, region: str,
 def close_survey(conn: sqlite3.Connection, survey_id: int, *, actor: str) -> Record:
     """Close a market survey."""
     return move_record(conn, "market_survey", survey_id, actor, ("open",), "closed",
-                       f"cannot close market_survey {survey_id} while it is" " {status} (allowed:"
-                       " open)", code="invalid_state")
+                       verb="close")
 
 
 def market_position(conn: sqlite3.Connection, *, region: str,
                     reference_cents_per_kwh: int,
                     since: date) -> Record:
     """Rival price spread in a region against a reference price."""
-    refuse_when(reference_cents_per_kwh < 0, "reference price must not be negative",
-                code="bad_reference_price", error=ValidationError)
+    refuse_invalid(reference_cents_per_kwh < 0, "reference price must not be negative",
+                code="bad_reference_price")
     rows = conn.execute(
         "SELECT o.price_cents_per_kwh AS price FROM price_observations o"
         " JOIN competitors c ON c.id = o.competitor_id"
@@ -156,3 +156,12 @@ def competitor_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
             "mean_price_cents_per_kwh": round_ratio(
                 sum(int(row["price"]) for row in rows), count)
             if count else 0}
+
+
+def competitor_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Competitor trend against the previous equal period.
+
+    The competitor metrics for ``start``..``end`` beside the equal
+    window before it, one delta per competitor metric.
+    """
+    return period_trend(conn, start, end, competitor_report)

@@ -37,4 +37,7 @@ COMPETITOR_VERBS: tuple[Verb, ...] = (
     period_verb("price-observation", "report",
                 "observations by source and region",
                 competitor_ops.competitor_report),
+    period_verb("price-observation", "trend",
+                "competitor trend vs previous period",
+                competitor_ops.competitor_trend),
 )
