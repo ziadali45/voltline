@@ -15,8 +15,13 @@ from voltline.domain.common import (
     rows_sum,
     rows_total,
 )
-from voltline.domain.family import create_child, load_in_status, refuse_when, require_unique
-from voltline.errors import ValidationError
+from voltline.domain.family import (
+    create_child,
+    load_in_status,
+    period_trend,
+    refuse_invalid,
+    require_unique,
+)
 from voltline.money import round_ratio
 from voltline.queries import grouped_rows
 from voltline.specs_courier import SERVICE_LEVELS
@@ -37,8 +42,7 @@ def book_parcel(conn: sqlite3.Connection, *, actor: str, site_id: int, tracking_
                 booked_on: date) -> Record:
     """Book a courier parcel."""
     require_choice(service_level, SERVICE_LEVELS, "service level", code="bad_service_level")
-    refuse_when(weight_grams < 1, "weight must be positive", code="bad_parcel_weight",
-                error=ValidationError)
+    refuse_invalid(weight_grams < 1, "weight must be positive", code="bad_parcel_weight")
     named_tracking = require_text(tracking_code, "a parcel needs its tracking code",
                                   code="blank_tracking_code")
     with transaction(conn):
@@ -61,8 +65,7 @@ def attempt_delivery(conn: sqlite3.Connection, parcel_id: int, *, actor: str,
     """Record a delivery attempt; success delivers the parcel."""
     with transaction(conn):
         load_in_status(conn, "parcel", parcel_id, ("booked", "in_transit"),
-                       f"cannot attempt delivery of parcel {parcel_id} while it is"
-                       " {status} (allowed: booked, in_transit)", code="invalid_state")
+                       verb="attempt delivery of")
         named_outcome = require_text(outcome, "an attempt records its outcome",
                                      code="blank_attempt_outcome")
         updates: dict[str, object] = (
@@ -82,3 +85,12 @@ def courier_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     return {"period": period, "parcel_count": total,
             "delivered_permille": permille_of(rows_share(parcels, "status", "delivered"), total),
             "cost_cents": rows_sum(parcels, "cost_cents")}
+
+
+def courier_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Courier trend against the previous equal period.
+
+    The courier metrics for ``start``..``end`` beside the equal
+    window before it, one delta per courier metric.
+    """
+    return period_trend(conn, start, end, courier_report)

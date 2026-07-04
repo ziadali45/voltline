@@ -45,4 +45,7 @@ DEBT_VERBS: tuple[Verb, ...] = (
     period_verb("debt-case", "report",
                 "cases, recovery and write-offs in a period",
                 debt_ops.debt_report),
+    period_verb("debt-case", "trend",
+                "debt trend vs previous period",
+                debt_ops.debt_trend),
 )

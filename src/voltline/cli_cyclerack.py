@@ -23,4 +23,7 @@ CYCLERACK_VERBS: tuple[Verb, ...] = (
     period_verb("cycle-rack", "report",
                 "cycle parking in a period",
                 cyclerack_ops.cyclerack_report),
+    period_verb("cycle-rack", "trend",
+                "cyclerack trend vs previous period",
+                cyclerack_ops.cyclerack_trend),
 )
