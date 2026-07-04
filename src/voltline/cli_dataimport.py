@@ -30,4 +30,7 @@ DATAIMPORT_VERBS: tuple[Verb, ...] = (
              arg("--target-field", required=True))),
     period_verb("import-job", "report", "imports in a period",
                 dataimport_ops.import_report),
+    period_verb("import-job", "trend",
+                "import trend vs previous period",
+                dataimport_ops.import_trend),
 )

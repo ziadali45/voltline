@@ -17,8 +17,12 @@ from voltline.domain.common import (
     rows_sum,
     rows_total,
 )
-from voltline.domain.family import create_child, move_record, refuse_when
-from voltline.errors import ValidationError
+from voltline.domain.family import (
+    create_child,
+    move_record,
+    period_trend,
+    refuse_invalid,
+)
 from voltline.queries import grouped_rows
 from voltline.specs_cyclerack import RACK_KINDS
 from voltline.store import Record, transaction
@@ -36,9 +40,8 @@ def count_rack(conn: sqlite3.Connection, rack_id: int, *, actor: str, occupied: 
     """Count occupied spaces on a rack."""
     with transaction(conn):
         rack = load(conn, "cycle_rack", rack_id)
-        refuse_when(occupied > as_int(rack, "spaces"),
-                    "occupied spaces exceed rack capacity", code="rack_overfull",
-                    error=ValidationError)
+        refuse_invalid(occupied > as_int(rack, "spaces"),
+                    "occupied spaces exceed rack capacity", code="rack_overfull")
         return apply(conn, "cycle_rack", rack_id, actor, occupied=occupied,
                      status="full" if occupied == as_int(rack, "spaces") else "available")
 
@@ -55,8 +58,7 @@ def allocate_locker(conn: sqlite3.Connection, locker_id: int, *, actor: str, hol
                     allocated_on: date) -> Record:
     """Allocate a free locker to a holder."""
     return move_record(conn, "bike_locker", locker_id, actor, ("free",), "allocated",
-                       f"cannot allocate bike_locker {locker_id} while it is"
-                       " {status} (allowed: free)", code="invalid_state",
+                       verb="allocate",
                        holder=require_text(holder, "a locker names its holder",
                                            code="blank_locker_holder"),
                        allocated_on=allocated_on.isoformat())
@@ -72,3 +74,12 @@ def cyclerack_report(conn: sqlite3.Connection, start: date, end: date) -> Record
                                               rows_sum(racks, "spaces")),
             "locker_count": rows_total(lockers),
             "allocated_lockers": rows_share(lockers, "status", "allocated")}
+
+
+def cyclerack_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Cyclerack trend against the previous equal period.
+
+    The cyclerack metrics for ``start``..``end`` beside the equal
+    window before it, one delta per cyclerack metric.
+    """
+    return period_trend(conn, start, end, cyclerack_report)
