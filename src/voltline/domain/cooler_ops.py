@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date, timedelta
 
 from voltline.domain.common import apply, as_int, load, require_choice, require_text
-from voltline.domain.family import create_child, family_report
+from voltline.domain.family import create_child, family_report, period_trend
 from voltline.specs_cooler import COOLER_KINDS
 from voltline.store import Record, transaction
 
@@ -52,3 +52,12 @@ def cooler_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                          permille_key="in_service_permille",
                          child_sums=(("bottles_delivered", "bottles"),),
                          parent_sums=(("bottles_in_stock", "bottles_in_stock"),))
+
+
+def cooler_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Cooler trend against the previous equal period.
+
+    The cooler metrics for ``start``..``end`` beside the equal
+    window before it, one delta per cooler metric.
+    """
+    return period_trend(conn, start, end, cooler_report)

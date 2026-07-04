@@ -21,4 +21,7 @@ COMPLIANCE_VERBS: tuple[Verb, ...] = (
     period_verb("statutory-check", "report",
                 "compliance in a period",
                 compliance_ops.compliance_report),
+    period_verb("statutory-check", "trend",
+                "compliance trend vs previous period",
+                compliance_ops.compliance_trend),
 )

@@ -22,4 +22,7 @@ COOLER_VERBS: tuple[Verb, ...] = (
     period_verb("water-cooler", "report",
                 "cooler deliveries in a period",
                 cooler_ops.cooler_report),
+    period_verb("water-cooler", "trend",
+                "cooler trend vs previous period",
+                cooler_ops.cooler_trend),
 )
