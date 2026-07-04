@@ -13,7 +13,7 @@ from voltline.domain.common import (
     rows_share,
     rows_total,
 )
-from voltline.domain.family import create_child, move_record
+from voltline.domain.family import create_child, move_record, period_trend
 from voltline.queries import grouped_rows
 from voltline.specs_compliance import CHECK_KINDS, CHECK_RESULTS
 from voltline.store import Record
@@ -48,8 +48,7 @@ def complete_action(conn: sqlite3.Connection, action_id: int, *, actor: str,
     """Complete a compliance action."""
     return move_record(conn, "compliance_action", action_id, actor, ("open", "overdue"),
                        "done",
-                       f"cannot complete compliance_action {action_id} while it is"
-                       " {status} (allowed: open, overdue)", code="invalid_state",
+                       verb="complete",
                        done_on=done_on.isoformat())
 
 
@@ -66,3 +65,12 @@ def compliance_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
             "action_count": rows_total(actions),
             "actions_done_permille": permille_of(rows_share(actions, "status", "done"),
                                                  rows_total(actions))}
+
+
+def compliance_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Compliance trend against the previous equal period.
+
+    The compliance metrics for ``start``..``end`` beside the equal
+    window before it, one delta per compliance metric.
+    """
+    return period_trend(conn, start, end, compliance_report)
