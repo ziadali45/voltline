@@ -21,4 +21,7 @@ COURIER_VERBS: tuple[Verb, ...] = (
              arg("--outcome", required=True))),
     period_verb("parcel", "report", "parcels in a period",
                 courier_ops.courier_report),
+    period_verb("parcel", "trend",
+                "courier trend vs previous period",
+                courier_ops.courier_trend),
 )

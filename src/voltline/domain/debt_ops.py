@@ -26,8 +26,13 @@ from voltline.domain.common import (
     rows_total,
     sweep_due,
 )
-from voltline.domain.family import load_in_status, move_record, refuse_when
-from voltline.errors import StateError, ValidationError
+from voltline.domain.family import (
+    load_in_status,
+    move_record,
+    period_trend,
+    refuse_invalid,
+)
+from voltline.errors import StateError
 from voltline.specs_debt import CONTACT_CHANNELS, CONTACT_OUTCOMES
 from voltline.store import Record, transaction
 
@@ -54,16 +59,14 @@ def open_case(conn: sqlite3.Connection, *, actor: str, customer_id: int,
 def agree_plan(conn: sqlite3.Connection, case_id: int, *, actor: str,
                instalment_count: int, starts_on: date) -> Record:
     """Split the outstanding balance into monthly instalments."""
-    refuse_when(not (1 <= instalment_count <= 60), "instalments sit outside 1..60",
-                code="bad_instalment_count", error=ValidationError)
+    refuse_invalid(not (1 <= instalment_count <= 60), "instalments sit outside 1..60",
+                code="bad_instalment_count")
     with transaction(conn):
         case = load_in_status(conn, "debt_case", case_id, ("open",),
-                              f"cannot agree a plan for debt_case {case_id} while it"
-                              " is {status} (allowed: open)", code="invalid_state")
+                              verb="agree a plan for")
         outstanding = (as_int(case, "balance_cents") - as_int(case, "recovered_cents"))
         each = outstanding // instalment_count
-        refuse_when(each < 1, "instalments would be under a cent", code="instalment_too_small",
-                    error=ValidationError)
+        refuse_invalid(each < 1, "instalments would be under a cent", code="instalment_too_small")
         plan = insert(conn, "repayment_plan", actor,
                       debt_case_id=case_id, status="active",
                       instalment_count=instalment_count,
@@ -90,11 +93,10 @@ def record_payment(conn: sqlite3.Connection, case_id: int, *,
     require_positive_cents(amount_cents, "payment")
     with transaction(conn):
         case = load_in_status(conn, "debt_case", case_id, ("open", "plan_agreed"),
-                              f"cannot pay debt_case {case_id} while it is" " {status} (allowed:"
-                              " open, plan_agreed)", code="invalid_state")
+                              verb="pay")
         outstanding = (as_int(case, "balance_cents") - as_int(case, "recovered_cents"))
-        refuse_when(amount_cents > outstanding, "payment exceeds the outstanding balance",
-                    code="overpayment", error=ValidationError)
+        refuse_invalid(amount_cents > outstanding, "payment exceeds the outstanding balance",
+                    code="overpayment")
         remaining = amount_cents
         rows = conn.execute(
             "SELECT i.id, i.amount_cents, i.paid_cents"
@@ -130,8 +132,7 @@ def log_contact(conn: sqlite3.Connection, case_id: int, *, actor: str,
     require_choice(outcome, CONTACT_OUTCOMES, "contact outcome", code="bad_contact_outcome")
     with transaction(conn):
         load_in_status(conn, "debt_case", case_id, ("open", "plan_agreed", "legal"),
-                       f"cannot contact debt_case {case_id} while it is" " {status} (allowed:"
-                       " open, plan_agreed, legal)", code="invalid_state")
+                       verb="contact")
         return insert(conn, "collection_contact", actor,
                       debt_case_id=case_id, status="logged",
                       channel=channel, outcome=outcome,
@@ -153,8 +154,7 @@ def write_off(conn: sqlite3.Connection, case_id: int, *, actor: str,
                           code="blank_write_off_reason")
     with transaction(conn):
         load_in_status(conn, "debt_case", case_id, ("open", "plan_agreed", "legal"),
-                       f"cannot write off debt_case {case_id} while it is" " {status} (allowed:"
-                       " open, plan_agreed, legal)", code="invalid_state")
+                       verb="write off")
         return apply(conn, "debt_case", case_id, actor,
                      status="written_off", closed_on=closed_on.isoformat(),
                      write_off_reason=stated)
@@ -163,8 +163,7 @@ def write_off(conn: sqlite3.Connection, case_id: int, *, actor: str,
 def escalate_legal(conn: sqlite3.Connection, case_id: int, *, actor: str) -> Record:
     """Escalate an open case to legal recovery."""
     return move_record(conn, "debt_case", case_id, actor, ("open", "plan_agreed"), "legal",
-                       f"cannot escalate debt_case {case_id} while it is" " {status} (allowed:"
-                       " open, plan_agreed)", code="invalid_state")
+                       verb="escalate")
 
 
 def case_summary(conn: sqlite3.Connection, case_id: int) -> Record:
@@ -199,3 +198,12 @@ def debt_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "cases_by_status": grouped_counts(rows),
             "balance_cents": balance, "recovered_cents": recovered,
             "recovered_permille": permille_of(recovered, balance)}
+
+
+def debt_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Debt trend against the previous equal period.
+
+    The debt metrics for ``start``..``end`` beside the equal
+    window before it, one delta per debt metric.
+    """
+    return period_trend(conn, start, end, debt_report)

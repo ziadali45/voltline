@@ -20,8 +20,14 @@ from voltline.domain.common import (
     require_text,
     rows_total,
 )
-from voltline.domain.family import load_in_status, move_record, refuse_when, require_unique
-from voltline.errors import ValidationError
+from voltline.domain.family import (
+    load_in_status,
+    move_record,
+    period_trend,
+    refuse_invalid,
+    refuse_when,
+    require_unique,
+)
 from voltline.specs_dataimport import SOURCES
 from voltline.store import Record, transaction
 
@@ -42,12 +48,10 @@ def queue_import(conn: sqlite3.Connection, *, actor: str,
 def start_import(conn: sqlite3.Connection, job_id: int, *,
                  actor: str, total_rows: int) -> Record:
     """Start an import with its total row count."""
-    refuse_when(total_rows < 0, "total rows must not be negative", code="bad_total_rows",
-                error=ValidationError)
+    refuse_invalid(total_rows < 0, "total rows must not be negative", code="bad_total_rows")
     with transaction(conn):
         load_in_status(conn, "import_job", job_id, ("queued",),
-                       f"cannot start import_job {job_id} while it is" " {status} (allowed:"
-                       " queued)", code="invalid_state")
+                       verb="start")
         return apply(conn, "import_job", job_id, actor, status="running", total_rows=total_rows)
 
 
@@ -55,14 +59,12 @@ def record_row_error(conn: sqlite3.Connection, job_id: int, *,
                      actor: str, row_number: int,
                      message: str) -> Record:
     """Record a row that failed to import."""
-    refuse_when(row_number < 1, "row numbers start at one", code="bad_row_number",
-                error=ValidationError)
+    refuse_invalid(row_number < 1, "row numbers start at one", code="bad_row_number")
     stated = require_text(message, "an error states its message",
                           code="blank_error_message")
     with transaction(conn):
         job = load_in_status(conn, "import_job", job_id, ("running",),
-                             f"cannot record errors on import_job {job_id} while it is" " {status}"
-                             " (allowed: running)", code="invalid_state")
+                             verb="record errors on")
         error = insert(conn, "import_error", actor,
                        import_job_id=job_id, status="open",
                        row_number=row_number, message=stated)
@@ -74,12 +76,11 @@ def record_row_error(conn: sqlite3.Connection, job_id: int, *,
 def finish_import(conn: sqlite3.Connection, job_id: int, *,
                   actor: str, imported_rows: int) -> Record:
     """Finish an import, deriving outcome from row counts."""
-    refuse_when(imported_rows < 0, "imported rows must not be negative", code="bad_imported_rows",
-                error=ValidationError)
+    refuse_invalid(imported_rows < 0, "imported rows must not be negative",
+                   code="bad_imported_rows")
     with transaction(conn):
         job = load_in_status(conn, "import_job", job_id, ("running",),
-                             f"cannot finish import_job {job_id} while it is" " {status} (allowed:"
-                             " running)", code="invalid_state")
+                             verb="finish")
         errors = as_int(job, "error_rows")
         refuse_when(imported_rows + errors > as_int(job, "total_rows"),
                     "imported plus errors exceed total", code="import_counts_exceed_total")
@@ -93,8 +94,7 @@ def resolve_error(conn: sqlite3.Connection, error_id: int, *,
     """Mark a row error fixed or ignored."""
     return move_record(conn, "import_error", error_id, actor, ("open",),
                        "fixed" if fixed else "ignored",
-                       f"cannot resolve import_error {error_id} while it is" " {status} (allowed:"
-                       " open)", code="invalid_state")
+                       verb="resolve")
 
 
 def map_field(conn: sqlite3.Connection, *, actor: str, source: str,
@@ -129,3 +129,12 @@ def import_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "total_rows": total, "imported_rows": imported,
             "error_rows": sum(int(row["errors"]) for row in jobs),
             "success_permille": permille_of(imported, total)}
+
+
+def import_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Import trend against the previous equal period.
+
+    The import metrics for ``start``..``end`` beside the equal
+    window before it, one delta per import metric.
+    """
+    return period_trend(conn, start, end, import_report)
