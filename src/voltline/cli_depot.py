@@ -34,4 +34,7 @@ DEPOT_VERBS: tuple[Verb, ...] = (
              arg("--fuelled-on", date_arg, required=True))),
     period_verb("depot-bay", "report", "depot activity in a period",
                 depot_ops.depot_report),
+    period_verb("depot-bay", "trend",
+                "depot trend vs previous period",
+                depot_ops.depot_trend),
 )

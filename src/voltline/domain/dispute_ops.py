@@ -29,8 +29,8 @@ from voltline.domain.common import (
     require_status,
     require_text,
 )
-from voltline.domain.family import load_in_status, refuse_when
-from voltline.errors import ConflictError, StateError, ValidationError
+from voltline.domain.family import load_in_status, period_trend, refuse_invalid, refuse_when
+from voltline.errors import ConflictError, StateError
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, parse_ts, period_bounds, resolve_moment
 
@@ -59,15 +59,13 @@ def open_dispute(
     not a second clawback. The evidence deadline defaults to
     seven days after opening and must lie after it.
     """
-    refuse_when(fee_cents < 0, "dispute fee must not be negative", code="bad_fee",
-                error=ValidationError)
+    refuse_invalid(fee_cents < 0, "dispute fee must not be negative", code="bad_fee")
     due = evidence_due_at or opened_at + timedelta(days=_DEFAULT_EVIDENCE_DAYS)
-    refuse_when(due <= opened_at, "evidence deadline must be after opening",
-                code="bad_evidence_deadline", error=ValidationError)
+    refuse_invalid(due <= opened_at, "evidence deadline must be after opening",
+                code="bad_evidence_deadline")
     with transaction(conn):
         payment = load_in_status(conn, "payment", payment_id, ("completed",),
-                                 f"cannot dispute payment {payment_id} while it is" " {status}"
-                                 " (allowed: completed)", code="invalid_state")
+                                 verb="dispute")
         remaining = as_int(payment, "amount_cents") - _processed_refunds(
             conn, payment_id)
         amount = remaining if amount_cents is None else amount_cents
@@ -133,8 +131,7 @@ def mark_under_review(conn: sqlite3.Connection, dispute_id: int, *, actor: str) 
     """
     with transaction(conn):
         load_in_status(conn, "payment_dispute", dispute_id, ("opened",),
-                       f"cannot send to review payment_dispute {dispute_id} while it"
-                       " is {status} (allowed: opened)", code="invalid_state")
+                       verb="send to review")
         evidence = conn.execute(
             "SELECT COUNT(*) AS n FROM dispute_evidence"
             " WHERE payment_dispute_id = ?", (dispute_id,)).fetchone()
@@ -196,14 +193,12 @@ def resolve_dispute(conn: sqlite3.Connection, dispute_id: int, *, actor: str,
     Won leaves every balance untouched; lost claws the amount
     and fee back exactly as accepting would have.
     """
-    refuse_when(outcome not in ("won", "lost"),
-                f"dispute outcome must be won or lost, not {outcome!r}", code="bad_dispute_outcome",
-                error=ValidationError)
+    refuse_invalid(outcome not in ("won", "lost"),
+                f"dispute outcome must be won or lost, not {outcome!r}", code="bad_dispute_outcome")
     resolved_at = resolve_moment(at)
     with transaction(conn):
         dispute = load_in_status(conn, "payment_dispute", dispute_id, ("under_review",),
-                                 f"cannot resolve payment_dispute {dispute_id} while it"
-                                 " is {status} (allowed: under_review)", code="invalid_state")
+                                 verb="resolve")
         if outcome == "lost":
             _claw_back(conn, actor, dispute)
         return apply(conn, "payment_dispute", dispute_id, actor,
@@ -309,3 +304,12 @@ def customer_dispute_history(conn: sqlite3.Connection,
             "open_amount_cents": sum(
                 by_status.get(status, {"amount_cents": 0})["amount_cents"]
                 for status in _OPEN_STATUSES), "repeat_risk": lost_cases >= 2 or open_cases >= 3}
+
+
+def dispute_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Dispute trend against the previous equal period.
+
+    The dispute metrics for ``start``..``end`` beside the equal
+    window before it, one delta per dispute metric.
+    """
+    return period_trend(conn, start, end, dispute_report)

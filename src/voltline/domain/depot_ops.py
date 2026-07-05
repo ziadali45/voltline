@@ -16,8 +16,13 @@ from voltline.domain.common import (
     require_text,
     rows_total,
 )
-from voltline.domain.family import create_child, load_in_status, refuse_when, require_unique
-from voltline.errors import ValidationError
+from voltline.domain.family import (
+    create_child,
+    load_in_status,
+    period_trend,
+    refuse_invalid,
+    require_unique,
+)
 from voltline.money import round_ratio
 from voltline.queries import grouped_rows
 from voltline.specs_depot import BAY_KINDS, MOVEMENT_KINDS, WASH_KINDS
@@ -45,8 +50,7 @@ def occupy_bay(conn: sqlite3.Connection, bay_id: int, *, actor: str) -> Record:
     """Mark a free bay occupied."""
     with transaction(conn):
         load_in_status(conn, "depot_bay", bay_id, ("free",),
-                       f"cannot occupy depot_bay {bay_id} while it is" " {status} (allowed: free)",
-                       code="invalid_state")
+                       verb="occupy")
         return apply(conn, "depot_bay", bay_id, actor,
                      status="occupied")
 
@@ -55,8 +59,7 @@ def free_bay(conn: sqlite3.Connection, bay_id: int, *, actor: str) -> Record:
     """Mark an occupied bay free."""
     with transaction(conn):
         load_in_status(conn, "depot_bay", bay_id, ("occupied",),
-                       f"cannot free depot_bay {bay_id} while it is" " {status} (allowed:"
-                       " occupied)", code="invalid_state")
+                       verb="free")
         return apply(conn, "depot_bay", bay_id, actor, status="free")
 
 
@@ -86,8 +89,7 @@ def complete_wash(conn: sqlite3.Connection, wash_id: int, *, actor: str) -> Reco
     """Mark a booked wash done."""
     with transaction(conn):
         load_in_status(conn, "vehicle_wash", wash_id, ("booked",),
-                       f"cannot complete vehicle_wash {wash_id} while it is" " {status} (allowed:"
-                       " booked)", code="invalid_state")
+                       verb="complete")
         return apply(conn, "vehicle_wash", wash_id, actor,
                      status="done")
 
@@ -96,8 +98,7 @@ def log_fuel(conn: sqlite3.Connection, *, actor: str,
              registration: str, litres: int, cost_cents: int,
              fuelled_on: date) -> Record:
     """Log a fuel purchase."""
-    refuse_when(litres < 1, "fuel litres must be positive", code="bad_fuel_litres",
-                error=ValidationError)
+    refuse_invalid(litres < 1, "fuel litres must be positive", code="bad_fuel_litres")
     with transaction(conn):
         return insert(conn, "fuel_log", actor,
                       registration=require_text( registration, "fuel names its vehicle",
@@ -134,3 +135,12 @@ def depot_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             if int(fuel["litres"]) else 0,
             "bay_occupancy_permille": permille_of(occupied,
                                                   total_bays)}
+
+
+def depot_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Depot trend against the previous equal period.
+
+    The depot metrics for ``start``..``end`` beside the equal
+    window before it, one delta per depot metric.
+    """
+    return period_trend(conn, start, end, depot_report)

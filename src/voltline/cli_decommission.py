@@ -37,4 +37,7 @@ DECOMMISSION_VERBS: tuple[Verb, ...] = (
     period_verb("decommission-project", "report",
                 "decommissioning in a period",
                 decommission_ops.decommission_report),
+    period_verb("decommission-project", "trend",
+                "decommission trend vs previous period",
+                decommission_ops.decommission_trend),
 )
