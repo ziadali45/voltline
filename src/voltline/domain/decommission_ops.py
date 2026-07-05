@@ -20,8 +20,8 @@ from voltline.domain.common import (
     require_text,
     rows_total,
 )
-from voltline.domain.family import load_in_status, refuse_when
-from voltline.errors import StateError, ValidationError
+from voltline.domain.family import load_in_status, period_trend, refuse_invalid
+from voltline.errors import StateError
 from voltline.specs_decommission import DISPOSAL_ROUTES
 from voltline.store import Record, transaction
 
@@ -30,8 +30,7 @@ def plan_decommission(conn: sqlite3.Connection, *, actor: str,
                       site_id: int, reason: str, starts_on: date,
                       budget_cents: int = 0) -> Record:
     """Plan decommissioning of a site."""
-    refuse_when(budget_cents < 0, "budget must not be negative", code="bad_budget",
-                error=ValidationError)
+    refuse_invalid(budget_cents < 0, "budget must not be negative", code="bad_budget")
     stated_reason = require_text(reason, "a project states its reason",
                                  code="blank_reason")
     with transaction(conn):
@@ -59,9 +58,7 @@ def add_removal(conn: sqlite3.Connection, project_id: int, *,
     with transaction(conn):
         project = load_in_status(conn, "decommission_project", project_id,
                                  ("planned", "in_progress"),
-                                 f"cannot add removals to decommission_project {project_id} while"
-                                 " it is" " {status} (allowed: planned, in_progress)",
-                                 code="invalid_state")
+                                 verb="add removals to")
         if project["status"] == "planned":
             apply(conn, "decommission_project", project_id, actor, status="in_progress")
         return insert(conn, "asset_removal", actor,
@@ -74,12 +71,10 @@ def complete_removal(conn: sqlite3.Connection, removal_id: int, *,
                      actor: str, removed_on: date,
                      proceeds_cents: int = 0) -> Record:
     """Record an asset removed and any proceeds."""
-    refuse_when(proceeds_cents < 0, "proceeds must not be negative", code="bad_proceeds",
-                error=ValidationError)
+    refuse_invalid(proceeds_cents < 0, "proceeds must not be negative", code="bad_proceeds")
     with transaction(conn):
         load_in_status(conn, "asset_removal", removal_id, ("pending",),
-                       f"cannot complete asset_removal {removal_id} while it is" " {status}"
-                       " (allowed: pending)", code="invalid_state")
+                       verb="complete")
         return apply(conn, "asset_removal", removal_id, actor,
                      status="disposed",
                      removed_on=removed_on.isoformat(),
@@ -91,8 +86,7 @@ def record_restoration(conn: sqlite3.Connection, project_id: int, *,
                        completed_on: date,
                        inspector: str) -> Record:
     """Record ground restoration and its cost against budget."""
-    refuse_when(cost_cents < 0, "cost must not be negative", code="bad_restoration_cost",
-                error=ValidationError)
+    refuse_invalid(cost_cents < 0, "cost must not be negative", code="bad_restoration_cost")
     stated_works = require_text(works, "restoration states its works",
                                 code="blank_works")
     named_inspector = require_text(
@@ -101,9 +95,7 @@ def record_restoration(conn: sqlite3.Connection, project_id: int, *,
     with transaction(conn):
         project = load_in_status(conn, "decommission_project", project_id,
                                  ("in_progress", "restored"),
-                                 f"cannot restore decommission_project {project_id} while it"
-                                 " is {status} (allowed: in_progress, restored)",
-                                 code="invalid_state")
+                                 verb="restore")
         restoration = insert(
             conn, "site_restoration", actor,
             decommission_project_id=project_id, works=stated_works,
@@ -119,8 +111,7 @@ def sign_off(conn: sqlite3.Connection, project_id: int, *,
     """Sign off once removals are done and restoration recorded."""
     with transaction(conn):
         load_in_status(conn, "decommission_project", project_id, ("restored",),
-                       f"cannot sign off decommission_project {project_id} while it is" " {status}"
-                       " (allowed: restored)", code="invalid_state")
+                       verb="sign off")
         pending = conn.execute(
             "SELECT COUNT(*) AS n FROM asset_removals"
             " WHERE decommission_project_id = ?"
@@ -153,3 +144,12 @@ def decommission_report(conn: sqlite3.Connection, start: date, end: date) -> Rec
                                      for row in removals},
             "proceeds_cents": sum(int(row["proceeds"])
                                   for row in removals)}
+
+
+def decommission_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Decommission trend against the previous equal period.
+
+    The decommission metrics for ``start``..``end`` beside the equal
+    window before it, one delta per decommission metric.
+    """
+    return period_trend(conn, start, end, decommission_report)
