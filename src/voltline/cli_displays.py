@@ -23,4 +23,7 @@ DISPLAYS_VERBS: tuple[Verb, ...] = (
              arg("--updated-on", date_arg, required=True))), period_verb("info-display", "report",
                 "display updates in a period",
                 displays_ops.displays_report),
+    period_verb("info-display", "trend",
+                "displays trend vs previous period",
+                displays_ops.displays_trend),
 )

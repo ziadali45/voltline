@@ -15,16 +15,15 @@ from voltline.domain.common import (
     rows_share,
     rows_total,
 )
-from voltline.domain.family import create_child, refuse_when
-from voltline.errors import ValidationError
+from voltline.domain.family import create_child, period_trend, refuse_invalid
 from voltline.queries import grouped_rows
 from voltline.specs_displays import DISPLAY_KINDS, DISPLAY_STATUSES
 from voltline.store import Record, transaction
 
 
 def _require_brightness(brightness_pct: int) -> None:
-    refuse_when(not 0 <= brightness_pct <= 100, "brightness is a percent",
-                code="bad_brightness", error=ValidationError)
+    refuse_invalid(not 0 <= brightness_pct <= 100, "brightness is a percent",
+                code="bad_brightness")
 
 
 def register_display(conn: sqlite3.Connection, *, actor: str, site_id: int, kind: str,
@@ -79,3 +78,12 @@ def set_brightness(conn: sqlite3.Connection, display_id: int, *, actor: str,
     with transaction(conn):
         load(conn, "info_display", display_id)
         return apply(conn, "info_display", display_id, actor, brightness_pct=brightness_pct)
+
+
+def displays_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Displays trend against the previous equal period.
+
+    The displays metrics for ``start``..``end`` beside the equal
+    window before it, one delta per displays metric.
+    """
+    return period_trend(conn, start, end, displays_report)
