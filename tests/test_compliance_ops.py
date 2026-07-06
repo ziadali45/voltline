@@ -6,8 +6,11 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json
+import pytest
+
+from conftest import ACTOR, DECEMBER, cli_json, run_json
 from voltline.domain import compliance_ops
+from voltline.errors import VoltlineError
 from voltline.store import Record, rid
 
 
@@ -32,3 +35,35 @@ def test_compliance_cli(db_path: Path, cli_network: dict[str, int]) -> None:
                      "--kind", "fire_alarm", "--result", "pass",
                      "--checked-on", "2026-12-10")
     assert check["result"] == "pass"
+
+
+def test_compliance_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    compliance_trend = compliance_ops.compliance_trend(conn, *DECEMBER)
+    assert compliance_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert compliance_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert compliance_trend["period_days"] == 31
+    assert compliance_trend["check_count_current"] == 0
+    assert compliance_trend["check_count_delta"] == 0
+    assert compliance_trend["pass_permille_current"] == 0
+    assert compliance_trend["pass_permille_delta"] == 0
+    assert compliance_trend["action_count_current"] == 0
+    assert compliance_trend["action_count_delta"] == 0
+    assert compliance_trend["metrics_up"] == 0
+    assert compliance_trend["metrics_down"] == 0
+    assert compliance_trend["metrics_flat"] == 4
+
+
+def test_compliance_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as compliance_trend_refusal:
+        compliance_ops.compliance_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert compliance_trend_refusal.value.code == "bad_period"
+
+
+def test_compliance_trend_cli(db_path: Path) -> None:
+    compliance_trend_code, compliance_trend_payload, compliance_trend_err = run_json(
+        db_path, "statutory-check", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert compliance_trend_code == 0, compliance_trend_err
+    assert isinstance(compliance_trend_payload, dict)
+    assert compliance_trend_payload["period_days"] == 31
+    assert compliance_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert compliance_trend_payload["metrics_flat"] == 4
