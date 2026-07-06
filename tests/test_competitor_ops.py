@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, DECEMBER, cli_json, refusal_code
+from conftest import ACTOR, DECEMBER, cli_json, refusal_code, run_json
 from voltline.domain import competitor_ops
-from voltline.errors import StateError, ValidationError
+from voltline.errors import StateError, ValidationError, VoltlineError
 from voltline.store import Record, rid
 
 
@@ -68,3 +68,33 @@ def test_competitor_cli(db_path: Path) -> None:
         "--source", "app", "--connector-class", "rapid",
         "--price-cents-per-kwh", "45", "--observed-on", "2026-12-10")
     assert observation["status"] == "recorded"
+
+
+def test_competitor_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    competitor_trend = competitor_ops.competitor_trend(conn, *DECEMBER)
+    assert competitor_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert competitor_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert competitor_trend["period_days"] == 31
+    assert competitor_trend["observation_count_current"] == 0
+    assert competitor_trend["observation_count_delta"] == 0
+    assert competitor_trend["mean_price_cents_per_kwh_current"] == 0
+    assert competitor_trend["mean_price_cents_per_kwh_delta"] == 0
+    assert competitor_trend["metrics_up"] == 0
+    assert competitor_trend["metrics_down"] == 0
+    assert competitor_trend["metrics_flat"] == 2
+
+
+def test_competitor_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as competitor_trend_refusal:
+        competitor_ops.competitor_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert competitor_trend_refusal.value.code == "bad_period"
+
+
+def test_competitor_trend_cli(db_path: Path) -> None:
+    competitor_trend_code, competitor_trend_payload, competitor_trend_err = run_json(
+        db_path, "price-observation", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert competitor_trend_code == 0, competitor_trend_err
+    assert isinstance(competitor_trend_payload, dict)
+    assert competitor_trend_payload["period_days"] == 31
+    assert competitor_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert competitor_trend_payload["metrics_flat"] == 2
