@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, DECEMBER, cli_json
+from conftest import ACTOR, DECEMBER, cli_json, run_json
 from voltline.domain import debt_ops
-from voltline.errors import StateError, ValidationError
+from voltline.errors import StateError, ValidationError, VoltlineError
 from voltline.store import Record, rid
 
 
@@ -88,3 +88,35 @@ def test_debt_cli(db_path: Path, cli_network: dict[str, int]) -> None:
         db_path, "debt-case", "agree-plan", str(case["id"]),
         "--instalment-count", "5", "--starts-on", "2027-01-01")
     assert plan["instalment_cents"] == 1000
+
+
+def test_debt_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    debt_trend = debt_ops.debt_trend(conn, *DECEMBER)
+    assert debt_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert debt_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert debt_trend["period_days"] == 31
+    assert debt_trend["case_count_current"] == 0
+    assert debt_trend["case_count_delta"] == 0
+    assert debt_trend["balance_cents_current"] == 0
+    assert debt_trend["balance_cents_delta"] == 0
+    assert debt_trend["recovered_cents_current"] == 0
+    assert debt_trend["recovered_cents_delta"] == 0
+    assert debt_trend["metrics_up"] == 0
+    assert debt_trend["metrics_down"] == 0
+    assert debt_trend["metrics_flat"] == 4
+
+
+def test_debt_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as debt_trend_refusal:
+        debt_ops.debt_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert debt_trend_refusal.value.code == "bad_period"
+
+
+def test_debt_trend_cli(db_path: Path) -> None:
+    debt_trend_code, debt_trend_payload, debt_trend_err = run_json(
+        db_path, "debt-case", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert debt_trend_code == 0, debt_trend_err
+    assert isinstance(debt_trend_payload, dict)
+    assert debt_trend_payload["period_days"] == 31
+    assert debt_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert debt_trend_payload["metrics_flat"] == 4
