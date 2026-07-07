@@ -6,8 +6,11 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json, refusal_code
+import pytest
+
+from conftest import ACTOR, DECEMBER, cli_json, refusal_code, run_json
 from voltline.domain import courier_ops
+from voltline.errors import VoltlineError
 from voltline.store import Record, rid
 
 
@@ -44,3 +47,33 @@ def test_courier_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     assert parcel["status"] == "booked"
 
 
+def test_courier_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    courier_trend = courier_ops.courier_trend(conn, *DECEMBER)
+    assert courier_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert courier_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert courier_trend["period_days"] == 31
+    assert courier_trend["parcel_count_current"] == 0
+    assert courier_trend["parcel_count_delta"] == 0
+    assert courier_trend["delivered_permille_current"] == 0
+    assert courier_trend["delivered_permille_delta"] == 0
+    assert courier_trend["cost_cents_current"] == 0
+    assert courier_trend["cost_cents_delta"] == 0
+    assert courier_trend["metrics_up"] == 0
+    assert courier_trend["metrics_down"] == 0
+    assert courier_trend["metrics_flat"] == 3
+
+
+def test_courier_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as courier_trend_refusal:
+        courier_ops.courier_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert courier_trend_refusal.value.code == "bad_period"
+
+
+def test_courier_trend_cli(db_path: Path) -> None:
+    courier_trend_code, courier_trend_payload, courier_trend_err = run_json(
+        db_path, "parcel", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert courier_trend_code == 0, courier_trend_err
+    assert isinstance(courier_trend_payload, dict)
+    assert courier_trend_payload["period_days"] == 31
+    assert courier_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert courier_trend_payload["metrics_flat"] == 3
