@@ -6,8 +6,11 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json, refusal_code
+import pytest
+
+from conftest import ACTOR, DECEMBER, cli_json, refusal_code, run_json
 from voltline.domain import dataimport_ops
+from voltline.errors import VoltlineError
 from voltline.store import rid
 
 
@@ -42,3 +45,35 @@ def test_dataimport_cli(db_path: Path) -> None:
         db_path, "import-job", "queue", "--source", "partner",
         "--filename", "sites.csv", "--received-on", "2026-12-02")
     assert job["status"] == "queued"
+
+
+def test_import_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    import_trend = dataimport_ops.import_trend(conn, *DECEMBER)
+    assert import_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert import_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert import_trend["period_days"] == 31
+    assert import_trend["job_count_current"] == 0
+    assert import_trend["job_count_delta"] == 0
+    assert import_trend["total_rows_current"] == 0
+    assert import_trend["total_rows_delta"] == 0
+    assert import_trend["imported_rows_current"] == 0
+    assert import_trend["imported_rows_delta"] == 0
+    assert import_trend["metrics_up"] == 0
+    assert import_trend["metrics_down"] == 0
+    assert import_trend["metrics_flat"] == 5
+
+
+def test_import_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as import_trend_refusal:
+        dataimport_ops.import_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert import_trend_refusal.value.code == "bad_period"
+
+
+def test_import_trend_cli(db_path: Path) -> None:
+    import_trend_code, import_trend_payload, import_trend_err = run_json(
+        db_path, "import-job", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert import_trend_code == 0, import_trend_err
+    assert isinstance(import_trend_payload, dict)
+    assert import_trend_payload["period_days"] == 31
+    assert import_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert import_trend_payload["metrics_flat"] == 5
