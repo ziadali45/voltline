@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, DECEMBER, cli_json, refusal_code
+from conftest import ACTOR, DECEMBER, cli_json, refusal_code, run_json
 from voltline.domain import decommission_ops
-from voltline.errors import StateError
+from voltline.errors import StateError, VoltlineError
 from voltline.store import Record, rid
 
 
@@ -54,3 +54,35 @@ def test_decommission_cli(db_path: Path, cli_network: dict[str, int]) -> None:
         str(cli_network["site"]), "--reason", "lease ended",
         "--starts-on", "2026-12-01")
     assert project["status"] == "planned"
+
+
+def test_decommission_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    decommission_trend = decommission_ops.decommission_trend(conn, *DECEMBER)
+    assert decommission_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert decommission_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert decommission_trend["period_days"] == 31
+    assert decommission_trend["project_count_current"] == 0
+    assert decommission_trend["project_count_delta"] == 0
+    assert decommission_trend["spent_cents_current"] == 0
+    assert decommission_trend["spent_cents_delta"] == 0
+    assert decommission_trend["proceeds_cents_current"] == 0
+    assert decommission_trend["proceeds_cents_delta"] == 0
+    assert decommission_trend["metrics_up"] == 0
+    assert decommission_trend["metrics_down"] == 0
+    assert decommission_trend["metrics_flat"] == 3
+
+
+def test_decommission_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as decommission_trend_refusal:
+        decommission_ops.decommission_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert decommission_trend_refusal.value.code == "bad_period"
+
+
+def test_decommission_trend_cli(db_path: Path) -> None:
+    decommission_trend_code, decommission_trend_payload, decommission_trend_err = run_json(
+        db_path, "decommission-project", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert decommission_trend_code == 0, decommission_trend_err
+    assert isinstance(decommission_trend_payload, dict)
+    assert decommission_trend_payload["period_days"] == 31
+    assert decommission_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert decommission_trend_payload["metrics_flat"] == 3
