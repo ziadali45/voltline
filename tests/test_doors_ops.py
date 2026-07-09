@@ -6,8 +6,11 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json
+import pytest
+
+from conftest import ACTOR, DECEMBER, cli_json, run_json
 from voltline.domain import doors_ops
+from voltline.errors import VoltlineError
 from voltline.store import Record, rid
 
 
@@ -34,3 +37,35 @@ def test_doors_cli(db_path: Path, cli_network: dict[str, int]) -> None:
                     "--site-id", str(cli_network["site"]), "--entrance", "Rear", "--kind", "swing",
                     "--next-service-on", "2026-12-10")
     assert door["status"] == "working"
+
+
+def test_doors_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    doors_trend = doors_ops.doors_trend(conn, *DECEMBER)
+    assert doors_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert doors_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert doors_trend["period_days"] == 31
+    assert doors_trend["door_count_current"] == 0
+    assert doors_trend["door_count_delta"] == 0
+    assert doors_trend["working_permille_current"] == 0
+    assert doors_trend["working_permille_delta"] == 0
+    assert doors_trend["service_count_current"] == 0
+    assert doors_trend["service_count_delta"] == 0
+    assert doors_trend["metrics_up"] == 0
+    assert doors_trend["metrics_down"] == 0
+    assert doors_trend["metrics_flat"] == 3
+
+
+def test_doors_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as doors_trend_refusal:
+        doors_ops.doors_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert doors_trend_refusal.value.code == "bad_period"
+
+
+def test_doors_trend_cli(db_path: Path) -> None:
+    doors_trend_code, doors_trend_payload, doors_trend_err = run_json(
+        db_path, "automatic-door", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert doors_trend_code == 0, doors_trend_err
+    assert isinstance(doors_trend_payload, dict)
+    assert doors_trend_payload["period_days"] == 31
+    assert doors_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert doors_trend_payload["metrics_flat"] == 3
