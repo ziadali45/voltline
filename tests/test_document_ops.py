@@ -6,8 +6,11 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, cli_json, refusal_code
+import pytest
+
+from conftest import ACTOR, DECEMBER, cli_json, refusal_code, run_json
 from voltline.domain import document_ops
+from voltline.errors import VoltlineError
 from voltline.store import rid
 
 
@@ -51,3 +54,31 @@ def test_document_cli(db_path: Path) -> None:
         "Manual", "--kind", "manual", "--owner", "Ops",
         "--review-due-on", "2027-06-01")
     assert document["status"] == "draft"
+
+
+def test_document_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    document_trend = document_ops.document_trend(conn, *DECEMBER)
+    assert document_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert document_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert document_trend["period_days"] == 31
+    assert document_trend["document_count_current"] == 0
+    assert document_trend["document_count_delta"] == 0
+    assert document_trend["metrics_up"] == 0
+    assert document_trend["metrics_down"] == 0
+    assert document_trend["metrics_flat"] == 1
+
+
+def test_document_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as document_trend_refusal:
+        document_ops.document_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert document_trend_refusal.value.code == "bad_period"
+
+
+def test_document_trend_cli(db_path: Path) -> None:
+    document_trend_code, document_trend_payload, document_trend_err = run_json(
+        db_path, "document-record", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert document_trend_code == 0, document_trend_err
+    assert isinstance(document_trend_payload, dict)
+    assert document_trend_payload["period_days"] == 31
+    assert document_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert document_trend_payload["metrics_flat"] == 1
