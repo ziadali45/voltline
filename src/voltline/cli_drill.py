@@ -41,4 +41,7 @@ DRILL_VERBS: tuple[Verb, ...] = (
     period_verb("emergency-drill", "report",
                 "drills and findings in a period",
                 drill_ops.drill_report),
+    period_verb("emergency-drill", "trend",
+                "drill trend vs previous period",
+                drill_ops.drill_trend),
 )

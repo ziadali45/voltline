@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date, timedelta
 
 from voltline.domain.common import require_choice, require_text
-from voltline.domain.family import create_child, family_report
+from voltline.domain.family import create_child, family_report, period_trend
 from voltline.specs_doors import DOOR_KINDS, SERVICE_RESULTS
 from voltline.store import Record
 
@@ -42,3 +42,12 @@ def doors_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                          child_group="result", child_date="serviced_on", count_key="door_count",
                          good_status="working", permille_key="working_permille",
                          child_count_key="service_count")
+
+
+def doors_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Doors trend against the previous equal period.
+
+    The doors metrics for ``start``..``end`` beside the equal
+    window before it, one delta per doors metric.
+    """
+    return period_trend(conn, start, end, doors_report)

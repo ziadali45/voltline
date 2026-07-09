@@ -19,4 +19,7 @@ DOORS_VERBS: tuple[Verb, ...] = (
     period_verb("automatic-door", "report",
                 "door services in a period",
                 doors_ops.doors_report),
+    period_verb("automatic-door", "trend",
+                "doors trend vs previous period",
+                doors_ops.doors_trend),
 )

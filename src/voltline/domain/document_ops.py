@@ -22,8 +22,13 @@ from voltline.domain.common import (
     require_text,
     rows_total,
 )
-from voltline.domain.family import load_in_status, move_record, refuse_when, require_unique
-from voltline.errors import ValidationError
+from voltline.domain.family import (
+    load_in_status,
+    move_record,
+    period_trend,
+    refuse_invalid,
+    require_unique,
+)
 from voltline.queries import due_rows
 from voltline.specs_document import DOCUMENT_KINDS
 from voltline.store import Record, transaction
@@ -57,8 +62,7 @@ def add_version(conn: sqlite3.Connection, document_id: int, *,
                                     code="blank_checksum")
     with transaction(conn):
         load_in_status(conn, "document_record", document_id, ("draft", "current"),
-                       f"cannot add versions to document_record {document_id} while it"
-                       " is {status} (allowed: draft, current)", code="invalid_state")
+                       verb="add versions to")
         row = conn.execute(
             "SELECT COALESCE(MAX(version), 0) AS latest"
             " FROM document_versions WHERE document_record_id = ?",
@@ -75,8 +79,7 @@ def approve_version(conn: sqlite3.Connection, version_id: int, *,
     """Approve a version, superseding the previous current one."""
     with transaction(conn):
         version = load_in_status(conn, "document_version", version_id, ("draft",),
-                                 f"cannot approve document_version {version_id} while it"
-                                 " is {status} (allowed: draft)", code="invalid_state")
+                                 verb="approve")
         document_id = as_int(version, "document_record_id")
         previous = conn.execute(
             "SELECT id FROM document_versions"
@@ -99,16 +102,14 @@ def archive_document(conn: sqlite3.Connection, document_id: int, *, actor: str) 
     """Archive a document out of the live register."""
     return move_record(conn, "document_record", document_id, actor, ("draft", "current"),
                        "archived",
-                       f"cannot archive document_record {document_id} while it is" " {status}"
-                       " (allowed: draft, current)", code="invalid_state")
+                       verb="archive")
 
 
 def set_retention(conn: sqlite3.Connection, *, actor: str, kind: str,
                   keep_years: int, disposal: str) -> Record:
     """Set the retention policy for a document class."""
     require_choice(kind, DOCUMENT_KINDS, "document kind", code="bad_document_kind")
-    refuse_when(keep_years < 1, "retention is at least a year", code="bad_keep_years",
-                error=ValidationError)
+    refuse_invalid(keep_years < 1, "retention is at least a year", code="bad_keep_years")
     disposal_route = require_text(disposal,
                                   "a policy states disposal",
                                   code="blank_disposal")
@@ -145,3 +146,12 @@ def document_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     return {"period": document_period,
             "document_count": rows_total(rows),
             "by_kind": by_kind, "by_status": by_status}
+
+
+def document_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Document trend against the previous equal period.
+
+    The document metrics for ``start``..``end`` beside the equal
+    window before it, one delta per document metric.
+    """
+    return period_trend(conn, start, end, document_report)
