@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date, timedelta
 
 from voltline.domain.common import require_choice, require_text
-from voltline.domain.family import create_child, family_report
+from voltline.domain.family import create_child, family_report, period_trend
 from voltline.specs_drainage import ASSET_KINDS, SERVICE_KINDS, SERVICE_RESULTS
 from voltline.store import Record
 
@@ -41,3 +41,12 @@ def drainage_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                          child_group="result", child_date="serviced_on", count_key="asset_count",
                          good_status="clear", permille_key="clear_permille",
                          child_count_key="service_count")
+
+
+def drainage_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Drainage trend against the previous equal period.
+
+    The drainage metrics for ``start``..``end`` beside the equal
+    window before it, one delta per drainage metric.
+    """
+    return period_trend(conn, start, end, drainage_report)

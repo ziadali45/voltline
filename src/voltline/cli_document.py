@@ -31,4 +31,7 @@ DOCUMENT_VERBS: tuple[Verb, ...] = (
     period_verb("document-record", "report",
                 "documents by kind and status",
                 document_ops.document_report),
+    period_verb("document-record", "trend",
+                "document trend vs previous period",
+                document_ops.document_trend),
 )

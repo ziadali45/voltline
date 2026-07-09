@@ -23,4 +23,7 @@ DRAINAGE_VERBS: tuple[Verb, ...] = (
     period_verb("drainage-asset", "report",
                 "drainage services in a period",
                 drainage_ops.drainage_report),
+    period_verb("drainage-asset", "trend",
+                "drainage trend vs previous period",
+                drainage_ops.drainage_trend),
 )
