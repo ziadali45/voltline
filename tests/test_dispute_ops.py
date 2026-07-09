@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, DECEMBER, cli_json, issued_invoice, make, status_of
+from conftest import ACTOR, DECEMBER, cli_json, issued_invoice, make, run_json, status_of
 from voltline.domain import dispute_ops, invoicing
-from voltline.errors import ConflictError, StateError, ValidationError
+from voltline.errors import ConflictError, StateError, ValidationError, VoltlineError
 from voltline.specs import get_entity
 from voltline.store import Record, get_record, rid
 
@@ -204,3 +204,35 @@ def test_dispute_cli_roundtrip(cli_network: dict[str, int], db_path: Path) -> No
         db_path, "payment-dispute", "deadlines",
         "--at", "2026-12-20T10:00:00Z", actor=None)
     assert deadlines["deadlines"] == []
+
+
+def test_dispute_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    dispute_trend = dispute_ops.dispute_trend(conn, *DECEMBER)
+    assert dispute_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert dispute_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert dispute_trend["period_days"] == 31
+    assert dispute_trend["opened_cases_current"] == 0
+    assert dispute_trend["opened_cases_delta"] == 0
+    assert dispute_trend["open_amount_cents_current"] == 0
+    assert dispute_trend["open_amount_cents_delta"] == 0
+    assert dispute_trend["decided_cases_current"] == 0
+    assert dispute_trend["decided_cases_delta"] == 0
+    assert dispute_trend["metrics_up"] == 0
+    assert dispute_trend["metrics_down"] == 0
+    assert dispute_trend["metrics_flat"] == 3
+
+
+def test_dispute_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as dispute_trend_refusal:
+        dispute_ops.dispute_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert dispute_trend_refusal.value.code == "bad_period"
+
+
+def test_dispute_trend_cli(db_path: Path) -> None:
+    dispute_trend_code, dispute_trend_payload, dispute_trend_err = run_json(
+        db_path, "payment-dispute", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert dispute_trend_code == 0, dispute_trend_err
+    assert isinstance(dispute_trend_payload, dict)
+    assert dispute_trend_payload["period_days"] == 31
+    assert dispute_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert dispute_trend_payload["metrics_flat"] == 3
