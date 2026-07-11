@@ -6,8 +6,11 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json
+import pytest
+
+from conftest import ACTOR, DECEMBER, cli_json, run_json
 from voltline.domain import drill_ops
+from voltline.errors import VoltlineError
 from voltline.store import Record, rid
 
 
@@ -37,3 +40,35 @@ def test_drill_cli(db_path: Path, cli_network: dict[str, int]) -> None:
         str(cli_network["site"]), "--kind", "fire",
         "--scheduled-on", "2026-12-10")
     assert drill["status"] == "scheduled"
+
+
+def test_drill_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    drill_trend = drill_ops.drill_trend(conn, *DECEMBER)
+    assert drill_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert drill_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert drill_trend["period_days"] == 31
+    assert drill_trend["drill_count_current"] == 0
+    assert drill_trend["drill_count_delta"] == 0
+    assert drill_trend["participants_current"] == 0
+    assert drill_trend["participants_delta"] == 0
+    assert drill_trend["mean_score_current"] == 0
+    assert drill_trend["mean_score_delta"] == 0
+    assert drill_trend["metrics_up"] == 0
+    assert drill_trend["metrics_down"] == 0
+    assert drill_trend["metrics_flat"] == 3
+
+
+def test_drill_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as drill_trend_refusal:
+        drill_ops.drill_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert drill_trend_refusal.value.code == "bad_period"
+
+
+def test_drill_trend_cli(db_path: Path) -> None:
+    drill_trend_code, drill_trend_payload, drill_trend_err = run_json(
+        db_path, "emergency-drill", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert drill_trend_code == 0, drill_trend_err
+    assert isinstance(drill_trend_payload, dict)
+    assert drill_trend_payload["period_days"] == 31
+    assert drill_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert drill_trend_payload["metrics_flat"] == 3
