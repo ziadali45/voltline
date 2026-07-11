@@ -12,8 +12,12 @@ from voltline.domain.common import (
     rows_share,
     rows_total,
 )
-from voltline.domain.family import create_child, move_record, refuse_when
-from voltline.errors import ValidationError
+from voltline.domain.family import (
+    create_child,
+    move_record,
+    period_trend,
+    refuse_invalid,
+)
 from voltline.queries import grouped_rows
 from voltline.specs_environment import ACTION_KINDS, READING_KINDS
 from voltline.store import Record
@@ -25,8 +29,7 @@ def record_reading(conn: sqlite3.Connection, *, actor: str, site_id: int, kind: 
                    value: int, read_on: date) -> Record:
     """Record an environmental reading."""
     require_choice(kind, READING_KINDS, "reading kind", code="bad_reading_kind")
-    refuse_when(value < 0, "reading must not be negative", code="bad_reading_value",
-                error=ValidationError)
+    refuse_invalid(value < 0, "reading must not be negative", code="bad_reading_value")
     return create_child(conn, actor, "env_reading", "site", site_id, "site_id", kind=kind,
                         value=value, read_on=read_on.isoformat())
 
@@ -34,8 +37,7 @@ def record_reading(conn: sqlite3.Connection, *, actor: str, site_id: int, kind: 
 def record_water(conn: sqlite3.Connection, *, actor: str, site_id: int, litres: int,
                  period_end: date) -> Record:
     """Record monthly water usage for a site."""
-    refuse_when(litres < 0, "water litres must not be negative", code="bad_water_litres",
-                error=ValidationError)
+    refuse_invalid(litres < 0, "water litres must not be negative", code="bad_water_litres")
     return create_child(conn, actor, "water_usage", "site", site_id, "site_id",
                         litres=litres, period_end=period_end.isoformat())
 
@@ -44,8 +46,7 @@ def plan_action(conn: sqlite3.Connection, *, actor: str, site_id: int, kind: str
                 quantity: int, planned_on: date) -> Record:
     """Plan a biodiversity action."""
     require_choice(kind, ACTION_KINDS, "action kind", code="bad_action_kind")
-    refuse_when(quantity < 1, "action quantity must be positive", code="bad_action_quantity",
-                error=ValidationError)
+    refuse_invalid(quantity < 1, "action quantity must be positive", code="bad_action_quantity")
     return create_child(conn, actor, "biodiversity_action", "site", site_id, "site_id",
                         kind=kind, status="planned", quantity=quantity,
                         planned_on=planned_on.isoformat())
@@ -55,8 +56,7 @@ def complete_action(conn: sqlite3.Connection, action_id: int, *, actor: str,
                     done_on: date) -> Record:
     """Mark a biodiversity action done."""
     return move_record(conn, "biodiversity_action", action_id, actor, ("planned",), "done",
-                       f"cannot complete biodiversity_action {action_id} while it is"
-                       " {status} (allowed: planned)", code="invalid_state",
+                       verb="complete",
                        done_on=done_on.isoformat())
 
 
@@ -80,3 +80,12 @@ def environment_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
             "kinds_over_limit": exceedances, "water_litres": int(water["litres"]),
             "action_count": action_total,
             "actions_done_permille": permille_of(done, action_total)}
+
+
+def environment_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Environment trend against the previous equal period.
+
+    The environment metrics for ``start``..``end`` beside the equal
+    window before it, one delta per environment metric.
+    """
+    return period_trend(conn, start, end, environment_report)

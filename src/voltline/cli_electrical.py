@@ -20,4 +20,7 @@ ELECTRICAL_VERBS: tuple[Verb, ...] = (
     period_verb("appliance", "report",
                 "appliance testing in a period",
                 electrical_ops.electrical_report),
+    period_verb("appliance", "trend",
+                "electrical trend vs previous period",
+                electrical_ops.electrical_trend),
 )

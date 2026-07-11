@@ -17,8 +17,7 @@ from voltline.domain.common import (
     rows_share,
     rows_total,
 )
-from voltline.domain.family import refuse_when
-from voltline.errors import ValidationError
+from voltline.domain.family import period_trend, refuse_invalid
 from voltline.queries import child_rows, grouped_rows
 from voltline.specs_drivercheck import CHECK_KINDS, CHECK_RESULTS
 from voltline.store import Record, transaction
@@ -32,8 +31,8 @@ def record_check(conn: sqlite3.Connection, *, actor: str, driver_name: str, kind
     """Record a driver check, superseding the previous one."""
     require_choice(kind, CHECK_KINDS, "check kind", code="bad_check_kind")
     require_choice(result, CHECK_RESULTS, "check result", code="bad_check_result")
-    refuse_when(points > MAX_POINTS, "points exceed the licence maximum",
-                code="bad_driver_points", error=ValidationError)
+    refuse_invalid(points > MAX_POINTS, "points exceed the licence maximum",
+                code="bad_driver_points")
     named_driver = require_text(driver_name, "a check names its driver",
                                 code="blank_driver_name")
     with transaction(conn):
@@ -68,3 +67,12 @@ def drivercheck_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
     passed = total - rows_share(checks, "result", "fail")
     return {"period": check_period, "check_count": total,
             "pass_permille": permille_of(passed, total)}
+
+
+def drivercheck_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Drivercheck trend against the previous equal period.
+
+    The drivercheck metrics for ``start``..``end`` beside the equal
+    window before it, one delta per drivercheck metric.
+    """
+    return period_trend(conn, start, end, drivercheck_report)
