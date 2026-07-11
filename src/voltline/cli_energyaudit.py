@@ -24,4 +24,7 @@ ENERGYAUDIT_VERBS: tuple[Verb, ...] = (
     period_verb("energy-audit", "report",
                 "energy audits in a period",
                 energyaudit_ops.energyaudit_report),
+    period_verb("energy-audit", "trend",
+                "energyaudit trend vs previous period",
+                energyaudit_ops.energyaudit_trend),
 )

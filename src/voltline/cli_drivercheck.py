@@ -18,4 +18,7 @@ DRIVERCHECK_VERBS: tuple[Verb, ...] = (
                drivercheck_ops.expiring_checks),
     period_verb("driver-check", "report", "checks in a period",
                 drivercheck_ops.drivercheck_report),
+    period_verb("driver-check", "trend",
+                "drivercheck trend vs previous period",
+                drivercheck_ops.drivercheck_trend),
 )

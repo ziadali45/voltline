@@ -25,4 +25,7 @@ ENVIRONMENT_VERBS: tuple[Verb, ...] = (
              arg("--done-on", date_arg, required=True),)), period_verb("env-reading", "report",
                 "environment in a period",
                 environment_ops.environment_report),
+    period_verb("env-reading", "trend",
+                "environment trend vs previous period",
+                environment_ops.environment_trend),
 )
