@@ -12,7 +12,7 @@ from voltline.domain.common import (
     rows_sum,
     rows_total,
 )
-from voltline.domain.family import create_child, move_record
+from voltline.domain.family import create_child, move_record, period_trend
 from voltline.money import round_ratio
 from voltline.queries import grouped_rows
 from voltline.store import Record
@@ -31,8 +31,7 @@ def complete_audit(conn: sqlite3.Connection, audit_id: int, *, actor: str,
                    baseline_kwh: int) -> Record:
     """Complete an audit with its baseline consumption."""
     return move_record(conn, "energy_audit", audit_id, actor, ("scheduled",), "done",
-                       f"cannot complete energy_audit {audit_id} while it is"
-                       " {status} (allowed: scheduled)", code="invalid_state",
+                       verb="complete",
                        baseline_kwh=baseline_kwh)
 
 
@@ -56,8 +55,7 @@ def implement_measure(conn: sqlite3.Connection, recommendation_id: int, *,
     """Mark a recommendation implemented."""
     return move_record(conn, "audit_recommendation", recommendation_id, actor,
                        ("proposed", "accepted"), "implemented",
-                       f"cannot implement audit_recommendation {recommendation_id} while it is"
-                       " {status} (allowed: proposed, accepted)", code="invalid_state")
+                       verb="implement")
 
 
 def energyaudit_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -74,3 +72,12 @@ def energyaudit_report(conn: sqlite3.Connection, start: date, end: date) -> Reco
             "implemented_saving_cents": saving,
             "payback_months": round_ratio(12 * rows_sum(implemented, "cost_cents"),
                                           saving) if saving else 0}
+
+
+def energyaudit_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Energyaudit trend against the previous equal period.
+
+    The energyaudit metrics for ``start``..``end`` beside the equal
+    window before it, one delta per energyaudit metric.
+    """
+    return period_trend(conn, start, end, energyaudit_report)
