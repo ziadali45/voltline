@@ -6,8 +6,11 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json
+import pytest
+
+from conftest import ACTOR, DECEMBER, cli_json, run_json
 from voltline.domain import energyaudit_ops
+from voltline.errors import VoltlineError
 from voltline.store import Record, rid
 
 
@@ -31,3 +34,35 @@ def test_energyaudit_cli(db_path: Path, cli_network: dict[str, int]) -> None:
                      "--site-id", str(cli_network["site"]), "--auditor", "Ana",
                      "--audit-on", "2026-12-10")
     assert audit["status"] == "scheduled"
+
+
+def test_energyaudit_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    energyaudit_trend = energyaudit_ops.energyaudit_trend(conn, *DECEMBER)
+    assert energyaudit_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert energyaudit_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert energyaudit_trend["period_days"] == 31
+    assert energyaudit_trend["audit_count_current"] == 0
+    assert energyaudit_trend["audit_count_delta"] == 0
+    assert energyaudit_trend["measure_count_current"] == 0
+    assert energyaudit_trend["measure_count_delta"] == 0
+    assert energyaudit_trend["implemented_saving_cents_current"] == 0
+    assert energyaudit_trend["implemented_saving_cents_delta"] == 0
+    assert energyaudit_trend["metrics_up"] == 0
+    assert energyaudit_trend["metrics_down"] == 0
+    assert energyaudit_trend["metrics_flat"] == 4
+
+
+def test_energyaudit_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as energyaudit_trend_refusal:
+        energyaudit_ops.energyaudit_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert energyaudit_trend_refusal.value.code == "bad_period"
+
+
+def test_energyaudit_trend_cli(db_path: Path) -> None:
+    energyaudit_trend_code, energyaudit_trend_payload, energyaudit_trend_err = run_json(
+        db_path, "energy-audit", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert energyaudit_trend_code == 0, energyaudit_trend_err
+    assert isinstance(energyaudit_trend_payload, dict)
+    assert energyaudit_trend_payload["period_days"] == 31
+    assert energyaudit_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert energyaudit_trend_payload["metrics_flat"] == 4

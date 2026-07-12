@@ -6,8 +6,11 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json, refusal_code
+import pytest
+
+from conftest import ACTOR, DECEMBER, cli_json, refusal_code, run_json
 from voltline.domain import environment_ops
+from voltline.errors import VoltlineError
 from voltline.store import Record, rid
 
 
@@ -40,3 +43,33 @@ def test_environment_cli(db_path: Path, cli_network: dict[str, int]) -> None:
     assert reading["value"] == 12
 
 
+def test_environment_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    environment_trend = environment_ops.environment_trend(conn, *DECEMBER)
+    assert environment_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert environment_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert environment_trend["period_days"] == 31
+    assert environment_trend["reading_count_current"] == 0
+    assert environment_trend["reading_count_delta"] == 0
+    assert environment_trend["kinds_over_limit_current"] == 0
+    assert environment_trend["kinds_over_limit_delta"] == 0
+    assert environment_trend["water_litres_current"] == 0
+    assert environment_trend["water_litres_delta"] == 0
+    assert environment_trend["metrics_up"] == 0
+    assert environment_trend["metrics_down"] == 0
+    assert environment_trend["metrics_flat"] == 5
+
+
+def test_environment_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as environment_trend_refusal:
+        environment_ops.environment_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert environment_trend_refusal.value.code == "bad_period"
+
+
+def test_environment_trend_cli(db_path: Path) -> None:
+    environment_trend_code, environment_trend_payload, environment_trend_err = run_json(
+        db_path, "env-reading", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert environment_trend_code == 0, environment_trend_err
+    assert isinstance(environment_trend_payload, dict)
+    assert environment_trend_payload["period_days"] == 31
+    assert environment_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert environment_trend_payload["metrics_flat"] == 5
