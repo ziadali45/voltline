@@ -21,4 +21,7 @@ EXTINGUISHER_VERBS: tuple[Verb, ...] = (
     period_verb("extinguisher", "report",
                 "extinguisher services in a period",
                 extinguisher_ops.extinguisher_report),
+    period_verb("extinguisher", "trend",
+                "extinguisher trend vs previous period",
+                extinguisher_ops.extinguisher_trend),
 )

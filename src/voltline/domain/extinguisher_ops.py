@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date, timedelta
 
 from voltline.domain.common import require_choice, require_text
-from voltline.domain.family import create_child, family_report
+from voltline.domain.family import create_child, family_report, period_trend
 from voltline.specs_extinguisher import AGENT_KINDS, SERVICE_RESULTS
 from voltline.store import Record
 
@@ -42,3 +42,12 @@ def extinguisher_report(conn: sqlite3.Connection, start: date, end: date) -> Rec
                          child_group="result", child_date="serviced_on", count_key="unit_count",
                          good_status="ready", permille_key="ready_permille",
                          child_count_key="service_count")
+
+
+def extinguisher_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Extinguisher trend against the previous equal period.
+
+    The extinguisher metrics for ``start``..``end`` beside the equal
+    window before it, one delta per extinguisher metric.
+    """
+    return period_trend(conn, start, end, extinguisher_report)

@@ -35,6 +35,7 @@ from voltline.domain.family import (
     load_in_status,
     load_not_status,
     move_record,
+    period_trend,
     refuse_when,
     require_row,
 )
@@ -305,3 +306,12 @@ def expansion_report(conn: sqlite3.Connection, start: date, end: date) -> Record
             "budget_cents": budget,
             "cost_per_kw_cents": budget // capacity if capacity else None,
             "blocked_milestones": int(blocked["n"])}
+
+
+def expansion_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Expansion trend against the previous equal period.
+
+    The expansion metrics for ``start``..``end`` beside the equal
+    window before it, one delta per expansion metric.
+    """
+    return period_trend(conn, start, end, expansion_report)
