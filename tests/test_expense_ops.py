@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, DECEMBER, cli_json
+from conftest import ACTOR, DECEMBER, cli_json, run_json
 from voltline.domain import expense_ops
-from voltline.errors import StateError, ValidationError
+from voltline.errors import StateError, ValidationError, VoltlineError
 from voltline.store import Record, rid
 
 
@@ -96,3 +96,35 @@ def test_expense_cli(db_path: Path) -> None:
         "--category", "meals", "--description", "Lunch",
         "--amount-cents", "1200", "--spent-on", "2026-12-10")
     assert item["status"] == "claimed"
+
+
+def test_expense_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    expense_trend = expense_ops.expense_trend(conn, *DECEMBER)
+    assert expense_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert expense_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert expense_trend["period_days"] == 31
+    assert expense_trend["claim_count_current"] == 0
+    assert expense_trend["claim_count_delta"] == 0
+    assert expense_trend["claimed_cents_current"] == 0
+    assert expense_trend["claimed_cents_delta"] == 0
+    assert expense_trend["reimbursed_permille_current"] == 0
+    assert expense_trend["reimbursed_permille_delta"] == 0
+    assert expense_trend["metrics_up"] == 0
+    assert expense_trend["metrics_down"] == 0
+    assert expense_trend["metrics_flat"] == 3
+
+
+def test_expense_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as expense_trend_refusal:
+        expense_ops.expense_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert expense_trend_refusal.value.code == "bad_period"
+
+
+def test_expense_trend_cli(db_path: Path) -> None:
+    expense_trend_code, expense_trend_payload, expense_trend_err = run_json(
+        db_path, "expense-claim", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert expense_trend_code == 0, expense_trend_err
+    assert isinstance(expense_trend_payload, dict)
+    assert expense_trend_payload["period_days"] == 31
+    assert expense_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert expense_trend_payload["metrics_flat"] == 3
