@@ -24,8 +24,15 @@ from voltline.domain.common import (
     rows_sum,
     rows_total,
 )
-from voltline.domain.family import grouped_sum, load_in_status, move_record, refuse_when
-from voltline.errors import StateError, ValidationError
+from voltline.domain.family import (
+    grouped_sum,
+    load_in_status,
+    move_record,
+    period_trend,
+    refuse_invalid,
+    refuse_when,
+)
+from voltline.errors import StateError
 from voltline.queries import grouped_rows
 from voltline.specs_expense import BOOKING_KINDS, ITEM_CATEGORIES
 from voltline.store import Record, transaction
@@ -57,11 +64,10 @@ def add_item(conn: sqlite3.Connection, claim_id: int, *, actor: str,
         code="blank_item_description")
     with transaction(conn):
         claim = load_in_status(conn, "expense_claim", claim_id, ("draft",),
-                    f"cannot add items to expense_claim {claim_id} while it is" " {status}"
-                    " (allowed: draft)", code="invalid_state")
-        refuse_when(not (str(claim["period_start"]) <= spent_on.isoformat()
+                    verb="add items to")
+        refuse_invalid(not (str(claim["period_start"]) <= spent_on.isoformat()
                     <= str(claim["period_end"])), "item date is outside the claim period",
-                    code="item_outside_period", error=ValidationError)
+                    code="item_outside_period")
         item = insert(conn, "expense_item", actor,
                       expense_claim_id=claim_id, status="claimed",
                       category=category,
@@ -77,8 +83,7 @@ def void_item(conn: sqlite3.Connection, item_id: int, *, actor: str) -> Record:
     """Void an item on a draft claim, reducing its total."""
     with transaction(conn):
         item = load_in_status(conn, "expense_item", item_id, ("claimed",),
-                    f"cannot void expense_item {item_id} while it is" " {status} (allowed:"
-                    " claimed)", code="invalid_state")
+                    verb="void")
         claim = load_in_status(conn, "expense_claim", as_int(item, "expense_claim_id"), ("draft",),
                     f"cannot void items on expense_claim {as_int(item, 'expense_claim_id')} while"
                     " it is" " {status} (allowed: draft)", code="invalid_state")
@@ -95,8 +100,7 @@ def submit_claim(conn: sqlite3.Connection, claim_id: int, *,
     """Submit a claim; large items need receipts."""
     with transaction(conn):
         load_in_status(conn, "expense_claim", claim_id, ("draft",),
-                    f"cannot submit expense_claim {claim_id} while it is" " {status} (allowed:"
-                    " draft)", code="invalid_state")
+                    verb="submit")
         rows = conn.execute(
             "SELECT amount_cents, receipt_ref FROM expense_items"
             " WHERE expense_claim_id = ? AND status = 'claimed'",
@@ -120,8 +124,7 @@ def approve_claim(conn: sqlite3.Connection, claim_id: int, *,
                                   code="blank_approver")
     with transaction(conn):
         claim = load_in_status(conn, "expense_claim", claim_id, ("submitted",),
-                    f"cannot approve expense_claim {claim_id} while it is" " {status} (allowed:"
-                    " submitted)", code="invalid_state")
+                    verb="approve")
         refuse_when(named_approver == str(claim["claimant"]),
                     "a claimant cannot approve their own claim", code="self_approval")
         return apply(conn, "expense_claim", claim_id, actor, status="approved")
@@ -132,8 +135,7 @@ def reject_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str, reason:
     stated = require_text(reason, "rejection states its reason",
                           code="blank_reject_reason")
     return move_record(conn, "expense_claim", claim_id, actor, ("submitted",), "rejected",
-                f"cannot reject expense_claim {claim_id} while it is" " {status} (allowed:"
-                " submitted)", code="invalid_state", reject_reason=stated)
+                verb="reject", reject_reason=stated)
 
 
 def reimburse_claim(conn: sqlite3.Connection, claim_id: int, *,
@@ -141,8 +143,7 @@ def reimburse_claim(conn: sqlite3.Connection, claim_id: int, *,
     """Reimburse an approved claim in full."""
     with transaction(conn):
         load_in_status(conn, "expense_claim", claim_id, ("approved",),
-                    f"cannot reimburse expense_claim {claim_id} while it is" " {status} (allowed:"
-                    " approved)", code="invalid_state")
+                    verb="reimburse")
         return apply(conn, "expense_claim", claim_id, actor,
                      status="reimbursed", paid_on=paid_on.isoformat())
 
@@ -153,10 +154,9 @@ def book_travel(conn: sqlite3.Connection, *, actor: str, kind: str,
                 expense_claim_id: int | None = None) -> Record:
     """Book a travel leg or stay, optionally on a claim."""
     require_choice(kind, BOOKING_KINDS, "booking kind", code="bad_booking_kind")
-    refuse_when(cost_cents < 0, "booking cost must not be negative", code="bad_booking_cost",
-                error=ValidationError)
-    refuse_when(ends_on < starts_on, "a booking cannot end before it starts",
-                code="booking_ends_before_start", error=ValidationError)
+    refuse_invalid(cost_cents < 0, "booking cost must not be negative", code="bad_booking_cost")
+    refuse_invalid(ends_on < starts_on, "a booking cannot end before it starts",
+                code="booking_ends_before_start")
     named_traveller = require_text(traveller, "a booking names its "
                                    "traveller", code="blank_traveller")
     booking_reference = require_text(
@@ -179,8 +179,7 @@ def book_travel(conn: sqlite3.Connection, *, actor: str, kind: str,
 def cancel_booking(conn: sqlite3.Connection, booking_id: int, *, actor: str) -> Record:
     """Cancel a travel booking."""
     return move_record(conn, "travel_booking", booking_id, actor, ("booked",), "cancelled",
-                f"cannot cancel travel_booking {booking_id} while it is" " {status} (allowed:"
-                " booked)", code="invalid_state")
+                verb="cancel")
 
 
 def expense_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -201,3 +200,12 @@ def expense_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "items_by_category": {row["category"]: int(row["n"])
                                   for row in items}, "claimed_cents": claimed,
             "reimbursed_permille": permille_of(reimbursed, claimed)}
+
+
+def expense_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Expense trend against the previous equal period.
+
+    The expense metrics for ``start``..``end`` beside the equal
+    window before it, one delta per expense metric.
+    """
+    return period_trend(conn, start, end, expense_report)

@@ -41,4 +41,7 @@ EXPERIMENT_VERBS: tuple[Verb, ...] = (
              arg("--on", date_arg, required=True))), period_verb("pricing-experiment", "report",
                 "experiments starting in a period, by status and decision",
                 experiment_ops.experiment_report),
+    period_verb("pricing-experiment", "trend",
+                "experiment trend vs previous period",
+                experiment_ops.experiment_trend),
 )

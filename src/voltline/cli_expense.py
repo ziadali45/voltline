@@ -58,4 +58,7 @@ EXPENSE_VERBS: tuple[Verb, ...] = (
     period_verb("expense-claim", "report",
                 "claims and category spend in a period",
                 expense_ops.expense_report),
+    period_verb("expense-claim", "trend",
+                "expense trend vs previous period",
+                expense_ops.expense_trend),
 )
