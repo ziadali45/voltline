@@ -18,4 +18,7 @@ FIRSTAID_VERBS: tuple[Verb, ...] = (
     period_verb("firstaid-device", "report",
                 "first aid readiness in a period",
                 firstaid_ops.firstaid_report),
+    period_verb("firstaid-device", "trend",
+                "firstaid trend vs previous period",
+                firstaid_ops.firstaid_trend),
 )

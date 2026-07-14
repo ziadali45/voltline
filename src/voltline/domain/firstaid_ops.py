@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import require_choice, require_text
-from voltline.domain.family import create_child, family_report
+from voltline.domain.family import create_child, family_report, period_trend
 from voltline.specs_firstaid import CHECK_RESULTS, DEVICE_KINDS
 from voltline.store import Record
 
@@ -40,3 +40,12 @@ def firstaid_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                          child_group="result", child_date="checked_on", count_key="device_count",
                          good_status="ready", permille_key="ready_permille",
                          child_count_key="check_count")
+
+
+def firstaid_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Firstaid trend against the previous equal period.
+
+    The firstaid metrics for ``start``..``end`` beside the equal
+    window before it, one delta per firstaid metric.
+    """
+    return period_trend(conn, start, end, firstaid_report)
