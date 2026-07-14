@@ -24,4 +24,7 @@ FACILITIES_VERBS: tuple[Verb, ...] = (
     period_verb("room-booking", "report",
                 "facilities in a period",
                 facilities_ops.facilities_report),
+    period_verb("room-booking", "trend",
+                "facilities trend vs previous period",
+                facilities_ops.facilities_trend),
 )

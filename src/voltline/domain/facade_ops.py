@@ -14,7 +14,7 @@ from voltline.domain.common import (
     rows_sum,
     rows_total,
 )
-from voltline.domain.family import create_child, move_record
+from voltline.domain.family import create_child, move_record, period_trend
 from voltline.queries import grouped_rows
 from voltline.specs_facade import DEFECT_SEVERITIES, ELEVATIONS, VISIT_KINDS
 from voltline.store import Record
@@ -33,8 +33,7 @@ def complete_visit(conn: sqlite3.Connection, visit_id: int, *, actor: str,
                    panels_cleaned: int) -> Record:
     """Complete a facade visit."""
     return move_record(conn, "facade_visit", visit_id, actor, ("scheduled",), "done",
-                       f"cannot complete facade_visit {visit_id} while it is"
-                       " {status} (allowed: scheduled)", code="invalid_state",
+                       verb="complete",
                        panels_cleaned=panels_cleaned)
 
 
@@ -53,8 +52,7 @@ def log_defect(conn: sqlite3.Connection, *, actor: str, site_id: int, elevation:
 def repair_defect(conn: sqlite3.Connection, defect_id: int, *, actor: str) -> Record:
     """Mark a facade defect repaired."""
     return move_record(conn, "facade_defect", defect_id, actor, ("open",), "repaired",
-                       f"cannot repair facade_defect {defect_id} while it is"
-                       " {status} (allowed: open)", code="invalid_state")
+                       verb="repair")
 
 
 def facade_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -72,3 +70,12 @@ def facade_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "panels_cleaned": rows_sum(visits, "panels_cleaned"),
             "defect_count": rows_total(defects),
             "urgent_open": rows_share(urgent, "severity", "urgent")}
+
+
+def facade_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Facade trend against the previous equal period.
+
+    The facade metrics for ``start``..``end`` beside the equal
+    window before it, one delta per facade metric.
+    """
+    return period_trend(conn, start, end, facade_report)
