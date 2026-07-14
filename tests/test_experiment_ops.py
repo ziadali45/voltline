@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json, make
+from conftest import ACTOR, DECEMBER, cli_json, make, run_json
 from voltline.domain import charging, experiment_ops
-from voltline.errors import StateError, ValidationError
+from voltline.errors import StateError, ValidationError, VoltlineError
 from voltline.store import Record, rid
 
 START = date(2026, 12, 1)
@@ -268,3 +268,31 @@ def test_experiment_lifecycle_guards(
         experiment_ops.experiment_report(
             conn, date(2027, 2, 1), date(2027, 1, 1))
     assert report_period.value.code == "bad_period"
+
+
+def test_experiment_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    experiment_trend = experiment_ops.experiment_trend(conn, *DECEMBER)
+    assert experiment_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert experiment_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert experiment_trend["period_days"] == 31
+    assert experiment_trend["total_assigned_current"] == 0
+    assert experiment_trend["total_assigned_delta"] == 0
+    assert experiment_trend["metrics_up"] == 0
+    assert experiment_trend["metrics_down"] == 0
+    assert experiment_trend["metrics_flat"] == 1
+
+
+def test_experiment_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as experiment_trend_refusal:
+        experiment_ops.experiment_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert experiment_trend_refusal.value.code == "bad_period"
+
+
+def test_experiment_trend_cli(db_path: Path) -> None:
+    experiment_trend_code, experiment_trend_payload, experiment_trend_err = run_json(
+        db_path, "pricing-experiment", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert experiment_trend_code == 0, experiment_trend_err
+    assert isinstance(experiment_trend_payload, dict)
+    assert experiment_trend_payload["period_days"] == 31
+    assert experiment_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert experiment_trend_payload["metrics_flat"] == 1
