@@ -26,4 +26,7 @@ FACADE_VERBS: tuple[Verb, ...] = (
     period_verb("facade-visit", "report",
                 "facade work in a period",
                 facade_ops.facade_report),
+    period_verb("facade-visit", "trend",
+                "facade trend vs previous period",
+                facade_ops.facade_trend),
 )

@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import require_choice, require_text
-from voltline.domain.family import create_child, family_report, move_record
+from voltline.domain.family import create_child, family_report, move_record, period_trend
 from voltline.specs_fences import FENCE_KINDS, REPAIR_KINDS
 from voltline.store import Record
 
@@ -25,8 +25,7 @@ def report_breach(conn: sqlite3.Connection, section_id: int, *, actor: str) -> R
     """Mark a fence section breached."""
     return move_record(conn, "fence_section", section_id, actor, ("sound", "overgrown"),
                        "breached",
-                       f"cannot report a breach on fence_section {section_id} while it is"
-                       " {status} (allowed: sound, overgrown)", code="invalid_state")
+                       verb="report a breach on")
 
 
 def repair_section(conn: sqlite3.Connection, section_id: int, *, actor: str, kind: str,
@@ -46,3 +45,12 @@ def fences_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                          good_status="sound", permille_key="sound_permille",
                          child_sums=(("repair_cost_cents", "cost_cents"),),
                          parent_sums=(("length_m", "length_m"),))
+
+
+def fences_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Fences trend against the previous equal period.
+
+    The fences metrics for ``start``..``end`` beside the equal
+    window before it, one delta per fences metric.
+    """
+    return period_trend(conn, start, end, fences_report)
