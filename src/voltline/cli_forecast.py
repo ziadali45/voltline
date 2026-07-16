@@ -34,4 +34,7 @@ FORECAST_VERBS: tuple[Verb, ...] = (
     period_verb("demand-forecast", "report",
                 "forecast accuracy in a period",
                 forecast_ops.forecast_report),
+    period_verb("demand-forecast", "trend",
+                "forecast trend vs previous period",
+                forecast_ops.forecast_trend),
 )

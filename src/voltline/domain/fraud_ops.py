@@ -28,8 +28,14 @@ from voltline.domain.common import (
     rows_total,
     sweep_due,
 )
-from voltline.domain.family import grouped_sum, load_in_status, refuse_when
-from voltline.errors import StateError, ValidationError
+from voltline.domain.family import (
+    grouped_sum,
+    load_in_status,
+    period_trend,
+    refuse_invalid,
+    refuse_when,
+)
+from voltline.errors import StateError
 from voltline.specs_fraud import HOLD_KINDS, SIGNAL_KINDS, SIGNAL_SOURCES
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts
@@ -43,8 +49,7 @@ def open_case(conn: sqlite3.Connection, *, actor: str, customer_id: int,
     """Open a fraud case for a customer with no live case."""
     summary = require_text(summary, "a fraud case states its summary",
                            code="blank_case_summary")
-    refuse_when(exposure_cents < 0, "exposure must not be negative", code="bad_exposure",
-                error=ValidationError)
+    refuse_invalid(exposure_cents < 0, "exposure must not be negative", code="bad_exposure")
     with transaction(conn):
         case_customer = load(conn, "customer", customer_id)
         live = conn.execute(
@@ -68,8 +73,7 @@ def assign_case(conn: sqlite3.Connection, case_id: int, *, actor: str,
                             code="blank_assignee")
     with transaction(conn):
         load_in_status(conn, "fraud_case", case_id, ("open", "investigating"),
-                    f"cannot assign fraud_case {case_id} while it is" " {status} (allowed: open,"
-                    " investigating)", code="invalid_state")
+                    verb="assign")
         return apply(conn, "fraud_case", case_id, actor,
                      status="investigating", assigned_to=assignee)
 
@@ -90,14 +94,13 @@ def add_signal(conn: sqlite3.Connection, case_id: int, *, actor: str,
     """Add scored evidence to a live case and rescore it."""
     require_choice(kind, SIGNAL_KINDS, "signal kind", code="bad_signal_kind")
     require_choice(source, SIGNAL_SOURCES, "signal source", code="bad_signal_source")
-    refuse_when(not (1 <= score <= 1000), "signal score sits outside 1..1000",
-                code="bad_signal_score", error=ValidationError)
+    refuse_invalid(not (1 <= score <= 1000), "signal score sits outside 1..1000",
+                code="bad_signal_score")
     detail = require_text(detail, "a signal states what was observed",
                           code="blank_signal_detail")
     with transaction(conn):
         load_in_status(conn, "fraud_case", case_id, ("open", "investigating"),
-                    f"cannot add signals to fraud_case {case_id} while it is" " {status} (allowed:"
-                    " open, investigating)", code="invalid_state")
+                    verb="add signals to")
         signal = insert(conn, "fraud_signal", actor,
                         fraud_case_id=case_id, kind=kind, source=source,
                         score=score, observed_at=format_ts(observed_at),
@@ -130,11 +133,9 @@ def close_case(conn: sqlite3.Connection, case_id: int, *, actor: str,
                         code="blank_outcome_note")
     with transaction(conn):
         case = load_in_status(conn, "fraud_case", case_id, ("open", "investigating"),
-                    f"cannot close fraud_case {case_id} while it is" " {status} (allowed: open,"
-                    " investigating)", code="invalid_state")
-        refuse_when(closed_on.isoformat() < str(case["opened_on"]),
-                    "a case cannot close before it opened", code="closed_before_opened",
-                    error=ValidationError)
+                    verb="close")
+        refuse_invalid(closed_on.isoformat() < str(case["opened_on"]),
+                    "a case cannot close before it opened", code="closed_before_opened")
         return apply(conn, "fraud_case", case_id, actor, status=outcome,
                      closed_on=closed_on.isoformat(), outcome_note=note)
 
@@ -147,8 +148,8 @@ def place_hold(conn: sqlite3.Connection, *, actor: str, customer_id: int,
     require_choice(kind, HOLD_KINDS, "hold kind", code="bad_hold_kind")
     reason = require_text(reason, "a hold states its grounds",
                           code="blank_hold_reason")
-    refuse_when(expires_on < placed_on, "a hold cannot expire before it is placed",
-                code="hold_expires_before_placed", error=ValidationError)
+    refuse_invalid(expires_on < placed_on, "a hold cannot expire before it is placed",
+                code="hold_expires_before_placed")
     with transaction(conn):
         held_customer = load(conn, "customer", customer_id)
         if fraud_case_id is not None:
@@ -179,8 +180,7 @@ def release_hold(conn: sqlite3.Connection, hold_id: int, *, actor: str,
                            code="blank_release")
     with transaction(conn):
         load_in_status(conn, "account_hold", hold_id, ("active",),
-                    f"cannot release account_hold {hold_id} while it is" " {status} (allowed:"
-                    " active)", code="invalid_state")
+                    verb="release")
         return apply(conn, "account_hold", hold_id, actor,
                      status="released",
                      released_on=released_on.isoformat(),
@@ -269,3 +269,12 @@ def fraud_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "signals": rows_total(signals),
             "signals_by_kind": by_kind,
             "signals_by_source": by_source}
+
+
+def fraud_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Fraud trend against the previous equal period.
+
+    The fraud metrics for ``start``..``end`` beside the equal
+    window before it, one delta per fraud metric.
+    """
+    return period_trend(conn, start, end, fraud_report)

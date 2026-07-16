@@ -22,8 +22,12 @@ from voltline.domain.common import (
     rows_sum,
     rows_total,
 )
-from voltline.domain.family import create_child, load_in_status, refuse_when
-from voltline.errors import ValidationError
+from voltline.domain.family import (
+    create_child,
+    load_in_status,
+    period_trend,
+    refuse_invalid,
+)
 from voltline.money import round_ratio
 from voltline.specs_forecast import SCENARIOS
 from voltline.store import Record, transaction
@@ -33,9 +37,8 @@ def draft_forecast(conn: sqlite3.Connection, *, actor: str, site_id: int, scenar
                    month: date, forecast_sessions: int, forecast_kwh: int) -> Record:
     """Draft a monthly demand forecast for a site."""
     require_choice(scenario, SCENARIOS, "scenario", code="bad_scenario")
-    refuse_when(forecast_sessions < 0 or forecast_kwh < 0,
-                "forecast values must not be negative", code="bad_forecast_values",
-                error=ValidationError)
+    refuse_invalid(forecast_sessions < 0 or forecast_kwh < 0,
+                "forecast values must not be negative", code="bad_forecast_values")
     return create_child(conn, actor, "demand_forecast", "site", site_id, "site_id",
                         status="draft", scenario=scenario,
                         month=month.replace(day=1).isoformat(),
@@ -46,8 +49,7 @@ def publish_forecast(conn: sqlite3.Connection, forecast_id: int, *, actor: str) 
     """Publish a draft, superseding the previous published one."""
     with transaction(conn):
         forecast = load_in_status(conn, "demand_forecast", forecast_id, ("draft",),
-                                  f"cannot publish demand_forecast {forecast_id} while it is"
-                                  " {status} (allowed: draft)", code="invalid_state")
+                                  verb="publish")
         previous = conn.execute(
             "SELECT id FROM demand_forecasts WHERE site_id = ? AND scenario = ? AND month = ?"
             " AND status = 'published'",
@@ -60,12 +62,11 @@ def publish_forecast(conn: sqlite3.Connection, forecast_id: int, *, actor: str) 
 def record_actuals(conn: sqlite3.Connection, forecast_id: int, *, actor: str,
                    actual_sessions: int, actual_kwh: int) -> Record:
     """Record actual demand against a published forecast."""
-    refuse_when(actual_sessions < 0 or actual_kwh < 0, "actuals must not be negative",
-                code="bad_actuals", error=ValidationError)
+    refuse_invalid(actual_sessions < 0 or actual_kwh < 0, "actuals must not be negative",
+                code="bad_actuals")
     with transaction(conn):
         load_in_status(conn, "demand_forecast", forecast_id, ("published",),
-                       f"cannot record actuals on demand_forecast {forecast_id} while it is"
-                       " {status} (allowed: published)", code="invalid_state")
+                       verb="record actuals on")
         return apply(conn, "demand_forecast", forecast_id, actor,
                      actual_sessions=actual_sessions, actual_kwh=actual_kwh)
 
@@ -73,8 +74,8 @@ def record_actuals(conn: sqlite3.Connection, forecast_id: int, *, actor: str,
 def add_assumption(conn: sqlite3.Connection, forecast_id: int, *, actor: str,
                    description: str, impact_permille: int = 0) -> Record:
     """Record an assumption behind a forecast."""
-    refuse_when(not -1000 <= impact_permille <= 1000, "impact sits outside -1000..1000",
-                code="bad_impact_permille", error=ValidationError)
+    refuse_invalid(not -1000 <= impact_permille <= 1000, "impact sits outside -1000..1000",
+                code="bad_impact_permille")
     return create_child(conn, actor, "forecast_assumption", "demand_forecast", forecast_id,
                         "demand_forecast_id",
                         description=require_text(description, "an assumption states its basis",
@@ -85,8 +86,8 @@ def add_assumption(conn: sqlite3.Connection, forecast_id: int, *, actor: str,
 def forecast_error(conn: sqlite3.Connection, forecast_id: int) -> Record:
     """Signed error of a forecast against its actuals."""
     forecast = load(conn, "demand_forecast", forecast_id)
-    refuse_when(forecast["actual_sessions"] is None, "actuals not recorded yet",
-                code="actuals_missing", error=ValidationError)
+    refuse_invalid(forecast["actual_sessions"] is None, "actuals not recorded yet",
+                code="actuals_missing")
     forecast_sessions = as_int(forecast, "forecast_sessions")
     actual_sessions = as_int(forecast, "actual_sessions")
     return {"forecast_id": forecast_id, "forecast_sessions": forecast_sessions,
@@ -108,3 +109,12 @@ def forecast_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     return {"period": forecast_period, "scored_count": scored,
             "scored_by_scenario": grouped_counts(rows, "scenario"),
             "mean_absolute_error": round_ratio(rows_sum(rows, "error"), scored) if scored else 0}
+
+
+def forecast_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Forecast trend against the previous equal period.
+
+    The forecast metrics for ``start``..``end`` beside the equal
+    window before it, one delta per forecast metric.
+    """
+    return period_trend(conn, start, end, forecast_report)

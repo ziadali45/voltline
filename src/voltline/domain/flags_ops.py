@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import require_choice, require_text
-from voltline.domain.family import create_child, family_report
+from voltline.domain.family import create_child, family_report, period_trend
 from voltline.specs_flags import FLAG_KINDS, REPLACEMENT_REASONS
 from voltline.store import Record
 
@@ -39,3 +39,12 @@ def flags_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                          good_status="sound", permille_key="sound_permille",
                          child_count_key="replacement_count",
                          child_sums=(("cost_cents", "cost_cents"),))
+
+
+def flags_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Flags trend against the previous equal period.
+
+    The flags metrics for ``start``..``end`` beside the equal
+    window before it, one delta per flags metric.
+    """
+    return period_trend(conn, start, end, flags_report)

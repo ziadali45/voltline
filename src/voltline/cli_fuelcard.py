@@ -19,4 +19,7 @@ FUELCARD_VERBS: tuple[Verb, ...] = (
     period_verb("fuel-card", "report",
                 "fuel transactions in a period",
                 fuelcard_ops.fuelcard_report),
+    period_verb("fuel-card", "trend",
+                "fuelcard trend vs previous period",
+                fuelcard_ops.fuelcard_trend),
 )
