@@ -21,4 +21,7 @@ FLAGS_VERBS: tuple[Verb, ...] = (
              arg("--cost-cents", int, required=True))), period_verb("flagpole", "report",
                 "flag replacements in a period",
                 flags_ops.flags_report),
+    period_verb("flagpole", "trend",
+                "flags trend vs previous period",
+                flags_ops.flags_trend),
 )
