@@ -6,8 +6,11 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json
+import pytest
+
+from conftest import ACTOR, DECEMBER, cli_json, run_json
 from voltline.domain import fences_ops
+from voltline.errors import VoltlineError
 from voltline.store import Record, rid
 
 
@@ -29,3 +32,35 @@ def test_fences_cli(db_path: Path, cli_network: dict[str, int]) -> None:
                        "--location", "South", "--kind", "mesh",
                        "--length-m", "40")
     assert section["status"] == "sound"
+
+
+def test_fences_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    fences_trend = fences_ops.fences_trend(conn, *DECEMBER)
+    assert fences_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert fences_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert fences_trend["period_days"] == 31
+    assert fences_trend["section_count_current"] == 0
+    assert fences_trend["section_count_delta"] == 0
+    assert fences_trend["sound_permille_current"] == 0
+    assert fences_trend["sound_permille_delta"] == 0
+    assert fences_trend["length_m_current"] == 0
+    assert fences_trend["length_m_delta"] == 0
+    assert fences_trend["metrics_up"] == 0
+    assert fences_trend["metrics_down"] == 0
+    assert fences_trend["metrics_flat"] == 4
+
+
+def test_fences_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as fences_trend_refusal:
+        fences_ops.fences_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert fences_trend_refusal.value.code == "bad_period"
+
+
+def test_fences_trend_cli(db_path: Path) -> None:
+    fences_trend_code, fences_trend_payload, fences_trend_err = run_json(
+        db_path, "fence-section", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert fences_trend_code == 0, fences_trend_err
+    assert isinstance(fences_trend_payload, dict)
+    assert fences_trend_payload["period_days"] == 31
+    assert fences_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert fences_trend_payload["metrics_flat"] == 4
