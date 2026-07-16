@@ -17,8 +17,7 @@ from voltline.domain.common import (
     rows_sum,
     rows_total,
 )
-from voltline.domain.family import load_in_status, refuse_when
-from voltline.errors import ValidationError
+from voltline.domain.family import load_in_status, period_trend, refuse_invalid
 from voltline.queries import grouped_rows
 from voltline.store import Record, transaction
 
@@ -42,12 +41,10 @@ def issue_card(conn: sqlite3.Connection, *, actor: str, card_code: str, holder: 
 def transact(conn: sqlite3.Connection, card_id: int, *, actor: str, merchant: str,
              amount_cents: int, litres: int, transacted_on: date) -> Record:
     """Record a transaction, declining over the monthly limit."""
-    refuse_when(amount_cents <= 0, "amount must be positive", code="bad_txn_amount",
-                error=ValidationError)
+    refuse_invalid(amount_cents <= 0, "amount must be positive", code="bad_txn_amount")
     with transaction(conn):
         card = load_in_status(conn, "fuel_card", card_id, ("active",),
-                              f"cannot transact on fuel_card {card_id} while it is"
-                              " {status} (allowed: active)", code="invalid_state")
+                              verb="transact on")
         month = grouped_rows(conn, "fuel_txn", "status", date_field="transacted_on",
                              period=[transacted_on.replace(day=1).isoformat(),
                                      transacted_on.isoformat()],
@@ -74,3 +71,12 @@ def fuelcard_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                                              rows_total(txns)),
             "spend_cents": rows_sum(approved, "amount_cents"),
             "litres": rows_sum(approved, "litres")}
+
+
+def fuelcard_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Fuelcard trend against the previous equal period.
+
+    The fuelcard metrics for ``start``..``end`` beside the equal
+    window before it, one delta per fuelcard metric.
+    """
+    return period_trend(conn, start, end, fuelcard_report)

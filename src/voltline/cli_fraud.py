@@ -59,4 +59,7 @@ FRAUD_VERBS: tuple[Verb, ...] = (
                extra=(arg("--within-days", int, default=14),)), period_verb("fraud-case", "report",
                 "case outcomes and signal mix in a period",
                 fraud_ops.fraud_report),
+    period_verb("fraud-case", "trend",
+                "fraud trend vs previous period",
+                fraud_ops.fraud_trend),
 )
