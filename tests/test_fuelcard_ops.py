@@ -6,8 +6,11 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from conftest import ACTOR, DECEMBER, cli_json
+import pytest
+
+from conftest import ACTOR, DECEMBER, cli_json, run_json
 from voltline.domain import fuelcard_ops
+from voltline.errors import VoltlineError
 from voltline.store import rid
 
 
@@ -33,3 +36,35 @@ def test_fuelcard_cli(db_path: Path) -> None:
                     "--monthly-limit-cents", "10000",
                     "--issued-on", "2026-12-01")
     assert card["status"] == "active"
+
+
+def test_fuelcard_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    fuelcard_trend = fuelcard_ops.fuelcard_trend(conn, *DECEMBER)
+    assert fuelcard_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert fuelcard_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert fuelcard_trend["period_days"] == 31
+    assert fuelcard_trend["txn_count_current"] == 0
+    assert fuelcard_trend["txn_count_delta"] == 0
+    assert fuelcard_trend["approval_permille_current"] == 0
+    assert fuelcard_trend["approval_permille_delta"] == 0
+    assert fuelcard_trend["spend_cents_current"] == 0
+    assert fuelcard_trend["spend_cents_delta"] == 0
+    assert fuelcard_trend["metrics_up"] == 0
+    assert fuelcard_trend["metrics_down"] == 0
+    assert fuelcard_trend["metrics_flat"] == 4
+
+
+def test_fuelcard_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as fuelcard_trend_refusal:
+        fuelcard_ops.fuelcard_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert fuelcard_trend_refusal.value.code == "bad_period"
+
+
+def test_fuelcard_trend_cli(db_path: Path) -> None:
+    fuelcard_trend_code, fuelcard_trend_payload, fuelcard_trend_err = run_json(
+        db_path, "fuel-card", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert fuelcard_trend_code == 0, fuelcard_trend_err
+    assert isinstance(fuelcard_trend_payload, dict)
+    assert fuelcard_trend_payload["period_days"] == 31
+    assert fuelcard_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert fuelcard_trend_payload["metrics_flat"] == 4
