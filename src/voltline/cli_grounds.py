@@ -22,4 +22,7 @@ GROUNDS_VERBS: tuple[Verb, ...] = (
     period_verb("grounds-visit", "report",
                 "grounds work in a period",
                 grounds_ops.grounds_report),
+    period_verb("grounds-visit", "trend",
+                "grounds trend vs previous period",
+                grounds_ops.grounds_trend),
 )

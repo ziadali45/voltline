@@ -16,7 +16,7 @@ from voltline.domain.common import (
     rows_sum,
     rows_total,
 )
-from voltline.domain.family import create_child, move_record
+from voltline.domain.family import create_child, move_record, period_trend
 from voltline.queries import grouped_rows
 from voltline.specs_grounds import TREE_STATUSES, WORK_KINDS
 from voltline.store import Record
@@ -38,8 +38,7 @@ def complete_visit(conn: sqlite3.Connection, visit_id: int, *, actor: str,
     """Complete a grounds visit with its cost."""
     require_non_negative(cost_cents, "cost must not be negative", code="bad_visit_cost")
     return move_record(conn, "grounds_visit", visit_id, actor, ("scheduled",), "done",
-                       f"cannot complete grounds_visit {visit_id} while it is"
-                       " {status} (allowed: scheduled)", code="invalid_state",
+                       verb="complete",
                        cost_cents=cost_cents)
 
 
@@ -68,3 +67,12 @@ def grounds_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "completion_permille": permille_of(rows_share(visits, "status", "done"), total),
             "cost_cents": rows_sum(done_rows, "cost_cents"),
             "trees_by_status": grouped_counts(trees)}
+
+
+def grounds_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Grounds trend against the previous equal period.
+
+    The grounds metrics for ``start``..``end`` beside the equal
+    window before it, one delta per grounds metric.
+    """
+    return period_trend(conn, start, end, grounds_report)
