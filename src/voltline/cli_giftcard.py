@@ -31,4 +31,7 @@ GIFTCARD_VERBS: tuple[Verb, ...] = (
                giftcard_ops.expire_cards),
     period_verb("gift-card", "report", "gift cards in a period",
                 giftcard_ops.giftcard_report),
+    period_verb("gift-card", "trend",
+                "giftcard trend vs previous period",
+                giftcard_ops.giftcard_trend),
 )

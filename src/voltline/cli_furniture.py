@@ -21,4 +21,7 @@ FURNITURE_VERBS: tuple[Verb, ...] = (
              arg("--cost-cents", int, required=True))), period_verb("outdoor-item", "report",
                 "item repairs in a period",
                 furniture_ops.furniture_report),
+    period_verb("outdoor-item", "trend",
+                "furniture trend vs previous period",
+                furniture_ops.furniture_trend),
 )

@@ -22,8 +22,14 @@ from voltline.domain.common import (
     rows_total,
     sweep_due,
 )
-from voltline.domain.family import load_in_status, move_record, refuse_when
-from voltline.errors import StateError, ValidationError
+from voltline.domain.family import (
+    load_in_status,
+    move_record,
+    period_trend,
+    refuse_invalid,
+    refuse_when,
+)
+from voltline.errors import StateError
 from voltline.store import Record, transaction
 
 
@@ -31,10 +37,9 @@ def issue_card(conn: sqlite3.Connection, *, actor: str, code: str,
                issued_on: date, expires_on: date,
                initial_cents: int = 0) -> Record:
     """Issue a gift card, optionally pre-loaded."""
-    refuse_when(expires_on < issued_on, "a card cannot expire before issue",
-                code="card_expires_before_issue", error=ValidationError)
-    refuse_when(initial_cents < 0, "initial load must not be negative", code="bad_initial_cents",
-                error=ValidationError)
+    refuse_invalid(expires_on < issued_on, "a card cannot expire before issue",
+                code="card_expires_before_issue")
+    refuse_invalid(initial_cents < 0, "initial load must not be negative", code="bad_initial_cents")
     card_code = require_text(code, "a card carries its code",
                              code="blank_card_code").upper()
     with transaction(conn):
@@ -62,8 +67,7 @@ def load_card(conn: sqlite3.Connection, card_id: int, *,
     require_positive_cents(amount_cents, "load amount")
     with transaction(conn):
         card = load_in_status(conn, "gift_card", card_id, ("active", "exhausted"),
-                    f"cannot load gift_card {card_id} while it is" " {status} (allowed: active,"
-                    " exhausted)", code="invalid_state")
+                    verb="load")
         insert(conn, "card_load", actor, gift_card_id=card_id,
                status="applied", amount_cents=amount_cents,
                loaded_on=loaded_on.isoformat())
@@ -79,8 +83,7 @@ def redeem_card(conn: sqlite3.Connection, card_id: int, *,
     require_positive_cents(amount_cents, "redemption amount")
     with transaction(conn):
         card = load_in_status(conn, "gift_card", card_id, ("active",),
-                    f"cannot redeem gift_card {card_id} while it is" " {status} (allowed: active)",
-                    code="invalid_state")
+                    verb="redeem")
         balance = as_int(card, "balance_cents")
         refuse_when(amount_cents > balance, f"balance {balance} below redemption",
                     code="insufficient_card_balance")
@@ -100,8 +103,7 @@ def redeem_card(conn: sqlite3.Connection, card_id: int, *,
 def freeze_card(conn: sqlite3.Connection, card_id: int, *, actor: str) -> Record:
     """Freeze a card against redemption."""
     return move_record(conn, "gift_card", card_id, actor, ("active",), "frozen",
-                f"cannot freeze gift_card {card_id} while it is" " {status} (allowed: active)",
-                code="invalid_state")
+                verb="freeze")
 
 
 def expire_cards(conn: sqlite3.Connection, today: date, *, actor: str) -> Record:
@@ -135,3 +137,12 @@ def giftcard_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "loaded_cents": int(loads["cents"]),
             "redeemed_cents": int(redemptions["cents"]),
             "outstanding_cents": rows_sum(cards, "cents")}
+
+
+def giftcard_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Giftcard trend against the previous equal period.
+
+    The giftcard metrics for ``start``..``end`` beside the equal
+    window before it, one delta per giftcard metric.
+    """
+    return period_trend(conn, start, end, giftcard_report)

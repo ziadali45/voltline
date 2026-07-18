@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import require_choice, require_text
-from voltline.domain.family import create_child, family_report, move_record
+from voltline.domain.family import create_child, family_report, move_record, period_trend
 from voltline.specs_furniture import ITEM_KINDS, REPAIR_KINDS
 from voltline.store import Record
 
@@ -24,8 +24,7 @@ def register_item(conn: sqlite3.Connection, *, actor: str, site_id: int, locatio
 def report_damage(conn: sqlite3.Connection, item_id: int, *, actor: str) -> Record:
     """Mark an outdoor item damaged."""
     return move_record(conn, "outdoor_item", item_id, actor, ("sound",), "damaged",
-                       f"cannot report damage on outdoor_item {item_id} while it is"
-                       " {status} (allowed: sound)", code="invalid_state")
+                       verb="report damage on")
 
 
 def repair_item(conn: sqlite3.Connection, item_id: int, *, actor: str, kind: str,
@@ -44,3 +43,12 @@ def furniture_report(conn: sqlite3.Connection, start: date, end: date) -> Record
                          good_status="sound", permille_key="sound_permille",
                          child_count_key="repair_count",
                          child_sums=(("repair_cost_cents", "cost_cents"),))
+
+
+def furniture_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Furniture trend against the previous equal period.
+
+    The furniture metrics for ``start``..``end`` beside the equal
+    window before it, one delta per furniture metric.
+    """
+    return period_trend(conn, start, end, furniture_report)
