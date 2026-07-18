@@ -27,8 +27,13 @@ from voltline.domain.common import (
     rows_total,
     transition,
 )
-from voltline.domain.family import load_in_status, move_record, refuse_when
-from voltline.errors import ValidationError
+from voltline.domain.family import (
+    load_in_status,
+    move_record,
+    period_trend,
+    refuse_invalid,
+    refuse_when,
+)
 from voltline.money import round_ratio
 from voltline.store import Record, transaction
 
@@ -44,10 +49,10 @@ def create_programme(conn: sqlite3.Connection, *, actor: str, name: str,
                                     code="blank_funder")
     require_positive_cents(budget_cents, "budget")
     require_positive_cents(cap_cents, "cap")
-    refuse_when(not (1 <= share_bps <= 10000), "share must be between 1 and 10000 bps",
-                code="bad_share_bps", error=ValidationError)
-    refuse_when(closes_on < opens_on, "a programme cannot close before it opens",
-                code="programme_window_inverted", error=ValidationError)
+    refuse_invalid(not (1 <= share_bps <= 10000), "share must be between 1 and 10000 bps",
+                code="bad_share_bps")
+    refuse_invalid(closes_on < opens_on, "a programme cannot close before it opens",
+                code="programme_window_inverted")
     with transaction(conn):
         return insert(conn, "grant_programme", actor, status="draft",
                       name=programme_name, funder=programme_funder,
@@ -59,8 +64,8 @@ def create_programme(conn: sqlite3.Connection, *, actor: str, name: str,
 def set_programme_status(conn: sqlite3.Connection, programme_id: int, *,
                          actor: str, status: str) -> Record:
     """Open or close a grant programme to claims."""
-    refuse_when(status not in ("open", "closed"), f"cannot move a programme to {status!r}",
-                code="bad_programme_status", error=ValidationError)
+    refuse_invalid(status not in ("open", "closed"), f"cannot move a programme to {status!r}",
+                code="bad_programme_status")
     allowed = ("draft",) if status == "open" else ("draft", "open")
     return transition(conn, "grant_programme", programme_id, actor=actor,
                       allowed=allowed, target=status, verb="move")
@@ -73,11 +78,10 @@ def submit_claim(conn: sqlite3.Connection, programme_id: int, *,
     require_positive_cents(eligible_cents, "eligible costs")
     with transaction(conn):
         programme = load_in_status(conn, "grant_programme", programme_id, ("open",),
-                    f"cannot claim against grant_programme {programme_id} while it is" " {status}"
-                    " (allowed: open)", code="invalid_state")
-        refuse_when(not (str(programme["opens_on"]) <= submitted_on.isoformat()
+                    verb="claim against")
+        refuse_invalid(not (str(programme["opens_on"]) <= submitted_on.isoformat()
                     <= str(programme["closes_on"])), "claim is outside the programme window",
-                    code="claim_outside_window", error=ValidationError)
+                    code="claim_outside_window")
         claim_site = load(conn, "site", site_id)
         return insert(conn, "grant_claim", actor,
                       grant_programme_id=programme_id,
@@ -91,8 +95,7 @@ def approve_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str) -> Rec
     """Approve a claim, committing its grant against the budget."""
     with transaction(conn):
         claim = load_in_status(conn, "grant_claim", claim_id, ("submitted",),
-                    f"cannot approve grant_claim {claim_id} while it is" " {status} (allowed:"
-                    " submitted)", code="invalid_state")
+                    verb="approve")
         programme = load(conn, "grant_programme",
                          as_int(claim, "grant_programme_id"))
         grant = min(as_int(programme, "cap_cents"),
@@ -112,8 +115,7 @@ def reject_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str, reason:
     grounds = require_text(reason, "rejecting a claim states why",
                            code="blank_rejection_reason")
     return move_record(conn, "grant_claim", claim_id, actor, ("submitted",), "rejected",
-                f"cannot reject grant_claim {claim_id} while it is" " {status} (allowed:"
-                " submitted)", code="invalid_state", rejection_reason=grounds)
+                verb="reject", rejection_reason=grounds)
 
 
 def add_tranche(conn: sqlite3.Connection, claim_id: int, *, actor: str,
@@ -122,18 +124,17 @@ def add_tranche(conn: sqlite3.Connection, claim_id: int, *, actor: str,
     tranche_milestone = require_text(milestone,
                                      "a tranche names its milestone",
                                      code="blank_milestone")
-    refuse_when(not (1 <= share_bps <= 10000), "tranche share must be 1..10000 bps",
-                code="bad_tranche_share", error=ValidationError)
+    refuse_invalid(not (1 <= share_bps <= 10000), "tranche share must be 1..10000 bps",
+                code="bad_tranche_share")
     with transaction(conn):
         claim = load_in_status(conn, "grant_claim", claim_id, ("approved",),
-                    f"cannot schedule tranches for grant_claim {claim_id} while it is" " {status}"
-                    " (allowed: approved)", code="invalid_state")
+                    verb="schedule tranches for")
         existing = conn.execute(
             "SELECT COALESCE(SUM(share_bps), 0) AS bps FROM grant_tranches"
             " WHERE grant_claim_id = ? AND status != 'cancelled'",
             (claim_id,)).fetchone()
-        refuse_when(int(existing["bps"]) + share_bps > 10000, "tranches would exceed the grant",
-                    code="tranches_exceed_grant", error=ValidationError)
+        refuse_invalid(int(existing["bps"]) + share_bps > 10000, "tranches would exceed the grant",
+                    code="tranches_exceed_grant")
         amount = round_ratio(as_int(claim, "grant_cents") * share_bps,
                              10_000)
         return insert(conn, "grant_tranche", actor,
@@ -147,8 +148,7 @@ def release_tranche(conn: sqlite3.Connection, tranche_id: int, *,
     """Release a tranche, paying its slice of the grant."""
     with transaction(conn):
         tranche = load_in_status(conn, "grant_tranche", tranche_id, ("pending",),
-                    f"cannot release grant_tranche {tranche_id} while it is" " {status} (allowed:"
-                    " pending)", code="invalid_state")
+                    verb="release")
         claim = load(conn, "grant_claim", as_int(tranche, "grant_claim_id"))
         paid = as_int(claim, "paid_cents") \
             + as_int(tranche, "amount_cents")
@@ -217,3 +217,12 @@ def grant_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "paid_cents": rows_sum(claims, "paid"),
             "grant_permille": permille_of(granted, eligible)
             if eligible else None}
+
+
+def grant_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Grant trend against the previous equal period.
+
+    The grant metrics for ``start``..``end`` beside the equal
+    window before it, one delta per grant metric.
+    """
+    return period_trend(conn, start, end, grant_report)

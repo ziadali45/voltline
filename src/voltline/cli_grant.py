@@ -47,4 +47,7 @@ GRANT_VERBS: tuple[Verb, ...] = (
                extra=(arg("--within-days", int, default=30),)), period_verb("grant-claim", "report",
                 "claims and grants committed in a period",
                 grant_ops.grant_report),
+    period_verb("grant-claim", "trend",
+                "grant trend vs previous period",
+                grant_ops.grant_trend),
 )
