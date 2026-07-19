@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, DECEMBER, cli_json, refusal_code
+from conftest import ACTOR, DECEMBER, cli_json, refusal_code, run_json
 from voltline.domain import giftcard_ops
-from voltline.errors import StateError
+from voltline.errors import StateError, VoltlineError
 from voltline.store import rid
 
 
@@ -54,3 +54,35 @@ def test_giftcard_cli(db_path: Path) -> None:
         "--issued-on", "2026-12-01", "--expires-on", "2027-12-01",
         "--initial-cents", "5000")
     assert card["balance_cents"] == 5000
+
+
+def test_giftcard_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    giftcard_trend = giftcard_ops.giftcard_trend(conn, *DECEMBER)
+    assert giftcard_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert giftcard_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert giftcard_trend["period_days"] == 31
+    assert giftcard_trend["card_count_current"] == 0
+    assert giftcard_trend["card_count_delta"] == 0
+    assert giftcard_trend["loaded_cents_current"] == 0
+    assert giftcard_trend["loaded_cents_delta"] == 0
+    assert giftcard_trend["redeemed_cents_current"] == 0
+    assert giftcard_trend["redeemed_cents_delta"] == 0
+    assert giftcard_trend["metrics_up"] == 0
+    assert giftcard_trend["metrics_down"] == 0
+    assert giftcard_trend["metrics_flat"] == 4
+
+
+def test_giftcard_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as giftcard_trend_refusal:
+        giftcard_ops.giftcard_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert giftcard_trend_refusal.value.code == "bad_period"
+
+
+def test_giftcard_trend_cli(db_path: Path) -> None:
+    giftcard_trend_code, giftcard_trend_payload, giftcard_trend_err = run_json(
+        db_path, "gift-card", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert giftcard_trend_code == 0, giftcard_trend_err
+    assert isinstance(giftcard_trend_payload, dict)
+    assert giftcard_trend_payload["period_days"] == 31
+    assert giftcard_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert giftcard_trend_payload["metrics_flat"] == 4
