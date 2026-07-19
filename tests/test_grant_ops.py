@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, DECEMBER, cli_json
+from conftest import ACTOR, DECEMBER, cli_json, run_json
 from voltline.domain import grant_ops
-from voltline.errors import StateError, ValidationError
+from voltline.errors import StateError, ValidationError, VoltlineError
 from voltline.store import Record, rid
 
 
@@ -126,3 +126,35 @@ def test_grant_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> N
             conn, rid(programme), actor=ACTOR, site_id=rid(network["site"]), eligible_cents=100,
             submitted_on=date(2027, 7, 1))
     assert outside.value.code == "claim_outside_window"
+
+
+def test_grant_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    grant_trend = grant_ops.grant_trend(conn, *DECEMBER)
+    assert grant_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert grant_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert grant_trend["period_days"] == 31
+    assert grant_trend["claims_current"] == 0
+    assert grant_trend["claims_delta"] == 0
+    assert grant_trend["eligible_cents_current"] == 0
+    assert grant_trend["eligible_cents_delta"] == 0
+    assert grant_trend["grant_cents_current"] == 0
+    assert grant_trend["grant_cents_delta"] == 0
+    assert grant_trend["metrics_up"] == 0
+    assert grant_trend["metrics_down"] == 0
+    assert grant_trend["metrics_flat"] == 4
+
+
+def test_grant_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as grant_trend_refusal:
+        grant_ops.grant_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert grant_trend_refusal.value.code == "bad_period"
+
+
+def test_grant_trend_cli(db_path: Path) -> None:
+    grant_trend_code, grant_trend_payload, grant_trend_err = run_json(
+        db_path, "grant-claim", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert grant_trend_code == 0, grant_trend_err
+    assert isinstance(grant_trend_payload, dict)
+    assert grant_trend_payload["period_days"] == 31
+    assert grant_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert grant_trend_payload["metrics_flat"] == 4
