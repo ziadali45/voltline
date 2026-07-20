@@ -31,7 +31,7 @@ from voltline.domain.common import (
     rows_total,
     sweep_due,
 )
-from voltline.domain.family import refuse_when
+from voltline.domain.family import refuse_invalid, refuse_when
 from voltline.errors import StateError, ValidationError
 from voltline.specs_insurance import COVER_KINDS
 from voltline.store import Record, transaction
@@ -51,11 +51,11 @@ def quote_policy(conn: sqlite3.Connection, *, actor: str, insurer: str,
                                  "a policy needs its number",
                                  code="blank_policy_number")
     require_choice(cover_kind, COVER_KINDS, "cover kind", code="bad_cover_kind")
-    refuse_when(ends_on <= starts_on, f"policy ends {ends_on} no later than it starts {starts_on}",
-                code="bad_policy_term", error=ValidationError)
-    refuse_when(min(sum_insured_cents, annual_premium_cents, excess_cents) < 0,
-                "insured sum, premium and excess must not be negative", code="bad_policy_amount",
-                error=ValidationError)
+    refuse_invalid(ends_on <= starts_on,
+                   f"policy ends {ends_on} no later than it starts {starts_on}",
+                code="bad_policy_term")
+    refuse_invalid(min(sum_insured_cents, annual_premium_cents, excess_cents) < 0,
+                "insured sum, premium and excess must not be negative", code="bad_policy_amount")
     if excess_cents >= sum_insured_cents and sum_insured_cents:
         raise ValidationError("an excess at or above the sum insured covers "
                               "nothing", code="excess_too_high")
@@ -79,8 +79,8 @@ def quote_policy(conn: sqlite3.Connection, *, actor: str, insurer: str,
 def activate_policy(conn: sqlite3.Connection, policy_id: int, *,
                     actor: str, instalments: int = 12) -> Record:
     """Activate cover and split the premium into monthly instalments."""
-    refuse_when(not (1 <= instalments <= 12), "premium instalments must be 1..12",
-                code="bad_instalments", error=ValidationError)
+    refuse_invalid(not (1 <= instalments <= 12), "premium instalments must be 1..12",
+                code="bad_instalments")
     with transaction(conn):
         policy = load(conn, "insurance_policy", policy_id)
         if as_str(policy, "status") != "quoted":
@@ -162,10 +162,9 @@ def report_claim(conn: sqlite3.Connection, policy_id: int, *, actor: str,
     """Report a claim, checking the incident sits inside the term."""
     description = require_text(description, "a claim describes the loss",
                                code="blank_description")
-    refuse_when(claimed_cents <= 0, "claimed amount must be positive", code="bad_claim_amount",
-                error=ValidationError)
-    refuse_when(reported_on < incident_on, "a claim cannot be reported before the incident",
-                code="reported_before_incident", error=ValidationError)
+    refuse_invalid(claimed_cents <= 0, "claimed amount must be positive", code="bad_claim_amount")
+    refuse_invalid(reported_on < incident_on, "a claim cannot be reported before the incident",
+                code="reported_before_incident")
     with transaction(conn):
         policy = load(conn, "insurance_policy", policy_id)
         if as_str(policy, "status") not in ("active", "lapsed", "expired"):
@@ -192,8 +191,8 @@ def assess_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str,
     """Assess a claim, capping approval at sum insured less excess."""
     assessor = require_text(assessor, "assessment names its assessor",
                             code="blank_assessor")
-    refuse_when(approved_cents < 0, "approved amount must not be negative", code="bad_claim_amount",
-                error=ValidationError)
+    refuse_invalid(approved_cents < 0, "approved amount must not be negative",
+                   code="bad_claim_amount")
     with transaction(conn):
         claim = load(conn, "insurance_claim", claim_id)
         if as_str(claim, "status") not in ("reported", "assessing"):

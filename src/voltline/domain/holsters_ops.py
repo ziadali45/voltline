@@ -23,8 +23,7 @@ def register_holster(conn: sqlite3.Connection, *, actor: str, charge_point_id: i
 def report_broken(conn: sqlite3.Connection, holster_id: int, *, actor: str) -> Record:
     """Mark a holster broken."""
     return move_record(conn, "connector_holster", holster_id, actor, ("sound",), "broken",
-                       f"cannot report broken connector_holster {holster_id} while it is"
-                       " {status} (allowed: sound)", code="invalid_state")
+                       verb="report broken")
 
 
 def repair_holster(conn: sqlite3.Connection, holster_id: int, *, actor: str, kind: str,

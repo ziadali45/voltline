@@ -24,8 +24,7 @@ def register_section(conn: sqlite3.Connection, *, actor: str, site_id: int, loca
 def report_damage(conn: sqlite3.Connection, section_id: int, *, actor: str) -> Record:
     """Mark a kerb section damaged."""
     return move_record(conn, "kerb_section", section_id, actor, ("sound",), "damaged",
-                       f"cannot report damage on kerb_section {section_id} while it is"
-                       " {status} (allowed: sound)", code="invalid_state")
+                       verb="report damage on")
 
 
 def repair_section(conn: sqlite3.Connection, section_id: int, *, actor: str, kind: str,
