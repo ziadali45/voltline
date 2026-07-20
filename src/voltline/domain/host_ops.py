@@ -29,7 +29,7 @@ from voltline.domain.common import (
     rows_sum,
     rows_total,
 )
-from voltline.domain.family import create_child, load_in_status, refuse_when
+from voltline.domain.family import create_child, load_in_status, refuse_invalid, refuse_when
 from voltline.errors import StateError, ValidationError
 from voltline.money import bps_of, round_ratio
 from voltline.specs_host import PAYOUT_METHODS
@@ -45,15 +45,13 @@ def draft_agreement(conn: sqlite3.Connection, *, actor: str, site_id: int,
     """Draft a revenue-share agreement for a site's host."""
     host_name = require_text(host_name, "an agreement names its host",
                              code="blank_host_name")
-    refuse_when(not (0 <= revenue_share_bps <= 10000),
-                f"share {revenue_share_bps} bps sits outside 0..10000", code="bad_share_bps",
-                error=ValidationError)
-    refuse_when(minimum_monthly_cents < 0 or not (0 <= payment_terms_days <= 180),
-                "minimum and payment terms must be sane", code="bad_agreement_terms",
-                error=ValidationError)
-    refuse_when(ends_on <= starts_on,
+    refuse_invalid(not (0 <= revenue_share_bps <= 10000),
+                f"share {revenue_share_bps} bps sits outside 0..10000", code="bad_share_bps")
+    refuse_invalid(minimum_monthly_cents < 0 or not (0 <= payment_terms_days <= 180),
+                "minimum and payment terms must be sane", code="bad_agreement_terms")
+    refuse_invalid(ends_on <= starts_on,
                 f"agreement ends {ends_on} no later than it starts {starts_on}",
-                code="bad_agreement_term", error=ValidationError)
+                code="bad_agreement_term")
     return create_child(conn, actor, "host_agreement", "site", site_id, "site_id", status="draft",
                 host_name=host_name, host_email=host_email, revenue_share_bps=revenue_share_bps,
                 minimum_monthly_cents=minimum_monthly_cents, starts_on=starts_on.isoformat(),
@@ -64,8 +62,7 @@ def activate_agreement(conn: sqlite3.Connection, agreement_id: int, *, actor: st
     """Activate an agreement; one active host per site at a time."""
     with transaction(conn):
         agreement = load_in_status(conn, "host_agreement", agreement_id, ("draft", "suspended"),
-                    f"cannot activate host_agreement {agreement_id} while it is" " {status}"
-                    " (allowed: draft, suspended)", code="invalid_state")
+                    verb="activate")
         clash = conn.execute(
             "SELECT id FROM host_agreements WHERE site_id = ?"
             " AND status = 'active' AND id != ?"
@@ -86,8 +83,7 @@ def suspend_agreement(conn: sqlite3.Connection, agreement_id: int, *,
                  code="blank_suspension")
     with transaction(conn):
         load_in_status(conn, "host_agreement", agreement_id, ("active",),
-                    f"cannot suspend host_agreement {agreement_id} while it is" " {status}"
-                    " (allowed: active)", code="invalid_state")
+                    verb="suspend")
         return apply(conn, "host_agreement", agreement_id, actor, status="suspended")
 
 
@@ -99,11 +95,9 @@ def end_agreement(conn: sqlite3.Connection, agreement_id: int, *,
     with transaction(conn):
         agreement = load_in_status(conn, "host_agreement", agreement_id,
                     ("draft", "active", "suspended"),
-                    f"cannot end host_agreement {agreement_id} while it is" " {status} (allowed:"
-                    " draft, active, suspended)", code="invalid_state")
-        refuse_when(ended_on.isoformat() < as_str(agreement, "starts_on"),
-                    "an agreement cannot end before it starts", code="ended_before_start",
-                    error=ValidationError)
+                    verb="end")
+        refuse_invalid(ended_on.isoformat() < as_str(agreement, "starts_on"),
+                    "an agreement cannot end before it starts", code="ended_before_start")
         return apply(conn, "host_agreement", agreement_id, actor,
                      status="ended", ended_on=ended_on.isoformat(),
                      ended_reason=grounds)
@@ -115,8 +109,7 @@ def generate_statement(conn: sqlite3.Connection, agreement_id: int, *,
     checked_period(period_start, period_end)
     with transaction(conn):
         agreement = load_in_status(conn, "host_agreement", agreement_id, ("active", "suspended"),
-                    f"cannot generate statements for host_agreement {agreement_id} while it"
-                    " is {status} (allowed: active, suspended)", code="invalid_state")
+                    verb="generate statements for")
         if period_start.isoformat() < as_str(agreement, "starts_on") \
                 or period_end.isoformat() > as_str(agreement, "ends_on"):
             raise ValidationError(
@@ -158,8 +151,7 @@ def issue_statement(conn: sqlite3.Connection, statement_id: int, *, actor: str) 
     """Issue a draft statement; due date follows payment terms."""
     with transaction(conn):
         statement = load_in_status(conn, "host_statement", statement_id, ("draft",),
-                    f"cannot issue host_statement {statement_id} while it is" " {status} (allowed:"
-                    " draft)", code="invalid_state")
+                    verb="issue")
         agreement = load(conn, "host_agreement",
                          as_int(statement, "host_agreement_id"))
         due = date.fromisoformat(as_str(statement, "period_end")) + timedelta(
@@ -175,8 +167,7 @@ def dispute_statement(conn: sqlite3.Connection, statement_id: int, *,
                            code="blank_dispute")
     with transaction(conn):
         load_in_status(conn, "host_statement", statement_id, ("issued",),
-                    f"cannot dispute host_statement {statement_id} while it is" " {status}"
-                    " (allowed: issued)", code="invalid_state")
+                    verb="dispute")
         return apply(conn, "host_statement", statement_id, actor,
                      status="disputed", dispute_reason=grounds)
 
@@ -185,8 +176,7 @@ def resolve_statement_dispute(conn: sqlite3.Connection, statement_id: int, *, ac
     """Return a disputed statement to issued, payable again."""
     with transaction(conn):
         load_in_status(conn, "host_statement", statement_id, ("disputed",),
-                    f"cannot resolve the dispute on host_statement {statement_id} while it"
-                    " is {status} (allowed: disputed)", code="invalid_state")
+                    verb="resolve the dispute on")
         return apply(conn, "host_statement", statement_id, actor,
                      status="issued", dispute_reason=None)
 
@@ -195,13 +185,11 @@ def record_payout(conn: sqlite3.Connection, statement_id: int, *,
                   actor: str, amount_cents: int, paid_on: date,
                   method: str, reference: str | None = None) -> Record:
     """Pay part or all of an issued statement, never more than owed."""
-    refuse_when(amount_cents <= 0, "a payout must be positive", code="bad_payout_amount",
-                error=ValidationError)
+    refuse_invalid(amount_cents <= 0, "a payout must be positive", code="bad_payout_amount")
     require_choice(method, PAYOUT_METHODS, "payout method", code="bad_payout_method")
     with transaction(conn):
         statement = load_in_status(conn, "host_statement", statement_id, ("issued",),
-                    f"cannot pay host_statement {statement_id} while it is" " {status} (allowed:"
-                    " issued)", code="invalid_state")
+                    verb="pay")
         outstanding = as_int(statement, "total_cents") \
             - as_int(statement, "paid_cents")
         refuse_when(amount_cents > outstanding,
@@ -225,8 +213,7 @@ def reverse_payout(conn: sqlite3.Connection, payout_id: int, *, actor: str, reas
                            code="blank_reversal")
     with transaction(conn):
         payout = load_in_status(conn, "host_payout", payout_id, ("recorded",),
-                    f"cannot reverse host_payout {payout_id} while it is" " {status} (allowed:"
-                    " recorded)", code="invalid_state")
+                    verb="reverse")
         statement = load(conn, "host_statement",
                          as_int(payout, "host_statement_id"))
         reversed_payout = apply(conn, "host_payout", payout_id, actor,

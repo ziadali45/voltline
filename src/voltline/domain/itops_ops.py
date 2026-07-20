@@ -16,7 +16,7 @@ from voltline.domain.common import (
     rows_sum,
     rows_total,
 )
-from voltline.domain.family import load_in_status, refuse_when
+from voltline.domain.family import load_in_status, refuse_invalid, refuse_when
 from voltline.errors import StateError, ValidationError
 from voltline.money import round_ratio
 from voltline.specs_itops import TICKET_PRIORITIES
@@ -47,8 +47,7 @@ def resolve_ticket(conn: sqlite3.Connection, ticket_id: int, *,
                               code="bad_satisfaction")
     with transaction(conn):
         load_in_status(conn, "helpdesk_ticket", ticket_id, ("open", "in_progress"),
-                    f"cannot resolve helpdesk_ticket {ticket_id} while it is" " {status} (allowed:"
-                    " open, in_progress)", code="invalid_state")
+                    verb="resolve")
         return apply(conn, "helpdesk_ticket", ticket_id, actor,
                      status="resolved",
                      resolved_on=resolved_on.isoformat(),
@@ -59,8 +58,7 @@ def loan_device(conn: sqlite3.Connection, *, actor: str,
                 asset_tag: str, borrower: str, loaned_on: date,
                 due_on: date) -> Record:
     """Loan a device to a staff member."""
-    refuse_when(due_on < loaned_on, "due date precedes loan date", code="bad_loan_window",
-                error=ValidationError)
+    refuse_invalid(due_on < loaned_on, "due date precedes loan date", code="bad_loan_window")
     with transaction(conn):
         live = conn.execute(
             "SELECT id FROM device_loans WHERE asset_tag = ?"
@@ -86,8 +84,7 @@ def return_device(conn: sqlite3.Connection, loan_id: int, *,
     """Return a loaned device."""
     with transaction(conn):
         load_in_status(conn, "device_loan", loan_id, ("on_loan", "overdue"),
-                    f"cannot return device_loan {loan_id} while it is" " {status} (allowed:"
-                    " on_loan, overdue)", code="invalid_state")
+                    verb="return")
         return apply(conn, "device_loan", loan_id, actor,
                      status="returned", returned_on=returned_on.isoformat())
 
@@ -96,8 +93,7 @@ def register_licence(conn: sqlite3.Connection, *, actor: str,
                      product: str, seats_total: int,
                      annual_cost_cents: int, renews_on: date) -> Record:
     """Register a software licence."""
-    refuse_when(seats_total < 1, "a licence needs seats", code="bad_seat_count",
-                error=ValidationError)
+    refuse_invalid(seats_total < 1, "a licence needs seats", code="bad_seat_count")
     with transaction(conn):
         return insert(conn, "software_licence", actor,
                       product=require_text(
@@ -112,12 +108,10 @@ def register_licence(conn: sqlite3.Connection, *, actor: str,
 def allocate_seat(conn: sqlite3.Connection, licence_id: int, *,
                   actor: str, seats: int = 1) -> Record:
     """Allocate seats, refusing over-allocation."""
-    refuse_when(seats < 1, "allocate at least one seat", code="bad_seat_count",
-                error=ValidationError)
+    refuse_invalid(seats < 1, "allocate at least one seat", code="bad_seat_count")
     with transaction(conn):
         licence = load_in_status(conn, "software_licence", licence_id, ("active", "expiring"),
-                    f"cannot allocate seats on software_licence {licence_id} while it"
-                    " is {status} (allowed: active, expiring)", code="invalid_state")
+                    verb="allocate seats on")
         used = as_int(licence, "seats_used") + seats
         refuse_when(used > as_int(licence, "seats_total"), "licence seats exhausted",
                     code="seats_exhausted")
