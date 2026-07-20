@@ -15,8 +15,7 @@ from voltline.domain.common import (
     rows_sum,
     rows_total,
 )
-from voltline.domain.family import move_record, refuse_when
-from voltline.errors import ValidationError
+from voltline.domain.family import move_record, refuse_invalid
 from voltline.queries import grouped_rows
 from voltline.specs_mailroom import MAIL_KINDS
 from voltline.store import Record
@@ -36,16 +35,14 @@ def distribute_mail(conn: sqlite3.Connection, mail_id: int, *, actor: str,
                     distributed_on: date) -> Record:
     """Distribute a received mail item."""
     return move_record(conn, "inbound_mail", mail_id, actor, ("received",), "distributed",
-                       f"cannot distribute inbound_mail {mail_id} while it is"
-                       " {status} (allowed: received)", code="invalid_state",
+                       verb="distribute",
                        distributed_on=distributed_on.isoformat())
 
 
 def frank_post(conn: sqlite3.Connection, *, actor: str, department: str, items: int,
                cost_cents: int, franked_on: date) -> Record:
     """Record outbound franked post."""
-    refuse_when(items < 1, "franking needs items", code="bad_franking_items",
-                error=ValidationError)
+    refuse_invalid(items < 1, "franking needs items", code="bad_franking_items")
     return insert(conn, "franking", actor,
                   department=require_text(department, "franking names its department",
                                           code="blank_department"),

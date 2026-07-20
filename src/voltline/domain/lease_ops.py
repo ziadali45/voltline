@@ -26,7 +26,7 @@ from voltline.domain.common import (
     require_text,
     sweep_due,
 )
-from voltline.domain.family import refuse_when
+from voltline.domain.family import refuse_invalid, refuse_when
 from voltline.errors import StateError, ValidationError
 from voltline.money import round_ratio
 from voltline.store import Record, transaction
@@ -47,13 +47,14 @@ def draft_lease(conn: sqlite3.Connection, *, actor: str, site_id: int,
     lease_reference = require_text(lease_reference,
                                    "a lease needs its reference",
                                    code="blank_lease_reference")
-    refuse_when(ends_on <= starts_on, f"lease ends {ends_on} no later than it starts {starts_on}",
-                code="bad_lease_term", error=ValidationError)
-    refuse_when(rent_frequency not in _FREQUENCY_MONTHS,
+    refuse_invalid(ends_on <= starts_on,
+                   f"lease ends {ends_on} no later than it starts {starts_on}",
+                code="bad_lease_term")
+    refuse_invalid(rent_frequency not in _FREQUENCY_MONTHS,
                 f"rent frequency must be monthly, quarterly or annual, not {rent_frequency!r}",
-                code="bad_rent_frequency", error=ValidationError)
-    refuse_when(rent_cents < 0 or deposit_cents < 0, "rent and deposit must not be negative",
-                code="bad_rent", error=ValidationError)
+                code="bad_rent_frequency")
+    refuse_invalid(rent_cents < 0 or deposit_cents < 0, "rent and deposit must not be negative",
+                code="bad_rent")
     if break_on is not None and not starts_on < break_on < ends_on:
         raise ValidationError(f"break date {break_on} sits outside the term "
                               f"{starts_on}..{ends_on}", code="bad_break_date")
@@ -136,22 +137,22 @@ def record_rent_review(conn: sqlite3.Connection, lease_id: int, *,
     """Apply a rent review, repricing instalments not yet due."""
     basis = require_text(basis, "a rent review states its basis",
                          code="blank_review_basis")
-    refuse_when(kind not in ("index", "market", "fixed_uplift"), f"unknown review kind {kind!r}",
-                code="bad_review_kind", error=ValidationError)
-    refuse_when(new_rent_cents < 0, "reviewed rent must not be negative", code="bad_rent",
-                error=ValidationError)
+    refuse_invalid(kind not in ("index", "market", "fixed_uplift"), f"unknown review kind {kind!r}",
+                code="bad_review_kind")
+    refuse_invalid(new_rent_cents < 0, "reviewed rent must not be negative", code="bad_rent")
     with transaction(conn):
         lease = load(conn, "site_lease", lease_id)
         if as_str(lease, "status") not in ("active", "notice_served"):
             raise StateError(f"lease {lease_id} is {lease['status']}; reviews "
                              "apply to live leases", code="lease_not_live")
-        refuse_when(not (as_str(lease, "starts_on")
+        refuse_invalid(not (as_str(lease, "starts_on")
                     <= effective_on.isoformat() < as_str(lease, "ends_on")),
                     f"review effective {effective_on} sits outside the term",
-                    code="review_outside_term", error=ValidationError)
+                    code="review_outside_term")
         previous = as_int(lease, "rent_cents")
-        refuse_when(new_rent_cents == previous, "a review that changes nothing records no review",
-                    code="review_unchanged", error=ValidationError)
+        refuse_invalid(new_rent_cents == previous,
+                       "a review that changes nothing records no review",
+                    code="review_unchanged")
         review = insert(
             conn, "rent_review", actor, site_lease_id=lease_id, kind=kind,
             effective_on=effective_on.isoformat(),
@@ -179,9 +180,9 @@ def pay_rent(conn: sqlite3.Connection, payment_id: int, *, actor: str,
         if as_str(payment, "status") not in ("due", "late"):
             raise StateError(f"instalment {payment_id} is {payment['status']}; "
                              "only due rent is paid", code="rent_not_due")
-        refuse_when(paid_on.isoformat() < as_str(payment, "period_start"),
+        refuse_invalid(paid_on.isoformat() < as_str(payment, "period_start"),
                     "rent paid before its period starts is a deposit, not an instalment",
-                    code="paid_before_period", error=ValidationError)
+                    code="paid_before_period")
         return apply(conn, "lease_payment", payment_id, actor, status="paid",
                      paid_on=paid_on.isoformat(),
                      payment_reference=payment_reference)

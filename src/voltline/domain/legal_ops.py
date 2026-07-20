@@ -24,6 +24,8 @@ from voltline.domain.common import (
     require_positive_cents,
     require_status,
     require_text,
+    rows_sum,
+    rows_total,
     sweep_due,
 )
 from voltline.errors import StateError, ValidationError
@@ -206,9 +208,9 @@ def legal_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " AND agreed_on <= ?",
         (legal_period[0], legal_period[1])).fetchone()
     return {"period": legal_period,
-            "matter_count": sum(int(row["n"]) for row in matters),
+            "matter_count": rows_total(matters),
             "matters_by_status": grouped_counts(matters),
-            "exposure_cents": sum(int(row["exposure"]) for row in matters),
+            "exposure_cents": rows_sum(matters, "exposure"),
             "settlement_count": int(settlements["n"]),
             "settled_permille": permille_of(int(settlements["paid"]),
                                             int(settlements["agreed"]))}

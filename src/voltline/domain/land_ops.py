@@ -25,10 +25,11 @@ from voltline.domain.family import (
     grouped_sum,
     load_in_status,
     move_record,
+    refuse_invalid,
     refuse_when,
     require_unique,
 )
-from voltline.errors import StateError, ValidationError
+from voltline.errors import StateError
 from voltline.queries import grouped_rows
 from voltline.specs_land import CHECK_KINDS
 from voltline.store import Record, transaction
@@ -39,9 +40,8 @@ def identify_parcel(conn: sqlite3.Connection, *, actor: str,
                     identified_on: date,
                     asking_cents: int = 0) -> Record:
     """Record a parcel identified for a possible site."""
-    refuse_when(area_sqm < 1, "area must be positive", code="bad_area", error=ValidationError)
-    refuse_when(asking_cents < 0, "asking price must not be negative", code="bad_asking_price",
-                error=ValidationError)
+    refuse_invalid(area_sqm < 1, "area must be positive", code="bad_area")
+    refuse_invalid(asking_cents < 0, "asking price must not be negative", code="bad_asking_price")
     parcel_address = require_text(address, "a parcel states its address",
                                   code="blank_address")
     parcel_region = require_text(region, "a parcel names its region",
@@ -56,13 +56,11 @@ def identify_parcel(conn: sqlite3.Connection, *, actor: str,
 def set_parcel_status(conn: sqlite3.Connection, parcel_id: int, *,
                       actor: str, status: str) -> Record:
     """Move a parcel through evaluation or rejection."""
-    refuse_when(status not in ("evaluating", "offered", "rejected"),
-                f"cannot move a parcel to {status!r}", code="bad_parcel_status",
-                error=ValidationError)
+    refuse_invalid(status not in ("evaluating", "offered", "rejected"),
+                f"cannot move a parcel to {status!r}", code="bad_parcel_status")
     return move_record(conn, "land_parcel", parcel_id, actor,
                 ("identified", "evaluating", "offered"), status,
-                f"cannot move land_parcel {parcel_id} while it is" " {status} (allowed:"
-                " identified, evaluating, offered)", code="invalid_state")
+                verb="move")
 
 
 def add_check(conn: sqlite3.Connection, parcel_id: int, *,
@@ -73,8 +71,7 @@ def add_check(conn: sqlite3.Connection, parcel_id: int, *,
     check_owner = require_text(owner, "a check names its owner", code="blank_check_owner")
     with transaction(conn):
         load_in_status(conn, "land_parcel", parcel_id, ("identified", "evaluating", "offered"),
-                    f"cannot add checks to land_parcel {parcel_id} while it is" " {status}"
-                    " (allowed: identified, evaluating, offered)", code="invalid_state")
+                    verb="add checks to")
         require_unique(conn, "due_diligence_item", f"{kind} check already pending",
                     code="check_pending", land_parcel_id=parcel_id, kind=kind, status="pending")
         return insert(conn, "due_diligence_item", actor,
@@ -91,8 +88,7 @@ def complete_check(conn: sqlite3.Connection, item_id: int, *,
                           code="blank_finding")
     with transaction(conn):
         load_in_status(conn, "due_diligence_item", item_id, ("pending",),
-                    f"cannot complete due_diligence_item {item_id} while it is" " {status}"
-                    " (allowed: pending)", code="invalid_state")
+                    verb="complete")
         return apply(conn, "due_diligence_item", item_id, actor,
                      status="passed" if passed else "failed", completed_on=completed_on.isoformat(),
                      finding=stated)
@@ -105,8 +101,7 @@ def make_offer(conn: sqlite3.Connection, parcel_id: int, *,
     require_positive_cents(offer_cents, "offer amount")
     with transaction(conn):
         load_in_status(conn, "land_parcel", parcel_id, ("evaluating", "offered"),
-                    f"cannot offer on land_parcel {parcel_id} while it is" " {status} (allowed:"
-                    " evaluating, offered)", code="invalid_state")
+                    verb="offer on")
         return insert(conn, "acquisition_offer", actor,
                       land_parcel_id=parcel_id, status="draft",
                       offer_cents=offer_cents,
@@ -118,10 +113,9 @@ def submit_offer(conn: sqlite3.Connection, offer_id: int, *,
     """Submit a drafted offer before it expires."""
     with transaction(conn):
         offer = load_in_status(conn, "acquisition_offer", offer_id, ("draft",),
-                    f"cannot submit acquisition_offer {offer_id} while it is" " {status} (allowed:"
-                    " draft)", code="invalid_state")
-        refuse_when(submitted_on.isoformat() > str(offer["expires_on"]),
-                    "offer has already expired", code="offer_expired", error=ValidationError)
+                    verb="submit")
+        refuse_invalid(submitted_on.isoformat() > str(offer["expires_on"]),
+                    "offer has already expired", code="offer_expired")
         result = apply(conn, "acquisition_offer", offer_id, actor,
                        status="submitted",
                        submitted_on=submitted_on.isoformat())
@@ -135,16 +129,14 @@ def decide_offer(conn: sqlite3.Connection, offer_id: int, *,
     """Record the seller's decision on a submitted offer."""
     return move_record(conn, "acquisition_offer", offer_id, actor, ("submitted",),
                 "accepted" if accepted else "declined",
-                f"cannot decide acquisition_offer {offer_id} while it is" " {status} (allowed:"
-                " submitted)", code="invalid_state")
+                verb="decide")
 
 
 def acquire_parcel(conn: sqlite3.Connection, parcel_id: int, *, actor: str) -> Record:
     """Acquire a parcel once checks pass and an offer is accepted."""
     with transaction(conn):
         load_in_status(conn, "land_parcel", parcel_id, ("offered",),
-                    f"cannot acquire land_parcel {parcel_id} while it is" " {status} (allowed:"
-                    " offered)", code="invalid_state")
+                    verb="acquire")
         checks = conn.execute(
             "SELECT status FROM due_diligence_items"
             " WHERE land_parcel_id = ?", (parcel_id,)).fetchall()

@@ -16,8 +16,7 @@ from voltline.domain.common import (
     rows_total,
     sweep_due,
 )
-from voltline.domain.family import due_listing, move_record, refuse_when
-from voltline.errors import ValidationError
+from voltline.domain.family import due_listing, move_record, refuse_invalid
 from voltline.queries import grouped_rows
 from voltline.specs_media import ASSET_KINDS
 from voltline.store import Record, transaction
@@ -26,8 +25,8 @@ from voltline.store import Record, transaction
 def log_enquiry(conn: sqlite3.Connection, *, actor: str, outlet: str, journalist: str,
                 topic: str, received_on: date, deadline_on: date) -> Record:
     """Log a press enquiry with its deadline."""
-    refuse_when(deadline_on < received_on, "deadline before receipt",
-                code="deadline_before_received", error=ValidationError)
+    refuse_invalid(deadline_on < received_on, "deadline before receipt",
+                code="deadline_before_received")
     with transaction(conn):
         return insert(conn, "press_enquiry", actor, status="open",
                       outlet=require_text(outlet, "an enquiry names its outlet",
@@ -43,8 +42,7 @@ def respond_enquiry(conn: sqlite3.Connection, enquiry_id: int, *, actor: str,
     """Respond to or decline a press enquiry."""
     return move_record(conn, "press_enquiry", enquiry_id, actor, ("open",),
                        "declined" if declined else "responded",
-                       f"cannot respond press_enquiry {enquiry_id} while it is"
-                       " {status} (allowed: open)", code="invalid_state",
+                       verb="respond",
                        responded_on=responded_on.isoformat())
 
 
