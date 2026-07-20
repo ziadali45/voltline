@@ -25,8 +25,7 @@ def register_unit(conn: sqlite3.Connection, *, actor: str, site_id: int, label: 
 def report_fault(conn: sqlite3.Connection, unit_id: int, *, actor: str) -> Record:
     """Mark a unit as faulted."""
     return move_record(conn, "hvac_unit", unit_id, actor, ("running",), "fault",
-                       f"cannot report a fault on hvac_unit {unit_id} while it is"
-                       " {status} (allowed: running)", code="invalid_state")
+                       verb="report a fault on")
 
 
 def schedule_visit(conn: sqlite3.Connection, unit_id: int, *, actor: str, kind: str,
