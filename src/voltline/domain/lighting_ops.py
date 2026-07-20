@@ -25,8 +25,7 @@ def register_luminaire(conn: sqlite3.Connection, *, actor: str, site_id: int, la
 def report_failure(conn: sqlite3.Connection, luminaire_id: int, *, actor: str) -> Record:
     """Mark a fitting failed."""
     return move_record(conn, "luminaire", luminaire_id, actor, ("working",), "failed",
-                       f"cannot report a failure on luminaire {luminaire_id} while it is"
-                       " {status} (allowed: working)", code="invalid_state")
+                       verb="report a failure on")
 
 
 def replace_lamp(conn: sqlite3.Connection, luminaire_id: int, *, actor: str, reason: str,
