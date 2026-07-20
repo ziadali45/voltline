@@ -23,10 +23,10 @@ from voltline.domain.family import (
     grouped_sum,
     load_in_status,
     move_record,
+    refuse_invalid,
     refuse_when,
     require_unique,
 )
-from voltline.errors import ValidationError
 from voltline.queries import count_rows, grouped_rows
 from voltline.store import Record, transaction
 
@@ -36,8 +36,8 @@ def pair_mentor(conn: sqlite3.Connection, *, actor: str, mentor: str, mentee: st
     """Pair a mentor with a mentee."""
     named_mentor = require_text(mentor, "a pairing names its mentor", code="blank_mentor")
     named_mentee = require_text(mentee, "a pairing names its mentee", code="blank_mentee")
-    refuse_when(named_mentor == named_mentee, "mentor and mentee differ",
-                code="mentor_is_mentee", error=ValidationError)
+    refuse_invalid(named_mentor == named_mentee, "mentor and mentee differ",
+                code="mentor_is_mentee")
     with transaction(conn):
         require_unique(conn, "mentor_pairing", "mentee already has an active mentor",
                        code="mentee_already_paired", mentee=named_mentee, status="active")
@@ -50,8 +50,7 @@ def schedule_session(conn: sqlite3.Connection, pairing_id: int, *, actor: str,
     """Schedule a mentoring session."""
     with transaction(conn):
         load_in_status(conn, "mentor_pairing", pairing_id, ("active",),
-                       f"cannot schedule sessions for mentor_pairing {pairing_id} while it is"
-                       " {status} (allowed: active)", code="invalid_state")
+                       verb="schedule sessions for")
         return create_child(conn, actor, "mentor_session", "mentor_pairing", pairing_id,
                             "mentor_pairing_id", status="scheduled",
                             session_on=session_on.isoformat())
@@ -60,11 +59,9 @@ def schedule_session(conn: sqlite3.Connection, pairing_id: int, *, actor: str,
 def hold_session(conn: sqlite3.Connection, session_id: int, *, actor: str, minutes: int,
                  notes: str) -> Record:
     """Record a held mentoring session."""
-    refuse_when(minutes < 1, "a session lasts at least a minute", code="bad_session_minutes",
-                error=ValidationError)
+    refuse_invalid(minutes < 1, "a session lasts at least a minute", code="bad_session_minutes")
     return move_record(conn, "mentor_session", session_id, actor, ("scheduled",), "held",
-                       f"cannot hold mentor_session {session_id} while it is"
-                       " {status} (allowed: scheduled)", code="invalid_state",
+                       verb="hold",
                        minutes=minutes,
                        notes=require_text(notes, "a session records its notes",
                                           code="blank_session_notes"))
@@ -75,8 +72,7 @@ def set_goal(conn: sqlite3.Connection, pairing_id: int, *, actor: str, descripti
     """Set a development goal for a mentee."""
     with transaction(conn):
         load_in_status(conn, "mentor_pairing", pairing_id, ("active",),
-                       f"cannot set goals for mentor_pairing {pairing_id} while it is"
-                       " {status} (allowed: active)", code="invalid_state")
+                       verb="set goals for")
         return create_child(conn, actor, "mentor_goal", "mentor_pairing", pairing_id,
                             "mentor_pairing_id", status="open",
                             description=require_text(description, "a goal states its aim",
@@ -88,8 +84,7 @@ def achieve_goal(conn: sqlite3.Connection, goal_id: int, *, actor: str,
                  achieved_on: date) -> Record:
     """Mark a goal achieved."""
     return move_record(conn, "mentor_goal", goal_id, actor, ("open",), "achieved",
-                       f"cannot achieve mentor_goal {goal_id} while it is"
-                       " {status} (allowed: open)", code="invalid_state",
+                       verb="achieve",
                        achieved_on=achieved_on.isoformat())
 
 
@@ -98,8 +93,7 @@ def complete_pairing(conn: sqlite3.Connection, pairing_id: int, *, actor: str,
     """Complete a pairing once no goals remain open."""
     with transaction(conn):
         load_in_status(conn, "mentor_pairing", pairing_id, ("active",),
-                       f"cannot complete mentor_pairing {pairing_id} while it is"
-                       " {status} (allowed: active)", code="invalid_state")
+                       verb="complete")
         open_goals = count_rows(conn, "mentor_goal", mentor_pairing_id=pairing_id,
                                 status="open")
         refuse_when(bool(open_goals), f"{open_goals} goals still open", code="goals_still_open")

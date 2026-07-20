@@ -45,8 +45,7 @@ def claim_item(conn: sqlite3.Connection, item_id: int, *, actor: str, claimant: 
     stated_proof = require_text(proof, "a claim states its proof", code="blank_proof")
     with transaction(conn):
         load_in_status(conn, "found_item", item_id, ("held",),
-                       f"cannot claim found_item {item_id} while it is"
-                       " {status} (allowed: held)", code="invalid_state")
+                       verb="claim")
         linked_customer_id = None
         if customer_id is not None:
             linked_customer_id = as_int(load(conn, "customer", customer_id), "id")
@@ -61,8 +60,7 @@ def decide_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str,
     """Approve a claim, releasing the item to the claimant."""
     with transaction(conn):
         claim = load_in_status(conn, "item_claim", claim_id, ("open",),
-                               f"cannot decide item_claim {claim_id} while it is"
-                               " {status} (allowed: open)", code="invalid_state")
+                               verb="decide")
         decided = apply(conn, "item_claim", claim_id, actor,
                         status="approved" if approved else "rejected")
         if approved:

@@ -29,8 +29,7 @@ def allocate_locker(conn: sqlite3.Connection, locker_id: int, *, actor: str, hol
                     allocated_on: date) -> Record:
     """Allocate a free staff locker."""
     return move_record(conn, "staff_locker", locker_id, actor, ("free",), "allocated",
-                       f"cannot allocate staff_locker {locker_id} while it is"
-                       " {status} (allowed: free)", code="invalid_state",
+                       verb="allocate",
                        holder=require_text(holder, "a locker names its holder",
                                            code="blank_locker_holder"),
                        allocated_on=allocated_on.isoformat())
