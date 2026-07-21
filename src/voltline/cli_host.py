@@ -69,4 +69,7 @@ HOST_VERBS: tuple[Verb, ...] = (
     period_verb("host-statement", "report",
                 "host share burden for a period",
                 host_ops.host_report),
+    period_verb("host-statement", "trend",
+                "host trend vs previous period",
+                host_ops.host_trend),
 )

@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import apply, as_int, load, require_choice, require_status, require_text
-from voltline.domain.family import create_child, family_report, move_record
+from voltline.domain.family import create_child, family_report, move_record, period_trend
 from voltline.specs_hvac import UNIT_KINDS, VISIT_KINDS
 from voltline.store import Record, transaction
 
@@ -58,3 +58,12 @@ def hvac_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                          count_key="unit_count", good_status="running",
                          permille_key="running_permille", child_count_key="visit_count",
                          parent_sums=(("capacity_kw", "capacity_kw"),))
+
+
+def hvac_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Hvac trend against the previous equal period.
+
+    The hvac metrics for ``start``..``end`` beside the equal
+    window before it, one delta per hvac metric.
+    """
+    return period_trend(conn, start, end, hvac_report)
