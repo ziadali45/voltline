@@ -29,7 +29,13 @@ from voltline.domain.common import (
     rows_sum,
     rows_total,
 )
-from voltline.domain.family import create_child, load_in_status, refuse_invalid, refuse_when
+from voltline.domain.family import (
+    create_child,
+    load_in_status,
+    period_trend,
+    refuse_invalid,
+    refuse_when,
+)
 from voltline.errors import StateError, ValidationError
 from voltline.money import bps_of, round_ratio
 from voltline.specs_host import PAYOUT_METHODS
@@ -291,3 +297,12 @@ def host_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "paid_cents": rows_sum(rows, "paid"),
             "effective_share_permille": permille_of(total, gross)
             if gross else None}
+
+
+def host_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Host trend against the previous equal period.
+
+    The host metrics for ``start``..``end`` beside the equal
+    window before it, one delta per host metric.
+    """
+    return period_trend(conn, start, end, host_report)

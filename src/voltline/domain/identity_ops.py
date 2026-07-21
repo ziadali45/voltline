@@ -25,6 +25,7 @@ from voltline.domain.common import (
     require_text,
     sweep_due,
 )
+from voltline.domain.family import period_trend
 from voltline.errors import StateError
 from voltline.specs_identity import DOCUMENT_KINDS
 from voltline.store import Record, transaction
@@ -180,3 +181,12 @@ def identity_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
             "by_status": by_status, "by_document_kind": by_kind,
             "approval_permille": permille_of(approved, decided)
             if decided else None}
+
+
+def identity_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Identity trend against the previous equal period.
+
+    The identity metrics for ``start``..``end`` beside the equal
+    window before it, one delta per identity metric.
+    """
+    return period_trend(conn, start, end, identity_report)

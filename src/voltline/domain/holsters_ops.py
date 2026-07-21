@@ -6,7 +6,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import require_choice
-from voltline.domain.family import create_child, family_report, move_record
+from voltline.domain.family import create_child, family_report, move_record, period_trend
 from voltline.specs_holsters import HOLSTER_KINDS, REPAIR_KINDS
 from voltline.store import Record
 
@@ -42,3 +42,12 @@ def holsters_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                          good_status="sound", permille_key="sound_permille",
                          child_count_key="repair_count",
                          child_sums=(("repair_cost_cents", "cost_cents"),))
+
+
+def holsters_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Holsters trend against the previous equal period.
+
+    The holsters metrics for ``start``..``end`` beside the equal
+    window before it, one delta per holsters metric.
+    """
+    return period_trend(conn, start, end, holsters_report)

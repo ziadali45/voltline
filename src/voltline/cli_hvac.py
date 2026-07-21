@@ -24,4 +24,7 @@ HVAC_VERBS: tuple[Verb, ...] = (
              arg("--engineer", required=True),)),
     period_verb("hvac-unit", "report", "HVAC plant in a period",
                 hvac_ops.hvac_report),
+    period_verb("hvac-unit", "trend",
+                "hvac trend vs previous period",
+                hvac_ops.hvac_trend),
 )
