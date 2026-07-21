@@ -43,4 +43,7 @@ IDENTITY_VERBS: tuple[Verb, ...] = (
     period_verb("identity-check", "report",
                 "identity checks and approval rate in a period",
                 identity_ops.identity_report),
+    period_verb("identity-check", "trend",
+                "identity trend vs previous period",
+                identity_ops.identity_trend),
 )

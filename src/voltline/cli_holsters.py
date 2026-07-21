@@ -23,4 +23,7 @@ HOLSTERS_VERBS: tuple[Verb, ...] = (
     period_verb("connector-holster", "report",
                 "holster repairs in a period",
                 holsters_ops.holsters_report),
+    period_verb("connector-holster", "trend",
+                "holsters trend vs previous period",
+                holsters_ops.holsters_trend),
 )
