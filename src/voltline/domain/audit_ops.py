@@ -26,7 +26,13 @@ from voltline.domain.common import (
     rows_total,
     sweep_due,
 )
-from voltline.domain.family import create_child, load_in_status, move_record, period_trend
+from voltline.domain.family import (
+    create_child,
+    load_in_status,
+    move_record,
+    period_trend,
+    tally_grouped,
+)
 from voltline.errors import StateError
 from voltline.queries import grouped_rows
 from voltline.store import Record, transaction
@@ -176,12 +182,8 @@ def audit_summary(conn: sqlite3.Connection, audit_id: int) -> Record:
     total_actions = rows_total(actions)
     finished = sum(int(row["n"]) for row in actions
                    if row["status"] in ("done", "verified"))
-    by_severity: dict[str, int] = {}
-    by_status: dict[str, int] = {}
-    for row in findings:
-        by_severity[row["severity"]] = (
-            by_severity.get(row["severity"], 0) + int(row["n"]))
-        by_status[row["status"]] = ( by_status.get(row["status"], 0) + int(row["n"]))
+    by_severity = tally_grouped(findings, "severity")
+    by_status = tally_grouped(findings, "status")
     return {"audit_id": audit_id, "scope": audit["scope"],
             "status": audit["status"],
             "findings": rows_total(findings),

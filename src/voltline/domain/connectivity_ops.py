@@ -29,7 +29,13 @@ from voltline.domain.common import (
     require_text,
     rows_total,
 )
-from voltline.domain.family import load_in_status, period_trend, refuse_invalid, refuse_when
+from voltline.domain.family import (
+    load_in_status,
+    period_trend,
+    refuse_invalid,
+    refuse_when,
+    tally_grouped,
+)
 from voltline.errors import StateError, ValidationError
 from voltline.specs_connectivity import COMMAND_KINDS, OUTAGE_CAUSES
 from voltline.store import Record, transaction
@@ -408,11 +414,8 @@ def connectivity_report(conn: sqlite3.Connection, start: date, end: date) -> Rec
         " FROM connectivity_outages"
         " WHERE detected_at >= ? AND detected_at <= ?"
         " GROUP BY cause", bounds).fetchall()
-    by_kind: dict[str, int] = {}
-    by_status: dict[str, int] = {}
-    for row in commands:
-        by_kind[row["kind"]] = by_kind.get(row["kind"], 0) + int(row["n"])
-        by_status[row["status"]] = (by_status.get(row["status"], 0) + int(row["n"]))
+    by_kind = tally_grouped(commands, "kind")
+    by_status = tally_grouped(commands, "status")
     command_count = rows_total(commands)
     latency_count = sum(int(row["latency_count"]) for row in commands)
     answered = sum(int(row["n"]) for row in commands

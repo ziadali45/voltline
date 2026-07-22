@@ -22,6 +22,7 @@ from voltline.domain.common import (
     require_status,
     require_text,
 )
+from voltline.domain.family import tally_grouped
 from voltline.errors import StateError, ValidationError
 from voltline.specs_webhook import WEBHOOK_EVENTS
 from voltline.store import Record, transaction
@@ -256,12 +257,8 @@ def webhook_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                     if row["status"] == "delivered")
     decided = sum(int(row["n"]) for row in rows
                   if row["status"] in ("delivered", "exhausted"))
-    by_status: dict[str, int] = {}
-    by_event: dict[str, int] = {}
-    for row in rows:
-        by_status[row["status"]] = by_status.get(row["status"], 0) + int(row["n"])
-        by_event[row["event_type"]] = (by_event.get(row["event_type"], 0)
-                                       + int(row["n"]))
+    by_status = tally_grouped(rows, "status")
+    by_event = tally_grouped(rows, "event_type")
     return {"period": webhook_period,
             "deliveries": sum(int(row["n"]) for row in rows),
             "by_status": by_status, "by_event": by_event,
