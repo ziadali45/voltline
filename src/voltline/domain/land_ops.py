@@ -28,6 +28,7 @@ from voltline.domain.family import (
     refuse_invalid,
     refuse_when,
     require_unique,
+    tally_grouped,
 )
 from voltline.errors import StateError
 from voltline.queries import grouped_rows
@@ -167,11 +168,8 @@ def land_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         (land_period[0], land_period[1])).fetchall()
     checks = grouped_rows(conn, "due_diligence_item", "status", date_field="due_on",
                 period=land_period)
-    by_status: dict[str, int] = {}
-    by_region: dict[str, int] = {}
-    for row in parcels:
-        by_status[row["status"]] = by_status.get(row["status"], 0) + int(row["n"])
-        by_region[row["region"]] = by_region.get(row["region"], 0) + int(row["n"])
+    by_status = tally_grouped(parcels, "status")
+    by_region = tally_grouped(parcels, "region")
     passed = grouped_sum(checks, "status", "passed", "n")
     check_count = rows_total(checks)
     return {"period": land_period,
