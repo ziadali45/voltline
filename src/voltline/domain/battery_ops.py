@@ -28,6 +28,7 @@ from voltline.domain.family import (
     move_record,
     period_trend,
     refuse_invalid,
+    tally_grouped,
 )
 from voltline.errors import StateError
 from voltline.queries import grouped_rows
@@ -175,12 +176,8 @@ def fleet_health(conn: sqlite3.Connection) -> Record:
         " AS grade_d FROM battery_passports"
         " GROUP BY status, chemistry").fetchall()
     total = rows_total(passports)
-    by_status: dict[str, int] = {}
-    by_chemistry: dict[str, int] = {}
-    for row in passports:
-        by_status[row["status"]] = ( by_status.get(row["status"], 0) + int(row["n"]))
-        by_chemistry[row["chemistry"]] = (
-            by_chemistry.get(row["chemistry"], 0) + int(row["n"]))
+    by_status = tally_grouped(passports, "status")
+    by_chemistry = tally_grouped(passports, "chemistry")
     grades = {grade: sum(int(row[f"grade_{grade.lower()}"])
                          for row in passports)
               for grade in ("A", "B", "C", "D")}
