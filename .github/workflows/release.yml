@@ -27,7 +27,7 @@ jobs:
       - name: Test
         run: pytest -q
       - name: Build sdist and wheel
-        run: uv build
+
       - name: Build and smoke-test the container
         run: |
           docker build -t voltline:release .

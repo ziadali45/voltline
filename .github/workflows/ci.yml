@@ -17,7 +17,8 @@ jobs:
         with:
           enable-cache: true
       - name: Install locked dependencies
-        run: pip install -e .
+      - name: Install dev tools
+        run: pip install mypy pytest ruff .
       - name: Ruff
         run: ruff check .
       - name: Mypy strict
