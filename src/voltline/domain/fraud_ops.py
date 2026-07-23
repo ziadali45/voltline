@@ -34,6 +34,7 @@ from voltline.domain.family import (
     period_trend,
     refuse_invalid,
     refuse_when,
+    tally_grouped,
 )
 from voltline.errors import StateError
 from voltline.specs_fraud import HOLD_KINDS, SIGNAL_KINDS, SIGNAL_SOURCES
@@ -254,12 +255,8 @@ def fraud_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     closed = sum(int(row["n"]) for row in cases
                  if row["status"] in OUTCOMES)
     confirmed = grouped_sum(cases, "status", "confirmed", "n")
-    by_kind: dict[str, int] = {}
-    by_source: dict[str, int] = {}
-    for row in signals:
-        by_kind[row["kind"]] = by_kind.get(row["kind"], 0) + int(row["n"])
-        by_source[row["source"]] = (by_source.get(row["source"], 0)
-                                    + int(row["n"]))
+    by_kind = tally_grouped(signals, "kind")
+    by_source = tally_grouped(signals, "source")
     return {"period": fraud_period,
             "cases": rows_total(cases),
             "by_status": grouped_counts(cases),

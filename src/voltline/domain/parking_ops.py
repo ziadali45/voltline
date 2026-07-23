@@ -23,9 +23,11 @@ from voltline.domain.common import (
     require_positive_cents,
     require_status,
     require_text,
+    rows_total,
     sweep_due,
     transition,
 )
+from voltline.domain.family import tally_grouped
 from voltline.errors import StateError, ValidationError
 from voltline.specs_parking import FINE_REASONS, PERMIT_TYPES
 from voltline.store import Record, transaction
@@ -250,13 +252,10 @@ def parking_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         "SELECT COUNT(*) AS n FROM bay_obstructions"
         " WHERE reported_on >= ? AND reported_on <= ?",
         (parking_period[0], parking_period[1])).fetchone()
-    by_status: dict[str, int] = {}
-    by_reason: dict[str, int] = {}
-    for row in fines:
-        by_status[row["status"]] = by_status.get(row["status"], 0) + int(row["n"])
-        by_reason[row["reason"]] = by_reason.get(row["reason"], 0) + int(row["n"])
+    by_status = tally_grouped(fines, "status")
+    by_reason = tally_grouped(fines, "reason")
     return {"period": parking_period,
-            "fine_count": sum(int(row["n"]) for row in fines),
+            "fine_count": rows_total(fines),
             "fines_by_status": by_status, "fines_by_reason": by_reason,
             "fined_cents": sum(int(row["cents"]) for row in fines),
             "paid_cents": sum(int(row["cents"]) for row in fines
