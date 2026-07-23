@@ -37,8 +37,7 @@ def install_storage_unit(conn: sqlite3.Connection, *, actor: str, site_id: int,
                 code="implausible_discharge", error=ValidationError)
     with transaction(conn):
         load_in_status(conn, "site", site_id, ("planned", "active", "maintenance"),
-                    f"cannot install storage at site {site_id} while it is" " {status} (allowed:"
-                    " planned, active, maintenance)", code="invalid_state")
+                    verb="install storage at")
         return insert(conn, "storage_unit", actor, site_id=site_id, name=name,
             chemistry=chemistry, capacity_kwh=capacity_kwh,
             max_discharge_kw=max_discharge_kw, status="commissioning",
@@ -49,8 +48,7 @@ def install_storage_unit(conn: sqlite3.Connection, *, actor: str, site_id: int,
 
 def commission_storage_unit(conn: sqlite3.Connection, unit_id: int, *, actor: str) -> Record:
     return move_record(conn, "storage_unit", unit_id, actor, ("commissioning", "offline"), "online",
-                f"cannot commission storage storage_unit {unit_id} while it is" " {status}"
-                " (allowed: commissioning, offline)", code="invalid_state")
+                verb="commission storage")
 
 
 def take_storage_offline(conn: sqlite3.Connection, unit_id: int, *, actor: str) -> Record:
@@ -64,16 +62,14 @@ def take_storage_offline(conn: sqlite3.Connection, unit_id: int, *, actor: str) 
                 f"dispatch {int(running['id'])} is running on unit {unit_id}",
                 code="dispatch_running")
         return move_record(conn, "storage_unit", unit_id, actor, ("online",), "offline",
-                    f"cannot take storage offline storage_unit {unit_id} while it is" " {status}"
-                    " (allowed: online)", code="invalid_state")
+                    verb="take storage offline")
 
 
 def decommission_storage_unit(conn: sqlite3.Connection, unit_id: int, *, actor: str) -> Record:
     """Decommission a drained unit; stored energy must go somewhere first."""
     with transaction(conn):
         unit = load_in_status(conn, "storage_unit", unit_id, ("commissioning", "online", "offline"),
-                    f"cannot decommission storage storage_unit {unit_id} while it is" " {status}"
-                    " (allowed: commissioning, online, offline)", code="invalid_state")
+                    verb="decommission storage")
         charge_pct = as_int(unit, "state_of_charge_pct")
         refuse_when(charge_pct > 5,
                     f"unit {unit_id} still holds {charge_pct}% charge; discharge before"
@@ -93,9 +89,7 @@ def set_state_of_charge(conn: sqlite3.Connection, unit_id: int, *, actor: str,
                 error=ValidationError)
     with transaction(conn):
         load_in_status(conn, "storage_unit", unit_id, ("commissioning", "online", "offline"),
-                    f"cannot measure state of charge on storage_unit {unit_id} while it"
-                    " is {status} (allowed: commissioning, online, offline)",
-                    code="invalid_state")
+                    verb="measure state of charge on")
         return apply(conn, "storage_unit", unit_id, actor, state_of_charge_pct=state_of_charge_pct)
 
 
@@ -114,8 +108,7 @@ def schedule_dispatch(conn: sqlite3.Connection, *, actor: str,
                 code="bad_dispatch_energy", error=ValidationError)
     with transaction(conn):
         unit = load_in_status(conn, "storage_unit", storage_unit_id, ("online",),
-                    f"cannot dispatch storage_unit {storage_unit_id} while it is" " {status}"
-                    " (allowed: online)", code="invalid_state")
+                    verb="dispatch")
         window_hours_milli = int(
             (ends_at - starts_at).total_seconds() * 1000 // 3600)
         deliverable_mwh = as_int(unit, "max_discharge_kw") \
@@ -142,14 +135,12 @@ def schedule_dispatch(conn: sqlite3.Connection, *, actor: str,
 
 def start_dispatch(conn: sqlite3.Connection, dispatch_id: int, *, actor: str) -> Record:
     return move_record(conn, "storage_dispatch", dispatch_id, actor, ("scheduled",), "running",
-                f"cannot start dispatch storage_dispatch {dispatch_id} while it is" " {status}"
-                " (allowed: scheduled)", code="invalid_state")
+                verb="start dispatch")
 
 
 def cancel_dispatch(conn: sqlite3.Connection, dispatch_id: int, *, actor: str) -> Record:
     return move_record(conn, "storage_dispatch", dispatch_id, actor, ("scheduled",), "cancelled",
-                f"cannot cancel dispatch storage_dispatch {dispatch_id} while it is" " {status}"
-                " (allowed: scheduled)", code="invalid_state")
+                verb="cancel dispatch")
 
 
 def complete_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
@@ -167,8 +158,7 @@ def complete_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
                 error=ValidationError)
     with transaction(conn):
         dispatch = load_in_status(conn, "storage_dispatch", dispatch_id, ("scheduled", "running"),
-                    f"cannot complete dispatch storage_dispatch {dispatch_id} while it"
-                    " is {status} (allowed: scheduled, running)", code="invalid_state")
+                    verb="complete dispatch")
         unit_id = as_int(dispatch, "storage_unit_id")
         unit = load(conn, "storage_unit", unit_id)
         capacity_mwh = as_int(unit, "capacity_kwh") * 1_000_000
@@ -191,8 +181,7 @@ def complete_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
 def fail_dispatch(conn: sqlite3.Connection, dispatch_id: int, *, actor: str) -> Record:
     return move_record(conn, "storage_dispatch", dispatch_id, actor, ("scheduled", "running"),
                 "failed",
-                f"cannot fail dispatch storage_dispatch {dispatch_id} while it is" " {status}"
-                " (allowed: scheduled, running)", code="invalid_state")
+                verb="fail dispatch")
 
 
 def register_certificate(conn: sqlite3.Connection, *, actor: str,
@@ -208,8 +197,7 @@ def register_certificate(conn: sqlite3.Connection, *, actor: str,
                 code="bad_certificate_energy", error=ValidationError)
     with transaction(conn):
         load_in_status(conn, "site", site_id, ("planned", "active", "maintenance"),
-                    f"cannot register certificates for site {site_id} while it is" " {status}"
-                    " (allowed: planned, active, maintenance)", code="invalid_state")
+                    verb="register certificates for")
         return insert(conn, "renewable_certificate", actor, site_id=site_id,
             source=source, serial=serial, registry=registry,
             period_start=period_start.isoformat(),
@@ -222,8 +210,7 @@ def retire_certificate(conn: sqlite3.Connection, certificate_id: int, *,
     """Retire a certificate against sales in its own period."""
     with transaction(conn):
         certificate = load_in_status(conn, "renewable_certificate", certificate_id, ("issued",),
-                    f"cannot retire certificate renewable_certificate {certificate_id} while it"
-                    " is {status} (allowed: issued)", code="invalid_state")
+                    verb="retire certificate")
         if retired_on.isoformat() < as_str(certificate, "period_start"):
             raise ConflictError(
                 f"certificate {certificate_id} retired {retired_on} before"
@@ -240,8 +227,7 @@ def transfer_certificate(conn: sqlite3.Connection, certificate_id: int, *,
         transferred_to, 'transfer needs a named recipient', code='certificate_recipient_required')
     return move_record(conn, "renewable_certificate", certificate_id, actor, ("issued",),
                 "transferred",
-                f"cannot transfer certificate renewable_certificate {certificate_id} while it"
-                " is {status} (allowed: issued)", code="invalid_state",
+                verb="transfer certificate",
                 transferred_to=transferred_to)
 
 

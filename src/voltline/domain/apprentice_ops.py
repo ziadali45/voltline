@@ -51,8 +51,7 @@ def start_placement(conn: sqlite3.Connection, *, actor: str, apprentice_id: int,
                 code="bad_placement_window")
     with transaction(conn):
         load_in_status(conn, "apprentice", apprentice_id, ("enrolled", "placed"),
-                       f"cannot place apprentice {apprentice_id} while it is"
-                       " {status} (allowed: enrolled, placed)", code="invalid_state")
+                       verb="place")
         site = load(conn, "site", site_id)
         return create_child(conn, actor, "placement", "apprentice", apprentice_id,
                             "apprentice_id", {"status": "placed"}, site_id=as_int(site, "id"),

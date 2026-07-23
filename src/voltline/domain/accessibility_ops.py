@@ -39,8 +39,7 @@ def complete_audit(conn: sqlite3.Connection, audit_id: int, *, actor: str, compl
     """Complete an audit with its accessibility score."""
     refuse_invalid(not 0 <= score <= 100, "score sits outside 0..100", code="bad_audit_score")
     return move_record(conn, "accessibility_audit", audit_id, actor, ("scheduled",), "completed",
-                       f"cannot complete accessibility_audit {audit_id} while it is"
-                       " {status} (allowed: scheduled)", code="invalid_state",
+                       verb="complete",
                        completed_on=completed_on.isoformat(), score=score)
 
 
@@ -50,8 +49,7 @@ def log_barrier(conn: sqlite3.Connection, audit_id: int, *, actor: str, severity
     require_choice(severity, SEVERITIES, "severity", code="bad_severity")
     with transaction(conn):
         load_in_status(conn, "accessibility_audit", audit_id, ("completed",),
-                       f"cannot log barriers from accessibility_audit {audit_id} while it is"
-                       " {status} (allowed: completed)", code="invalid_state")
+                       verb="log barriers from")
         return create_child(conn, actor, "access_barrier", "accessibility_audit", audit_id,
                             "accessibility_audit_id", status="open", severity=severity,
                             description=require_text(description, "a barrier states its nature",
@@ -65,8 +63,7 @@ def fix_barrier(conn: sqlite3.Connection, barrier_id: int, *, actor: str,
                 fixed_on: date) -> Record:
     """Mark a barrier fixed."""
     return move_record(conn, "access_barrier", barrier_id, actor, ("open", "fixing"), "fixed",
-                       f"cannot fix access_barrier {barrier_id} while it is"
-                       " {status} (allowed: open, fixing)", code="invalid_state",
+                       verb="fix",
                        fixed_on=fixed_on.isoformat())
 
 
