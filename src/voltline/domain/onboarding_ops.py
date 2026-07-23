@@ -58,9 +58,7 @@ def add_check(conn: sqlite3.Connection, onboarding_id: int, *, actor: str, kind:
     with transaction(conn):
         onboarding = load_in_status(conn, "partner_onboarding", onboarding_id,
                                     ("started", "in_checks"),
-                                    f"cannot add checks to partner_onboarding {onboarding_id}"
-                                    " while it is {status} (allowed: started, in_checks)",
-                                    code="invalid_state")
+                                    verb="add checks to")
         require_unique(conn, "onboarding_check", f"{kind} check already pending",
                        code="check_already_pending", partner_onboarding_id=onboarding_id,
                        kind=kind, status="pending")
@@ -76,8 +74,7 @@ def decide_check(conn: sqlite3.Connection, check_id: int, *, actor: str, outcome
     """Pass, fail or waive a check."""
     require_choice(outcome, ("passed", "failed", "waived"), "outcome", code="bad_check_outcome")
     return move_record(conn, "onboarding_check", check_id, actor, ("pending",), outcome,
-                       f"cannot decide onboarding_check {check_id} while it is"
-                       " {status} (allowed: pending)", code="invalid_state",
+                       verb="decide",
                        decided_on=decided_on.isoformat())
 
 
@@ -86,8 +83,7 @@ def go_live(conn: sqlite3.Connection, onboarding_id: int, *, actor: str,
     """Take a partner live once all checks pass or are waived."""
     with transaction(conn):
         load_in_status(conn, "partner_onboarding", onboarding_id, ("in_checks", "ready"),
-                       f"cannot go live partner_onboarding {onboarding_id} while it is"
-                       " {status} (allowed: in_checks, ready)", code="invalid_state")
+                       verb="go live")
         blockers = conn.execute(
             "SELECT COUNT(*) AS n FROM onboarding_checks WHERE partner_onboarding_id = ?"
             " AND status IN ('pending', 'failed')", (onboarding_id,)).fetchone()["n"]

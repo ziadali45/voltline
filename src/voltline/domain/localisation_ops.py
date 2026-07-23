@@ -81,8 +81,7 @@ def translate_string(conn: sqlite3.Connection, translation_id: int, *,
         code="blank_translator")
     with transaction(conn):
         load_in_status(conn, "translation", translation_id, ("pending", "stale"),
-                    f"cannot translate translation {translation_id} while it is" " {status}"
-                    " (allowed: pending, stale)", code="invalid_state")
+                    verb="translate")
         return apply(conn, "translation", translation_id, actor,
                      status="translated", translated_text=stated,
                      translator=named_translator)
@@ -91,8 +90,7 @@ def translate_string(conn: sqlite3.Connection, translation_id: int, *,
 def review_string(conn: sqlite3.Connection, translation_id: int, *, actor: str) -> Record:
     """Mark a translated string reviewed."""
     return move_record(conn, "translation", translation_id, actor, ("translated",), "reviewed",
-                f"cannot review translation {translation_id} while it is" " {status} (allowed:"
-                " translated)", code="invalid_state")
+                verb="review")
 
 
 def coverage(conn: sqlite3.Connection, locale_id: int) -> Record:

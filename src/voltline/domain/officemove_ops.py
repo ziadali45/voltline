@@ -44,9 +44,7 @@ def record_spend(conn: sqlite3.Connection, move_id: int, *, actor: str,
                 error=ValidationError)
     with transaction(conn):
         move = load_in_status(conn, "office_move", move_id, ("planned", "packing", "moved"),
-                              f"cannot spend on office_move {move_id} while it is"
-                              " {status} (allowed: planned, packing, moved)",
-                              code="invalid_state")
+                              verb="spend on")
         spent = as_int(move, "spent_cents") + amount_cents
         refuse_when(spent > as_int(move, "budget_cents"), "move budget exceeded",
                     code="move_budget_exceeded")
@@ -70,8 +68,7 @@ def deliver_crate(conn: sqlite3.Connection, crate_id: int, *, actor: str) -> Rec
     """Mark a crate delivered."""
     return move_record(conn, "move_crate", crate_id, actor, ("packed", "in_transit"),
                        "delivered",
-                       f"cannot deliver move_crate {crate_id} while it is"
-                       " {status} (allowed: packed, in_transit)", code="invalid_state")
+                       verb="deliver")
 
 
 def assign_desk(conn: sqlite3.Connection, *, actor: str, staff_name: str, desk_code: str,
