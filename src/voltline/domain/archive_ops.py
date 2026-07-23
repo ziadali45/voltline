@@ -49,8 +49,7 @@ def retrieve_box(conn: sqlite3.Connection, box_id: int, *, actor: str, requester
     """Retrieve a stored box for a requester."""
     with transaction(conn):
         load_in_status(conn, "archive_box", box_id, ("stored",),
-                       f"cannot retrieve archive_box {box_id} while it is"
-                       " {status} (allowed: stored)", code="invalid_state")
+                       verb="retrieve")
         return create_child(conn, actor, "box_retrieval", "archive_box", box_id,
                             "archive_box_id", {"status": "retrieved"},
                             requester=require_text(requester, "a retrieval names its requester",
@@ -63,8 +62,7 @@ def return_box(conn: sqlite3.Connection, retrieval_id: int, *, actor: str,
     """Return a retrieved box to storage."""
     with transaction(conn):
         retrieval = load_in_status(conn, "box_retrieval", retrieval_id, ("delivered",),
-                                   f"cannot return box_retrieval {retrieval_id} while it is"
-                                   " {status} (allowed: delivered)", code="invalid_state")
+                                   verb="return")
         apply(conn, "archive_box", int(str(retrieval["archive_box_id"])), actor, status="stored")
         return apply(conn, "box_retrieval", retrieval_id, actor, status="returned",
                      returned_on=returned_on.isoformat())
