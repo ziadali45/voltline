@@ -25,7 +25,7 @@ from voltline.domain.common import (
     require_text,
     sweep_due,
 )
-from voltline.domain.family import period_trend
+from voltline.domain.family import period_trend, tally_grouped
 from voltline.errors import StateError
 from voltline.specs_identity import DOCUMENT_KINDS
 from voltline.store import Record, transaction
@@ -170,12 +170,8 @@ def identity_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
                                        "expired"))
     approved = sum(int(row["n"]) for row in checks
                    if row["status"] in ("approved", "expired"))
-    by_status: dict[str, int] = {}
-    by_kind: dict[str, int] = {}
-    for row in checks:
-        by_status[row["status"]] = by_status.get(row["status"], 0) + int(row["n"])
-        by_kind[row["document_kind"]] = (by_kind.get(row["document_kind"], 0)
-                                         + int(row["n"]))
+    by_status = tally_grouped(checks, "status")
+    by_kind = tally_grouped(checks, "document_kind")
     return {"period": identity_period,
             "checks": sum(int(row["n"]) for row in checks),
             "by_status": by_status, "by_document_kind": by_kind,

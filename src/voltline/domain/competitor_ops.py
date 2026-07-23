@@ -24,6 +24,7 @@ from voltline.domain.family import (
     refuse_invalid,
     refuse_when,
     require_unique,
+    tally_grouped,
 )
 from voltline.money import round_ratio
 from voltline.specs_competitor import OBSERVATION_SOURCES
@@ -145,11 +146,8 @@ def competitor_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
         " WHERE o.status = 'recorded' AND o.observed_on >= ?"
         " AND o.observed_on <= ? GROUP BY o.source, c.region",
         (market_period[0], market_period[1])).fetchall()
-    by_source: dict[str, int] = {}
-    by_region: dict[str, int] = {}
-    for row in rows:
-        by_source[row["source"]] = by_source.get(row["source"], 0) + int(row["n"])
-        by_region[row["region"]] = by_region.get(row["region"], 0) + int(row["n"])
+    by_source = tally_grouped(rows, "source")
+    by_region = tally_grouped(rows, "region")
     count = rows_total(rows)
     return {"period": market_period, "observation_count": count,
             "by_source": by_source, "by_region": by_region,

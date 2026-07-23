@@ -17,8 +17,10 @@ from voltline.domain.common import (
     load,
     require_status,
     require_text,
+    rows_total,
     sweep_due,
 )
+from voltline.domain.family import tally_grouped
 from voltline.errors import StateError, ValidationError
 from voltline.specs_weather import ALERT_KINDS, SEVERITIES
 from voltline.store import Record, transaction
@@ -131,13 +133,10 @@ def weather_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
         " FROM site_closures WHERE closed_on >= ?"
         " AND closed_on <= ?",
         (weather_period[0], weather_period[1])).fetchone()
-    by_kind: dict[str, int] = {}
-    by_severity: dict[str, int] = {}
-    for row in alerts:
-        by_kind[row["kind"]] = by_kind.get(row["kind"], 0) + int(row["n"])
-        by_severity[row["severity"]] = (by_severity.get(row["severity"], 0) + int(row["n"]))
+    by_kind = tally_grouped(alerts, "kind")
+    by_severity = tally_grouped(alerts, "severity")
     return {"period": weather_period,
-            "alert_count": sum(int(row["n"]) for row in alerts),
+            "alert_count": rows_total(alerts),
             "alerts_by_kind": by_kind,
             "alerts_by_severity": by_severity,
             "closure_count": int(closures["n"]),
