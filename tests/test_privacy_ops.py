@@ -149,9 +149,8 @@ def test_extension_once_and_never_after_the_due_date(
 
 
 def test_erasure_anonymises_and_withdraws_consents(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
-    customer_id = rid(network["customer"])
     _grant(conn, network)
     request = _open(conn, network, kind="erasure")
     privacy_ops.verify_request_identity(

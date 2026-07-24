@@ -222,9 +222,8 @@ def test_retire_refused_while_enrolments_live(
 
 
 def test_points_spend_soonest_expiry_first(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
-    customer_id = rid(network["customer"])
     late = loyalty_ops.award_points(
         conn, actor=ACTOR, customer_id=customer_id, points=500,
         reason="spring campaign", on=date(2027, 1, 5),
@@ -250,9 +249,8 @@ def test_points_spend_soonest_expiry_first(
 
 
 def test_points_expiry_and_adjustment_ledger(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
-    customer_id = rid(network["customer"])
     loyalty_ops.award_points(
         conn, actor=ACTOR, customer_id=customer_id, points=250,
         reason="welcome", on=date(2027, 1, 1), expires_on=date(2027, 1, 31))
@@ -278,9 +276,8 @@ def test_points_expiry_and_adjustment_ledger(
 
 
 def test_loyalty_tier_uses_lifetime_not_balance(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
-    customer_id = rid(network["customer"])
     loyalty_ops.award_points(
         conn, actor=ACTOR, customer_id=customer_id, points=10_500,
         reason="fleet launch bonus", on=date(2027, 1, 10))
@@ -351,9 +348,8 @@ def test_subscription_cli_round_trip(db_path: Path) -> None:
 
 
 def test_points_input_guards_and_ownership(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
-    customer_id = rid(network["customer"])
     with pytest.raises(ValidationError) as award:
         loyalty_ops.award_points(
             conn, actor=ACTOR, customer_id=customer_id, points=0,
