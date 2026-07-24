@@ -60,10 +60,9 @@ def test_draft_validation_and_window(conn: sqlite3.Connection) -> None:
 
 
 def test_assignment_is_deterministic_and_idempotent(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
     experiment = _running(conn)
-    customer_id = rid(network["customer"])
     first = experiment_ops.assign_customer(
         conn, rid(experiment), actor=ACTOR, customer_id=customer_id, on=START)
     second = experiment_ops.assign_customer(

@@ -756,6 +756,18 @@ def dec8_invoice(conn: object, network: dict[str, Record]) -> Record:
 
 
 @pytest.fixture()
+def customer_id(network: dict[str, Record]) -> int:
+    """The seeded customer's id, stated instead of re-derived per test."""
+    return rid(network["customer"])
+
+
+@pytest.fixture()
+def invoice(conn: object, network: dict[str, Record]) -> Record:
+    """Seeded network plus its issued December invoice (950 cents)."""
+    return issued_invoice(conn, network)
+
+
+@pytest.fixture()
 def receipt(conn: object, network: dict[str, Record]) -> Record:
     """Seeded network plus the standard sent receipt notification."""
     return receipt_notification(conn, network)

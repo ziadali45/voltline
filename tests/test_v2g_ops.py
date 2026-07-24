@@ -118,11 +118,12 @@ def _completed(conn: sqlite3.Connection, network: dict[str, Record]) -> Record:
         discharged_mwh=10_000_000, completed_on=date(2026, 12, 10))
 
 
-def test_earnings_and_payout(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+def test_earnings_and_payout(
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
+) -> None:
     completed = _completed(conn, network)
     # 10 kWh discharged at 30 cents/kWh accrues 300 cents.
     assert completed["amount_cents"] == 300
-    customer_id = rid(network["customer"])
     payout = v2g_ops.pay_earnings(
         conn, customer_id, actor=ACTOR, paid_on=date(2027, 1, 5),
         payout_reference="V2G-2026-12")

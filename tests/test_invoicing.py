@@ -41,11 +41,10 @@ def test_invoice_tax_at_invoice_level(
 
 def test_issue_pay_and_balance(
     conn: sqlite3.Connection, network: dict[str, Record],
-    dec12_session: Record,
+    dec12_session: Record, customer_id: int
 ) -> None:
     issued_invoice = generated_invoice(conn, network)
     issued_invoice_id = rid(issued_invoice)
-    customer_id = rid(network["customer"])
     with pytest.raises(StateError):
         invoicing.record_payment(
             conn, actor=ACTOR, customer_id=customer_id, amount_cents=950,
@@ -77,11 +76,10 @@ def test_issue_pay_and_balance(
 
 def test_refund_reverses_exactly(
     conn: sqlite3.Connection, network: dict[str, Record],
-    dec13_session: Record,
+    dec13_session: Record, customer_id: int
 ) -> None:
     wallet_invoice = generated_invoice(conn, network)
     wallet_invoice_id = rid(wallet_invoice)
-    customer_id = rid(network["customer"])
     invoicing.issue_invoice(conn, wallet_invoice_id, actor=ACTOR)
     payment = invoicing.record_payment(
         conn, actor=ACTOR, customer_id=customer_id, amount_cents=950,
@@ -142,9 +140,8 @@ def test_overdue_sweep_and_statement(
 
 
 def test_payment_validation(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
-    customer_id = rid(network["customer"])
     with pytest.raises(ValidationError):
         invoicing.record_payment(conn, actor=ACTOR, customer_id=customer_id,
                                  amount_cents=0, method="card")
