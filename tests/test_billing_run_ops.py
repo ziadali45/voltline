@@ -38,9 +38,8 @@ def _run_with_item(conn: sqlite3.Connection,
 
 
 def test_register_method_validation_and_default(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
-    customer_id = rid(network["customer"])
     with pytest.raises(ValidationError) as last4:
         _card(conn, customer_id, last4="424242")
     assert last4.value.code == "bad_last4"
@@ -64,9 +63,8 @@ def test_register_method_validation_and_default(
 
 
 def test_expiring_methods_defaults_first(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
-    customer_id = rid(network["customer"])
     _card(conn, customer_id, expiry_month=3, expiry_year=2027)
     second_customer = make(conn, "customer")
     _card(conn, rid(second_customer), vault_ref="tok_soon", expiry_month=2, expiry_year=2027)
@@ -81,9 +79,8 @@ def test_expiring_methods_defaults_first(
 
 
 def test_run_snapshots_due_invoice_with_default_method(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], invoice: Record
 ) -> None:
-    invoice = issued_invoice(conn, network)
     method = _card(conn, rid(network["customer"]))
     run = billing_run_ops.create_billing_run(
         conn, actor=ACTOR, period_start=JAN[0], period_end=JAN[1])
@@ -103,9 +100,8 @@ def test_run_snapshots_due_invoice_with_default_method(
 
 
 def test_invoice_without_method_is_skipped_visibly(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], invoice: Record
 ) -> None:
-    issued_invoice(conn, network)
     run = billing_run_ops.create_billing_run(
         conn, actor=ACTOR, period_start=JAN[0], period_end=JAN[1])
     summary = billing_run_ops.billing_run_summary(conn, rid(run))
@@ -178,9 +174,8 @@ def test_failure_ladder_retries_then_exhausts(
 
 
 def test_method_registration_guards(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
-    customer_id = rid(network["customer"])
     with pytest.raises(ValidationError) as no_expiry:
         _card(conn, customer_id, expiry_month=None, expiry_year=None)
     assert no_expiry.value.code == "missing_expiry"

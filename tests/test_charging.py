@@ -65,9 +65,8 @@ def test_start_guards_each_link(
 
 
 def test_credit_limit_blocks_start(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
-    customer_id = rid(network["customer"])
     update_record(conn, get_entity("customer"), customer_id,
                   {"credit_limit_cents": 500, "balance_cents": 500},
                   actor=ACTOR, allow_protected=True)

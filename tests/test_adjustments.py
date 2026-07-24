@@ -13,8 +13,9 @@ from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.store import Record, rid
 
 
-def test_credit_note_apply(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    invoice = issued_invoice(conn, network)  # 950 cents, balance 950
+def test_credit_note_apply(
+    conn: sqlite3.Connection, network: dict[str, Record], invoice: Record
+) -> None:
     note = adjustments.draft_credit_note(
         conn, actor=ACTOR, invoice_id=rid(invoice), amount_cents=350,
         reason="outage", reference="CN-1", notes="site offline 2h")
@@ -41,8 +42,9 @@ def test_credit_note_apply(conn: sqlite3.Connection, network: dict[str, Record])
     assert customer_balance(conn, rid(network["customer"])) == 0
 
 
-def test_credit_note_refusals(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    invoice = issued_invoice(conn, network)
+def test_credit_note_refusals(
+    conn: sqlite3.Connection, network: dict[str, Record], invoice: Record
+) -> None:
     with pytest.raises(ConflictError) as exceeds:
         adjustments.draft_credit_note(
             conn, actor=ACTOR, invoice_id=rid(invoice), amount_cents=951,
@@ -129,8 +131,9 @@ def test_refund_refusals(conn: sqlite3.Connection, network: dict[str, Record]) -
     assert field_of(conn, "invoice", rid(refusal_invoice), "paid_cents") == 650
 
 
-def test_dunning_paid_closure(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    invoice = issued_invoice(conn, network)
+def test_dunning_paid_closure(
+    conn: sqlite3.Connection, network: dict[str, Record], invoice: Record
+) -> None:
     case = adjustments.open_dunning_case(
         conn, actor=ACTOR, invoice_id=rid(invoice),
         opened_on=date(2027, 1, 15), notes="first chase")
