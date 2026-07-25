@@ -431,38 +431,50 @@ def split_report(conn: sqlite3.Connection, entity_name: str, key: str,
                        totals=totals, period=period, today=today)
 
 
-# Declaration factories: a split report is its declaration, so
-# the splits_* modules bind names to declarations instead of
-# spelling a wrapper function per report. Each factory returns
-# a function whose signature declares the report shape (period,
-# report date, or snapshot) and whose docstring is the help
-# text, exactly as the hand-written wrappers carried both.
+# Declaration factory: a split report is its declaration, so the
+# splits_* modules bind names to declarations instead of spelling
+# a wrapper function per report. A declaration states only the
+# entity and its grouping; the output key, help text and time
+# scope derive from those and the entity registry above, so none
+# is restated per report and none can drift from the grouping.
+# Age groupings report as of a date, entities with a report date
+# column report over a period, and the rest are snapshots. The
+# returned function's signature declares that shape and its
+# docstring is the help text, exactly as the hand-written
+# wrappers carried both.
 
-def period_split(entity_name: str, key: str, group: Group,
-                 help_text: str) -> Callable[..., Record]:
-    """A split report over a period, from its declaration."""
-    def report(conn: sqlite3.Connection, start: date, end: date) -> Record:
-        return split_report(conn, entity_name, key, group, period=(start, end))
+def declare_report(entity_name: str, group: Group) -> Callable[..., Record]:
+    """One split report function from its entity and grouping."""
+    match group:
+        case ("column", key_column):
+            key = key_column
+        case ("joined", joined_entity, joined_column):
+            key = f"{joined_entity}_{joined_column}"
+        case ("band", band_column, _bands, _overflow):
+            key = f"{band_column}_band"
+        case ("age", _age_column):
+            key = "age_band"
+        case ("month" | "weekday" | "day_part", _calendar_column):
+            key = group[0]
+        case _:
+            raise _bad_spec(f"split declaration grouping {group!r} is unknown")
+    dated = _ENTITY_REPORTS.get(entity_name, (None, ()))[0] is not None
+    title = " ".join(word.capitalize() for word in entity_name.split("_"))
+    subject = f"{title} records by {key.replace('_', ' ')}"
+    if group[0] == "age":
+        def report(conn: sqlite3.Connection, today: date) -> Record:
+            return split_report(conn, entity_name, key, group, today=today)
 
-    report.__doc__ = help_text
-    return report
+        scope = "as of a date."
+    elif dated:
+        def report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+            return split_report(conn, entity_name, key, group, period=(start, end))
 
+        scope = "in a period."
+    else:
+        def report(conn: sqlite3.Connection) -> Record:
+            return split_report(conn, entity_name, key, group)
 
-def today_split(entity_name: str, key: str, group: Group,
-                help_text: str) -> Callable[..., Record]:
-    """A split report as of a report date, from its declaration."""
-    def report(conn: sqlite3.Connection, today: date) -> Record:
-        return split_report(conn, entity_name, key, group, today=today)
-
-    report.__doc__ = help_text
-    return report
-
-
-def snapshot_split(entity_name: str, key: str, group: Group,
-                   help_text: str) -> Callable[..., Record]:
-    """A split report over all records, from its declaration."""
-    def report(conn: sqlite3.Connection) -> Record:
-        return split_report(conn, entity_name, key, group)
-
-    report.__doc__ = help_text
+        scope = "across the estate."
+    report.__doc__ = f"{subject} {scope}"
     return report
