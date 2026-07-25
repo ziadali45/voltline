@@ -2,23 +2,16 @@
 
 from __future__ import annotations
 
-from voltline.domain.split import period_split, today_split
+from voltline.domain.split import declare_report
 
-invoice_customer_status_split = period_split("invoice", "customer_status",
-    ("joined", "customer", "status"),
-    "Invoice records by customer status in a period.",)
+invoice_customer_status_split = declare_report("invoice", ("joined", "customer", "status"))
 
-invoice_month_split = period_split(
-    "invoice", "month", ("month", "period_start"), "Invoice records by month in a period.")
+invoice_month_split = declare_report("invoice", ("month", "period_start"))
 
-invoice_weekday_split = period_split(
-    "invoice", "weekday", ("weekday", "period_start"), "Invoice records by weekday in a period.")
+invoice_weekday_split = declare_report("invoice", ("weekday", "period_start"))
 
-invoice_age_band_split = today_split(
-    "invoice", "age_band", ("age", "period_start"), "Invoice records by age band as of a date.")
+invoice_age_band_split = declare_report("invoice", ("age", "period_start"))
 
-payment_status_split = period_split(
-    "payment", "status", ("column", "status"), "Payment records by status in a period.")
+payment_status_split = declare_report("payment", ("column", "status"))
 
-payment_method_split = period_split(
-    "payment", "method", ("column", "method"), "Payment records by method in a period.")
+payment_method_split = declare_report("payment", ("column", "method"))

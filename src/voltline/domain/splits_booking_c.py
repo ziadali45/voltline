@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from voltline.domain.split import today_split
+from voltline.domain.split import declare_report
 
-meter_reading_age_band_split = today_split( "meter_reading", "age_band", ("age", "recorded_at"),
-    "Meter Reading records by age band as of a date.",)
+meter_reading_age_band_split = declare_report("meter_reading", ("age", "recorded_at"))
