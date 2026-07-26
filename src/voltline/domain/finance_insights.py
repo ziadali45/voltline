@@ -61,12 +61,9 @@ def revenue_recognition(conn: sqlite3.Connection, recognition_start: date,
     cash = {status: amount for status, (_count, amount)
             in _payment_status_totals(conn, revenue_bounds).items()}
     by_currency = [dict(row) for row in currency_rows]
-    totals = dict.fromkeys(
-        ("sessions", "energy_mwh", "gross_cents", "tax_cents", "net_cents",
-         "roaming_cents", "uninvoiced_sessions", "uninvoiced_cents"), 0)
-    for currency_row in by_currency:
-        for total_field in totals:
-            totals[total_field] += as_int(currency_row, total_field)
+    totals = totals_of(by_currency, (
+        "sessions", "energy_mwh", "gross_cents", "tax_cents", "net_cents",
+        "roaming_cents", "uninvoiced_sessions", "uninvoiced_cents"))
     return {
         "period": period_pair(recognition_start, recognition_end),
         "by_currency": by_currency, **totals,

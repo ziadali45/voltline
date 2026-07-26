@@ -11,6 +11,8 @@ from voltline.domain.common import (
     hour_rows,
     period_pair,
     permille_of,
+    rows_sum,
+    totals_of,
     weekday_rows,
 )
 from voltline.money import average_milli_or_zero
@@ -37,7 +39,7 @@ def weekday_profile(conn: sqlite3.Connection, sday_start: date,
         " FROM sessions sw WHERE sw.status = 'completed'"
         " AND sw.started_at >= ? AND sw.started_at < ? GROUP BY weekday",
         sday_bounds).fetchall()
-    sday_total = sum(int(r["sessions"]) for r in sday_source)
+    sday_total = rows_sum(sday_source, "sessions")
     sday_rows = weekday_rows(sday_source,
                              ints=("sessions", "energy_mwh", "amount_cents", "idle_minutes",
                                  "customers", "connectors"))
@@ -52,8 +54,7 @@ def weekday_profile(conn: sqlite3.Connection, sday_start: date,
         "sessions": sday_total, "busiest_weekday": sday_busiest["weekday"],
         "weekend_sessions": as_int(sday_rows[5], "sessions")
         + as_int(sday_rows[6], "sessions"),
-        "energy_mwh": sum(as_int(r, "energy_mwh") for r in sday_rows),
-        "amount_cents": sum(as_int(r, "amount_cents") for r in sday_rows),
+        **totals_of(sday_rows, ("energy_mwh", "amount_cents")),
     }
 
 
@@ -75,7 +76,7 @@ def stop_hour_profile(conn: sqlite3.Connection, stop_start: date,
         " FROM sessions se WHERE se.status = 'completed'"
         " AND se.ended_at >= ? AND se.ended_at < ? GROUP BY stop_hour",
         stop_bounds).fetchall()
-    stop_total = sum(int(r["sessions"]) for r in stop_source)
+    stop_total = rows_sum(stop_source, "sessions")
     stop_rows = hour_rows(stop_source, key="stop_hour",
                           ints=("sessions", "energy_mwh", "amount_cents", "idle_minutes",
                               "idle_sessions"))
@@ -88,8 +89,7 @@ def stop_hour_profile(conn: sqlite3.Connection, stop_start: date,
     return {
         "period": period_pair(stop_start, stop_end), "hours": stop_rows,
         "sessions": stop_total, "peak_hour": stop_peak["stop_hour"],
-        "idle_minutes": sum(as_int(r, "idle_minutes") for r in stop_rows),
-        "energy_mwh": sum(as_int(r, "energy_mwh") for r in stop_rows),
+        **totals_of(stop_rows, ("idle_minutes", "energy_mwh")),
     }
 
 
@@ -115,7 +115,7 @@ def idle_duration_bands(conn: sqlite3.Connection, idleband_start: date,
         " FROM sessions si WHERE si.status = 'completed'"
         " AND si.ended_at >= ? AND si.ended_at < ? GROUP BY band",
         idleband_bounds).fetchall()
-    idleband_total = sum(int(r["sessions"]) for r in idleband_source)
+    idleband_total = rows_sum(idleband_source, "sessions")
     idleband_rows = band_rows(idleband_source, key="band",
                               labels=("none", "brief", "lingering", "blocking"),
                               ints=("sessions", "energy_mwh", "amount_cents", "idle_minutes",

@@ -5,14 +5,9 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from voltline.domain.common import as_int, bump, period_pair, validate_limit
+from voltline.domain.common import as_int, bump, count_by, period_pair, totals_of, validate_limit
 from voltline.store import Record
 from voltline.timeutil import parse_ts, period_bounds
-
-
-def _count_flags(counts: dict[str, int], flags: list[str]) -> None:
-    for flag in flags:
-        counts[flag] = counts.get(flag, 0) + 1
 
 
 def anomaly_scan(conn: sqlite3.Connection, scan_start: date,
@@ -31,7 +26,7 @@ def anomaly_scan(conn: sqlite3.Connection, scan_start: date,
         " energy_mwh, amount_cents, tax_cents, idle_minutes"
         " FROM sessions WHERE started_at >= ? AND started_at < ?"
         " ORDER BY started_at, id", bounds).fetchall()
-    anomaly_flag_counts: dict[str, int] = {}
+    anomaly_flags_all: list[str] = []
     anomalies: list[Record] = []
     for row in rows:
         anomaly_flags: list[str] = []
@@ -59,7 +54,7 @@ def anomaly_scan(conn: sqlite3.Connection, scan_start: date,
             anomaly_flags.append("idle_exceeds_duration")
         if not anomaly_flags:
             continue  # clean session, nothing to report
-        _count_flags(anomaly_flag_counts, anomaly_flags)
+        anomaly_flags_all.extend(anomaly_flags)
         anomalies.append({
             "session_id": row["session_id"], "status": row["status"],
             "connector_id": row["connector_id"], "customer_id": row["customer_id"],
@@ -72,7 +67,7 @@ def anomaly_scan(conn: sqlite3.Connection, scan_start: date,
     return {
         "period": period_pair(scan_start, scan_end),
         "sessions_scanned": len(rows), "anomaly_sessions": len(anomalies),
-        "flag_counts": anomaly_flag_counts, "anomalies": anomalies[:limit],
+        "flag_counts": count_by(anomaly_flags_all), "anomalies": anomalies[:limit],
         "limit": limit, "truncated": len(anomalies) > limit,
     }
 
@@ -107,7 +102,7 @@ def meter_reading_quality(conn: sqlite3.Connection, quality_start: date,
     for reading in reading_rows:
         readings_by_session.setdefault(int(reading["session_id"]), []).append(
             dict(reading))
-    meter_flag_counts: dict[str, int] = {}
+    meter_flags_all: list[str] = []
     session_reports: list[Record] = []
     total_gaps = 0
     for session in session_rows:
@@ -142,7 +137,7 @@ def meter_reading_quality(conn: sqlite3.Connection, quality_start: date,
             reading_flags.append("gap_over_60m")
         total_gaps += gap_count
         unique_flags = sorted(set(reading_flags))
-        _count_flags(meter_flag_counts, unique_flags)
+        meter_flags_all.extend(unique_flags)
         session_reports.append({
             "session_id": session["session_id"], "status": session["status"],
             "readings": len(readings), "gaps_over_60m": gap_count,
@@ -164,7 +159,7 @@ def meter_reading_quality(conn: sqlite3.Connection, quality_start: date,
         "defective_sessions": len(defective), "gaps_over_60m": total_gaps,
         "missing_power_readings": sum(as_int(report, "missing_power")
                                       for report in session_reports),
-        "flag_counts": meter_flag_counts, "worst_sessions": defective[:limit],
+        "flag_counts": count_by(meter_flags_all), "worst_sessions": defective[:limit],
         "limit": limit, "truncated": len(defective) > limit,
     }
 
@@ -219,12 +214,9 @@ def idle_fee_audit(conn: sqlite3.Connection, audit_start: date,
                            -as_int(entry, "idle_minutes"),
                            as_int(entry, "session_id")))
     ordered = [tariffs[key] for key in sorted(tariffs)]
-    idle_totals = dict.fromkeys(
-        ("sessions_with_idle", "idle_minutes", "billable_minutes",
-         "expected_idle_cents"), 0)
-    for tariff_entry in ordered:
-        for idle_field in idle_totals:
-            idle_totals[idle_field] += as_int(tariff_entry, idle_field)
+    idle_totals = totals_of(ordered, (
+        "sessions_with_idle", "idle_minutes", "billable_minutes",
+        "expected_idle_cents"))
     return {
         "period": period_pair(audit_start, audit_end),
         "sessions": len(rows), **idle_totals,
