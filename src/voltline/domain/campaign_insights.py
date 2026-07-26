@@ -89,10 +89,7 @@ def rollout_progress(conn: sqlite3.Connection, campaign_id: int) -> Record:
 
 
 def _failure_cluster(failed: list[Record], key: str) -> list[Record]:
-    counts: dict[str, int] = {}
-    for target in failed:
-        label = str(target[key] or "unknown")
-        counts[label] = counts.get(label, 0) + 1
+    counts = count_by(str(target[key] or "unknown") for target in failed)
     return [{"value": label, "failed": counts[label]}
             for label in sorted(counts, key=lambda item: (-counts[item], item))]
 
