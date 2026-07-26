@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from conftest import DEC, expect_rows, make, make_many, rid
+from conftest import DEC, expect_rows, make, make_many_at, rid
 from voltline.domain import splits_service_c
 from voltline.store import Record
 
@@ -30,11 +30,10 @@ def test_icps29_charge_point_status(conn: sqlite3.Connection, network: dict[str,
             'in_progress_records': 1}}, records=3, count=5, zero='offline')
 
 def test_im15_month(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'inspection',
+    make_many_at(conn, network, "charge_point", 'inspection',
         {'scheduled_for': '2026-12-11', 'status': 'in_progress', 'findings': 'im15 findings 1'},
         {'scheduled_for': '2026-12-12', 'status': 'scheduled', 'findings': 'im15 findings 2'},
-        {'scheduled_for': '2026-11-11', 'status': 'in_progress', 'findings': 'im15 findings 3'},
-        charge_point_id=rid(network['charge_point']))
+        {'scheduled_for': '2026-11-11', 'status': 'in_progress', 'findings': 'im15 findings 3'})
     report = splits_service_c.inspection_month_split(conn, date(2026, 11, 1), date(2026, 12, 31))
     expect_rows(report, "inspection_month_rows", "month",
         {
@@ -44,12 +43,11 @@ def test_im15_month(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
             'in_progress_records': 1}}, records=3, count=2)
 
 def test_iw17_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'inspection',
+    make_many_at(conn, network, "charge_point", 'inspection',
         {'scheduled_for': '2026-12-07', 'status': 'in_progress', 'findings': 'iw17 findings 1'},
         {'scheduled_for': '2026-12-14', 'status': 'scheduled', 'findings': 'iw17 findings 2'},
         {'scheduled_for': '2026-12-11', 'status': 'in_progress', 'findings': 'iw17 findings 3'},
-        {'scheduled_for': '2026-11-16', 'status': 'in_progress', 'findings': 'iw17 findings 3'},
-        charge_point_id=rid(network['charge_point']))
+        {'scheduled_for': '2026-11-16', 'status': 'in_progress', 'findings': 'iw17 findings 3'})
     report = splits_service_c.inspection_weekday_split(conn, *DEC)
     expect_rows(report, "inspection_weekday_rows", "weekday",
         {
@@ -59,11 +57,10 @@ def test_iw17_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> N
             'in_progress_records': 1}}, records=3, count=7, zero='tuesday')
 
 def test_iab18_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'inspection',
+    make_many_at(conn, network, "charge_point", 'inspection',
         {'scheduled_for': '2026-12-28', 'status': 'scheduled', 'findings': 'iab18 findings 1'},
         {'scheduled_for': '2026-12-27', 'status': 'in_progress', 'findings': 'iab18 findings 2'},
-        {'scheduled_for': '2026-11-20', 'status': 'scheduled', 'findings': 'iab18 findings 3'},
-        charge_point_id=rid(network['charge_point']))
+        {'scheduled_for': '2026-11-20', 'status': 'scheduled', 'findings': 'iab18 findings 3'})
     report = splits_service_c.inspection_age_band_split(conn, date(2026, 12, 31))
     expect_rows(report, "inspection_age_band_rows", "age_band",
         {
@@ -74,12 +71,11 @@ def test_iab18_age_band(conn: sqlite3.Connection, network: dict[str, Record]) ->
         records=3, count=4, zero='7_to_29d')
 
 def test_wcs20_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'warranty_claim',
+    make_many_at(conn, network, "charge_point", 'warranty_claim',
         {'status': 'filed', 'claimed_on': '2026-12-11', 'amount_cents': 30000},
         {'status': 'under_review', 'claimed_on': '2026-12-12', 'amount_cents': 60000},
         {'status': 'under_review', 'claimed_on': '2026-12-13', 'amount_cents': 270000},
-        {'status': 'under_review', 'claimed_on': '2026-11-16', 'amount_cents': 270000},
-        charge_point_id=rid(network['charge_point']))
+        {'status': 'under_review', 'claimed_on': '2026-11-16', 'amount_cents': 270000})
     report = splits_service_c.warranty_claim_status_split(conn, *DEC)
     expect_rows(report, "warranty_claim_status_rows", "status",
         {
