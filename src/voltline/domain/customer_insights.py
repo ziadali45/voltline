@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from voltline.domain.common import as_int, bump, load, permille_of, validate_limit
+from voltline.domain.common import as_int, bump, count_by, load, permille_of, validate_limit
 from voltline.store import Record
 
 
@@ -102,14 +102,13 @@ def notification_backlog(conn: sqlite3.Connection, limit: int = 20) -> Record:
         " n.template AS template, n.status AS status, n.sent_at AS sent_at,"
         " n.payload_summary AS payload_summary FROM notifications n"
         " JOIN customers cu ON cu.id = n.customer_id ORDER BY n.id").fetchall()
-    status_totals: dict[str, int] = {}
+    status_totals = count_by(str(row["status"]) for row in rows)
     channels: dict[str, Record] = {}
     templates: dict[str, Record] = {}
     queued_by_customer: dict[int, Record] = {}
     queued = []
     for row in rows:
         message_status = str(row["status"])
-        status_totals[message_status] = status_totals.get(message_status, 0) + 1
         for group, key in ((channels, str(row["channel"])),
                            (templates, str(row["template"]))):
             entry = group.setdefault(key, {
