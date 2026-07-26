@@ -367,6 +367,20 @@ def make_many(conn: object, entity: str, *rows: dict[str, object],
     return [make(conn, entity, **{**common, **row}) for row in rows]
 
 
+def make_many_at(conn: object, network: dict[str, Record], anchor: str,
+                 entity: str, *rows: dict[str, object],
+                 **common: object) -> list[Record]:
+    """Seed several records anchored to one seeded network record.
+
+    Split-report rows hang off the seeded site, charge point or
+    customer; naming that anchor once replaces the foreign-key
+    line every seeding call spelled out. Explicit common values
+    win over the anchor; row values win over both (make_many).
+    """
+    anchored = {f"{anchor}_id": rid(network[anchor]), **common}
+    return make_many(conn, entity, *rows, **anchored)
+
+
 def make_band(conn: object, tariff_id: int, **overrides: object) -> Record:
     """A tariff band with whole-day defaults; overrides win."""
     band_values: dict[str, object] = {
