@@ -12,7 +12,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain import common
-from voltline.domain.common import as_int, band_rows, period_pair, permille_of, typed_row
+from voltline.domain.common import as_int, band_rows, period_pair, permille_of, rows_sum, typed_row
 from voltline.money import average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -36,7 +36,7 @@ def method_mix(conn: sqlite3.Connection, method_start: date, method_end: date) -
         " AS refunded_cents, COUNT(DISTINCT pm.customer_id) AS customers"
         " FROM payments pm WHERE pm.received_at >= ? AND pm.received_at < ?"
         " GROUP BY pm.method", method_bounds).fetchall()
-    completed_total = sum(int(r["completed_cents"]) for r in method_source)
+    completed_total = rows_sum(method_source, "completed_cents")
     method_rows = band_rows(method_source, key="method",
                             labels=("card", "bank_transfer", "wallet", "cash"),
                             ints=("payments", "completed_payments", "completed_cents",
@@ -73,7 +73,7 @@ def status_mix(conn: sqlite3.Connection, status_start: date, status_end: date) -
         " COALESCE(SUM(ps.invoice_id IS NOT NULL), 0) AS allocated"
         " FROM payments ps WHERE ps.received_at >= ? AND ps.received_at < ?"
         " GROUP BY ps.status", status_bounds).fetchall()
-    status_amount_total = sum(int(r["amount_cents"]) for r in status_source)
+    status_amount_total = rows_sum(status_source, "amount_cents")
     status_rows = band_rows(status_source, key="status",
                             labels=("pending", "completed", "failed", "refunded"),
                             ints=("payments", "amount_cents", "customers", "referenced",
@@ -153,7 +153,7 @@ def allocation_profile(conn: sqlite3.Connection, alloc_start: date,
         " FROM payments pa WHERE pa.status = 'completed'"
         " AND pa.received_at >= ? AND pa.received_at < ?"
         " GROUP BY allocation", alloc_bounds).fetchall()
-    alloc_total = sum(int(r["amount_cents"]) for r in alloc_all)
+    alloc_total = rows_sum(alloc_all, "amount_cents")
     alloc_rows = band_rows(alloc_all, key="allocation", labels=("allocated", "unallocated"),
                            ints=("payments", "amount_cents", "customers", "invoices"))
     for alloc_entry in alloc_rows:

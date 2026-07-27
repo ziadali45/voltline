@@ -12,7 +12,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain import common
-from voltline.domain.common import as_int, band_rows, period_pair, permille_of, typed_row
+from voltline.domain.common import as_int, band_rows, period_pair, permille_of, rows_sum, typed_row
 from voltline.money import average_milli, average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -81,7 +81,7 @@ def tax_yield(conn: sqlite3.Connection, tax_start: date, tax_end: date) -> Recor
         " AND txs.status = 'completed' AND txs.ended_at >= ? AND txs.ended_at < ?"
         " GROUP BY txt.tax_bps ORDER BY txt.tax_bps", tax_bounds).fetchall()
     tax_entries: list[Record] = []
-    tax_amount_total = sum(int(r["amount_cents"]) for r in tax_source)
+    tax_amount_total = rows_sum(tax_source, "amount_cents")
     for tax_row in tax_source:
         tax_entry = typed_row(
             tax_row, ints=("tax_bps", "tariffs", "sessions", "amount_cents",
@@ -116,7 +116,7 @@ def currency_mix(conn: sqlite3.Connection, cur_start: date, cur_end: date) -> Re
         " GROUP BY ct.currency ORDER BY sessions DESC, ct.currency",
         cur_bounds).fetchall()
     cur_entries: list[Record] = []
-    cur_session_total = sum(int(r["sessions"]) for r in cur_source)
+    cur_session_total = rows_sum(cur_source, "sessions")
     for cur_row in cur_source:
         cur_entry = typed_row(
             cur_row, ints=("tariffs", "sessions", "amount_cents", "energy_mwh",
@@ -248,7 +248,7 @@ def session_fee_bands(conn: sqlite3.Connection, sfee_start: date,
         " AND sr.ended_at < ?)), 0) AS revenue_cents"
         " FROM tariffs tf GROUP BY band",
         (*sfee_bounds, *sfee_bounds)).fetchall()
-    sfee_total = sum(int(r["tariffs"]) for r in sfee_source)
+    sfee_total = rows_sum(sfee_source, "tariffs")
     sfee_rows = band_rows(sfee_source, key="band", labels=("free", "low", "standard", "premium"),
                           ints=("tariffs", "active_tariffs", "rate_total", "idle_fee_total",
                               "sessions", "revenue_cents"))
