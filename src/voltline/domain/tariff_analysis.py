@@ -15,6 +15,8 @@ from voltline.domain.common import (
     band_rows,
     period_pair,
     permille_of,
+    rows_sum,
+    totals_of,
     typed_row,
     validate_limit,
 )
@@ -42,8 +44,8 @@ def revenue_mix(conn: sqlite3.Connection, mix_start: date,
         " GROUP BY tm.id, tm.name, tm.status, tm.currency,"
         " tm.energy_rate_cents_per_kwh"
         " ORDER BY revenue_cents DESC, tm.id", mix_window).fetchall()
-    total_revenue = sum(int(row["revenue_cents"]) for row in rows)
-    total_energy = sum(int(r["energy_mwh"]) for r in rows)
+    mix_revenue_total = rows_sum(rows, "revenue_cents")
+    mix_energy_total = rows_sum(rows, "energy_mwh")
     mix_rows: list[Record] = []
     for row in rows[:limit]:
         entry = typed_row(
@@ -51,9 +53,9 @@ def revenue_mix(conn: sqlite3.Connection, mix_start: date,
                        "energy_mwh", "revenue_cents", "tax_cents"),
             strs=("tariff_name", "status", "currency"))
         entry["revenue_share_permille"] = permille_of(
-            as_int(entry, "revenue_cents"), total_revenue)
+            as_int(entry, "revenue_cents"), mix_revenue_total)
         entry["energy_share_permille"] = permille_of(
-            as_int(entry, "energy_mwh"), total_energy)
+            as_int(entry, "energy_mwh"), mix_energy_total)
         entry["average_amount_milli_cents"] = average_milli(
             as_int(entry, "revenue_cents"),
             as_int(entry, "sessions")) if entry["sessions"] else 0
@@ -61,7 +63,7 @@ def revenue_mix(conn: sqlite3.Connection, mix_start: date,
     return {
         "period": period_pair(mix_start, mix_end), "tariffs": mix_rows,
         "tariff_total": len(rows), "truncated": len(rows) > limit,
-        "revenue_cents": total_revenue, "energy_mwh": total_energy,
+        "revenue_cents": mix_revenue_total, "energy_mwh": mix_energy_total,
         "unused_tariffs": sum(1 for row in rows if not row["sessions"]),
     }
 
@@ -107,11 +109,8 @@ def idle_burden(conn: sqlite3.Connection, burden_start: date,
     return {
         "period": period_pair(burden_start, burden_end),
         "tariffs": burden_rows,
-        "idle_minutes": sum(as_int(row, "idle_minutes") for row in burden_rows),
-        "duration_minutes": sum(
-            as_int(row, "duration_minutes") for row in burden_rows),
-        "sessions_with_idle": sum(
-            as_int(row, "sessions_with_idle") for row in burden_rows),
+        **totals_of(burden_rows, ("idle_minutes", "duration_minutes",
+                                  "sessions_with_idle")),
     }
 
 
@@ -183,7 +182,7 @@ def band_mask_mix(conn: sqlite3.Connection) -> Record:
         " COALESCE(MIN(tb.rate_cents_per_kwh), 0) AS min_rate_cents,"
         " COALESCE(MAX(tb.rate_cents_per_kwh), 0) AS max_rate_cents"
         " FROM tariff_bands tb GROUP BY mask_kind").fetchall()
-    mask_total = sum(int(r["bands"]) for r in mask_source)
+    mask_total = rows_sum(mask_source, "bands")
     mask_rows = band_rows(mask_source, key="mask_kind",
                           labels=("daily", "weekdays", "weekend", "custom"),
                           ints=("bands", "tariffs", "rate_total", "min_rate_cents",
@@ -220,7 +219,7 @@ def band_start_profile(conn: sqlite3.Connection) -> Record:
         " COALESCE(MAX(tbs.rate_cents_per_kwh), 0) AS max_rate_cents,"
         " COALESCE(SUM(tbs.days_mask = 127), 0) AS daily_bands"
         " FROM tariff_bands tbs GROUP BY daypart").fetchall()
-    bstart_total = sum(int(r["bands"]) for r in bstart_source)
+    bstart_total = rows_sum(bstart_source, "bands")
     bstart_rows = band_rows(bstart_source, key="daypart",
                             labels=("overnight", "morning", "midday", "evening"),
                             ints=("bands", "tariffs", "rate_total", "min_rate_cents",

@@ -15,6 +15,7 @@ from voltline.domain.common import (
     as_int,
     band_rows,
     permille_of,
+    rows_sum,
     totals_of,
     typed_row,
     validate_limit,
@@ -85,7 +86,7 @@ def template_outcomes(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         " AND tm.status = 'queued'), 0) AS queued_without_payload"
         " FROM notifications tm GROUP BY tm.template"
         " ORDER BY failed_messages DESC, notifications DESC, tm.template").fetchall()
-    template_total = sum(int(r["notifications"]) for r in template_source)
+    template_total = rows_sum(template_source, "notifications")
     template_outcome_rows: list[Record] = []
     for template_row in template_source[:limit]:
         template_entry = typed_row(
@@ -107,10 +108,8 @@ def template_outcomes(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         "templates": template_outcome_rows, "template_total": len(template_source),
         "truncated": len(template_source) > limit, "limit": limit,
         "notifications": template_total,
-        "failed_messages": sum(as_int(r, "failed_messages")
-                               for r in template_outcome_rows),
-        "queued_without_payload": sum(as_int(item, "queued_without_payload")
-                                      for item in template_outcome_rows),
+        **totals_of(template_outcome_rows,
+                    ("failed_messages", "queued_without_payload")),
     }
 
 

@@ -12,7 +12,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain import common
-from voltline.domain.common import as_int, band_rows, period_pair, permille_of, typed_row
+from voltline.domain.common import as_int, band_rows, period_pair, permille_of, rows_sum, typed_row
 from voltline.money import average_milli, average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -58,9 +58,8 @@ def status_mix(conn: sqlite3.Connection) -> Record:
         "connectors": sum(as_int(r, "connectors") for r in plug_status_rows),
         "available_connectors": as_int(plug_status_rows[0], "connectors"),
         "faulted_connectors": as_int(plug_status_rows[3], "connectors"),
-        "connector_power_kw": sum(as_int(r, "connector_power_kw")
-                                  for r in plug_status_rows),
-        "cable_known": sum(as_int(r, "cable_known") for r in plug_status_rows),
+        **common.totals_of(plug_status_rows,
+                           ("connector_power_kw", "cable_known")),
     }
 
 
@@ -237,7 +236,7 @@ def standard_power_matrix(conn: sqlite3.Connection) -> Record:
         " COALESCE(SUM(cm.status = 'available'), 0) AS available,"
         " COUNT(DISTINCT cm.charge_point_id) AS charge_points"
         " FROM connectors cm GROUP BY cm.standard").fetchall()
-    matrix_total = sum(int(r["connectors"]) for r in matrix_source)
+    matrix_total = rows_sum(matrix_source, "connectors")
     matrix_rows = band_rows(matrix_source, key="standard",
                             labels=("ccs", "chademo", "type2", "type1", "nacs", "gbt"),
                             ints=("connectors", "slow", "fast", "rapid", "ultra",
