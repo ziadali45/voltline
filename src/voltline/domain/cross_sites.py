@@ -8,9 +8,13 @@ from datetime import date
 from voltline.domain.common import (
     CABLE_BANDS,
     GRID_BANDS,
+    NO_SHOW_RATE,
+    OPEN_FAULT_RATE,
+    RESERVATION_COMPLETION,
     SESSION_AMOUNT_AVERAGE,
     SESSION_ENERGY_AVERAGE,
     SESSION_SHARE,
+    SEVERE_FAULT_RATE,
     period_bands,
     period_labels,
 )
@@ -115,9 +119,8 @@ def site_grid_band_faults(conn: sqlite3.Connection, start: date, end: date) -> R
         start, end, rows_key="bands", key="grid_band", labels=GRID_BANDS,
         totals=("sites", "charge_points", "faults", "severe"),
         ints=("sites", "charge_points", "faults", "severe", "critical", "open_faults",
-        "resolved_faults"), derived=(("faults_per_site_milli", "avg_milli", "faults", "sites"),
-        ("severe_permille", "permille", "severe", "faults"),
-        ("open_permille", "permille", "open_faults", "faults")))
+        "resolved_faults"), derived=(("faults_per_site_milli", "avg_milli", "faults",
+        "sites"), SEVERE_FAULT_RATE, OPEN_FAULT_RATE))
 
 
 def charge_point_firmware_faults(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -141,9 +144,8 @@ def charge_point_firmware_faults(conn: sqlite3.Connection, start: date, end: dat
         totals=("charge_points", "faults", "severe", "open_faults"),
         ints=("charge_points", "sites", "vendors", "faults", "severe", "open_faults",
         "resolved_faults"),
-        derived=(("faults_per_point_milli", "avg_milli", "faults", "charge_points"),
-        ("severe_permille", "permille", "severe", "faults"),
-        ("open_permille", "permille", "open_faults", "faults")))
+        derived=(("faults_per_point_milli", "avg_milli", "faults",
+        "charge_points"), SEVERE_FAULT_RATE, OPEN_FAULT_RATE))
 
 
 def connector_status_reservations(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -166,7 +168,6 @@ def connector_status_reservations(conn: sqlite3.Connection, start: date, end: da
         start, end, rows_key="statuses", key="connector_status",
         labels=CONNECTOR_STATUSES, totals=("connectors", "reservations", "hold_fees_cents"),
         ints=("connectors", "reservations", "completed", "booked",
-        "no_show", "cancelled", "hold_fees_cents", "customers"),
-        derived=(("no_show_permille", "permille", "no_show", "reservations"),
-        ("completion_permille", "permille", "completed", "reservations"),
+        "no_show", "cancelled", "hold_fees_cents",
+        "customers"), derived=(NO_SHOW_RATE, RESERVATION_COMPLETION,
         ("reservations_per_connector_milli", "avg_milli", "reservations", "connectors")))

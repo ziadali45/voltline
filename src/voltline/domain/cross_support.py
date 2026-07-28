@@ -6,6 +6,9 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import (
+    NOTIFICATION_FAILURE_RATE,
+    NOTIFICATION_SENT_RATE,
+    SEVERE_FAULT_RATE,
     band_report,
     period_bands,
     period_labels,
@@ -40,7 +43,7 @@ def fault_status_severity_sources(conn: sqlite3.Connection, start: date, end: da
         labels=FAULT_STATUSES, totals=("faults", "severe", "telemetry", "customer"),
         ints=("faults", "severe", "critical", "telemetry", "customer",
         "operator", "inspection", "charge_points", "connectors"),
-        derived=(("severe_permille", "permille", "severe", "faults"),
+        derived=(SEVERE_FAULT_RATE,
         ("telemetry_permille", "permille", "telemetry", "faults"),
         ("fault_share_permille", "share", "faults", "faults")))
 
@@ -116,8 +119,8 @@ def notification_channel_status_customers(conn: sqlite3.Connection) -> Record:
         rows_key="channels", key="channel", labels=NOTIFICATION_CHANNELS,
         totals=("notifications", "sent", "failed", "queued"), ints=("notifications", "sent",
         "failed", "queued", "customers", "templates", "active_customers",
-        "suspended_customers"), derived=(("sent_permille", "permille", "sent", "notifications"),
-        ("failure_permille", "permille", "failed", "notifications"),
+        "suspended_customers"), derived=(NOTIFICATION_SENT_RATE,
+        NOTIFICATION_FAILURE_RATE,
         ("notifications_per_customer_milli", "avg_milli", "notifications", "customers")))
 
 
