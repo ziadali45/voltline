@@ -6,8 +6,11 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import (
+    NO_SHOW_RATE,
+    RESERVATION_COMPLETION,
     SESSION_AMOUNT_AVERAGE,
     SESSION_SHARE,
+    SEVERE_FAULT_RATE,
     band_report,
     period_bands,
     period_labels,
@@ -37,8 +40,7 @@ def connector_cable_fault_bands(conn: sqlite3.Connection, start: date, end: date
         start, end, rows_key="bands", key="cable_band", labels=("unknown",
         "short", "standard", "long"), ints=("connectors", "faults", "severe", "open_faults"),
         derived=(("faults_per_connector_milli", "avg_milli", "faults", "connectors"),
-        ("severe_permille", "permille", "severe", "faults")), totals=("connectors",
-        "open_faults", "faults"))
+        SEVERE_FAULT_RATE), totals=("connectors", "open_faults", "faults"))
 
 
 def site_country_charging(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -81,8 +83,7 @@ def charge_point_model_faults(conn: sqlite3.Connection, start: date, end: date) 
         start, end, rows_key="models", strs=("model", ), ints=("charge_points",
         "faults", "severe", "open_faults", "resolved"),
         derived=(("faults_per_point_milli", "avg_milli", "faults", "charge_points"),
-        ("severe_permille", "permille", "severe", "faults")), totals=("open_faults",
-        "charge_points", "faults"))
+        SEVERE_FAULT_RATE), totals=("open_faults", "charge_points", "faults"))
 
 
 def site_status_open_faults(conn: sqlite3.Connection) -> Record:
@@ -127,8 +128,7 @@ def connector_standard_reservations(conn: sqlite3.Connection, start: date, end: 
         "standard",
         start, end, rows_key="standards", key="standard",
         labels=CONNECTOR_STANDARDS, ints=("connectors", "reservations", "completed", "no_show",
-        "cancelled", "hold_fees_cents", "held_minutes"),
-        derived=(("no_show_permille", "permille", "no_show", "reservations"),
-        ("completion_permille", "permille", "completed", "reservations"),
+        "cancelled", "hold_fees_cents",
+        "held_minutes"), derived=(NO_SHOW_RATE, RESERVATION_COMPLETION,
         ("average_held_milli_minutes", "avg_milli", "held_minutes", "reservations")),
         totals=("no_show", "hold_fees_cents", "reservations"))

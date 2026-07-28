@@ -7,9 +7,11 @@ from datetime import date
 
 from voltline.domain.common import (
     CABLE_BANDS,
+    OPEN_FAULT_RATE,
     SESSION_AMOUNT_AVERAGE,
     SESSION_SHARE,
     SESSIONS_PER_CUSTOMER,
+    SEVERE_FAULT_RATE,
     band_report,
     period_bands,
     period_labels,
@@ -39,10 +41,9 @@ def charge_point_vendor_faults(conn: sqlite3.Connection, start: date, end: date)
         "charge_points DESC, vendor",
         start, end, rows_key="vendors", strs=("vendor", ), ints=("charge_points",
         "sites", "models", "faults", "severe", "open_faults", "resolved_faults"),
-        derived=(("faults_per_point_milli", "avg_milli", "faults", "charge_points"),
-        ("severe_permille", "permille", "severe", "faults"),
-        ("open_permille", "permille", "open_faults", "faults")), totals=("charge_points",
-        "faults", "severe", "open_faults"))
+        derived=(("faults_per_point_milli", "avg_milli", "faults",
+        "charge_points"), SEVERE_FAULT_RATE, OPEN_FAULT_RATE),
+        totals=("charge_points", "faults", "severe", "open_faults"))
 
 
 def connector_cable_band_faults(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -65,10 +66,9 @@ def connector_cable_band_faults(conn: sqlite3.Connection, start: date, end: date
         start, end, rows_key="bands", key="cable_band", labels=CABLE_BANDS,
         ints=("connectors", "charge_points", "faults", "severe", "open_faults",
         "resolved_faults"),
-        derived=(("faults_per_connector_milli", "avg_milli", "faults", "connectors"),
-        ("severe_permille", "permille", "severe", "faults"),
-        ("open_permille", "permille", "open_faults", "faults")), totals=("connectors", "faults",
-        "severe", "open_faults"))
+        derived=(("faults_per_connector_milli", "avg_milli", "faults",
+        "connectors"), SEVERE_FAULT_RATE, OPEN_FAULT_RATE),
+        totals=("connectors", "faults", "severe", "open_faults"))
 
 
 def site_timezone_faults(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -88,10 +88,9 @@ def site_timezone_faults(conn: sqlite3.Connection, start: date, end: date) -> Re
         "tzf.reported_at < ? GROUP BY timezone ORDER BY sites DESC, timezone",
         start, end, rows_key="timezones", strs=("timezone", ), ints=("sites",
         "charge_points", "faults", "severe", "open_faults", "resolved_faults"),
-        derived=(("faults_per_site_milli", "avg_milli", "faults", "sites"),
-        ("severe_permille", "permille", "severe", "faults"),
-        ("open_permille", "permille", "open_faults", "faults")), totals=("sites",
-        "charge_points", "faults", "open_faults"))
+        derived=(("faults_per_site_milli", "avg_milli", "faults",
+        "sites"), SEVERE_FAULT_RATE, OPEN_FAULT_RATE),
+        totals=("sites", "charge_points", "faults", "open_faults"))
 
 
 def vehicle_connector_standard_customers(conn: sqlite3.Connection) -> Record:

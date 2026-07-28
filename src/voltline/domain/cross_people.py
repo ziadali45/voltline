@@ -7,6 +7,8 @@ from datetime import date
 
 from voltline.domain.common import (
     CREDIT_BANDS,
+    NOTIFICATION_FAILURE_RATE,
+    NOTIFICATION_SENT_RATE,
     SESSION_AMOUNT_AVERAGE,
     SESSION_ENERGY_AVERAGE,
     SESSION_SHARE,
@@ -60,8 +62,7 @@ def customer_email_domain_notifications(conn: sqlite3.Connection) -> Record:
         "email_domain ORDER BY notifications DESC, email_domain",
         rows_key="domains", strs=("email_domain", ), totals=("notifications", "sent", "failed",
         "queued"), ints=("notifications", "sent", "failed", "queued", "customers", "channels",
-        "templates"), derived=(("sent_permille", "permille", "sent", "notifications"),
-        ("failure_permille", "permille", "failed", "notifications"),
+        "templates"), derived=(NOTIFICATION_SENT_RATE, NOTIFICATION_FAILURE_RATE,
         ("notifications_per_customer_milli", "avg_milli", "notifications", "customers")))
 
 
@@ -167,5 +168,4 @@ def customer_credit_band_notifications(conn: sqlite3.Connection) -> Record:
         "notifications", "sent", "failed"), ints=("customers", "notifications", "sent",
         "failed", "queued", "channels", "templates"),
         derived=(("notifications_per_customer_milli", "avg_milli", "notifications", "customers"),
-        ("sent_permille", "permille", "sent", "notifications"),
-        ("failure_permille", "permille", "failed", "notifications")))
+        NOTIFICATION_SENT_RATE, NOTIFICATION_FAILURE_RATE))

@@ -6,11 +6,15 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import (
+    NO_SHOW_RATE,
+    OPEN_FAULT_RATE,
     POWER_BANDS,
+    RESERVATION_COMPLETION,
     SESSION_AMOUNT_AVERAGE,
     SESSION_ENERGY_AVERAGE,
     SESSION_SHARE,
     SESSIONS_PER_CUSTOMER,
+    SEVERE_FAULT_RATE,
     WEEKDAY_NAMES,
     label_report,
     period_bands,
@@ -65,9 +69,8 @@ def reservation_weekday_outcomes(conn: sqlite3.Connection, start: date, end: dat
         start, end, rows_key="weekdays", key="weekday", labels=WEEKDAY_NAMES,
         totals=("reservations", "completed", "no_show", "hold_fees_cents"),
         ints=("reservations", "completed", "booked", "no_show", "cancelled", "expired",
-        "hold_fees_cents", "customers", "connectors"),
-        derived=(("no_show_permille", "permille", "no_show", "reservations"),
-        ("completion_permille", "permille", "completed", "reservations"),
+        "hold_fees_cents", "customers",
+        "connectors"), derived=(NO_SHOW_RATE, RESERVATION_COMPLETION,
         ("reservation_share_permille", "share", "reservations", "reservations")))
 
 
@@ -90,8 +93,7 @@ def site_city_faults(conn: sqlite3.Connection, start: date, end: date) -> Record
         "charge_points", "faults", "open_faults"), ints=("sites",
         "charge_points", "faults", "severe", "open_faults", "resolved_faults"),
         derived=(("faults_per_site_milli", "avg_milli", "faults", "sites"),
-        ("severe_permille", "permille", "severe", "faults"),
-        ("open_permille", "permille", "open_faults", "faults")))
+        SEVERE_FAULT_RATE, OPEN_FAULT_RATE))
 
 
 def connector_power_band_customers(conn: sqlite3.Connection, start: date, end: date) -> Record:
