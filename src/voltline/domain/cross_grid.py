@@ -6,7 +6,9 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import (
+    NO_SHOW_RATE,
     POWER_BANDS,
+    RESERVATION_COMPLETION,
     SESSION_AMOUNT_AVERAGE,
     SESSION_ENERGY_AVERAGE,
     SESSION_SHARE,
@@ -113,9 +115,8 @@ def site_status_reservations(conn: sqlite3.Connection, start: date, end: date) -
         "srr.starts_at < ? GROUP BY site_status ORDER BY sites DESC, site_status",
         start, end, rows_key="statuses", key="site_status", labels=SITE_STATUSES,
         ints=("sites", "connectors", "reservations", "completed", "booked", "no_show",
-        "cancelled", "hold_fees_cents", "customers"),
-        derived=(("no_show_permille", "permille", "no_show", "reservations"),
-        ("completion_permille", "permille", "completed", "reservations"),
+        "cancelled", "hold_fees_cents",
+        "customers"), derived=(NO_SHOW_RATE, RESERVATION_COMPLETION,
         ("reservations_per_site_milli", "avg_milli", "reservations", "sites")), totals=("sites",
         "reservations", "hold_fees_cents"))
 
@@ -167,8 +168,6 @@ def connector_power_band_reservations(conn: sqlite3.Connection, start: date, end
         "AND pwrr.starts_at < ? GROUP BY power_band ORDER BY connectors DESC, power_band",
         start, end, rows_key="bands", key="power_band", labels=POWER_BANDS,
         ints=("connectors", "reservations", "completed", "booked", "no_show", "cancelled",
-        "hold_fees_cents", "customers"),
-        derived=(("no_show_permille", "permille", "no_show", "reservations"),
-        ("completion_permille", "permille", "completed", "reservations"),
+        "hold_fees_cents", "customers"), derived=(NO_SHOW_RATE, RESERVATION_COMPLETION,
         ("reservations_per_connector_milli", "avg_milli", "reservations", "connectors")),
         totals=("connectors", "reservations", "hold_fees_cents"))

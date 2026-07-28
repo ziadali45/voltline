@@ -6,7 +6,10 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import (
+    COLLECTION_RATE,
     CREDIT_BANDS,
+    NO_SHOW_RATE,
+    RESERVATION_COMPLETION,
     SESSION_AMOUNT_AVERAGE,
     SESSION_SHARE,
     SESSIONS_PER_CUSTOMER,
@@ -59,9 +62,8 @@ def reservation_connector_standard_customers(
         "standard ORDER BY connectors DESC, standard",
         start, end, rows_key="standards", key="standard",
         labels=CONNECTOR_STANDARDS, ints=("connectors", "charge_points", "reservations",
-        "completed", "booked", "no_show", "cancelled", "hold_fees_cents", "customers"),
-        derived=(("no_show_permille", "permille", "no_show", "reservations"),
-        ("completion_permille", "permille", "completed", "reservations"),
+        "completed", "booked", "no_show", "cancelled", "hold_fees_cents",
+        "customers"), derived=(NO_SHOW_RATE, RESERVATION_COMPLETION,
         ("reservations_per_connector_milli", "avg_milli", "reservations", "connectors")),
         totals=("connectors", "reservations", "hold_fees_cents"))
 
@@ -110,8 +112,8 @@ def invoice_status_due_customers(conn: sqlite3.Connection, start: date, end: dat
         "substr(?, 1, 10) GROUP BY invoice_status ORDER BY invoices DESC, invoice_status",
         start, end, rows_key="statuses", key="invoice_status",
         labels=INVOICE_STATUSES, ints=("invoices", "customers", "subtotal_cents", "tax_cents",
-        "total_cents", "paid_cents", "outstanding_cents", "suspended_customers"),
-        derived=(("collection_permille", "permille", "paid_cents", "total_cents"),
+        "total_cents", "paid_cents", "outstanding_cents",
+        "suspended_customers"), derived=(COLLECTION_RATE,
         ("tax_share_permille", "permille", "tax_cents", "total_cents"),
         ("average_invoice_milli_cents", "avg_milli", "total_cents", "invoices")),
         totals=("invoices", "total_cents", "paid_cents", "outstanding_cents"))
