@@ -8,6 +8,7 @@ from datetime import date
 from voltline.domain.common import (
     DAY_PARTS,
     NO_SHOW_RATE,
+    POWER_BANDS,
     RESERVATION_COMPLETION,
     SESSION_AMOUNT_AVERAGE,
     SESSION_ENERGY_AVERAGE,
@@ -167,3 +168,166 @@ def session_energy_band_customers(conn: sqlite3.Connection, start: date, end: da
         "amount_cents", "tax_cents", "idle_minutes", "customers", "vehicles", "connectors"),
         derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE,
         SESSION_AMOUNT_AVERAGE), totals=("sessions", "energy_mwh", "amount_cents"))
+
+
+def session_reservation_linkage_customers(
+    conn: sqlite3.Connection, start: date, end: date
+) -> Record:
+    """Completed sessions by whether a reservation preceded them.
+
+    Booked-ahead and walk-in demand need different estate: one is
+    promised plugs, the other is spare capacity found on arrival.
+    Splitting sessions by reservation linkage, with customer spread,
+    shows which channel actually fills the network.
+    """
+    return period_bands(conn, "SELECT CASE WHEN rlk.reservation_id IS NULL THEN 'walk_in' "
+        "ELSE 'reserved' END AS channel, COUNT(*) AS sessions, COALESCE(SUM(rlk.energy_mwh), "
+        "0) AS energy_mwh, COALESCE(SUM(rlk.amount_cents), 0) AS amount_cents, "
+        "COALESCE(SUM(rlk.tax_cents), 0) AS tax_cents, COALESCE(SUM(rlk.idle_minutes), 0) AS "
+        "idle_minutes, COUNT(DISTINCT rlk.customer_id) AS customers, COUNT(DISTINCT "
+        "rlk.connector_id) AS connectors, COUNT(DISTINCT rlk.vehicle_id) AS vehicles, "
+        "COUNT(DISTINCT rlk.reservation_id) AS reservations FROM sessions rlk WHERE "
+        "rlk.status = 'completed' AND rlk.ended_at >= ? AND rlk.ended_at < ? GROUP BY "
+        "channel ORDER BY sessions DESC, channel",
+        start, end, rows_key="channels", key="channel", labels=("reserved", "walk_in"),
+        ints=("sessions", "energy_mwh", "amount_cents", "tax_cents", "idle_minutes",
+        "customers", "connectors", "vehicles", "reservations"),
+        derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE, SESSIONS_PER_CUSTOMER),
+        totals=("sessions", "energy_mwh", "amount_cents"))
+
+
+def session_day_of_month_band_customers(
+    conn: sqlite3.Connection, start: date, end: date
+) -> Record:
+    """Completed sessions by week-of-month band they started in.
+
+    Payday cycles move charging just as they move other spending:
+    demand in the first week of a month is not the same wallet as
+    demand in the last. Start day banded by week shows that rhythm
+    without a noisy row per calendar day.
+    """
+    return period_bands(conn, "SELECT CASE WHEN CAST(strftime('%d', dom.started_at) AS "
+        "INTEGER) < 8 THEN 'days_1_7' WHEN CAST(strftime('%d', dom.started_at) AS INTEGER) < "
+        "15 THEN 'days_8_14' WHEN CAST(strftime('%d', dom.started_at) AS INTEGER) < 22 THEN "
+        "'days_15_21' ELSE 'days_22_plus' END AS month_band, COUNT(*) AS sessions, "
+        "COALESCE(SUM(dom.energy_mwh), 0) AS energy_mwh, COALESCE(SUM(dom.amount_cents), 0) "
+        "AS amount_cents, COALESCE(SUM(dom.idle_minutes), 0) AS idle_minutes, "
+        "COUNT(DISTINCT dom.customer_id) AS customers, COUNT(DISTINCT dom.connector_id) AS "
+        "connectors, COUNT(DISTINCT dom.tariff_id) AS tariffs FROM sessions dom WHERE "
+        "dom.status = 'completed' AND dom.ended_at >= ? AND dom.ended_at < ? GROUP BY "
+        "month_band ORDER BY sessions DESC, month_band",
+        start, end, rows_key="bands", key="month_band", labels=("days_1_7", "days_8_14",
+        "days_15_21", "days_22_plus"), ints=("sessions", "energy_mwh", "amount_cents",
+        "idle_minutes", "customers", "connectors", "tariffs"),
+        derived=(SESSION_SHARE, SESSION_AMOUNT_AVERAGE, SESSIONS_PER_CUSTOMER),
+        totals=("sessions", "energy_mwh", "amount_cents"))
+
+
+def session_spans_midnight_customers(
+    conn: sqlite3.Connection, start: date, end: date
+) -> Record:
+    """Completed sessions by whether they crossed midnight.
+
+    An overnight session holds a plug through the hours nobody is
+    watching and often idles until morning. Same-day against
+    overnight, with idle minutes beside the money, sizes the
+    overnight-stay product hiding inside ordinary demand.
+    """
+    return period_bands(conn, "SELECT CASE WHEN date(smn.started_at) = date(smn.ended_at) "
+        "THEN 'same_day' ELSE 'overnight' END AS span, COUNT(*) AS sessions, "
+        "COALESCE(SUM(smn.energy_mwh), 0) AS energy_mwh, COALESCE(SUM(smn.amount_cents), 0) "
+        "AS amount_cents, COALESCE(SUM(smn.idle_minutes), 0) AS idle_minutes, "
+        "COUNT(DISTINCT smn.customer_id) AS customers, COUNT(DISTINCT smn.connector_id) AS "
+        "connectors, COUNT(DISTINCT smn.vehicle_id) AS vehicles FROM sessions smn WHERE "
+        "smn.status = 'completed' AND smn.ended_at >= ? AND smn.ended_at < ? GROUP BY span "
+        "ORDER BY sessions DESC, span",
+        start, end, rows_key="spans", key="span", labels=("same_day", "overnight"),
+        ints=("sessions", "energy_mwh", "amount_cents", "idle_minutes", "customers",
+        "connectors", "vehicles"), derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE,
+        ("idle_minutes_per_session_milli", "avg_milli", "idle_minutes", "sessions")),
+        totals=("sessions", "energy_mwh", "amount_cents", "idle_minutes"))
+
+
+def session_start_minute_band_customers(
+    conn: sqlite3.Connection, start: date, end: date
+) -> Record:
+    """Completed sessions by minute-of-hour band they started in.
+
+    Starts piled exactly on the hour are scheduled demand; starts
+    scattered through the hour are arrivals. The minute band shows
+    how much of the load a timetable, rather than traffic, creates,
+    which is the part tariff windows can actually move.
+    """
+    return period_bands(conn, "SELECT CASE WHEN CAST(strftime('%M', mnt.started_at) AS "
+        "INTEGER) = 0 THEN 'on_the_hour' WHEN CAST(strftime('%M', mnt.started_at) AS "
+        "INTEGER) < 30 THEN 'first_half' WHEN CAST(strftime('%M', mnt.started_at) AS "
+        "INTEGER) = 30 THEN 'on_half_hour' ELSE 'second_half' END AS minute_band, COUNT(*) "
+        "AS sessions, COALESCE(SUM(mnt.energy_mwh), 0) AS energy_mwh, "
+        "COALESCE(SUM(mnt.amount_cents), 0) AS amount_cents, COUNT(DISTINCT "
+        "mnt.customer_id) AS customers, COUNT(DISTINCT mnt.connector_id) AS connectors, "
+        "COUNT(DISTINCT mnt.reservation_id) AS reservations FROM sessions mnt WHERE "
+        "mnt.status = 'completed' AND mnt.ended_at >= ? AND mnt.ended_at < ? GROUP BY "
+        "minute_band ORDER BY sessions DESC, minute_band",
+        start, end, rows_key="bands", key="minute_band", labels=("on_the_hour",
+        "first_half", "on_half_hour", "second_half"), ints=("sessions", "energy_mwh",
+        "amount_cents", "customers", "connectors", "reservations"),
+        derived=(SESSION_SHARE, SESSIONS_PER_CUSTOMER, SESSION_AMOUNT_AVERAGE),
+        totals=("sessions", "energy_mwh", "amount_cents"))
+
+
+def session_delivered_power_band_customers(
+    conn: sqlite3.Connection, start: date, end: date
+) -> Record:
+    """Completed sessions by average power actually delivered.
+
+    A 150 kW plug delivering 20 kW is a vehicle limit, a taper, or
+    a fault nobody raised. Energy over elapsed time, banded like
+    connector power, separates fast charging sold from slow
+    charging endured; zero-length sessions stay unknown, not fast.
+    """
+    return period_bands(conn, "SELECT CASE WHEN dpw.ended_at IS NULL OR dpw.ended_at <= "
+        "dpw.started_at THEN 'unknown' WHEN dpw.energy_mwh * 3600 < 22000000 * "
+        "(strftime('%s', dpw.ended_at) - strftime('%s', dpw.started_at)) THEN 'under_22kw' "
+        "WHEN dpw.energy_mwh * 3600 < 50000000 * (strftime('%s', dpw.ended_at) - "
+        "strftime('%s', dpw.started_at)) THEN '22_to_49kw' WHEN dpw.energy_mwh * 3600 < "
+        "150000000 * (strftime('%s', dpw.ended_at) - strftime('%s', dpw.started_at)) THEN "
+        "'50_to_149kw' ELSE '150_plus_kw' END AS power_band, COUNT(*) AS sessions, "
+        "COALESCE(SUM(dpw.energy_mwh), 0) AS energy_mwh, COALESCE(SUM(dpw.amount_cents), 0) "
+        "AS amount_cents, COALESCE(SUM(dpw.idle_minutes), 0) AS idle_minutes, "
+        "COALESCE(SUM(CASE WHEN dpw.ended_at > dpw.started_at THEN strftime('%s', "
+        "dpw.ended_at) - strftime('%s', dpw.started_at) ELSE 0 END), 0) AS duration_seconds, "
+        "COUNT(DISTINCT dpw.customer_id) AS customers, COUNT(DISTINCT dpw.connector_id) AS "
+        "connectors, COUNT(DISTINCT dpw.vehicle_id) AS vehicles FROM sessions dpw WHERE "
+        "dpw.status = 'completed' AND dpw.ended_at >= ? AND dpw.ended_at < ? GROUP BY "
+        "power_band ORDER BY sessions DESC, power_band",
+        start, end, rows_key="bands", key="power_band", labels=("unknown", *POWER_BANDS),
+        ints=("sessions", "energy_mwh", "amount_cents", "idle_minutes", "duration_seconds",
+        "customers", "connectors", "vehicles"), derived=(SESSION_SHARE,
+        SESSION_ENERGY_AVERAGE, SESSION_AMOUNT_AVERAGE),
+        totals=("sessions", "energy_mwh", "amount_cents", "duration_seconds"))
+
+
+def site_contact_presence_sessions(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Completed sessions by whether the site has a contact email.
+
+    Demand at a site nobody can be emailed about is demand with no
+    one to warn before a closure or a price change. Sessions split
+    by contact presence, over every site whether it sold or not,
+    prices that blind spot instead of leaving it in a data audit.
+    """
+    return period_bands(conn, "SELECT CASE WHEN ctc.contact_email IS NULL OR "
+        "TRIM(ctc.contact_email) = '' THEN 'without_contact' ELSE 'with_contact' END AS "
+        "contact_presence, COUNT(DISTINCT ctc.id) AS sites, COUNT(DISTINCT ctp.id) AS "
+        "charge_points, COUNT(DISTINCT ctg.id) AS connectors, COUNT(cts.id) AS sessions, "
+        "COALESCE(SUM(cts.energy_mwh), 0) AS energy_mwh, COALESCE(SUM(cts.amount_cents), 0) "
+        "AS amount_cents, COUNT(DISTINCT cts.customer_id) AS customers FROM sites ctc JOIN "
+        "charge_points ctp ON ctp.site_id = ctc.id JOIN connectors ctg ON "
+        "ctg.charge_point_id = ctp.id LEFT JOIN sessions cts ON cts.connector_id = ctg.id "
+        "AND cts.status = 'completed' AND cts.ended_at >= ? AND cts.ended_at < ? GROUP BY "
+        "contact_presence ORDER BY sites DESC, contact_presence",
+        start, end, rows_key="presences", key="contact_presence",
+        labels=("with_contact", "without_contact"), ints=("sites", "charge_points",
+        "connectors", "sessions", "energy_mwh", "amount_cents", "customers"),
+        derived=(("sessions_per_site_milli", "avg_milli", "sessions", "sites"),
+        SESSION_SHARE, SESSION_AMOUNT_AVERAGE),
+        totals=("sites", "sessions", "energy_mwh", "amount_cents"))
