@@ -17,7 +17,7 @@ from conftest import (
     start_session,
     vehicle_for,
 )
-from voltline.domain import charging, cross_people
+from voltline.domain import charging, cross_people, support_ops
 from voltline.store import Record, rid
 
 
@@ -134,3 +134,183 @@ def test_customer_credit_band_notifications(
         "zero": {"customers": 1, "notifications": 1, "failed": 1, "failure_permille": 1000},
         "50_to_199": {"customers": 1, "notifications": 0}, "under_50": {"customers": 0},
     }, notifications=2, hidden=("balance due",))
+
+
+def test_customer_active_api_key_privilege_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec12_session: Record,
+) -> None:
+    keypriv_writer = make(conn, "customer")
+    make(conn, "api_key", customer_id=rid(keypriv_writer),
+         label="writer", scopes="read,write", status="active")
+    completed_session(conn, network, day=18, customer=keypriv_writer)
+    keypriv_admin = make(conn, "customer")
+    make(conn, "api_key", customer_id=rid(keypriv_admin),
+         label="admin", scopes="read,admin", status="active")
+    keypriv_reader = make(conn, "customer")
+    make(conn, "api_key", customer_id=rid(keypriv_reader),
+         label="reader", scopes="read", status="active")
+    keypriv_revoked = make(conn, "customer")
+    make(conn, "api_key", customer_id=rid(keypriv_revoked),
+         label="old admin", scopes="admin", status="revoked")
+    completed_session(conn, network, day=19, customer=keypriv_revoked)
+    report = cross_people.customer_active_api_key_privilege_sessions(conn, *DEC)
+    expect_rows(report, "bands", "key_privilege", {
+        "no_active_key": {"customers": 2, "active_customers": 2, "sessions": 2,
+            "amount_cents": 1900, "sessions_per_customer_milli": 1000},
+        "write": {"customers": 1, "sessions": 1, "amount_cents": 950},
+        "admin": {"customers": 1, "sessions": 0, "active_customer_permille": 0},
+        "read_only": {"customers": 1, "sessions": 0},
+    }, customers=5, sessions=3, amount_cents=2850, hidden=("old admin",))
+
+
+def test_customer_email_domain_sessions(
+    conn: sqlite3.Connection, network: dict[str, Record],
+    dec12_session: Record,
+) -> None:
+    domsess_fleet = make(conn, "customer", email="ops@fleet.io")
+    completed_session(conn, network, day=18, customer=domsess_fleet)
+    domsess_second = make(conn, "customer", email="sam@example.com")
+    completed_session(conn, network, day=19, customer=domsess_second)
+    report = cross_people.customer_email_domain_sessions(conn, *DEC)
+    expect_rows(report, "domains", "email_domain", {
+        "example.com": {"sessions": 2, "customers": 2, "amount_cents": 1900,
+            "session_share_permille": 667},
+        "fleet.io": {"sessions": 1, "customers": 1, "amount_cents": 950},
+    }, sessions=3, amount_cents=2850,
+        hidden=("ops@fleet.io", "sam@example.com"))
+
+
+def test_api_key_last_used_band_customers(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "api_key", customer_id=rid(network["customer"]),
+         label="never used", scopes="read", status="revoked")
+    lastuse_stale = api_key_for(conn, network, label="stale admin",
+                                scopes="read,admin", status="active")
+    lastuse_recent = api_key_for(conn, network, label="recent",
+                                 scopes="read", status="active",
+                                 expires_at="2027-06-01T00:00:00Z")
+    lastuse_edge = api_key_for(conn, network, label="ninety days",
+                               scopes="read", status="active")
+    lastuse_suspended = make(conn, "customer", status="suspended")
+    lastuse_future = make(conn, "api_key", customer_id=rid(lastuse_suspended),
+                          label="future", scopes="read", status="active")
+    # last_used_at is protected and no domain writer stamps it yet,
+    # so the recency states are seeded directly with bound values.
+    for key, stamp in ((lastuse_stale, "2026-08-01T00:00:00Z"),
+                       (lastuse_recent, "2026-12-15T00:00:00Z"),
+                       (lastuse_edge, "2026-09-21T00:00:00Z"),
+                       (lastuse_future, "2027-01-05T00:00:00Z")):
+        conn.execute("UPDATE api_keys SET last_used_at = ? WHERE id = ?",
+                     (stamp, rid(key)))
+    report = cross_people.api_key_last_used_band_customers(conn, date(2026, 12, 20))
+    expect_rows(report, "bands", "last_used_band", {
+        "never_used": {"keys": 1, "revoked": 1, "active": 0},
+        "stale_90_plus": {"keys": 1, "active": 1, "admin_keys": 1,
+            "admin_permille": 1000},
+        "used_within_90": {"keys": 2, "active": 2, "no_expiry_keys": 1},
+        "future_dated": {"keys": 1, "suspended_customers": 1},
+    }, keys=5, active=4, admin_keys=1, hidden=("key_hash", "stale admin"))
+
+
+def test_customer_phone_presence_reservations(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "reservation", customer_id=rid(network["customer"]),
+         connector_id=rid(network["connector"]),
+         starts_at="2026-12-10T10:00:00Z", ends_at="2026-12-10T12:00:00Z",
+         status="completed", hold_fee_cents=300)
+    phonepres_driver = make(conn, "customer", phone="+44 20 7946 0000")
+    make(conn, "reservation", customer_id=rid(phonepres_driver),
+         connector_id=rid(network["connector"]),
+         starts_at="2026-12-11T10:00:00Z", ends_at="2026-12-11T12:00:00Z",
+         status="no_show", hold_fee_cents=200)
+    make(conn, "reservation", customer_id=rid(phonepres_driver),
+         connector_id=rid(network["connector"]),
+         starts_at="2026-12-12T10:00:00Z", ends_at="2026-12-12T12:00:00Z",
+         status="booked", hold_fee_cents=100)
+    make(conn, "customer", phone="+44 20 7946 0001")
+    report = cross_people.customer_phone_presence_reservations(conn, *DEC)
+    expect_rows(report, "bands", "phone_presence", {
+        "has_phone": {"customers": 2, "reservations": 2, "no_show": 1,
+            "open_reservations": 1, "hold_fee_cents": 300, "no_show_permille": 500,
+            "completion_permille": 0},
+        "no_phone": {"customers": 1, "reservations": 1, "completed": 1,
+            "hold_fee_cents": 300, "completion_permille": 1000},
+    }, customers=3, reservations=3, completed=1, no_show=1, hold_fee_cents=600,
+        hidden=("+44 20 7946 0000",))
+
+
+def test_customer_credit_band_support_tickets(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    credsup_urgent = support_ops.open_ticket(
+        conn, actor=ACTOR, category="cannot_charge", priority="critical",
+        subject="Urgent plug failure", opened_at=at(10, 9),
+        customer_id=rid(network["customer"]))
+    support_ops.assign_ticket(conn, rid(credsup_urgent), actor=ACTOR,
+                              assignee="sam")
+    credsup_zero = make(conn, "customer", credit_limit_cents=0)
+    credsup_card = support_ops.open_ticket(
+        conn, actor=ACTOR, category="payment", subject="Card declined",
+        opened_at=at(10, 9), customer_id=rid(credsup_zero))
+    support_ops.transition_ticket(conn, rid(credsup_card), actor=ACTOR,
+                                  target="triaged")
+    support_ops.resolve_ticket(conn, rid(credsup_card), actor=ACTOR,
+                               resolution="Card retried", at=at(10, 12))
+    credsup_balance = support_ops.open_ticket(
+        conn, actor=ACTOR, category="account", priority="high",
+        subject="Balance question", opened_at=at(10, 9),
+        customer_id=rid(credsup_zero))
+    support_ops.assign_ticket(conn, rid(credsup_balance), actor=ACTOR,
+                              assignee="lee")
+    for credsup_target in ("triaged", "in_progress", "waiting_customer"):
+        support_ops.transition_ticket(conn, rid(credsup_balance), actor=ACTOR,
+                                      target=credsup_target)
+    make(conn, "customer", credit_limit_cents=10_000)
+    report = cross_people.customer_credit_band_support_tickets(conn)
+    expect_rows(report, "bands", "credit_band", {
+        "200_plus": {"customers": 1, "tickets": 1, "open_tickets": 1,
+            "critical_or_high": 1, "critical_or_high_permille": 1000},
+        "zero": {"customers": 1, "customers_with_tickets": 1, "tickets": 2,
+            "open_tickets": 1, "resolved_or_closed": 1, "open_permille": 500,
+            "affected_customer_permille": 1000},
+        "50_to_199": {"customers": 1, "tickets": 0}, "under_50": {"customers": 0},
+    }, customers=3, tickets=3, open_tickets=2, critical_or_high=2,
+        hidden=("Urgent plug failure", "Card declined"))
+
+
+def test_customer_joined_tenure_band_payments(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "payment", customer_id=rid(network["customer"]),
+         amount_cents=950, method="card", status="completed",
+         received_at="2026-12-10T10:00:00Z")
+    tenure_new = make(conn, "customer", joined_on="2026-12-01")
+    make(conn, "payment", customer_id=rid(tenure_new), amount_cents=500,
+         method="card", status="failed", received_at="2026-12-05T10:00:00Z")
+    make(conn, "payment", customer_id=rid(tenure_new), amount_cents=700,
+         method="wallet", status="completed", received_at="2026-12-06T10:00:00Z")
+    make(conn, "customer", joined_on="2026-06-01")
+    make(conn, "customer", joined_on="2026-09-21")
+    tenure_old = make(conn, "customer", joined_on="2025-01-01")
+    make(conn, "payment", customer_id=rid(tenure_old), amount_cents=2000,
+         method="bank_transfer", status="completed",
+         received_at="2026-12-01T10:00:00Z")
+    make(conn, "payment", customer_id=rid(tenure_old), amount_cents=9999,
+         method="card", status="completed", received_at="2027-01-01T10:00:00Z")
+    make(conn, "customer", joined_on="2027-02-01")
+    report = cross_people.customer_joined_tenure_band_payments(
+        conn, date(2026, 12, 20))
+    expect_rows(report, "bands", "tenure_band", {
+        "unknown": {"customers": 1, "payments": 1, "completed_payments": 1,
+            "completed_amount_cents": 950},
+        "under_90_days": {"customers": 1, "payments": 2, "failed_payments": 1,
+            "completed_amount_cents": 700, "completed_permille": 500, "methods": 2},
+        "90_to_364_days": {"customers": 2, "payments": 0},
+        "365_plus_days": {"customers": 1, "payments": 1,
+            "completed_amount_cents": 2000, "paying_customer_permille": 1000},
+        "future_joined": {"customers": 1, "payments": 0},
+    }, customers=6, payments=4, completed_payments=3,
+        completed_amount_cents=3650)
