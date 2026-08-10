@@ -19,6 +19,9 @@ from conftest import (
     scheduled_job,
     seeded_fault,
     target_on,
+    ticket_message,
+    ticket_on,
+    ticket_to,
 )
 from voltline.domain import cross_support, faults, support_ops
 from voltline.store import Record, rid
@@ -134,27 +137,19 @@ def test_load_event_site_status_reason(
 def test_ticket_priority_status_message_load(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    prioload_critical = support_ops.open_ticket(
-        conn, actor=ACTOR, category="cannot_charge", priority="critical",
-        subject="Critical plug failure", opened_at=at(10, 9),
-        customer_id=rid(network["customer"]), site_id=rid(network["site"]),
-        charge_point_id=rid(network["charge_point"]))
+    prioload_critical = ticket_on(
+        conn, network, "cannot_charge", "Critical plug failure", at(10, 9), priority="critical",
+        customer=True, site=True, charge_point=True)
     support_ops.assign_ticket(conn, rid(prioload_critical), actor=ACTOR, assignee="Ada")
-    support_ops.add_message(conn, rid(prioload_critical), actor=ACTOR,
-        author_kind="agent", body="Crew dispatched", sent_at=at(10, 9, 20))
-    prioload_high = support_ops.open_ticket(
-        conn, actor=ACTOR, category="payment", priority="high",
-        subject="Card declined twice", opened_at=at(10, 9),
-        customer_id=rid(network["customer"]))
-    support_ops.add_message(conn, rid(prioload_high), actor=ACTOR,
-        author_kind="customer", body="Still declined", sent_at=at(10, 10))
-    support_ops.transition_ticket(conn, rid(prioload_high), actor=ACTOR, target="triaged")
+    ticket_message(conn, prioload_critical, "agent", "Crew dispatched", at(10, 9, 20))
+    prioload_high = ticket_on(
+        conn, network, "payment", "Card declined twice", at(10, 9), priority="high", customer=True)
+    ticket_message(conn, prioload_high, "customer", "Still declined", at(10, 10))
+    ticket_to(conn, prioload_high, "triaged")
     support_ops.resolve_ticket(conn, rid(prioload_high), actor=ACTOR,
         resolution="Issuer released hold", at=at(10, 14))
-    support_ops.open_ticket(
-        conn, actor=ACTOR, category="account", priority="normal",
-        subject="Receipt address", opened_at=at(11, 9),
-        customer_id=rid(network["customer"]))
+    ticket_on(
+        conn, network, "account", "Receipt address", at(11, 9), priority="normal", customer=True)
     report = cross_support.ticket_priority_status_message_load(conn, *DEC)
     expect_rows(report, "priorities", "ticket_priority", {
         "critical": {"tickets": 1, "unresolved": 1, "responded": 1,
@@ -173,37 +168,25 @@ def test_ticket_priority_status_message_load(
 def test_ticket_assignee_category_message_load(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    assignload_urgent = support_ops.open_ticket(
-        conn, actor=ACTOR, category="cannot_charge", priority="critical",
-        subject="Bay will not energise", opened_at=at(10, 9),
-        customer_id=rid(network["customer"]), site_id=rid(network["site"]))
+    assignload_urgent = ticket_on(
+        conn, network, "cannot_charge", "Bay will not energise", at(10, 9), priority="critical",
+        customer=True, site=True)
     support_ops.assign_ticket(conn, rid(assignload_urgent), actor=ACTOR, assignee="Ada")
-    support_ops.transition_ticket(conn, rid(assignload_urgent), actor=ACTOR,
-        target="triaged")
-    support_ops.transition_ticket(conn, rid(assignload_urgent), actor=ACTOR,
-        target="in_progress")
-    support_ops.add_message(conn, rid(assignload_urgent), actor=ACTOR,
-        author_kind="agent", body="Checking contactor", sent_at=at(10, 10), internal=True)
-    assignload_payment = support_ops.open_ticket(
-        conn, actor=ACTOR, category="payment", subject="Duplicate charge",
-        opened_at=at(10, 11), customer_id=rid(network["customer"]))
+    ticket_to(conn, assignload_urgent, "triaged", "in_progress")
+    ticket_message(
+        conn, assignload_urgent, "agent", "Checking contactor", at(10, 10), internal=True)
+    assignload_payment = ticket_on(
+        conn, network, "payment", "Duplicate charge", at(10, 11), customer=True)
     support_ops.assign_ticket(conn, rid(assignload_payment), actor=ACTOR, assignee="Ada")
-    support_ops.add_message(conn, rid(assignload_payment), actor=ACTOR,
-        author_kind="customer", body="Two charges shown", sent_at=at(10, 12))
-    support_ops.transition_ticket(conn, rid(assignload_payment), actor=ACTOR,
-        target="triaged")
+    ticket_message(conn, assignload_payment, "customer", "Two charges shown", at(10, 12))
+    ticket_to(conn, assignload_payment, "triaged")
     support_ops.resolve_ticket(conn, rid(assignload_payment), actor=ACTOR,
         resolution="Duplicate reversed", at=at(10, 13))
-    assignload_connector = support_ops.open_ticket(
-        conn, actor=ACTOR, category="connector_fault", priority="high",
-        subject="Latch damaged", opened_at=at(11, 9), site_id=rid(network["site"]))
+    assignload_connector = ticket_on(
+        conn, network, "connector_fault", "Latch damaged", at(11, 9), priority="high", site=True)
     support_ops.assign_ticket(conn, rid(assignload_connector), actor=ACTOR, assignee="Ben")
-    for assignload_target in ("triaged", "in_progress", "waiting_customer"):
-        support_ops.transition_ticket(conn, rid(assignload_connector), actor=ACTOR,
-            target=assignload_target)
-    support_ops.open_ticket(
-        conn, actor=ACTOR, category="account", priority="low",
-        subject="Name spelling", opened_at=at(12, 9))
+    ticket_to(conn, assignload_connector, "triaged", "in_progress", "waiting_customer")
+    ticket_on(conn, network, "account", "Name spelling", at(12, 9), priority="low")
     report = cross_support.ticket_assignee_category_message_load(conn, *DEC)
     expect_rows(report, "assignees", "assignee", {
         "Ada": {"tickets": 2, "critical_or_high": 1, "critical": 1, "unresolved": 1,
@@ -220,36 +203,22 @@ def test_ticket_assignee_category_message_load(
 def test_ticket_status_linkage_message_load(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    statusload_open = support_ops.open_ticket(
-        conn, actor=ACTOR, category="cannot_charge", priority="critical",
-        subject="No power at bay", opened_at=at(10, 9),
-        customer_id=rid(network["customer"]), site_id=rid(network["site"]),
-        charge_point_id=rid(network["charge_point"]))
-    support_ops.add_message(conn, rid(statusload_open), actor=ACTOR,
-        author_kind="customer", body="Screen is dark", sent_at=at(10, 9, 5))
-    statusload_working = support_ops.open_ticket(
-        conn, actor=ACTOR, category="connector_fault", priority="high",
-        subject="Cable will not release", opened_at=at(10, 10),
-        customer_id=rid(network["customer"]), site_id=rid(network["site"]))
-    support_ops.transition_ticket(conn, rid(statusload_working), actor=ACTOR,
-        target="triaged")
-    support_ops.transition_ticket(conn, rid(statusload_working), actor=ACTOR,
-        target="in_progress")
-    support_ops.add_message(conn, rid(statusload_working), actor=ACTOR,
-        author_kind="agent", body="Release command sent", sent_at=at(10, 10, 30))
-    statusload_waiting = support_ops.open_ticket(
-        conn, actor=ACTOR, category="account", subject="Fleet invoice copy",
-        opened_at=at(11, 9), customer_id=rid(network["customer"]))
-    for statusload_target in ("triaged", "in_progress", "waiting_customer"):
-        support_ops.transition_ticket(conn, rid(statusload_waiting), actor=ACTOR,
-            target=statusload_target)
-    support_ops.add_message(conn, rid(statusload_waiting), actor=ACTOR,
-        author_kind="agent", body="Waiting on finance", sent_at=at(11, 10), internal=True)
-    statusload_resolved = support_ops.open_ticket(
-        conn, actor=ACTOR, category="payment", subject="Anonymous receipt query",
-        opened_at=at(12, 9))
-    support_ops.transition_ticket(conn, rid(statusload_resolved), actor=ACTOR,
-        target="triaged")
+    statusload_open = ticket_on(
+        conn, network, "cannot_charge", "No power at bay", at(10, 9), priority="critical",
+        customer=True, site=True, charge_point=True)
+    ticket_message(conn, statusload_open, "customer", "Screen is dark", at(10, 9, 5))
+    statusload_working = ticket_on(
+        conn, network, "connector_fault", "Cable will not release", at(10, 10), priority="high",
+        customer=True, site=True)
+    ticket_to(conn, statusload_working, "triaged", "in_progress")
+    ticket_message(conn, statusload_working, "agent", "Release command sent", at(10, 10, 30))
+    statusload_waiting = ticket_on(
+        conn, network, "account", "Fleet invoice copy", at(11, 9), customer=True)
+    ticket_to(conn, statusload_waiting, "triaged", "in_progress", "waiting_customer")
+    ticket_message(
+        conn, statusload_waiting, "agent", "Waiting on finance", at(11, 10), internal=True)
+    statusload_resolved = ticket_on(conn, network, "payment", "Anonymous receipt query", at(12, 9))
+    ticket_to(conn, statusload_resolved, "triaged")
     support_ops.resolve_ticket(conn, rid(statusload_resolved), actor=ACTOR,
         resolution="Receipt explained", at=at(12, 11))
     report = cross_support.ticket_status_linkage_message_load(conn, *DEC)
@@ -272,39 +241,27 @@ def test_ticket_status_linkage_message_load(
 def test_ticket_message_author_ticket_outcomes(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    authorload_critical = support_ops.open_ticket(
-        conn, actor=ACTOR, category="cannot_charge", priority="critical",
-        subject="Charger offline", opened_at=at(10, 9),
-        customer_id=rid(network["customer"]), site_id=rid(network["site"]),
-        charge_point_id=rid(network["charge_point"]))
+    authorload_critical = ticket_on(
+        conn, network, "cannot_charge", "Charger offline", at(10, 9), priority="critical",
+        customer=True, site=True, charge_point=True)
     support_ops.assign_ticket(conn, rid(authorload_critical), actor=ACTOR, assignee="Ada")
-    support_ops.add_message(conn, rid(authorload_critical), actor=ACTOR,
-        author_kind="customer", body="No lights at all", sent_at=at(10, 9, 5))
-    support_ops.add_message(conn, rid(authorload_critical), actor=ACTOR,
-        author_kind="agent", body="Engineer assigned", sent_at=at(10, 9, 20))
-    support_ops.add_message(conn, rid(authorload_critical), actor=ACTOR,
-        author_kind="agent", body="Suspect power board", sent_at=at(10, 9, 25),
-        internal=True)
-    authorload_payment = support_ops.open_ticket(
-        conn, actor=ACTOR, category="payment", subject="Refund timing",
-        opened_at=at(10, 10), customer_id=rid(network["customer"]))
-    support_ops.add_message(conn, rid(authorload_payment), actor=ACTOR,
-        author_kind="customer", body="When will it land", sent_at=at(10, 10, 5))
-    support_ops.transition_ticket(conn, rid(authorload_payment), actor=ACTOR,
-        target="triaged")
+    ticket_message(conn, authorload_critical, "customer", "No lights at all", at(10, 9, 5))
+    ticket_message(conn, authorload_critical, "agent", "Engineer assigned", at(10, 9, 20))
+    ticket_message(
+        conn, authorload_critical, "agent", "Suspect power board", at(10, 9, 25), internal=True)
+    authorload_payment = ticket_on(
+        conn, network, "payment", "Refund timing", at(10, 10), customer=True)
+    ticket_message(conn, authorload_payment, "customer", "When will it land", at(10, 10, 5))
+    ticket_to(conn, authorload_payment, "triaged")
     support_ops.resolve_ticket(conn, rid(authorload_payment), actor=ACTOR,
         resolution="Refund confirmed", at=at(10, 12))
-    support_ops.add_message(conn, rid(authorload_payment), actor=ACTOR,
-        author_kind="system", body="Case resolved", sent_at=at(10, 12, 1))
-    authorload_connector = support_ops.open_ticket(
-        conn, actor=ACTOR, category="connector_fault", priority="high",
-        subject="Plug overheating", opened_at=at(11, 9), site_id=rid(network["site"]))
+    ticket_message(conn, authorload_payment, "system", "Case resolved", at(10, 12, 1))
+    authorload_connector = ticket_on(
+        conn, network, "connector_fault", "Plug overheating", at(11, 9), priority="high", site=True)
     support_ops.assign_ticket(conn, rid(authorload_connector), actor=ACTOR, assignee="Ben")
-    support_ops.add_message(conn, rid(authorload_connector), actor=ACTOR,
-        author_kind="customer", body="Handle is hot", sent_at=at(11, 9, 5))
-    support_ops.add_message(conn, rid(authorload_connector), actor=ACTOR,
-        author_kind="agent", body="Quarantine connector", sent_at=at(11, 9, 20),
-        internal=True)
+    ticket_message(conn, authorload_connector, "customer", "Handle is hot", at(11, 9, 5))
+    ticket_message(
+        conn, authorload_connector, "agent", "Quarantine connector", at(11, 9, 20), internal=True)
     report = cross_support.ticket_message_author_ticket_outcomes(conn, *DEC)
     expect_rows(report, "authors", "author_kind", {
         "customer": {"messages": 3, "tickets": 3, "internal_notes": 0,
@@ -326,35 +283,25 @@ def test_ticket_message_author_ticket_outcomes(
 def test_customer_status_support_ticket_load(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    custload_urgent = support_ops.open_ticket(
-        conn, actor=ACTOR, category="cannot_charge", priority="critical",
-        subject="Session will not start", opened_at=at(10, 9),
-        customer_id=rid(network["customer"]), site_id=rid(network["site"]),
-        charge_point_id=rid(network["charge_point"]))
-    support_ops.add_message(conn, rid(custload_urgent), actor=ACTOR,
-        author_kind="agent", body="Trying remote reset", sent_at=at(10, 9, 15))
-    custload_payment = support_ops.open_ticket(
-        conn, actor=ACTOR, category="payment", subject="Receipt missing",
-        opened_at=at(10, 11), customer_id=rid(network["customer"]))
-    support_ops.add_message(conn, rid(custload_payment), actor=ACTOR,
-        author_kind="customer", body="No receipt received", sent_at=at(10, 11, 5))
-    support_ops.transition_ticket(conn, rid(custload_payment), actor=ACTOR,
-        target="triaged")
+    custload_urgent = ticket_on(
+        conn, network, "cannot_charge", "Session will not start", at(10, 9), priority="critical",
+        customer=True, site=True, charge_point=True)
+    ticket_message(conn, custload_urgent, "agent", "Trying remote reset", at(10, 9, 15))
+    custload_payment = ticket_on(
+        conn, network, "payment", "Receipt missing", at(10, 11), customer=True)
+    ticket_message(conn, custload_payment, "customer", "No receipt received", at(10, 11, 5))
+    ticket_to(conn, custload_payment, "triaged")
     support_ops.resolve_ticket(conn, rid(custload_payment), actor=ACTOR,
         resolution="Receipt resent", at=at(10, 12))
     make(conn, "customer", email="quiet-active@example.com")
     custload_suspended = make(conn, "customer", status="suspended",
         email="held-support@example.com")
-    custload_account = support_ops.open_ticket(
-        conn, actor=ACTOR, category="account", priority="high",
-        subject="Suspension review", opened_at=at(11, 9),
+    custload_account = ticket_on(
+        conn, network, "account", "Suspension review", at(11, 9), priority="high",
         customer_id=rid(custload_suspended))
-    for custload_target in ("triaged", "in_progress", "waiting_customer"):
-        support_ops.transition_ticket(conn, rid(custload_account), actor=ACTOR,
-            target=custload_target)
-    support_ops.add_message(conn, rid(custload_account), actor=ACTOR,
-        author_kind="agent", body="Awaiting payment proof", sent_at=at(11, 10),
-        internal=True)
+    ticket_to(conn, custload_account, "triaged", "in_progress", "waiting_customer")
+    ticket_message(
+        conn, custload_account, "agent", "Awaiting payment proof", at(11, 10), internal=True)
     make(conn, "customer", status="closed", email="closed-support@example.com")
     report = cross_support.customer_status_support_ticket_load(conn, *DEC)
     expect_rows(report, "statuses", "customer_status", {
@@ -375,35 +322,24 @@ def test_customer_status_support_ticket_load(
 def test_site_status_support_ticket_pressure(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    siteload_urgent = support_ops.open_ticket(
-        conn, actor=ACTOR, category="cannot_charge", priority="critical",
-        subject="Whole row offline", opened_at=at(10, 9),
-        customer_id=rid(network["customer"]), site_id=rid(network["site"]),
-        charge_point_id=rid(network["charge_point"]))
-    support_ops.add_message(conn, rid(siteload_urgent), actor=ACTOR,
-        author_kind="agent", body="Site visit booked", sent_at=at(10, 9, 15))
-    siteload_access = support_ops.open_ticket(
-        conn, actor=ACTOR, category="site_access", subject="Gate code rejected",
-        opened_at=at(10, 11), customer_id=rid(network["customer"]),
-        site_id=rid(network["site"]))
-    support_ops.add_message(conn, rid(siteload_access), actor=ACTOR,
-        author_kind="customer", body="Gate will not open", sent_at=at(10, 11, 5))
-    support_ops.transition_ticket(conn, rid(siteload_access), actor=ACTOR,
-        target="triaged")
+    siteload_urgent = ticket_on(
+        conn, network, "cannot_charge", "Whole row offline", at(10, 9), priority="critical",
+        customer=True, site=True, charge_point=True)
+    ticket_message(conn, siteload_urgent, "agent", "Site visit booked", at(10, 9, 15))
+    siteload_access = ticket_on(
+        conn, network, "site_access", "Gate code rejected", at(10, 11), customer=True, site=True)
+    ticket_message(conn, siteload_access, "customer", "Gate will not open", at(10, 11, 5))
+    ticket_to(conn, siteload_access, "triaged")
     support_ops.resolve_ticket(conn, rid(siteload_access), actor=ACTOR,
         resolution="Gate code reset", at=at(10, 12))
     siteload_maintenance = make(conn, "site", status="maintenance",
         grid_capacity_kw=700, city="Hull")
-    siteload_connector = support_ops.open_ticket(
-        conn, actor=ACTOR, category="connector_fault", priority="high",
-        subject="Damaged holster", opened_at=at(11, 9),
+    siteload_connector = ticket_on(
+        conn, network, "connector_fault", "Damaged holster", at(11, 9), priority="high",
         site_id=rid(siteload_maintenance))
-    for siteload_target in ("triaged", "in_progress", "waiting_customer"):
-        support_ops.transition_ticket(conn, rid(siteload_connector), actor=ACTOR,
-            target=siteload_target)
-    support_ops.add_message(conn, rid(siteload_connector), actor=ACTOR,
-        author_kind="agent", body="Crew already on site", sent_at=at(11, 10),
-        internal=True)
+    ticket_to(conn, siteload_connector, "triaged", "in_progress", "waiting_customer")
+    ticket_message(
+        conn, siteload_connector, "agent", "Crew already on site", at(11, 10), internal=True)
     make(conn, "site", status="planned", grid_capacity_kw=500, city="York")
     report = cross_support.site_status_support_ticket_pressure(conn, *DEC)
     expect_rows(report, "statuses", "site_status", {

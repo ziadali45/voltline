@@ -28,6 +28,7 @@ from voltline.domain import (
     loadmgmt,
     reservations,
     roaming,
+    support_ops,
 )
 from voltline.errors import VoltlineError
 from voltline.specs import get_entity
@@ -609,6 +610,35 @@ def fault_on(conn: object, network: dict[str, Record], **kw: object) -> Record:
     }
     fault_values.update(kw)
     return make(conn, "fault", **fault_values)
+
+
+def ticket_on(conn: sqlite3.Connection, network: dict[str, Record], category: str,
+              subject: str, opened_at: datetime, *, priority: str = "normal",
+              customer: bool = False, site: bool = False, charge_point: bool = False,
+              customer_id: int | None = None, site_id: int | None = None) -> Record:
+    """A support ticket by the test actor, linked to the seeded rows flagged."""
+    return support_ops.open_ticket(
+        conn, actor=ACTOR, category=category, subject=subject, opened_at=opened_at,
+        priority=priority,
+        customer_id=customer_id if customer_id is not None
+        else rid(network["customer"]) if customer else None,
+        site_id=site_id if site_id is not None
+        else rid(network["site"]) if site else None,
+        charge_point_id=rid(network["charge_point"]) if charge_point else None)
+
+
+def ticket_message(conn: sqlite3.Connection, ticket: Record, author_kind: str,
+                   body: str, sent_at: datetime, *, internal: bool = False) -> Record:
+    """One message on a ticket, by the test actor."""
+    return support_ops.add_message(
+        conn, rid(ticket), actor=ACTOR, author_kind=author_kind, body=body,
+        sent_at=sent_at, internal=internal)
+
+
+def ticket_to(conn: sqlite3.Connection, ticket: Record, *targets: str) -> None:
+    """Walk a ticket through each workflow state in turn."""
+    for target in targets:
+        support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR, target=target)
 
 
 def payment_for(conn: object, network: dict[str, Record], **kw: object) -> Record:
