@@ -192,7 +192,7 @@ def test_every_cross_function_is_registered_exactly_once() -> None:
         declared.update(
             function for _attr, function in inspect.getmembers(module, inspect.isfunction)
             if function.__module__ == module.__name__)
-    assert len(registered) == len(declared) == 264
+    assert len(registered) == len(set(registered)) == len(declared)
     assert set(registered) == declared
 
 
