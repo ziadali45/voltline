@@ -461,20 +461,24 @@ def declare_report(entity_name: str, group: Group) -> Callable[..., Record]:
     dated = _ENTITY_REPORTS.get(entity_name, (None, ()))[0] is not None
     title = " ".join(word.capitalize() for word in entity_name.split("_"))
     subject = f"{title} records by {key.replace('_', ' ')}"
+    report: Callable[..., Record]
     if group[0] == "age":
-        def report(conn: sqlite3.Connection, today: date) -> Record:
+        def report_age(conn: sqlite3.Connection, today: date) -> Record:
             return split_report(conn, entity_name, key, group, today=today)
 
+        report = report_age
         scope = "as of a date."
     elif dated:
-        def report(conn: sqlite3.Connection, start: date, end: date) -> Record:
+        def report_period(conn: sqlite3.Connection, start: date, end: date) -> Record:
             return split_report(conn, entity_name, key, group, period=(start, end))
 
+        report = report_period
         scope = "in a period."
     else:
-        def report(conn: sqlite3.Connection) -> Record:
+        def report_snapshot(conn: sqlite3.Connection) -> Record:
             return split_report(conn, entity_name, key, group)
 
+        report = report_snapshot
         scope = "across the estate."
     report.__doc__ = f"{subject} {scope}"
     return report
