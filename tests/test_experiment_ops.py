@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, DECEMBER, cli_json, make, run_json
-from voltline.domain import charging, experiment_ops
+from conftest import ACTOR, DECEMBER, charge_customer, cli_json, make, run_json
+from voltline.domain import experiment_ops
 from voltline.errors import StateError, ValidationError, VoltlineError
 from voltline.store import Record, rid
 
@@ -29,17 +29,6 @@ def _running(conn: sqlite3.Connection, name: str = "offpeak-10", **kw: object) -
     experiment = _experiment(conn, name, **kw)
     return experiment_ops.start_experiment(
         conn, rid(experiment), actor=ACTOR, today=START)
-
-
-def _charge(conn: sqlite3.Connection, network: dict[str, Record],
-            customer_id: int, when: datetime) -> None:
-    session = charging.start_session(
-        conn, actor=ACTOR, connector_id=rid(network["connector"]),
-        tariff_id=rid(network["tariff"]), customer_id=customer_id,
-        start_meter_mwh=1_000_000, started_at=when)
-    charging.stop_session(
-        conn, rid(session), actor=ACTOR, end_meter_mwh=21_000_000,
-        ended_at=when + timedelta(hours=1))
 
 
 def test_draft_validation_and_window(conn: sqlite3.Connection) -> None:
@@ -126,13 +115,15 @@ def test_results_lift_from_revenue_per_assigned_driver(
     assert treatment and control
     hour = 0
     for assignment in control:
-        _charge(conn, network, int(assignment["customer_id"]),  # type: ignore[arg-type]
-                datetime(2026, 12, 2, tzinfo=UTC) + timedelta(hours=hour))
+        charge_customer(conn, network, int(assignment["customer_id"]),  # type: ignore[arg-type]
+                        datetime(2026, 12, 2, tzinfo=UTC) + timedelta(hours=hour),
+                        end_meter=21_000_000)
         hour += 2
     for assignment in treatment:
         for _repeat in range(2):
-            _charge(conn, network, int(assignment["customer_id"]),  # type: ignore[arg-type]
-                    datetime(2026, 12, 2, tzinfo=UTC) + timedelta(hours=hour))
+            charge_customer(conn, network, int(assignment["customer_id"]),  # type: ignore[arg-type]
+                            datetime(2026, 12, 2, tzinfo=UTC) + timedelta(hours=hour),
+                            end_meter=21_000_000)
             hour += 2
     results = experiment_ops.experiment_results(conn, rid(experiment))
     assert results["control"]["assigned_customers"] == len(control)
