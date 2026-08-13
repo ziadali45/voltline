@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json, make
-from voltline.domain import charging, referral_ops
+from conftest import ACTOR, charge_customer, cli_json, make
+from voltline.domain import referral_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
 
@@ -27,17 +27,6 @@ def _code(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) ->
 def _referee(conn: sqlite3.Connection, email: str = "new@example.com") -> Record:
     return make(conn, "customer", name="New Driver", email=email,
                 status="active")
-
-
-def _charge(conn: sqlite3.Connection, network: dict[str, Record],
-            customer_id: int, when: datetime) -> None:
-    session = charging.start_session(
-        conn, actor=ACTOR, connector_id=rid(network["connector"]),
-        tariff_id=rid(network["tariff"]), customer_id=customer_id,
-        start_meter_mwh=1_000_000, started_at=when)
-    charging.stop_session(
-        conn, rid(session), actor=ACTOR, end_meter_mwh=11_000_000,
-        ended_at=when + timedelta(hours=1))
 
 
 def test_code_validation_and_uniqueness(
@@ -117,14 +106,14 @@ def test_qualification_counts_completed_sessions_in_window(
         conn, rid(referral), actor=ACTOR, today=date(2027, 2, 10))
     assert early["qualified"] is False
     assert early["sessions_remaining"] == 2
-    _charge(conn, network, rid(referee), datetime(2027, 2, 5, 9, 0, tzinfo=UTC))
+    charge_customer(conn, network, rid(referee), datetime(2027, 2, 5, 9, 0, tzinfo=UTC))
     # A session after the window does not count.
-    _charge(conn, network, rid(referee), datetime(2027, 5, 5, 9, 0, tzinfo=UTC))
+    charge_customer(conn, network, rid(referee), datetime(2027, 5, 5, 9, 0, tzinfo=UTC))
     midway = referral_ops.check_qualification(
         conn, rid(referral), actor=ACTOR, today=date(2027, 3, 1))
     assert midway["sessions_counted"] == 1
     assert midway["qualified"] is False
-    _charge(conn, network, rid(referee), datetime(2027, 3, 20, 9, 0, tzinfo=UTC))
+    charge_customer(conn, network, rid(referee), datetime(2027, 3, 20, 9, 0, tzinfo=UTC))
     qualified = referral_ops.check_qualification(
         conn, rid(referral), actor=ACTOR, today=date(2027, 3, 21))
     assert qualified["qualified"] is True
@@ -145,7 +134,7 @@ def test_rewards_credit_both_balances_once(
     with pytest.raises(StateError) as premature:
         referral_ops.pay_rewards(conn, rid(referral), actor=ACTOR, on=date(2027, 2, 3))
     assert premature.value.code == "referral_not_qualified"
-    _charge(conn, network, rid(referee), datetime(2027, 2, 5, 9, 0, tzinfo=UTC))
+    charge_customer(conn, network, rid(referee), datetime(2027, 2, 5, 9, 0, tzinfo=UTC))
     referral_ops.check_qualification(conn, rid(referral), actor=ACTOR, today=date(2027, 2, 6))
     referrer_before = conn.execute(
         "SELECT balance_cents FROM customers WHERE id = ?",
@@ -196,7 +185,7 @@ def test_customer_view_and_report(
     referee = _referee(conn)
     referral = referral_ops.redeem_code(
         conn, actor=ACTOR, code="DRIVE-MORE", referee_id=rid(referee), on=REDEEMED)
-    _charge(conn, network, rid(referee), datetime(2027, 2, 5, 9, 0, tzinfo=UTC))
+    charge_customer(conn, network, rid(referee), datetime(2027, 2, 5, 9, 0, tzinfo=UTC))
     referral_ops.check_qualification(conn, rid(referral), actor=ACTOR, today=date(2027, 2, 6))
     referral_ops.pay_rewards(conn, rid(referral), actor=ACTOR, on=date(2027, 2, 7))
     view = referral_ops.customer_referrals(conn, rid(network["customer"]))
@@ -279,7 +268,7 @@ def test_expiry_sweep_qualifies_late_sessions(
     referee = _referee(conn, "late@example.com")
     referral_ops.redeem_code(conn, actor=ACTOR, code="DRIVE-MORE",
                              referee_id=rid(referee), on=REDEEMED)
-    _charge(conn, network, rid(referee), datetime(2027, 3, 1, 9, 0, tzinfo=UTC))
+    charge_customer(conn, network, rid(referee), datetime(2027, 3, 1, 9, 0, tzinfo=UTC))
     swept = referral_ops.expire_referrals(conn, actor=ACTOR, today=date(2027, 5, 1))
     assert swept["expired"] == 0
     assert swept["qualified_late"] == 1
