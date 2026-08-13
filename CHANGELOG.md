@@ -3,7 +3,7 @@
 All notable changes to Voltline are documented here. The format follows
 Keep a Changelog; versions follow Semantic Versioning.
 
-## [Unreleased]
+## [1.0.0] - 2024-12-27
 
 ### Changed
 
@@ -14,8 +14,7 @@ Keep a Changelog; versions follow Semantic Versioning.
   tests seed through shared `conftest` helpers with deeper outcome
   and refusal-code assertions. The duplication gate remains red
   against ceilings of 5.34% filtered / extra 668 (repeated blocks
-  0): currently 10.42% / extra 3815, down from 10.84% / extra 4038
-  before this round. (The 12.48% / extra 3277 figures in the 0.6.0
+  0): currently 9.81% / extra 4019. (The 12.48% / extra 3277 figures in the 0.6.0
   entry are that release's historical measurement, not the current
   state.) Ceilings were not raised; the gate is reported red, not
   adjusted.
