@@ -7,7 +7,15 @@ from datetime import date
 
 import pytest
 
-from conftest import ACTOR, customer_balance, expect, field_of, issued_invoice, status_of
+from conftest import (
+    ACTOR,
+    customer_balance,
+    expect,
+    field_of,
+    issued_invoice,
+    paid_invoice,
+    status_of,
+)
 from voltline.domain import adjustments, invoicing
 from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.store import Record, rid
@@ -70,16 +78,8 @@ def test_credit_note_refusals(
     expect(voided, status="void", reason="duplicate_charge", amount_cents=950)
 
 
-def _paid_invoice(conn: sqlite3.Connection, network: dict[str, Record]) -> tuple[Record, Record]:
-    paid_invoice = issued_invoice(conn, network)
-    payment = invoicing.record_payment( conn, actor=ACTOR, customer_id=rid(network["customer"]),
-        amount_cents=950, method="card", invoice_id=rid(paid_invoice),
-        reference="PAY-ADJ-1")
-    return paid_invoice, payment
-
-
 def test_partial_refund_steps(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    invoice, payment = _paid_invoice(conn, network)
+    invoice, payment = paid_invoice(conn, network, reference="PAY-ADJ-1")
     assert status_of(conn, "invoice", rid(invoice)) == "paid"
     first = adjustments.request_refund(
         conn, actor=ACTOR, payment_id=rid(payment), amount_cents=400,
@@ -106,7 +106,7 @@ def test_partial_refund_steps(conn: sqlite3.Connection, network: dict[str, Recor
 
 
 def test_refund_refusals(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    refusal_invoice, refusal_payment = _paid_invoice(conn, network)
+    refusal_invoice, refusal_payment = paid_invoice(conn, network, reference="PAY-ADJ-1")
     with pytest.raises(ConflictError) as exceeds:
         adjustments.request_refund(conn, actor=ACTOR,
                                    payment_id=rid(refusal_payment), amount_cents=951)

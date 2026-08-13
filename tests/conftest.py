@@ -511,6 +511,15 @@ def issued_invoice(conn: object, network: dict[str, Record], *,
     return invoicing.issue_invoice(conn, rid(invoice), actor=ACTOR)  # type: ignore[arg-type]
 
 
+def paid_invoice(conn: object, network: dict[str, Record],
+                 **payment_kw: object) -> tuple[Record, Record]:
+    """Issued December invoice settled in full; payment overrides win."""
+    invoice = issued_invoice(conn, network)
+    payment = recorded_payment(conn, network, 950,
+                               invoice_id=rid(invoice), **payment_kw)
+    return invoice, payment
+
+
 def load_event(conn: object, network: dict[str, Record],
                starts: datetime, ends: datetime, cap_kw: int) -> Record:
     return loadmgmt.create_load_event(
@@ -705,6 +714,21 @@ def session_on(conn: object, network: dict[str, Record], *,
         conn, rid(session), actor=ACTOR,  # type: ignore[arg-type]
         end_meter_mwh=end_meter, ended_at=at(day, hour + hours),
         idle_minutes=idle_minutes)
+
+
+def charge_customer(conn: object, network: dict[str, Record],
+                    customer_id: int, when: datetime, *,
+                    end_meter: int = 11_000_000) -> Record:
+    """One hour-long session for a named customer at a named moment.
+
+    Defaults to 10 kWh from the standard start meter; callers whose
+    scenario prices a larger charge pass their own end meter.
+    """
+    session = start_session(conn, network, customer_id=customer_id,
+                            started_at=when)
+    return charging.stop_session(
+        conn, rid(session), actor=ACTOR,  # type: ignore[arg-type]
+        end_meter_mwh=end_meter, ended_at=when + timedelta(hours=1))
 
 
 def _merged(defaults: dict[str, object],
