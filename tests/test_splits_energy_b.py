@@ -5,17 +5,16 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from conftest import DEC, expect_rows, make, make_many, rid
+from conftest import DEC, expect_rows, make, make_many_at, rid
 from voltline.domain import splits_energy_b
 from voltline.store import Record
 
 
 def test_sum17_month(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'storage_unit',
+    make_many_at(conn, network, "site", 'storage_unit',
         {'installed_on': '2026-12-13', 'status': 'online', 'capacity_kwh': 502},
         {'installed_on': '2026-12-14', 'status': 'commissioning', 'capacity_kwh': 1004},
-        {'installed_on': '2026-11-13', 'status': 'online', 'capacity_kwh': 10006},
-        site_id=rid(network['site']))
+        {'installed_on': '2026-11-13', 'status': 'online', 'capacity_kwh': 10006})
     report = splits_energy_b.storage_unit_month_split(conn, date(2026, 11, 1), date(2026, 12, 31))
     expect_rows(report, "storage_unit_month_rows", "month",
         {
@@ -26,12 +25,11 @@ def test_sum17_month(conn: sqlite3.Connection, network: dict[str, Record]) -> No
         records=3, total_capacity_kwh=11512, count=2)
 
 def test_suw19_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'storage_unit',
+    make_many_at(conn, network, "site", 'storage_unit',
         {'installed_on': '2026-12-07', 'status': 'online', 'capacity_kwh': 502},
         {'installed_on': '2026-12-14', 'status': 'commissioning', 'capacity_kwh': 1004},
         {'installed_on': '2026-12-11', 'status': 'online', 'capacity_kwh': 10006},
-        {'installed_on': '2026-11-18', 'status': 'online', 'capacity_kwh': 10006},
-        site_id=rid(network['site']))
+        {'installed_on': '2026-11-18', 'status': 'online', 'capacity_kwh': 10006})
     report = splits_energy_b.storage_unit_weekday_split(conn, *DEC)
     expect_rows(report, "storage_unit_weekday_rows", "weekday",
         {
@@ -42,11 +40,10 @@ def test_suw19_weekday(conn: sqlite3.Connection, network: dict[str, Record]) -> 
         records=3, total_capacity_kwh=11512, count=7, zero='tuesday')
 
 def test_suab20_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'storage_unit',
+    make_many_at(conn, network, "site", 'storage_unit',
         {'installed_on': '2026-12-28', 'status': 'commissioning', 'capacity_kwh': 401},
         {'installed_on': '2026-12-27', 'status': 'online', 'capacity_kwh': 802},
-        {'installed_on': '2026-11-20', 'status': 'commissioning', 'capacity_kwh': 8003},
-        site_id=rid(network['site']))
+        {'installed_on': '2026-11-20', 'status': 'commissioning', 'capacity_kwh': 8003})
     report = splits_energy_b.storage_unit_age_band_split(conn, date(2026, 12, 31))
     expect_rows(report, "storage_unit_age_band_rows", "age_band",
         {

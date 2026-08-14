@@ -7,6 +7,7 @@ from datetime import date
 from typing import cast
 
 from voltline.domain.common import (
+    RESERVATION_COMPLETION,
     SESSION_AMOUNT_AVERAGE,
     SESSION_ENERGY_AVERAGE,
     SESSION_SHARE,
@@ -58,8 +59,7 @@ def vehicle_make_sessions(conn: sqlite3.Connection, start: date, end: date) -> R
         derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE))
 
 
-def connector_standard_meter_power(conn: sqlite3.Connection, start: date,
-                                   end: date) -> Record:
+def connector_standard_meter_power(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Meter reading power by connector standard in a period.
 
     Nameplate bands say what a plug could deliver; meter samples
@@ -155,3 +155,182 @@ def vehicle_battery_session_energy(conn: sqlite3.Connection, start: date, end: d
         "sessions"), ints=("sessions", "energy_mwh", "amount_cents", "vehicles"),
         derived=(SESSION_ENERGY_AVERAGE,
         ("energy_share_permille", "share", "energy_mwh", "energy_mwh")))
+
+
+def tariff_energy_rate_band_sessions(
+        conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Completed sessions by tariff energy-rate band in a period.
+
+    Fee bands show the fixed part of pricing; the per-kWh rate is
+    what drivers compare, so this bands sold energy by that rate.
+    A free-rate tariff still appears, because its sessions earn
+    only fees and would otherwise hide inside a cheap average.
+    """
+    return period_bands(conn, "SELECT CASE WHEN ert.energy_rate_cents_per_kwh = 0 THEN "
+        "'free_rate' WHEN ert.energy_rate_cents_per_kwh < 30 THEN 'under_30' WHEN "
+        "ert.energy_rate_cents_per_kwh < 50 THEN '30_to_49' ELSE '50_plus' END AS rate_band, "
+        "COUNT(DISTINCT ert.id) AS tariffs, COUNT(ers.id) AS sessions, "
+        "COALESCE(SUM(ers.energy_mwh), 0) AS energy_mwh, COALESCE(SUM(ers.amount_cents), 0) "
+        "AS amount_cents, COALESCE(SUM(ers.tax_cents), 0) AS tax_cents, "
+        "COUNT(DISTINCT ers.customer_id) AS customers, COALESCE(MAX(ers.energy_mwh), 0) AS "
+        "peak_session_energy_mwh, COALESCE(SUM(ers.idle_minutes), 0) AS idle_minutes FROM "
+        "tariffs ert LEFT JOIN sessions ers ON ers.tariff_id = ert.id AND "
+        "ers.status = 'completed' AND ers.ended_at >= ? AND ers.ended_at < ? "
+        "GROUP BY rate_band",
+        start, end, rows_key="bands", key="rate_band", labels=("free_rate",
+        "under_30", "30_to_49", "50_plus"), totals=("sessions", "energy_mwh",
+        "amount_cents"), ints=("tariffs", "sessions", "energy_mwh", "amount_cents",
+        "tax_cents", "customers", "peak_session_energy_mwh", "idle_minutes"),
+        derived=(SESSION_SHARE, SESSION_AMOUNT_AVERAGE))
+
+
+def vehicle_connector_match_sessions(
+        conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Completed sessions by vehicle-to-plug standard match.
+
+    Starting a session refuses a known plug mismatch, so a
+    mismatched row can only be imported or legacy history — which
+    is exactly why it is counted apart instead of assumed away.
+    Vehicles with no recorded standard are their own row: they
+    charged, but nobody verified what they fit.
+    """
+    return period_bands(conn, "SELECT CASE WHEN vms.vehicle_id IS NULL THEN 'no_vehicle' "
+        "WHEN vmv.connector_standard IS NULL THEN 'standard_unknown' WHEN "
+        "vmv.connector_standard = vmc.standard THEN 'matched' ELSE 'mismatched' END AS "
+        "match_band, COUNT(*) AS sessions, COALESCE(SUM(vms.energy_mwh), 0) AS energy_mwh, "
+        "COALESCE(SUM(vms.amount_cents), 0) AS amount_cents, "
+        "COALESCE(SUM(vms.idle_minutes), 0) AS idle_minutes, "
+        "COALESCE(SUM(vms.idle_minutes > 0), 0) AS idle_sessions, "
+        "COUNT(DISTINCT vms.vehicle_id) AS vehicles, COUNT(DISTINCT vms.connector_id) AS "
+        "connectors FROM sessions vms LEFT JOIN vehicles vmv ON vmv.id = vms.vehicle_id "
+        "JOIN connectors vmc ON vmc.id = vms.connector_id WHERE vms.status = 'completed' "
+        "AND vms.ended_at >= ? AND vms.ended_at < ? GROUP BY match_band",
+        start, end, rows_key="bands", key="match_band", labels=("no_vehicle",
+        "standard_unknown", "matched", "mismatched"), totals=("sessions", "energy_mwh",
+        "idle_minutes"), ints=("sessions", "energy_mwh", "amount_cents", "idle_minutes",
+        "idle_sessions", "vehicles", "connectors"),
+        derived=(SESSION_ENERGY_AVERAGE,
+        ("idle_permille", "permille", "idle_sessions", "sessions")))
+
+
+def connector_vehicle_power_headroom(
+        conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Completed sessions by plug power against vehicle charge limit.
+
+    A plug far above the car's limit wastes rapid capacity; a plug
+    below it makes the bay, not the car, the bottleneck. Banding
+    the ratio with dwell minutes shows which side of that trade
+    each session sat on, instead of averaging the two away.
+    """
+    return period_bands(conn, "SELECT CASE WHEN phs.vehicle_id IS NULL THEN 'no_vehicle' "
+        "WHEN phv.max_charge_kw IS NULL THEN 'vehicle_power_unknown' WHEN "
+        "phc.max_power_kw * 2 < phv.max_charge_kw THEN 'plug_under_half' WHEN "
+        "phc.max_power_kw < phv.max_charge_kw THEN 'plug_below_vehicle' WHEN "
+        "phc.max_power_kw < phv.max_charge_kw * 2 THEN 'plug_within_double' ELSE "
+        "'plug_double_plus' END AS headroom_band, COUNT(*) AS sessions, "
+        "COALESCE(SUM(phs.energy_mwh), 0) AS energy_mwh, "
+        "COALESCE(SUM(phs.amount_cents), 0) AS amount_cents, COALESCE(SUM(CAST(ROUND("
+        "(julianday(phs.ended_at) - julianday(phs.started_at)) * 1440) AS INTEGER)), 0) AS "
+        "duration_minutes, COUNT(DISTINCT phs.vehicle_id) AS vehicles, "
+        "COUNT(DISTINCT phs.connector_id) AS connectors FROM sessions phs LEFT JOIN "
+        "vehicles phv ON phv.id = phs.vehicle_id JOIN connectors phc ON "
+        "phc.id = phs.connector_id WHERE phs.status = 'completed' AND phs.ended_at >= ? "
+        "AND phs.ended_at < ? GROUP BY headroom_band",
+        start, end, rows_key="bands", key="headroom_band", labels=("no_vehicle",
+        "vehicle_power_unknown", "plug_under_half", "plug_below_vehicle",
+        "plug_within_double", "plug_double_plus"), totals=("sessions", "energy_mwh",
+        "duration_minutes"), ints=("sessions", "energy_mwh", "amount_cents",
+        "duration_minutes", "vehicles", "connectors"),
+        derived=(SESSION_SHARE,
+        ("average_duration_milli_minutes", "avg_milli", "duration_minutes", "sessions")))
+
+
+def reservation_window_band_outcomes(
+        conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Reservation outcomes by booked window length in a period.
+
+    Long windows block a plug whether or not the driver arrives,
+    so conversion is banded by the window that was held, not by
+    the fee paid for it. No-shows are counted per reservation, so
+    a booking with several linked sessions cannot inflate them.
+    """
+    return period_bands(conn, "SELECT CASE WHEN (julianday(rww.ends_at) - "
+        "julianday(rww.starts_at)) * 1440 < 60 THEN 'under_60' WHEN "
+        "(julianday(rww.ends_at) - julianday(rww.starts_at)) * 1440 < 120 THEN '60_to_119' "
+        "WHEN (julianday(rww.ends_at) - julianday(rww.starts_at)) * 1440 < 240 THEN "
+        "'120_to_239' ELSE '240_plus' END AS window_band, COUNT(DISTINCT rww.id) AS "
+        "reservations, COUNT(rws.id) AS linked_sessions, "
+        "COALESCE(SUM(rws.status = 'completed'), 0) AS completed, COUNT(DISTINCT CASE WHEN "
+        "rww.status = 'no_show' THEN rww.id END) AS no_shows, "
+        "COALESCE(SUM(rws.energy_mwh), 0) AS energy_mwh, "
+        "COALESCE(SUM(rws.amount_cents), 0) AS amount_cents, "
+        "COUNT(DISTINCT rww.connector_id) AS connectors FROM reservations rww LEFT JOIN "
+        "sessions rws ON rws.reservation_id = rww.id WHERE rww.starts_at >= ? AND "
+        "rww.starts_at < ? GROUP BY window_band",
+        start, end, rows_key="bands", key="window_band", labels=("under_60",
+        "60_to_119", "120_to_239", "240_plus"), totals=("reservations", "linked_sessions",
+        "completed"), ints=("reservations", "linked_sessions", "completed", "no_shows",
+        "energy_mwh", "amount_cents", "connectors"),
+        derived=(RESERVATION_COMPLETION,
+        ("linked_permille", "permille", "linked_sessions", "reservations")))
+
+
+def session_charge_depth_bands(
+        conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Completed sessions by energy taken against battery capacity.
+
+    Absolute energy bands mix a top-up for a large battery with a
+    near-full charge for a small one. Depth against capacity is
+    what dwell expectations and state-of-charge pricing depend on;
+    taking more than the nameplate capacity is flagged apart, as
+    it points at a wrong capacity record or a meter problem.
+    """
+    return period_bands(conn, "SELECT CASE WHEN cds.vehicle_id IS NULL THEN 'no_vehicle' "
+        "WHEN cdv.battery_capacity_kwh IS NULL THEN 'capacity_unknown' WHEN "
+        "cds.energy_mwh * 4 < cdv.battery_capacity_kwh * 1000000 THEN 'under_quarter' WHEN "
+        "cds.energy_mwh * 2 < cdv.battery_capacity_kwh * 1000000 THEN 'quarter_to_half' "
+        "WHEN cds.energy_mwh <= cdv.battery_capacity_kwh * 1000000 THEN 'half_to_full' "
+        "ELSE 'over_full' END AS depth_band, COUNT(*) AS sessions, "
+        "COALESCE(SUM(cds.energy_mwh), 0) AS energy_mwh, "
+        "COALESCE(SUM(cds.amount_cents), 0) AS amount_cents, "
+        "COALESCE(SUM(cds.idle_minutes), 0) AS idle_minutes, "
+        "COUNT(DISTINCT cds.vehicle_id) AS vehicles, COUNT(DISTINCT cds.customer_id) AS "
+        "customers FROM sessions cds LEFT JOIN vehicles cdv ON cdv.id = cds.vehicle_id "
+        "WHERE cds.status = 'completed' AND cds.ended_at >= ? AND cds.ended_at < ? "
+        "GROUP BY depth_band",
+        start, end, rows_key="bands", key="depth_band", labels=("no_vehicle",
+        "capacity_unknown", "under_quarter", "quarter_to_half", "half_to_full",
+        "over_full"), totals=("sessions", "energy_mwh", "amount_cents"),
+        ints=("sessions", "energy_mwh", "amount_cents", "idle_minutes", "vehicles",
+        "customers"), derived=(SESSION_SHARE,
+        ("amount_share_permille", "share", "amount_cents", "amount_cents")))
+
+
+def session_amount_invoice_linkage(
+        conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Invoice linkage of completed sessions by amount band.
+
+    Uninvoiced sessions are revenue nobody has billed; banding by
+    amount shows whether the leakage is small sessions nobody
+    chased or large ones that should have blocked a close.
+    Zero-amount sessions stay apart, since they need no invoice
+    but still consumed a plug.
+    """
+    return period_bands(conn, "SELECT CASE WHEN ils.amount_cents = 0 THEN 'zero_amount' "
+        "WHEN ils.amount_cents < 500 THEN 'under_500' WHEN ils.amount_cents < 1000 THEN "
+        "'500_to_999' ELSE '1000_plus' END AS amount_band, COUNT(*) AS sessions, "
+        "COALESCE(SUM(ils.invoice_id IS NOT NULL), 0) AS invoiced, "
+        "COUNT(DISTINCT ils.invoice_id) AS invoices, "
+        "COALESCE(SUM(ils.amount_cents), 0) AS amount_cents, COALESCE(SUM(CASE WHEN "
+        "ils.invoice_id IS NOT NULL THEN ils.amount_cents ELSE 0 END), 0) AS "
+        "invoiced_amount_cents, COALESCE(SUM(CASE WHEN ils.invoice_id IS NULL THEN "
+        "ils.amount_cents ELSE 0 END), 0) AS uninvoiced_amount_cents, "
+        "COUNT(DISTINCT ils.customer_id) AS customers FROM sessions ils WHERE "
+        "ils.status = 'completed' AND ils.ended_at >= ? AND ils.ended_at < ? "
+        "GROUP BY amount_band",
+        start, end, rows_key="bands", key="amount_band", labels=("zero_amount",
+        "under_500", "500_to_999", "1000_plus"), totals=("sessions", "amount_cents",
+        "invoiced", "uninvoiced_amount_cents"), ints=("sessions", "invoiced", "invoices",
+        "amount_cents", "invoiced_amount_cents", "uninvoiced_amount_cents", "customers"),
+        derived=(("invoiced_permille", "permille", "invoiced", "sessions"),
+        ("uninvoiced_sessions", "diff", "sessions", "invoiced")))

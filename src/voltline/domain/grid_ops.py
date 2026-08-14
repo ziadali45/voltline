@@ -13,6 +13,7 @@ from datetime import datetime
 
 from voltline.domain.common import (
     apply,
+    apply_many,
     as_int,
     as_str,
     insert,
@@ -91,10 +92,9 @@ def sweep_expired_constraints(conn: sqlite3.Connection, *, actor: str,
             "SELECT id, limit_kw FROM grid_constraints"
             " WHERE status IN ('announced', 'active') AND ends_at <= ?"
             " ORDER BY ends_at, id", (format_ts(moment),)).fetchall()
-        for row in rows:
-            apply(conn, "grid_constraint", int(row["id"]), actor,
-                  status="expired")
-            expired += 1
+        expired = len(apply_many(
+            conn, "grid_constraint",
+            [int(row["id"]) for row in rows], actor, status="expired"))
     return {"expired": expired, "moment": format_ts(moment),
             "limit_kw_total": sum(int(r["limit_kw"]) for r in rows)}
 

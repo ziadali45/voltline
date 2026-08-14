@@ -18,7 +18,7 @@ from voltline.domain.common import (
     as_int,
     as_str,
     checked_period,
-    count_by,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -165,8 +165,7 @@ def compute_tax(conn: sqlite3.Connection, jurisdiction_id: int, *,
 
 
 def prepare_filing(conn: sqlite3.Connection, jurisdiction_id: int, *,
-                   actor: str, period_start: date,
-                   period_end: date) -> Record:
+                   actor: str, period_start: date, period_end: date) -> Record:
     """Aggregate charged tax on sessions in the jurisdiction."""
     checked_period(period_start, period_end)
     with transaction(conn):
@@ -233,8 +232,7 @@ def pay_filing(conn: sqlite3.Connection, filing_id: int, *, actor: str,
                      paid_on=paid_on.isoformat())
 
 
-def amend_filing(conn: sqlite3.Connection, filing_id: int, *, actor: str,
-                 reason: str) -> Record:
+def amend_filing(conn: sqlite3.Connection, filing_id: int, *, actor: str, reason: str) -> Record:
     """Mark a filed return amended, with the grounds recorded."""
     grounds = require_text(reason, "amending a return states why",
                            code="blank_amendment")
@@ -254,22 +252,25 @@ def jurisdiction_summary(conn: sqlite3.Connection, jurisdiction_id: int, today: 
         " AND (ends_on IS NULL OR ends_on >= ?) ORDER BY category",
         (jurisdiction_id, today.isoformat(), today.isoformat())).fetchall()
     filings = conn.execute(
-        "SELECT status, tax_cents, due_on FROM tax_filings"
-        " WHERE tax_jurisdiction_id = ?", (jurisdiction_id,)).fetchall()
+        "SELECT status, COUNT(*) AS n, SUM(tax_cents) AS tax,"
+        " SUM(CASE WHEN status IN ('draft', 'filed')"
+        " AND due_on IS NOT NULL AND due_on < ?"
+        " THEN 1 ELSE 0 END) AS overdue FROM tax_filings"
+        " WHERE tax_jurisdiction_id = ? GROUP BY status",
+        (today.isoformat(), jurisdiction_id)).fetchall()
     return {"jurisdiction_id": jurisdiction_id, "code": as_str(jurisdiction, "code"),
             "country_code": as_str(jurisdiction, "country_code"),
             "filing_frequency": as_str(jurisdiction, "filing_frequency"),
             "today": today.isoformat(),
             "current_rates_bps": {str(row["category"]): int(row["rate_bps"])
                                   for row in rates},
-            "filings": len(filings),
-            "by_status": count_by(row["status"] for row in filings),
+            "filings": sum(int(row["n"]) for row in filings),
+            "by_status": grouped_counts(filings),
             "tax_outstanding_cents": sum(
-                int(row["tax_cents"]) for row in filings
+                int(row["tax"]) for row in filings
                 if row["status"] == "filed"),
-            "overdue_filings": sum(
-                1 for row in filings if row["status"] in ("draft", "filed")
-                and row["due_on"] is not None and str(row["due_on"]) < today.isoformat())}
+            "overdue_filings": sum(int(row["overdue"])
+                                   for row in filings)}
 
 
 def filings_due(conn: sqlite3.Connection, today: date, *,
@@ -293,14 +294,15 @@ def filings_due(conn: sqlite3.Connection, today: date, *,
 def tax_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Filed tax burden for periods ending in the range."""
     rows = conn.execute(
-        "SELECT status, session_count, taxable_cents, tax_cents"
-        " FROM tax_filings WHERE period_end >= ? AND period_end <= ?",
-        (start.isoformat(), end.isoformat())).fetchall()
-    taxable = sum(int(row["taxable_cents"]) for row in rows)
-    tax = sum(int(row["tax_cents"]) for row in rows)
-    return {"period": checked_period(start, end), "filings": len(rows),
-            "by_status": count_by(row["status"] for row in rows),
-            "sessions": sum(int(row["session_count"]) for row in rows),
+        "SELECT status, COUNT(*) AS n, SUM(session_count) AS sessions,"
+        " SUM(taxable_cents) AS taxable, SUM(tax_cents) AS tax"
+        " FROM tax_filings WHERE period_end >= ? AND period_end <= ?"
+        " GROUP BY status", (start.isoformat(), end.isoformat())).fetchall()
+    taxable = sum(int(row["taxable"]) for row in rows)
+    tax = sum(int(row["tax"]) for row in rows)
+    return {"period": checked_period(start, end), "filings": sum(int(row["n"]) for row in rows),
+            "by_status": grouped_counts(rows),
+            "sessions": sum(int(row["sessions"]) for row in rows),
             "taxable_cents": taxable, "tax_cents": tax,
             "effective_rate_permille": permille_of(tax, taxable)
             if taxable else None}

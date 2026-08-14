@@ -106,8 +106,7 @@ def peak_profile(conn: sqlite3.Connection, site_id: int, start_date: date,
         "site_id": site_id, "site_code": peak_site["code"],
         "period": period_pair(start_date, end_date), "hours": hours,
         "sessions": totals["sessions"], "energy_mwh": totals["energy_mwh"],
-        "revenue_cents": totals["revenue_cents"],
-        "peak_hour": totals["peak_hour"],
+        "revenue_cents": totals["revenue_cents"], "peak_hour": totals["peak_hour"],
         "peak_hour_energy_mwh": totals["peak_energy_mwh"],
     }
 

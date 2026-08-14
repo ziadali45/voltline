@@ -12,7 +12,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain import common
-from voltline.domain.common import as_int, band_rows, period_pair, permille_of, typed_row
+from voltline.domain.common import as_int, band_rows, period_pair, permille_of, rows_sum, typed_row
 from voltline.money import average_milli, average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -36,7 +36,7 @@ def severity_mix(conn: sqlite3.Connection, severity_start: date, severity_end: d
         " AS repair_minutes_total"
         " FROM faults fm WHERE fm.reported_at >= ? AND fm.reported_at < ?"
         " GROUP BY fm.severity", severity_window).fetchall()
-    total_faults = sum(int(r["faults"]) for r in rows)
+    total_faults = rows_sum(rows, "faults")
     severity_rows = band_rows(rows, key="severity", labels=("critical", "high", "medium", "low"),
                               ints=("faults", "open_faults", "resolved", "charge_points",
                                   "repair_minutes_total"))
@@ -77,7 +77,7 @@ def source_mix(conn: sqlite3.Connection, source_start: date,
         " FROM faults fs WHERE fs.reported_at >= ? AND fs.reported_at < ?"
         " GROUP BY fs.source ORDER BY faults DESC, fs.source",
         source_window).fetchall()
-    total_faults = sum(int(r["faults"]) for r in rows)
+    total_faults = rows_sum(rows, "faults")
     source_rows: list[Record] = []
     for row in rows:
         entry = typed_row(row, ints=("faults", "severe", "open_faults",
@@ -168,7 +168,7 @@ def repair_bands(conn: sqlite3.Connection, repair_start: date,
         " WHERE rf.status IN ('open', 'acknowledged', 'in_progress')"
         " AND rf.reported_at >= ? AND rf.reported_at < ?",
         repair_window).fetchone()
-    total_resolved = sum(int(r["resolved"]) for r in rows)
+    total_resolved = rows_sum(rows, "resolved")
     repair_rows = band_rows(rows, key="band",
                             labels=("under_1h", "1_to_4h", "4_to_24h", "over_24h"),
                             ints=("resolved", "repair_minutes", "severe"))
@@ -244,7 +244,7 @@ def source_severity_matrix(conn: sqlite3.Connection, srcmx_start: date,
         " AS open_faults, COUNT(DISTINCT fmx.charge_point_id) AS charge_points"
         " FROM faults fmx WHERE fmx.reported_at >= ? AND fmx.reported_at < ?"
         " GROUP BY fmx.source", srcmx_bounds).fetchall()
-    srcmx_total = sum(int(r["faults"]) for r in srcmx_source)
+    srcmx_total = rows_sum(srcmx_source, "faults")
     srcmx_rows = band_rows(srcmx_source, key="source",
                            labels=("telemetry", "customer", "operator", "inspection"),
                            ints=("faults", "low", "medium", "high", "critical", "open_faults",

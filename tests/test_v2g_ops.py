@@ -18,8 +18,7 @@ from voltline.timeutil import UTC
 def _enrolled(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
     vehicle = make(conn, "vehicle",
                    customer_id=rid(network["customer"]))
-    enrolment_values: dict[str, object] = {
-        "actor": ACTOR, "customer_id": rid(network["customer"]),
+    enrolment_values: dict[str, object] = { "actor": ACTOR, "customer_id": rid(network["customer"]),
         "vehicle_id": rid(vehicle), "min_soc_percent": 40,
         "max_discharge_kw": 10, "price_cents_per_kwh": 30,
         "enrolled_on": date(2026, 12, 1), **kw}
@@ -47,8 +46,7 @@ def test_enrolment_guards(conn: sqlite3.Connection, network: dict[str, Record]) 
     assert enrolment["status"] == "pending"
     vehicle_id = int(enrolment["vehicle_id"])  # type: ignore[arg-type]
     with pytest.raises(StateError) as duplicate:
-        v2g_ops.enrol_vehicle(
-            conn, actor=ACTOR, customer_id=rid(network["customer"]),
+        v2g_ops.enrol_vehicle( conn, actor=ACTOR, customer_id=rid(network["customer"]),
             vehicle_id=vehicle_id, min_soc_percent=40, max_discharge_kw=10, price_cents_per_kwh=30,
             enrolled_on=date(2026, 12, 2))
     assert duplicate.value.code == "vehicle_already_enrolled"
@@ -120,11 +118,12 @@ def _completed(conn: sqlite3.Connection, network: dict[str, Record]) -> Record:
         discharged_mwh=10_000_000, completed_on=date(2026, 12, 10))
 
 
-def test_earnings_and_payout(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+def test_earnings_and_payout(
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
+) -> None:
     completed = _completed(conn, network)
     # 10 kWh discharged at 30 cents/kWh accrues 300 cents.
     assert completed["amount_cents"] == 300
-    customer_id = rid(network["customer"])
     payout = v2g_ops.pay_earnings(
         conn, customer_id, actor=ACTOR, paid_on=date(2027, 1, 5),
         payout_reference="V2G-2026-12")
@@ -215,15 +214,13 @@ def test_v2g_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
     enrolment = _active(conn, network)
     with pytest.raises(ValidationError) as window:
         v2g_ops.schedule_dispatch(
-            conn, rid(enrolment), actor=ACTOR,
-            starts_at=datetime(2026, 12, 10, 19, 0, tzinfo=UTC),
+            conn, rid(enrolment), actor=ACTOR, starts_at=datetime(2026, 12, 10, 19, 0, tzinfo=UTC),
             ends_at=datetime(2026, 12, 10, 18, 0, tzinfo=UTC),
             target_kw=5)
     assert window.value.code == "bad_dispatch_window"
     with pytest.raises(ValidationError) as target:
         v2g_ops.schedule_dispatch(
-            conn, rid(enrolment), actor=ACTOR,
-            starts_at=datetime(2026, 12, 10, 18, 0, tzinfo=UTC),
+            conn, rid(enrolment), actor=ACTOR, starts_at=datetime(2026, 12, 10, 18, 0, tzinfo=UTC),
             ends_at=datetime(2026, 12, 10, 19, 0, tzinfo=UTC),
             target_kw=0)
     assert target.value.code == "bad_target_kw"

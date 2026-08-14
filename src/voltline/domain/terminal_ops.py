@@ -15,7 +15,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -181,21 +181,28 @@ def terminal_summary(conn: sqlite3.Connection, terminal_id: int) -> Record:
     """One terminal: sales, declines, refunds and settlement net."""
     terminal = load(conn, "payment_terminal", terminal_id)
     sales = conn.execute(
-        "SELECT status, amount_cents, refunded_cents FROM terminal_sales"
-        " WHERE payment_terminal_id = ?", (terminal_id,)).fetchall()
+        "SELECT status, COUNT(*) AS n, SUM(amount_cents) AS gross,"
+        " SUM(refunded_cents) AS refunds FROM terminal_sales"
+        " WHERE payment_terminal_id = ? GROUP BY status",
+        (terminal_id,)).fetchall()
     settlements = conn.execute(
-        "SELECT status, net_cents FROM terminal_settlements"
-        " WHERE payment_terminal_id = ?", (terminal_id,)).fetchall()
-    approved = [row for row in sales if row["status"] != "declined"]
-    return {"terminal_id": terminal_id, "serial": terminal["serial"],
-            "status": terminal["status"], "sales": len(sales),
-            "sales_by_status": count_by(row["status"] for row in sales),
-            "gross_cents": sum(int(row["amount_cents"]) for row in approved),
-            "refund_cents": sum(int(row["refunded_cents"]) for row in sales),
-            "decline_permille": permille_of(
-                len(sales) - len(approved), len(sales)) if sales else None,
-            "settlements": len(settlements), "settled_net_cents": sum(int(row["net_cents"])
-                                     for row in settlements)}
+        "SELECT COUNT(*) AS n, COALESCE(SUM(net_cents), 0) AS net"
+        " FROM terminal_settlements" " WHERE payment_terminal_id = ?",
+        (terminal_id,)).fetchone()
+    total = sum(int(row["n"]) for row in sales)
+    declined = sum(int(row["n"]) for row in sales
+                   if row["status"] == "declined")
+    return {"terminal_id": terminal_id,
+            "serial": terminal["serial"],
+            "status": terminal["status"], "sales": total,
+            "sales_by_status": grouped_counts(sales),
+            "gross_cents": sum(int(row["gross"]) for row in sales
+                               if row["status"] != "declined"),
+            "refund_cents": sum(int(row["refunds"])
+                                for row in sales),
+            "decline_permille": permille_of(declined, total)
+            if total else None,
+            "settlements": int(settlements["n"]), "settled_net_cents": int(settlements["net"])}
 
 
 def certs_expiring(conn: sqlite3.Connection, today: date, *,
@@ -216,24 +223,24 @@ def certs_expiring(conn: sqlite3.Connection, today: date, *,
             "terminal_count": len(expiring)}
 
 
-def terminal_report(conn: sqlite3.Connection, start: date,
-                    end: date) -> Record:
+def terminal_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Terminal sales and settlement net for a period."""
-    period = checked_period(start, end)
+    terminal_period = checked_period(start, end)
     sales = conn.execute(
-        "SELECT status, amount_cents, refunded_cents FROM terminal_sales"
-        " WHERE sold_on >= ? AND sold_on <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(amount_cents) AS amount,"
+        " SUM(refunded_cents) AS refunded FROM terminal_sales"
+        " WHERE sold_on >= ? AND sold_on <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
     settlements = conn.execute(
-        "SELECT status, gross_cents, fee_cents, net_cents"
-        " FROM terminal_settlements"
-        " WHERE settlement_day >= ? AND settlement_day <= ?",
-        (start.isoformat(), end.isoformat())).fetchall()
-    approved = [row for row in sales if row["status"] != "declined"]
-    return {"period": period, "sales": len(sales),
-            "sales_by_status": count_by(row["status"] for row in sales),
-            "gross_cents": sum(int(row["amount_cents"]) for row in approved),
-            "refund_cents": sum(int(row["refunded_cents"]) for row in sales),
-            "settlements": len(settlements),
-            "fee_cents": sum(int(row["fee_cents"]) for row in settlements),
-            "net_cents": sum(int(row["net_cents"]) for row in settlements)}
+        "SELECT COUNT(*) AS n," " COALESCE(SUM(fee_cents), 0) AS fees,"
+        " COALESCE(SUM(net_cents), 0) AS net"
+        " FROM terminal_settlements" " WHERE settlement_day >= ? AND settlement_day <= ?",
+        (start.isoformat(), end.isoformat())).fetchone()
+    return {"period": terminal_period,
+            "sales": sum(int(row["n"]) for row in sales),
+            "sales_by_status": grouped_counts(sales),
+            "gross_cents": sum(int(row["amount"]) for row in sales
+                               if row["status"] != "declined"),
+            "refund_cents": sum(int(row["refunded"]) for row in sales),
+            "settlements": int(settlements["n"]), "fee_cents": int(settlements["fees"]),
+            "net_cents": int(settlements["net"])}

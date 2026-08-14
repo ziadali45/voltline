@@ -1,8 +1,11 @@
 """Customer account status and API keys.
 
 API keys are generated with ``secrets``, stored only as SHA-256 hashes,
-shown once at issue, and verified with ``hmac.compare_digest``. The
-hash column is a hidden spec field, so it cannot leak through record
+and shown once at issue. Verification hashes the presented secret and
+looks the digest up by equality: the secret is a 256-bit random token,
+so its unsalted digest is the index and no password-style stretching
+or constant-time comparison applies. The hash column is a hidden spec
+field, so it cannot leak through record
 rendering, JSON export or the audit trail. Scopes are a closed set;
 unknown scopes are refused at issue time, not ignored.
 """
@@ -10,15 +13,15 @@ unknown scopes are refused at issue time, not ignored.
 from __future__ import annotations
 
 import hashlib
-import hmac
 import secrets
 import sqlite3
 from datetime import datetime
 
 from voltline.domain.common import apply, insert, load, require_status, transition
 from voltline.errors import ConflictError, ValidationError
+from voltline.specs import get_entity
 from voltline.specs_people import API_KEY_SCOPES
-from voltline.store import Record, transaction
+from voltline.store import Record, bulk_update, transaction
 from voltline.timeutil import format_ts, parse_ts, resolve_moment
 
 KEY_PREFIX = "vlk_"
@@ -27,7 +30,7 @@ KEY_PREFIX = "vlk_"
 def set_customer_status(
     conn: sqlite3.Connection, customer_id: int, target: str, *, actor: str
 ) -> Record:
-    allowed = { "suspended": ("active",),
+    allowed = {"suspended": ("active",),
         "active": ("suspended",),
         "closed": ("active", "suspended"),
     }
@@ -99,7 +102,10 @@ def verify_api_key(
         " FROM api_keys WHERE key_hash = ?",
         (digest,),
     ).fetchone()
-    if row is None or not hmac.compare_digest(str(row["key_hash"]), digest):
+    # The lookup is by digest equality: the secret is a 256-bit
+    # random token, so its unsalted SHA-256 digest is the index and
+    # no password-style stretching or constant-time compare applies.
+    if row is None:  # no key carries this digest
         return {"valid": False, "reason": "unknown_key"}
     if row["status"] != "active":
         return {"valid": False, "reason": f"key_{row['status']}", "api_key_id": row["id"]}
@@ -135,6 +141,7 @@ def expire_api_keys(
             " AND expires_at IS NOT NULL AND expires_at <= ? ORDER BY id",
             (stamp,),
         ).fetchall()
-        for row in rows:
-            apply(conn, "api_key", int(row["id"]), actor, status="expired")
+        bulk_update(conn, get_entity("api_key"),
+                    [int(row["id"]) for row in rows],
+                    {"status": "expired"}, actor=actor, allow_protected=True)
     return {"expired": len(rows), "at": stamp}

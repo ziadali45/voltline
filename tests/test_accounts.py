@@ -98,9 +98,8 @@ def test_expire_sweep(conn: sqlite3.Connection) -> None:
 
 
 def test_customer_status_flow(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
-    customer_id = rid(network["customer"])
     suspended = accounts.set_customer_status(conn, customer_id, "suspended", actor=ACTOR)
     assert suspended["status"] == "suspended"
     with pytest.raises(StateError):

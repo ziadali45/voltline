@@ -28,12 +28,15 @@ from voltline.domain import (
     loadmgmt,
     reservations,
     roaming,
+    support_ops,
 )
+from voltline.errors import VoltlineError
 from voltline.specs import get_entity
 from voltline.store import Record, connect, create_record, get_record, initialise, rid
 from voltline.timeutil import UTC
 
 ACTOR = "test-operator"
+DECEMBER = (date(2026, 12, 1), date(2026, 12, 31))
 _counter = itertools.count(1)
 
 
@@ -100,6 +103,18 @@ def cli_json(db_path: Path, *argv: str, actor: str | None = ACTOR) -> dict:
     return payload
 
 
+def refusal_code(call: Callable[[], object]) -> str:
+    """The stable code of the typed refusal ``call`` raises.
+
+    Refusal tests all spelled out raises-plus-code-assert; the
+    capture lives here so each test states only the call and the
+    code it must refuse with.
+    """
+    with pytest.raises(VoltlineError) as caught:
+        _refused = call()
+    return caught.value.code
+
+
 def cli_completed_session(db_path: Path) -> None:
     """Seed one completed session through the CLI (ids 1/1/1 seeded)."""
     cli_ok(
@@ -110,6 +125,33 @@ def cli_completed_session(db_path: Path) -> None:
         db_path, "session", "stop", "1", "--end-meter-mwh", "21000000",
         "--at", "2026-12-10T11:00:00Z",
     )
+
+
+def site_register(db_path: Path, cli_network: dict[str, int], group: str,
+                  *extra: str) -> dict:
+    """Register a site asset through the CLI, standard install date.
+
+    The site-asset families all register the same way (seeded site,
+    installed 2024-01-10) and differ only in their own flags, which
+    the caller spells in ``extra``.
+    """
+    return site_cli(db_path, cli_network, group, "register", *extra,
+                    "--installed-on", "2024-01-10")
+
+
+def site_cli(db_path: Path, cli_network: dict[str, int], group: str,
+             verb: str, *extra: str) -> dict:
+    """One site-scoped CLI verb against the seeded site."""
+    return cli_json(db_path, group, verb, "--site-id",
+                    str(cli_network["site"]), *extra)
+
+
+def charge_point_register(db_path: Path, cli_network: dict[str, int],
+                          group: str, *extra: str) -> dict:
+    """Register a charge-point asset, standard install date."""
+    return cli_json(db_path, group, "register", "--charge-point-id",
+                    str(cli_network["charge_point"]), *extra,
+                    "--installed-on", "2024-01-10")
 
 
 def make(conn: object, entity: str, **overrides: object) -> Record:
@@ -326,6 +368,20 @@ def make_many(conn: object, entity: str, *rows: dict[str, object],
     return [make(conn, entity, **{**common, **row}) for row in rows]
 
 
+def make_many_at(conn: object, network: dict[str, Record], anchor: str,
+                 entity: str, *rows: dict[str, object],
+                 **common: object) -> list[Record]:
+    """Seed several records anchored to one seeded network record.
+
+    Split-report rows hang off the seeded site, charge point or
+    customer; naming that anchor once replaces the foreign-key
+    line every seeding call spelled out. Explicit common values
+    win over the anchor; row values win over both (make_many).
+    """
+    anchored = {f"{anchor}_id": rid(network[anchor]), **common}
+    return make_many(conn, entity, *rows, **anchored)
+
+
 def make_band(conn: object, tariff_id: int, **overrides: object) -> Record:
     """A tariff band with whole-day defaults; overrides win."""
     band_values: dict[str, object] = {
@@ -455,6 +511,15 @@ def issued_invoice(conn: object, network: dict[str, Record], *,
     return invoicing.issue_invoice(conn, rid(invoice), actor=ACTOR)  # type: ignore[arg-type]
 
 
+def paid_invoice(conn: object, network: dict[str, Record],
+                 **payment_kw: object) -> tuple[Record, Record]:
+    """Issued December invoice settled in full; payment overrides win."""
+    invoice = issued_invoice(conn, network)
+    payment = recorded_payment(conn, network, 950,
+                               invoice_id=rid(invoice), **payment_kw)
+    return invoice, payment
+
+
 def load_event(conn: object, network: dict[str, Record],
                starts: datetime, ends: datetime, cap_kw: int) -> Record:
     return loadmgmt.create_load_event(
@@ -556,6 +621,35 @@ def fault_on(conn: object, network: dict[str, Record], **kw: object) -> Record:
     return make(conn, "fault", **fault_values)
 
 
+def ticket_on(conn: sqlite3.Connection, network: dict[str, Record], category: str,
+              subject: str, opened_at: datetime, *, priority: str = "normal",
+              customer: bool = False, site: bool = False, charge_point: bool = False,
+              customer_id: int | None = None, site_id: int | None = None) -> Record:
+    """A support ticket by the test actor, linked to the seeded rows flagged."""
+    return support_ops.open_ticket(
+        conn, actor=ACTOR, category=category, subject=subject, opened_at=opened_at,
+        priority=priority,
+        customer_id=customer_id if customer_id is not None
+        else rid(network["customer"]) if customer else None,
+        site_id=site_id if site_id is not None
+        else rid(network["site"]) if site else None,
+        charge_point_id=rid(network["charge_point"]) if charge_point else None)
+
+
+def ticket_message(conn: sqlite3.Connection, ticket: Record, author_kind: str,
+                   body: str, sent_at: datetime, *, internal: bool = False) -> Record:
+    """One message on a ticket, by the test actor."""
+    return support_ops.add_message(
+        conn, rid(ticket), actor=ACTOR, author_kind=author_kind, body=body,
+        sent_at=sent_at, internal=internal)
+
+
+def ticket_to(conn: sqlite3.Connection, ticket: Record, *targets: str) -> None:
+    """Walk a ticket through each workflow state in turn."""
+    for target in targets:
+        support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR, target=target)
+
+
 def payment_for(conn: object, network: dict[str, Record], **kw: object) -> Record:
     return make(conn, "payment",
                 customer_id=rid(network["customer"]), **kw)
@@ -620,6 +714,21 @@ def session_on(conn: object, network: dict[str, Record], *,
         conn, rid(session), actor=ACTOR,  # type: ignore[arg-type]
         end_meter_mwh=end_meter, ended_at=at(day, hour + hours),
         idle_minutes=idle_minutes)
+
+
+def charge_customer(conn: object, network: dict[str, Record],
+                    customer_id: int, when: datetime, *,
+                    end_meter: int = 11_000_000) -> Record:
+    """One hour-long session for a named customer at a named moment.
+
+    Defaults to 10 kWh from the standard start meter; callers whose
+    scenario prices a larger charge pass their own end meter.
+    """
+    session = start_session(conn, network, customer_id=customer_id,
+                            started_at=when)
+    return charging.stop_session(
+        conn, rid(session), actor=ACTOR,  # type: ignore[arg-type]
+        end_meter_mwh=end_meter, ended_at=when + timedelta(hours=1))
 
 
 def _merged(defaults: dict[str, object],
@@ -712,6 +821,18 @@ def dec14_session(conn: object, network: dict[str, Record]) -> Record:
 def dec8_invoice(conn: object, network: dict[str, Record]) -> Record:
     """Seeded network plus an issued invoice for an 8 December session."""
     return issued_invoice(conn, network, day=8)
+
+
+@pytest.fixture()
+def customer_id(network: dict[str, Record]) -> int:
+    """The seeded customer's id, stated instead of re-derived per test."""
+    return rid(network["customer"])
+
+
+@pytest.fixture()
+def invoice(conn: object, network: dict[str, Record]) -> Record:
+    """Seeded network plus its issued December invoice (950 cents)."""
+    return issued_invoice(conn, network)
 
 
 @pytest.fixture()

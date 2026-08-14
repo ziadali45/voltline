@@ -11,14 +11,14 @@ from voltline.cli_common import (
     today_verb,
 )
 from voltline.domain import security_ops
+from voltline.specs_security import SEVERITIES
 
 SECURITY_VERBS: tuple[Verb, ...] = (
     Verb("vulnerability", "record", "record a disclosed vulnerability",
          security_ops.record_vulnerability, args=(
              arg("--cve-id", required=True),
              arg("--title", required=True), arg("--severity", required=True,
-                 choices=("low", "medium", "high", "critical")),
-             arg("--cvss-x10", int, required=True),
+                 choices=SEVERITIES), arg("--cvss-x10", int, required=True),
              arg("--affected-model", required=True),
              arg("--disclosed-on", date_arg, required=True))),
     Verb("vulnerability", "set-status", "mitigate or accept a vulnerability",

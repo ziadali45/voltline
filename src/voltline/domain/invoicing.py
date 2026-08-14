@@ -83,15 +83,10 @@ def void_invoice(conn: sqlite3.Connection, invoice_id: int, *, actor: str) -> Re
 def sweep_overdue_invoices(
     conn: sqlite3.Connection, *, actor: str, today: date
 ) -> Record:
-    with transaction(conn):
-        rows = conn.execute(
-            "SELECT id FROM invoices WHERE status = 'issued' AND due_on IS NOT NULL"
-            " AND due_on < ? ORDER BY id",
-            (today.isoformat(),),
-        ).fetchall()
-        for row in rows:
-            apply(conn, "invoice", int(row["id"]), actor, status="overdue")
-    return {"overdue": len(rows), "as_of": today.isoformat()}
+    ids = common.sweep_due(conn, "invoice", actor=actor,
+                           date_field="due_on", before=today,
+                           from_statuses=("issued",), target="overdue")
+    return {"overdue": len(ids), "as_of": today.isoformat()}
 
 
 def record_payment(

@@ -77,8 +77,7 @@ def test_withdrawal_stamps_and_refuses_when_nothing_live(
     assert withdrawn["status"] == "withdrawn"
     assert withdrawn["withdrawn_at"] == "2027-02-04T10:00:00Z"
     with pytest.raises(StateError) as again:
-        privacy_ops.withdraw_consent(
-            conn, actor=ACTOR, customer_id=rid(network["customer"]),
+        privacy_ops.withdraw_consent( conn, actor=ACTOR, customer_id=rid(network["customer"]),
             purpose="partner_offers", at=T0 + timedelta(days=4))
     assert again.value.code == "no_live_consent"
     status = privacy_ops.consent_status(
@@ -150,9 +149,8 @@ def test_extension_once_and_never_after_the_due_date(
 
 
 def test_erasure_anonymises_and_withdraws_consents(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
-    customer_id = rid(network["customer"])
     _grant(conn, network)
     request = _open(conn, network, kind="erasure")
     privacy_ops.verify_request_identity(
@@ -180,8 +178,7 @@ def test_erasure_refuses_open_balance_and_live_subscription(
         monthly_fee_cents=900, included_energy_mwh=10_000_000,
         overage_rate_cents_per_kwh=40)
     subscription_ops.activate_plan(conn, rid(plan), actor=ACTOR)
-    subscription_ops.subscribe(
-        conn, actor=ACTOR, customer_id=rid(network["customer"]),
+    subscription_ops.subscribe( conn, actor=ACTOR, customer_id=rid(network["customer"]),
         plan_id=rid(plan), starts_on=date(2027, 2, 1))
     request = _open(conn, network, kind="erasure")
     privacy_ops.verify_request_identity(
@@ -332,8 +329,7 @@ def test_consent_overview_counts_live_answers(
 ) -> None:
     _grant(conn, network)
     _grant(conn, network, purpose="analytics", source="web")
-    privacy_ops.withdraw_consent(
-        conn, actor=ACTOR, customer_id=rid(network["customer"]),
+    privacy_ops.withdraw_consent( conn, actor=ACTOR, customer_id=rid(network["customer"]),
         purpose="analytics", at=T0 + timedelta(days=3))
     overview = privacy_ops.consent_overview(conn, at=T0 + timedelta(days=4))
     assert overview["by_purpose"]["marketing"]["granted"] == 1

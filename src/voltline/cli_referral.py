@@ -12,6 +12,7 @@ from voltline.cli_common import (
     sweep_verb,
 )
 from voltline.domain import referral_ops
+from voltline.specs_referral import CODE_STATUSES
 
 REFERRAL_VERBS: tuple[Verb, ...] = (
     Verb("referral-code", "issue", "create a customer's referral code",
@@ -25,11 +26,10 @@ REFERRAL_VERBS: tuple[Verb, ...] = (
              arg("--expires-on", date_arg))),
     Verb("referral-code", "set-status", "pause, resume or retire a code",
          referral_ops.set_code_status, with_id=True, args=(
-             arg("--status", required=True, choices=("active", "paused", "retired")),)),
+             arg("--status", required=True, choices=CODE_STATUSES),)),
     Verb("referral", "redeem", "attribute a new customer to a code",
          referral_ops.redeem_code, args=(
-             arg("--code", required=True),
-             arg("--referee-id", int, required=True),
+             arg("--code", required=True), arg("--referee-id", int, required=True),
              arg("--on", date_arg, required=True))), Verb("referral", "check-qualification",
          "recompute qualification from completed sessions",
          referral_ops.check_qualification, with_id=True,

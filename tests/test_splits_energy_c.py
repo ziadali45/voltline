@@ -29,8 +29,7 @@ def test_sdpemb39_planned_energy_mwh_band(
         ends_at='2026-12-15T19:00:00Z')
     report = splits_energy_c.storage_dispatch_planned_energy_mwh_band_split(conn, *DEC)
     expect_rows(report, "storage_dispatch_planned_energy_mwh_band_rows",
-        "planned_energy_mwh_band",
-        {
+        "planned_energy_mwh_band", {
         'under_100kwh': {'records': 1, 'distinct_storage_units': 1, 'scheduled_records': 0,
             'running_records': 1, 'total_planned_energy_mwh': 66666666},
         '500_plus_kwh': {'records': 2, 'distinct_storage_units': 1, 'scheduled_records': 1,

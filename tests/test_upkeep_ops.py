@@ -8,15 +8,14 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import upkeep_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
 
 
 def _plan(conn: sqlite3.Connection, network: dict[str, Record]) -> Record:
-    return upkeep_ops.create_plan(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    return upkeep_ops.create_plan( conn, actor=ACTOR, site_id=rid(network["site"]),
         contractor="CleanCo", frequency_days=7, visit_fee_cents=4500,
         starts_on=date(2026, 12, 1))
 
@@ -57,8 +56,7 @@ def test_due_list_and_report(conn: sqlite3.Connection, network: dict[str, Record
     upkeep_ops.schedule_visit(conn, rid(plan), actor=ACTOR)
     due = upkeep_ops.visits_due(conn, date(2026, 11, 30), within_days=7)
     assert due["visit_count"] == 1
-    report = upkeep_ops.upkeep_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+    report = upkeep_ops.upkeep_report( conn, *DECEMBER)
     assert report["visits"] == 1
     assert report["mean_score"] is None
 
@@ -80,14 +78,12 @@ def test_upkeep_cli(db_path: Path, cli_network: dict[str, int]) -> None:
 
 def test_upkeep_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     with pytest.raises(ValidationError) as frequency:
-        upkeep_ops.create_plan(
-            conn, actor=ACTOR, site_id=rid(network["site"]),
+        upkeep_ops.create_plan( conn, actor=ACTOR, site_id=rid(network["site"]),
             contractor="CleanCo", frequency_days=91, visit_fee_cents=1,
             starts_on=date(2026, 12, 1))
     assert frequency.value.code == "bad_frequency"
     with pytest.raises(ValidationError) as fee:
-        upkeep_ops.create_plan(
-            conn, actor=ACTOR, site_id=rid(network["site"]),
+        upkeep_ops.create_plan( conn, actor=ACTOR, site_id=rid(network["site"]),
             contractor="CleanCo", frequency_days=7, visit_fee_cents=-1,
             starts_on=date(2026, 12, 1))
     assert fee.value.code == "bad_visit_fee"

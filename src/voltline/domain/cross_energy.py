@@ -6,6 +6,8 @@ import sqlite3
 from datetime import date
 
 from voltline.domain.common import (
+    CREDIT_BANDS,
+    GRID_BANDS,
     OPEN_FAULT_RATE,
     POWER_BANDS,
     SESSION_SHARE,
@@ -14,6 +16,7 @@ from voltline.domain.common import (
     period_bands,
     period_labels,
 )
+from voltline.specs_platform import LOAD_REASONS
 from voltline.store import Record
 
 
@@ -180,3 +183,186 @@ def vehicle_battery_band_meter_readings(conn: sqlite3.Connection, start: date, e
         derived=(("readings_per_session_milli", "avg_milli", "readings", "sessions"),
         ("powered_reading_permille", "permille", "readings_with_power", "readings"),
         SESSION_SHARE), totals=("sessions", "readings", "vehicles"))
+
+
+def site_grid_capacity_band_meter_readings(
+    conn: sqlite3.Connection, start: date, end: date
+) -> Record:
+    """Meter readings by site grid capacity band in a period.
+
+    A small grid connection should still meter every session it
+    hosts. Readings grouped by the capacity of the site behind the
+    plug show whether thin telemetry follows thin connections or
+    hides on the largest sites instead.
+    """
+    return period_bands(conn, "SELECT CASE WHEN gms.grid_capacity_kw < 200 THEN "
+        "'under_200kw' WHEN gms.grid_capacity_kw < 500 THEN '200_to_499kw' WHEN "
+        "gms.grid_capacity_kw < 1000 THEN '500_to_999kw' ELSE '1000_plus_kw' END AS "
+        "grid_band, COUNT(DISTINCT gms.id) AS sites, COUNT(DISTINCT gmp.id) AS "
+        "charge_points, COUNT(DISTINCT gmc.id) AS connectors, COUNT(DISTINCT gmx.id) AS "
+        "sessions, COUNT(gmr.id) AS readings, COALESCE(SUM(gmr.power_kw_milli IS NOT "
+        "NULL), 0) AS readings_with_power, COALESCE(MAX(gmr.power_kw_milli), 0) AS "
+        "max_power_kw_milli, COALESCE(MAX(gmr.meter_mwh) - MIN(gmr.meter_mwh), 0) AS "
+        "meter_span_mwh FROM sites gms LEFT JOIN charge_points gmp ON gmp.site_id = "
+        "gms.id LEFT JOIN connectors gmc ON gmc.charge_point_id = gmp.id LEFT JOIN "
+        "sessions gmx ON gmx.connector_id = gmc.id AND gmx.status = 'completed' AND "
+        "gmx.ended_at >= ? AND gmx.ended_at < ? LEFT JOIN meter_readings gmr ON "
+        "gmr.session_id = gmx.id GROUP BY grid_band ORDER BY sites DESC, grid_band",
+        start, end, rows_key="bands", key="grid_band", labels=GRID_BANDS,
+        ints=("sites", "charge_points", "connectors", "sessions", "readings",
+        "readings_with_power", "max_power_kw_milli", "meter_span_mwh"),
+        derived=(("readings_per_session_milli", "avg_milli", "readings", "sessions"),
+        ("powered_reading_permille", "permille", "readings_with_power", "readings"),
+        ("sessions_per_site_milli", "avg_milli", "sessions", "sites")),
+        totals=("sites", "sessions", "readings"))
+
+
+def charge_point_vendor_meter_readings(
+    conn: sqlite3.Connection, start: date, end: date
+) -> Record:
+    """Meter readings by charge point vendor in a period.
+
+    Firmware and metering hardware arrive with the vendor, so a
+    telemetry gap that follows one make is a supplier conversation,
+    not a site visit. Vendorless charge points stay apart rather
+    than diluting a named make.
+    """
+    return period_labels(conn, "SELECT COALESCE(vmp.vendor, 'unknown') AS vendor, "
+        "COUNT(DISTINCT vmp.id) AS charge_points, COUNT(DISTINCT vmc.id) AS connectors, "
+        "COUNT(DISTINCT vmx.id) AS sessions, COUNT(vmr.id) AS readings, "
+        "COALESCE(SUM(vmr.power_kw_milli IS NOT NULL), 0) AS readings_with_power, "
+        "COALESCE(SUM(vmr.power_kw_milli), 0) AS power_kw_milli_total, "
+        "COALESCE(MAX(vmr.power_kw_milli), 0) AS max_power_kw_milli FROM charge_points "
+        "vmp LEFT JOIN connectors vmc ON vmc.charge_point_id = vmp.id LEFT JOIN "
+        "sessions vmx ON vmx.connector_id = vmc.id AND vmx.status = 'completed' AND "
+        "vmx.ended_at >= ? AND vmx.ended_at < ? LEFT JOIN meter_readings vmr ON "
+        "vmr.session_id = vmx.id GROUP BY vendor ORDER BY charge_points DESC, vendor",
+        start, end, rows_key="vendors", strs=("vendor", ),
+        ints=("charge_points", "connectors", "sessions", "readings",
+        "readings_with_power", "power_kw_milli_total", "max_power_kw_milli"),
+        derived=(("average_power_kw_milli", "avg", "power_kw_milli_total",
+        "readings_with_power"),
+        ("reading_share_permille", "share", "readings", "readings"),
+        ("readings_per_session_milli", "avg_milli", "readings", "sessions")),
+        totals=("charge_points", "sessions", "readings"),
+        drop=("power_kw_milli_total", ))
+
+
+def vehicle_max_charge_band_meter_readings(
+    conn: sqlite3.Connection, start: date, end: date
+) -> Record:
+    """Meter readings by vehicle maximum charge rate band in a period.
+
+    Battery size says how much a car can take; its charge ceiling
+    says how fast. Readings by that ceiling, no-vehicle and
+    unrecorded ceilings apart, show whether fast cars really draw
+    fast power or taper behind a rapid plug.
+    """
+    return period_bands(conn, "SELECT CASE WHEN xmx.vehicle_id IS NULL THEN "
+        "'no_vehicle' WHEN xmv.max_charge_kw IS NULL THEN 'unknown_limit' WHEN "
+        "xmv.max_charge_kw < 50 THEN 'under_50kw' WHEN xmv.max_charge_kw < 150 THEN "
+        "'50_to_149kw' ELSE '150_plus_kw' END AS charge_band, COUNT(DISTINCT xmx.id) AS "
+        "sessions, COUNT(xmr.id) AS readings, COALESCE(SUM(xmr.power_kw_milli IS NOT "
+        "NULL), 0) AS readings_with_power, COUNT(DISTINCT xmx.vehicle_id) AS vehicles, "
+        "COUNT(DISTINCT xmx.customer_id) AS customers, COALESCE(MAX(xmr.power_kw_milli), "
+        "0) AS max_power_kw_milli, COALESCE(MAX(xmr.meter_mwh) - MIN(xmr.meter_mwh), 0) "
+        "AS meter_span_mwh FROM sessions xmx LEFT JOIN vehicles xmv ON xmv.id = "
+        "xmx.vehicle_id LEFT JOIN meter_readings xmr ON xmr.session_id = xmx.id WHERE "
+        "xmx.status = 'completed' AND xmx.ended_at >= ? AND xmx.ended_at < ? GROUP BY "
+        "charge_band ORDER BY sessions DESC, charge_band",
+        start, end, rows_key="bands", key="charge_band", labels=("no_vehicle",
+        "unknown_limit", "under_50kw", "50_to_149kw", "150_plus_kw"),
+        ints=("sessions", "readings", "readings_with_power", "vehicles", "customers",
+        "max_power_kw_milli", "meter_span_mwh"),
+        derived=(("readings_per_session_milli", "avg_milli", "readings", "sessions"),
+        ("powered_reading_permille", "permille", "readings_with_power", "readings"),
+        SESSION_SHARE), totals=("sessions", "readings", "vehicles"))
+
+
+def roaming_partner_meter_readings(
+    conn: sqlite3.Connection, start: date, end: date
+) -> Record:
+    """Meter readings by roaming partner in a period.
+
+    Partner sessions are settled on trust in the meter trail, so a
+    partner whose drivers charge without samples is a settlement
+    dispute waiting to happen. Readings per partner keep that trail
+    auditable before the invoice argues about it.
+    """
+    return period_labels(conn, "SELECT rmp.code AS partner_code, COUNT(DISTINCT "
+        "rmp.id) AS partners, COUNT(DISTINCT rmx.id) AS sessions, COUNT(rmr.id) AS "
+        "readings, COALESCE(SUM(rmr.power_kw_milli IS NOT NULL), 0) AS "
+        "readings_with_power, COUNT(DISTINCT rmx.connector_id) AS connectors, "
+        "COALESCE(MAX(rmr.power_kw_milli), 0) AS max_power_kw_milli, "
+        "COALESCE(MAX(rmr.meter_mwh) - MIN(rmr.meter_mwh), 0) AS meter_span_mwh FROM "
+        "roaming_partners rmp LEFT JOIN sessions rmx ON rmx.roaming_partner_id = "
+        "rmp.id AND rmx.status = 'completed' AND rmx.ended_at >= ? AND rmx.ended_at < "
+        "? LEFT JOIN meter_readings rmr ON rmr.session_id = rmx.id GROUP BY "
+        "partner_code ORDER BY partners DESC, partner_code",
+        start, end, rows_key="partner_codes", strs=("partner_code", ),
+        ints=("partners", "sessions", "readings", "readings_with_power", "connectors",
+        "max_power_kw_milli", "meter_span_mwh"),
+        derived=(("sessions_per_partner_milli", "avg_milli", "sessions", "partners"),
+        ("readings_per_session_milli", "avg_milli", "readings", "sessions"),
+        ("powered_reading_permille", "permille", "readings_with_power", "readings")),
+        totals=("partners", "sessions", "readings"))
+
+
+def load_event_reason_meter_power(
+    conn: sqlite3.Connection, start: date, end: date
+) -> Record:
+    """Meter power recorded inside load event windows, by reason.
+
+    A cap only bites if delivered power actually falls while it is
+    in force. Samples timestamped inside each event window, grouped
+    by why the cap was called, show which reasons move power and
+    which merely annotate it.
+    """
+    return period_bands(conn, "SELECT lme.reason AS reason, COUNT(DISTINCT lme.id) AS "
+        "events, COUNT(DISTINCT lme.site_id) AS sites, COUNT(DISTINCT CASE WHEN "
+        "lmr.id IS NOT NULL THEN lmx.id END) AS sessions, COUNT(DISTINCT lmr.id) AS "
+        "readings, COUNT(DISTINCT CASE WHEN lmr.power_kw_milli IS NOT NULL THEN lmr.id "
+        "END) AS readings_with_power, COALESCE(MAX(lmr.power_kw_milli), 0) AS "
+        "max_power_kw_milli, COALESCE(MIN(lmr.power_kw_milli), 0) AS "
+        "min_power_kw_milli FROM load_events lme LEFT JOIN charge_points lmp ON "
+        "lmp.site_id = lme.site_id LEFT JOIN connectors lmc ON lmc.charge_point_id = "
+        "lmp.id LEFT JOIN sessions lmx ON lmx.connector_id = lmc.id LEFT JOIN "
+        "meter_readings lmr ON lmr.session_id = lmx.id AND lmr.recorded_at >= "
+        "lme.starts_at AND lmr.recorded_at < lme.ends_at WHERE lme.starts_at >= ? AND "
+        "lme.starts_at < ? GROUP BY reason ORDER BY events DESC, reason",
+        start, end, rows_key="reasons", key="reason", labels=LOAD_REASONS,
+        ints=("events", "sites", "sessions", "readings", "readings_with_power",
+        "max_power_kw_milli", "min_power_kw_milli"),
+        derived=(("readings_per_event_milli", "avg_milli", "readings", "events"),
+        ("powered_reading_permille", "permille", "readings_with_power", "readings"),
+        ("power_range_kw_milli", "diff", "max_power_kw_milli", "min_power_kw_milli")),
+        totals=("events", "readings"))
+
+
+def customer_credit_band_meter_readings(
+    conn: sqlite3.Connection, start: date, end: date
+) -> Record:
+    """Meter readings by customer credit limit band in a period.
+
+    Credit bands decide who may charge on account; the meter trail
+    decides what they owe. Readings by credit band show whether the
+    accounts carrying the most exposure also carry the thinnest
+    evidence for their bills.
+    """
+    return period_bands(conn, "SELECT CASE WHEN cms.credit_limit_cents = 0 THEN "
+        "'zero' WHEN cms.credit_limit_cents < 5000 THEN 'under_50' WHEN "
+        "cms.credit_limit_cents < 20000 THEN '50_to_199' ELSE '200_plus' END AS "
+        "credit_band, COUNT(DISTINCT cms.id) AS customers, COUNT(DISTINCT cmx.id) AS "
+        "sessions, COUNT(cmr.id) AS readings, COALESCE(SUM(cmr.power_kw_milli IS NOT "
+        "NULL), 0) AS readings_with_power, COUNT(DISTINCT cmx.connector_id) AS "
+        "connectors, COALESCE(MAX(cmr.power_kw_milli), 0) AS max_power_kw_milli FROM "
+        "customers cms LEFT JOIN sessions cmx ON cmx.customer_id = cms.id AND "
+        "cmx.status = 'completed' AND cmx.ended_at >= ? AND cmx.ended_at < ? LEFT JOIN "
+        "meter_readings cmr ON cmr.session_id = cmx.id GROUP BY credit_band ORDER BY "
+        "customers DESC, credit_band",
+        start, end, rows_key="bands", key="credit_band", labels=CREDIT_BANDS,
+        ints=("customers", "sessions", "readings", "readings_with_power", "connectors",
+        "max_power_kw_milli"),
+        derived=(("readings_per_customer_milli", "avg_milli", "readings", "customers"),
+        ("powered_reading_permille", "permille", "readings_with_power", "readings"),
+        SESSION_SHARE), totals=("customers", "sessions", "readings"))

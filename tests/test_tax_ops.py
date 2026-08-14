@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json, completed_session
+from conftest import ACTOR, DECEMBER, cli_json, completed_session
 from voltline.domain import tax_ops
 from voltline.errors import StateError, ValidationError
 from voltline.specs import get_entity
@@ -182,7 +182,7 @@ def test_summary_due_report(conn: sqlite3.Connection, network: dict[str, Record]
     assert summary["tax_outstanding_cents"] == 133
     due = tax_ops.filings_due(conn, date(2027, 1, 25), within_days=10)
     assert due["due_count"] == 1 and due["tax_cents"] == 133
-    report = tax_ops.tax_report(conn, date(2026, 12, 1), date(2026, 12, 31))
+    report = tax_ops.tax_report(conn, *DECEMBER)
     assert report["filings"] == 1
     assert report["effective_rate_permille"] == 140
 

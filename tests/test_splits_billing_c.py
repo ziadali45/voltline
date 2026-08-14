@@ -85,8 +85,7 @@ def test_rab14_age_band(conn: sqlite3.Connection, network: dict[str, Record]) ->
         records=3, total_amount_cents=212018, count=4, zero='7_to_29d')
 
 def test_is13_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'invoice',
-        {'status': 'draft', 'period_start': '2026-12-12', 'tax_bps': 20},
+    make_many(conn, 'invoice', {'status': 'draft', 'period_start': '2026-12-12', 'tax_bps': 20},
         {'status': 'draft', 'period_start': '2026-12-13', 'tax_bps': 540},
         {'status': 'issued', 'period_start': '2026-12-14', 'tax_bps': 2560},
         {'status': 'issued', 'period_start': '2026-11-17', 'tax_bps': 2560},
@@ -99,8 +98,7 @@ def test_is13_status(conn: sqlite3.Connection, network: dict[str, Record]) -> No
         records=3, total_tax_bps=3120, count=5, zero='paid')
 
 def test_itbb19_tax_bps_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'invoice',
-        {'tax_bps': 999, 'period_start': '2026-12-13', 'status': 'issued'},
+    make_many(conn, 'invoice', {'tax_bps': 999, 'period_start': '2026-12-13', 'status': 'issued'},
         {'tax_bps': 3300, 'period_start': '2026-12-14', 'status': 'draft'},
         {'tax_bps': 3500, 'period_start': '2026-12-15', 'status': 'issued'},
         {'tax_bps': 3500, 'period_start': '2026-11-18', 'status': 'issued'},

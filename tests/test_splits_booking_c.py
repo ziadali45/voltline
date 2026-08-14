@@ -12,8 +12,7 @@ from voltline.store import Record
 
 def test_mrab21_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     mrab21_session = completed_session(conn, network, day=9)
-    make_many(conn, 'meter_reading',
-        {'recorded_at': '2026-12-27T10:00:00Z', 'meter_mwh': 3000004},
+    make_many(conn, 'meter_reading', {'recorded_at': '2026-12-27T10:00:00Z', 'meter_mwh': 3000004},
         {'recorded_at': '2026-12-26T11:00:00Z', 'meter_mwh': 6000008},
         {'recorded_at': '2026-11-19T12:00:00Z', 'meter_mwh': 150000012},
         session_id=rid(mrab21_session))

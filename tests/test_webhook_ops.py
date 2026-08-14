@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import webhook_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -141,8 +141,7 @@ def test_webhook_report(conn: sqlite3.Connection) -> None:
     webhook_ops.record_attempt(
         conn, rid(delivery), actor=ACTOR, response_status=200, at=AT)
     _queued(conn, subscription, ref="session:43")
-    report = webhook_ops.webhook_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+    report = webhook_ops.webhook_report( conn, *DECEMBER)
     assert report["deliveries"] == 2
     assert report["by_event"] == {"session.completed": 2}
     assert report["delivery_permille"] == 1000

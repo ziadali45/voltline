@@ -233,8 +233,7 @@ def sla_report(conn: sqlite3.Connection, at: datetime | None = None,
             "breached_count": len(breached), "due_soon_count": len(due_soon)}
 
 
-def ticket_report(conn: sqlite3.Connection, start: date,
-                  end: date) -> Record:
+def ticket_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Ticket volume and responsiveness for cases opened in a period."""
     bounds = period_bounds(start, end)
     rows = conn.execute(

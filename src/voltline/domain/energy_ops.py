@@ -17,10 +17,10 @@ from voltline.domain.common import (
     as_str,
     insert,
     load,
-    require_status,
     require_text,
-    transition,
+    sweep_due,
 )
+from voltline.domain.family import load_in_status, move_record, refuse_when
 from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, validate_window
@@ -32,14 +32,12 @@ def install_storage_unit(conn: sqlite3.Connection, *, actor: str, site_id: int,
                          installed_on: date | None = None,
                          serial: str | None = None) -> Record:
     """Register a battery in commissioning; it dispatches once online."""
-    if max_discharge_kw > capacity_kwh * 4:
-        raise ValidationError(
-            f"discharge {max_discharge_kw} kW is implausible for a"
-            f" {capacity_kwh} kWh unit", code="implausible_discharge")
+    refuse_when(max_discharge_kw > capacity_kwh * 4,
+                f"discharge {max_discharge_kw} kW is implausible for a {capacity_kwh} kWh unit",
+                code="implausible_discharge", error=ValidationError)
     with transaction(conn):
-        host_site = load(conn, "site", site_id)
-        require_status(host_site, "site", ("planned", "active", "maintenance"),
-                       "install storage at")
+        load_in_status(conn, "site", site_id, ("planned", "active", "maintenance"),
+                    verb="install storage at")
         return insert(conn, "storage_unit", actor, site_id=site_id, name=name,
             chemistry=chemistry, capacity_kwh=capacity_kwh,
             max_discharge_kw=max_discharge_kw, status="commissioning",
@@ -49,9 +47,8 @@ def install_storage_unit(conn: sqlite3.Connection, *, actor: str, site_id: int,
 
 
 def commission_storage_unit(conn: sqlite3.Connection, unit_id: int, *, actor: str) -> Record:
-    return transition(conn, "storage_unit", unit_id, target="online",
-                      actor=actor, allowed=("commissioning", "offline"),
-                      verb="commission storage")
+    return move_record(conn, "storage_unit", unit_id, actor, ("commissioning", "offline"), "online",
+                verb="commission storage")
 
 
 def take_storage_offline(conn: sqlite3.Connection, unit_id: int, *, actor: str) -> Record:
@@ -64,22 +61,19 @@ def take_storage_offline(conn: sqlite3.Connection, unit_id: int, *, actor: str) 
             raise ConflictError(
                 f"dispatch {int(running['id'])} is running on unit {unit_id}",
                 code="dispatch_running")
-        return transition(conn, "storage_unit", unit_id, target="offline",
-                          actor=actor, allowed=("online",),
-                          verb="take storage offline")
+        return move_record(conn, "storage_unit", unit_id, actor, ("online",), "offline",
+                    verb="take storage offline")
 
 
 def decommission_storage_unit(conn: sqlite3.Connection, unit_id: int, *, actor: str) -> Record:
     """Decommission a drained unit; stored energy must go somewhere first."""
     with transaction(conn):
-        unit = load(conn, "storage_unit", unit_id)
-        require_status(unit, "storage_unit", ("commissioning", "online", "offline"),
-                       "decommission storage")
+        unit = load_in_status(conn, "storage_unit", unit_id, ("commissioning", "online", "offline"),
+                    verb="decommission storage")
         charge_pct = as_int(unit, "state_of_charge_pct")
-        if charge_pct > 5:
-            raise ConflictError(
-                f"unit {unit_id} still holds {charge_pct}% charge;"
-                " discharge before decommissioning", code="storage_not_drained")
+        refuse_when(charge_pct > 5,
+                    f"unit {unit_id} still holds {charge_pct}% charge; discharge before"
+                    " decommissioning", code="storage_not_drained", error=ConflictError)
         return apply(conn, "storage_unit", unit_id, actor, status="decommissioned")
 
 
@@ -90,14 +84,12 @@ def set_state_of_charge(conn: sqlite3.Connection, unit_id: int, *, actor: str,
     This is a measurement correction, not a dispatch: it refuses on a
     decommissioned unit and outside 0..100 instead of clamping.
     """
-    if not 0 <= state_of_charge_pct <= 100:
-        raise ValidationError(
-            f"state of charge {state_of_charge_pct} outside 0..100",
-            code="bad_state_of_charge")
+    refuse_when(not (0 <= state_of_charge_pct <= 100),
+                f"state of charge {state_of_charge_pct} outside 0..100", code="bad_state_of_charge",
+                error=ValidationError)
     with transaction(conn):
-        unit = load(conn, "storage_unit", unit_id)
-        require_status(unit, "storage_unit", ("commissioning", "online", "offline"),
-                       "measure state of charge on")
+        load_in_status(conn, "storage_unit", unit_id, ("commissioning", "online", "offline"),
+                    verb="measure state of charge on")
         return apply(conn, "storage_unit", unit_id, actor, state_of_charge_pct=state_of_charge_pct)
 
 
@@ -112,21 +104,18 @@ def schedule_dispatch(conn: sqlite3.Connection, *, actor: str,
     grid energy the battery cannot deliver.
     """
     validate_window(starts_at, ends_at)
-    if planned_energy_mwh <= 0:
-        raise ValidationError("planned dispatch energy must be positive",
-                              code="bad_dispatch_energy")
+    refuse_when(planned_energy_mwh <= 0, "planned dispatch energy must be positive",
+                code="bad_dispatch_energy", error=ValidationError)
     with transaction(conn):
-        unit = load(conn, "storage_unit", storage_unit_id)
-        require_status(unit, "storage_unit", ("online",), "dispatch")
+        unit = load_in_status(conn, "storage_unit", storage_unit_id, ("online",),
+                    verb="dispatch")
         window_hours_milli = int(
             (ends_at - starts_at).total_seconds() * 1000 // 3600)
         deliverable_mwh = as_int(unit, "max_discharge_kw") \
             * window_hours_milli * 1000
-        if planned_energy_mwh > deliverable_mwh:
-            raise ConflictError(
-                f"planned {planned_energy_mwh} mWh exceeds deliverable"
-                f" {deliverable_mwh} mWh in the window",
-                code="dispatch_beyond_rating")
+        refuse_when(planned_energy_mwh > deliverable_mwh,
+                    f"planned {planned_energy_mwh} mWh exceeds deliverable {deliverable_mwh} mWh"
+                    " in the window", code="dispatch_beyond_rating", error=ConflictError)
         overlap = conn.execute(
             "SELECT id FROM storage_dispatches WHERE storage_unit_id = ?"
             " AND status IN ('scheduled', 'running')"
@@ -145,13 +134,13 @@ def schedule_dispatch(conn: sqlite3.Connection, *, actor: str,
 
 
 def start_dispatch(conn: sqlite3.Connection, dispatch_id: int, *, actor: str) -> Record:
-    return transition(conn, "storage_dispatch", dispatch_id, target="running",
-                      actor=actor, allowed=("scheduled",), verb="start dispatch")
+    return move_record(conn, "storage_dispatch", dispatch_id, actor, ("scheduled",), "running",
+                verb="start dispatch")
 
 
 def cancel_dispatch(conn: sqlite3.Connection, dispatch_id: int, *, actor: str) -> Record:
-    return transition(conn, "storage_dispatch", dispatch_id, target="cancelled",
-                      actor=actor, allowed=("scheduled",), verb="cancel dispatch")
+    return move_record(conn, "storage_dispatch", dispatch_id, actor, ("scheduled",), "cancelled",
+                verb="cancel dispatch")
 
 
 def complete_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
@@ -164,14 +153,12 @@ def complete_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
     clamping, because a dispatch that over-drains is a metering or
     planning error the operator must see.
     """
-    if delivered_energy_mwh < 0 or revenue_cents < 0:
-        raise ValidationError(
-            "delivered energy and revenue must not be negative",
-            code="bad_dispatch_outcome")
+    refuse_when(delivered_energy_mwh < 0 or revenue_cents < 0,
+                "delivered energy and revenue must not be negative", code="bad_dispatch_outcome",
+                error=ValidationError)
     with transaction(conn):
-        dispatch = load(conn, "storage_dispatch", dispatch_id)
-        require_status(dispatch, "storage_dispatch",
-                       ("scheduled", "running"), "complete dispatch")
+        dispatch = load_in_status(conn, "storage_dispatch", dispatch_id, ("scheduled", "running"),
+                    verb="complete dispatch")
         unit_id = as_int(dispatch, "storage_unit_id")
         unit = load(conn, "storage_unit", unit_id)
         capacity_mwh = as_int(unit, "capacity_kwh") * 1_000_000
@@ -181,10 +168,9 @@ def complete_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
             resulting_pct = current_pct - delta_pct
         else:
             resulting_pct = current_pct + delta_pct
-        if not 0 <= resulting_pct <= 100:
-            raise ConflictError(
-                f"dispatch {dispatch_id} would move unit {unit_id} to"
-                f" {resulting_pct}% charge", code="dispatch_overruns_charge")
+        refuse_when(not (0 <= resulting_pct <= 100),
+                    f"dispatch {dispatch_id} would move unit {unit_id} to {resulting_pct}% charge",
+                    code="dispatch_overruns_charge", error=ConflictError)
         apply(conn, "storage_unit", unit_id, actor,
               state_of_charge_pct=resulting_pct)
         return apply(conn, "storage_dispatch", dispatch_id, actor,
@@ -193,9 +179,9 @@ def complete_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
 
 
 def fail_dispatch(conn: sqlite3.Connection, dispatch_id: int, *, actor: str) -> Record:
-    return transition(conn, "storage_dispatch", dispatch_id, target="failed",
-                      actor=actor, allowed=("scheduled", "running"),
-                      verb="fail dispatch")
+    return move_record(conn, "storage_dispatch", dispatch_id, actor, ("scheduled", "running"),
+                "failed",
+                verb="fail dispatch")
 
 
 def register_certificate(conn: sqlite3.Connection, *, actor: str,
@@ -204,18 +190,14 @@ def register_certificate(conn: sqlite3.Connection, *, actor: str,
                          energy_mwh: int,
                          registry: str | None = None) -> Record:
     """Register an issued certificate against a site and period."""
-    if period_end < period_start:
-        raise ValidationError(
-            f"certificate period {period_start}..{period_end} is inverted",
-            code="certificate_period")
-    if energy_mwh <= 0:
-        raise ValidationError("certificate energy must be positive",
-                              code="bad_certificate_energy")
+    refuse_when(period_end < period_start,
+                f"certificate period {period_start}..{period_end} is inverted",
+                code="certificate_period", error=ValidationError)
+    refuse_when(energy_mwh <= 0, "certificate energy must be positive",
+                code="bad_certificate_energy", error=ValidationError)
     with transaction(conn):
-        certificate_site = load(conn, "site", site_id)
-        require_status(certificate_site, "site",
-                       ("planned", "active", "maintenance"),
-                       "register certificates for")
+        load_in_status(conn, "site", site_id, ("planned", "active", "maintenance"),
+                    verb="register certificates for")
         return insert(conn, "renewable_certificate", actor, site_id=site_id,
             source=source, serial=serial, registry=registry,
             period_start=period_start.isoformat(),
@@ -227,9 +209,8 @@ def retire_certificate(conn: sqlite3.Connection, certificate_id: int, *,
                        actor: str, retired_on: date) -> Record:
     """Retire a certificate against sales in its own period."""
     with transaction(conn):
-        certificate = load(conn, "renewable_certificate", certificate_id)
-        require_status(certificate, "renewable_certificate", ("issued",),
-                       "retire certificate")
+        certificate = load_in_status(conn, "renewable_certificate", certificate_id, ("issued",),
+                    verb="retire certificate")
         if retired_on.isoformat() < as_str(certificate, "period_start"):
             raise ConflictError(
                 f"certificate {certificate_id} retired {retired_on} before"
@@ -244,10 +225,10 @@ def transfer_certificate(conn: sqlite3.Connection, certificate_id: int, *,
     """Transfer an issued certificate to another holder, named on record."""
     transferred_to = require_text(
         transferred_to, 'transfer needs a named recipient', code='certificate_recipient_required')
-    return transition(conn, "renewable_certificate", certificate_id,
-                      target="transferred", actor=actor, allowed=("issued",),
-                      verb="transfer certificate",
-                      transferred_to=transferred_to)
+    return move_record(conn, "renewable_certificate", certificate_id, actor, ("issued",),
+                "transferred",
+                verb="transfer certificate",
+                transferred_to=transferred_to)
 
 
 def sweep_expired_certificates(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
@@ -257,18 +238,12 @@ def sweep_expired_certificates(conn: sqlite3.Connection, *, actor: str, today: d
     arrears), so only certificates still issued a full period later
     are swept: period_end more than 90 days before today.
     """
-    cert_cutoff = (today - timedelta(days=90)).isoformat()
-    certs_expired = 0
-    with transaction(conn):
-        stale_certs = conn.execute(
-            "SELECT id FROM renewable_certificates WHERE status = 'issued'"
-            " AND period_end < ? ORDER BY id", (cert_cutoff,)).fetchall()
-        for stale_cert in stale_certs:
-            apply(conn, "renewable_certificate", int(stale_cert["id"]), actor,
-                  status="expired")
-            certs_expired += 1
-    return {"today": today.isoformat(), "expired": certs_expired,
-            "cutoff_period_end": cert_cutoff}
+    cert_cutoff = today - timedelta(days=90)
+    ids = sweep_due(conn, "renewable_certificate", actor=actor,
+                    date_field="period_end", before=cert_cutoff,
+                    from_statuses=("issued",), target="expired")
+    return {"today": today.isoformat(), "expired": len(ids),
+            "cutoff_period_end": cert_cutoff.isoformat()}
 
 
 def certificate_coverage(conn: sqlite3.Connection, site_id: int, period_start: date,

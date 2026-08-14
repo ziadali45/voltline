@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
-from voltline.domain.common import as_int, bump, count_by, period_pair, permille_of
+from voltline.domain.common import as_int, bump, count_by, period_pair, permille_of, totals_of
 from voltline.errors import ValidationError
 from voltline.money import bps_of, round_ratio
 from voltline.store import Record
@@ -52,7 +52,7 @@ def invoice_tax_reconciliation(conn: sqlite3.Connection, invoice_start: date,
         bump(entry, "sessions", int(row["sessions"]))
         for tax_field in ("subtotal_cents", "tax_cents", "total_cents",
                           "paid_cents", "session_tax_cents"):
-            entry[tax_field] = as_int(entry, tax_field) + int(row[tax_field])
+            bump(entry, tax_field, int(row[tax_field]))
         entry["outstanding_cents"] = (as_int(entry, "outstanding_cents")
                                       + int(row["total_cents"])
                                       - int(row["paid_cents"]))
@@ -61,13 +61,10 @@ def invoice_tax_reconciliation(conn: sqlite3.Connection, invoice_start: date,
     for entry in ordered:
         entry["variance_cents"] = (as_int(entry, "tax_cents")
                                    - as_int(entry, "expected_tax_cents"))
-    tax_totals = dict.fromkeys(
-        ("invoices", "subtotal_cents", "tax_cents", "total_cents",
-         "session_tax_cents", "expected_tax_cents", "variance_cents",
-         "outstanding_cents"), 0)
-    for rate_entry in ordered:
-        for total_key in tax_totals:
-            tax_totals[total_key] += as_int(rate_entry, total_key)
+    tax_totals = totals_of(ordered, (
+        "invoices", "subtotal_cents", "tax_cents", "total_cents",
+        "session_tax_cents", "expected_tax_cents", "variance_cents",
+        "outstanding_cents"))
     return {
         "period": period_pair(invoice_start, invoice_end),
         "by_tax_bps": ordered, "status_counts": invoice_status_counts,

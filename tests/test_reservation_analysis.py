@@ -18,8 +18,7 @@ def test_duration_bands(conn: sqlite3.Connection, network: dict[str, Record]) ->
     seeded_booking(conn, network, network["customer"], datetime(2026, 12, 20, 13, tzinfo=UTC),
                    datetime(2026, 12, 20, 14, tzinfo=UTC),
                    status="completed", hold_fee=100)
-    seeded_booking(conn, network, network["customer"],
-                   datetime(2026, 12, 21, 13, tzinfo=UTC),
+    seeded_booking(conn, network, network["customer"], datetime(2026, 12, 21, 13, tzinfo=UTC),
                    datetime(2026, 12, 21, 13, 20, tzinfo=UTC),
                    status="cancelled", hold_fee=50)
     report = reservation_analysis.duration_bands(conn, *DEC)

@@ -13,7 +13,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain import common
-from voltline.domain.common import as_int, band_rows, period_pair, permille_of, typed_row
+from voltline.domain.common import as_int, band_rows, period_pair, permille_of, rows_sum, typed_row
 from voltline.money import average_milli, average_milli_or_zero, average_or_zero, round_ratio
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -41,7 +41,7 @@ def standard_mix(conn: sqlite3.Connection, std_start: date, std_end: date) -> Re
         " AND vsess.ended_at >= ? AND vsess.ended_at < ?"
         " GROUP BY standard ORDER BY vehicles DESC, standard", std_bounds).fetchall()
     std_rows: list[Record] = []
-    vehicle_total = sum(int(r["vehicles"]) for r in std_source)
+    vehicle_total = rows_sum(std_source, "vehicles")
     for std_row in std_source:
         std_entry = typed_row(
             std_row, ints=("vehicles", "customers", "battery_kwh",
@@ -85,7 +85,7 @@ def capacity_bands(conn: sqlite3.Connection, cap_start: date, cap_end: date) -> 
         " ON csess.vehicle_id = vc.id AND csess.status = 'completed'"
         " AND csess.ended_at >= ? AND csess.ended_at < ?"
         " GROUP BY capacity_band", cap_bounds).fetchall()
-    cap_vehicle_total = sum(int(r["vehicles"]) for r in cap_source)
+    cap_vehicle_total = rows_sum(cap_source, "vehicles")
     capacity_rows = band_rows(cap_source, key="capacity_band",
                               labels=("unknown", "under_40", "40_to_59", "60_to_79", "80_plus"),
                               ints=("vehicles", "customers", "battery_kwh",
@@ -237,7 +237,7 @@ def charge_capability(conn: sqlite3.Connection, capab_start: date,
         " COALESCE(MAX(kc.max_power_kw), 0) AS peak_connector_kw,"
         " COALESCE(SUM(kc.max_power_kw >= 150), 0) AS fast_connectors"
         " FROM connectors kc").fetchone()
-    capab_total = sum(int(r["vehicles"]) for r in capab_source)
+    capab_total = rows_sum(capab_source, "vehicles")
     capab_rows = band_rows(capab_source, key="capability_band",
                            labels=("unknown", "under_50", "50_to_99", "100_to_149", "150_plus"),
                            ints=("vehicles", "sessions", "energy_mwh", "revenue_cents"))

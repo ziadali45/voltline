@@ -15,15 +15,15 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
+    grouped_counts,
     insert,
     load,
     permille_of,
     require_positive_cents,
-    require_status,
     require_text,
+    rows_total,
 )
-from voltline.errors import StateError, ValidationError
+from voltline.domain.family import load_in_status, period_trend, refuse_invalid, refuse_when
 from voltline.money import round_ratio
 from voltline.store import Record, transaction
 
@@ -40,12 +40,9 @@ def register_asset(conn: sqlite3.Connection, *, actor: str,
                                      "an asset says what it is",
                                      code="blank_description")
     require_positive_cents(cost_cents, "cost")
-    if life_months < 1:
-        raise ValidationError("useful life is at least one month",
-                              code="bad_life_months")
-    if not 0 <= residual_cents < cost_cents:
-        raise ValidationError("residual must be below cost",
-                              code="bad_residual")
+    refuse_invalid(life_months < 1, "useful life is at least one month", code="bad_life_months")
+    refuse_invalid(not (0 <= residual_cents < cost_cents), "residual must be below cost",
+                code="bad_residual")
     with transaction(conn):
         asset_site_id = None
         if site_id is not None:
@@ -54,8 +51,7 @@ def register_asset(conn: sqlite3.Connection, *, actor: str,
         return insert(conn, "fixed_asset", actor, site_id=asset_site_id,
                       status="in_service", asset_tag=tag,
                       description=asset_description,
-                      cost_cents=cost_cents,
-                      residual_cents=residual_cents,
+                      cost_cents=cost_cents, residual_cents=residual_cents,
                       life_months=life_months,
                       in_service_on=in_service_on.isoformat(),
                       accumulated_cents=0, months_posted=0)
@@ -80,20 +76,16 @@ def monthly_charge(asset: Record) -> int:
 def post_depreciation(conn: sqlite3.Connection, asset_id: int, *,
                       actor: str, period_month: date) -> Record:
     """Post one month of depreciation for an asset in service."""
-    if period_month.day != 1:
-        raise ValidationError("period_month is the first of the month",
-                              code="bad_period_month")
+    refuse_invalid(period_month.day != 1, "period_month is the first of the month",
+                code="bad_period_month")
     with transaction(conn):
-        asset = load(conn, "fixed_asset", asset_id)
-        require_status(asset, "fixed_asset", ("in_service", "impaired"), "depreciate")
-        if period_month.isoformat() < str(asset["in_service_on"])[:8] + "01":
-            raise ValidationError("cannot depreciate before in-service",
-                                  code="before_in_service")
+        asset = load_in_status(conn, "fixed_asset", asset_id, ("in_service", "impaired"),
+                               verb="depreciate")
+        refuse_invalid(period_month.isoformat() < str(asset["in_service_on"])[:8] + "01",
+                    "cannot depreciate before in-service", code="before_in_service")
         charge = monthly_charge(asset)
-        if charge == 0 and as_int(asset, "months_posted") \
-                >= as_int(asset, "life_months"):
-            raise StateError(f"asset {asset_id} is fully depreciated",
-                             code="fully_depreciated")
+        refuse_when(charge == 0 and as_int(asset, "months_posted") >= as_int(asset, "life_months"),
+                    f"asset {asset_id} is fully depreciated", code="fully_depreciated")
         accumulated = as_int(asset, "accumulated_cents") + charge
         run = insert(conn, "depreciation_run", actor,
                      fixed_asset_id=asset_id, status="posted",
@@ -112,12 +104,11 @@ def impair_asset(conn: sqlite3.Connection, asset_id: int, *, actor: str,
     """Write an asset down when its recoverable value falls."""
     require_positive_cents(write_down_cents, "write-down")
     with transaction(conn):
-        asset = load(conn, "fixed_asset", asset_id)
-        require_status(asset, "fixed_asset", ("in_service", "impaired"), "impair")
+        asset = load_in_status(conn, "fixed_asset", asset_id, ("in_service", "impaired"),
+                               verb="impair")
         floor = as_int(asset, "residual_cents")
-        if _book_value(asset) - write_down_cents < floor:
-            raise ValidationError("write-down would breach residual value",
-                                  code="write_down_below_residual")
+        refuse_invalid(_book_value(asset) - write_down_cents < floor,
+                    "write-down would breach residual value", code="write_down_below_residual")
         return apply(conn, "fixed_asset", asset_id, actor,
                      status="impaired",
                      accumulated_cents=as_int(asset, "accumulated_cents")
@@ -128,12 +119,10 @@ def dispose_asset(conn: sqlite3.Connection, asset_id: int, *,
                   actor: str, disposed_on: date, proceeds_cents: int,
                   buyer: str | None = None) -> Record:
     """Dispose of an asset, recording gain or loss on book value."""
-    if proceeds_cents < 0:
-        raise ValidationError("proceeds must not be negative",
-                              code="bad_proceeds")
+    refuse_invalid(proceeds_cents < 0, "proceeds must not be negative", code="bad_proceeds")
     with transaction(conn):
-        asset = load(conn, "fixed_asset", asset_id)
-        require_status(asset, "fixed_asset", ("in_service", "impaired"), "dispose")
+        asset = load_in_status(conn, "fixed_asset", asset_id, ("in_service", "impaired"),
+                               verb="dispose")
         book = _book_value(asset)
         disposal = insert(conn, "asset_disposal", actor,
                           fixed_asset_id=asset_id, status="recorded",
@@ -170,36 +159,47 @@ def asset_summary(conn: sqlite3.Connection, asset_id: int) -> Record:
 def register_summary(conn: sqlite3.Connection) -> Record:
     """The whole register: cost, accumulated and book value."""
     assets = conn.execute(
-        "SELECT status, cost_cents, accumulated_cents FROM fixed_assets"
-    ).fetchall()
+        "SELECT status, COUNT(*) AS n, SUM(cost_cents) AS cost,"
+        " SUM(accumulated_cents) AS accumulated"
+        " FROM fixed_assets GROUP BY status").fetchall()
     live = [row for row in assets if row["status"] != "disposed"]
-    cost = sum(int(row["cost_cents"]) for row in live)
-    accumulated = sum(int(row["accumulated_cents"]) for row in live)
-    return {"assets": len(assets),
-            "by_status": count_by(row["status"] for row in assets),
-            "live_assets": len(live), "cost_cents": cost,
+    cost = sum(int(row["cost"]) for row in live)
+    accumulated = sum(int(row["accumulated"]) for row in live)
+    return {"assets": rows_total(assets),
+            "by_status": grouped_counts(assets),
+            "live_assets": rows_total(live),
+            "cost_cents": cost,
             "accumulated_cents": accumulated,
             "book_value_cents": cost - accumulated,
             "depreciated_permille": permille_of(accumulated, cost)
             if cost else None}
 
 
-def asset_report(conn: sqlite3.Connection, start: date,
-                 end: date) -> Record:
+def asset_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Depreciation posted and disposals recorded in a period."""
-    period = checked_period(start, end)
+    asset_period = checked_period(start, end)
     runs = conn.execute(
-        "SELECT charge_cents FROM depreciation_runs"
-        " WHERE period_month >= ? AND period_month <= ?",
-        (start.isoformat(), end.isoformat())).fetchall()
+        "SELECT COUNT(*) AS n," " COALESCE(SUM(charge_cents), 0) AS cents"
+        " FROM depreciation_runs WHERE period_month >= ?"
+        " AND period_month <= ?",
+        (start.isoformat(), end.isoformat())).fetchone()
     disposals = conn.execute(
-        "SELECT proceeds_cents, gain_loss_cents FROM asset_disposals"
-        " WHERE disposed_on >= ? AND disposed_on <= ?",
-        (start.isoformat(), end.isoformat())).fetchall()
-    return {"period": period, "runs": len(runs),
-            "charge_cents": sum(int(row["charge_cents"]) for row in runs),
-            "disposals": len(disposals),
-            "proceeds_cents": sum(int(row["proceeds_cents"])
-                                  for row in disposals),
-            "gain_loss_cents": sum(int(row["gain_loss_cents"])
-                                   for row in disposals)}
+        "SELECT COUNT(*) AS n," " COALESCE(SUM(proceeds_cents), 0) AS proceeds,"
+        " COALESCE(SUM(gain_loss_cents), 0) AS gain_loss"
+        " FROM asset_disposals WHERE disposed_on >= ?"
+        " AND disposed_on <= ?",
+        (start.isoformat(), end.isoformat())).fetchone()
+    return {"period": asset_period, "runs": int(runs["n"]),
+            "charge_cents": int(runs["cents"]),
+            "disposals": int(disposals["n"]),
+            "proceeds_cents": int(disposals["proceeds"]),
+            "gain_loss_cents": int(disposals["gain_loss"])}
+
+
+def asset_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Asset trend against the previous equal period.
+
+    The asset metrics for ``start``..``end`` beside the equal
+    window before it, one delta per asset metric.
+    """
+    return period_trend(conn, start, end, asset_report)

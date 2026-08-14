@@ -39,10 +39,8 @@ CORRECTIVE_ACTION = entity(
     "corrective_action", "corrective_actions",
     "One corrective action arising from an incident investigation.",
     ref_to("safety_incident"), text("action", required=True, max_length=1000),
-    text("owner", required=True, max_length=120),
-    status(ACTION_STATUSES, "open"),
-    day("due_on", required=True, indexed=True),
-    day("done_on", protected=True),
+    text("owner", required=True, max_length=120), status(ACTION_STATUSES, "open"),
+    day("due_on", required=True, indexed=True), day("done_on", protected=True),
     text("evidence", max_length=1000, protected=True),
     text("verified_by", max_length=120, protected=True),
     day("verified_on", protected=True))

@@ -13,8 +13,7 @@ from voltline.store import Record, rid
 def test_campaign_status_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     draft_campaign = make_campaign(conn, name="Mix draft")
     rolling_campaign = make(conn, "firmware_campaign", name="Mix rolling",
-                            target_version="2.1.0", status="rolling",
-                            scheduled_for="2026-12-20")
+                            target_version="2.1.0", status="rolling", scheduled_for="2026-12-20")
     mix_point = make(conn, "charge_point", site_id=rid(network["site"]), serial="MIX-CP-2")
     make(conn, "campaign_target", campaign_id=rid(rolling_campaign),
          charge_point_id=rid(network["charge_point"]), status="updated")

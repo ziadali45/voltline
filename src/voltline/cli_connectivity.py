@@ -61,4 +61,7 @@ CONNECTIVITY_VERBS: tuple[Verb, ...] = (
     period_verb("remote-command", "report",
                 "command outcomes and outage burden for a period",
                 connectivity_ops.connectivity_report),
+    period_verb("remote-command", "trend",
+                "connectivity trend vs previous period",
+                connectivity_ops.connectivity_trend),
 )

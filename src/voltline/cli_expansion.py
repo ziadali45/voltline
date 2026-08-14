@@ -65,4 +65,7 @@ EXPANSION_VERBS: tuple[Verb, ...] = (
     period_verb("expansion-project", "report",
                 "pipeline, planned capacity and blocked gates",
                 expansion_ops.expansion_report),
+    period_verb("expansion-project", "trend",
+                "expansion trend vs previous period",
+                expansion_ops.expansion_trend),
 )

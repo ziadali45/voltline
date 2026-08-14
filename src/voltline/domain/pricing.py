@@ -50,7 +50,7 @@ class PriceBreakdown:
 def tariff_bands(conn: sqlite3.Connection, tariff_id: int) -> list[Record]:
     """All bands for one tariff, loaded once for report loops."""
     band_rows = conn.execute(
-        "SELECT * FROM tariff_bands WHERE tariff_id = ? ORDER BY id LIMIT 1000",
+        "SELECT * FROM tariff_bands WHERE tariff_id = ? ORDER BY id",
         (tariff_id,)).fetchall()
     return [dict(band_row) for band_row in band_rows]
 

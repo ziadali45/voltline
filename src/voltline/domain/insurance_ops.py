@@ -18,15 +18,20 @@ from voltline.domain.common import (
     as_int,
     as_str,
     checked_period,
-    count_by,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
     load,
     permille_of,
     refuse_if_exists,
+    require_choice,
     require_text,
+    rows_sum,
+    rows_total,
+    sweep_due,
 )
+from voltline.domain.family import refuse_invalid, refuse_when
 from voltline.errors import StateError, ValidationError
 from voltline.specs_insurance import COVER_KINDS
 from voltline.store import Record, transaction
@@ -45,15 +50,12 @@ def quote_policy(conn: sqlite3.Connection, *, actor: str, insurer: str,
     policy_number = require_text(policy_number,
                                  "a policy needs its number",
                                  code="blank_policy_number")
-    if cover_kind not in COVER_KINDS:
-        raise ValidationError(f"unknown cover kind {cover_kind!r}",
-                              code="bad_cover_kind")
-    if ends_on <= starts_on:
-        raise ValidationError(f"policy ends {ends_on} no later than it "
-                              f"starts {starts_on}", code="bad_policy_term")
-    if min(sum_insured_cents, annual_premium_cents, excess_cents) < 0:
-        raise ValidationError("insured sum, premium and excess must not be "
-                              "negative", code="bad_policy_amount")
+    require_choice(cover_kind, COVER_KINDS, "cover kind", code="bad_cover_kind")
+    refuse_invalid(ends_on <= starts_on,
+                   f"policy ends {ends_on} no later than it starts {starts_on}",
+                code="bad_policy_term")
+    refuse_invalid(min(sum_insured_cents, annual_premium_cents, excess_cents) < 0,
+                "insured sum, premium and excess must not be negative", code="bad_policy_amount")
     if excess_cents >= sum_insured_cents and sum_insured_cents:
         raise ValidationError("an excess at or above the sum insured covers "
                               "nothing", code="excess_too_high")
@@ -77,9 +79,8 @@ def quote_policy(conn: sqlite3.Connection, *, actor: str, insurer: str,
 def activate_policy(conn: sqlite3.Connection, policy_id: int, *,
                     actor: str, instalments: int = 12) -> Record:
     """Activate cover and split the premium into monthly instalments."""
-    if not 1 <= instalments <= 12:
-        raise ValidationError("premium instalments must be 1..12",
-                              code="bad_instalments")
+    refuse_invalid(not (1 <= instalments <= 12), "premium instalments must be 1..12",
+                code="bad_instalments")
     with transaction(conn):
         policy = load(conn, "insurance_policy", policy_id)
         if as_str(policy, "status") != "quoted":
@@ -118,13 +119,9 @@ def pay_premium(conn: sqlite3.Connection, instalment_id: int, *, actor: str,
 def sweep_premiums(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Flag overdue premiums and lapse policies two instalments behind."""
     with transaction(conn):
-        overdue = conn.execute(
-            "SELECT id, insurance_policy_id FROM premium_instalments"
-            " WHERE status = 'due' AND due_on < ?",
-            (today.isoformat(),)).fetchall()
-        for row in overdue:
-            apply(conn, "premium_instalment", int(row["id"]), actor,
-                  status="overdue")
+        overdue = sweep_due(conn, "premium_instalment", actor=actor,
+                            date_field="due_on", before=today,
+                            from_statuses=("due",), target="overdue")
         lapsed: list[int] = []
         behind = conn.execute(
             "SELECT insurance_policy_id, COUNT(*) AS n"
@@ -165,12 +162,9 @@ def report_claim(conn: sqlite3.Connection, policy_id: int, *, actor: str,
     """Report a claim, checking the incident sits inside the term."""
     description = require_text(description, "a claim describes the loss",
                                code="blank_description")
-    if claimed_cents <= 0:
-        raise ValidationError("claimed amount must be positive",
-                              code="bad_claim_amount")
-    if reported_on < incident_on:
-        raise ValidationError("a claim cannot be reported before the "
-                              "incident", code="reported_before_incident")
+    refuse_invalid(claimed_cents <= 0, "claimed amount must be positive", code="bad_claim_amount")
+    refuse_invalid(reported_on < incident_on, "a claim cannot be reported before the incident",
+                code="reported_before_incident")
     with transaction(conn):
         policy = load(conn, "insurance_policy", policy_id)
         if as_str(policy, "status") not in ("active", "lapsed", "expired"):
@@ -197,9 +191,8 @@ def assess_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str,
     """Assess a claim, capping approval at sum insured less excess."""
     assessor = require_text(assessor, "assessment names its assessor",
                             code="blank_assessor")
-    if approved_cents < 0:
-        raise ValidationError("approved amount must not be negative",
-                              code="bad_claim_amount")
+    refuse_invalid(approved_cents < 0, "approved amount must not be negative",
+                   code="bad_claim_amount")
     with transaction(conn):
         claim = load(conn, "insurance_claim", claim_id)
         if as_str(claim, "status") not in ("reported", "assessing"):
@@ -212,11 +205,9 @@ def assess_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str,
             (as_int(policy, "id"),)).fetchone()
         headroom = as_int(policy, "sum_insured_cents") \
             - int(already_settled["n"]) - as_int(policy, "excess_cents")
-        if approved_cents > headroom:
-            raise StateError(
-                f"approval {approved_cents} exceeds remaining cover "
-                f"{headroom} cents (sum insured less settled claims and "
-                "excess)", code="approval_exceeds_cover")
+        refuse_when(approved_cents > headroom,
+                    f"approval {approved_cents} exceeds remaining cover {headroom} cents (sum"
+                    " insured less settled claims and excess)", code="approval_exceeds_cover")
         return apply(conn, "insurance_claim", claim_id, actor, status="approved", assessor=assessor,
                      approved_cents=approved_cents)
 
@@ -234,8 +225,7 @@ def settle_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str,
                      settled_on=settled_on.isoformat())
 
 
-def reject_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str,
-                 reason: str) -> Record:
+def reject_claim(conn: sqlite3.Connection, claim_id: int, *, actor: str, reason: str) -> Record:
     """Reject an open claim with the grounds recorded."""
     reason = require_text(reason, "rejecting a claim states its grounds",
                           code="blank_rejection")
@@ -274,8 +264,7 @@ def renewals_due(conn: sqlite3.Connection, today: date, *,
     renewals: list[Record] = []
     for row in rows:
         claims = conn.execute(
-            "SELECT COUNT(*) AS n,"
-            " COALESCE(SUM(settled_cents), 0) AS settled"
+            "SELECT COUNT(*) AS n," " COALESCE(SUM(settled_cents), 0) AS settled"
             " FROM insurance_claims WHERE insurance_policy_id = ?",
             (int(row["id"]),)).fetchone()
         renewals.append({
@@ -295,12 +284,13 @@ def renewals_due(conn: sqlite3.Connection, today: date, *,
 def insurance_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Premium, claims and loss ratio for incidents in a period."""
     claims = conn.execute(
-        "SELECT status, claimed_cents, settled_cents FROM insurance_claims"
-        " WHERE incident_on >= ? AND incident_on <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(claimed_cents) AS claimed,"
+        " COALESCE(SUM(settled_cents), 0) AS settled"
+        " FROM insurance_claims"
+        " WHERE incident_on >= ? AND incident_on <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
-    by_status = count_by(row["status"] for row in claims)
-    claimed = sum(int(row["claimed_cents"]) for row in claims)
-    settled = sum(int(row["settled_cents"] or 0) for row in claims)
+    claimed = rows_sum(claims, "claimed")
+    settled = rows_sum(claims, "settled")
     premiums = conn.execute(
         "SELECT COALESCE(SUM(amount_cents), 0) AS due,"
         " COALESCE(SUM(CASE WHEN status = 'paid' THEN amount_cents ELSE 0 END),"
@@ -308,7 +298,8 @@ def insurance_report(conn: sqlite3.Connection, start: date, end: date) -> Record
         " WHERE due_on >= ? AND due_on <= ?",
         (start.isoformat(), end.isoformat())).fetchone()
     premium_due = int(premiums["due"])
-    return {"period": checked_period(start, end), "claims": len(claims), "by_status": by_status,
+    return {"period": checked_period(start, end), "claims": rows_total(claims),
+            "by_status": grouped_counts(claims),
             "claimed_cents": claimed, "settled_cents": settled,
             "premium_due_cents": premium_due,
             "premium_paid_cents": int(premiums["paid"]),

@@ -14,8 +14,7 @@ TARGET_STATUSES = ("pending", "updating", "updated", "failed", "rolled_back")
 LOAD_EVENT = entity("load_event", "load_events",
     "A window during which a site's charging power is capped.",
     ref_to("site"), stamp("starts_at", required=True, indexed=True),
-    stamp("ends_at", required=True),
-    kw("cap_kw", required=True, minimum=0, maximum=100_000),
+    stamp("ends_at", required=True), kw("cap_kw", required=True, minimum=0, maximum=100_000),
     enum("reason", LOAD_REASONS, required=True),
     status(LOAD_STATUSES, "scheduled"))
 
@@ -31,10 +30,8 @@ FIRMWARE_CAMPAIGN = entity("firmware_campaign", "firmware_campaigns",
     "A staged firmware rollout to charge points.",
     text("name", required=True, unique=True, max_length=160),
     text("target_version", required=True, max_length=64),
-    status(CAMPAIGN_STATUSES, "draft"),
-    day("scheduled_for"),
-    text("notes", max_length=1000),
-    domain_writes_only=False)
+    status(CAMPAIGN_STATUSES, "draft"), day("scheduled_for"),
+    text("notes", max_length=1000), domain_writes_only=False)
 
 CAMPAIGN_TARGET = entity("campaign_target", "campaign_targets",
     "One charge point enrolled in a firmware campaign.",

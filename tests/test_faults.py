@@ -93,8 +93,7 @@ def test_fault_transition_guards(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     fault = faults.open_fault(
-        conn, actor=ACTOR, charge_point_id=rid(network["charge_point"]),
-        code="X", severity="low",
+        conn, actor=ACTOR, charge_point_id=rid(network["charge_point"]), code="X", severity="low",
     )
     with pytest.raises(StateError):
         faults.close_fault(conn, rid(fault), actor=ACTOR)
@@ -121,8 +120,7 @@ def test_maintenance_lifecycle(
     assert completed["actual_cost_cents"] == 18_500
     assert _status(conn, "charge_point", lifecycle_cp_id) == "online"
     with pytest.raises(StateError):
-        faults.complete_maintenance(conn, rid(job), actor=ACTOR,
-                                    actual_cost_cents=1)
+        faults.complete_maintenance(conn, rid(job), actor=ACTOR, actual_cost_cents=1)
 
 
 def test_maintenance_completion_with_open_blocking_fault(
@@ -136,8 +134,7 @@ def test_maintenance_completion_with_open_blocking_fault(
         scheduled_for=date(2026, 12, 26),
     )
     faults.start_maintenance(conn, rid(job), actor=ACTOR)
-    faults.complete_maintenance(conn, rid(job), actor=ACTOR,
-                                actual_cost_cents=100)
+    faults.complete_maintenance(conn, rid(job), actor=ACTOR, actual_cost_cents=100)
     assert _status(conn, "charge_point", completion_cp_id) == "faulted"
 
 
@@ -157,8 +154,7 @@ def test_maintenance_validation(
     cancelled_job = faults.cancel_maintenance(conn, rid(job), actor=ACTOR)
     assert cancelled_job["status"] == "cancelled"
     with pytest.raises(ValidationError):
-        faults.complete_maintenance(conn, rid(job), actor=ACTOR,
-                                    actual_cost_cents=-5)
+        faults.complete_maintenance(conn, rid(job), actor=ACTOR, actual_cost_cents=-5)
 
 
 def test_fault_age_minutes(network: dict[str, Record]) -> None:

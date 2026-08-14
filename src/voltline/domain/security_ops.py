@@ -15,7 +15,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -122,8 +122,7 @@ def complete_deployment(conn: sqlite3.Connection, deployment_id: int, *,
                       failure_reason=grounds)
 
 
-def verify_deployment(conn: sqlite3.Connection, deployment_id: int, *,
-                      actor: str) -> Record:
+def verify_deployment(conn: sqlite3.Connection, deployment_id: int, *, actor: str) -> Record:
     """Verify a deployment and mark its vulnerability fixed."""
     with transaction(conn):
         deployment = load(conn, "patch_deployment", deployment_id)
@@ -138,29 +137,30 @@ def verify_deployment(conn: sqlite3.Connection, deployment_id: int, *,
         return verified
 
 
-def vuln_summary(conn: sqlite3.Connection, vuln_id: int,
-                 today: date) -> Record:
+def vuln_summary(conn: sqlite3.Connection, vuln_id: int, today: date) -> Record:
     """One vulnerability: SLA position and rollout progress."""
     vuln = load(conn, "vulnerability", vuln_id)
     deployments = conn.execute(
-        "SELECT d.status FROM patch_deployments d"
+        "SELECT d.status AS status, COUNT(*) AS n"
+        " FROM patch_deployments d"
         " JOIN patch_releases p ON p.id = d.patch_release_id"
-        " WHERE p.vulnerability_id = ?", (vuln_id,)).fetchall()
-    verified = sum(1 for row in deployments
+        " WHERE p.vulnerability_id = ? GROUP BY d.status",
+        (vuln_id,)).fetchall()
+    total = sum(int(row["n"]) for row in deployments)
+    verified = sum(int(row["n"]) for row in deployments
                    if row["status"] == "verified")
     return {"vuln_id": vuln_id, "cve_id": vuln["cve_id"],
-            "severity": vuln["severity"], "status": vuln["status"],
-            "due_on": vuln["due_on"],
+            "severity": vuln["severity"],
+            "status": vuln["status"], "due_on": vuln["due_on"],
             "overdue": vuln["status"] in ("open", "mitigated")
             and str(vuln["due_on"]) < today.isoformat(),
-            "deployments": len(deployments), "deployments_by_status": count_by(row["status"]
-                                              for row in deployments),
-            "verified_permille": permille_of(verified, len(deployments))
-            if deployments else None}
+            "deployments": total,
+            "deployments_by_status": grouped_counts(deployments),
+            "verified_permille": permille_of(verified, total)
+            if total else None}
 
 
-def vulns_due(conn: sqlite3.Connection, today: date, *,
-              within_days: int = 14) -> Record:
+def vulns_due(conn: sqlite3.Connection, today: date, *, within_days: int = 14) -> Record:
     """Open vulnerabilities due inside the horizon, worst first."""
     vuln_horizon = horizon_after(today, within_days)
     rows = conn.execute(
@@ -176,23 +176,28 @@ def vulns_due(conn: sqlite3.Connection, today: date, *,
     return {**horizon_window(today, within_days), "due": due, "vuln_count": len(due)}
 
 
-def security_report(conn: sqlite3.Connection, start: date,
-                    end: date) -> Record:
+def security_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Vulnerabilities disclosed and deployments in a period."""
-    period = checked_period(start, end)
+    security_period = checked_period(start, end)
     vulns = conn.execute(
-        "SELECT severity, status FROM vulnerabilities"
-        " WHERE disclosed_on >= ? AND disclosed_on <= ?",
-        (start.isoformat(), end.isoformat())).fetchall()
+        "SELECT severity, status, COUNT(*) AS n" " FROM vulnerabilities"
+        " WHERE disclosed_on >= ? AND disclosed_on <= ?"
+        " GROUP BY severity, status", (start.isoformat(), end.isoformat())).fetchall()
     deployments = conn.execute(
-        "SELECT status FROM patch_deployments"
-        " WHERE scheduled_on >= ? AND scheduled_on <= ?",
-        (start.isoformat(), end.isoformat())).fetchall()
-    fixed = sum(1 for row in vulns if row["status"] == "fixed")
-    return {"period": period, "vulnerabilities": len(vulns),
-            "by_severity": count_by(row["severity"] for row in vulns),
-            "by_status": count_by(row["status"] for row in vulns),
-            "fixed_permille": permille_of(fixed, len(vulns))
-            if vulns else None,
-            "deployments": len(deployments), "deployments_by_status": count_by(row["status"]
-                                              for row in deployments)}
+        "SELECT status, COUNT(*) AS n FROM patch_deployments"
+        " WHERE scheduled_on >= ? AND scheduled_on <= ?"
+        " GROUP BY status", (start.isoformat(), end.isoformat())).fetchall()
+    fixed = sum(int(row["n"]) for row in vulns
+                if row["status"] == "fixed")
+    vuln_count = sum(int(row["n"]) for row in vulns)
+    by_severity: dict[str, int] = {}
+    by_status: dict[str, int] = {}
+    for row in vulns:
+        by_severity[row["severity"]] = (by_severity.get(row["severity"], 0) + int(row["n"]))
+        by_status[row["status"]] = (by_status.get(row["status"], 0) + int(row["n"]))
+    return {"period": security_period, "vulnerabilities": vuln_count,
+            "by_severity": by_severity, "by_status": by_status,
+            "fixed_permille": permille_of(fixed, vuln_count)
+            if vuln_count else None,
+            "deployments": sum(int(row["n"]) for row in deployments),
+            "deployments_by_status": grouped_counts(deployments)}

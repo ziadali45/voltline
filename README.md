@@ -69,7 +69,7 @@ missing actor, unreadable files).
   schema derived from the entity specs, backup/restore, healthcheck,
   Prometheus metrics, structured logs.
 
-Voltline manages 142 entity types through 1802 leaf commands: generated
+Voltline manages 350 entity types through 3487 leaf commands: generated
 record commands (create, list, show, update, delete per entity, with
 operational records refusing generic writes) plus the operational verbs
 described in [docs/COMMANDS.md](docs/COMMANDS.md). Both counts are pinned
@@ -86,6 +86,7 @@ default. See [.env.example](.env.example) for the annotated list.
 | `VOLTLINE_ACTOR` | unset | Audit actor for mutations (`--actor`) |
 | `VOLTLINE_LOG_JSON` | unset | `1` renders structured logs as JSON |
 | `VOLTLINE_DEBUG` | unset | `1` re-raises unexpected errors |
+| `VOLTLINE_API_KEY` | unset | Secret for `api-key verify` (never argv) |
 | `SENTRY_DSN` | unset | Enables Sentry error tracking when set |
 
 Mutations refuse to run without an actor: the audit trail records who
@@ -109,6 +110,16 @@ the honest limits of that model and the file-permission guarantees.
   session, generating an invoice, importing a file) commit or roll
   back as a unit, under `BEGIN IMMEDIATE` so concurrent writers
   serialise instead of interleaving.
+- **Operational families.** Beyond the charging core, the estate is
+  run through operational families (access credentials, calibration,
+  decommissioning, rental, signage and many more), each a small set of
+  typed verbs over its own records. Most families share one
+  register/event/report engine: the transaction boundary, parent load,
+  child insert, status guard and grouped period arithmetic live in a
+  single module, while each family keeps its own signatures, choice
+  sets, refusal wording and stable error codes. A new family is a spec
+  module, an operations module of typed verbs, and its CLI verbs; the
+  record shape, validation and transfer schema derive from the spec.
 - **No silent correction.** Invalid input, overlapping tariff bands,
   overpayment, double billing and similar states fail loudly with a
   typed error, a stable machine-readable code and exit code `1` or `2`.
