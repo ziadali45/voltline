@@ -117,3 +117,14 @@ def test_restore_refuses_busy_destination(tmp_path: Path) -> None:
         holder.close()
     restored = restore_backup(backup, path)
     assert restored["ok"] is True
+
+
+def test_restore_aborts_when_destination_probe_fails(tmp_path: Path) -> None:
+    with _seeded_db(tmp_path) as (conn, _path):
+        backup = _backup(conn, tmp_path)
+    destination = tmp_path / "occupied"
+    destination.mkdir()
+    with pytest.raises(EnvironmentError_) as excinfo:
+        restore_backup(backup, destination)
+    assert excinfo.value.code == "restore_destination_unprobeable"
+    assert destination.is_dir()
