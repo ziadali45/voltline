@@ -24,8 +24,7 @@ def test_tbts24_tariff_status(conn: sqlite3.Connection, network: dict[str, Recor
         records=3, total_rate_cents_per_kwh=342, count=3, zero='retired')
 
 def test_rps21_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'roaming_partner',
-        {'status': 'active', 'commission_bps': 100},
+    make_many(conn, 'roaming_partner', {'status': 'active', 'commission_bps': 100},
         {'status': 'active', 'commission_bps': 250},
         {'status': 'suspended', 'commission_bps': 2000})
     report = splits_pricing_b.roaming_partner_status_split(conn)
@@ -46,12 +45,10 @@ def test_rpsc34_settlement_currency(conn: sqlite3.Connection, network: dict[str,
         'EUR': {'records': 1, 'active_records': 0, 'suspended_records': 1,
             'total_commission_bps': 130},
         'GBP': {'records': 2, 'active_records': 1, 'suspended_records': 1,
-            'total_commission_bps': 2400}},
-        records=3, total_commission_bps=2530)
+            'total_commission_bps': 2400}}, records=3, total_commission_bps=2530)
 
 def test_rpcbb34_commission_bps_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'roaming_partner',
-        {'commission_bps': 366, 'status': 'active'},
+    make_many(conn, 'roaming_partner', {'commission_bps': 366, 'status': 'active'},
         {'commission_bps': 416, 'status': 'suspended'},
         {'commission_bps': 2400, 'status': 'active'})
     report = splits_pricing_b.roaming_partner_commission_bps_band_split(conn)
@@ -65,8 +62,7 @@ def test_rpcbb34_commission_bps_band(conn: sqlite3.Connection, network: dict[str
 
 def test_ss16_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     ss16_partner = make(conn, 'roaming_partner', code='SS16-PARTNER')
-    make_many(conn, 'settlement',
-        {'status': 'draft', 'period_start': '2026-12-11'},
+    make_many(conn, 'settlement', {'status': 'draft', 'period_start': '2026-12-11'},
         {'status': 'issued', 'period_start': '2026-12-12'},
         {'status': 'issued', 'period_start': '2026-12-13'},
         {'status': 'issued', 'period_start': '2026-11-16'},
@@ -98,6 +94,5 @@ def test_srps32_roaming_partner_status(
         'active': {'records': 2, 'distinct_roaming_partners': 1, 'draft_records': 1,
             'issued_records': 1},
         'suspended': {'records': 1, 'distinct_roaming_partners': 1, 'draft_records': 1,
-            'issued_records': 0}},
-        records=3, count=3, zero='terminated')
+            'issued_records': 0}}, records=3, count=3, zero='terminated')
 

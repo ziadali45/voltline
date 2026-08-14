@@ -11,6 +11,7 @@ from voltline.domain.common import (
     band_rows,
     period_pair,
     permille_of,
+    rows_sum,
     weekday_rows,
 )
 from voltline.money import average_milli_or_zero
@@ -81,7 +82,7 @@ def invoice_size_bands(conn: sqlite3.Connection, size_start: date,
         " FROM invoices WHERE status IN ('issued', 'overdue', 'paid')"
         " AND period_end >= ? AND period_end <= ? GROUP BY band",
         size_window).fetchall()
-    total_invoices = sum(int(r["invoices"]) for r in size_source)
+    total_invoices = rows_sum(size_source, "invoices")
     size_rows = band_rows(size_source, key="band",
                           labels=("under_10", "10_to_50", "50_to_200", "200_plus"),
                           ints=("invoices", "billed_cents", "collected_cents",
@@ -124,7 +125,7 @@ def due_weekday(conn: sqlite3.Connection, idue_start: date,
         " FROM invoices idu WHERE idu.due_on IS NOT NULL"
         " AND idu.due_on >= substr(?, 1, 10) AND idu.due_on < substr(?, 1, 10)"
         " AND idu.status != 'void' GROUP BY weekday", idue_bounds).fetchall()
-    idue_total = sum(int(r["invoices"]) for r in idue_source)
+    idue_total = rows_sum(idue_source, "invoices")
     idue_rows = weekday_rows(idue_source,
                              ints=("invoices", "paid", "open", "total_cents",
                                  "outstanding_cents", "customers"))
@@ -165,7 +166,7 @@ def period_length_bands(conn: sqlite3.Connection, plen_start: date,
         " FROM invoices ip WHERE ip.period_start >= substr(?, 1, 10)"
         " AND ip.period_start < substr(?, 1, 10) AND ip.status != 'void')"
         " GROUP BY band", plen_bounds).fetchall()
-    plen_total = sum(int(r["invoices"]) for r in plen_source)
+    plen_total = rows_sum(plen_source, "invoices")
     plen_rows = band_rows(plen_source, key="band",
                           labels=("weekly", "fortnightly", "monthly", "extended"),
                           ints=("invoices", "total_cents", "outstanding_cents", "paid_cents",

@@ -29,14 +29,12 @@ METER_CALIBRATION = entity(
     "meter_calibration", "meter_calibrations",
     "One accuracy check of a charge point meter against a reference.",
     ref_to("charge_point"), status(CALIBRATION_STATUSES, "scheduled"),
-    day("scheduled_on", required=True, indexed=True),
-    day("performed_on", protected=True),
+    day("scheduled_on", required=True, indexed=True), day("performed_on", protected=True),
     day("due_on", indexed=True, protected=True),
     integer("tolerance_bps", default=200, minimum=1, maximum=5000),
     integer("interval_months", default=12, minimum=1, maximum=60),
     integer("max_error_bps", minimum=0, protected=True),
-    text("technician", max_length=120),
-    text("reference_standard", max_length=120),
+    text("technician", max_length=120), text("reference_standard", max_length=120),
     text("cancelled_reason", max_length=500, protected=True))
 
 CALIBRATION_READING = entity(
@@ -54,8 +52,7 @@ CALIBRATION_CERTIFICATE = entity(
     "The certificate a passed calibration issues until its due date.",
     ref_to("meter_calibration"), status(CERTIFICATE_STATUSES, "issued"),
     text("certificate_number", required=True, unique=True, max_length=80),
-    day("issued_on", required=True, indexed=True),
-    day("expires_on", required=True, indexed=True),
+    day("issued_on", required=True, indexed=True), day("expires_on", required=True, indexed=True),
     text("issuer", required=True, max_length=160),
     text("revoked_reason", max_length=500, protected=True))
 

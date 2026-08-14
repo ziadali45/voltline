@@ -41,8 +41,7 @@ def test_invoice_status_customer_balance(
     expect_rows(report, "statuses", "invoice_status", { "issued": {"invoices": 1,
             "total_cents": 950, "owing_customers": 1},
         "paid": {"invoices": 1, "paid_cents": 950, "collection_permille": 1000},
-        "draft": {"invoices": 1, "outstanding_cents": 950},
-        "overdue": {"invoices": 0},
+        "draft": {"invoices": 1, "outstanding_cents": 950}, "overdue": {"invoices": 0},
     }, invoices=3)
 
 
@@ -142,11 +141,177 @@ def test_roaming_partner_currency_sessions(
             settlement_currency="USD")
     completed_session(conn, network, day=13, partner=partcur_dollar, external_id="EXT-USD-1",
             end_meter=11_000_000)
-    make(conn, "roaming_partner", status="suspended", commission_bps=900,
-            settlement_currency="GBP")
+    make(conn, "roaming_partner", status="suspended", commission_bps=900, settlement_currency="GBP")
     report = cross_money.roaming_partner_currency_sessions(conn, *DEC)
     expect_rows(report, "currencies", "settlement_currency", { "EUR": {"partners": 1,
             "sessions": 1, "amount_cents": 950},
         "USD": {"partners": 1, "sessions": 1, "energy_mwh": 10000000, "amount_cents": 500},
         "GBP": {"partners": 1, "sessions": 0},
     }, sessions=2, partners=3)
+
+
+
+def test_debt_case_status_customer_book(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "debt_case", customer_id=rid(network["customer"]), status="open",
+            balance_cents=4200, opened_on="2026-12-05")
+    debtbook_suspended = make(conn, "customer", status="suspended",
+            email="debtbook8@example.com")
+    make(conn, "debt_case", customer_id=rid(debtbook_suspended), status="plan_agreed",
+            balance_cents=2600, opened_on="2026-12-06")
+    report = cross_money.debt_case_status_customer_book(conn, *DEC)
+    expect_rows(report, "statuses", "case_status", { "open": {"cases": 1,
+            "balance_cents": 4200, "unclosed_cases": 1, "unrecovered_cents": 4200,
+            "suspended_customers": 0},
+        "plan_agreed": {"cases": 1, "balance_cents": 2600, "unclosed_cases": 1,
+            "suspended_permille": 1000},
+        "legal": {"cases": 0}, "settled": {"cases": 0},
+    }, cases=2, balance_cents=6800, recovered_cents=0)
+
+
+def test_gift_card_status_load_redemption(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    giftbook_active = make(conn, "gift_card", code="GC-MONEY-1", status="active",
+            issued_on="2026-11-15", expires_on="2027-06-30")
+    make(conn, "card_load", gift_card_id=rid(giftbook_active), status="applied",
+            amount_cents=5000, loaded_on="2026-12-03")
+    make(conn, "card_load", gift_card_id=rid(giftbook_active), status="reversed",
+            amount_cents=700, loaded_on="2026-12-04")
+    make(conn, "card_redemption", gift_card_id=rid(giftbook_active),
+            customer_id=rid(network["customer"]), amount_cents=1250,
+            redeemed_on="2026-12-05")
+    giftbook_frozen = make(conn, "gift_card", code="GC-MONEY-2", status="frozen",
+            issued_on="2026-11-20", expires_on="2027-05-31")
+    make(conn, "card_load", gift_card_id=rid(giftbook_frozen), status="applied",
+            amount_cents=3000, loaded_on="2026-12-06")
+    report = cross_money.gift_card_status_load_redemption(conn, *DEC)
+    expect_rows(report, "statuses", "card_status", { "active": {"cards": 1, "loads": 1,
+            "loaded_cents": 5000, "reversed_loads": 1, "redemptions": 1,
+            "redeemed_cents": 1250, "redeeming_customers": 1,
+            "redemption_permille": 250},
+        "frozen": {"cards": 1, "loaded_cents": 3000, "redemptions": 0,
+            "redeemed_cents": 0},
+        "exhausted": {"cards": 0}, "expired": {"cards": 0},
+    }, cards=2, loaded_cents=8000, redeemed_cents=1250)
+
+
+def test_instalment_status_plan_debt(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    instbook_case = make(conn, "debt_case", customer_id=rid(network["customer"]),
+            status="plan_agreed", balance_cents=9000, opened_on="2026-12-02")
+    instbook_plan = make(conn, "repayment_plan", debt_case_id=rid(instbook_case),
+            status="active", instalment_count=3, instalment_cents=3000,
+            starts_on="2026-12-05")
+    make(conn, "plan_instalment", repayment_plan_id=rid(instbook_plan), sequence=1,
+            status="paid", amount_cents=3000, due_on="2026-12-05")
+    make(conn, "plan_instalment", repayment_plan_id=rid(instbook_plan), sequence=2,
+            status="overdue", amount_cents=3000, due_on="2026-12-19")
+    make(conn, "plan_instalment", repayment_plan_id=rid(instbook_plan), sequence=3,
+            status="due", amount_cents=3000, due_on="2027-01-02")
+    instbook_late = make(conn, "customer", status="suspended",
+            email="instbook8@example.com")
+    instbook_late_case = make(conn, "debt_case", customer_id=rid(instbook_late),
+            status="plan_agreed", balance_cents=1500, opened_on="2026-12-03")
+    instbook_late_plan = make(conn, "repayment_plan",
+            debt_case_id=rid(instbook_late_case), status="active", instalment_count=1,
+            instalment_cents=1500, starts_on="2026-12-21")
+    make(conn, "plan_instalment", repayment_plan_id=rid(instbook_late_plan), sequence=1,
+            status="overdue", amount_cents=1500, due_on="2026-12-21")
+    report = cross_money.instalment_status_plan_debt(conn, *DEC)
+    expect_rows(report, "statuses", "instalment_status", { "paid": {"instalments": 1,
+            "amount_cents": 3000, "plans": 1, "customers": 1},
+        "overdue": {"instalments": 2, "amount_cents": 4500, "plans": 2, "cases": 2,
+            "customers": 2, "suspended_customers": 1, "suspended_permille": 500},
+        "due": {"instalments": 0}, "waived": {"instalments": 0},
+    }, instalments=3, amount_cents=7500, paid_cents=0)
+
+
+def test_credit_note_status_invoice_book(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    credbook_invoice = issued_invoice(conn, network, day=8)
+    credbook_customer = rid(network["customer"])
+    make(conn, "credit_note", invoice_id=rid(credbook_invoice),
+            customer_id=credbook_customer, status="applied", amount_cents=200,
+            reason="billing_error", issued_on="2026-12-10")
+    make(conn, "credit_note", invoice_id=rid(credbook_invoice),
+            customer_id=credbook_customer, status="issued", amount_cents=150,
+            reason="goodwill", issued_on="2026-12-11")
+    make(conn, "credit_note", invoice_id=rid(credbook_invoice),
+            customer_id=credbook_customer, status="void", amount_cents=75,
+            reason="tax_correction", issued_on="2026-12-12")
+    make(conn, "credit_note", invoice_id=rid(credbook_invoice),
+            customer_id=credbook_customer, status="draft", amount_cents=999,
+            reason="outage")
+    report = cross_money.credit_note_status_invoice_book(conn, *DEC)
+    expect_rows(report, "statuses", "credit_status", { "applied": {"notes": 1,
+            "amount_cents": 200, "invoices": 1, "customers": 1, "paid_invoices": 0,
+            "amount_share_permille": 471},
+        "issued": {"notes": 1, "amount_cents": 150},
+        "void": {"notes": 1, "amount_cents": 75},
+        "draft": {"notes": 0},
+    }, notes=3, amount_cents=425)
+
+
+def test_refund_status_payment_book(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    refbook_card = payment_for(conn, network, amount_cents=950, method="card",
+        status="completed", received_at="2026-12-09T09:00:00Z")
+    refbook_customer = rid(network["customer"])
+    make(conn, "refund", payment_id=rid(refbook_card), customer_id=refbook_customer,
+            status="processed", amount_cents=300, method="original",
+            requested_at="2026-12-14T10:00:00Z")
+    make(conn, "refund", payment_id=rid(refbook_card), customer_id=refbook_customer,
+            status="failed", amount_cents=120, method="card",
+            requested_at="2026-12-15T10:00:00Z")
+    refbook_wallet = payment_for(conn, network, amount_cents=500, method="wallet",
+        status="completed", received_at="2026-12-09T11:00:00Z")
+    make(conn, "refund", payment_id=rid(refbook_wallet), customer_id=refbook_customer,
+            status="requested", amount_cents=500, method="wallet",
+            requested_at="2026-12-15T12:00:00Z")
+    report = cross_money.refund_status_payment_book(conn, *DEC)
+    expect_rows(report, "statuses", "refund_status", { "processed": {"refunds": 1,
+            "amount_cents": 300, "payments": 1, "card_payments": 1,
+            "card_permille": 1000, "invoice_linked": 0},
+        "failed": {"refunds": 1, "amount_cents": 120, "payments": 1,
+            "card_payments": 1},
+        "requested": {"refunds": 1, "amount_cents": 500, "card_payments": 0},
+        "approved": {"refunds": 0}, "rejected": {"refunds": 0},
+    }, refunds=3, amount_cents=920)
+
+
+def test_dispute_status_payment_exposure(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    dispbook_card = payment_for(conn, network, amount_cents=950, method="card",
+        status="completed", received_at="2026-12-09T09:00:00Z")
+    dispbook_customer = rid(network["customer"])
+    make(conn, "payment_dispute", payment_id=rid(dispbook_card),
+            customer_id=dispbook_customer, status="opened", amount_cents=950,
+            reason="fraudulent", opened_at="2026-12-12T10:00:00Z",
+            evidence_due_at="2026-12-19T10:00:00Z")
+    dispbook_wallet = payment_for(conn, network, amount_cents=400, method="wallet",
+        status="completed", received_at="2026-12-09T11:00:00Z")
+    make(conn, "payment_dispute", payment_id=rid(dispbook_wallet),
+            customer_id=dispbook_customer, status="won", amount_cents=400,
+            reason="duplicate", opened_at="2026-12-13T10:00:00Z",
+            evidence_due_at="2026-12-20T10:00:00Z")
+    dispbook_bank = payment_for(conn, network, amount_cents=250,
+        method="bank_transfer", status="completed",
+        received_at="2026-12-09T13:00:00Z")
+    make(conn, "payment_dispute", payment_id=rid(dispbook_bank),
+            customer_id=dispbook_customer, status="lost", amount_cents=250,
+            reason="other", opened_at="2026-12-14T10:00:00Z",
+            evidence_due_at="2026-12-21T10:00:00Z")
+    report = cross_money.dispute_status_payment_exposure(conn, *DEC)
+    expect_rows(report, "statuses", "dispute_status", { "opened": {"disputes": 1,
+            "amount_cents": 950, "payments": 1, "card_payments": 1, "fee_cents": 0,
+            "amount_share_permille": 594},
+        "won": {"disputes": 1, "amount_cents": 400, "card_payments": 0},
+        "lost": {"disputes": 1, "amount_cents": 250},
+        "under_review": {"disputes": 0}, "accepted": {"disputes": 0},
+    }, disputes=3, amount_cents=1600, fee_cents=0)

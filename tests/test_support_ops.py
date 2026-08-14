@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json, make, status_of
+from conftest import ACTOR, DECEMBER, cli_json, make, status_of
 from voltline.domain import support_ops
 from voltline.errors import StateError, ValidationError
 from voltline.specs import get_entity
@@ -61,8 +61,7 @@ def test_agent_reply_stamps_first_response_internal_note_does_not(
     assert refreshed["first_response_at"] == "2026-12-10T09:25:00Z"
     with pytest.raises(ValidationError):
         support_ops.add_message(
-            conn, rid(ticket), actor=ACTOR, author_kind="customer",
-            body="secret", internal=True)
+            conn, rid(ticket), actor=ACTOR, author_kind="customer", body="secret", internal=True)
 
 
 def test_workflow_waiting_customer_reply_and_resolution(
@@ -74,36 +73,30 @@ def test_workflow_waiting_customer_reply_and_resolution(
             conn, rid(ticket), actor=ACTOR, target="in_progress")
     support_ops.assign_ticket(conn, rid(ticket), actor=ACTOR,
                               assignee="ops-ana")
-    support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR,
-                                  target="triaged")
-    support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR,
-                                  target="in_progress")
-    support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR,
-                                  target="waiting_customer")
+    support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR, target="triaged")
+    support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR, target="in_progress")
+    support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR, target="waiting_customer")
     support_ops.add_message(
         conn, rid(ticket), actor=ACTOR, author_kind="customer",
         body="Still failing after replugging.",
         sent_at=T0 + timedelta(hours=2))
     assert status_of(conn, "support_ticket", rid(ticket)) == "in_progress"
     resolved = support_ops.resolve_ticket(
-        conn, rid(ticket), actor=ACTOR,
-        resolution="Replaced the damaged plug latch.",
+        conn, rid(ticket), actor=ACTOR, resolution="Replaced the damaged plug latch.",
         at=T0 + timedelta(hours=3))
     assert resolved["sla_met"] is True
     assert resolved["resolution_minutes"] == 180
     support_ops.close_ticket(conn, rid(ticket), actor=ACTOR)
     with pytest.raises(StateError):
         support_ops.add_message(
-            conn, rid(ticket), actor=ACTOR, author_kind="customer",
-            body="It broke again.")
+            conn, rid(ticket), actor=ACTOR, author_kind="customer", body="It broke again.")
 
 
 def test_reopen_within_seven_days_keeps_original_sla_clock(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     ticket = _open(conn, network)
-    support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR,
-                                  target="triaged")
+    support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR, target="triaged")
     support_ops.resolve_ticket(
         conn, rid(ticket), actor=ACTOR, resolution="Remote reset worked.",
         at=T0 + timedelta(hours=5))
@@ -147,14 +140,12 @@ def test_ticket_report_and_customer_history(
     support_ops.add_message(
         conn, rid(ticket), actor=ACTOR, author_kind="agent",
         body="Looking into it now.", sent_at=T0 + timedelta(minutes=30))
-    support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR,
-                                  target="triaged")
+    support_ops.transition_ticket(conn, rid(ticket), actor=ACTOR, target="triaged")
     support_ops.resolve_ticket(
         conn, rid(ticket), actor=ACTOR, resolution="Cable replaced.",
         at=T0 + timedelta(hours=2))
     _open(conn, network, subject="App login loop", category="account")
-    report = support_ops.ticket_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+    report = support_ops.ticket_report( conn, *DECEMBER)
     assert report["opened"] == 2
     assert report["by_category"] == {"cannot_charge": 1, "account": 1}
     assert report["median_first_response_minutes"] == 30

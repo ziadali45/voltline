@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json, make
-from voltline.domain import charging, experiment_ops
-from voltline.errors import StateError, ValidationError
+from conftest import ACTOR, DECEMBER, charge_customer, cli_json, make, run_json
+from voltline.domain import experiment_ops
+from voltline.errors import StateError, ValidationError, VoltlineError
 from voltline.store import Record, rid
 
 START = date(2026, 12, 1)
@@ -31,17 +31,6 @@ def _running(conn: sqlite3.Connection, name: str = "offpeak-10", **kw: object) -
         conn, rid(experiment), actor=ACTOR, today=START)
 
 
-def _charge(conn: sqlite3.Connection, network: dict[str, Record],
-            customer_id: int, when: datetime) -> None:
-    session = charging.start_session(
-        conn, actor=ACTOR, connector_id=rid(network["connector"]),
-        tariff_id=rid(network["tariff"]), customer_id=customer_id,
-        start_meter_mwh=1_000_000, started_at=when)
-    charging.stop_session(
-        conn, rid(session), actor=ACTOR, end_meter_mwh=21_000_000,
-        ended_at=when + timedelta(hours=1))
-
-
 def test_draft_validation_and_window(conn: sqlite3.Connection) -> None:
     with pytest.raises(ValidationError) as hypothesis:
         _experiment(conn, hypothesis="  ")
@@ -60,10 +49,9 @@ def test_draft_validation_and_window(conn: sqlite3.Connection) -> None:
 
 
 def test_assignment_is_deterministic_and_idempotent(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
     experiment = _running(conn)
-    customer_id = rid(network["customer"])
     first = experiment_ops.assign_customer(
         conn, rid(experiment), actor=ACTOR, customer_id=customer_id, on=START)
     second = experiment_ops.assign_customer(
@@ -98,8 +86,7 @@ def test_assignment_requires_running_experiment(
     experiment_ops.pause_experiment(conn, rid(running), actor=ACTOR)
     with pytest.raises(StateError):
         experiment_ops.assign_customer(
-            conn, rid(running), actor=ACTOR,
-            customer_id=rid(network["customer"]), on=START)
+            conn, rid(running), actor=ACTOR, customer_id=rid(network["customer"]), on=START)
     experiment_ops.resume_experiment(
         conn, rid(running), actor=ACTOR, today=date(2026, 12, 10))
     assigned = experiment_ops.assign_customer(
@@ -128,13 +115,15 @@ def test_results_lift_from_revenue_per_assigned_driver(
     assert treatment and control
     hour = 0
     for assignment in control:
-        _charge(conn, network, int(assignment["customer_id"]),  # type: ignore[arg-type]
-                datetime(2026, 12, 2, tzinfo=UTC) + timedelta(hours=hour))
+        charge_customer(conn, network, int(assignment["customer_id"]),  # type: ignore[arg-type]
+                        datetime(2026, 12, 2, tzinfo=UTC) + timedelta(hours=hour),
+                        end_meter=21_000_000)
         hour += 2
     for assignment in treatment:
         for _repeat in range(2):
-            _charge(conn, network, int(assignment["customer_id"]),  # type: ignore[arg-type]
-                    datetime(2026, 12, 2, tzinfo=UTC) + timedelta(hours=hour))
+            charge_customer(conn, network, int(assignment["customer_id"]),  # type: ignore[arg-type]
+                            datetime(2026, 12, 2, tzinfo=UTC) + timedelta(hours=hour),
+                            end_meter=21_000_000)
             hour += 2
     results = experiment_ops.experiment_results(conn, rid(experiment))
     assert results["control"]["assigned_customers"] == len(control)
@@ -154,8 +143,7 @@ def test_small_sample_warning_is_named(
 ) -> None:
     experiment = _running(conn, "tiny-test")
     experiment_ops.assign_customer(
-        conn, rid(experiment), actor=ACTOR,
-        customer_id=rid(network["customer"]), on=START)
+        conn, rid(experiment), actor=ACTOR, customer_id=rid(network["customer"]), on=START)
     results = experiment_ops.experiment_results(conn, rid(experiment))
     assert len(results["warnings"]) == 2
     assert results["lift_permille"] is None
@@ -168,8 +156,7 @@ def test_conclude_records_decision_with_results(
 ) -> None:
     experiment = _running(conn, "decide-me")
     experiment_ops.assign_customer(
-        conn, rid(experiment), actor=ACTOR,
-        customer_id=rid(network["customer"]), on=START)
+        conn, rid(experiment), actor=ACTOR, customer_id=rid(network["customer"]), on=START)
     with pytest.raises(ValidationError) as decision:
         experiment_ops.conclude_experiment(
             conn, rid(experiment), actor=ACTOR, decision="ship-it",
@@ -195,8 +182,7 @@ def test_experiment_report_by_status_and_decision(
 ) -> None:
     running = _running(conn, "report-running")
     experiment_ops.assign_customer(
-        conn, rid(running), actor=ACTOR,
-        customer_id=rid(network["customer"]), on=START)
+        conn, rid(running), actor=ACTOR, customer_id=rid(network["customer"]), on=START)
     _experiment(conn, "report-draft")
     report = experiment_ops.experiment_report(conn, START, END)
     assert report["by_status"] == {"running": 1, "draft": 1}
@@ -272,3 +258,31 @@ def test_experiment_lifecycle_guards(
         experiment_ops.experiment_report(
             conn, date(2027, 2, 1), date(2027, 1, 1))
     assert report_period.value.code == "bad_period"
+
+
+def test_experiment_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    experiment_trend = experiment_ops.experiment_trend(conn, *DECEMBER)
+    assert experiment_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert experiment_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert experiment_trend["period_days"] == 31
+    assert experiment_trend["total_assigned_current"] == 0
+    assert experiment_trend["total_assigned_delta"] == 0
+    assert experiment_trend["metrics_up"] == 0
+    assert experiment_trend["metrics_down"] == 0
+    assert experiment_trend["metrics_flat"] == 1
+
+
+def test_experiment_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as experiment_trend_refusal:
+        experiment_ops.experiment_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert experiment_trend_refusal.value.code == "bad_period"
+
+
+def test_experiment_trend_cli(db_path: Path) -> None:
+    experiment_trend_code, experiment_trend_payload, experiment_trend_err = run_json(
+        db_path, "pricing-experiment", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert experiment_trend_code == 0, experiment_trend_err
+    assert isinstance(experiment_trend_payload, dict)
+    assert experiment_trend_payload["period_days"] == 31
+    assert experiment_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert experiment_trend_payload["metrics_flat"] == 1

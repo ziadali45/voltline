@@ -24,8 +24,7 @@ PRICING_EXPERIMENT = entity(
     status(EXPERIMENT_STATUSES, "draft"),
     integer("treatment_discount_bps", required=True, minimum=0, maximum=9_000),
     integer("allocation_permille", required=True, minimum=1, maximum=999),
-    day("starts_on", required=True, indexed=True),
-    day("ends_on", required=True),
+    day("starts_on", required=True, indexed=True), day("ends_on", required=True),
     day("concluded_on", protected=True),
     enum("decision", EXPERIMENT_DECISIONS, protected=True),
     text("decision_summary", max_length=1000, protected=True))

@@ -12,6 +12,7 @@ from voltline.cli_common import (
     today_verb,
 )
 from voltline.domain import upkeep_ops
+from voltline.specs_upkeep import PLAN_STATUSES
 
 UPKEEP_VERBS: tuple[Verb, ...] = (
     Verb("upkeep-plan", "create-plan", "put a site on an upkeep cadence",
@@ -22,7 +23,7 @@ UPKEEP_VERBS: tuple[Verb, ...] = (
              arg("--starts-on", date_arg, required=True))),
     Verb("upkeep-plan", "set-status", "pause, resume or end a plan",
          upkeep_ops.set_plan_status, with_id=True, args=(
-             arg("--status", required=True, choices=("active", "paused", "ended")),)),
+             arg("--status", required=True, choices=PLAN_STATUSES),)),
     Verb("upkeep-plan", "schedule", "schedule the next upkeep visit",
          upkeep_ops.schedule_visit, with_id=True),
     Verb("upkeep-visit", "complete", "complete a visit with its score",
@@ -37,8 +38,7 @@ UPKEEP_VERBS: tuple[Verb, ...] = (
              arg("--description", required=True), arg("--raised-on", date_arg, required=True))),
     Verb("upkeep-issue", "resolve", "resolve an upkeep issue",
          upkeep_ops.resolve_issue, with_id=True, args=(
-             arg("--resolved-on", date_arg, required=True),
-             arg("--resolution", required=True))),
+             arg("--resolved-on", date_arg, required=True), arg("--resolution", required=True))),
     Verb("upkeep-plan", "summary",
          "completion, mean score and open issues for a plan",
          upkeep_ops.plan_summary, with_id=True, actor=False),

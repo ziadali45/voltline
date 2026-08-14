@@ -26,9 +26,11 @@ from voltline.domain.common import (
     load,
     permille_of,
     refuse_if_exists,
+    require_choice,
     require_text,
 )
-from voltline.errors import StateError, ValidationError
+from voltline.domain.family import period_trend, refuse_invalid, refuse_when
+from voltline.errors import StateError
 from voltline.specs_commissioning import CHECK_KINDS, REQUIRED_CHECK_KINDS
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, resolve_moment
@@ -48,9 +50,9 @@ def open_project(conn: sqlite3.Connection, *, actor: str, site_id: int,
         project_site = load(conn, "site", site_id)
         if charge_point_id is not None:
             point = load(conn, "charge_point", charge_point_id)
-            if as_int(point, "site_id") != as_int(project_site, "id"):
-                raise StateError(f"charge point {charge_point_id} is not at site "
-                                 f"{site_id}", code="charge_point_site")
+            refuse_when(as_int(point, "site_id") != as_int(project_site, "id"),
+                        f"charge point {charge_point_id} is not at site {site_id}",
+                        code="charge_point_site")
         refuse_if_exists(
             conn, "SELECT id FROM commissioning_projects WHERE site_id = ?"
             " AND charge_point_id IS ? AND status IN ('planned', 'in_progress',"
@@ -82,9 +84,7 @@ def schedule_check(conn: sqlite3.Connection, project_id: int, *, actor: str,
     refuses — two pending earth tests would leave acceptance
     reading whichever finished last instead of the evidence.
     """
-    if kind not in CHECK_KINDS:
-        raise ValidationError(f"unknown commissioning check {kind!r}",
-                              code="bad_check_kind")
+    require_choice(kind, CHECK_KINDS, "commissioning check", code="bad_check_kind")
     with transaction(conn):
         project = _project(conn, project_id)
         _require_open(project, "schedule checks on")
@@ -115,9 +115,9 @@ def record_check_result(conn: sqlite3.Connection, check_id: int, *, actor: str,
                         notes: str | None = None) -> Record:
     """Record a pending check's outcome with who measured what."""
     moment = resolve_moment(at)
-    if result not in ("passed", "failed", "waived"):
-        raise ValidationError(f"check result must be passed, failed or waived, "
-                              f"not {result!r}", code="bad_check_result")
+    refuse_invalid(result not in ("passed", "failed", "waived"),
+                f"check result must be passed, failed or waived, not {result!r}",
+                code="bad_check_result")
     checker = require_text(checker, "a check result needs its checker named",
                            code="blank_checker")
     with transaction(conn):
@@ -127,9 +127,9 @@ def record_check_result(conn: sqlite3.Connection, check_id: int, *, actor: str,
                              f"{check['status']}; schedule a recheck instead",
                              code="check_recorded")
         kind = as_str(check, "kind")
-        if result == "waived" and kind not in _WAIVABLE:
-            raise StateError(f"{kind} evidence cannot be waived; only "
-                             f"{' and '.join(_WAIVABLE)} may", code="check_not_waivable")
+        refuse_when(result == "waived" and kind not in _WAIVABLE,
+                    f"{kind} evidence cannot be waived; only {' and '.join(_WAIVABLE)} may",
+                    code="check_not_waivable")
         if result == "waived":
             notes = require_text(notes or "", "a waiver needs its justification "
                                  "recorded", code="blank_waiver")
@@ -213,8 +213,7 @@ def accept_project(conn: sqlite3.Connection, project_id: int, *, actor: str,
                     as_str(project, "planned_on"))).days)}
 
 
-def block_project(conn: sqlite3.Connection, project_id: int, *, actor: str,
-                  reason: str) -> Record:
+def block_project(conn: sqlite3.Connection, project_id: int, *, actor: str, reason: str) -> Record:
     """Block an open project on a named external dependency."""
     reason = require_text(reason, "blocking needs the dependency named",
                           code="blank_block_reason")
@@ -236,8 +235,7 @@ def unblock_project(conn: sqlite3.Connection, project_id: int, *, actor: str) ->
                      status="in_progress", blocked_reason=None)
 
 
-def reject_project(conn: sqlite3.Connection, project_id: int, *, actor: str,
-                   reason: str) -> Record:
+def reject_project(conn: sqlite3.Connection, project_id: int, *, actor: str, reason: str) -> Record:
     """Reject acceptance outright; a new project starts the evidence again."""
     reason = require_text(reason, "rejection needs its grounds recorded",
                           code="blank_rejection")
@@ -251,8 +249,7 @@ def reject_project(conn: sqlite3.Connection, project_id: int, *, actor: str,
 def overdue_projects(conn: sqlite3.Connection, today: date, *,
                      grace_days: int = 14) -> Record:
     """Open projects past their planned date plus grace, with blockers."""
-    if grace_days < 0:
-        raise ValidationError("grace_days must not be negative", code="bad_grace")
+    refuse_invalid(grace_days < 0, "grace_days must not be negative", code="bad_grace")
     rows = conn.execute(
         "SELECT cp.id, cp.site_id, cp.status, cp.contractor, cp.planned_on,"
         " cp.blocked_reason, s.code AS site_code FROM commissioning_projects cp"
@@ -277,8 +274,7 @@ def overdue_projects(conn: sqlite3.Connection, today: date, *,
             "blocked_count": sum(1 for p in projects if p["status"] == "blocked")}
 
 
-def commissioning_report(conn: sqlite3.Connection, start: date,
-                         end: date) -> Record:
+def commissioning_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Acceptance throughput and first-time pass rate in a period."""
     projects = conn.execute(
         "SELECT status, planned_on, accepted_on FROM commissioning_projects"
@@ -289,8 +285,7 @@ def commissioning_report(conn: sqlite3.Connection, start: date,
     for row in projects:
         if row["accepted_on"]:
             late_days.append(max(0, (date.fromisoformat(str(row["accepted_on"]))
-                                     - date.fromisoformat(
-                                         str(row["planned_on"]))).days))
+                                     - date.fromisoformat( str(row["planned_on"]))).days))
     checks = conn.execute(
         "SELECT kind, status, attempt FROM commissioning_checks"
         " WHERE checked_at >= ? AND checked_at < ?",
@@ -333,3 +328,12 @@ def site_commissioning_history(conn: sqlite3.Connection,
             "projects": history, "total_projects": len(history),
             "accepted_projects": sum(1 for p in history
                                      if p["status"] == "accepted")}
+
+
+def commissioning_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Commissioning trend against the previous equal period.
+
+    The commissioning metrics for ``start``..``end`` beside the equal
+    window before it, one delta per commissioning metric.
+    """
+    return period_trend(conn, start, end, commissioning_report)

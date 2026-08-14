@@ -14,7 +14,7 @@ from voltline.cli_common import (
     ts_arg,
 )
 from voltline.domain import technician_ops
-from voltline.specs_technician import CERTIFICATION_KINDS, SHIFT_ROLES
+from voltline.specs_technician import CERTIFICATION_KINDS, SHIFT_ROLES, TECHNICIAN_STATUSES
 
 TECHNICIAN_VERBS: tuple[Verb, ...] = (
     Verb("technician", "register", "register a field technician",
@@ -24,7 +24,7 @@ TECHNICIAN_VERBS: tuple[Verb, ...] = (
              arg("--joined-on", date_arg))),
     Verb("technician", "set-status", "move between active, on leave and left",
          technician_ops.set_technician_status, with_id=True, args=(
-             arg("--status", required=True, choices=("active", "on_leave", "left")),)),
+             arg("--status", required=True, choices=TECHNICIAN_STATUSES),)),
     Verb("technician", "add-certification",
          "record a dated certification for a technician",
          technician_ops.add_certification, with_id=True, args=(

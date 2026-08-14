@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date
+from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, issued_invoice, make
+from conftest import ACTOR, DECEMBER, issued_invoice, make, run_json
 from voltline.domain import billing_run_ops
-from voltline.errors import StateError, ValidationError
+from voltline.errors import StateError, ValidationError, VoltlineError
 from voltline.specs import get_entity
 from voltline.store import Record, get_record, rid
 
@@ -37,9 +38,8 @@ def _run_with_item(conn: sqlite3.Connection,
 
 
 def test_register_method_validation_and_default(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
-    customer_id = rid(network["customer"])
     with pytest.raises(ValidationError) as last4:
         _card(conn, customer_id, last4="424242")
     assert last4.value.code == "bad_last4"
@@ -63,9 +63,8 @@ def test_register_method_validation_and_default(
 
 
 def test_expiring_methods_defaults_first(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
-    customer_id = rid(network["customer"])
     _card(conn, customer_id, expiry_month=3, expiry_year=2027)
     second_customer = make(conn, "customer")
     _card(conn, rid(second_customer), vault_ref="tok_soon", expiry_month=2, expiry_year=2027)
@@ -80,9 +79,8 @@ def test_expiring_methods_defaults_first(
 
 
 def test_run_snapshots_due_invoice_with_default_method(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], invoice: Record
 ) -> None:
-    invoice = issued_invoice(conn, network)
     method = _card(conn, rid(network["customer"]))
     run = billing_run_ops.create_billing_run(
         conn, actor=ACTOR, period_start=JAN[0], period_end=JAN[1])
@@ -102,9 +100,8 @@ def test_run_snapshots_due_invoice_with_default_method(
 
 
 def test_invoice_without_method_is_skipped_visibly(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], invoice: Record
 ) -> None:
-    issued_invoice(conn, network)
     run = billing_run_ops.create_billing_run(
         conn, actor=ACTOR, period_start=JAN[0], period_end=JAN[1])
     summary = billing_run_ops.billing_run_summary(conn, rid(run))
@@ -177,9 +174,8 @@ def test_failure_ladder_retries_then_exhausts(
 
 
 def test_method_registration_guards(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
-    customer_id = rid(network["customer"])
     with pytest.raises(ValidationError) as no_expiry:
         _card(conn, customer_id, expiry_month=None, expiry_year=None)
     assert no_expiry.value.code == "missing_expiry"
@@ -227,3 +223,35 @@ def test_run_lifecycle_guards_and_collection_report(
         conn, date(2026, 1, 1), date(2026, 1, 31))
     assert empty["runs"] == 0
     assert empty["collection_permille"] is None
+
+
+def test_collection_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    collection_trend = billing_run_ops.collection_trend(conn, *DECEMBER)
+    assert collection_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert collection_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert collection_trend["period_days"] == 31
+    assert collection_trend["runs_current"] == 0
+    assert collection_trend["runs_delta"] == 0
+    assert collection_trend["completed_runs_current"] == 0
+    assert collection_trend["completed_runs_delta"] == 0
+    assert collection_trend["items_current"] == 0
+    assert collection_trend["items_delta"] == 0
+    assert collection_trend["metrics_up"] == 0
+    assert collection_trend["metrics_down"] == 0
+    assert collection_trend["metrics_flat"] == 6
+
+
+def test_collection_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as collection_trend_refusal:
+        billing_run_ops.collection_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert collection_trend_refusal.value.code == "bad_period"
+
+
+def test_collection_trend_cli(db_path: Path) -> None:
+    collection_trend_code, collection_trend_payload, collection_trend_err = run_json(
+        db_path, "billing-run", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert collection_trend_code == 0, collection_trend_err
+    assert isinstance(collection_trend_payload, dict)
+    assert collection_trend_payload["period_days"] == 31
+    assert collection_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert collection_trend_payload["metrics_flat"] == 6

@@ -23,8 +23,7 @@ def test_fdp13_day_part(conn: sqlite3.Connection, network: dict[str, Record]) ->
         'morning': {'records': 2, 'distinct_charge_points': 1, 'open_records': 1,
             'acknowledged_records': 1},
         'afternoon': {'records': 1, 'distinct_charge_points': 1, 'open_records': 1,
-            'acknowledged_records': 0}},
-        records=3, count=4, zero='night')
+            'acknowledged_records': 0}}, records=3, count=4, zero='night')
 
 def test_fab13_age_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     make_many(conn, 'fault',
@@ -38,8 +37,7 @@ def test_fab13_age_band(conn: sqlite3.Connection, network: dict[str, Record]) ->
         'under_7d': {'records': 2, 'distinct_charge_points': 1, 'open_records': 1,
             'acknowledged_records': 1},
         '30_to_89d': {'records': 1, 'distinct_charge_points': 1, 'open_records': 1,
-            'acknowledged_records': 0}},
-        records=3, count=4, zero='7_to_29d')
+            'acknowledged_records': 0}}, records=3, count=4, zero='7_to_29d')
 
 def test_mjs21_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     make(conn, "maintenance_job", status='scheduled', scheduled_for='2026-12-10',
@@ -90,20 +88,16 @@ def test_mjeccb40_estimated_cost_cents_band(
         network: dict[str, Record],
     ) -> None:
     make(conn, "maintenance_job", estimated_cost_cents=9997, scheduled_for='2026-12-13',
-        status='in_progress', charge_point_id=rid(network['charge_point']),
-        title='mjeccb40 job 1')
+        status='in_progress', charge_point_id=rid(network['charge_point']), title='mjeccb40 job 1')
     make(conn, "maintenance_job", estimated_cost_cents=110000, scheduled_for='2026-12-14',
         status='scheduled', charge_point_id=rid(network['charge_point']), title='mjeccb40 job 2')
     make(conn, "maintenance_job", estimated_cost_cents=115000, scheduled_for='2026-12-15',
-        status='in_progress', charge_point_id=rid(network['charge_point']),
-        title='mjeccb40 job 3')
+        status='in_progress', charge_point_id=rid(network['charge_point']), title='mjeccb40 job 3')
     make(conn, "maintenance_job", estimated_cost_cents=115000, scheduled_for='2026-11-18',
-        status='in_progress', charge_point_id=rid(network['charge_point']),
-        title='mjeccb40 job 3')
+        status='in_progress', charge_point_id=rid(network['charge_point']), title='mjeccb40 job 3')
     report = splits_operations_b.maintenance_job_estimated_cost_cents_band_split(conn, *DEC)
     expect_rows(report, "maintenance_job_estimated_cost_cents_band_rows",
-        "estimated_cost_cents_band",
-        {
+        "estimated_cost_cents_band", {
         'under_10000c': {'records': 1, 'distinct_charge_points': 1, 'scheduled_records': 0,
             'in_progress_records': 1, 'total_estimated_cost_cents': 9997},
         '50000_plus_c': {'records': 2, 'distinct_charge_points': 1, 'scheduled_records': 1,

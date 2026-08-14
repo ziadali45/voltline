@@ -31,8 +31,7 @@ PATCH_RELEASE = entity(
     "patch_release", "patch_releases",
     "A firmware patch release fixing one vulnerability.",
     ref_to("vulnerability"), status(PATCH_STATUSES, "draft"),
-    text("version", required=True, max_length=40),
-    day("released_on", indexed=True),
+    text("version", required=True, max_length=40), day("released_on", indexed=True),
     text("notes", max_length=1000),
     unique_together=(("vulnerability_id", "version"),))
 
@@ -41,8 +40,7 @@ PATCH_DEPLOYMENT = entity(
     "Deployment of a patch release to one charge point.",
     ref_to("patch_release"), ref_to("charge_point"),
     status(DEPLOYMENT_STATUSES, "pending"),
-    day("scheduled_on", required=True, indexed=True),
-    day("deployed_on", protected=True),
+    day("scheduled_on", required=True, indexed=True), day("deployed_on", protected=True),
     text("failure_reason", max_length=500, protected=True),
     unique_together=(("patch_release_id", "charge_point_id"),))
 

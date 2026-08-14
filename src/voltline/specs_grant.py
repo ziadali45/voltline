@@ -17,13 +17,11 @@ GRANT_PROGRAMME = entity(
     "grant_programme", "grant_programmes",
     "A funder's grant programme for charging infrastructure.",
     status(PROGRAMME_STATUSES, "draft"),
-    text("name", required=True, max_length=160),
-    text("funder", required=True, max_length=160),
+    text("name", required=True, max_length=160), text("funder", required=True, max_length=160),
     cents("budget_cents", required=True, minimum=1),
     integer("share_bps", required=True, minimum=1, maximum=10000),
     cents("cap_cents", required=True, minimum=1),
-    day("opens_on", required=True, indexed=True),
-    day("closes_on", required=True, indexed=True),
+    day("opens_on", required=True, indexed=True), day("closes_on", required=True, indexed=True),
     cents("committed_cents", default=0, minimum=0, protected=True))
 
 GRANT_CLAIM = entity(
@@ -44,7 +42,6 @@ GRANT_TRANCHE = entity(
     text("milestone", required=True, max_length=200),
     integer("share_bps", required=True, minimum=1, maximum=10000),
     cents("amount_cents", required=True, minimum=0, protected=True),
-    day("due_on", required=True, indexed=True),
-    day("released_on", protected=True))
+    day("due_on", required=True, indexed=True), day("released_on", protected=True))
 
 GRANT_ENTITIES = (GRANT_PROGRAMME, GRANT_CLAIM, GRANT_TRANCHE)

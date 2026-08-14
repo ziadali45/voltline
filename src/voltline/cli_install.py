@@ -52,8 +52,7 @@ INSTALL_VERBS: tuple[Verb, ...] = (
          "schedule a visit against a quote",
          install_ops.schedule_visit, with_id=True, args=(
              arg("--kind", required=True, choices=VISIT_KINDS),
-             arg("--visit-on", date_arg, required=True),
-             arg("--engineer"))),
+             arg("--visit-on", date_arg, required=True), arg("--engineer"))),
     Verb("installation-visit", "complete", "complete a visit",
          install_ops.complete_visit, with_id=True, args=(
              arg("--outcome-note", required=True),

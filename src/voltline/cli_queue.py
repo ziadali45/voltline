@@ -14,7 +14,7 @@ from voltline.cli_common import (
 )
 from voltline.domain import queue_ops, queue_reports
 from voltline.specs_network import CONNECTOR_STANDARDS
-from voltline.specs_queue import QUEUE_PRIORITIES
+from voltline.specs_queue import QUEUE_POLICY_STATUSES, QUEUE_PRIORITIES
 
 QUEUE_VERBS: tuple[Verb, ...] = (
     Verb("queue-policy", "set", "set waiting-list bounds for a site",
@@ -23,11 +23,10 @@ QUEUE_VERBS: tuple[Verb, ...] = (
              arg("--max-waiting", int, default=50),
              arg("--max-offers-per-entry", int, default=3),
              arg("--priority-enabled", bool_arg, default=True),
-             arg("--status", choices=("active", "paused"), default="active"))),
+             arg("--status", choices=QUEUE_POLICY_STATUSES, default="active"))),
     Verb("queue-entry", "join", "join a site's connector waiting list",
          queue_ops.join_queue, args=(
-             CUSTOMER_ID_ARG, SITE_ID_ARG,
-             arg("--connector-standard", required=True,
+             CUSTOMER_ID_ARG, SITE_ID_ARG, arg("--connector-standard", required=True,
                  choices=CONNECTOR_STANDARDS),
              arg("--joined-at", ts_arg, required=True),
              arg("--vehicle-id", int), arg("--min-power-kw", int, default=0),

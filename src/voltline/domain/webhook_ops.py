@@ -15,13 +15,14 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
+    grouped_counts,
     insert,
     load,
     permille_of,
     require_status,
     require_text,
 )
+from voltline.domain.family import tally_grouped
 from voltline.errors import StateError, ValidationError
 from voltline.specs_webhook import WEBHOOK_EVENTS
 from voltline.store import Record, transaction
@@ -133,8 +134,7 @@ def queue_event(conn: sqlite3.Connection, *, actor: str, event_type: str,
 
 def record_attempt(conn: sqlite3.Connection, delivery_id: int, *,
                    actor: str, response_status: int | None = None,
-                   error: str | None = None,
-                   at: datetime | None = None) -> Record:
+                   error: str | None = None, at: datetime | None = None) -> Record:
     """Record one delivery attempt; 2xx delivers, else backoff."""
     attempt_moment = resolve_moment(at)
     if response_status is not None and not 100 <= response_status <= 599:
@@ -178,8 +178,7 @@ def record_attempt(conn: sqlite3.Connection, delivery_id: int, *,
         return updated_delivery
 
 
-def retry_delivery(conn: sqlite3.Connection, delivery_id: int, *,
-                   actor: str) -> Record:
+def retry_delivery(conn: sqlite3.Connection, delivery_id: int, *, actor: str) -> Record:
     """Requeue an exhausted delivery after the endpoint is fixed."""
     with transaction(conn):
         delivery = load(conn, "webhook_delivery", delivery_id)
@@ -194,8 +193,7 @@ def retry_delivery(conn: sqlite3.Connection, delivery_id: int, *,
                      last_error=None)
 
 
-def due_deliveries(conn: sqlite3.Connection,
-                   at: datetime | None = None) -> Record:
+def due_deliveries(conn: sqlite3.Connection, at: datetime | None = None) -> Record:
     """Pending and failed deliveries whose retry time has come."""
     due_moment = resolve_moment(at)
     rows = conn.execute(
@@ -219,46 +217,53 @@ def due_deliveries(conn: sqlite3.Connection,
 def subscription_summary(conn: sqlite3.Connection,
                          subscription_id: int) -> Record:
     """One subscription: delivery outcomes and failure streak."""
-    subscription = load(conn, "webhook_subscription", subscription_id)
+    subscription = load(conn, "webhook_subscription",
+                        subscription_id)
     deliveries = conn.execute(
-        "SELECT status, attempts FROM webhook_deliveries"
-        " WHERE webhook_subscription_id = ?",
+        "SELECT status, COUNT(*) AS n, SUM(attempts) AS attempts"
+        " FROM webhook_deliveries"
+        " WHERE webhook_subscription_id = ? GROUP BY status",
         (subscription_id,)).fetchall()
-    delivered = sum(1 for row in deliveries
+    delivered = sum(int(row["n"]) for row in deliveries
                     if row["status"] == "delivered")
-    decided = sum(1 for row in deliveries
+    decided = sum(int(row["n"]) for row in deliveries
                   if row["status"] in ("delivered", "exhausted"))
     return {"subscription_id": subscription_id,
             "owner_name": subscription["owner_name"],
             "event_type": subscription["event_type"],
             "status": subscription["status"],
-            "deliveries": len(deliveries),
-            "by_status": count_by(row["status"] for row in deliveries),
+            "deliveries": sum(int(row["n"])
+                              for row in deliveries), "by_status": grouped_counts(deliveries),
             "delivery_permille": permille_of(delivered, decided) if decided else None,
-            "attempts": sum(int(row["attempts"]) for row in deliveries),
-            "consecutive_failures": as_int(subscription,
-                                           "consecutive_failures"),
-            "last_delivered_at": subscription.get("last_delivered_at")}
+            "attempts": sum(int(row["attempts"])
+                            for row in deliveries), "consecutive_failures": as_int(
+                subscription, "consecutive_failures"),
+            "last_delivered_at": subscription.get(
+                "last_delivered_at")}
 
-
-def webhook_report(conn: sqlite3.Connection, start: date,
-                   end: date) -> Record:
+def webhook_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Delivery health for payloads queued in a period."""
-    period = checked_period(start, end)
+    webhook_period = checked_period(start, end)
     rows = conn.execute(
-        "SELECT status, event_type, attempts FROM webhook_deliveries"
-        " WHERE queued_on >= ? AND queued_on <= ?",
+        "SELECT status, event_type, COUNT(*) AS n,"
+        " SUM(attempts) AS attempts FROM webhook_deliveries"
+        " WHERE queued_on >= ? AND queued_on <= ?"
+        " GROUP BY status, event_type",
         (start.isoformat(), end.isoformat())).fetchall()
     subscriptions = conn.execute(
-        "SELECT status FROM webhook_subscriptions").fetchall()
-    delivered = sum(1 for row in rows if row["status"] == "delivered")
-    decided = sum(1 for row in rows
+        "SELECT status, COUNT(*) AS n FROM webhook_subscriptions"
+        " GROUP BY status").fetchall()
+    delivered = sum(int(row["n"]) for row in rows
+                    if row["status"] == "delivered")
+    decided = sum(int(row["n"]) for row in rows
                   if row["status"] in ("delivered", "exhausted"))
-    return {"period": period, "deliveries": len(rows),
-            "by_status": count_by(row["status"] for row in rows),
-            "by_event": count_by(row["event_type"] for row in rows),
-            "delivery_permille": permille_of(delivered, decided) if decided else None,
-            "attempts": sum(int(row["attempts"]) for row in rows),
-            "subscriptions": len(subscriptions),
-            "subscriptions_by_status": count_by(
-                row["status"] for row in subscriptions)}
+    by_status = tally_grouped(rows, "status")
+    by_event = tally_grouped(rows, "event_type")
+    return {"period": webhook_period,
+            "deliveries": sum(int(row["n"]) for row in rows),
+            "by_status": by_status, "by_event": by_event,
+            "delivery_permille": permille_of(delivered, decided)
+            if decided else None, "attempts": sum(int(row["attempts"]) for row in rows),
+            "subscriptions": sum(int(row["n"])
+                                 for row in subscriptions),
+            "subscriptions_by_status": grouped_counts(subscriptions)}

@@ -137,8 +137,7 @@ def test_examples_execute_green(tmp_path: Path,
                                 monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     examples = (ROOT / "docs" / "EXAMPLES.md").read_text(encoding="utf-8")
-    lines = [
-        line[2:].strip()
+    lines = [ line[2:].strip()
         for line in examples.splitlines()
         if line.startswith("$ voltline ")
     ]

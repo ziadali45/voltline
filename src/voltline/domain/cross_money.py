@@ -14,12 +14,17 @@ from voltline.domain.common import (
     period_bands,
     period_labels,
 )
+from voltline.specs_adjustments import CREDIT_STATUSES, REFUND_STATUSES
+from voltline.specs_debt import CASE_STATUSES, INSTALMENT_STATUSES
+from voltline.specs_disputes import DISPUTE_STATUSES
 from voltline.specs_finance import (
     INVOICE_STATUSES,
     PAYMENT_STATUSES,
     SETTLEMENT_STATUSES,
 )
+from voltline.specs_giftcard import CARD_STATUSES
 from voltline.store import Record
+from voltline.timeutil import period_bounds
 
 
 def invoice_status_customer_balance(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -175,5 +180,170 @@ def roaming_partner_currency_sessions(conn: sqlite3.Connection, start: date, end
         ints=("partners", "sessions", "energy_mwh", "amount_cents", "tax_cents", "connectors",
         "external_ids"), derived=(SESSION_SHARE,
         ("sessions_per_partner_milli", "avg_milli", "sessions", "partners"),
-        SESSION_AMOUNT_AVERAGE),
-        totals=("partners", "sessions", "energy_mwh", "amount_cents"))
+        SESSION_AMOUNT_AVERAGE), totals=("partners", "sessions", "energy_mwh", "amount_cents"))
+
+
+
+def debt_case_status_customer_book(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Debt cases by status against the owing customer in a period.
+
+    A written-off case is a closed loss and a legal case is a cost
+    centre; neither belongs in the same chase queue as an open one.
+    Status rows carry the balance at stake, what has been recovered
+    against it, and how much sits with suspended accounts.
+    """
+    return period_bands(conn, "SELECT dcs.status AS case_status, COUNT(*) AS cases, "
+        "COUNT(DISTINCT dcs.customer_id) AS customers, COALESCE(SUM(dcs.balance_cents), 0) "
+        "AS balance_cents, COALESCE(SUM(dcs.recovered_cents), 0) AS recovered_cents, "
+        "COALESCE(SUM(dcs.closed_on IS NULL), 0) AS unclosed_cases, COUNT(DISTINCT CASE "
+        "WHEN dcu.status = 'suspended' THEN dcu.id END) AS suspended_customers FROM "
+        "debt_cases dcs JOIN customers dcu ON dcu.id = dcs.customer_id WHERE "
+        "dcs.opened_on >= substr(?, 1, 10) AND dcs.opened_on < substr(?, 1, 10) GROUP BY "
+        "case_status ORDER BY cases DESC, case_status",
+        start, end, rows_key="statuses", key="case_status", labels=CASE_STATUSES,
+        ints=("cases", "customers", "balance_cents", "recovered_cents", "unclosed_cases",
+        "suspended_customers"),
+        derived=(("recovery_permille", "permille", "recovered_cents", "balance_cents"),
+        ("unrecovered_cents", "diff", "balance_cents", "recovered_cents"),
+        ("suspended_permille", "permille", "suspended_customers", "customers")),
+        totals=("cases", "balance_cents", "recovered_cents"))
+
+
+def gift_card_status_load_redemption(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Gift cards by status with period loads and redemptions.
+
+    Prepaid balance is a liability until it is spent, and a frozen
+    card still being redeemed is a control failure. Status rows set
+    period loads against period redemptions so breakage and leakage
+    are visible per card state, cards with no activity included.
+    """
+    return band_report(conn, "SELECT gcg.status AS card_status, COUNT(*) AS cards, "
+        "COALESCE(SUM(gcg.balance_cents), 0) AS balance_cents, "
+        "COALESCE(SUM(gcl.loads), 0) AS loads, COALESCE(SUM(gcl.loaded_cents), 0) AS "
+        "loaded_cents, COALESCE(SUM(gcl.reversed_loads), 0) AS reversed_loads, "
+        "COALESCE(SUM(gcr.redemptions), 0) AS redemptions, "
+        "COALESCE(SUM(gcr.redeemed_cents), 0) AS redeemed_cents, "
+        "COALESCE(SUM(gcr.redeeming_customers), 0) AS redeeming_customers FROM gift_cards "
+        "gcg LEFT JOIN (SELECT gift_card_id, COALESCE(SUM(status = 'applied'), 0) AS loads, "
+        "COALESCE(SUM(CASE WHEN status = 'applied' THEN amount_cents END), 0) AS "
+        "loaded_cents, COALESCE(SUM(status = 'reversed'), 0) AS reversed_loads FROM "
+        "card_loads WHERE loaded_on >= substr(?, 1, 10) AND loaded_on < substr(?, 1, 10) "
+        "GROUP BY gift_card_id) gcl ON gcl.gift_card_id = gcg.id LEFT JOIN (SELECT "
+        "gift_card_id, COUNT(*) AS redemptions, COALESCE(SUM(amount_cents), 0) AS "
+        "redeemed_cents, COUNT(DISTINCT customer_id) AS redeeming_customers FROM "
+        "card_redemptions WHERE redeemed_on >= substr(?, 1, 10) AND redeemed_on < "
+        "substr(?, 1, 10) GROUP BY gift_card_id) gcr ON gcr.gift_card_id = gcg.id GROUP BY "
+        "card_status ORDER BY cards DESC, card_status",
+        2 * period_bounds(start, end), rows_key="statuses", key="card_status",
+        labels=CARD_STATUSES, ints=("cards", "balance_cents", "loads", "loaded_cents",
+        "reversed_loads", "redemptions", "redeemed_cents", "redeeming_customers"),
+        derived=(("redemption_permille", "permille", "redeemed_cents", "loaded_cents"),
+        ("loads_per_card_milli", "avg_milli", "loads", "cards"),
+        ("average_redemption_milli_cents", "avg_milli", "redeemed_cents", "redemptions")),
+        totals=("cards", "loaded_cents", "redeemed_cents"), period=(start, end))
+
+
+def instalment_status_plan_debt(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Plan instalments by status against plan and debt case in a period.
+
+    One overdue instalment on a large case is a broken promise; the
+    same count spread over small cases is noise. Status rows carry
+    the plans, cases and customers behind instalments falling due
+    in the period, suspended accounts marked.
+    """
+    return period_bands(conn, "SELECT ins.status AS instalment_status, COUNT(*) AS "
+        "instalments, COUNT(DISTINCT ins.repayment_plan_id) AS plans, COUNT(DISTINCT "
+        "ind.id) AS cases, COUNT(DISTINCT ind.customer_id) AS customers, "
+        "COALESCE(SUM(ins.amount_cents), 0) AS amount_cents, "
+        "COALESCE(SUM(ins.paid_cents), 0) AS paid_cents, COUNT(DISTINCT CASE WHEN "
+        "inc.status = 'suspended' THEN inc.id END) AS suspended_customers FROM "
+        "plan_instalments ins JOIN repayment_plans inp ON inp.id = ins.repayment_plan_id "
+        "JOIN debt_cases ind ON ind.id = inp.debt_case_id JOIN customers inc ON inc.id = "
+        "ind.customer_id WHERE ins.due_on >= substr(?, 1, 10) AND ins.due_on < "
+        "substr(?, 1, 10) GROUP BY instalment_status ORDER BY instalments DESC, "
+        "instalment_status",
+        start, end, rows_key="statuses", key="instalment_status",
+        labels=INSTALMENT_STATUSES, ints=("instalments", "plans", "cases", "customers",
+        "amount_cents", "paid_cents", "suspended_customers"),
+        derived=(("paid_permille", "permille", "paid_cents", "amount_cents"),
+        ("average_instalment_milli_cents", "avg_milli", "amount_cents", "instalments"),
+        ("suspended_permille", "permille", "suspended_customers", "customers")),
+        totals=("instalments", "amount_cents", "paid_cents"))
+
+
+def credit_note_status_invoice_book(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Credit notes by status against the credited invoice in a period.
+
+    A draft note is an intention, an applied note is money already
+    given back, and a void note is an audit trail. Status rows for
+    notes issued in the period show which stage the give-back book
+    is actually sitting in, per invoice and customer.
+    """
+    return period_bands(conn, "SELECT cns.status AS credit_status, COUNT(*) AS notes, "
+        "COUNT(DISTINCT cns.invoice_id) AS invoices, COUNT(DISTINCT cns.customer_id) AS "
+        "customers, COALESCE(SUM(cns.amount_cents), 0) AS amount_cents, COUNT(DISTINCT "
+        "CASE WHEN cni.status = 'paid' THEN cni.id END) AS paid_invoices, COUNT(DISTINCT "
+        "CASE WHEN cnc.status = 'suspended' THEN cnc.id END) AS suspended_customers FROM "
+        "credit_notes cns JOIN invoices cni ON cni.id = cns.invoice_id JOIN customers cnc "
+        "ON cnc.id = cns.customer_id WHERE cns.issued_on >= substr(?, 1, 10) AND "
+        "cns.issued_on < substr(?, 1, 10) GROUP BY credit_status ORDER BY notes DESC, "
+        "credit_status",
+        start, end, rows_key="statuses", key="credit_status", labels=CREDIT_STATUSES,
+        ints=("notes", "invoices", "customers", "amount_cents", "paid_invoices",
+        "suspended_customers"),
+        derived=(("average_credit_milli_cents", "avg_milli", "amount_cents", "notes"),
+        ("notes_per_invoice_milli", "avg_milli", "notes", "invoices"),
+        ("amount_share_permille", "share", "amount_cents", "amount_cents")),
+        totals=("notes", "amount_cents"))
+
+
+def refund_status_payment_book(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Refunds by status against the original payment in a period.
+
+    Requested refunds are a queue, processed refunds are cash gone,
+    and failed refunds are customers about to complain. Status rows
+    for refunds requested in the period carry the payment method
+    and invoice linkage behind each stage.
+    """
+    return period_bands(conn, "SELECT rfs.status AS refund_status, COUNT(*) AS refunds, "
+        "COUNT(DISTINCT rfs.payment_id) AS payments, COUNT(DISTINCT rfs.customer_id) AS "
+        "customers, COALESCE(SUM(rfs.amount_cents), 0) AS amount_cents, "
+        "COALESCE(SUM(rfp.method = 'card'), 0) AS card_payments, "
+        "COALESCE(SUM(rfp.invoice_id IS NOT NULL), 0) AS invoice_linked, COUNT(DISTINCT "
+        "CASE WHEN rfc.status = 'suspended' THEN rfc.id END) AS suspended_customers FROM "
+        "refunds rfs JOIN payments rfp ON rfp.id = rfs.payment_id JOIN customers rfc ON "
+        "rfc.id = rfs.customer_id WHERE rfs.requested_at >= ? AND rfs.requested_at < ? "
+        "GROUP BY refund_status ORDER BY refunds DESC, refund_status",
+        start, end, rows_key="statuses", key="refund_status", labels=REFUND_STATUSES,
+        ints=("refunds", "payments", "customers", "amount_cents", "card_payments",
+        "invoice_linked", "suspended_customers"),
+        derived=(("average_refund_milli_cents", "avg_milli", "amount_cents", "refunds"),
+        ("card_permille", "permille", "card_payments", "refunds"),
+        ("amount_share_permille", "share", "amount_cents", "amount_cents")),
+        totals=("refunds", "amount_cents"))
+
+
+def dispute_status_payment_exposure(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Payment disputes by status against the clawed-back payment.
+
+    An opened dispute is revenue at risk, a lost one is revenue
+    gone plus the processor fee, and a won one is evidence that
+    worked. Status rows for disputes opened in the period price
+    each stage against the payments underneath it.
+    """
+    return period_bands(conn, "SELECT dps.status AS dispute_status, COUNT(*) AS disputes, "
+        "COUNT(DISTINCT dps.payment_id) AS payments, COUNT(DISTINCT dps.customer_id) AS "
+        "customers, COALESCE(SUM(dps.amount_cents), 0) AS amount_cents, "
+        "COALESCE(SUM(dps.fee_cents), 0) AS fee_cents, COALESCE(SUM(dpp.method = 'card'), "
+        "0) AS card_payments, COALESCE(SUM(dpp.invoice_id IS NOT NULL), 0) AS "
+        "invoice_linked FROM payment_disputes dps JOIN payments dpp ON dpp.id = "
+        "dps.payment_id JOIN customers dpc ON dpc.id = dps.customer_id WHERE "
+        "dps.opened_at >= ? AND dps.opened_at < ? GROUP BY dispute_status ORDER BY "
+        "disputes DESC, dispute_status",
+        start, end, rows_key="statuses", key="dispute_status", labels=DISPUTE_STATUSES,
+        ints=("disputes", "payments", "customers", "amount_cents", "fee_cents",
+        "card_payments", "invoice_linked"),
+        derived=(("fee_permille", "permille", "fee_cents", "amount_cents"),
+        ("average_dispute_milli_cents", "avg_milli", "amount_cents", "disputes"),
+        ("amount_share_permille", "share", "amount_cents", "amount_cents")),
+        totals=("disputes", "amount_cents", "fee_cents"))

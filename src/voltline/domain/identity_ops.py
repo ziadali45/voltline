@@ -14,19 +14,22 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
     load,
     permille_of,
+    require_choice,
     require_status,
     require_text,
+    sweep_due,
 )
-from voltline.errors import StateError, ValidationError
+from voltline.domain.family import period_trend, tally_grouped
+from voltline.errors import StateError
+from voltline.specs_identity import DOCUMENT_KINDS
 from voltline.store import Record, transaction
 
-DOCUMENT_KINDS = ("passport", "driving_licence", "national_id")
 VALIDITY_DAYS = 365
 
 
@@ -34,9 +37,7 @@ def submit_check(conn: sqlite3.Connection, *, actor: str,
                  customer_id: int, document_kind: str,
                  document_ref: str, submitted_on: date) -> Record:
     """Submit an identity check; one pending per customer."""
-    if document_kind not in DOCUMENT_KINDS:
-        raise ValidationError(f"unknown document kind {document_kind!r}",
-                              code="bad_document_kind")
+    require_choice(document_kind, DOCUMENT_KINDS, "document kind", code="bad_document_kind")
     check_ref = require_text(document_ref,
                              "a check references its document",
                              code="blank_document_ref")
@@ -44,8 +45,7 @@ def submit_check(conn: sqlite3.Connection, *, actor: str,
         check_customer = load(conn, "customer", customer_id)
         pending = conn.execute(
             "SELECT id FROM identity_checks WHERE customer_id = ?"
-            " AND status = 'pending'",
-            (as_int(check_customer, "id"),)).fetchone()
+            " AND status = 'pending'", (as_int(check_customer, "id"),)).fetchone()
         if pending is not None:
             raise StateError(f"customer {customer_id} already has pending "
                              f"check {pending['id']}",
@@ -116,34 +116,30 @@ def review_check(conn: sqlite3.Connection, check_id: int, *, actor: str,
         return review
 
 
-def sweep_expired_checks(conn: sqlite3.Connection, *, actor: str,
-                         today: date) -> Record:
+def sweep_expired_checks(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Expire approved checks past their validity."""
-    with transaction(conn):
-        rows = conn.execute(
-            "SELECT id FROM identity_checks WHERE status = 'approved'"
-            " AND expires_on < ? ORDER BY id",
-            (today.isoformat(),)).fetchall()
-        for row in rows:
-            apply(conn, "identity_check", int(row["id"]), actor,
-                  status="expired")
-        return {"today": today.isoformat(), "expired": len(rows)}
+    ids = sweep_due(conn, "identity_check", actor=actor,
+                    date_field="expires_on", before=today,
+                    from_statuses=("approved",), target="expired")
+    return {"today": today.isoformat(), "expired": len(ids)}
 
 
-def customer_verification(conn: sqlite3.Connection, customer_id: int,
-                          today: date) -> Record:
+def customer_verification(conn: sqlite3.Connection, customer_id: int, today: date) -> Record:
     """Whether a customer is currently identity-verified."""
     verified_customer = load(conn, "customer", customer_id)
     checks = conn.execute(
-        "SELECT status, expires_on, submitted_on FROM identity_checks"
-        " WHERE customer_id = ? ORDER BY id",
-        (as_int(verified_customer, "id"),)).fetchall()
-    live = [row for row in checks if row["status"] == "approved"
-            and str(row["expires_on"]) >= today.isoformat()]
-    return {"customer_id": customer_id, "verified": bool(live),
-            "expires_on": str(live[-1]["expires_on"]) if live else None,
-            "checks": len(checks),
-            "checks_by_status": count_by(row["status"] for row in checks)}
+        "SELECT status, COUNT(*) AS n, MAX(expires_on) AS latest"
+        " FROM identity_checks WHERE customer_id = ?"
+        " GROUP BY status", (as_int(verified_customer, "id"),)).fetchall()
+    approved = [row for row in checks
+                if row["status"] == "approved"
+                and row["latest"] is not None
+                and str(row["latest"]) >= today.isoformat()]
+    return {"customer_id": customer_id, "verified": bool(approved),
+            "expires_on": (str(approved[0]["latest"])
+                           if approved else None),
+            "checks": sum(int(row["n"]) for row in checks),
+            "checks_by_status": grouped_counts(checks)}
 
 
 def checks_expiring(conn: sqlite3.Connection, today: date, *,
@@ -153,32 +149,40 @@ def checks_expiring(conn: sqlite3.Connection, today: date, *,
     rows = conn.execute(
         "SELECT id, customer_id, expires_on FROM identity_checks"
         " WHERE status = 'approved' AND expires_on <= ?"
-        " ORDER BY expires_on, id",
-        (check_horizon.isoformat(),)).fetchall()
+        " ORDER BY expires_on, id", (check_horizon.isoformat(),)).fetchall()
     expiring = [{"check_id": int(row["id"]),
-                 "customer_id": int(row["customer_id"]),
-                 "expires_on": str(row["expires_on"]),
-                 "overdue": str(row["expires_on"]) < today.isoformat()}
-                for row in rows]
+                 "customer_id": int(row["customer_id"]), "expires_on": str(row["expires_on"]),
+                 "overdue": str(row["expires_on"]) < today.isoformat()} for row in rows]
     return {**horizon_window(today, within_days), "expiring": expiring,
             "check_count": len(expiring)}
 
 
-def identity_report(conn: sqlite3.Connection, start: date,
-                    end: date) -> Record:
+def identity_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Identity checks submitted and approval rate in a period."""
-    period = checked_period(start, end)
+    identity_period = checked_period(start, end)
     checks = conn.execute(
-        "SELECT status, document_kind FROM identity_checks"
-        " WHERE submitted_on >= ? AND submitted_on <= ?",
+        "SELECT status, document_kind, COUNT(*) AS n"
+        " FROM identity_checks WHERE submitted_on >= ?"
+        " AND submitted_on <= ? GROUP BY status, document_kind",
         (start.isoformat(), end.isoformat())).fetchall()
-    decided = [row for row in checks
-               if row["status"] in ("approved", "rejected", "expired")]
-    approved = [row for row in checks
-                if row["status"] in ("approved", "expired")]
-    return {"period": period, "checks": len(checks),
-            "by_status": count_by(row["status"] for row in checks),
-            "by_document_kind": count_by(row["document_kind"]
-                                         for row in checks),
-            "approval_permille": permille_of(len(approved), len(decided))
+    decided = sum(int(row["n"]) for row in checks
+                  if row["status"] in ("approved", "rejected",
+                                       "expired"))
+    approved = sum(int(row["n"]) for row in checks
+                   if row["status"] in ("approved", "expired"))
+    by_status = tally_grouped(checks, "status")
+    by_kind = tally_grouped(checks, "document_kind")
+    return {"period": identity_period,
+            "checks": sum(int(row["n"]) for row in checks),
+            "by_status": by_status, "by_document_kind": by_kind,
+            "approval_permille": permille_of(approved, decided)
             if decided else None}
+
+
+def identity_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Identity trend against the previous equal period.
+
+    The identity metrics for ``start``..``end`` beside the equal
+    window before it, one delta per identity metric.
+    """
+    return period_trend(conn, start, end, identity_report)

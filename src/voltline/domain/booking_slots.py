@@ -107,8 +107,7 @@ def earliest_slot(
 
 
 def conflict_check(
-    conn: sqlite3.Connection, connector_id: int, *, starts_at: datetime,
-    ends_at: datetime,
+    conn: sqlite3.Connection, connector_id: int, *, starts_at: datetime, ends_at: datetime,
 ) -> Record:
     """Whether a window can be booked, and exactly what blocks it.
 

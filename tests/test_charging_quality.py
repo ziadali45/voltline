@@ -124,8 +124,7 @@ def test_energy_by_site(conn: sqlite3.Connection, network: dict[str, Record]) ->
     other_started = datetime(2026, 12, 12, 10, 0, tzinfo=UTC)
     other_session = charging.start_session(
         conn, actor=ACTOR, connector_id=rid(other_plug), tariff_id=rid(network["tariff"]),
-        customer_id=rid(network["customer"]), start_meter_mwh=1_000_000,
-        started_at=other_started)
+        customer_id=rid(network["customer"]), start_meter_mwh=1_000_000, started_at=other_started)
     charging.stop_session(conn, rid(other_session), actor=ACTOR,
                           end_meter_mwh=11_000_000,
                           ended_at=other_started + timedelta(hours=1))

@@ -314,6 +314,63 @@ def update_record(
     return after
 
 
+def bulk_update(
+    conn: sqlite3.Connection,
+    entity: Entity,
+    record_ids: list[int],
+    values: dict[str, object],
+    *,
+    actor: str,
+    allow_protected: bool = False,
+) -> list[int]:
+    """Apply one update to many records set-wise, auditing each.
+
+    Sweeps move every due record to the same status; doing that
+    record by record costs a load, update and audit query per
+    row. Here the before-images load in one query, the update is
+    one statement, and audit rows go in with executemany, all in
+    the caller's transaction boundary.
+    """
+    actor = require_actor(actor)
+    if not record_ids:
+        return []
+    if not values:
+        raise ConflictError(f"{entity.name} update carries no fields",
+                            code="empty_update")
+    cleaned = validate_record(entity, values, partial=True,
+                              allow_protected=allow_protected)
+    assignments = ", ".join(f"{ident(name)} = ?" for name in cleaned)
+    marks = ", ".join("?" for _ in record_ids)
+    with transaction(conn):
+        rows = conn.execute(
+            f"SELECT * FROM {ident(entity.table)}"
+            f" WHERE {ident('id')} IN ({marks}) ORDER BY {ident('id')}",
+            record_ids,
+        ).fetchall()
+        before = [visible_record(entity, row) for row in rows]
+        now = format_ts(now_utc())
+        try:
+            conn.execute(
+                f"UPDATE {ident(entity.table)} SET {assignments},"
+                f" {ident('updated_at')} = ?"
+                f" WHERE {ident('id')} IN ({marks})",
+                (*cleaned.values(), now, *record_ids),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise _translate_integrity(entity, exc) from exc
+        conn.executemany(
+            "INSERT INTO audit_log (recorded_at, actor, action, entity,"
+            " entity_id, before_json, after_json)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [(now, actor, "update", entity.name, record["id"],
+              json.dumps(record, sort_keys=True),
+              json.dumps({**record, **cleaned, "updated_at": now},
+                         sort_keys=True))
+             for record in before],
+        )
+    return [rid(record) for record in before]
+
+
 def delete_record(
     conn: sqlite3.Connection, entity: Entity, record_id: int, *, actor: str
 ) -> Record:

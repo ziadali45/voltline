@@ -7,7 +7,7 @@ from datetime import date, datetime
 
 import pytest
 
-from conftest import ACTOR, completed_session, make, settlement_for
+from conftest import ACTOR, DECEMBER, completed_session, make, settlement_for
 from voltline.domain import charging, roaming
 from voltline.errors import ConflictError, StateError, ValidationError
 from voltline.specs import get_entity
@@ -25,7 +25,7 @@ def test_authorize_and_settle_exact(
     stopped = completed_session(conn, network, partner=partner, external_id="EXT-1")
     assert stopped["amount_cents"] == 950
     preview = roaming.settlement_preview(
-        conn, rid(partner), date(2026, 12, 1), date(2026, 12, 31))
+        conn, rid(partner), *DECEMBER)
     assert preview["session_count"] == 1
     assert preview["gross_cents"] == 950
     assert preview["commission_cents"] == 95
@@ -96,7 +96,7 @@ def test_preview_excludes_other_periods_and_customers(
     charging.stop_session(conn, rid(session), actor=ACTOR,
                           end_meter_mwh=11_000_000, ended_at=T1)
     december = roaming.settlement_preview(
-        conn, rid(partner), date(2026, 12, 1), date(2026, 12, 31))
+        conn, rid(partner), *DECEMBER)
     assert december["session_count"] == 1
     november = roaming.settlement_preview(
         conn, rid(partner), date(2026, 11, 1), date(2026, 11, 30))

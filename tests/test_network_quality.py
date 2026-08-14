@@ -26,8 +26,7 @@ def _plug_session(conn: sqlite3.Connection, network: dict[str, Record],
     plug_started = datetime(2026, 12, day, 10, 0, tzinfo=UTC)
     plug_session = charging.start_session(
         conn, actor=ACTOR, connector_id=rid(plug), tariff_id=rid(network["tariff"]),
-        customer_id=rid(network["customer"]), start_meter_mwh=1_000_000,
-        started_at=plug_started)
+        customer_id=rid(network["customer"]), start_meter_mwh=1_000_000, started_at=plug_started)
     return charging.stop_session(
         conn, rid(plug_session), actor=ACTOR, end_meter_mwh=end_meter,
         ended_at=plug_started + timedelta(hours=1))

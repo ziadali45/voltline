@@ -15,7 +15,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -23,6 +23,7 @@ from voltline.domain.common import (
     permille_of,
     require_status,
     require_text,
+    sweep_due,
     transition,
 )
 from voltline.errors import StateError, ValidationError
@@ -59,8 +60,7 @@ def create_plan(conn: sqlite3.Connection, *, actor: str, site_id: int,
                       starts_on=starts_on.isoformat(), next_due_on=starts_on.isoformat())
 
 
-def set_plan_status(conn: sqlite3.Connection, plan_id: int, *,
-                    actor: str, status: str) -> Record:
+def set_plan_status(conn: sqlite3.Connection, plan_id: int, *, actor: str, status: str) -> Record:
     """Pause, resume or end an upkeep plan."""
     if status not in ("active", "paused", "ended"):
         raise ValidationError(f"cannot move a plan to {status!r}",
@@ -70,8 +70,7 @@ def set_plan_status(conn: sqlite3.Connection, plan_id: int, *,
                       allowed=allowed, target=status, verb="move")
 
 
-def schedule_visit(conn: sqlite3.Connection, plan_id: int, *,
-                   actor: str) -> Record:
+def schedule_visit(conn: sqlite3.Connection, plan_id: int, *, actor: str) -> Record:
     """Schedule the next visit and advance the cadence."""
     with transaction(conn):
         plan = load(conn, "upkeep_plan", plan_id)
@@ -103,18 +102,12 @@ def complete_visit(conn: sqlite3.Connection, visit_id: int, *,
                      notes=notes)
 
 
-def sweep_missed_visits(conn: sqlite3.Connection, *, actor: str,
-                        today: date) -> Record:
+def sweep_missed_visits(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Mark scheduled visits past their day as missed."""
-    with transaction(conn):
-        rows = conn.execute(
-            "SELECT id FROM upkeep_visits WHERE status = 'scheduled'"
-            " AND scheduled_on < ? ORDER BY id",
-            (today.isoformat(),)).fetchall()
-        for row in rows:
-            apply(conn, "upkeep_visit", int(row["id"]), actor,
-                  status="missed")
-        return {"today": today.isoformat(), "missed": len(rows)}
+    ids = sweep_due(conn, "upkeep_visit", actor=actor,
+                    date_field="scheduled_on", before=today,
+                    from_statuses=("scheduled",), target="missed")
+    return {"today": today.isoformat(), "missed": len(ids)}
 
 
 def raise_issue(conn: sqlite3.Connection, visit_id: int, *, actor: str,
@@ -141,34 +134,39 @@ def resolve_issue(conn: sqlite3.Connection, issue_id: int, *,
                                     code="blank_resolution")
     return transition(conn, "upkeep_issue", issue_id, actor=actor,
                       allowed=("open",), target="resolved", verb="resolve",
-                      resolved_on=resolved_on.isoformat(),
-                      resolution=issue_resolution)
+                      resolved_on=resolved_on.isoformat(), resolution=issue_resolution)
 
 
 def plan_summary(conn: sqlite3.Connection, plan_id: int) -> Record:
     """One plan: completion rate, mean score, fees and open issues."""
     plan = load(conn, "upkeep_plan", plan_id)
     visits = conn.execute(
-        "SELECT status, score, fee_cents FROM upkeep_visits"
-        " WHERE upkeep_plan_id = ?", (plan_id,)).fetchall()
+        "SELECT status, COUNT(*) AS n, SUM(score) AS score,"
+        " SUM(fee_cents) AS fees FROM upkeep_visits"
+        " WHERE upkeep_plan_id = ? GROUP BY status",
+        (plan_id,)).fetchall()
     issues = conn.execute(
-        "SELECT i.status FROM upkeep_issues i"
+        "SELECT i.status AS status, COUNT(*) AS n"
+        " FROM upkeep_issues i"
         " JOIN upkeep_visits v ON v.id = i.upkeep_visit_id"
-        " WHERE v.upkeep_plan_id = ?", (plan_id,)).fetchall()
-    completed = [row for row in visits if row["status"] == "completed"]
-    decided = [row for row in visits
-               if row["status"] in ("completed", "missed")]
-    return {"plan_id": plan_id, "contractor": plan["contractor"],
-            "status": plan["status"], "next_due_on": plan["next_due_on"],
-            "visits": len(visits),
-            "visits_by_status": count_by(row["status"] for row in visits),
-            "completion_permille": permille_of(len(completed),
-                                               len(decided))
-            if decided else None,
-            "mean_score": sum(int(row["score"]) for row in completed)
-            // len(completed) if completed else None,
-            "fees_cents": sum(int(row["fee_cents"]) for row in visits),
-            "open_issues": sum(1 for row in issues
+        " WHERE v.upkeep_plan_id = ? GROUP BY i.status",
+        (plan_id,)).fetchall()
+    completed = sum(int(row["n"]) for row in visits
+                    if row["status"] == "completed")
+    decided = sum(int(row["n"]) for row in visits
+                  if row["status"] in ("completed", "missed"))
+    return {"plan_id": plan_id,
+            "contractor": plan["contractor"],
+            "status": plan["status"],
+            "next_due_on": plan["next_due_on"],
+            "visits": sum(int(row["n"]) for row in visits),
+            "visits_by_status": grouped_counts(visits),
+            "completion_permille": permille_of(completed, decided) if decided else None,
+            "mean_score": (sum(int(row["score"]) for row in visits
+                               if row["status"] == "completed")
+                           // completed if completed else None),
+            "fees_cents": sum(int(row["fees"]) for row in visits),
+            "open_issues": sum(int(row["n"]) for row in issues
                                if row["status"] == "open")}
 
 
@@ -189,17 +187,19 @@ def visits_due(conn: sqlite3.Connection, today: date, *, within_days: int = 7) -
     return {**horizon_window(today, within_days), "due": due, "visit_count": len(due)}
 
 
-def upkeep_report(conn: sqlite3.Connection, start: date,
-                  end: date) -> Record:
+def upkeep_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Upkeep visits and fees in a period."""
-    period = checked_period(start, end)
+    upkeep_period = checked_period(start, end)
     visits = conn.execute(
-        "SELECT status, fee_cents, score FROM upkeep_visits"
-        " WHERE scheduled_on >= ? AND scheduled_on <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(fee_cents) AS fees,"
+        " COALESCE(SUM(score), 0) AS score FROM upkeep_visits"
+        " WHERE scheduled_on >= ? AND scheduled_on <= ?" " GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
     completed = [row for row in visits if row["status"] == "completed"]
-    return {"period": period, "visits": len(visits),
-            "visits_by_status": count_by(row["status"] for row in visits),
-            "fees_cents": sum(int(row["fee_cents"]) for row in visits),
+    completed_count = sum(int(row["n"]) for row in completed)
+    return {"period": upkeep_period,
+            "visits": sum(int(row["n"]) for row in visits),
+            "visits_by_status": grouped_counts(visits),
+            "fees_cents": sum(int(row["fees"]) for row in visits),
             "mean_score": sum(int(row["score"]) for row in completed)
-            // len(completed) if completed else None}
+            // completed_count if completed_count else None}

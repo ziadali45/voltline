@@ -7,7 +7,7 @@ from datetime import date, datetime
 
 import pytest
 
-from conftest import ACTOR, completed_session, expect, field_of, make, status_of
+from conftest import ACTOR, DECEMBER, completed_session, expect, field_of, make, status_of
 from voltline.domain import energy_ops
 from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, rid
@@ -34,8 +34,7 @@ def test_storage_unit_lifecycle(conn: sqlite3.Connection, network: dict[str, Rec
     with pytest.raises(ConflictError) as charged:
         energy_ops.decommission_storage_unit(conn, rid(unit), actor=ACTOR)
     assert charged.value.code == "storage_not_drained"
-    energy_ops.set_state_of_charge(conn, rid(unit), actor=ACTOR,
-                                   state_of_charge_pct=4)
+    energy_ops.set_state_of_charge(conn, rid(unit), actor=ACTOR, state_of_charge_pct=4)
     offline = energy_ops.take_storage_offline(conn, rid(unit), actor=ACTOR)
     expect(offline, status="offline", state_of_charge_pct=4)
     retired = energy_ops.decommission_storage_unit(conn, rid(unit), actor=ACTOR)
@@ -49,8 +48,7 @@ def test_storage_unit_refusals(conn: sqlite3.Connection, network: dict[str, Reco
     assert implausible.value.code == "implausible_discharge"
     unit = _unit(conn, network, name="Refusal Battery")
     with pytest.raises(ValidationError) as soc:
-        energy_ops.set_state_of_charge(conn, rid(unit), actor=ACTOR,
-                                       state_of_charge_pct=101)
+        energy_ops.set_state_of_charge(conn, rid(unit), actor=ACTOR, state_of_charge_pct=101)
     assert soc.value.code == "bad_state_of_charge"
     energy_ops.commission_storage_unit(conn, rid(unit), actor=ACTOR)
     dispatch = make(conn, "storage_dispatch", storage_unit_id=rid(unit),
@@ -89,8 +87,7 @@ def test_dispatch_moves_charge(conn: sqlite3.Connection, network: dict[str, Reco
            revenue_cents=12_500)
     # 250 kWh from a 500 kWh unit at 80% leaves exactly 30%.
     assert status_of(conn, "storage_unit", rid(unit)) == "online"
-    assert field_of(conn, "storage_unit", rid(unit),
-                    "state_of_charge_pct") == 30
+    assert field_of(conn, "storage_unit", rid(unit), "state_of_charge_pct") == 30
     charging = energy_ops.schedule_dispatch(
         conn, actor=ACTOR, storage_unit_id=rid(unit), direction="charge",
         reason="arbitrage", starts_at=datetime(2026, 12, 11, 2, tzinfo=UTC),
@@ -98,8 +95,7 @@ def test_dispatch_moves_charge(conn: sqlite3.Connection, network: dict[str, Reco
         planned_energy_mwh=100_000_000)
     energy_ops.complete_dispatch(conn, rid(charging), actor=ACTOR,
                                  delivered_energy_mwh=100_000_000)
-    assert field_of(conn, "storage_unit", rid(unit),
-                    "state_of_charge_pct") == 50
+    assert field_of(conn, "storage_unit", rid(unit), "state_of_charge_pct") == 50
 
 
 def test_dispatch_refusals(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -151,7 +147,7 @@ def test_certificate_coverage(conn: sqlite3.Connection, network: dict[str, Recor
     expect(retired, status="retired", retired_on="2027-01-10",
            registry="Example Registry")
     coverage = energy_ops.certificate_coverage(
-        conn, rid(network["site"]), date(2026, 12, 1), date(2026, 12, 31))
+        conn, rid(network["site"]), *DECEMBER)
     expect(coverage, site_status="active", sold_energy_mwh=20_000_000,
            sessions=1, retired_energy_mwh=15_000_000, certificates=1,
            coverage_permille=750, shortfall_mwh=5_000_000)

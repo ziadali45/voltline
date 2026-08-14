@@ -93,8 +93,7 @@ def test_import_refuses_protected_and_hidden(
 ) -> None:
     for entity, field in (("session", "amount_cents"), ("api_key", "key_hash"),
                           ("customer", "balance_cents")):
-        document = {
-            "format": "voltline-transfer", "format_version": 1,
+        document = { "format": "voltline-transfer", "format_version": 1,
             "entities": {entity: [{field: 1}]},
         }
         with pytest.raises(ValidationError) as excinfo:
@@ -103,8 +102,7 @@ def test_import_refuses_protected_and_hidden(
 
 
 def test_import_schema_violations_named(tmp_path: Path) -> None:
-    document = {
-        "format": "voltline-transfer", "format_version": 1,
+    document = { "format": "voltline-transfer", "format_version": 1,
         "entities": {"site": [{"name": "X", "code": "X1",
                                "grid_capacity_kw": "lots"}]},
     }
@@ -124,9 +122,7 @@ def test_import_partial_failure_reports_rows(
     conn: sqlite3.Connection, tmp_path: Path
 ) -> None:
     make(conn, "site", code="TAKEN")
-    document = {
-        "format": "voltline-transfer", "format_version": 1,
-        "entities": {"site": [
+    document = { "format": "voltline-transfer", "format_version": 1, "entities": {"site": [
             {"name": "Good", "code": "GOOD", "grid_capacity_kw": 10},
             {"name": "Dupe", "code": "TAKEN", "grid_capacity_kw": 10},
             {"name": "Also good", "code": "GOOD2", "grid_capacity_kw": 10},

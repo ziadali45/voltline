@@ -9,7 +9,16 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from voltline.domain.common import WEEKDAY_NAMES, as_int, bump, period_pair, permille_of
+from voltline.domain.common import (
+    WEEKDAY_NAMES,
+    as_int,
+    bump,
+    count_by,
+    period_pair,
+    permille_of,
+    rows_sum,
+    totals_of,
+)
 from voltline.errors import ValidationError
 from voltline.store import Record
 from voltline.timeutil import format_ts, parse_ts, period_bounds
@@ -36,11 +45,10 @@ def heartbeat_staleness(conn: sqlite3.Connection, moment: datetime,
         " FROM charge_points cp JOIN sites si ON si.id = cp.site_id"
         " ORDER BY si.code, cp.serial").fetchall()
     tiers = dict.fromkeys(_STALE_TIERS, 0)
-    by_status: dict[str, int] = {}
+    by_status = count_by(str(row["status"]) for row in rows)
     attention = []
     future_heartbeats = 0
     for row in rows:
-        by_status[str(row["status"])] = by_status.get(str(row["status"]), 0) + 1
         stamp = row["last_heartbeat_at"]
         if stamp is None:
             tier, age_minutes = "never", None
@@ -97,7 +105,7 @@ def firmware_compliance(conn: sqlite3.Connection, target_version: str) -> Record
         " WHERE status = 'decommissioned'").fetchone()
     versions: dict[str, Record] = {}
     version_sites: dict[str, set[str]] = {}
-    firmware_by_status: dict[str, int] = {}
+    firmware_by_status = count_by(str(row["status"]) for row in rows)
     noncompliant = []
     compliant = 0
     for row in rows:
@@ -107,8 +115,6 @@ def firmware_compliance(conn: sqlite3.Connection, target_version: str) -> Record
             "compliant": version == target})
         bump(entry, "charge_points")
         version_sites.setdefault(version, set()).add(str(row["site_code"]))
-        status_key = str(row["status"])
-        firmware_by_status[status_key] = firmware_by_status.get(status_key, 0) + 1
         if version == target:
             compliant += 1
         else:
@@ -149,7 +155,7 @@ def connector_heatmap(conn: sqlite3.Connection, heat_start: date,
         " COALESCE(SUM(idle_minutes), 0) AS idle_minutes FROM sessions"
         " WHERE status = 'completed' AND ended_at >= ? AND ended_at < ?"  # ended in period
         " GROUP BY dow, hour", heat_bounds).fetchall()
-    total_energy = sum(int(row["energy_mwh"]) for row in rows)
+    total_energy = rows_sum(rows, "energy_mwh")
     cells: list[Record] = []
     weekday_totals = [{"weekday": day, "weekday_name": WEEKDAY_NAMES[day],
                        "sessions": 0, "energy_mwh": 0, "revenue_cents": 0}
@@ -166,8 +172,7 @@ def connector_heatmap(conn: sqlite3.Connection, heat_start: date,
         totals = weekday_totals[weekday]
         bump(totals, "sessions", as_int(cell, "sessions"))
         bump(totals, "energy_mwh", as_int(cell, "energy_mwh"))
-        totals["revenue_cents"] = (
-            as_int(totals, "revenue_cents") + as_int(cell, "revenue_cents"))
+        bump(totals, "revenue_cents", as_int(cell, "revenue_cents"))
     cells.sort(key=lambda cell: (as_int(cell, "weekday"), as_int(cell, "hour")))
     peak = min(cells, key=lambda cell: (-as_int(cell, "energy_mwh"),
                                         as_int(cell, "weekday"),
@@ -175,8 +180,6 @@ def connector_heatmap(conn: sqlite3.Connection, heat_start: date,
     return {
         "period": period_pair(heat_start, heat_end), "cells": cells,
         "active_cells": len(cells), "weekday_totals": weekday_totals,
-        "sessions": sum(as_int(cell, "sessions") for cell in cells),
-        "energy_mwh": total_energy, "revenue_cents": sum(
-            as_int(cell, "revenue_cents") for cell in cells),
+        **totals_of(cells, ("sessions", "energy_mwh", "revenue_cents")),
         "peak_cell": peak,
     }

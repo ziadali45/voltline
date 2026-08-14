@@ -107,8 +107,7 @@ def simulate_commission(conn: sqlite3.Connection, partner_id: int,
 
 
 def partner_site_mix(
-        conn: sqlite3.Connection, partner_id: int, period_start: date,
-        period_end: date) -> Record:
+        conn: sqlite3.Connection, partner_id: int, period_start: date, period_end: date) -> Record:
     """Where a partner's completed charging happened, site by site.
 
     Shares are permille of the partner's own period gross, rounded

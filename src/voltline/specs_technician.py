@@ -33,8 +33,7 @@ TECHNICIAN_CERTIFICATION = entity(
     "One dated certification held by a technician.",
     ref_to("technician"), enum("kind", CERTIFICATION_KINDS, required=True, indexed=True),
     status(CERTIFICATION_STATUSES, "valid"),
-    day("issued_on", required=True),
-    day("expires_on", required=True, indexed=True),
+    day("issued_on", required=True), day("expires_on", required=True, indexed=True),
     text("issuer", required=True, max_length=160),
     text("certificate_reference", required=True, max_length=80),
     text("revoked_reason", max_length=500, protected=True))
@@ -45,8 +44,7 @@ SHIFT_ASSIGNMENT = entity(
     ref_to("technician"), ref_to("site"),
     enum("role", SHIFT_ROLES, required=True, indexed=True),
     status(SHIFT_STATUSES, "scheduled"),
-    stamp("starts_at", required=True, indexed=True),
-    stamp("ends_at", required=True),
+    stamp("starts_at", required=True, indexed=True), stamp("ends_at", required=True),
     enum("required_certification", CERTIFICATION_KINDS),
     text("notes", max_length=500),
     stamp("completed_at", protected=True))

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import security_ops
 from voltline.errors import ValidationError
 from voltline.store import Record, rid
@@ -62,8 +62,7 @@ def test_accept_due_list_and_report(conn: sqlite3.Connection) -> None:
         conn, date(2026, 12, 20), within_days=14)
     assert due["vuln_count"] == 1
     assert due["due"][0]["cve_id"] == "CVE-2026-1003"
-    report = security_ops.security_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+    report = security_ops.security_report( conn, *DECEMBER)
     assert report["vulnerabilities"] == 2
     assert report["by_severity"] == {"high": 1, "low": 1}
 

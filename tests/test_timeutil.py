@@ -6,6 +6,7 @@ from datetime import date, datetime
 
 import pytest
 
+from conftest import DECEMBER
 from voltline.errors import ValidationError
 from voltline.timeutil import (
     UTC,
@@ -82,7 +83,7 @@ def test_minutes_between_truncates() -> None:
 
 
 def test_period_bounds_half_open() -> None:
-    first, last = period_bounds(date(2026, 12, 1), date(2026, 12, 31))
+    first, last = period_bounds(*DECEMBER)
     assert first == "2026-12-01T00:00:00Z"
     assert last == "2027-01-01T00:00:00Z"
     with pytest.raises(ValidationError):

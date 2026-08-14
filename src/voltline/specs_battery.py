@@ -26,8 +26,7 @@ BATTERY_PASSPORT = entity(
     mwh("capacity_mwh", required=True, minimum=1),
     day("manufactured_on", required=True),
     integer("soh_permille", default=1000, minimum=0, maximum=1000,
-            protected=True),
-    integer("cycle_count", default=0, minimum=0, protected=True))
+            protected=True), integer("cycle_count", default=0, minimum=0, protected=True))
 
 BATTERY_HEALTH_TEST = entity(
     "battery_health_test", "battery_health_tests",
@@ -44,8 +43,7 @@ BATTERY_REPURPOSE = entity(
     ref_to("battery_passport"), status(REPURPOSE_STATUSES, "assigned"),
     enum("destination", DESTINATIONS, required=True, indexed=True),
     text("recipient", required=True, max_length=160),
-    day("assigned_on", required=True, indexed=True),
-    day("completed_on", protected=True))
+    day("assigned_on", required=True, indexed=True), day("completed_on", protected=True))
 
 BATTERY_ENTITIES = (BATTERY_PASSPORT, BATTERY_HEALTH_TEST,
                     BATTERY_REPURPOSE)

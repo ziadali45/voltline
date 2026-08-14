@@ -68,8 +68,7 @@ def test_rows_wrap_fixed_positional_and_exit_from(conn: object) -> None:
     def verdict(_conn: object) -> dict[str, object]:
         return {"valid": False}
 
-    parser = _parser((
-        Verb("thing", "list", "list", rows, rows=True,
+    parser = _parser(( Verb("thing", "list", "list", rows, rows=True,
              fixed_positional=("issued",)),
         Verb("thing", "check", "check", verdict, actor=False,
              exit_from="valid"),
@@ -106,8 +105,7 @@ def test_sweep_reason_and_today_id_verb_shapes(conn: object) -> None:
         seen.update(summarised=record_id, as_of=str(today))
         return {"id": record_id}
 
-    parser = _parser((
-        sweep_verb("thing", "sweep", "sweep things", sweep),
+    parser = _parser(( sweep_verb("thing", "sweep", "sweep things", sweep),
         reason_verb("thing", "reject", "reject a thing", reject),
         today_verb("thing", "summary", "summarise a thing", summary,
                    with_id=True),
@@ -118,11 +116,9 @@ def test_sweep_reason_and_today_id_verb_shapes(conn: object) -> None:
     with pytest.raises(MissingActorError):
         _run(parser, conn, ["thing", "sweep", "--today", "2026-12-20"],
              actor=None)
-    assert _run(parser, conn,
-                ["thing", "reject", "9", "--reason", "duplicate entry"]) \
+    assert _run(parser, conn, ["thing", "reject", "9", "--reason", "duplicate entry"]) \
         == ({"rejected": 9}, 0)
     assert seen["grounds"] == "duplicate entry"
-    assert _run(parser, conn,
-                ["thing", "summary", "4", "--today", "2026-12-21"],
+    assert _run(parser, conn, ["thing", "summary", "4", "--today", "2026-12-21"],
                 actor=None) == ({"id": 4}, 0)
     assert seen["as_of"] == "2026-12-21"
