@@ -30,18 +30,15 @@ WORKPLACE_SCHEME = entity(
     text("employer_name", required=True, max_length=200),
     mwh("monthly_allowance_mwh", required=True, minimum=1),
     cents("overage_cents_per_kwh", default=0, minimum=0),
-    day("starts_on", required=True, indexed=True),
-    day("ends_on", indexed=True),
+    day("starts_on", required=True, indexed=True), day("ends_on", indexed=True),
     text("suspend_reason", max_length=500, protected=True))
 
 WORKPLACE_ENROLMENT = entity(
     "workplace_enrolment", "workplace_enrolments",
     "An employee enrolled in a workplace scheme.",
     ref_to("workplace_scheme"), ref_to("customer"),
-    status(ENROLMENT_STATUSES, "pending"),
-    text("employee_ref", required=True, max_length=80),
-    day("enrolled_on", required=True),
-    day("left_on", protected=True),
+    status(ENROLMENT_STATUSES, "pending"), text("employee_ref", required=True, max_length=80),
+    day("enrolled_on", required=True), day("left_on", protected=True),
     text("pause_reason", max_length=500, protected=True),
     unique_together=(("workplace_scheme_id", "employee_ref"),))
 

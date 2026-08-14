@@ -34,7 +34,8 @@ from voltline.domain.common import (
     refuse_if_exists,
     require_text,
 )
-from voltline.errors import StateError, ValidationError
+from voltline.domain.family import period_trend, refuse_invalid
+from voltline.errors import StateError
 from voltline.money import round_ratio
 from voltline.store import Record, transaction
 
@@ -56,15 +57,15 @@ def draft_experiment(conn: sqlite3.Connection, *, actor: str, name: str,
     hypothesis = require_text(
         hypothesis, "an experiment without a hypothesis is a price change "
         "looking for a justification afterwards", code="blank_hypothesis")
-    if ends_on <= starts_on:
-        raise ValidationError(f"experiment ends {ends_on} no later than it "
-                              f"starts {starts_on}", code="bad_experiment_window")
-    if not 0 <= treatment_discount_bps <= 9_000:
-        raise ValidationError("treatment discount must be 0..9000 bps",
-                              code="bad_discount")
-    if not 1 <= allocation_permille <= 999:
-        raise ValidationError("allocation must leave both variants populated: "
-                              "1..999 permille", code="bad_allocation")
+    refuse_invalid(ends_on <= starts_on,
+                f"experiment ends {ends_on} no later than it starts {starts_on}",
+                code="bad_experiment_window")
+    refuse_invalid(not (0 <= treatment_discount_bps <= 9000),
+                   "treatment discount must be 0..9000 bps",
+                code="bad_discount")
+    refuse_invalid(not (1 <= allocation_permille <= 999),
+                "allocation must leave both variants populated: 1..999 permille",
+                code="bad_allocation")
     with transaction(conn):
         if tariff_id is not None:
             load(conn, "tariff", tariff_id)
@@ -132,10 +133,10 @@ def assign_customer(conn: sqlite3.Connection, experiment_id: int, *,
             raise StateError(f"experiment {experiment_id} is "
                              f"{experiment['status']}; assignment happens "
                              "while it runs", code="experiment_not_running")
-        if not as_str(experiment, "starts_on") <= on.isoformat() \
-                <= as_str(experiment, "ends_on"):
-            raise ValidationError(f"assignment date {on} sits outside the "
-                                  "experiment window", code="assign_outside_window")
+        refuse_invalid(not (as_str(experiment, "starts_on") <= on.isoformat()
+                    <= as_str(experiment, "ends_on")),
+                    f"assignment date {on} sits outside the experiment window",
+                    code="assign_outside_window")
         assigned_customer = load(conn, "customer", customer_id)
         if as_str(assigned_customer, "status") != "active":
             raise StateError(f"customer {customer_id} is {assigned_customer['status']} "
@@ -249,9 +250,9 @@ def conclude_experiment(conn: sqlite3.Connection, experiment_id: int, *,
     summary = require_text(summary, "concluding needs the decision summary "
                            "future readers will judge it by",
                            code="blank_decision_summary")
-    if decision not in ("adopt", "reject", "inconclusive"):
-        raise ValidationError(f"decision must be adopt, reject or inconclusive, "
-                              f"not {decision!r}", code="bad_decision")
+    refuse_invalid(decision not in ("adopt", "reject", "inconclusive"),
+                f"decision must be adopt, reject or inconclusive, not {decision!r}",
+                code="bad_decision")
     with transaction(conn):
         concluding = _experiment(conn, experiment_id)
         if as_str(concluding, "status") not in ("running", "paused"):
@@ -289,3 +290,12 @@ def experiment_report(conn: sqlite3.Connection, start: date, end: date) -> Recor
             "by_status": by_status, "by_decision": by_decision,
             "total_assigned": sum(
                 as_int(e, "assigned_customers") for e in experiments)}
+
+
+def experiment_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Experiment trend against the previous equal period.
+
+    The experiment metrics for ``start``..``end`` beside the equal
+    window before it, one delta per experiment metric.
+    """
+    return period_trend(conn, start, end, experiment_report)

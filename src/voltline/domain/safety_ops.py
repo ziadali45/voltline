@@ -21,6 +21,7 @@ from voltline.domain.common import (
     load,
     permille_of,
     require_text,
+    sweep_due,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.specs_safety import INCIDENT_KINDS, SEVERITIES
@@ -41,8 +42,7 @@ def report_incident(conn: sqlite3.Connection, *, actor: str, site_id: int,
     reported_by = require_text(reported_by, "an incident needs its reporter",
                                code="blank_reporter")
     if kind not in INCIDENT_KINDS:
-        raise ValidationError(f"unknown incident kind {kind!r}",
-                              code="bad_incident_kind")
+        raise ValidationError(f"unknown incident kind {kind!r}", code="bad_incident_kind")
     if severity not in SEVERITIES:
         raise ValidationError(f"severity must be one of {SEVERITIES}, not "
                               f"{severity!r}", code="bad_severity")
@@ -187,14 +187,9 @@ def verify_action(conn: sqlite3.Connection, action_id: int, *, actor: str,
 
 def sweep_overdue_actions(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Flag open actions past their due date as overdue."""
-    with transaction(conn):
-        rows = conn.execute(
-            "SELECT id FROM corrective_actions WHERE status = 'open'"
-            " AND due_on < ?", (today.isoformat(),)).fetchall()
-        for row in rows:
-            apply(conn, "corrective_action", int(row["id"]), actor,
-                  status="overdue")
-        return {"today": today.isoformat(), "marked_overdue": len(rows)}
+    ids = sweep_due(conn, "corrective_action", actor=actor,
+                    date_field="due_on", before=today, from_statuses=("open",), target="overdue")
+    return {"today": today.isoformat(), "marked_overdue": len(ids)}
 
 
 def close_incident(conn: sqlite3.Connection, incident_id: int, *,

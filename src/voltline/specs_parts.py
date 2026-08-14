@@ -44,8 +44,7 @@ PART_STOCK = entity("part_stock", "part_stocks",
 PART_MOVEMENT = entity("part_movement", "part_movements",
     "One stock movement: receipt, reservation, issue, return, adjustment.",
     ref_to("part_stock"), ref_to("maintenance_job", required=False),
-    enum("kind", MOVEMENT_KINDS, required=True, indexed=True),
-    integer("quantity", required=True),
+    enum("kind", MOVEMENT_KINDS, required=True, indexed=True), integer("quantity", required=True),
     stamp("recorded_at", required=True, indexed=True),
     text("reason", max_length=300))
 

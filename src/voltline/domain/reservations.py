@@ -111,8 +111,7 @@ def check_in(
         if checkin_connector["status"] == "available":
             apply(conn, "connector", connector_id, actor, status="reserved")
         session = start_session(
-            conn, actor=actor,
-            connector_id=connector_id, tariff_id=tariff_id,
+            conn, actor=actor, connector_id=connector_id, tariff_id=tariff_id,
             start_meter_mwh=start_meter_mwh, customer_id=as_int(reservation, "customer_id"),
             vehicle_id=vehicle_id,
             reservation_id=reservation_id,
@@ -155,6 +154,6 @@ def upcoming_for_customer(
         " ORDER BY starts_at, id",
         (customer_id, format_ts(moment)),
     ).fetchall()
-    return [ {key: row[key] for key in row.keys()}  # noqa: SIM118 - sqlite Row keys
+    return [{key: row[key] for key in row.keys()}  # noqa: SIM118 - sqlite Row keys
         for row in rows
     ]

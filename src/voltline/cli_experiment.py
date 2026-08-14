@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from voltline.cli_common import CUSTOMER_ID_ARG, STARTS_ON_ARG, Verb, arg, date_arg, period_verb
 from voltline.domain import experiment_ops
+from voltline.specs_experiment import EXPERIMENT_DECISIONS
 
 EXPERIMENT_VERBS: tuple[Verb, ...] = (
     Verb("pricing-experiment", "draft",
@@ -35,9 +36,12 @@ EXPERIMENT_VERBS: tuple[Verb, ...] = (
          "conclude with a decision and the results behind it",
          experiment_ops.conclude_experiment, with_id=True, args=(
              arg("--decision", required=True,
-                 choices=("adopt", "reject", "inconclusive")),
+                 choices=EXPERIMENT_DECISIONS),
              arg("--summary", required=True),
              arg("--on", date_arg, required=True))), period_verb("pricing-experiment", "report",
                 "experiments starting in a period, by status and decision",
                 experiment_ops.experiment_report),
+    period_verb("pricing-experiment", "trend",
+                "experiment trend vs previous period",
+                experiment_ops.experiment_trend),
 )

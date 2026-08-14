@@ -20,8 +20,7 @@ FRAUD_VERBS: tuple[Verb, ...] = (
     Verb("fraud-case", "open", "open a fraud case for a customer",
          fraud_ops.open_case, args=(
              CUSTOMER_ID_ARG, arg("--summary", required=True),
-             arg("--opened-on", date_arg, required=True),
-             arg("--exposure-cents", int, default=0),
+             arg("--opened-on", date_arg, required=True), arg("--exposure-cents", int, default=0),
              arg("--assigned-to"))),
     Verb("fraud-case", "assign", "assign a case to an investigator",
          fraud_ops.assign_case, with_id=True,
@@ -37,8 +36,7 @@ FRAUD_VERBS: tuple[Verb, ...] = (
                 fraud_ops.dismiss_signal),
     Verb("fraud-case", "close", "close a case with an outcome",
          fraud_ops.close_case, with_id=True, args=(
-             arg("--outcome", required=True,
-                 choices=("confirmed", "cleared", "inconclusive")),
+             arg("--outcome", required=True, choices=("confirmed", "cleared", "inconclusive")),
              arg("--closed-on", date_arg, required=True), arg("--outcome-note", required=True))),
     Verb("account-hold", "place", "place a time-boxed account hold",
          fraud_ops.place_hold, args=(
@@ -61,4 +59,7 @@ FRAUD_VERBS: tuple[Verb, ...] = (
                extra=(arg("--within-days", int, default=14),)), period_verb("fraud-case", "report",
                 "case outcomes and signal mix in a period",
                 fraud_ops.fraud_report),
+    period_verb("fraud-case", "trend",
+                "fraud trend vs previous period",
+                fraud_ops.fraud_trend),
 )

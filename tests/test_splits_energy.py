@@ -4,18 +4,17 @@ from __future__ import annotations
 
 import sqlite3
 
-from conftest import DEC, expect_rows, make, make_many, rid
+from conftest import DEC, expect_rows, make, make_many_at, rid
 from voltline.domain import splits_energy
 from voltline.store import Record
 
 
 def test_sus18_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'storage_unit',
+    make_many_at(conn, network, "site", 'storage_unit',
         {'status': 'commissioning', 'installed_on': '2026-12-13', 'capacity_kwh': 502},
         {'status': 'online', 'installed_on': '2026-12-14', 'capacity_kwh': 1004},
         {'status': 'online', 'installed_on': '2026-12-15', 'capacity_kwh': 10006},
-        {'status': 'online', 'installed_on': '2026-11-18', 'capacity_kwh': 10006},
-        site_id=rid(network['site']))
+        {'status': 'online', 'installed_on': '2026-11-18', 'capacity_kwh': 10006})
     report = splits_energy.storage_unit_status_split(conn, *DEC)
     expect_rows(report, "storage_unit_status_rows", "status",
         {
@@ -60,12 +59,11 @@ def test_sun16_name(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
         records=3, total_capacity_kwh=6912)
 
 def test_suckb29_capacity_kwh_band(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'storage_unit',
+    make_many_at(conn, network, "site", 'storage_unit',
         {'capacity_kwh': 100, 'installed_on': '2026-12-10', 'status': 'commissioning'},
         {'capacity_kwh': 200, 'installed_on': '2026-12-11', 'status': 'online'},
         {'capacity_kwh': 2200, 'installed_on': '2026-12-12', 'status': 'commissioning'},
-        {'capacity_kwh': 2200, 'installed_on': '2026-11-15', 'status': 'commissioning'},
-        site_id=rid(network['site']))
+        {'capacity_kwh': 2200, 'installed_on': '2026-11-15', 'status': 'commissioning'})
     report = splits_energy.storage_unit_capacity_kwh_band_split(conn, *DEC)
     expect_rows(report, "storage_unit_capacity_kwh_band_rows", "capacity_kwh_band",
         {

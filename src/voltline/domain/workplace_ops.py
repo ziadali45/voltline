@@ -15,7 +15,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -149,8 +149,7 @@ def set_enrolment_status(conn: sqlite3.Connection, enrolment_id: int, *,
 
 
 def open_period(conn: sqlite3.Connection, enrolment_id: int, *,
-                actor: str, period_start: date,
-                period_end: date) -> Record:
+                actor: str, period_start: date, period_end: date) -> Record:
     """Open an allowance month at the scheme's allowance."""
     checked_period(period_start, period_end)
     with transaction(conn):
@@ -214,8 +213,7 @@ def preview_period(conn: sqlite3.Connection, period_id: int) -> Record:
             "used_permille": permille_of(used, allowance)}
 
 
-def close_period(conn: sqlite3.Connection, period_id: int, *,
-                 actor: str) -> Record:
+def close_period(conn: sqlite3.Connection, period_id: int, *, actor: str) -> Record:
     """Close an allowance month, freezing usage and overage."""
     with transaction(conn):
         period = load(conn, "allowance_period", period_id)
@@ -230,33 +228,37 @@ def close_period(conn: sqlite3.Connection, period_id: int, *,
                      session_count=sessions)
 
 
-def scheme_summary(conn: sqlite3.Connection, scheme_id: int,
-                   today: date) -> Record:
+def scheme_summary(conn: sqlite3.Connection, scheme_id: int, today: date) -> Record:
     """One scheme: enrolments, allowance use and overage owed."""
     scheme = load(conn, "workplace_scheme", scheme_id)
     enrolments = conn.execute(
-        "SELECT status FROM workplace_enrolments"
-        " WHERE workplace_scheme_id = ?", (scheme_id,)).fetchall()
+        "SELECT status, COUNT(*) AS n FROM workplace_enrolments"
+        " WHERE workplace_scheme_id = ? GROUP BY status",
+        (scheme_id,)).fetchall()
     periods = conn.execute(
-        "SELECT p.status, p.used_mwh, p.overage_cents"
-        " FROM allowance_periods p"
-        " JOIN workplace_enrolments e ON e.id = p.workplace_enrolment_id"
-        " WHERE e.workplace_scheme_id = ?", (scheme_id,)).fetchall()
+        "SELECT p.status AS status, COUNT(*) AS n,"
+        " SUM(p.used_mwh) AS used,"
+        " SUM(p.overage_cents) AS overage"
+        " FROM allowance_periods p" " JOIN workplace_enrolments e"
+        " ON e.id = p.workplace_enrolment_id"
+        " WHERE e.workplace_scheme_id = ? GROUP BY p.status",
+        (scheme_id,)).fetchall()
     return {"scheme_id": scheme_id,
             "employer_name": scheme["employer_name"],
-            "status": scheme["status"], "today": today.isoformat(),
-            "monthly_allowance_mwh": as_int(scheme,
-                                            "monthly_allowance_mwh"), "enrolments": len(enrolments),
-            "enrolments_by_status": count_by(row["status"]
-                                             for row in enrolments),
-            "periods": len(periods),
-            "periods_by_status": count_by(row["status"] for row in periods),
-            "used_mwh": sum(int(row["used_mwh"]) for row in periods),
-            "overage_cents": sum(int(row["overage_cents"]) for row in periods)}
+            "status": scheme["status"],
+            "today": today.isoformat(), "monthly_allowance_mwh": as_int(
+                scheme, "monthly_allowance_mwh"),
+            "enrolments": sum(int(row["n"])
+                              for row in enrolments),
+            "enrolments_by_status": grouped_counts(enrolments),
+            "periods": sum(int(row["n"]) for row in periods),
+            "periods_by_status": grouped_counts(periods),
+            "used_mwh": sum(int(row["used"]) for row in periods),
+            "overage_cents": sum(int(row["overage"])
+                                 for row in periods)}
 
 
-def periods_closing(conn: sqlite3.Connection, today: date, *,
-                    within_days: int = 14) -> Record:
+def periods_closing(conn: sqlite3.Connection, today: date, *, within_days: int = 14) -> Record:
     """Open allowance periods ending inside the horizon."""
     period_horizon = horizon_after(today, within_days)
     rows = conn.execute(
@@ -276,26 +278,29 @@ def periods_closing(conn: sqlite3.Connection, today: date, *,
     return {**horizon_window(today, within_days), "closing": closing, "period_count": len(closing)}
 
 
-def workplace_report(conn: sqlite3.Connection, start: date,
-                     end: date) -> Record:
+def workplace_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Allowance use and overage for periods ending in range."""
-    period = checked_period(start, end)
+    workplace_period = checked_period(start, end)
     rows = conn.execute(
-        "SELECT status, allowance_mwh, used_mwh, overage_mwh,"
-        " overage_cents, session_count FROM allowance_periods"
-        " WHERE period_end >= ? AND period_end <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(allowance_mwh) AS allowance,"
+        " SUM(used_mwh) AS used, SUM(overage_mwh) AS overage,"
+        " SUM(overage_cents) AS overage_cents,"
+        " SUM(session_count) AS sessions FROM allowance_periods"
+        " WHERE period_end >= ? AND period_end <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
     schemes = conn.execute(
-        "SELECT status FROM workplace_schemes").fetchall()
-    allowance = sum(int(row["allowance_mwh"]) for row in rows)
-    used = sum(int(row["used_mwh"]) for row in rows)
-    return {"period": period, "periods": len(rows),
-            "by_status": count_by(row["status"] for row in rows),
-            "allowance_mwh": allowance, "used_mwh": used,
+        "SELECT status, COUNT(*) AS n FROM workplace_schemes"
+        " GROUP BY status").fetchall()
+    allowance = sum(int(row["allowance"]) for row in rows)
+    used = sum(int(row["used"]) for row in rows)
+    return {"period": workplace_period,
+            "periods": sum(int(row["n"]) for row in rows),
+            "by_status": grouped_counts(rows), "allowance_mwh": allowance, "used_mwh": used,
             "used_permille": permille_of(used, allowance)
             if allowance else None,
-            "overage_mwh": sum(int(row["overage_mwh"]) for row in rows),
-            "overage_cents": sum(int(row["overage_cents"]) for row in rows),
-            "sessions": sum(int(row["session_count"]) for row in rows), "schemes": len(schemes),
-            "schemes_by_status": count_by(row["status"]
-                                          for row in schemes)}
+            "overage_mwh": sum(int(row["overage"]) for row in rows),
+            "overage_cents": sum(int(row["overage_cents"])
+                                 for row in rows),
+            "sessions": sum(int(row["sessions"]) for row in rows),
+            "schemes": sum(int(row["n"]) for row in schemes),
+            "schemes_by_status": grouped_counts(schemes)}

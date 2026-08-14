@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json, run_json
 from voltline.domain import expansion_ops
-from voltline.errors import StateError, ValidationError
+from voltline.errors import StateError, ValidationError, VoltlineError
 from voltline.specs_expansion import MILESTONE_KINDS
 from voltline.store import Record, rid
 
@@ -275,3 +275,35 @@ def test_expansion_input_guards(
     with pytest.raises(StateError) as recancel:
         expansion_ops.cancel_project(conn, rid(project), actor=ACTOR, reason="again")
     assert recancel.value.code == "project_closed"
+
+
+def test_expansion_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    expansion_trend = expansion_ops.expansion_trend(conn, *DECEMBER)
+    assert expansion_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert expansion_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert expansion_trend["period_days"] == 31
+    assert expansion_trend["projects_current"] == 0
+    assert expansion_trend["projects_delta"] == 0
+    assert expansion_trend["capacity_planned_kw_current"] == 0
+    assert expansion_trend["capacity_planned_kw_delta"] == 0
+    assert expansion_trend["charge_points_planned_current"] == 0
+    assert expansion_trend["charge_points_planned_delta"] == 0
+    assert expansion_trend["metrics_up"] == 0
+    assert expansion_trend["metrics_down"] == 0
+    assert expansion_trend["metrics_flat"] == 5
+
+
+def test_expansion_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as expansion_trend_refusal:
+        expansion_ops.expansion_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert expansion_trend_refusal.value.code == "bad_period"
+
+
+def test_expansion_trend_cli(db_path: Path) -> None:
+    expansion_trend_code, expansion_trend_payload, expansion_trend_err = run_json(
+        db_path, "expansion-project", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert expansion_trend_code == 0, expansion_trend_err
+    assert isinstance(expansion_trend_payload, dict)
+    assert expansion_trend_payload["period_days"] == 31
+    assert expansion_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert expansion_trend_payload["metrics_flat"] == 5

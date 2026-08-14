@@ -10,6 +10,8 @@ from voltline.domain.common import (
     band_rows,
     period_pair,
     permille_of,
+    rows_sum,
+    totals_of,
     weekday_rows,
 )
 from voltline.money import average_milli_or_zero
@@ -39,7 +41,7 @@ def cap_depth(conn: sqlite3.Connection, depth_start: date, depth_end: date) -> R
         " FROM load_events de JOIN sites ds ON ds.id = de.site_id"
         " WHERE de.starts_at >= ? AND de.starts_at < ? GROUP BY depth_band",
         depth_bounds).fetchall()
-    depth_total = sum(int(r["events"]) for r in depth_source)
+    depth_total = rows_sum(depth_source, "events")
     depth_rows = band_rows(depth_source, key="depth_band",
                            labels=("under_25", "25_to_49", "50_to_74", "75_to_99", "at_grid"),
                            ints=("events", "sites", "capped_minutes", "cap_kw_total"))
@@ -74,7 +76,7 @@ def weekday_profile(conn: sqlite3.Connection, wday_start: date,
         " COALESCE(SUM(we.reason = 'emergency'), 0) AS emergency_events"
         " FROM load_events we WHERE we.starts_at >= ? AND we.starts_at < ?"
         " GROUP BY weekday", wday_bounds).fetchall()
-    wday_total = sum(int(r["events"]) for r in wday_source)
+    wday_total = rows_sum(wday_source, "events")
     wday_rows = weekday_rows(wday_source,
                              ints=("events", "sites", "capped_minutes", "cap_kw_total",
                                  "emergency_events"))
@@ -118,7 +120,7 @@ def event_duration_bands(conn: sqlite3.Connection, dur_start: date,
         " FROM load_events le"
         " WHERE le.starts_at >= ? AND le.starts_at < ?)"
         " GROUP BY band", dur_bounds).fetchall()
-    dur_total = sum(int(r["events"]) for r in dur_source)
+    dur_total = rows_sum(dur_source, "events")
     dur_rows = band_rows(dur_source, key="band",
                          labels=("short", "standard", "long", "extended"),
                          ints=("events", "sites", "cap_total_kw", "min_cap_kw",
@@ -132,6 +134,5 @@ def event_duration_bands(conn: sqlite3.Connection, dur_start: date,
     return {
         "period": period_pair(dur_start, dur_end), "bands": dur_rows,
         "events": dur_total,
-        "duration_minutes": sum(as_int(r, "duration_minutes") for r in dur_rows),
-        "open_events": sum(as_int(r, "open_events") for r in dur_rows),
+        **totals_of(dur_rows, ("duration_minutes", "open_events")),
     }

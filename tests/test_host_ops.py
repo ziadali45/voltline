@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json, completed_session, status_of
+from conftest import ACTOR, DECEMBER, cli_json, completed_session, run_json, status_of
 from voltline.domain import host_ops
-from voltline.errors import StateError, ValidationError
+from voltline.errors import StateError, ValidationError, VoltlineError
 from voltline.store import Record, rid
 
 
@@ -206,7 +206,7 @@ def test_host_summary_due_and_report(conn: sqlite3.Connection, network: dict[str
     assert due["due_count"] == 1 and due["outstanding_cents"] == 31_000
     entry = due["due"][0]  # type: ignore[index]
     assert entry["host_name"] == "Harbour Estates" and entry["overdue"] is False
-    report = host_ops.host_report(conn, date(2026, 12, 1), date(2026, 12, 31))
+    report = host_ops.host_report(conn, *DECEMBER)
     assert report["statements"] == 1 and report["gross_cents"] == 950
     assert report["total_cents"] == 31_000
     assert report["minimum_topup_cents"] == 31_000 - 95
@@ -219,8 +219,7 @@ def test_host_cli_round_trip(db_path: Path, cli_network: dict[str, int]) -> None
     drafted = cli_json(db_path, "host-agreement", "draft", "--site-id", "1",
                        "--host-name", "Harbour Estates",
                        "--revenue-share-bps", "1000",
-                       "--starts-on", "2026-12-01",
-                       "--ends-on", "2027-11-30",
+                       "--starts-on", "2026-12-01", "--ends-on", "2027-11-30",
                        "--minimum-monthly-cents", "30000")
     agreement_id = str(drafted["id"])
     cli_json(db_path, "host-agreement", "activate", agreement_id)
@@ -238,3 +237,35 @@ def test_host_cli_round_trip(db_path: Path, cli_network: dict[str, int]) -> None
                        "--today", "2027-02-01")
     assert summary["paid_cents"] == 31_000
     assert summary["outstanding_cents"] == 0
+
+
+def test_host_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    host_trend = host_ops.host_trend(conn, *DECEMBER)
+    assert host_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert host_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert host_trend["period_days"] == 31
+    assert host_trend["statements_current"] == 0
+    assert host_trend["statements_delta"] == 0
+    assert host_trend["sessions_current"] == 0
+    assert host_trend["sessions_delta"] == 0
+    assert host_trend["gross_cents_current"] == 0
+    assert host_trend["gross_cents_delta"] == 0
+    assert host_trend["metrics_up"] == 0
+    assert host_trend["metrics_down"] == 0
+    assert host_trend["metrics_flat"] == 7
+
+
+def test_host_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as host_trend_refusal:
+        host_ops.host_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert host_trend_refusal.value.code == "bad_period"
+
+
+def test_host_trend_cli(db_path: Path) -> None:
+    host_trend_code, host_trend_payload, host_trend_err = run_json(
+        db_path, "host-statement", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert host_trend_code == 0, host_trend_err
+    assert isinstance(host_trend_payload, dict)
+    assert host_trend_payload["period_days"] == 31
+    assert host_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert host_trend_payload["metrics_flat"] == 7

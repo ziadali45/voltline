@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import terminal_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -99,8 +99,7 @@ def test_cert_expiry_and_report(conn: sqlite3.Connection, network: dict[str, Rec
     assert soon["terminal_count"] == 1
     terminal_ops.close_settlement(
         conn, rid(terminal), actor=ACTOR, settlement_day=SOLD)
-    report = terminal_ops.terminal_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+    report = terminal_ops.terminal_report( conn, *DECEMBER)
     assert report["gross_cents"] == 10000
     assert report["net_cents"] == 9850
 

@@ -15,7 +15,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -50,8 +50,7 @@ def create_batch(conn: sqlite3.Connection, *, actor: str, name: str,
                       valid_until=valid_until.isoformat(), issued_count=0)
 
 
-def set_batch_status(conn: sqlite3.Connection, batch_id: int, *,
-                     actor: str, status: str) -> Record:
+def set_batch_status(conn: sqlite3.Connection, batch_id: int, *, actor: str, status: str) -> Record:
     """Activate or close a voucher batch."""
     if status not in ("active", "closed"):
         raise ValidationError(f"cannot move a batch to {status!r}",
@@ -118,8 +117,7 @@ def redeem_voucher(conn: sqlite3.Connection, voucher_id: int, *,
         redemption = insert(
             conn, "voucher_redemption", actor, voucher_id=voucher_id,
             invoice_id=settled_invoice, status="applied",
-            amount_cents=amount_cents,
-            redeemed_on=redeemed_on.isoformat())
+            amount_cents=amount_cents, redeemed_on=redeemed_on.isoformat())
         apply(conn, "voucher", voucher_id, actor,
               balance_cents=remaining,
               status="spent" if remaining == 0 else "part_spent")
@@ -150,8 +148,7 @@ def reverse_redemption(conn: sqlite3.Connection, redemption_id: int, *,
                      status="reversed", reversal_reason=grounds)
 
 
-def void_voucher(conn: sqlite3.Connection, voucher_id: int, *,
-                 actor: str, reason: str) -> Record:
+def void_voucher(conn: sqlite3.Connection, voucher_id: int, *, actor: str, reason: str) -> Record:
     """Void an unspent or part-spent voucher with grounds."""
     grounds = require_text(reason, "voiding a voucher states why",
                            code="blank_void_reason")
@@ -160,8 +157,7 @@ def void_voucher(conn: sqlite3.Connection, voucher_id: int, *,
                       verb="void", void_reason=grounds, balance_cents=0)
 
 
-def expire_vouchers(conn: sqlite3.Connection, *, actor: str,
-                    today: date) -> Record:
+def expire_vouchers(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
     """Expire live vouchers past their expiry, writing off balances."""
     with transaction(conn):
         rows = conn.execute(
@@ -180,10 +176,12 @@ def batch_summary(conn: sqlite3.Connection, batch_id: int) -> Record:
     """One batch: issued, redeemed, outstanding and breakage."""
     batch = load(conn, "voucher_batch", batch_id)
     vouchers = conn.execute(
-        "SELECT status, face_cents, balance_cents FROM vouchers"
-        " WHERE voucher_batch_id = ?", (batch_id,)).fetchall()
-    face = sum(int(row["face_cents"]) for row in vouchers)
-    outstanding = sum(int(row["balance_cents"]) for row in vouchers)
+        "SELECT status, COUNT(*) AS n, SUM(face_cents) AS face,"
+        " SUM(balance_cents) AS balance FROM vouchers"
+        " WHERE voucher_batch_id = ? GROUP BY status",
+        (batch_id,)).fetchall()
+    face = sum(int(row["face"]) for row in vouchers)
+    outstanding = sum(int(row["balance"]) for row in vouchers)
     redeemed = conn.execute(
         "SELECT COALESCE(SUM(r.amount_cents), 0) AS cents"
         " FROM voucher_redemptions r JOIN vouchers v ON v.id = r.voucher_id"
@@ -197,7 +195,7 @@ def batch_summary(conn: sqlite3.Connection, batch_id: int) -> Record:
             - as_int(batch, "issued_count"),
             "face_cents": face, "outstanding_cents": outstanding,
             "redeemed_cents": int(redeemed["cents"]),
-            "by_status": count_by(row["status"] for row in vouchers)}
+            "by_status": grouped_counts(vouchers)}
 
 
 def vouchers_expiring(conn: sqlite3.Connection, today: date, *,
@@ -217,21 +215,22 @@ def vouchers_expiring(conn: sqlite3.Connection, today: date, *,
                                          for row in rows)}
 
 
-def voucher_report(conn: sqlite3.Connection, start: date,
-                   end: date) -> Record:
+def voucher_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Redemptions applied and reversed in a period."""
-    period = checked_period(start, end)
+    voucher_period = checked_period(start, end)
     rows = conn.execute(
-        "SELECT status, amount_cents FROM voucher_redemptions"
-        " WHERE redeemed_on >= ? AND redeemed_on <= ?",
+        "SELECT status, COUNT(*) AS n, SUM(amount_cents) AS cents" " FROM voucher_redemptions"
+        " WHERE redeemed_on >= ? AND redeemed_on <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
     applied = [row for row in rows if row["status"] == "applied"]
     reversed_rows = [row for row in rows if row["status"] == "reversed"]
-    applied_cents = sum(int(row["amount_cents"]) for row in applied)
-    return {"period": period, "redemptions": len(rows),
-            "applied": len(applied), "applied_cents": applied_cents,
-            "reversed": len(reversed_rows),
-            "reversed_cents": sum(int(row["amount_cents"])
+    total = sum(int(row["n"]) for row in rows)
+    reversed_count = sum(int(row["n"]) for row in reversed_rows)
+    return {"period": voucher_period, "redemptions": total,
+            "applied": sum(int(row["n"]) for row in applied),
+            "applied_cents": sum(int(row["cents"]) for row in applied),
+            "reversed": reversed_count,
+            "reversed_cents": sum(int(row["cents"])
                                   for row in reversed_rows),
-            "reversal_permille": permille_of(len(reversed_rows), len(rows))
-            if rows else None}
+            "reversal_permille": permille_of(reversed_count, total)
+            if total else None}

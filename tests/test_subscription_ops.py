@@ -39,8 +39,7 @@ def test_plan_validation_and_code_uniqueness(conn: sqlite3.Connection) -> None:
     with pytest.raises(ValidationError) as bad_code:
         subscription_ops.create_plan(
             conn, actor=ACTOR, code="plus", name="Plus",
-            monthly_fee_cents=100, included_energy_mwh=1_000,
-            overage_rate_cents_per_kwh=40)
+            monthly_fee_cents=100, included_energy_mwh=1_000, overage_rate_cents_per_kwh=40)
     assert bad_code.value.code == "bad_plan_code"
     with pytest.raises(ValidationError) as no_energy:
         subscription_ops.create_plan(
@@ -57,8 +56,7 @@ def test_plan_validation_and_code_uniqueness(conn: sqlite3.Connection) -> None:
     with pytest.raises(StateError) as taken:
         subscription_ops.create_plan(
             conn, actor=ACTOR, code="PLUS-100", name="Copy",
-            monthly_fee_cents=100, included_energy_mwh=1_000,
-            overage_rate_cents_per_kwh=40)
+            monthly_fee_cents=100, included_energy_mwh=1_000, overage_rate_cents_per_kwh=40)
     assert taken.value.code == "plan_code_taken"
 
 
@@ -98,8 +96,7 @@ def test_second_live_subscription_refused(
 def test_trial_converts_and_charges_first_fee(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    sub = _subscribe(conn, network, _plan(conn), starts_on=date(2027, 3, 1),
-                     trial_days=14)
+    sub = _subscribe(conn, network, _plan(conn), starts_on=date(2027, 3, 1), trial_days=14)
     assert sub["status"] == "trialing"
     assert sub["trial_ends_on"] == "2027-03-15"
     assert _balance(conn, rid(network["customer"])) == 0
@@ -117,8 +114,7 @@ def test_trial_converts_and_charges_first_fee(
 def test_trial_cancelled_at_end_never_charges(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    sub = _subscribe(conn, network, _plan(conn), starts_on=date(2027, 3, 1),
-                     trial_days=10)
+    sub = _subscribe(conn, network, _plan(conn), starts_on=date(2027, 3, 1), trial_days=10)
     subscription_ops.cancel_subscription(
         conn, rid(sub), actor=ACTOR, at_period_end=True)
     sweep = subscription_ops.renew_due(conn, actor=ACTOR, today=date(2027, 3, 20))
@@ -226,9 +222,8 @@ def test_retire_refused_while_enrolments_live(
 
 
 def test_points_spend_soonest_expiry_first(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
-    customer_id = rid(network["customer"])
     late = loyalty_ops.award_points(
         conn, actor=ACTOR, customer_id=customer_id, points=500,
         reason="spring campaign", on=date(2027, 1, 5),
@@ -254,9 +249,8 @@ def test_points_spend_soonest_expiry_first(
 
 
 def test_points_expiry_and_adjustment_ledger(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
-    customer_id = rid(network["customer"])
     loyalty_ops.award_points(
         conn, actor=ACTOR, customer_id=customer_id, points=250,
         reason="welcome", on=date(2027, 1, 1), expires_on=date(2027, 1, 31))
@@ -282,9 +276,8 @@ def test_points_expiry_and_adjustment_ledger(
 
 
 def test_loyalty_tier_uses_lifetime_not_balance(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
-    customer_id = rid(network["customer"])
     loyalty_ops.award_points(
         conn, actor=ACTOR, customer_id=customer_id, points=10_500,
         reason="fleet launch bonus", on=date(2027, 1, 10))
@@ -355,9 +348,8 @@ def test_subscription_cli_round_trip(db_path: Path) -> None:
 
 
 def test_points_input_guards_and_ownership(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], customer_id: int
 ) -> None:
-    customer_id = rid(network["customer"])
     with pytest.raises(ValidationError) as award:
         loyalty_ops.award_points(
             conn, actor=ACTOR, customer_id=customer_id, points=0,
@@ -366,8 +358,7 @@ def test_points_input_guards_and_ownership(
     with pytest.raises(ValidationError) as expiry:
         loyalty_ops.award_points(
             conn, actor=ACTOR, customer_id=customer_id, points=10,
-            reason="welcome", on=date(2027, 1, 1),
-            expires_on=date(2026, 12, 31))
+            reason="welcome", on=date(2027, 1, 1), expires_on=date(2026, 12, 31))
     assert expiry.value.code == "expiry_before_earn"
     with pytest.raises(ValidationError) as redeem:
         loyalty_ops.redeem_points(
@@ -386,11 +377,9 @@ def test_points_input_guards_and_ownership(
     with pytest.raises(StateError) as foreign:
         loyalty_ops.award_points(
             conn, actor=ACTOR, customer_id=rid(other), points=10,
-            reason="welcome", on=date(2027, 1, 1),
-            subscription_id=rid(subscription))
+            reason="welcome", on=date(2027, 1, 1), subscription_id=rid(subscription))
     assert foreign.value.code == "subscription_customer"
     own = loyalty_ops.award_points(
         conn, actor=ACTOR, customer_id=customer_id, points=10,
-        reason="welcome", on=date(2027, 1, 1),
-        subscription_id=rid(subscription))
+        reason="welcome", on=date(2027, 1, 1), subscription_id=rid(subscription))
     assert own["balance_after"] == 10

@@ -8,15 +8,13 @@ TARIFF_STATUSES = ("draft", "active", "retired")
 
 TARIFF = entity("tariff", "tariffs", "A price plan: energy rate, session and idle fees, tax.",
     text("name", required=True, unique=True, max_length=120),
-    text("currency", default="USD", max_length=3),
-    status(TARIFF_STATUSES, "draft"),
+    text("currency", default="USD", max_length=3), status(TARIFF_STATUSES, "draft"),
     cents("energy_rate_cents_per_kwh", required=True, minimum=0),
     cents("session_fee_cents", default=0, minimum=0),
     cents("idle_fee_cents_per_min", default=0, minimum=0),
     integer("idle_grace_min", default=0, minimum=0, maximum=1440),
     cents("min_charge_cents", default=0, minimum=0),
-    integer("tax_bps", default=0, minimum=0, maximum=10_000),
-    domain_writes_only=False)
+    integer("tax_bps", default=0, minimum=0, maximum=10_000), domain_writes_only=False)
 
 TARIFF_BAND = entity("tariff_band", "tariff_bands",
     "A time-of-use override rate for a tariff, by minute and weekday.",

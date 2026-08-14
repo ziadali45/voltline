@@ -3,14 +3,22 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from datetime import date, timedelta
 from typing import TypeVar, cast
 
 from voltline.errors import NegativeAnswerError, StateError, ValidationError
 from voltline.money import average_milli_or_zero, average_or_zero, round_ratio
+from voltline.queries import due_ids
 from voltline.specs import get_entity
-from voltline.store import Record, create_record, get_record, transaction, update_record
+from voltline.store import (
+    Record,
+    bulk_update,
+    create_record,
+    get_record,
+    transaction,
+    update_record,
+)
 from voltline.timeutil import period_bounds, require_period
 
 # SQLite strftime('%w') numbers Sunday as 0; reports present Monday first.
@@ -162,6 +170,36 @@ def count_by(values: Iterable[object],
         label = str(value)
         tally[label] = tally.get(label, 0) + 1
     return tally
+
+
+def grouped_counts(rows: Iterable[sqlite3.Row],
+                   key: str = "status") -> dict[str, int]:
+    """Status tallies from grouped SQL rows carrying an n count."""
+    return {str(row[key]): int(row["n"]) for row in rows}
+
+
+def require_choice(value: str, choices: Collection[str],
+                   label: str, *, code: str) -> str:
+    """The value when it is a declared choice, else a typed error."""
+    if value not in choices:
+        raise ValidationError(f"unknown {label} {value!r}", code=code)
+    return value
+
+
+def rows_total(rows: Iterable[sqlite3.Row]) -> int:
+    """Total count across grouped rows carrying an n count."""
+    return sum(int(row["n"]) for row in rows)
+
+
+def rows_share(rows: Iterable[sqlite3.Row], key: str,
+               value: str) -> int:
+    """Count in grouped rows whose key equals value."""
+    return sum(int(row["n"]) for row in rows if row[key] == value)
+
+
+def rows_sum(rows: Iterable[sqlite3.Row], column: str) -> int:
+    """Sum of a measure column across grouped rows."""
+    return sum(int(row[column]) for row in rows)
 
 
 def permille_of(part: int, total: int) -> int:
@@ -402,6 +440,27 @@ def require_positive_cents(amount_cents: int, label: str = "amount") -> None:
         raise ValidationError(f"{label} must be positive", code="bad_amount")
 
 
+def require_non_negative(value: int, message: str, *, code: str) -> int:
+    """The value when not negative, else the family's typed refusal."""
+    if value < 0:
+        raise ValidationError(message, code=code)
+    return value
+
+
+def require_score(score: int, message: str, *, code: str) -> int:
+    """A 0..100 score, refusing outside instead of clamping it."""
+    if not 0 <= score <= 100:
+        raise ValidationError(message, code=code)
+    return score
+
+
+def require_window(starts_on: date, ends_on: date, message: str,
+                   *, code: str, strict: bool = False) -> None:
+    """Refuse a window ending before it starts (or on it, if strict)."""
+    if ends_on < starts_on or (strict and ends_on == starts_on):
+        raise ValidationError(message, code=code)
+
+
 def load(conn: sqlite3.Connection, entity_name: str, record_id: int) -> Record:
     return get_record(conn, get_entity(entity_name), record_id)
 
@@ -430,12 +489,24 @@ def as_opt_str(record: Record, name: str) -> str | None:
     return None if record.get(name) is None else as_str(record, name)
 
 
+def status_message(verb: str, entity_name: str, record_id: object,
+                   allowed: tuple[str, ...]) -> str:
+    """The canonical status-refusal wording, ``{status}`` unfilled.
+
+    Every family refusal reads ``cannot <verb> <entity> <id> while
+    it is <status> (allowed: ...)``; the verb phrase is the only
+    part a call site owns, so the template lives here once and the
+    guard that knows the actual status fills it in.
+    """
+    return (f"cannot {verb} {entity_name} {record_id} while it is"
+            f" {{status}} (allowed: {', '.join(allowed)})")
+
+
 def require_status(record: Record, entity_name: str, allowed: tuple[str, ...], verb: str) -> str:
     status = as_str(record, "status")
     if status not in allowed:
         raise StateError(
-            f"cannot {verb} {entity_name} {record['id']} while it is {status}"
-            f" (allowed: {', '.join(allowed)})"
+            status_message(verb, entity_name, record["id"], allowed).format(status=status)
         )
     return status
 
@@ -457,6 +528,14 @@ def apply(
     )
 
 
+def apply_many(conn: sqlite3.Connection, entity_name: str,
+               record_ids: list[int], actor: str,
+               **values: object) -> list[int]:
+    """Apply one update to many records set-wise (see bulk_update)."""
+    return bulk_update(conn, get_entity(entity_name), record_ids,
+                       values, actor=actor, allow_protected=True)
+
+
 def insert(
     conn: sqlite3.Connection, entity_name: str, actor: str,
     *, hidden: bool = False, **values: object,
@@ -465,6 +544,19 @@ def insert(
 
     ``hidden`` additionally permits hidden fields (the API-key hash);
     it exists for that one caller and stays explicit at the call site.
+    """
+    return insert_fields(conn, entity_name, actor, values, hidden=hidden)
+
+
+def insert_fields(
+    conn: sqlite3.Connection, entity_name: str, actor: str,
+    values: dict[str, object], *, hidden: bool = False,
+) -> Record:
+    """Create a record from a built field mapping; see :func:`insert`.
+
+    Callers that assemble fields programmatically (the family
+    engine sets the parent reference itself) pass the mapping
+    whole instead of splatting it past the ``hidden`` flag.
     """
     return create_record(
         conn, get_entity(entity_name), values,
@@ -488,3 +580,24 @@ def transition(conn: sqlite3.Connection, entity_name: str, record_id: int, *,
         current = load(conn, entity_name, record_id)
         require_status(current, entity_name, allowed, verb)
         return apply(conn, entity_name, record_id, actor, status=target, **values)
+
+
+def sweep_due(conn: sqlite3.Connection, entity_name: str, *, actor: str,
+              date_field: str, before: date,
+              from_statuses: tuple[str, ...], target: str) -> list[int]:
+    """Move every record past its date to ``target``; returns ids.
+
+    Date sweeps share this shape: select ids whose date field is
+    before the anchor in one query, then move them set-wise with
+    one update and batched audit rows in one transaction.
+    """
+    entity = get_entity(entity_name)
+    if entity.field(date_field) is None:
+        raise ValidationError(f"{entity_name} has no {date_field}",
+                              code="bad_sweep_field")
+    with transaction(conn):
+        ids = due_ids(conn, entity, date_field=date_field,
+                      before=before.isoformat(),
+                      from_statuses=from_statuses)
+        return bulk_update(conn, entity, ids, {"status": target},
+                           actor=actor, allow_protected=True)

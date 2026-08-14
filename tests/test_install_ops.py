@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json
+from conftest import ACTOR, DECEMBER, cli_json
 from voltline.domain import install_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -16,8 +16,7 @@ from voltline.store import Record, rid
 
 def _survey(conn: sqlite3.Connection, network: dict[str, Record],
             **kw: object) -> Record:
-    survey_values: dict[str, object] = {
-        "actor": ACTOR, "customer_id": rid(network["customer"]),
+    survey_values: dict[str, object] = { "actor": ACTOR, "customer_id": rid(network["customer"]),
         "address": "14 Palm Street", "survey_on": date(2026, 12, 5),
         **kw}
     return install_ops.book_survey(conn, **survey_values)  # type: ignore[arg-type]
@@ -166,8 +165,7 @@ def test_customer_view_due_report(conn: sqlite3.Connection, network: dict[str, R
                                  within_days=14)
     assert due["visit_count"] == 1
     assert due["due"][0]["address"] == "14 Palm Street"  # type: ignore[index]
-    report = install_ops.install_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+    report = install_ops.install_report( conn, *DECEMBER)
     assert report["survey_pass_permille"] == 1000
     assert report["quote_conversion_permille"] == 1000
 

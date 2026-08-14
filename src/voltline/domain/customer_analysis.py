@@ -12,7 +12,7 @@ import sqlite3
 from datetime import date
 
 from voltline.domain import common
-from voltline.domain.common import as_int, band_rows, period_pair, permille_of, typed_row
+from voltline.domain.common import as_int, band_rows, period_pair, permille_of, rows_sum, typed_row
 from voltline.money import average_milli, average_milli_or_zero
 from voltline.store import Record
 from voltline.timeutil import period_bounds
@@ -40,8 +40,7 @@ def credit_headroom(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
     for row in headroom_source[:limit]:
         entry = typed_row(row, ints=("customer_id", "credit_limit_cents",
                                      "balance_cents", "open_invoices",
-                                     "outstanding_cents"),
-                          strs=("customer_name", "status"))
+                                     "outstanding_cents"), strs=("customer_name", "status"))
         credit_limit = as_int(entry, "credit_limit_cents")
         entry["headroom_cents"] = credit_limit - as_int(entry, "balance_cents")
         entry["utilisation_permille"] = permille_of(
@@ -80,7 +79,7 @@ def spend_tiers(conn: sqlite3.Connection, tier_start: date,
         " AND ts.status = 'completed' AND ts.started_at >= ?"
         " AND ts.started_at < ? GROUP BY tc.id) GROUP BY tier",
         tier_window).fetchall()
-    total_customers = sum(int(r["customers"]) for r in rows)
+    total_customers = rows_sum(rows, "customers")
     tier_rows = band_rows(rows, key="tier",
                           labels=("no_spend", "under_50", "50_to_200", "200_plus"),
                           ints=("customers", "spend_cents", "sessions", "energy_mwh"))
@@ -184,8 +183,7 @@ def fleet_mix(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         fleet_rows.append(entry)
     return {
         "standards": fleet_rows, "standard_total": len(vehicle_rows),
-        "vehicles": sum(as_int(r, "vehicles") for r in fleet_rows),
-        "owners": sum(as_int(r, "owners") for r in fleet_rows), "limit": limit,
+        **common.totals_of(fleet_rows, ("vehicles", "owners")), "limit": limit,
     }
 
 
@@ -208,7 +206,7 @@ def account_status_mix(conn: sqlite3.Connection) -> Record:
         " WHERE ck.customer_id = cu.id AND ck.status = 'active')), 0)"
         " AS active_api_keys"
         " FROM customers cu GROUP BY cu.status").fetchall()
-    cust_total = sum(int(r["customers"]) for r in cust_source)
+    cust_total = rows_sum(cust_source, "customers")
     cust_rows = band_rows(cust_source, key="status", labels=("active", "suspended", "closed"),
                           ints=("customers", "credit_limit_cents", "balance_cents",
                               "over_limit", "vehicles", "active_api_keys"))

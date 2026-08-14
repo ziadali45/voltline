@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, at, cli_json, make, status_of
+from conftest import ACTOR, DECEMBER, at, cli_json, make, run_json, status_of
 from voltline.domain import connectivity_ops
-from voltline.errors import StateError, ValidationError
+from voltline.errors import StateError, ValidationError, VoltlineError
 from voltline.store import Record, rid
 
 
@@ -297,8 +297,7 @@ def test_connectivity_report(conn: sqlite3.Connection, network: dict[str, Record
     connectivity_ops.detect_outages(conn, actor=ACTOR, at=at(10, 9))
     connectivity_ops.restore_connectivity(conn, rid(silent), actor=ACTOR,
                                           cause="power", at=at(10, 10))
-    report = connectivity_ops.connectivity_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+    report = connectivity_ops.connectivity_report( conn, *DECEMBER)
     assert report["commands"] == 2
     assert report["commands_by_status"] == {"acknowledged": 1, "queued": 1}
     assert report["acknowledgement_permille"] == 500
@@ -338,3 +337,35 @@ def test_connectivity_cli_round_trip(db_path: Path,
     report = cli_json(db_path, "remote-command", "report",
                       "--from", "2026-12-01", "--to", "2026-12-31")
     assert report["commands"] == 1
+
+
+def test_connectivity_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    connectivity_trend = connectivity_ops.connectivity_trend(conn, *DECEMBER)
+    assert connectivity_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert connectivity_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert connectivity_trend["period_days"] == 31
+    assert connectivity_trend["commands_current"] == 0
+    assert connectivity_trend["commands_delta"] == 0
+    assert connectivity_trend["acknowledgement_permille_current"] == 0
+    assert connectivity_trend["acknowledgement_permille_delta"] == 0
+    assert connectivity_trend["outages_current"] == 0
+    assert connectivity_trend["outages_delta"] == 0
+    assert connectivity_trend["metrics_up"] == 0
+    assert connectivity_trend["metrics_down"] == 0
+    assert connectivity_trend["metrics_flat"] == 5
+
+
+def test_connectivity_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as connectivity_trend_refusal:
+        connectivity_ops.connectivity_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert connectivity_trend_refusal.value.code == "bad_period"
+
+
+def test_connectivity_trend_cli(db_path: Path) -> None:
+    connectivity_trend_code, connectivity_trend_payload, connectivity_trend_err = run_json(
+        db_path, "remote-command", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert connectivity_trend_code == 0, connectivity_trend_err
+    assert isinstance(connectivity_trend_payload, dict)
+    assert connectivity_trend_payload["period_days"] == 31
+    assert connectivity_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert connectivity_trend_payload["metrics_flat"] == 5

@@ -30,19 +30,16 @@ def scores_arg(text: str) -> dict[int, int]:
 TENDER_VERBS: tuple[Verb, ...] = (
     Verb("tender", "create-tender", "create a procurement tender",
          tender_ops.create_tender, args=(
-             arg("--title", required=True),
-             arg("--budget-cents", int, required=True),
+             arg("--title", required=True), arg("--budget-cents", int, required=True),
              arg("--opens-on", date_arg, required=True),
              arg("--deadline-on", date_arg, required=True),
              arg("--quality-weight-bps", int, default=4000))),
     Verb("tender", "set-status", "open, evaluate or cancel a tender",
          tender_ops.set_tender_status, with_id=True, args=(
-             arg("--status", required=True,
-                 choices=("open", "evaluating", "cancelled")),)),
+             arg("--status", required=True, choices=("open", "evaluating", "cancelled")),)),
     Verb("tender", "bid", "submit a supplier bid",
          tender_ops.submit_bid, with_id=True, args=(
-             arg("--supplier", required=True),
-             arg("--amount-cents", int, required=True),
+             arg("--supplier", required=True), arg("--amount-cents", int, required=True),
              arg("--submitted-on", date_arg, required=True))),
     Verb("tender", "score", "score bids on quality and price",
          tender_ops.score_bids, with_id=True, args=(

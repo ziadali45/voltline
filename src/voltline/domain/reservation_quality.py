@@ -41,8 +41,7 @@ def no_show_risk(conn: sqlite3.Connection, moment: datetime,
         " ON driver.id = booking.customer_id"
         " JOIN connectors plug ON plug.id = booking.connector_id"
         " JOIN charge_points unit ON unit.id = plug.charge_point_id JOIN sites depot"
-        " ON depot.id = unit.site_id"
-        " WHERE booking.status = 'booked' AND booking.starts_at >= ?"
+        " ON depot.id = unit.site_id" " WHERE booking.status = 'booked' AND booking.starts_at >= ?"
         " AND booking.starts_at < ? ORDER BY booking.starts_at, booking.id",
         (format_ts(moment), format_ts(horizon_end))).fetchall()
     risk_scored: list[Record] = []

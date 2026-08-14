@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from conftest import ACTOR, DEC, make
+from conftest import ACTOR, DEC, DECEMBER, make
 from voltline.domain import roaming, settlement_insights
 from voltline.store import Record, rid
 
@@ -13,8 +13,7 @@ from voltline.store import Record, rid
 def test_settlement_period_length_bands(
         network: dict[str, Record], conn: sqlite3.Connection) -> None:
     slen_periods = ((date(2026, 12, 1), date(2026, 12, 7)),
-                    (date(2026, 12, 1), date(2026, 12, 31)),
-                    (date(2026, 12, 1), date(2026, 12, 31)),
+                    DECEMBER, DECEMBER,
                     (date(2026, 12, 1), date(2027, 1, 31)))
     for slen_index, (slen_from, slen_to) in enumerate(slen_periods):
         slen_partner = make(conn, "roaming_partner", name=f"Length Partner {slen_index}",

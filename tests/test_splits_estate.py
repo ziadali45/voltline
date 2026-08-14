@@ -10,8 +10,7 @@ from voltline.store import Record
 
 
 def test_ss10_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'site',
-        {'status': 'planned', 'grid_capacity_kw': 400},
+    make_many(conn, 'site', {'status': 'planned', 'grid_capacity_kw': 400},
         {'status': 'planned', 'grid_capacity_kw': 600},
         {'status': 'active', 'grid_capacity_kw': 3600})
     report = splits_estate.site_status_split(conn)
@@ -22,8 +21,7 @@ def test_ss10_status(conn: sqlite3.Connection, network: dict[str, Record]) -> No
         records=4, total_grid_capacity_kw=5000, count=4, zero='maintenance')
 
 def test_sc8_city(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make_many(conn, 'site',
-        {'city': 'Berlin', 'status': 'planned', 'grid_capacity_kw': 403},
+    make_many(conn, 'site', {'city': 'Berlin', 'status': 'planned', 'grid_capacity_kw': 403},
         {'city': 'Berlin', 'status': 'active', 'grid_capacity_kw': 606},
         {'city': 'Porto', 'status': 'planned', 'grid_capacity_kw': 3609})
     report = splits_estate.site_city_split(conn)
@@ -34,15 +32,13 @@ def test_sc8_city(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
         'Porto': {'records': 1, 'planned_records': 1, 'active_records': 0,
             'total_grid_capacity_kw': 3609},
         'None': {'records': 1, 'planned_records': 0, 'active_records': 1,
-            'total_grid_capacity_kw': 400}},
-        records=4, total_grid_capacity_kw=5018)
+            'total_grid_capacity_kw': 400}}, records=4, total_grid_capacity_kw=5018)
 
 def test_sgckb25_grid_capacity_kw_band(
         conn: sqlite3.Connection,
         network: dict[str, Record],
     ) -> None:
-    make_many(conn, 'site',
-        {'grid_capacity_kw': 199, 'status': 'active'},
+    make_many(conn, 'site', {'grid_capacity_kw': 199, 'status': 'active'},
         {'grid_capacity_kw': 1100, 'status': 'planned'},
         {'grid_capacity_kw': 1150, 'status': 'active'})
     report = splits_estate.site_grid_capacity_kw_band_split(conn)
@@ -53,8 +49,7 @@ def test_sgckb25_grid_capacity_kw_band(
         '500_plus_kw': {'records': 2, 'planned_records': 1, 'active_records': 1,
             'total_grid_capacity_kw': 2250},
         '200_to_499kw': {'records': 1, 'planned_records': 0, 'active_records': 1,
-            'total_grid_capacity_kw': 400}},
-        records=4, total_grid_capacity_kw=2849, count=3)
+            'total_grid_capacity_kw': 400}}, records=4, total_grid_capacity_kw=2849, count=3)
 
 def test_cps18_status(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     make_many(conn, 'charge_point',

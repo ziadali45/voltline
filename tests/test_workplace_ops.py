@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json, completed_session
+from conftest import ACTOR, DECEMBER, cli_json, completed_session
 from voltline.domain import workplace_ops
 from voltline.errors import StateError, ValidationError
 from voltline.store import Record, rid
@@ -135,8 +135,7 @@ def test_summary_closing_report(conn: sqlite3.Connection, network: dict[str, Rec
         conn, rid(scheme), date(2027, 1, 5))
     assert summary["enrolments"] == 1
     assert summary["overage_cents"] == 500
-    report = workplace_ops.workplace_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+    report = workplace_ops.workplace_report( conn, *DECEMBER)
     assert report["used_mwh"] == 40_000_000
     assert report["used_permille"] == 1333
     assert report["schemes"] == 1

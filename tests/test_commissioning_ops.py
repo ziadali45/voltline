@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json, make, status_of
+from conftest import ACTOR, DECEMBER, cli_json, make, run_json, status_of
 from voltline.domain import commissioning_ops
-from voltline.errors import StateError, ValidationError
+from voltline.errors import StateError, ValidationError, VoltlineError
 from voltline.store import Record, rid
 
 T0 = datetime(2027, 3, 1, 9, 0, tzinfo=UTC)
@@ -297,3 +297,33 @@ def test_commissioning_guard_paths(
         commissioning_ops.block_project(conn, rid(project), actor=ACTOR,
                                         reason="late")
     assert block_closed.value.code == "project_closed"
+
+
+def test_commissioning_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    commissioning_trend = commissioning_ops.commissioning_trend(conn, *DECEMBER)
+    assert commissioning_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert commissioning_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert commissioning_trend["period_days"] == 31
+    assert commissioning_trend["projects_planned_current"] == 0
+    assert commissioning_trend["projects_planned_delta"] == 0
+    assert commissioning_trend["checks_recorded_current"] == 0
+    assert commissioning_trend["checks_recorded_delta"] == 0
+    assert commissioning_trend["metrics_up"] == 0
+    assert commissioning_trend["metrics_down"] == 0
+    assert commissioning_trend["metrics_flat"] == 2
+
+
+def test_commissioning_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as commissioning_trend_refusal:
+        commissioning_ops.commissioning_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert commissioning_trend_refusal.value.code == "bad_period"
+
+
+def test_commissioning_trend_cli(db_path: Path) -> None:
+    commissioning_trend_code, commissioning_trend_payload, commissioning_trend_err = run_json(
+        db_path, "commissioning-project", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert commissioning_trend_code == 0, commissioning_trend_err
+    assert isinstance(commissioning_trend_payload, dict)
+    assert commissioning_trend_payload["period_days"] == 31
+    assert commissioning_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert commissioning_trend_payload["metrics_flat"] == 2

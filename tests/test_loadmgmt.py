@@ -64,8 +64,7 @@ def test_grid_cap_blocks_session_start(
 def test_load_event_tightens_cap(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    event = loadmgmt.create_load_event(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    event = loadmgmt.create_load_event( conn, actor=ACTOR, site_id=rid(network["site"]),
         starts_at=T0 - timedelta(hours=1), ends_at=T0 + timedelta(hours=2),
         cap_kw=100, reason="grid_signal",
     )
@@ -104,8 +103,7 @@ def test_curtailment_plan_sums_to_cap(
     second = second_connector(conn, network)
     curtailed_customer = make(conn, "customer")
     _charge(conn, network, second["id"], curtailed_customer["id"])
-    loadmgmt.create_load_event(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    loadmgmt.create_load_event( conn, actor=ACTOR, site_id=rid(network["site"]),
         starts_at=T0 - timedelta(hours=1), ends_at=T0 + timedelta(hours=1),
         cap_kw=201, reason="peak_shaving",
     )
@@ -128,8 +126,7 @@ def test_curtailment_redistributes_surplus_from_small_draws(
             make(conn, "customer")["id"])
     third = second_connector(conn, network, label="C")
     _charge(conn, network, third["id"], make(conn, "customer")["id"])
-    loadmgmt.create_load_event(
-        conn, actor=ACTOR, site_id=rid(network["site"]),
+    loadmgmt.create_load_event( conn, actor=ACTOR, site_id=rid(network["site"]),
         starts_at=T0 - timedelta(hours=1), ends_at=T0 + timedelta(hours=1),
         cap_kw=90, reason="peak_shaving",
     )

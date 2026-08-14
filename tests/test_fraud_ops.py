@@ -8,17 +8,15 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json, make
+from conftest import ACTOR, DECEMBER, cli_json, make, run_json
 from voltline.domain import fraud_ops
-from voltline.errors import StateError, ValidationError
+from voltline.errors import StateError, ValidationError, VoltlineError
 from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
 
-def _case(conn: sqlite3.Connection, network: dict[str, Record],
-          **kw: object) -> Record:
-    case_values: dict[str, object] = {
-        "actor": ACTOR, "customer_id": rid(network["customer"]),
+def _case(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
+    case_values: dict[str, object] = { "actor": ACTOR, "customer_id": rid(network["customer"]),
         "summary": "Card testing pattern on rapid sessions",
         "opened_on": date(2026, 12, 10), "exposure_cents": 25_000, **kw}
     return fraud_ops.open_case(conn, **case_values)  # type: ignore[arg-type]
@@ -77,8 +75,7 @@ def test_close_case(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
             closed_on=date(2026, 12, 1), outcome_note="too early")
     assert early.value.code == "closed_before_opened"
     closed = fraud_ops.close_case(
-        conn, rid(case), actor=ACTOR, outcome="confirmed",
-        closed_on=date(2026, 12, 20),
+        conn, rid(case), actor=ACTOR, outcome="confirmed", closed_on=date(2026, 12, 20),
         outcome_note="Stolen card confirmed by issuer")
     assert closed["status"] == "confirmed"
     with pytest.raises(StateError, match="add signals"):
@@ -89,8 +86,7 @@ def test_close_case(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
 
 def _hold(conn: sqlite3.Connection, network: dict[str, Record],
           **kw: object) -> Record:
-    hold_values: dict[str, object] = {
-        "actor": ACTOR, "customer_id": rid(network["customer"]),
+    hold_values: dict[str, object] = { "actor": ACTOR, "customer_id": rid(network["customer"]),
         "kind": "charging", "reason": "velocity investigation",
         "placed_on": date(2026, 12, 10),
         "expires_on": date(2026, 12, 24), **kw}
@@ -142,8 +138,7 @@ def test_customer_risk_and_report(conn: sqlite3.Connection, network: dict[str, R
     fraud_ops.close_case(
         conn, rid(case), actor=ACTOR, outcome="cleared",
         closed_on=date(2026, 12, 20), outcome_note="Legitimate fleet use")
-    report = fraud_ops.fraud_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+    report = fraud_ops.fraud_report( conn, *DECEMBER)
     assert report["cases"] == 1
     assert report["confirmed_permille"] == 0
     assert report["signals_by_source"] == {"rule_engine": 1}
@@ -188,3 +183,35 @@ def test_fraud_guards(conn: sqlite3.Connection, network: dict[str, Record]) -> N
             conn, rid(case), actor=ACTOR, outcome="guilty",
             outcome_note="sure", closed_on=date(2026, 12, 11))
     assert outcome.value.code == "bad_outcome"
+
+
+def test_fraud_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    fraud_trend = fraud_ops.fraud_trend(conn, *DECEMBER)
+    assert fraud_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert fraud_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert fraud_trend["period_days"] == 31
+    assert fraud_trend["cases_current"] == 0
+    assert fraud_trend["cases_delta"] == 0
+    assert fraud_trend["exposure_cents_current"] == 0
+    assert fraud_trend["exposure_cents_delta"] == 0
+    assert fraud_trend["signals_current"] == 0
+    assert fraud_trend["signals_delta"] == 0
+    assert fraud_trend["metrics_up"] == 0
+    assert fraud_trend["metrics_down"] == 0
+    assert fraud_trend["metrics_flat"] == 3
+
+
+def test_fraud_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as fraud_trend_refusal:
+        fraud_ops.fraud_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert fraud_trend_refusal.value.code == "bad_period"
+
+
+def test_fraud_trend_cli(db_path: Path) -> None:
+    fraud_trend_code, fraud_trend_payload, fraud_trend_err = run_json(
+        db_path, "fraud-case", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert fraud_trend_code == 0, fraud_trend_err
+    assert isinstance(fraud_trend_payload, dict)
+    assert fraud_trend_payload["period_days"] == 31
+    assert fraud_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert fraud_trend_payload["metrics_flat"] == 3

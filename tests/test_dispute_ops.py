@@ -8,23 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, cli_json, issued_invoice, make, status_of
-from voltline.domain import dispute_ops, invoicing
-from voltline.errors import ConflictError, StateError, ValidationError
+from conftest import ACTOR, DECEMBER, cli_json, make, paid_invoice, run_json, status_of
+from voltline.domain import dispute_ops
+from voltline.errors import ConflictError, StateError, ValidationError, VoltlineError
 from voltline.specs import get_entity
 from voltline.store import Record, get_record, rid
 
 T0 = datetime(2026, 12, 12, 10, 0, tzinfo=UTC)
-
-
-def _paid_invoice(conn: sqlite3.Connection,
-                  network: dict[str, Record]) -> tuple[Record, Record]:
-    invoice = issued_invoice(conn, network)
-    payment = invoicing.record_payment(
-        conn, actor=ACTOR, customer_id=rid(network["customer"]),
-        amount_cents=950, method="card", invoice_id=rid(invoice),
-        received_at=T0 - timedelta(days=2))
-    return invoice, payment
 
 
 def _open(conn: sqlite3.Connection, payment: Record, **kw: object) -> Record:
@@ -42,7 +32,7 @@ def _balance(conn: sqlite3.Connection, customer_id: int) -> int:
 def test_open_defaults_amount_and_deadline_and_refuses_duplicates(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    _invoice, payment = _paid_invoice(conn, network)
+    _invoice, payment = paid_invoice(conn, network, received_at=T0 - timedelta(days=2))
     dispute = _open(conn, payment)
     assert dispute["amount_cents"] == 950
     assert dispute["customer_id"] == network["customer"]["id"]
@@ -60,7 +50,7 @@ def test_open_defaults_amount_and_deadline_and_refuses_duplicates(
 def test_open_refuses_amount_beyond_remaining_after_refund(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    _invoice, payment = _paid_invoice(conn, network)
+    _invoice, payment = paid_invoice(conn, network, received_at=T0 - timedelta(days=2))
     with pytest.raises(ConflictError) as exceeds:
         _open(conn, payment, amount_cents=951)
     assert exceeds.value.code == "dispute_exceeds_payment"
@@ -71,7 +61,7 @@ def test_open_refuses_amount_beyond_remaining_after_refund(
 def test_evidence_deadline_and_review_requires_evidence(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    _invoice, payment = _paid_invoice(conn, network)
+    _invoice, payment = paid_invoice(conn, network, received_at=T0 - timedelta(days=2))
     dispute = _open(conn, payment)
     with pytest.raises(StateError) as bare:
         dispute_ops.mark_under_review(conn, rid(dispute), actor=ACTOR)
@@ -93,7 +83,7 @@ def test_evidence_deadline_and_review_requires_evidence(
 def test_won_dispute_moves_no_money(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    invoice, payment = _paid_invoice(conn, network)
+    invoice, payment = paid_invoice(conn, network, received_at=T0 - timedelta(days=2))
     balance_before = _balance(conn, rid(network["customer"]))
     dispute = _open(conn, payment)
     dispute_ops.submit_evidence(
@@ -115,7 +105,7 @@ def test_won_dispute_moves_no_money(
 def test_lost_dispute_claws_back_amount_fee_invoice_and_payment(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    invoice, payment = _paid_invoice(conn, network)
+    invoice, payment = paid_invoice(conn, network, received_at=T0 - timedelta(days=2))
     balance_before = _balance(conn, rid(network["customer"]))
     dispute = _open(conn, payment)
     dispute_ops.submit_evidence(
@@ -137,7 +127,7 @@ def test_lost_dispute_claws_back_amount_fee_invoice_and_payment(
 def test_accept_partial_dispute_keeps_payment_completed(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    invoice, payment = _paid_invoice(conn, network)
+    invoice, payment = paid_invoice(conn, network, received_at=T0 - timedelta(days=2))
     balance_before = _balance(conn, rid(network["customer"]))
     dispute = _open(conn, payment, amount_cents=300, fee_cents=0)
     accepted = dispute_ops.accept_dispute(
@@ -154,7 +144,7 @@ def test_accept_partial_dispute_keeps_payment_completed(
 def test_deadlines_report_and_customer_history(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
-    _invoice, payment = _paid_invoice(conn, network)
+    _invoice, payment = paid_invoice(conn, network, received_at=T0 - timedelta(days=2))
     dispute = _open(conn, payment)
     deadlines = dispute_ops.dispute_deadlines(
         conn, at=T0 + timedelta(days=5), within_days=3)
@@ -167,8 +157,7 @@ def test_deadlines_report_and_customer_history(
     overdue = dispute_ops.dispute_deadlines(conn, at=T0 + timedelta(days=9))
     assert overdue["overdue"] == 1
 
-    report = dispute_ops.dispute_report(
-        conn, date(2026, 12, 1), date(2026, 12, 31))
+    report = dispute_ops.dispute_report( conn, *DECEMBER)
     assert report["opened_cases"] == 1
     assert report["open_amount_cents"] == 950
     assert report["win_permille"] is None
@@ -206,3 +195,35 @@ def test_dispute_cli_roundtrip(cli_network: dict[str, int], db_path: Path) -> No
         db_path, "payment-dispute", "deadlines",
         "--at", "2026-12-20T10:00:00Z", actor=None)
     assert deadlines["deadlines"] == []
+
+
+def test_dispute_trend_empty_estate(conn: sqlite3.Connection) -> None:
+    dispute_trend = dispute_ops.dispute_trend(conn, *DECEMBER)
+    assert dispute_trend["period"] == ["2026-12-01", "2026-12-31"]
+    assert dispute_trend["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert dispute_trend["period_days"] == 31
+    assert dispute_trend["opened_cases_current"] == 0
+    assert dispute_trend["opened_cases_delta"] == 0
+    assert dispute_trend["open_amount_cents_current"] == 0
+    assert dispute_trend["open_amount_cents_delta"] == 0
+    assert dispute_trend["decided_cases_current"] == 0
+    assert dispute_trend["decided_cases_delta"] == 0
+    assert dispute_trend["metrics_up"] == 0
+    assert dispute_trend["metrics_down"] == 0
+    assert dispute_trend["metrics_flat"] == 3
+
+
+def test_dispute_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
+    with pytest.raises(VoltlineError) as dispute_trend_refusal:
+        dispute_ops.dispute_trend(conn, date(2026, 12, 31), date(2026, 12, 1))
+    assert dispute_trend_refusal.value.code == "bad_period"
+
+
+def test_dispute_trend_cli(db_path: Path) -> None:
+    dispute_trend_code, dispute_trend_payload, dispute_trend_err = run_json(
+        db_path, "payment-dispute", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+    assert dispute_trend_code == 0, dispute_trend_err
+    assert isinstance(dispute_trend_payload, dict)
+    assert dispute_trend_payload["period_days"] == 31
+    assert dispute_trend_payload["previous_period"] == ["2026-10-31", "2026-11-30"]
+    assert dispute_trend_payload["metrics_flat"] == 3

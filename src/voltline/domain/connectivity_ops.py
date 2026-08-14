@@ -17,16 +17,24 @@ from datetime import date, datetime, timedelta
 
 from voltline.domain.common import (
     apply,
+    apply_many,
     as_int,
     as_opt_str,
     as_str,
     checked_period,
-    count_by,
     insert,
     load,
     permille_of,
-    require_status,
+    require_choice,
     require_text,
+    rows_total,
+)
+from voltline.domain.family import (
+    load_in_status,
+    period_trend,
+    refuse_invalid,
+    refuse_when,
+    tally_grouped,
 )
 from voltline.errors import StateError, ValidationError
 from voltline.specs_connectivity import COMMAND_KINDS, OUTAGE_CAUSES
@@ -44,12 +52,10 @@ def queue_command(conn: sqlite3.Connection, *, actor: str,
                   connector_id: int | None = None, payload_summary: str | None = None,
                   timeout_seconds: int = 120, at: datetime | None = None) -> Record:
     """Queue a remote command for a charge point."""
-    if kind not in COMMAND_KINDS:
-        raise ValidationError(f"unknown remote command {kind!r}",
-                              code="bad_command_kind")
-    if not 5 <= timeout_seconds <= 3600:
-        raise ValidationError(f"command timeout {timeout_seconds}s sits "
-                              "outside 5..3600", code="bad_command_timeout")
+    require_choice(kind, COMMAND_KINDS, "remote command", code="bad_command_kind")
+    refuse_invalid(not (5 <= timeout_seconds <= 3600),
+                f"command timeout {timeout_seconds}s sits outside 5..3600",
+                code="bad_command_timeout")
     if kind in _CONNECTOR_COMMANDS and connector_id is None:
         raise ValidationError(f"{kind} acts on one plug; name its connector",
                               code="command_needs_connector")
@@ -59,10 +65,9 @@ def queue_command(conn: sqlite3.Connection, *, actor: str,
     queued_at = resolve_moment(at)
     with transaction(conn):
         unit = load(conn, "charge_point", charge_point_id)
-        if as_str(unit, "status") == "decommissioned":
-            raise StateError(f"charge point {charge_point_id} is "
-                             "decommissioned; commands cannot reach it",
-                             code="unit_decommissioned")
+        refuse_when(as_str(unit, "status") == "decommissioned",
+                    f"charge point {charge_point_id} is decommissioned; commands cannot reach it",
+                    code="unit_decommissioned")
         if connector_id is not None:
             plug = load(conn, "connector", connector_id)
             if as_int(plug, "charge_point_id") != charge_point_id:
@@ -91,8 +96,8 @@ def dispatch_command(conn: sqlite3.Connection, command_id: int, *, actor: str,
     """Send a queued command; the charger must be online to hear it."""
     sent_at = resolve_moment(at)
     with transaction(conn):
-        command = load(conn, "remote_command", command_id)
-        require_status(command, "remote_command", ("queued",), "dispatch")
+        command = load_in_status(conn, "remote_command", command_id, ("queued",),
+                                 verb="dispatch")
         unit = load(conn, "charge_point", as_int(command, "charge_point_id"))
         if as_str(unit, "status") != "online":
             raise StateError(f"charge point {unit['id']} is "
@@ -108,16 +113,15 @@ def acknowledge_command(conn: sqlite3.Connection, command_id: int, *,
     """Record the charger's answer, with dispatch latency measured."""
     answered_at = resolve_moment(at)
     with transaction(conn):
-        answered = load(conn, "remote_command", command_id)
-        require_status(answered, "remote_command", ("sent",), "acknowledge")
+        answered = load_in_status(conn, "remote_command", command_id, ("sent",),
+                                  verb="acknowledge")
         sent_text = as_opt_str(answered, "sent_at")
         if sent_text is None:
             raise StateError(f"command {command_id} is sent without a "
                              "dispatch stamp", code="command_unstamped")
         latency = answered_at - parse_ts(sent_text)
-        if latency < timedelta(0):
-            raise ValidationError("acknowledgement predates dispatch",
-                                  code="ack_before_dispatch")
+        refuse_invalid(latency < timedelta(0), "acknowledgement predates dispatch",
+                    code="ack_before_dispatch")
         updated = apply(
             conn, "remote_command", command_id, actor,
             status="acknowledged" if accepted else "rejected",
@@ -135,9 +139,8 @@ def cancel_command(conn: sqlite3.Connection, command_id: int, *, actor: str, rea
     grounds = require_text(reason, "cancelling a command states why",
                            code="blank_cancel_reason")
     with transaction(conn):
-        cancelling = load(conn, "remote_command", command_id)
-        require_status(cancelling, "remote_command", ("queued", "sent"),
-                       "cancel")
+        load_in_status(conn, "remote_command", command_id, ("queued", "sent"),
+                       verb="cancel")
         return apply(conn, "remote_command", command_id, actor,
                      status="cancelled", result_detail=grounds)
 
@@ -177,9 +180,8 @@ def detect_outages(conn: sqlite3.Connection, *, actor: str,
     quiet get a row, and they are taken offline so drivers stop
     being routed to them.
     """
-    if stale_minutes < 1:
-        raise ValidationError("stale threshold must be at least a minute",
-                              code="bad_stale_minutes")
+    refuse_invalid(stale_minutes < 1, "stale threshold must be at least a minute",
+                code="bad_stale_minutes")
     detected_at = resolve_moment(at)
     cutoff = detected_at - timedelta(minutes=stale_minutes)
     with transaction(conn):
@@ -214,8 +216,8 @@ def escalate_outage(conn: sqlite3.Connection, outage_id: int, *,
     """Escalate an outage open for over an hour to the duty rota."""
     escalated_at = resolve_moment(at)
     with transaction(conn):
-        outage = load(conn, "connectivity_outage", outage_id)
-        require_status(outage, "connectivity_outage", ("open",), "escalate")
+        outage = load_in_status(conn, "connectivity_outage", outage_id, ("open",),
+                                verb="escalate")
         open_for = escalated_at - parse_ts(as_str(outage, "detected_at"))
         if open_for < timedelta(hours=1):
             raise StateError(f"outage {outage_id} has been open "
@@ -230,9 +232,7 @@ def escalate_outage(conn: sqlite3.Connection, outage_id: int, *,
 def restore_connectivity(conn: sqlite3.Connection, charge_point_id: int, *,
                          actor: str, cause: str = "unknown", at: datetime | None = None) -> Record:
     """Close a unit's open outage and bring it back online."""
-    if cause not in OUTAGE_CAUSES:
-        raise ValidationError(f"unknown outage cause {cause!r}",
-                              code="bad_outage_cause")
+    require_choice(cause, OUTAGE_CAUSES, "outage cause", code="bad_outage_cause")
     restored_at = resolve_moment(at)
     with transaction(conn):
         unit = load(conn, "charge_point", charge_point_id)
@@ -245,9 +245,8 @@ def restore_connectivity(conn: sqlite3.Connection, charge_point_id: int, *,
             raise StateError(f"charge point {charge_point_id} has no open "
                              "outage to restore", code="no_open_outage")
         lasted = restored_at - parse_ts(str(open_row["detected_at"]))
-        if lasted < timedelta(0):
-            raise ValidationError("restoration predates detection",
-                                  code="restored_before_detected")
+        refuse_invalid(lasted < timedelta(0), "restoration predates detection",
+                    code="restored_before_detected")
         closed = apply(conn, "connectivity_outage", int(open_row["id"]),
                        actor, status="restored", cause=cause,
                        restored_at=format_ts(restored_at),
@@ -274,9 +273,8 @@ _READ_ONLY_KEYS = ("NumberOfConnectors", "ChargePointSerialNumber",
 
 def _validate_config_value(key: str, value: str) -> str:
     """The normalised value for a managed key, or a typed refusal."""
-    if key in _READ_ONLY_KEYS:
-        raise ValidationError(f"{key} is reported by the charger and "
-                              "cannot be set", code="config_read_only")
+    refuse_invalid(key in _READ_ONLY_KEYS, f"{key} is reported by the charger and cannot be set",
+                code="config_read_only")
     if key in _INTEGER_KEYS:
         low, high = _INTEGER_KEYS[key]
         try:
@@ -284,15 +282,15 @@ def _validate_config_value(key: str, value: str) -> str:
         except ValueError:
             raise ValidationError(f"{key} takes whole seconds, not "
                                   f"{value!r}", code="bad_config_value") from None
-        if not low <= parsed <= high:
-            raise ValidationError(f"{key} must sit in {low}..{high}, not "
-                                  f"{parsed}", code="bad_config_value")
+        refuse_invalid(not (low <= parsed <= high),
+                       f"{key} must sit in {low}..{high}, not {parsed}",
+                    code="bad_config_value")
         return str(parsed)
     if key in _BOOLEAN_KEYS:
         lowered = value.strip().lower()
-        if lowered not in ("true", "false"):
-            raise ValidationError(f"{key} takes true or false, not "
-                                  f"{value!r}", code="bad_config_value")
+        refuse_invalid(lowered not in ("true", "false"),
+                       f"{key} takes true or false, not {value!r}",
+                    code="bad_config_value")
         return lowered
     raise ValidationError(f"configuration key {key!r} is not managed here",
                           code="unknown_config_key")
@@ -314,9 +312,9 @@ def set_configuration(conn: sqlite3.Connection, *, actor: str,
             "SELECT id FROM charger_configurations"
             " WHERE charge_point_id = ? AND config_key = ?" " AND status = 'pending'",
             (charge_point_id, config_key)).fetchall()
-        for stale in pending:
-            apply(conn, "charger_configuration", int(stale["id"]), actor,
-                  status="superseded")
+        apply_many(conn, "charger_configuration",
+                   [int(stale["id"]) for stale in pending], actor,
+                   status="superseded")
         applied = conn.execute(
             "SELECT requested_value FROM charger_configurations"
             " WHERE charge_point_id = ? AND config_key = ?"
@@ -337,9 +335,8 @@ def confirm_configuration(conn: sqlite3.Connection, configuration_id: int, *,
     """Record whether the charger applied a requested value."""
     confirmed_at = resolve_moment(at)
     with transaction(conn):
-        request = load(conn, "charger_configuration", configuration_id)
-        require_status(request, "charger_configuration", ("pending",),
-                       "confirm")
+        load_in_status(conn, "charger_configuration", configuration_id, ("pending",),
+                       verb="confirm")
         if not accepted:
             grounds = require_text(reason or "",
                                    "a rejected configuration says why",
@@ -374,9 +371,8 @@ def current_configuration(conn: sqlite3.Connection,
 def open_outages(conn: sqlite3.Connection, *, at: datetime | None = None,
                  min_minutes: int = 0) -> Record:
     """Open outages oldest first, with the site each silence affects."""
-    if min_minutes < 0:
-        raise ValidationError("minimum outage age must not be negative",
-                              code="bad_min_minutes")
+    refuse_invalid(min_minutes < 0, "minimum outage age must not be negative",
+                   code="bad_min_minutes")
     listed_at = resolve_moment(at)
     rows = conn.execute(
         "SELECT o.id, o.charge_point_id, o.status, o.detected_at,"
@@ -402,32 +398,51 @@ def open_outages(conn: sqlite3.Connection, *, at: datetime | None = None,
             "outages": outages, "open_count": len(outages)}
 
 
-def connectivity_report(conn: sqlite3.Connection, start: date,
-                        end: date) -> Record:
+def connectivity_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Command outcomes, acknowledgement latency and outage burden."""
     bounds = (f"{start.isoformat()}T00:00:00Z",
               f"{end.isoformat()}T23:59:59Z")
     commands = conn.execute(
-        "SELECT kind, status, latency_ms FROM remote_commands"
-        " WHERE requested_at >= ? AND requested_at <= ?", bounds).fetchall()
+        "SELECT kind, status, COUNT(*) AS n," " COALESCE(SUM(latency_ms), 0) AS latency,"
+        " COUNT(latency_ms) AS latency_count FROM remote_commands"
+        " WHERE requested_at >= ? AND requested_at <= ?"
+        " GROUP BY kind, status", bounds).fetchall()
     outages = conn.execute(
-        "SELECT status, cause, duration_seconds FROM connectivity_outages"
-        " WHERE detected_at >= ? AND detected_at <= ?", bounds).fetchall()
-    latencies = [int(row["latency_ms"]) for row in commands
-                 if row["latency_ms"] is not None]
-    answered = sum(1 for row in commands
+        "SELECT cause, COUNT(*) AS n,"
+        " COALESCE(SUM(duration_seconds), 0) AS duration,"
+        " COUNT(duration_seconds) AS restored_count"
+        " FROM connectivity_outages"
+        " WHERE detected_at >= ? AND detected_at <= ?"
+        " GROUP BY cause", bounds).fetchall()
+    by_kind = tally_grouped(commands, "kind")
+    by_status = tally_grouped(commands, "status")
+    command_count = rows_total(commands)
+    latency_count = sum(int(row["latency_count"]) for row in commands)
+    answered = sum(int(row["n"]) for row in commands
                    if row["status"] in ("acknowledged", "rejected"))
-    restored = [int(row["duration_seconds"]) for row in outages
-                if row["duration_seconds"] is not None]
-    return {"period": checked_period(start, end), "commands": len(commands),
-            "commands_by_kind": count_by(row["kind"] for row in commands),
-            "commands_by_status": count_by(row["status"] for row in commands),
-            "acknowledgement_permille": permille_of(answered, len(commands)),
-            "average_latency_ms": (sum(latencies) // len(latencies)
-                                   if latencies else None),
-            "outages": len(outages),
-            "outages_by_cause": count_by(row["cause"] for row in outages),
-            "restored_outages": len(restored),
-            "average_outage_seconds": (sum(restored) // len(restored)
-                                       if restored else None),
-            "total_outage_seconds": sum(restored)}
+    restored_count = sum(int(row["restored_count"]) for row in outages)
+    total_outage = sum(int(row["duration"]) for row in outages)
+    return {"period": checked_period(start, end), "commands": command_count,
+            "commands_by_kind": by_kind,
+            "commands_by_status": by_status,
+            "acknowledgement_permille": permille_of(answered,
+                                                    command_count),
+            "average_latency_ms": (
+                sum(int(row["latency"]) for row in commands)
+                // latency_count if latency_count else None),
+            "outages": rows_total(outages),
+            "outages_by_cause": {row["cause"]: int(row["n"])
+                                 for row in outages},
+            "restored_outages": restored_count,
+            "average_outage_seconds": (total_outage // restored_count
+                                       if restored_count else None),
+            "total_outage_seconds": total_outage}
+
+
+def connectivity_trend(conn: sqlite3.Connection, start: date, end: date) -> Record:
+    """Connectivity trend against the previous equal period.
+
+    The connectivity metrics for ``start``..``end`` beside the equal
+    window before it, one delta per connectivity metric.
+    """
+    return period_trend(conn, start, end, connectivity_report)

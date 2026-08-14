@@ -130,8 +130,7 @@ def test_actor_activity(conn: sqlite3.Connection, network: dict[str, Record]) ->
     assert by_actor[ACTOR]["entities"] >= 3
     assert activity["distinct_actors"] == 3
     assert activity["truncated"] is True
-    assert activity["total_mutations"] == sum(
-        row["mutations"] for row in by_actor.values())
+    assert activity["total_mutations"] == sum( row["mutations"] for row in by_actor.values())
     with pytest.raises(ValidationError):
         audit_insights.actor_activity(conn, *WIDE, limit=101)
 

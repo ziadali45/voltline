@@ -20,8 +20,7 @@ from voltline.timeutil import now_utc, parse_ts, period_bounds
 
 def break_even(
     conn: sqlite3.Connection, tariff_id: int, *, other_id: int,
-    idle_minutes: int = 0, started_at: datetime | None = None,
-    max_energy_mwh: int = 200_000_000,
+    idle_minutes: int = 0, started_at: datetime | None = None, max_energy_mwh: int = 200_000_000,
 ) -> Record:
     """First whole-kWh energy where the cheaper of two tariffs flips.
 

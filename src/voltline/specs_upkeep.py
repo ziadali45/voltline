@@ -27,8 +27,7 @@ UPKEEP_VISIT = entity(
     "upkeep_visit", "upkeep_visits",
     "One scheduled upkeep visit, scored when completed.",
     ref_to("upkeep_plan"), status(VISIT_STATUSES, "scheduled"),
-    day("scheduled_on", required=True, indexed=True),
-    day("completed_on", protected=True),
+    day("scheduled_on", required=True, indexed=True), day("completed_on", protected=True),
     integer("score", minimum=0, maximum=100, protected=True),
     cents("fee_cents", default=0, minimum=0, protected=True),
     text("notes", max_length=1000, protected=True))
@@ -37,9 +36,7 @@ UPKEEP_ISSUE = entity(
     "upkeep_issue", "upkeep_issues",
     "An issue found on an upkeep visit, open until resolved.",
     ref_to("upkeep_visit"), status(ISSUE_STATUSES, "open"),
-    text("description", required=True, max_length=500),
-    day("raised_on", required=True),
-    day("resolved_on", protected=True),
-    text("resolution", max_length=500, protected=True))
+    text("description", required=True, max_length=500), day("raised_on", required=True),
+    day("resolved_on", protected=True), text("resolution", max_length=500, protected=True))
 
 UPKEEP_ENTITIES = (UPKEEP_PLAN, UPKEEP_VISIT, UPKEEP_ISSUE)

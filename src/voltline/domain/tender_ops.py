@@ -14,7 +14,7 @@ from voltline.domain.common import (
     apply,
     as_int,
     checked_period,
-    count_by,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -77,8 +77,7 @@ def submit_bid(conn: sqlite3.Connection, tender_id: int, *, actor: str,
                                   code="bid_after_deadline")
         return insert(conn, "tender_bid", actor, tender_id=tender_id,
                       status="submitted", supplier=bid_supplier,
-                      amount_cents=amount_cents,
-                      submitted_on=submitted_on.isoformat())
+                      amount_cents=amount_cents, submitted_on=submitted_on.isoformat())
 
 
 def score_bids(conn: sqlite3.Connection, tender_id: int, *, actor: str,
@@ -89,8 +88,7 @@ def score_bids(conn: sqlite3.Connection, tender_id: int, *, actor: str,
         require_status(tender, "tender", ("evaluating",), "score")
         bids = conn.execute(
             "SELECT id, amount_cents FROM tender_bids WHERE tender_id = ?"
-            " AND status IN ('submitted', 'shortlisted') ORDER BY id",
-            (tender_id,)).fetchall()
+            " AND status IN ('submitted', 'shortlisted') ORDER BY id", (tender_id,)).fetchall()
         if not bids:
             raise StateError(f"tender {tender_id} has no bids to score",
                              code="no_bids")
@@ -137,8 +135,7 @@ def award_tender(conn: sqlite3.Connection, tender_id: int, *,
             " AND status IN ('submitted', 'shortlisted') ORDER BY id",
             (tender_id, bid_id)).fetchall()
         for row in others:
-            apply(conn, "tender_bid", int(row["id"]), actor,
-                  status="rejected")
+            apply(conn, "tender_bid", int(row["id"]), actor, status="rejected")
         apply(conn, "tender_bid", bid_id, actor, status="won")
         apply(conn, "tender", tender_id, actor, status="awarded")
         return insert(conn, "tender_award", actor, tender_id=tender_id,
@@ -159,22 +156,29 @@ def tender_summary(conn: sqlite3.Connection, tender_id: int) -> Record:
     """One tender: bids, spread against budget and the winner."""
     tender = load(conn, "tender", tender_id)
     bids = conn.execute(
-        "SELECT status, amount_cents, total_score_x100, supplier"
-        " FROM tender_bids WHERE tender_id = ?", (tender_id,)).fetchall()
-    amounts = [int(row["amount_cents"]) for row in bids]
-    winner = [row for row in bids if row["status"] == "won"]
+        "SELECT status, COUNT(*) AS n," " MIN(amount_cents) AS lowest,"
+        " MAX(amount_cents) AS highest FROM tender_bids"
+        " WHERE tender_id = ? GROUP BY status",
+        (tender_id,)).fetchall()
+    winner = conn.execute(
+        "SELECT supplier FROM tender_bids"
+        " WHERE tender_id = ? AND status = 'won'"
+        " ORDER BY id LIMIT 1", (tender_id,)).fetchone()
+    total = sum(int(row["n"]) for row in bids)
     return {"tender_id": tender_id, "title": tender["title"],
             "status": tender["status"],
             "budget_cents": as_int(tender, "budget_cents"),
-            "bids": len(bids),
-            "bids_by_status": count_by(row["status"] for row in bids),
-            "lowest_cents": min(amounts) if amounts else None,
-            "highest_cents": max(amounts) if amounts else None,
-            "winner": str(winner[0]["supplier"]) if winner else None}
+            "bids": total,
+            "bids_by_status": grouped_counts(bids),
+            "lowest_cents": (min(int(row["lowest"])
+                                 for row in bids) if total else None),
+            "highest_cents": (max(int(row["highest"])
+                                  for row in bids) if total else None),
+            "winner": (str(winner["supplier"])
+                       if winner is not None else None)}
 
 
-def tenders_closing(conn: sqlite3.Connection, today: date, *,
-                    within_days: int = 14) -> Record:
+def tenders_closing(conn: sqlite3.Connection, today: date, *, within_days: int = 14) -> Record:
     """Open tenders whose deadline falls in the horizon."""
     tender_horizon = horizon_after(today, within_days)
     rows = conn.execute(
@@ -190,25 +194,26 @@ def tenders_closing(conn: sqlite3.Connection, today: date, *,
             "tender_count": len(closing)}
 
 
-def tender_report(conn: sqlite3.Connection, start: date,
-                  end: date) -> Record:
+def tender_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Tenders opened and awards made in a period."""
-    period = checked_period(start, end)
+    tender_period = checked_period(start, end)
     tenders = conn.execute(
-        "SELECT status, budget_cents FROM tenders"
-        " WHERE opens_on >= ? AND opens_on <= ?",
-        (start.isoformat(), end.isoformat())).fetchall()
+        "SELECT status, COUNT(*) AS n, SUM(budget_cents) AS budget"
+        " FROM tenders WHERE opens_on >= ? AND opens_on <= ?"
+        " GROUP BY status", (start.isoformat(), end.isoformat())).fetchall()
     awards = conn.execute(
-        "SELECT amount_cents, saving_cents FROM tender_awards"
+        "SELECT COUNT(*) AS n," " COALESCE(SUM(amount_cents), 0) AS amount,"
+        " COALESCE(SUM(saving_cents), 0) AS saving"
+        " FROM tender_awards"
         " WHERE awarded_on >= ? AND awarded_on <= ?",
-        (start.isoformat(), end.isoformat())).fetchall()
-    budget = sum(int(row["budget_cents"]) for row in tenders)
-    saving = sum(int(row["saving_cents"]) for row in awards)
-    return {"period": period, "tenders": len(tenders),
-            "tenders_by_status": count_by(row["status"] for row in tenders),
-            "budget_cents": budget, "awards": len(awards),
-            "awarded_cents": sum(int(row["amount_cents"])
-                                 for row in awards),
+        (start.isoformat(), end.isoformat())).fetchone()
+    budget = sum(int(row["budget"]) for row in tenders)
+    saving = int(awards["saving"])
+    return {"period": tender_period,
+            "tenders": sum(int(row["n"]) for row in tenders),
+            "tenders_by_status": grouped_counts(tenders),
+            "budget_cents": budget, "awards": int(awards["n"]),
+            "awarded_cents": int(awards["amount"]),
             "saving_cents": saving,
             "saving_permille": permille_of(saving, budget)
             if budget else None}

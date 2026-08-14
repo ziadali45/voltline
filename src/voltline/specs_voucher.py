@@ -18,10 +18,8 @@ VOUCHER_BATCH = entity(
     "voucher_batch", "voucher_batches",
     "A run of prepaid vouchers at one face value and validity.",
     status(BATCH_STATUSES, "draft"),
-    text("name", required=True, max_length=160),
-    cents("face_cents", required=True, minimum=1),
-    integer("quantity", required=True, minimum=1),
-    day("valid_from", required=True, indexed=True),
+    text("name", required=True, max_length=160), cents("face_cents", required=True, minimum=1),
+    integer("quantity", required=True, minimum=1), day("valid_from", required=True, indexed=True),
     day("valid_until", required=True, indexed=True),
     integer("issued_count", default=0, minimum=0, protected=True))
 

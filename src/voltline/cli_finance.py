@@ -1,14 +1,14 @@
 """Finance and access CLI verbs: settlement, invoicing, keys, campaigns.
 
 Declared as verb tables (see cli_common.Verb); only the verbs that
-transform input (comma scopes, secret-from-stdin, today's date) keep
+transform input (comma scopes, secret-from-environment, today's date) keep
 a small custom handler, with their arguments still in the table.
 """
 
 from __future__ import annotations
 
 import argparse
-import sys
+import os
 from datetime import date
 
 from voltline.cli_common import (
@@ -23,6 +23,8 @@ from voltline.cli_common import (
 )
 from voltline.domain import accounts, campaigns, invoicing, roaming
 from voltline.errors import ValidationError
+from voltline.specs_finance import PAYMENT_METHODS
+from voltline.specs_platform import NOTIFICATION_CHANNELS
 
 _PERIOD = (
     arg("--from", date_arg, required=True, dest="period_start",
@@ -76,7 +78,7 @@ _INVOICE_VERBS = (
          invoicing.record_payment, at=True, at_param="received_at", args=(
              CUSTOMER_ID_ARG, AMOUNT_CENTS_ARG,
              arg("--method", required=True,
-                 choices=("card", "bank_transfer", "wallet", "cash")),
+                 choices=PAYMENT_METHODS),
              arg("--invoice-id", int), arg("--reference"))),
     Verb("payment", "refund", "reverse a payment",
          invoicing.refund_payment, with_id=True),
@@ -99,12 +101,13 @@ def _issue_key(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
 
 
 def _verify_key(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-    # "-" reads the secret from stdin so it never appears in the
-    # process list or shell history; the positional form remains
-    # for scripts that already pass it that way.
-    presented = sys.stdin.read().strip() if args.presented == "-" else args.presented
+    # The secret comes from the environment only, so it never
+    # appears in the process list or shell history.
+    presented = os.environ.get("VOLTLINE_API_KEY", "").strip()
     if not presented:
-        raise ValidationError("no secret presented", code="missing_secret")
+        raise ValidationError(
+            "set VOLTLINE_API_KEY to the secret to verify",
+            code="missing_secret")
     verdict = accounts.verify_api_key(
         ctx.conn, presented, required_scope=args.scope, moment=args.at
     )
@@ -120,10 +123,7 @@ _ACCESS_VERBS = (
                  help="comma list: read,charge,reserve,admin"),
              arg("--expires-at", ts_arg, param=""))),
     Verb("api-key", "verify", "verify a presented key", handler=_verify_key,
-         at=True, actor=False, args=(
-             arg("presented", param="", metavar="SECRET|-",
-                 help="the secret, or - to read it from stdin"),
-             arg("--scope", param=""))),
+         at=True, actor=False, args=(arg("--scope", param=""),)),
     Verb("api-key", "revoke", "revoke a key", accounts.revoke_api_key,
          with_id=True), Verb("api-key", "expire-sweep", "expire keys past their expiry",
          accounts.expire_api_keys, at=True, at_param="moment"),
@@ -139,7 +139,7 @@ _ACCESS_VERBS = (
              arg("--outcome", required=True, choices=("updated", "failed"),
                  positional=True),)), Verb("notification", "queue", "queue a customer notification",
          campaigns.queue_notification, args=(
-             CUSTOMER_ID_ARG, arg("--channel", required=True, choices=("email", "sms", "push")),
+             CUSTOMER_ID_ARG, arg("--channel", required=True, choices=NOTIFICATION_CHANNELS),
              arg("--template", required=True), arg("--payload-summary"))),
     Verb("notification", "mark", "record a delivery outcome",
          campaigns.mark_notification, with_id=True, args=(

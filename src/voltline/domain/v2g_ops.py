@@ -17,7 +17,7 @@ from voltline.domain.common import (
     as_int,
     as_opt_int,
     checked_period,
-    count_by,
+    grouped_counts,
     horizon_after,
     horizon_window,
     insert,
@@ -68,8 +68,7 @@ def enrol_vehicle(conn: sqlite3.Connection, *, actor: str,
                       enrolled_on=enrolled_on.isoformat())
 
 
-def activate_enrolment(conn: sqlite3.Connection, enrolment_id: int, *,
-                       actor: str) -> Record:
+def activate_enrolment(conn: sqlite3.Connection, enrolment_id: int, *, actor: str) -> Record:
     """Activate a pending or paused enrolment for dispatch."""
     with transaction(conn):
         enrolment = load(conn, "v2g_enrolment", enrolment_id)
@@ -193,8 +192,7 @@ def complete_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
                 "amount_cents": amount}
 
 
-def fail_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
-                  actor: str, reason: str) -> Record:
+def fail_dispatch(conn: sqlite3.Connection, dispatch_id: int, *, actor: str, reason: str) -> Record:
     """Mark a scheduled or discharging dispatch failed, with grounds."""
     grounds = require_text(reason, "failing a dispatch states why",
                            code="blank_failure")
@@ -206,8 +204,7 @@ def fail_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
                      status="failed", failure_reason=grounds)
 
 
-def cancel_dispatch(conn: sqlite3.Connection, dispatch_id: int, *,
-                    actor: str) -> Record:
+def cancel_dispatch(conn: sqlite3.Connection, dispatch_id: int, *, actor: str) -> Record:
     """Cancel a dispatch that has not started discharging."""
     with transaction(conn):
         dispatch = load(conn, "v2g_dispatch", dispatch_id)
@@ -240,8 +237,7 @@ def pay_earnings(conn: sqlite3.Connection, customer_id: int, *,
                 "payout_reference": reference}
 
 
-def void_earning(conn: sqlite3.Connection, earning_id: int, *,
-                 actor: str) -> Record:
+def void_earning(conn: sqlite3.Connection, earning_id: int, *, actor: str) -> Record:
     """Void an accrued earning, for example after a meter dispute."""
     with transaction(conn):
         earning = load(conn, "v2g_earning", earning_id)
@@ -249,28 +245,31 @@ def void_earning(conn: sqlite3.Connection, earning_id: int, *,
         return apply(conn, "v2g_earning", earning_id, actor, status="void")
 
 
-def enrolment_summary(conn: sqlite3.Connection, enrolment_id: int,
-                      today: date) -> Record:
+def enrolment_summary(conn: sqlite3.Connection, enrolment_id: int, today: date) -> Record:
     """One enrolment: dispatches, energy and earnings position."""
     enrolment = load(conn, "v2g_enrolment", enrolment_id)
     dispatches = conn.execute(
-        "SELECT status, discharged_mwh FROM v2g_dispatches"
-        " WHERE v2g_enrolment_id = ?", (enrolment_id,)).fetchall()
+        "SELECT status, COUNT(*) AS n," " SUM(discharged_mwh) AS discharged FROM v2g_dispatches"
+        " WHERE v2g_enrolment_id = ? GROUP BY status",
+        (enrolment_id,)).fetchall()
     earnings = conn.execute(
-        "SELECT e.status, e.amount_cents FROM v2g_earnings e"
+        "SELECT e.status AS status, COUNT(*) AS n,"
+        " SUM(e.amount_cents) AS amount FROM v2g_earnings e"
         " JOIN v2g_dispatches d ON d.id = e.v2g_dispatch_id"
-        " WHERE d.v2g_enrolment_id = ?", (enrolment_id,)).fetchall()
-    completed = [row for row in dispatches if row["status"] == "completed"]
+        " WHERE d.v2g_enrolment_id = ? GROUP BY e.status",
+        (enrolment_id,)).fetchall()
     return {"enrolment_id": enrolment_id,
-            "status": enrolment["status"], "today": today.isoformat(),
-            "min_soc_percent": as_int(enrolment, "min_soc_percent"),
-            "dispatches": len(dispatches),
-            "by_status": count_by(row["status"] for row in dispatches),
-            "discharged_mwh": sum(int(row["discharged_mwh"]) for row in completed),
-            "accrued_cents": sum(int(row["amount_cents"]) for row in earnings
-                                 if row["status"] == "accrued"),
-            "paid_cents": sum(int(row["amount_cents"]) for row in earnings
-                              if row["status"] == "paid")}
+            "status": enrolment["status"],
+            "today": today.isoformat(), "min_soc_percent": as_int(enrolment,
+                                      "min_soc_percent"),
+            "dispatches": sum(int(row["n"])
+                              for row in dispatches), "by_status": grouped_counts(dispatches),
+            "discharged_mwh": sum(
+                int(row["discharged"]) for row in dispatches
+                if row["status"] == "completed"), "accrued_cents": sum(
+                int(row["amount"]) for row in earnings if row["status"] == "accrued"),
+            "paid_cents": sum(
+                int(row["amount"]) for row in earnings if row["status"] == "paid")}
 
 
 def upcoming_dispatches(conn: sqlite3.Connection, today: date, *,
@@ -296,22 +295,23 @@ def upcoming_dispatches(conn: sqlite3.Connection, today: date, *,
 
 def v2g_report(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Dispatch reliability and earnings accrued in a period."""
-    period = checked_period(start, end)
+    v2g_period = checked_period(start, end)
     dispatches = conn.execute(
-        "SELECT status, discharged_mwh FROM v2g_dispatches" " WHERE substr(starts_at, 1, 10) >= ?"
-        " AND substr(starts_at, 1, 10) <= ?",
+        "SELECT status, COUNT(*) AS n," " SUM(discharged_mwh) AS discharged FROM v2g_dispatches"
+        " WHERE substr(starts_at, 1, 10) >= ?"
+        " AND substr(starts_at, 1, 10) <= ? GROUP BY status",
         (start.isoformat(), end.isoformat())).fetchall()
     earnings = conn.execute(
-        "SELECT status, amount_cents FROM v2g_earnings"
+        "SELECT COALESCE(SUM(amount_cents), 0) AS cents" " FROM v2g_earnings"
         " WHERE accrued_on >= ? AND accrued_on <= ?",
-        (start.isoformat(), end.isoformat())).fetchall()
-    decided = sum(1 for row in dispatches
+        (start.isoformat(), end.isoformat())).fetchone()
+    decided = sum(int(row["n"]) for row in dispatches
                   if row["status"] in ("completed", "failed"))
-    completed = sum(1 for row in dispatches
+    completed = sum(int(row["n"]) for row in dispatches
                     if row["status"] == "completed")
-    return {"period": period, "dispatches": len(dispatches),
-            "by_status": count_by(row["status"] for row in dispatches),
+    return {"period": v2g_period,
+            "dispatches": sum(int(row["n"]) for row in dispatches),
+            "by_status": grouped_counts(dispatches),
             "completion_permille": permille_of(completed, decided)
-            if decided else None, "discharged_mwh": sum(int(row["discharged_mwh"])
-                                  for row in dispatches),
-            "accrued_cents": sum(int(row["amount_cents"]) for row in earnings)}
+            if decided else None, "discharged_mwh": sum(int(row["discharged"])
+                                  for row in dispatches), "accrued_cents": int(earnings["cents"])}

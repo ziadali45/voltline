@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from voltline.cli_common import (
     CUSTOMER_ID_ARG,
+    PERIOD_END_ARG,
+    PERIOD_START_ARG,
     SITE_ID_ARG,
     STARTS_ON_ARG,
+    WITHIN_DAYS_ARG,
     Verb,
     arg,
     date_arg,
@@ -37,8 +40,8 @@ WORKPLACE_VERBS: tuple[Verb, ...] = (
     Verb("workplace-enrolment", "open-period",
          "open an allowance month for an enrolment",
          workplace_ops.open_period, with_id=True, args=(
-             arg("--period-start", date_arg, required=True),
-             arg("--period-end", date_arg, required=True))), Verb("allowance-period", "preview",
+             PERIOD_START_ARG,
+             PERIOD_END_ARG)), Verb("allowance-period", "preview",
          "live usage of an allowance period",
          workplace_ops.preview_period, with_id=True, actor=False),
     Verb("allowance-period", "close",
@@ -50,7 +53,7 @@ WORKPLACE_VERBS: tuple[Verb, ...] = (
     today_verb("allowance-period", "closing",
                "open periods ending inside the horizon",
                workplace_ops.periods_closing,
-               extra=(arg("--within-days", int, default=14),)),
+               extra=(WITHIN_DAYS_ARG,)),
     period_verb("allowance-period", "report",
                 "allowance use and overage in a period",
                 workplace_ops.workplace_report),

@@ -7,7 +7,7 @@ from datetime import date
 
 import pytest
 
-from conftest import issued_invoice, make, rid
+from conftest import DECEMBER, make, rid
 from voltline.domain import splits_billing
 from voltline.domain.split import month_labels, split_report
 from voltline.errors import StateError, ValidationError
@@ -30,9 +30,8 @@ def test_month_labels_refuse_reversed_and_overlong_periods() -> None:
 
 
 def test_month_split_seeds_the_requested_months_not_fixed_ones(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], invoice: Record
 ) -> None:
-    invoice = issued_invoice(conn, network)
     make(conn, "credit_note", invoice_id=rid(invoice),
          customer_id=rid(network["customer"]), issued_on="2027-02-10",
          status="issued", amount_cents=1000, reason="goodwill")
@@ -52,9 +51,8 @@ def test_month_split_seeds_the_requested_months_not_fixed_ones(
 
 
 def test_public_month_split_outside_november_december_2026(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], invoice: Record
 ) -> None:
-    invoice = issued_invoice(conn, network)
     make(conn, "credit_note", invoice_id=rid(invoice),
          customer_id=rid(network["customer"]), issued_on="2027-02-10",
          status="issued", amount_cents=1000, reason="goodwill")
@@ -194,14 +192,13 @@ def test_every_cross_function_is_registered_exactly_once() -> None:
         declared.update(
             function for _attr, function in inspect.getmembers(module, inspect.isfunction)
             if function.__module__ == module.__name__)
-    assert len(registered) == len(declared) == 138
+    assert len(registered) == len(set(registered)) == len(declared)
     assert set(registered) == declared
 
 
 def test_entity_defaults_supply_measures_totals_and_date_column(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], invoice: Record
 ) -> None:
-    invoice = issued_invoice(conn, network)
     make(conn, "credit_note", invoice_id=rid(invoice),
          customer_id=rid(network["customer"]), issued_on="2026-12-10",
          status="issued", amount_cents=1000, reason="goodwill")
@@ -209,7 +206,7 @@ def test_entity_defaults_supply_measures_totals_and_date_column(
         conn, "credit_note", rows_key="rows", key="status",
         group=("column", "status"),
         labels=("draft", "issued", "applied", "void"),
-        period=(date(2026, 12, 1), date(2026, 12, 31)))
+        period=DECEMBER)
     rows = by_status["rows"]
     assert isinstance(rows, list)
     issued = next(row for row in rows if row["status"] == "issued")
@@ -225,7 +222,7 @@ def test_entity_defaults_supply_measures_totals_and_date_column(
         group=("column", "reason"),
         labels=("goodwill", "billing_error", "outage",
                 "duplicate_charge", "tax_correction"),
-        period=(date(2026, 12, 1), date(2026, 12, 31)))
+        period=DECEMBER)
     reason_rows = by_reason["rows"]
     assert isinstance(reason_rows, list)
     goodwill = next(row for row in reason_rows if row["reason"] == "goodwill")
@@ -234,15 +231,14 @@ def test_entity_defaults_supply_measures_totals_and_date_column(
 
 
 def test_rows_key_and_enum_labels_derive_from_the_spec(
-    conn: sqlite3.Connection, network: dict[str, Record]
+    conn: sqlite3.Connection, network: dict[str, Record], invoice: Record
 ) -> None:
-    invoice = issued_invoice(conn, network)
     make(conn, "credit_note", invoice_id=rid(invoice),
          customer_id=rid(network["customer"]), issued_on="2026-12-10",
          status="issued", amount_cents=700, reason="goodwill")
     report = split_report(
         conn, "credit_note", "status", ("column", "status"),
-        period=(date(2026, 12, 1), date(2026, 12, 31)))
+        period=DECEMBER)
     rows = report["credit_note_status_rows"]
     assert isinstance(rows, list)
     assert [(row["status"], row["records"]) for row in rows] == [

@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from voltline.domain.common import as_int, bump, period_pair, totals_of, validate_limit
+from voltline.domain.common import as_int, bump, count_by, period_pair, totals_of, validate_limit
 from voltline.domain.network_quality import age_days_on
 from voltline.money import round_ratio
 from voltline.store import Record
@@ -157,9 +157,8 @@ def replacement_candidates(conn: sqlite3.Connection, today: date, limit: int = 2
         "as_of": today.isoformat(), "recent_since": recent_since,
         "candidates": replacement_list[:limit],
         "charge_points": len(replacement_list),
-        "tier_counts": {tier: sum(1 for entry in replacement_list
-                                  if entry["tier"] == tier)
-                        for tier in ("replace", "plan", "monitor")},
+        "tier_counts": count_by((str(entry["tier"]) for entry in replacement_list),
+                                ("replace", "plan", "monitor")),
         "limit": limit, "truncated": len(replacement_list) > limit,
         "basis": "age, open faults, ninety-day use and status points",
     }
@@ -226,9 +225,9 @@ def power_capacity_audit(conn: sqlite3.Connection, limit: int = 25) -> Record:
                                                 as_int(site_entry, "site_id")))
     return {
         "sites": capacity_sites[:limit], "site_count": len(capacity_sites),
-        "verdict_counts": {verdict: sum(1 for entry in capacity_sites
-                                        if entry["verdict"] == verdict)
-                           for verdict in ("oversubscribed", "tight", "ok")},
+        "verdict_counts": count_by(
+            (str(entry["verdict"]) for entry in capacity_sites),
+            ("oversubscribed", "tight", "ok")),
         "total_grid_kw": sum(as_int(entry, "grid_capacity_kw")
                              for entry in capacity_sites),
         "total_connector_nameplate_kw": sum(
