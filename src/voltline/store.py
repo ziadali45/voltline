@@ -358,14 +358,25 @@ def bulk_update(
             )
         except sqlite3.IntegrityError as exc:
             raise _translate_integrity(entity, exc) from exc
+        # Read the after-images back inside the transaction: the
+        # audit trail must record what the database actually holds
+        # (defaults, triggers, normalisation), not a synthesised
+        # merge of the before-image with the requested values.
+        after_rows = conn.execute(
+            f"SELECT * FROM {ident(entity.table)}"
+            f" WHERE {ident('id')} IN ({marks}) ORDER BY {ident('id')}",
+            record_ids,
+        ).fetchall()
+        after = {record["id"]: record
+                 for record in (visible_record(entity, row)
+                                for row in after_rows)}
         conn.executemany(
             "INSERT INTO audit_log (recorded_at, actor, action, entity,"
             " entity_id, before_json, after_json)"
             " VALUES (?, ?, ?, ?, ?, ?, ?)",
             [(now, actor, "update", entity.name, record["id"],
               json.dumps(record, sort_keys=True),
-              json.dumps({**record, **cleaned, "updated_at": now},
-                         sort_keys=True))
+              json.dumps(after[record["id"]], sort_keys=True))
              for record in before],
         )
     return [rid(record) for record in before]
