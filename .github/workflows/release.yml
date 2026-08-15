@@ -26,7 +26,6 @@ jobs:
           test "v$version" = "$GITHUB_REF_NAME"
       - name: Test
         run: pytest -q
-      - name: Build sdist and wheel
 
       - name: Build and smoke-test the container
         run: |

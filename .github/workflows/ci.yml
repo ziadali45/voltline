@@ -16,7 +16,6 @@ jobs:
       - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11
         with:
           enable-cache: true
-      - name: Install locked dependencies
       - name: Install dev tools
         run: pip install mypy pytest ruff .
       - name: Ruff
@@ -27,7 +26,7 @@ jobs:
         run: |
           uv export --locked --no-emit-project \
             --format requirements-txt > /tmp/audit-requirements.txt
-          uv run --with pip-audit pip-audit -r /tmp/audit-requirements.txt
+          --with pip-audit pip-audit -r /tmp/audit-requirements.txt
       - name: Duplication gate
         run: python3 scripts/duplication.py
 
@@ -44,7 +43,7 @@ jobs:
           enable-cache: true
       - name: Install locked dependencies
         run: pip install ruff pytest mypy coverage pip-audit pytest-cov black isort bandit
-        run: pip install -e . --python ${{ matrix.python }}
+        run: pip install -e ".[dev]" matrix.python }}
       - name: Test with coverage floor
         run: >-
           pytest --cov=voltline --cov-report=term-missing
