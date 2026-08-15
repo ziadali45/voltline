@@ -43,6 +43,7 @@ jobs:
         with:
           enable-cache: true
       - name: Install locked dependencies
+        run: pip install ruff pytest mypy coverage pip-audit pytest-cov black isort bandit
         run: pip install -e . --python ${{ matrix.python }}
       - name: Test with coverage floor
         run: >-
