@@ -22,7 +22,7 @@ jobs:
           pip install -e . && pip install pytest pytest-cov ruff mypy pip-audit types-jsonschema
       - name: Verify tag matches package version
         run: |
-          version="$(uv run python -c 'import voltline; print(voltline.__version__)')"
+          version="$(python -c 'import voltline; print(voltline.__version__)')"
           test "v$version" = "$GITHUB_REF_NAME"
       - name: Test
         run: pytest -q
