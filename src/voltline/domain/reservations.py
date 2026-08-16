@@ -13,7 +13,15 @@ import sqlite3
 from datetime import datetime, timedelta
 
 from voltline.domain.charging import start_session
-from voltline.domain.common import apply, as_int, insert, load, require_status, transition
+from voltline.domain.common import (
+    apply,
+    apply_many,
+    as_int,
+    insert,
+    load,
+    require_status,
+    transition,
+)
 from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, parse_ts, resolve_moment, validate_window
@@ -138,10 +146,10 @@ def sweep_reservations(
             "SELECT id FROM reservations WHERE status = 'booked' AND starts_at < ?"
             " ORDER BY id", (no_show_before,),
         ).fetchall()
-        for row in expired:
-            apply(conn, "reservation", int(row["id"]), actor, status="expired")
-        for row in no_shows:
-            apply(conn, "reservation", int(row["id"]), actor, status="no_show")
+        apply_many(conn, "reservation",
+                   [int(row["id"]) for row in expired], actor, status="expired")
+        apply_many(conn, "reservation",
+                   [int(row["id"]) for row in no_shows], actor, status="no_show")
     return {"expired": len(expired), "no_show": len(no_shows), "at": format_ts(now)}
 
 
