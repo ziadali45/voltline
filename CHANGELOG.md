@@ -3,6 +3,17 @@
 All notable changes to Voltline are documented here. The format follows
 Keep a Changelog; versions follow Semantic Versioning.
 
+## [1.0.1] - 2024-12-27
+
+### Fixed
+
+- Restore aborts with a typed error when probing the destination
+  fails for any reason, instead of replacing it anyway.
+- Bulk-update audit rows record after-images read back inside the
+  transaction, not synthesised merges.
+- Reservation and load-event sweeps apply set-wise in one update
+  per target status instead of one update per row.
+
 ## [1.0.0] - 2024-12-27
 
 ### Changed

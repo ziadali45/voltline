@@ -168,3 +168,26 @@ def test_sweep_load_events(
     assert get_record(conn, get_entity("load_event"), rid(elapsed))["status"] == "completed"
     with pytest.raises(StateError):
         loadmgmt.set_load_event_status(conn, rid(elapsed), "active", actor=ACTOR)
+
+
+def test_sweep_load_events_is_set_based(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    site_id = rid(network["site"])
+    for hours in (1, 2, 3):
+        loadmgmt.create_load_event(
+            conn, actor=ACTOR, site_id=site_id,
+            starts_at=T0 - timedelta(hours=hours),
+            ends_at=T0 + timedelta(hours=1), cap_kw=100,
+            reason="grid_signal",
+        )
+    statements: list[str] = []
+    conn.set_trace_callback(statements.append)
+    try:
+        result = loadmgmt.sweep_load_events(conn, actor=ACTOR, moment=T0)
+    finally:
+        conn.set_trace_callback(None)
+    assert result["activated"] == 3
+    updates = [sql for sql in statements
+               if sql.lstrip().upper().startswith("UPDATE") and "LOAD_EVENTS" in sql.upper()]
+    assert len(updates) == 1
