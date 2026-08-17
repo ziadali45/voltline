@@ -13,7 +13,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-from voltline.domain.common import apply, as_int, insert, load, transition
+from voltline.domain.common import apply_many, as_int, insert, load, transition
 from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, validate_window
@@ -200,10 +200,10 @@ def sweep_load_events(conn: sqlite3.Connection, *, actor: str, moment: datetime)
             " AND ends_at <= ? ORDER BY id",
             (stamp,),
         ).fetchall()
-        for row in due:
-            apply(conn, "load_event", int(row["id"]), actor, status="active")
-        for row in elapsed:
-            apply(conn, "load_event", int(row["id"]), actor, status="completed")
+        apply_many(conn, "load_event",
+                   [int(row["id"]) for row in due], actor, status="active")
+        apply_many(conn, "load_event",
+                   [int(row["id"]) for row in elapsed], actor, status="completed")
     return {"activated": len(due), "completed": len(elapsed), "at": stamp}
 
 

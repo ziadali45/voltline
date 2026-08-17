@@ -97,8 +97,14 @@ def restore_backup(source: Path, destination: Path) -> Record:
         # that process on the old inode while new readers see the
         # restore. Probe for an exclusive lock without waiting: a
         # busy destination is refused, never swapped underneath.
-        probe = sqlite3.connect(str(destination), timeout=0,
-                                isolation_level=None)
+        try:
+            probe = sqlite3.connect(str(destination), timeout=0,
+                                    isolation_level=None)
+        except sqlite3.OperationalError as exc:
+            raise EnvironmentError_(
+                f"restore destination probe failed: {destination}: {exc}",
+                code="restore_destination_unprobeable",
+            ) from exc
         try:
             probe.execute("BEGIN EXCLUSIVE")
             probe.execute("ROLLBACK")
@@ -108,6 +114,13 @@ def restore_backup(source: Path, destination: Path) -> Record:
                     f"restore destination is in use: {destination}",
                     code="restore_destination_busy",
                 ) from exc
+            # Any other probe failure (corrupt header, I/O error,
+            # read-only file) means the destination state is unknown;
+            # replacing it anyway could destroy the only copy.
+            raise EnvironmentError_(
+                f"restore destination probe failed: {destination}: {exc}",
+                code="restore_destination_unprobeable",
+            ) from exc
         finally:
             probe.close()
     temporary = destination.with_suffix(destination.suffix + ".restore-tmp")

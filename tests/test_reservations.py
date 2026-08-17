@@ -133,3 +133,21 @@ def test_upcoming_for_customer(
         conn, rid(network["customer"]), _at(10))
     assert len(rows) == 2
     assert rows[0]["starts_at"] < rows[1]["starts_at"]  # type: ignore[operator]
+
+
+def test_sweep_reservations_is_set_based(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    for hour in (5, 6, 7):
+        book(conn, network, _at(hour), _at(hour + 1))
+    statements: list[str] = []
+    conn.set_trace_callback(statements.append)
+    try:
+        result = reservations.sweep_reservations(
+            conn, actor=ACTOR, moment=_at(10, 20))
+    finally:
+        conn.set_trace_callback(None)
+    assert result["no_show"] == 3
+    updates = [sql for sql in statements
+               if sql.lstrip().upper().startswith("UPDATE") and "RESERVATIONS" in sql.upper()]
+    assert len(updates) == 1

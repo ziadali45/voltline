@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "voltline"
-version = "1.0.0"
+version = "1.0.1"
 description = "EV charging network operations CLI: sites, charge points, sessions, tariffs, roaming, faults, settlement and load management."
 readme = "README.md"
 license = { text = "MIT" }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 
 import pytest
@@ -157,3 +158,21 @@ def test_bulk_update_is_set_based(conn: sqlite3.Connection) -> None:
         "SELECT COUNT(*) AS n FROM sites WHERE status = 'active'"
     ).fetchone()["n"]
     assert statuses == 12
+
+
+def test_bulk_update_audit_after_image_is_read_back(
+    conn: sqlite3.Connection,
+) -> None:
+    site = make(conn, "site", code="ORIG")
+    conn.execute(
+        "CREATE TRIGGER sites_code_guard AFTER UPDATE OF status ON sites"
+        " BEGIN UPDATE sites SET code = 'TRIG' WHERE id = NEW.id; END"
+    )
+    bulk_update(conn, SITE, [rid(site)], {"status": "active"}, actor=ACTOR)
+    row = conn.execute(
+        "SELECT after_json FROM audit_log WHERE entity = 'site'"
+        " AND action = 'update' ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+    after = json.loads(row["after_json"])
+    assert after["code"] == "TRIG"
+    assert after["status"] == "active"
