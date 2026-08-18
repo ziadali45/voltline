@@ -53,6 +53,19 @@ def ident(name: str) -> str:
     return f'"{name}"'
 
 
+def sql_literal(value: str) -> str:
+    """Quote a spec-declared string literal for DDL.
+
+    DDL cannot bind parameters, so enum choices and string defaults
+    pass through this single barrier: control characters are refused
+    outright and embedded quotes are doubled per SQL rules.
+    """
+    if any(ord(char) < 0x20 for char in value):
+        raise ValidationError(f"unsafe DDL literal: {value!r}",
+                              code="bad_literal")
+    return "'" + value.replace("'", "''") + "'"
+
+
 def _column_ddl(field: Field, *, for_alter: bool = False) -> str:
     parts = [ident(field.name), SQL_TYPES[field.kind]]
     # SQLite cannot add a NOT NULL or UNIQUE column to a populated
@@ -66,12 +79,12 @@ def _column_ddl(field: Field, *, for_alter: bool = False) -> str:
             field.default, bool):
         parts.append(f"DEFAULT {field.default}")
     if for_alter and isinstance(field.default, str):
-        parts.append("DEFAULT '" + field.default.replace("'", "''") + "'")
+        parts.append(f"DEFAULT {sql_literal(field.default)}")
     if field.kind == "ref" and field.ref is not None:
         target = BY_NAME[field.ref]
         parts.append(f"REFERENCES {ident(target.table)}({ident('id')})")
     if field.kind == "enum":
-        choices = ", ".join("'" + choice.replace("'", "''") + "'" for choice in field.choices)
+        choices = ", ".join(sql_literal(choice) for choice in field.choices)
         parts.append(f"CHECK ({ident(field.name)} IN ({choices}))")
     if field.minimum is not None and field.kind in {"int", "cents", "mwh", "kw", "ref"}:
         parts.append(f"CHECK ({ident(field.name)} >= {field.minimum})")
