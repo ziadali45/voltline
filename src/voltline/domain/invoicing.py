@@ -13,7 +13,7 @@ import sqlite3
 from datetime import date, datetime, timedelta
 
 from voltline.domain import common
-from voltline.domain.common import apply, as_int, as_opt_int, insert, load
+from voltline.domain.common import apply, apply_many, as_int, as_opt_int, insert, load
 from voltline.errors import ConflictError, ValidationError
 from voltline.money import bps_of
 from voltline.store import Record, transaction
@@ -52,8 +52,8 @@ def generate_invoice(
             period_end=period_end.isoformat(), status="draft", subtotal_cents=subtotal,
             tax_bps=tax_bps, tax_cents=tax, total_cents=total, paid_cents=0,
             due_on=(period_end + timedelta(days=due_days)).isoformat())
-        for row in rows:
-            apply(conn, "session", int(row["id"]), actor, invoice_id=invoice["id"])
+        apply_many(conn, "session", [int(row["id"]) for row in rows],
+                   actor, invoice_id=invoice["id"])
     return {**invoice, "session_count": len(rows)}
 
 
@@ -75,8 +75,8 @@ def void_invoice(conn: sqlite3.Connection, invoice_id: int, *, actor: str) -> Re
         rows = conn.execute(
             "SELECT id FROM sessions WHERE invoice_id = ? ORDER BY id", (invoice_id,)
         ).fetchall()
-        for row in rows:
-            apply(conn, "session", int(row["id"]), actor, invoice_id=None)
+        apply_many(conn, "session", [int(row["id"]) for row in rows],
+                   actor, invoice_id=None)
         return apply(conn, "invoice", invoice_id, actor, status="void")
 
 

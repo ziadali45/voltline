@@ -3,6 +3,15 @@
 All notable changes to Voltline are documented here. The format follows
 Keep a Changelog; versions follow Semantic Versioning.
 
+## [1.0.2] - 2024-12-27
+
+### Fixed
+
+- Fault opening and invoice generation/voiding move sessions
+  set-wise instead of one update per row.
+- DDL string literals (enum choices, string defaults) pass one
+  quoting barrier that refuses control characters.
+
 ## [1.0.1] - 2024-12-27
 
 ### Fixed

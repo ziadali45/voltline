@@ -13,7 +13,15 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from voltline.domain.common import apply, as_int, as_opt_int, insert, load, require_status
+from voltline.domain.common import (
+    apply,
+    apply_many,
+    as_int,
+    as_opt_int,
+    insert,
+    load,
+    require_status,
+)
 from voltline.errors import ConflictError, ValidationError
 from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, now_utc, parse_ts, resolve_moment
@@ -69,9 +77,8 @@ def open_fault(
                 "SELECT id FROM sessions WHERE connector_id = ? AND status = 'active'",
                 (connector_id,),
             ).fetchall()
-            for row in active:
-                apply(conn, "session", int(row["id"]), actor,
-                    status="faulted", ended_at=format_ts(moment))
+            apply_many(conn, "session", [int(row["id"]) for row in active],
+                       actor, status="faulted", ended_at=format_ts(moment))
             apply(conn, "connector", connector_id, actor, status="faulted")
     return fault
 

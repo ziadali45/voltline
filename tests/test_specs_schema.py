@@ -110,3 +110,13 @@ def test_entity_views() -> None:
     assert session.domain_writes_only is True
     assert get_entity("site").domain_writes_only is False
     assert isinstance(session, Entity)
+
+
+def test_sql_literal_barrier() -> None:
+    from voltline.schema import sql_literal
+
+    assert sql_literal("plain") == "'plain'"
+    assert sql_literal("o'clock") == "'o''clock'"
+    with pytest.raises(ValidationError) as excinfo:
+        sql_literal("bad\nliteral")
+    assert excinfo.value.code == "bad_literal"
