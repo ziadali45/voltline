@@ -1,6 +1,5 @@
 # Voltline container: locked dependencies, non-root, healthcheck.
 FROM python:3.12-slim AS build
-# uv-removed:0.14.0 /uv /usr/local/bin/uv
 WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY src ./src
