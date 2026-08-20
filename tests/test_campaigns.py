@@ -13,13 +13,12 @@ from voltline.specs import get_entity
 from voltline.store import Record, get_record, rid
 
 
-def test_campaign_full_cycle(
-    conn: sqlite3.Connection, network: dict[str, Record]
-) -> None:
+def test_campaign_full_cycle(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     rollout_campaign = make_campaign(conn)
     rollout_cp_id = rid(network["charge_point"])
     rollout_target = campaigns.enrol_charge_point(
-        conn, rid(rollout_campaign), rollout_cp_id, actor=ACTOR)
+        conn, rid(rollout_campaign), rollout_cp_id, actor=ACTOR
+    )
     assert rollout_target["previous_version"] == "1.0.0"
     rolled = campaigns.roll_out_campaign(conn, rid(rollout_campaign), actor=ACTOR)
     assert rolled["status"] == "rolling"
@@ -39,7 +38,8 @@ def test_rollback_restores_previous_version(
     rollback_campaign = make_campaign(conn)
     rollback_cp_id = rid(network["charge_point"])
     rollback_target = campaigns.enrol_charge_point(
-        conn, rid(rollback_campaign), rollback_cp_id, actor=ACTOR)
+        conn, rid(rollback_campaign), rollback_cp_id, actor=ACTOR
+    )
     campaigns.roll_out_campaign(conn, rid(rollback_campaign), actor=ACTOR)
     campaigns.report_target(conn, rid(rollback_target), "updated", actor=ACTOR)
     rolled_back = campaigns.roll_back_campaign(conn, rid(rollback_campaign), actor=ACTOR)
@@ -54,13 +54,13 @@ def test_failed_target_completes_campaign(
 ) -> None:
     failing_campaign = make_campaign(conn)
     failing_target = campaigns.enrol_charge_point(
-        conn, rid(failing_campaign), rid(network["charge_point"]), actor=ACTOR)
+        conn, rid(failing_campaign), rid(network["charge_point"]), actor=ACTOR
+    )
     campaigns.roll_out_campaign(conn, rid(failing_campaign), actor=ACTOR)
     campaigns.report_target(conn, rid(failing_target), "failed", actor=ACTOR)
     finished = get_record(conn, get_entity("firmware_campaign"), rid(failing_campaign))
     assert finished["status"] == "completed"
-    unchanged_point = get_record(
-        conn, get_entity("charge_point"), rid(network["charge_point"]))
+    unchanged_point = get_record(conn, get_entity("charge_point"), rid(network["charge_point"]))
     assert unchanged_point["firmware_version"] == "1.0.0"
 
 
@@ -68,22 +68,19 @@ def test_campaign_guards(conn: sqlite3.Connection, network: dict[str, Record]) -
     guarded_campaign = make_campaign(conn)
     with pytest.raises(ConflictError):
         campaigns.roll_out_campaign(conn, rid(guarded_campaign), actor=ACTOR)
-    current = make(conn, "charge_point", site_id=network["site"]["id"],
-                   firmware_version="2.0.0")
+    current = make(conn, "charge_point", site_id=network["site"]["id"], firmware_version="2.0.0")
     with pytest.raises(ConflictError):
-        campaigns.enrol_charge_point(
-            conn, rid(guarded_campaign), rid(current), actor=ACTOR)
+        campaigns.enrol_charge_point(conn, rid(guarded_campaign), rid(current), actor=ACTOR)
     guarded_target = campaigns.enrol_charge_point(
-        conn, rid(guarded_campaign), rid(network["charge_point"]), actor=ACTOR)
+        conn, rid(guarded_campaign), rid(network["charge_point"]), actor=ACTOR
+    )
     with pytest.raises(ValidationError):
         campaigns.report_target(conn, rid(guarded_target), "exploded", actor=ACTOR)
     with pytest.raises(StateError):
         campaigns.roll_back_campaign(conn, rid(guarded_campaign), actor=ACTOR)
 
 
-def test_duplicate_enrolment_refused(
-    conn: sqlite3.Connection, network: dict[str, Record]
-) -> None:
+def test_duplicate_enrolment_refused(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     duplicate_campaign = make_campaign(conn)
     duplicate_cp_id = rid(network["charge_point"])
     campaigns.enrol_charge_point(conn, rid(duplicate_campaign), duplicate_cp_id, actor=ACTOR)
@@ -92,8 +89,13 @@ def test_duplicate_enrolment_refused(
 
 
 def test_notifications(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    queued = campaigns.queue_notification( conn, actor=ACTOR, customer_id=rid(network["customer"]),
-        channel="email", template="session_complete", payload_summary="20 kWh",
+    queued = campaigns.queue_notification(
+        conn,
+        actor=ACTOR,
+        customer_id=rid(network["customer"]),
+        channel="email",
+        template="session_complete",
+        payload_summary="20 kWh",
     )
     assert queued["status"] == "queued"
     sent = campaigns.mark_notification(conn, rid(queued), "sent", actor=ACTOR)
@@ -101,8 +103,12 @@ def test_notifications(conn: sqlite3.Connection, network: dict[str, Record]) -> 
     assert sent["sent_at"] is not None
     with pytest.raises(StateError):
         campaigns.mark_notification(conn, rid(queued), "failed", actor=ACTOR)
-    second = campaigns.queue_notification( conn, actor=ACTOR, customer_id=rid(network["customer"]),
-        channel="sms", template="fault_alert",
+    second = campaigns.queue_notification(
+        conn,
+        actor=ACTOR,
+        customer_id=rid(network["customer"]),
+        channel="sms",
+        template="fault_alert",
     )
     with pytest.raises(ValidationError):
         campaigns.mark_notification(conn, rid(second), "delivered", actor=ACTOR)

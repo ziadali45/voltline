@@ -22,23 +22,39 @@ from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
 
-def _pay(conn: sqlite3.Connection, customer: Record, amount: int, method: str,
-         day: int, reference: str) -> Record:
+def _pay(
+    conn: sqlite3.Connection, customer: Record, amount: int, method: str, day: int, reference: str
+) -> Record:
     return invoicing.record_payment(
-        conn, actor=ACTOR, customer_id=rid(customer), amount_cents=amount,
-        method=method, reference=reference,
-        received_at=datetime(2026, 12, day, 9, 0, tzinfo=UTC))
+        conn,
+        actor=ACTOR,
+        customer_id=rid(customer),
+        amount_cents=amount,
+        method=method,
+        reference=reference,
+        received_at=datetime(2026, 12, day, 9, 0, tzinfo=UTC),
+    )
 
 
-def _tariff_session(conn: sqlite3.Connection, network: dict[str, Record],
-                    customer: Record, tariff: Record, day: int) -> Record:
+def _tariff_session(
+    conn: sqlite3.Connection, network: dict[str, Record], customer: Record, tariff: Record, day: int
+) -> Record:
     started = charging.start_session(
-        conn, actor=ACTOR, tariff_id=rid(tariff),
-        connector_id=rid(network["connector"]), customer_id=rid(customer),
-        start_meter_mwh=1_000_000, started_at=datetime(2026, 12, day, 10, 0, tzinfo=UTC))
+        conn,
+        actor=ACTOR,
+        tariff_id=rid(tariff),
+        connector_id=rid(network["connector"]),
+        customer_id=rid(customer),
+        start_meter_mwh=1_000_000,
+        started_at=datetime(2026, 12, day, 10, 0, tzinfo=UTC),
+    )
     return charging.stop_session(
-        conn, rid(started), actor=ACTOR, end_meter_mwh=21_000_000,
-        ended_at=datetime(2026, 12, day, 11, 0, tzinfo=UTC))
+        conn,
+        rid(started),
+        actor=ACTOR,
+        end_meter_mwh=21_000_000,
+        ended_at=datetime(2026, 12, day, 11, 0, tzinfo=UTC),
+    )
 
 
 def test_revenue_recognition(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -46,8 +62,7 @@ def test_revenue_recognition(conn: sqlite3.Connection, network: dict[str, Record
     assert direct["amount_cents"] == 950
     generated_invoice(conn, network)
     revenue_partner = make(conn, "roaming_partner")
-    completed_session(conn, network, day=11, partner=revenue_partner,
-                      external_id="EXT-REV-1")
+    completed_session(conn, network, day=11, partner=revenue_partner, external_id="EXT-REV-1")
     euro_tariff = make(conn, "tariff", currency="EUR", tax_bps=1000)
     euro_customer = make(conn, "customer")
     euro_session = _tariff_session(conn, network, euro_customer, euro_tariff, 12)
@@ -81,12 +96,26 @@ def test_payment_method_mix(conn: sqlite3.Connection, network: dict[str, Record]
     _pay(conn, payer, 300, "bank_transfer", 12, "MIX-BANK-1")
     wallet = _pay(conn, payer, 200, "wallet", 13, "MIX-WALLET-1")
     invoicing.refund_payment(conn, rid(wallet), actor=ACTOR)
-    make(conn, "payment", customer_id=rid(payer), amount_cents=100,
-         method="cash", status="pending", reference="MIX-CASH-1",
-         received_at="2026-12-14T09:00:00Z")
-    make(conn, "payment", customer_id=rid(payer), amount_cents=50,
-         method="card", status="failed", reference="MIX-CARD-2",
-         received_at="2026-12-14T10:00:00Z")
+    make(
+        conn,
+        "payment",
+        customer_id=rid(payer),
+        amount_cents=100,
+        method="cash",
+        status="pending",
+        reference="MIX-CASH-1",
+        received_at="2026-12-14T09:00:00Z",
+    )
+    make(
+        conn,
+        "payment",
+        customer_id=rid(payer),
+        amount_cents=50,
+        method="card",
+        status="failed",
+        reference="MIX-CARD-2",
+        received_at="2026-12-14T10:00:00Z",
+    )
     mix = finance_insights.payment_method_mix(conn, *DEC)
     by_method = {row["method"]: row for row in mix["methods"]}
     assert mix["completed_cents"] == 800
@@ -123,8 +152,7 @@ def test_refund_audit(conn: sqlite3.Connection, network: dict[str, Record]) -> N
     assert audit["repeat_customers"] == 1
     assert audit["invoices_affected"] == 0
     refund_methods = {row["method"]: row for row in audit["by_method"]}
-    assert refund_methods["card"] == {"method": "card", "refunds": 2,
-                                 "refunded_cents": 500}
+    assert refund_methods["card"] == {"method": "card", "refunds": 2, "refunded_cents": 500}
     assert refund_methods["wallet"]["refunded_cents"] == 200
     assert audit["by_customer"][0]["refunded_cents"] == 600
     assert audit["by_customer"][0]["refunds"] == 2
@@ -160,27 +188,21 @@ def test_invoice_tax_reconciliation(conn: sqlite3.Connection, network: dict[str,
 
 def test_settlement_currency_exposure(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     exposure_seeds = [
-        (make(conn, "roaming_partner", commission_bps=1000,
-              settlement_currency="USD"), "issued"),
-        (make(conn, "roaming_partner", commission_bps=2000,
-              settlement_currency="EUR"), "disputed"),
-        (make(conn, "roaming_partner", commission_bps=500,
-              settlement_currency="GBP"), "draft"),
-        (make(conn, "roaming_partner", commission_bps=1000,
-              settlement_currency="USD"), "paid"),
+        (make(conn, "roaming_partner", commission_bps=1000, settlement_currency="USD"), "issued"),
+        (make(conn, "roaming_partner", commission_bps=2000, settlement_currency="EUR"), "disputed"),
+        (make(conn, "roaming_partner", commission_bps=500, settlement_currency="GBP"), "draft"),
+        (make(conn, "roaming_partner", commission_bps=1000, settlement_currency="USD"), "paid"),
     ]
     for index, (partner, target) in enumerate(exposure_seeds):
-        completed_session(conn, network, day=10 + index, partner=partner,
-                          external_id=f"EXT-EXP-{index}")
+        completed_session(
+            conn, network, day=10 + index, partner=partner, external_id=f"EXT-EXP-{index}"
+        )
         settlement = settlement_for(conn, partner, due_days=0)
         if target != "draft":
-            roaming.set_settlement_status(
-                conn, rid(settlement), "issued", actor=ACTOR)
+            roaming.set_settlement_status(conn, rid(settlement), "issued", actor=ACTOR)
         if target in ("disputed", "paid"):
-            roaming.set_settlement_status(
-                conn, rid(settlement), target, actor=ACTOR)
-    exposure = billing_insights.settlement_currency_exposure(
-        conn, date(2027, 1, 15))
+            roaming.set_settlement_status(conn, rid(settlement), target, actor=ACTOR)
+    exposure = billing_insights.settlement_currency_exposure(conn, date(2027, 1, 15))
     by_currency = {row["currency"]: row for row in exposure["by_currency"]}
     assert by_currency["USD"]["net_payable_cents"] == 855
     assert by_currency["USD"]["by_status"] == {"issued": 1}
@@ -196,27 +218,33 @@ def test_settlement_currency_exposure(conn: sqlite3.Connection, network: dict[st
 
 
 def test_cash_collection_forecast(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    customers = [network["customer"]] + [make(conn, "customer")
-                                         for _ in range(3)]
+    customers = [network["customer"]] + [make(conn, "customer") for _ in range(3)]
     invoices = []
-    for index, (customer, due_days) in enumerate(
-            zip(customers, (10, 25, 60, 5), strict=True)):
+    for index, (customer, due_days) in enumerate(zip(customers, (10, 25, 60, 5), strict=True)):
         completed_session(conn, network, day=10 + index, customer=customer)
-        forecast_invoice = generated_invoice(
-            conn, network, customer, due_days=due_days)
+        forecast_invoice = generated_invoice(conn, network, customer, due_days=due_days)
         invoicing.issue_invoice(conn, rid(forecast_invoice), actor=ACTOR)
         invoices.append(forecast_invoice)
     recorded_payment(
-        conn, network, 475, customer_id=rid(customers[1]),
-        invoice_id=rid(invoices[1]), reference="FC-PART-1",
-        received_at=datetime(2027, 1, 5, 9, 0, tzinfo=UTC))
+        conn,
+        network,
+        475,
+        customer_id=rid(customers[1]),
+        invoice_id=rid(invoices[1]),
+        reference="FC-PART-1",
+        received_at=datetime(2027, 1, 5, 9, 0, tzinfo=UTC),
+    )
     recorded_payment(
-        conn, network, 950, customer_id=rid(customers[3]),
-        method="bank_transfer", invoice_id=rid(invoices[3]),
+        conn,
+        network,
+        950,
+        customer_id=rid(customers[3]),
+        method="bank_transfer",
+        invoice_id=rid(invoices[3]),
         reference="FC-FULL-1",
-        received_at=datetime(2027, 1, 6, 9, 0, tzinfo=UTC))
-    forecast = billing_insights.cash_collection_forecast(
-        conn, date(2027, 1, 20), horizon_days=30)
+        received_at=datetime(2027, 1, 6, 9, 0, tzinfo=UTC),
+    )
+    forecast = billing_insights.cash_collection_forecast(conn, date(2027, 1, 20), horizon_days=30)
     buckets = {row["bucket"]: row for row in forecast["buckets"]}
     assert buckets["overdue"]["outstanding_cents"] == 950
     assert buckets["due_within_horizon"]["outstanding_cents"] == 475
@@ -230,5 +258,4 @@ def test_cash_collection_forecast(conn: sqlite3.Connection, network: dict[str, R
     assert forecast["expected_collection_cents"] == 891
     assert forecast["horizon_end"] == "2027-02-19"
     with pytest.raises(ValidationError):
-        billing_insights.cash_collection_forecast(
-            conn, date(2027, 1, 20), horizon_days=366)
+        billing_insights.cash_collection_forecast(conn, date(2027, 1, 20), horizon_days=366)

@@ -23,10 +23,20 @@ def test_site_cap_utilisation(conn: sqlite3.Connection, network: dict[str, Recor
 
 
 def test_load_event_impact(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    load_event(conn, network, datetime(2026, 12, 12, 17, tzinfo=UTC),
-               datetime(2026, 12, 12, 19, tzinfo=UTC), 200)
-    load_event(conn, network, datetime(2026, 12, 13, 17, tzinfo=UTC),
-               datetime(2026, 12, 13, 18, tzinfo=UTC), 100)
+    load_event(
+        conn,
+        network,
+        datetime(2026, 12, 12, 17, tzinfo=UTC),
+        datetime(2026, 12, 12, 19, tzinfo=UTC),
+        200,
+    )
+    load_event(
+        conn,
+        network,
+        datetime(2026, 12, 13, 17, tzinfo=UTC),
+        datetime(2026, 12, 13, 18, tzinfo=UTC),
+        100,
+    )
     report = load_analysis.load_event_impact(conn, *DEC)
     by_reason = {row["reason"]: row for row in report["reasons"]}
     assert len(report["reasons"]) == 4
@@ -38,10 +48,20 @@ def test_load_event_impact(conn: sqlite3.Connection, network: dict[str, Record])
 
 
 def test_curtailment_exposure(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    load_event(conn, network, datetime(2027, 1, 5, 17, tzinfo=UTC),
-               datetime(2027, 1, 5, 19, tzinfo=UTC), 160)
-    load_event(conn, network, datetime(2026, 12, 1, 17, tzinfo=UTC),
-               datetime(2026, 12, 1, 18, tzinfo=UTC), 80)
+    load_event(
+        conn,
+        network,
+        datetime(2027, 1, 5, 17, tzinfo=UTC),
+        datetime(2027, 1, 5, 19, tzinfo=UTC),
+        160,
+    )
+    load_event(
+        conn,
+        network,
+        datetime(2026, 12, 1, 17, tzinfo=UTC),
+        datetime(2026, 12, 1, 18, tzinfo=UTC),
+        80,
+    )
     report = load_analysis.curtailment_exposure(conn, DEC[1])
     assert report["site_total"] == 1 and report["exposed_sites"] == 1
     exposure_lead = report["sites"][0]
@@ -76,12 +96,22 @@ def test_site_demand_growth(conn: sqlite3.Connection, network: dict[str, Record]
 
 
 def test_load_reason_mix(network: dict[str, Record], conn: sqlite3.Connection) -> None:
-    load_event(conn, network, datetime(2026, 12, 7, 17, tzinfo=UTC),
-               datetime(2026, 12, 7, 19, tzinfo=UTC), 200)
+    load_event(
+        conn,
+        network,
+        datetime(2026, 12, 7, 17, tzinfo=UTC),
+        datetime(2026, 12, 7, 19, tzinfo=UTC),
+        200,
+    )
     loadmgmt.create_load_event(
-        conn, actor=ACTOR, site_id=rid(network["site"]), cap_kw=50,
-        reason="emergency", starts_at=datetime(2026, 12, 8, 12, tzinfo=UTC),
-        ends_at=datetime(2026, 12, 8, 13, tzinfo=UTC))
+        conn,
+        actor=ACTOR,
+        site_id=rid(network["site"]),
+        cap_kw=50,
+        reason="emergency",
+        starts_at=datetime(2026, 12, 8, 12, tzinfo=UTC),
+        ends_at=datetime(2026, 12, 8, 13, tzinfo=UTC),
+    )
     reason_report = load_analysis.reason_mix(conn, *DEC)
     reason_by_label = {row["reason"]: row for row in reason_report["reasons"]}
     assert reason_by_label["peak_shaving"]["events"] == 1
@@ -95,12 +125,27 @@ def test_load_reason_mix(network: dict[str, Record], conn: sqlite3.Connection) -
 
 
 def test_load_cap_depth(network: dict[str, Record], conn: sqlite3.Connection) -> None:
-    load_event(conn, network, datetime(2026, 12, 9, 17, tzinfo=UTC),
-               datetime(2026, 12, 9, 18, tzinfo=UTC), 50)
-    load_event(conn, network, datetime(2026, 12, 10, 17, tzinfo=UTC),
-               datetime(2026, 12, 10, 19, tzinfo=UTC), 200)
-    load_event(conn, network, datetime(2026, 12, 11, 17, tzinfo=UTC),
-               datetime(2026, 12, 11, 18, tzinfo=UTC), 400)
+    load_event(
+        conn,
+        network,
+        datetime(2026, 12, 9, 17, tzinfo=UTC),
+        datetime(2026, 12, 9, 18, tzinfo=UTC),
+        50,
+    )
+    load_event(
+        conn,
+        network,
+        datetime(2026, 12, 10, 17, tzinfo=UTC),
+        datetime(2026, 12, 10, 19, tzinfo=UTC),
+        200,
+    )
+    load_event(
+        conn,
+        network,
+        datetime(2026, 12, 11, 17, tzinfo=UTC),
+        datetime(2026, 12, 11, 18, tzinfo=UTC),
+        400,
+    )
     depth_report = load_patterns.cap_depth(conn, *DEC)
     depth_by_band = {row["depth_band"]: row for row in depth_report["bands"]}
     assert depth_by_band["under_25"]["events"] == 1
@@ -113,12 +158,27 @@ def test_load_cap_depth(network: dict[str, Record], conn: sqlite3.Connection) ->
 
 
 def test_load_weekday_profile(network: dict[str, Record], conn: sqlite3.Connection) -> None:
-    load_event(conn, network, datetime(2026, 12, 21, 17, tzinfo=UTC),
-               datetime(2026, 12, 21, 19, tzinfo=UTC), 200)
-    load_event(conn, network, datetime(2026, 12, 14, 17, tzinfo=UTC),
-               datetime(2026, 12, 14, 18, tzinfo=UTC), 100)
-    load_event(conn, network, datetime(2026, 12, 12, 12, tzinfo=UTC),
-               datetime(2026, 12, 12, 13, tzinfo=UTC), 300)
+    load_event(
+        conn,
+        network,
+        datetime(2026, 12, 21, 17, tzinfo=UTC),
+        datetime(2026, 12, 21, 19, tzinfo=UTC),
+        200,
+    )
+    load_event(
+        conn,
+        network,
+        datetime(2026, 12, 14, 17, tzinfo=UTC),
+        datetime(2026, 12, 14, 18, tzinfo=UTC),
+        100,
+    )
+    load_event(
+        conn,
+        network,
+        datetime(2026, 12, 12, 12, tzinfo=UTC),
+        datetime(2026, 12, 12, 13, tzinfo=UTC),
+        300,
+    )
     wday_report = load_patterns.weekday_profile(conn, *DEC)
     wday_by_label = {row["weekday"]: row for row in wday_report["weekdays"]}
     assert len(wday_report["weekdays"]) == 7

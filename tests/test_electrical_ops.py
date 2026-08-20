@@ -16,11 +16,16 @@ from voltline.store import Record, rid
 
 def test_appliance_fail(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     appliance = electrical_ops.register_appliance(
-        conn, actor=ACTOR, site_id=rid(network["site"]), label="Kettle", kind="kettle",
-        next_test_on=date(2026, 12, 10))
+        conn,
+        actor=ACTOR,
+        site_id=rid(network["site"]),
+        label="Kettle",
+        kind="kettle",
+        next_test_on=date(2026, 12, 10),
+    )
     electrical_ops.test_appliance(
-        conn, rid(appliance), actor=ACTOR, result="fail",
-        tester="Ana", tested_on=date(2026, 12, 10))
+        conn, rid(appliance), actor=ACTOR, result="fail", tester="Ana", tested_on=date(2026, 12, 10)
+    )
     report = electrical_ops.electrical_report(conn, *DECEMBER)
     assert report["in_service_permille"] == 0
     assert report["fail_count"] == 1
@@ -28,15 +33,25 @@ def test_appliance_fail(conn: sqlite3.Connection, network: dict[str, Record]) ->
     assert report["appliance_count"] == 1
     assert report["test_count"] == 1
     row = conn.execute(
-        "SELECT status, next_test_on FROM appliances WHERE id = ?",
-        (rid(appliance),)).fetchone()
+        "SELECT status, next_test_on FROM appliances WHERE id = ?", (rid(appliance),)
+    ).fetchone()
     assert (row["status"], row["next_test_on"]) == ("failed", "2027-12-10")
 
+
 def test_electrical_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    appliance = cli_json(db_path, "appliance", "register",
-                         "--site-id", str(cli_network["site"]),
-                         "--label", "Drill", "--kind", "drill",
-                         "--next-test-on", "2026-12-10")
+    appliance = cli_json(
+        db_path,
+        "appliance",
+        "register",
+        "--site-id",
+        str(cli_network["site"]),
+        "--label",
+        "Drill",
+        "--kind",
+        "drill",
+        "--next-test-on",
+        "2026-12-10",
+    )
     assert appliance["status"] == "in_service"
 
 
@@ -64,7 +79,8 @@ def test_electrical_trend_refuses_reversed_period(conn: sqlite3.Connection) -> N
 
 def test_electrical_trend_cli(db_path: Path) -> None:
     electrical_trend_code, electrical_trend_payload, electrical_trend_err = run_json(
-        db_path, "appliance", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+        db_path, "appliance", "trend", "--from", "2026-12-01", "--to", "2026-12-31"
+    )
     assert electrical_trend_code == 0, electrical_trend_err
     assert isinstance(electrical_trend_payload, dict)
     assert electrical_trend_payload["period_days"] == 31

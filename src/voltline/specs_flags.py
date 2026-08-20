@@ -13,16 +13,25 @@ POLE_STATUSES = ("sound", "damaged", "lowered")
 REPLACEMENT_REASONS = ("faded", "torn", "rebrand", "storm")
 
 FLAGPOLE = entity(
-    "flagpole", "flagpoles", "A site flagpole.",
-    ref_to("site"), text("location", required=True, max_length=200), status(POLE_STATUSES, "sound"),
+    "flagpole",
+    "flagpoles",
+    "A site flagpole.",
+    ref_to("site"),
+    text("location", required=True, max_length=200),
+    status(POLE_STATUSES, "sound"),
     integer("height_m", required=True, minimum=1),
-    enum("current_flag", FLAG_KINDS, required=True))
+    enum("current_flag", FLAG_KINDS, required=True),
+)
 
 FLAG_REPLACEMENT = entity(
-    "flag_replacement", "flag_replacements",
-    "A flag replacement.", ref_to("flagpole"),
-    enum("reason", REPLACEMENT_REASONS, required=True), enum("new_flag", FLAG_KINDS, required=True),
+    "flag_replacement",
+    "flag_replacements",
+    "A flag replacement.",
+    ref_to("flagpole"),
+    enum("reason", REPLACEMENT_REASONS, required=True),
+    enum("new_flag", FLAG_KINDS, required=True),
     day("replaced_on", required=True, indexed=True),
-    cents("cost_cents", required=True, minimum=0))
+    cents("cost_cents", required=True, minimum=0),
+)
 
 FLAGS_ENTITIES = (FLAGPOLE, FLAG_REPLACEMENT)

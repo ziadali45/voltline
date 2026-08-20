@@ -8,9 +8,15 @@ customer_status_split = declare_report("customer", ("column", "status"))
 
 customer_name_split = declare_report("customer", ("column", "name"))
 
-customer_credit_limit_cents_band_split = declare_report("customer",
-    ("band", "credit_limit_cents", ((10000, "under_10000c"),
-     (100000, "10000_to_99999c")), "100000_plus_c"))
+customer_credit_limit_cents_band_split = declare_report(
+    "customer",
+    (
+        "band",
+        "credit_limit_cents",
+        ((10000, "under_10000c"), (100000, "10000_to_99999c")),
+        "100000_plus_c",
+    ),
+)
 
 customer_month_split = declare_report("customer", ("month", "joined_on"))
 

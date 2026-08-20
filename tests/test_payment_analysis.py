@@ -12,13 +12,13 @@ from voltline.timeutil import UTC
 
 
 def test_payment_method_mix(network: dict[str, Record], conn: sqlite3.Connection) -> None:
-    recorded_payment(conn, network, 1000,
-                     received_at=datetime(2026, 12, 5, 9, tzinfo=UTC))
-    recorded_payment(conn, network, 300, method="wallet",
-                     received_at=datetime(2026, 12, 6, 9, tzinfo=UTC))
+    recorded_payment(conn, network, 1000, received_at=datetime(2026, 12, 5, 9, tzinfo=UTC))
+    recorded_payment(
+        conn, network, 300, method="wallet", received_at=datetime(2026, 12, 6, 9, tzinfo=UTC)
+    )
     cash_payment = recorded_payment(
-        conn, network, 200, method="cash",
-        received_at=datetime(2026, 12, 7, 9, tzinfo=UTC))
+        conn, network, 200, method="cash", received_at=datetime(2026, 12, 7, 9, tzinfo=UTC)
+    )
     invoicing.refund_payment(conn, rid(cash_payment), actor=ACTOR)
     mix_report = payment_analysis.method_mix(conn, *DEC)
     mix_by_method = {row["method"]: row for row in mix_report["methods"]}
@@ -33,13 +33,24 @@ def test_payment_method_mix(network: dict[str, Record], conn: sqlite3.Connection
 
 
 def test_payment_status_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    recorded_payment(conn, network, 800, reference="BANK-REF-991",
-                     received_at=datetime(2026, 12, 8, 10, tzinfo=UTC))
-    recorded_payment(conn, network, 400, method="wallet",
-                     received_at=datetime(2026, 12, 9, 10, tzinfo=UTC))
+    recorded_payment(
+        conn,
+        network,
+        800,
+        reference="BANK-REF-991",
+        received_at=datetime(2026, 12, 8, 10, tzinfo=UTC),
+    )
+    recorded_payment(
+        conn, network, 400, method="wallet", received_at=datetime(2026, 12, 9, 10, tzinfo=UTC)
+    )
     refunded_one = recorded_payment(
-        conn, network, 100, method="cash", reference="TILL-7",
-        received_at=datetime(2026, 12, 10, 10, tzinfo=UTC))
+        conn,
+        network,
+        100,
+        method="cash",
+        reference="TILL-7",
+        received_at=datetime(2026, 12, 10, 10, tzinfo=UTC),
+    )
     invoicing.refund_payment(conn, rid(refunded_one), actor=ACTOR)
     status_report = payment_analysis.status_mix(conn, *DEC)
     by_status = {row["status"]: row for row in status_report["statuses"]}
@@ -53,21 +64,35 @@ def test_payment_status_mix(conn: sqlite3.Connection, network: dict[str, Record]
     assert "TILL-7" not in str(status_report)
 
 
-def test_customer_payments_ranking(network: dict[str, Record],
-                                   conn: sqlite3.Connection) -> None:
+def test_customer_payments_ranking(network: dict[str, Record], conn: sqlite3.Connection) -> None:
     payer_customer = rid(network["customer"])
     big_payer = make(conn, "customer", name="Big Payer")
     make(conn, "customer", name="Silent Account")
-    invoicing.record_payment(conn, actor=ACTOR, customer_id=payer_customer,
-                             amount_cents=900, method="card",
-                             received_at=datetime(2026, 12, 11, 8, tzinfo=UTC))
+    invoicing.record_payment(
+        conn,
+        actor=ACTOR,
+        customer_id=payer_customer,
+        amount_cents=900,
+        method="card",
+        received_at=datetime(2026, 12, 11, 8, tzinfo=UTC),
+    )
     small_refund = invoicing.record_payment(
-        conn, actor=ACTOR, customer_id=payer_customer, amount_cents=50,
-        method="cash", received_at=datetime(2026, 12, 12, 8, tzinfo=UTC))
+        conn,
+        actor=ACTOR,
+        customer_id=payer_customer,
+        amount_cents=50,
+        method="cash",
+        received_at=datetime(2026, 12, 12, 8, tzinfo=UTC),
+    )
     invoicing.refund_payment(conn, rid(small_refund), actor=ACTOR)
-    invoicing.record_payment(conn, actor=ACTOR, method="bank_transfer",
-                             customer_id=rid(big_payer), amount_cents=2000,
-                             received_at=datetime(2026, 12, 13, 8, tzinfo=UTC))
+    invoicing.record_payment(
+        conn,
+        actor=ACTOR,
+        method="bank_transfer",
+        customer_id=rid(big_payer),
+        amount_cents=2000,
+        received_at=datetime(2026, 12, 13, 8, tzinfo=UTC),
+    )
     payer_report = payment_analysis.customer_payments(conn, *DEC)
     payer_lead = payer_report["customers"][0]
     assert payer_lead["customer_name"] == "Big Payer"
@@ -82,15 +107,31 @@ def test_customer_payments_ranking(network: dict[str, Record],
 def test_payment_allocation_profile(network: dict[str, Record], conn: sqlite3.Connection) -> None:
     alloc_customer = rid(network["customer"])
     alloc_invoice = issued_invoice(conn, network, day=14)
-    invoicing.record_payment(conn, actor=ACTOR, customer_id=alloc_customer,
-                             amount_cents=950, method="card", invoice_id=rid(alloc_invoice),
-                             received_at=datetime(2026, 12, 15, 9, tzinfo=UTC))
-    invoicing.record_payment(conn, actor=ACTOR, method="wallet", amount_cents=250,
-                             customer_id=alloc_customer,
-                             received_at=datetime(2026, 12, 16, 9, tzinfo=UTC))
+    invoicing.record_payment(
+        conn,
+        actor=ACTOR,
+        customer_id=alloc_customer,
+        amount_cents=950,
+        method="card",
+        invoice_id=rid(alloc_invoice),
+        received_at=datetime(2026, 12, 15, 9, tzinfo=UTC),
+    )
+    invoicing.record_payment(
+        conn,
+        actor=ACTOR,
+        method="wallet",
+        amount_cents=250,
+        customer_id=alloc_customer,
+        received_at=datetime(2026, 12, 16, 9, tzinfo=UTC),
+    )
     alloc_refund = invoicing.record_payment(
-        conn, actor=ACTOR, customer_id=alloc_customer, amount_cents=75,
-        method="cash", received_at=datetime(2026, 12, 17, 9, tzinfo=UTC))
+        conn,
+        actor=ACTOR,
+        customer_id=alloc_customer,
+        amount_cents=75,
+        method="cash",
+        received_at=datetime(2026, 12, 17, 9, tzinfo=UTC),
+    )
     invoicing.refund_payment(conn, rid(alloc_refund), actor=ACTOR)
     alloc_report = payment_analysis.allocation_profile(conn, *DEC)
     alloc_by_label = {row["allocation"]: row for row in alloc_report["allocations"]}
@@ -104,18 +145,32 @@ def test_payment_allocation_profile(network: dict[str, Record], conn: sqlite3.Co
 
 def test_payment_daily_profile(network: dict[str, Record], conn: sqlite3.Connection) -> None:
     daily_customer = rid(network["customer"])
-    invoicing.record_payment(conn, actor=ACTOR, customer_id=daily_customer,
-                             amount_cents=600, method="card",
-                             received_at=datetime(2026, 12, 3, 9, tzinfo=UTC))
+    invoicing.record_payment(
+        conn,
+        actor=ACTOR,
+        customer_id=daily_customer,
+        amount_cents=600,
+        method="card",
+        received_at=datetime(2026, 12, 3, 9, tzinfo=UTC),
+    )
     daily_refund = invoicing.record_payment(
-        conn, actor=ACTOR, customer_id=daily_customer, amount_cents=400,
-        method="wallet", received_at=datetime(2026, 12, 3, 10, tzinfo=UTC))
+        conn,
+        actor=ACTOR,
+        customer_id=daily_customer,
+        amount_cents=400,
+        method="wallet",
+        received_at=datetime(2026, 12, 3, 10, tzinfo=UTC),
+    )
     invoicing.refund_payment(conn, rid(daily_refund), actor=ACTOR)
-    invoicing.record_payment(conn, actor=ACTOR, method="cash", amount_cents=250,
-                             customer_id=daily_customer,
-                             received_at=datetime(2026, 12, 5, 12, tzinfo=UTC))
-    daily_report = payment_patterns.daily_profile(conn, date(2026, 12, 1),
-                                                  date(2026, 12, 7))
+    invoicing.record_payment(
+        conn,
+        actor=ACTOR,
+        method="cash",
+        amount_cents=250,
+        customer_id=daily_customer,
+        received_at=datetime(2026, 12, 5, 12, tzinfo=UTC),
+    )
+    daily_report = payment_patterns.daily_profile(conn, date(2026, 12, 1), date(2026, 12, 7))
     daily_by_day = {row["received_day"]: row for row in daily_report["days"]}
     assert len(daily_report["days"]) == 7
     assert daily_by_day["2026-12-03"]["net_cents"] == 200
@@ -129,15 +184,31 @@ def test_payment_daily_profile(network: dict[str, Record], conn: sqlite3.Connect
 def test_payment_weekday_profile(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     pday_customer = rid(network["customer"])
     monday_received = datetime(2026, 12, 7, 10, tzinfo=UTC)
-    invoicing.record_payment(conn, actor=ACTOR, method="card", amount_cents=600,
-                             customer_id=pday_customer, received_at=monday_received)
+    invoicing.record_payment(
+        conn,
+        actor=ACTOR,
+        method="card",
+        amount_cents=600,
+        customer_id=pday_customer,
+        received_at=monday_received,
+    )
     weekend_refund = invoicing.record_payment(
-        conn, actor=ACTOR, customer_id=pday_customer, amount_cents=250,
-        method="wallet", received_at=datetime(2026, 12, 12, 12, tzinfo=UTC))
+        conn,
+        actor=ACTOR,
+        customer_id=pday_customer,
+        amount_cents=250,
+        method="wallet",
+        received_at=datetime(2026, 12, 12, 12, tzinfo=UTC),
+    )
     invoicing.refund_payment(conn, rid(weekend_refund), actor=ACTOR)
-    invoicing.record_payment(conn, actor=ACTOR, method="cash", amount_cents=100,
-                             customer_id=pday_customer,
-                             received_at=datetime(2026, 12, 14, 9, tzinfo=UTC))
+    invoicing.record_payment(
+        conn,
+        actor=ACTOR,
+        method="cash",
+        amount_cents=100,
+        customer_id=pday_customer,
+        received_at=datetime(2026, 12, 14, 9, tzinfo=UTC),
+    )
     pday_report = payment_patterns.weekday_profile(conn, *DEC)
     pday_by_label = {row["weekday"]: row for row in pday_report["weekdays"]}
     assert pday_by_label["monday"]["payments"] == 2

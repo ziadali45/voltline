@@ -41,10 +41,24 @@ def test_idle_burden(conn: sqlite3.Connection, network: dict[str, Record]) -> No
 
 def test_band_depth(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     depth_tariff = rid(network["tariff"])
-    make_band(conn, depth_tariff, label="night", start_minute=1320,
-              end_minute=360, days_mask=0x7F, rate_cents_per_kwh=30)
-    make_band(conn, depth_tariff, label="peak", start_minute=1020,
-              end_minute=1200, days_mask=0x1F, rate_cents_per_kwh=60)
+    make_band(
+        conn,
+        depth_tariff,
+        label="night",
+        start_minute=1320,
+        end_minute=360,
+        days_mask=0x7F,
+        rate_cents_per_kwh=30,
+    )
+    make_band(
+        conn,
+        depth_tariff,
+        label="peak",
+        start_minute=1020,
+        end_minute=1200,
+        days_mask=0x1F,
+        rate_cents_per_kwh=60,
+    )
     report = tariff_analysis.band_depth(conn)
     depth_row = report["tariffs"][0]
     assert depth_row["bands"] == 2
@@ -57,12 +71,9 @@ def test_band_depth(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
 def test_tariff_band_mask_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     mask_tariff = rid(network["tariff"])
     make_band(conn, mask_tariff, label="daily-peak", days_mask=127, rate_cents_per_kwh=60)
-    make_band(conn, mask_tariff, label="weekday-peak", days_mask=31,
-              rate_cents_per_kwh=50)
-    make_band(conn, mask_tariff, label="weekend-low", days_mask=96,
-              rate_cents_per_kwh=30)
-    make_band(conn, mask_tariff, label="mwf-custom", days_mask=21,
-              rate_cents_per_kwh=40)
+    make_band(conn, mask_tariff, label="weekday-peak", days_mask=31, rate_cents_per_kwh=50)
+    make_band(conn, mask_tariff, label="weekend-low", days_mask=96, rate_cents_per_kwh=30)
+    make_band(conn, mask_tariff, label="mwf-custom", days_mask=21, rate_cents_per_kwh=40)
     mask_report = tariff_analysis.band_mask_mix(conn)
     mask_by_kind = {row["mask_kind"]: row for row in mask_report["masks"]}
     assert mask_by_kind["daily"]["bands"] == 1
@@ -76,16 +87,43 @@ def test_tariff_band_mask_mix(conn: sqlite3.Connection, network: dict[str, Recor
 
 def test_tariff_band_starts(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     bstart_tariff = rid(network["tariff"])
-    make_band(conn, bstart_tariff, label="night-start", start_minute=0, end_minute=360,
-              rate_cents_per_kwh=30, days_mask=127)
-    make_band(conn, bstart_tariff, label="morning-start", start_minute=420,
-              end_minute=660, rate_cents_per_kwh=50)
-    make_band(conn, bstart_tariff, label="evening-start", start_minute=1080,
-              end_minute=0, rate_cents_per_kwh=60)
-    bstart_second = make(conn, "tariff", name="Evening rival", status="active",
-                         energy_rate_cents_per_kwh=55)
-    make_band(conn, rid(bstart_second), label="rival-evening", start_minute=1020,
-              end_minute=0, rate_cents_per_kwh=70, days_mask=31)
+    make_band(
+        conn,
+        bstart_tariff,
+        label="night-start",
+        start_minute=0,
+        end_minute=360,
+        rate_cents_per_kwh=30,
+        days_mask=127,
+    )
+    make_band(
+        conn,
+        bstart_tariff,
+        label="morning-start",
+        start_minute=420,
+        end_minute=660,
+        rate_cents_per_kwh=50,
+    )
+    make_band(
+        conn,
+        bstart_tariff,
+        label="evening-start",
+        start_minute=1080,
+        end_minute=0,
+        rate_cents_per_kwh=60,
+    )
+    bstart_second = make(
+        conn, "tariff", name="Evening rival", status="active", energy_rate_cents_per_kwh=55
+    )
+    make_band(
+        conn,
+        rid(bstart_second),
+        label="rival-evening",
+        start_minute=1020,
+        end_minute=0,
+        rate_cents_per_kwh=70,
+        days_mask=31,
+    )
     bstart_report = tariff_analysis.band_start_profile(conn)
     bstart_by_part = {row["daypart"]: row for row in bstart_report["dayparts"]}
     assert bstart_by_part["overnight"]["bands"] == 1

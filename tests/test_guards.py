@@ -35,7 +35,10 @@ def tracked_files() -> list[str]:
     if git is None:
         pytest.skip("git not available")
     result = subprocess.run(
-        [git, "ls-files"], cwd=ROOT, capture_output=True, text=True,
+        [git, "ls-files"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
         check=False,
     )
     if result.returncode != 0:
@@ -45,7 +48,8 @@ def tracked_files() -> list[str]:
 
 def test_tracked_tree_hygiene() -> None:
     offenders = [
-        name for name in tracked_files()
+        name
+        for name in tracked_files()
         if FORBIDDEN_TRACKED.search(name) and name != ".env.example"
     ]
     assert offenders == []
@@ -54,10 +58,27 @@ def test_tracked_tree_hygiene() -> None:
 def test_gitignore_covers_required_patterns() -> None:
     gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
     for pattern in (
-        ".env", ".env.*", "*.log", "__pycache__/", ".pytest_cache/",
-        ".ruff_cache/", ".mypy_cache/", ".coverage", "htmlcov/", "dist/",
-        "build/", "*.egg-info/", ".venv/", "node_modules/", ".DS_Store",
-        "*.swp", "STATE.md", "TODO.md", "PLAN.md", "NOTES.md", "SCRATCH.md",
+        ".env",
+        ".env.*",
+        "*.log",
+        "__pycache__/",
+        ".pytest_cache/",
+        ".ruff_cache/",
+        ".mypy_cache/",
+        ".coverage",
+        "htmlcov/",
+        "dist/",
+        "build/",
+        "*.egg-info/",
+        ".venv/",
+        "node_modules/",
+        ".DS_Store",
+        "*.swp",
+        "STATE.md",
+        "TODO.md",
+        "PLAN.md",
+        "NOTES.md",
+        "SCRATCH.md",
     ):
         assert pattern in gitignore, pattern
     assert "!.env.example" in gitignore
@@ -65,18 +86,27 @@ def test_gitignore_covers_required_patterns() -> None:
 
 def test_editorconfig_enforced_on_tracked_text() -> None:
     editorconfig = (ROOT / ".editorconfig").read_text(encoding="utf-8")
-    for rule in ("root = true", "end_of_line = lf",
-                 "insert_final_newline = true",
-                 "trim_trailing_whitespace = true",
-                 "indent_style = space"):
+    for rule in (
+        "root = true",
+        "end_of_line = lf",
+        "insert_final_newline = true",
+        "trim_trailing_whitespace = true",
+        "indent_style = space",
+    ):
         assert rule in editorconfig, rule
     problems: list[str] = []
     for name in tracked_files():
         path = ROOT / name
-        if path.suffix not in {".py", ".md", ".toml", ".yml", ".yaml",
-                               ".json", ".txt", ".cfg"} and name not in {
-                                   ".gitignore", ".editorconfig", "LICENSE",
-                                   "Dockerfile", "Makefile"}:
+        if path.suffix not in {
+            ".py",
+            ".md",
+            ".toml",
+            ".yml",
+            ".yaml",
+            ".json",
+            ".txt",
+            ".cfg",
+        } and name not in {".gitignore", ".editorconfig", "LICENSE", "Dockerfile", "Makefile"}:
             continue
         data = path.read_bytes()
         if not data:
@@ -86,8 +116,7 @@ def test_editorconfig_enforced_on_tracked_text() -> None:
         if not data.endswith(b"\n"):
             problems.append(f"{name}: missing final newline")
         if path.suffix != ".md":
-            for number, line in enumerate(
-                    data.decode("utf-8").splitlines(), start=1):
+            for number, line in enumerate(data.decode("utf-8").splitlines(), start=1):
                 if line != line.rstrip():
                     problems.append(f"{name}:{number}: trailing whitespace")
                     break
@@ -103,8 +132,7 @@ def test_readme_counts_pinned() -> None:
     assert f"{len(leaf_commands(build_parser()))} leaf commands" in readme
     # The architecture and data docs state the same entity count;
     # pinning all three keeps the count from drifting in one doc.
-    architecture = (ROOT / "docs" / "ARCHITECTURE.md").read_text(
-        encoding="utf-8")
+    architecture = (ROOT / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
     assert f"{len(ENTITIES)} entities" in architecture
     data = (ROOT / "docs" / "DATA.md").read_text(encoding="utf-8")
     assert f"{len(ENTITIES)} entity tables" in data
@@ -125,22 +153,27 @@ def test_documented_commands_exist() -> None:
     # Every entity verb named in the reference must be real.
     for entity in ENTITIES:
         assert f"`{entity.cli_name}`" in commands_doc, entity.cli_name
-    for command in ("session start", "session stop", "reservation book",
-                    "settlement generate", "invoice generate",
-                    "api-key issue", "transfer import", "backup restore",
-                    "healthcheck", "metrics", "report run"):
+    for command in (
+        "session start",
+        "session stop",
+        "reservation book",
+        "settlement generate",
+        "invoice generate",
+        "api-key issue",
+        "transfer import",
+        "backup restore",
+        "healthcheck",
+        "metrics",
+        "report run",
+    ):
         assert command in leaf
         assert command in commands_doc
 
 
-def test_examples_execute_green(tmp_path: Path,
-                                monkeypatch: pytest.MonkeyPatch) -> None:
+def test_examples_execute_green(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     examples = (ROOT / "docs" / "EXAMPLES.md").read_text(encoding="utf-8")
-    lines = [ line[2:].strip()
-        for line in examples.splitlines()
-        if line.startswith("$ voltline ")
-    ]
+    lines = [line[2:].strip() for line in examples.splitlines() if line.startswith("$ voltline ")]
     assert len(lines) >= 25
     for line in lines:
         argv = shlex.split(line)[1:]  # drop the program name

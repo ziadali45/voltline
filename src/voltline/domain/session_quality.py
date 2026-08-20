@@ -10,8 +10,9 @@ from voltline.store import Record
 from voltline.timeutil import parse_ts, period_bounds
 
 
-def anomaly_scan(conn: sqlite3.Connection, scan_start: date,
-                 scan_end: date, limit: int = 20) -> Record:
+def anomaly_scan(
+    conn: sqlite3.Connection, scan_start: date, scan_end: date, limit: int = 20
+) -> Record:
     """Stored sessions that break physical or pricing invariants.
 
     The domain refuses most of these at write time, so a hit means a
@@ -25,15 +26,16 @@ def anomaly_scan(conn: sqlite3.Connection, scan_start: date,
         " started_at, ended_at, start_meter_mwh, end_meter_mwh,"
         " energy_mwh, amount_cents, tax_cents, idle_minutes"
         " FROM sessions WHERE started_at >= ? AND started_at < ?"
-        " ORDER BY started_at, id", bounds).fetchall()
+        " ORDER BY started_at, id",
+        bounds,
+    ).fetchall()
     anomaly_flags_all: list[str] = []
     anomalies: list[Record] = []
     for row in rows:
         anomaly_flags: list[str] = []
         started = parse_ts(str(row["started_at"]))
         ended = parse_ts(str(row["ended_at"])) if row["ended_at"] else None
-        duration_minutes = (int((ended - started).total_seconds() // 60)
-                            if ended else None)
+        duration_minutes = int((ended - started).total_seconds() // 60) if ended else None
         if row["status"] == "completed" and not row["energy_mwh"]:
             anomaly_flags.append("zero_energy_completed")
         if row["energy_mwh"] and not row["amount_cents"]:
@@ -44,36 +46,47 @@ def anomaly_scan(conn: sqlite3.Connection, scan_start: date,
             anomaly_flags.append("missing_end_completed")
         if ended is not None and ended < started:
             anomaly_flags.append("ended_before_started")
-        if (row["end_meter_mwh"] is not None
-                and int(row["end_meter_mwh"]) < int(row["start_meter_mwh"])):
+        if row["end_meter_mwh"] is not None and int(row["end_meter_mwh"]) < int(
+            row["start_meter_mwh"]
+        ):
             anomaly_flags.append("meter_backwards")
         if duration_minutes is not None and duration_minutes > 24 * 60:
             anomaly_flags.append("duration_over_24h")
-        if (duration_minutes is not None
-                and int(row["idle_minutes"]) > duration_minutes):
+        if duration_minutes is not None and int(row["idle_minutes"]) > duration_minutes:
             anomaly_flags.append("idle_exceeds_duration")
         if not anomaly_flags:
             continue  # clean session, nothing to report
         anomaly_flags_all.extend(anomaly_flags)
-        anomalies.append({
-            "session_id": row["session_id"], "status": row["status"],
-            "connector_id": row["connector_id"], "customer_id": row["customer_id"],
-            "started_at": row["started_at"], "ended_at": row["ended_at"],
-            "duration_minutes": duration_minutes,
-            "energy_mwh": row["energy_mwh"],
-            "amount_cents": row["amount_cents"],
-            "tax_cents": row["tax_cents"],
-            "idle_minutes": row["idle_minutes"], "flags": anomaly_flags})
+        anomalies.append(
+            {
+                "session_id": row["session_id"],
+                "status": row["status"],
+                "connector_id": row["connector_id"],
+                "customer_id": row["customer_id"],
+                "started_at": row["started_at"],
+                "ended_at": row["ended_at"],
+                "duration_minutes": duration_minutes,
+                "energy_mwh": row["energy_mwh"],
+                "amount_cents": row["amount_cents"],
+                "tax_cents": row["tax_cents"],
+                "idle_minutes": row["idle_minutes"],
+                "flags": anomaly_flags,
+            }
+        )
     return {
         "period": period_pair(scan_start, scan_end),
-        "sessions_scanned": len(rows), "anomaly_sessions": len(anomalies),
-        "flag_counts": count_by(anomaly_flags_all), "anomalies": anomalies[:limit],
-        "limit": limit, "truncated": len(anomalies) > limit,
+        "sessions_scanned": len(rows),
+        "anomaly_sessions": len(anomalies),
+        "flag_counts": count_by(anomaly_flags_all),
+        "anomalies": anomalies[:limit],
+        "limit": limit,
+        "truncated": len(anomalies) > limit,
     }
 
 
-def meter_reading_quality(conn: sqlite3.Connection, quality_start: date,
-                          quality_end: date, limit: int = 20) -> Record:
+def meter_reading_quality(
+    conn: sqlite3.Connection, quality_start: date, quality_end: date, limit: int = 20
+) -> Record:
     """Reading-series defects for sessions starting in the period.
 
     Flags backwards meters, gaps over an hour, duplicate timestamps,
@@ -87,7 +100,8 @@ def meter_reading_quality(conn: sqlite3.Connection, quality_start: date,
         "SELECT id AS session_id, status, started_at, ended_at,"
         " start_meter_mwh, end_meter_mwh FROM sessions"
         " WHERE started_at >= ? AND started_at < ? ORDER BY id",
-        meter_bounds).fetchall()
+        meter_bounds,
+    ).fetchall()
     reading_rows = conn.execute(
         "SELECT reading.id AS reading_id, reading.session_id AS session_id,"
         " reading.recorded_at AS recorded_at,"
@@ -97,11 +111,11 @@ def meter_reading_quality(conn: sqlite3.Connection, quality_start: date,
         " ON charging.id = reading.session_id"
         " WHERE charging.started_at >= ? AND charging.started_at < ?"
         " ORDER BY reading.session_id, reading.recorded_at, reading.id",
-        tuple(meter_bounds)).fetchall()
+        tuple(meter_bounds),
+    ).fetchall()
     readings_by_session: dict[int, list[Record]] = {}
     for reading in reading_rows:
-        readings_by_session.setdefault(int(reading["session_id"]), []).append(
-            dict(reading))
+        readings_by_session.setdefault(int(reading["session_id"]), []).append(dict(reading))
     meter_flags_all: list[str] = []
     session_reports: list[Record] = []
     total_gaps = 0
@@ -109,8 +123,7 @@ def meter_reading_quality(conn: sqlite3.Connection, quality_start: date,
         readings = readings_by_session.get(int(session["session_id"]), [])
         reading_flags: list[str] = []
         started = parse_ts(str(session["started_at"]))
-        ended = (parse_ts(str(session["ended_at"]))
-                 if session["ended_at"] else None)
+        ended = parse_ts(str(session["ended_at"])) if session["ended_at"] else None
         seen_stamps: set[str] = set()
         previous_meter: int | None = None
         previous_stamp = None
@@ -138,34 +151,50 @@ def meter_reading_quality(conn: sqlite3.Connection, quality_start: date,
         total_gaps += gap_count
         unique_flags = sorted(set(reading_flags))
         meter_flags_all.extend(unique_flags)
-        session_reports.append({
-            "session_id": session["session_id"], "status": session["status"],
-            "readings": len(readings), "gaps_over_60m": gap_count,
-            "missing_power": sum(1 for reading in readings
-                                 if reading["power_kw_milli"] is None),
-            "first_reading_at": readings[0]["recorded_at"] if readings else None,
-            "last_reading_at": readings[-1]["recorded_at"] if readings else None,
-            "flags": unique_flags})
+        session_reports.append(
+            {
+                "session_id": session["session_id"],
+                "status": session["status"],
+                "readings": len(readings),
+                "gaps_over_60m": gap_count,
+                "missing_power": sum(
+                    1 for reading in readings if reading["power_kw_milli"] is None
+                ),
+                "first_reading_at": readings[0]["recorded_at"] if readings else None,
+                "last_reading_at": readings[-1]["recorded_at"] if readings else None,
+                "flags": unique_flags,
+            }
+        )
     defective = [report for report in session_reports if report["flags"]]
-    defective.sort(key=lambda report: (-len(report["flags"]),  # type: ignore[arg-type]
-                                       as_int(report, "session_id")))
+    defective.sort(
+        key=lambda report: (
+            -len(report["flags"]),  # type: ignore[arg-type]
+            as_int(report, "session_id"),
+        )
+    )
     return {
         "period": period_pair(quality_start, quality_end),
-        "sessions": len(session_rows), "readings": len(reading_rows),
-        "sessions_with_readings": sum(1 for report in session_reports
-                                      if as_int(report, "readings")),
-        "sessions_without_readings": sum(1 for report in session_reports
-                                         if not as_int(report, "readings")),
-        "defective_sessions": len(defective), "gaps_over_60m": total_gaps,
-        "missing_power_readings": sum(as_int(report, "missing_power")
-                                      for report in session_reports),
-        "flag_counts": count_by(meter_flags_all), "worst_sessions": defective[:limit],
-        "limit": limit, "truncated": len(defective) > limit,
+        "sessions": len(session_rows),
+        "readings": len(reading_rows),
+        "sessions_with_readings": sum(
+            1 for report in session_reports if as_int(report, "readings")
+        ),
+        "sessions_without_readings": sum(
+            1 for report in session_reports if not as_int(report, "readings")
+        ),
+        "defective_sessions": len(defective),
+        "gaps_over_60m": total_gaps,
+        "missing_power_readings": sum(
+            as_int(report, "missing_power") for report in session_reports
+        ),
+        "flag_counts": count_by(meter_flags_all),
+        "worst_sessions": defective[:limit],
+        "limit": limit,
+        "truncated": len(defective) > limit,
     }
 
 
-def idle_fee_audit(conn: sqlite3.Connection, audit_start: date,
-                   audit_end: date) -> Record:
+def idle_fee_audit(conn: sqlite3.Connection, audit_start: date, audit_end: date) -> Record:
     """Expected idle fees for completed sessions, by tariff.
 
     Idle cents are not stored separately, so they are recomputed
@@ -184,42 +213,63 @@ def idle_fee_audit(conn: sqlite3.Connection, audit_start: date,
         " FROM sessions idle_session JOIN tariffs idle_tariff"
         " ON idle_tariff.id = idle_session.tariff_id"
         " WHERE idle_session.status = 'completed' AND idle_session.ended_at >= ?"
-        " AND idle_session.ended_at < ? ORDER BY idle_session.id", bounds).fetchall()
+        " AND idle_session.ended_at < ? ORDER BY idle_session.id",
+        bounds,
+    ).fetchall()
     tariffs: dict[int, Record] = {}
     top_sessions: list[Record] = []
     for row in rows:
         idle = int(row["idle_minutes"])
         billable = max(0, idle - int(row["grace_min"]))
         expected = billable * int(row["fee_per_min"])
-        entry = tariffs.setdefault(int(row["tariff_id"]), {
-            "tariff_id": row["tariff_id"], "tariff_name": row["tariff_name"],
-            "currency": row["currency"], "sessions": 0,
-            "sessions_with_idle": 0, "idle_minutes": 0,
-            "billable_minutes": 0, "expected_idle_cents": 0,
-            "fee_per_min": row["fee_per_min"], "grace_min": row["grace_min"]})
+        entry = tariffs.setdefault(
+            int(row["tariff_id"]),
+            {
+                "tariff_id": row["tariff_id"],
+                "tariff_name": row["tariff_name"],
+                "currency": row["currency"],
+                "sessions": 0,
+                "sessions_with_idle": 0,
+                "idle_minutes": 0,
+                "billable_minutes": 0,
+                "expected_idle_cents": 0,
+                "fee_per_min": row["fee_per_min"],
+                "grace_min": row["grace_min"],
+            },
+        )
         bump(entry, "sessions")
         bump(entry, "sessions_with_idle", (1 if idle else 0))
         bump(entry, "idle_minutes", idle)
         bump(entry, "billable_minutes", billable)
-        entry["expected_idle_cents"] = (as_int(entry, "expected_idle_cents")
-                                        + expected)
+        entry["expected_idle_cents"] = as_int(entry, "expected_idle_cents") + expected
         if idle:
-            top_sessions.append({
-                "session_id": row["session_id"], "tariff_id": row["tariff_id"],
-                "idle_minutes": idle, "billable_minutes": billable,
-                "expected_idle_cents": expected, "amount_cents": row["amount_cents"]})
+            top_sessions.append(
+                {
+                    "session_id": row["session_id"],
+                    "tariff_id": row["tariff_id"],
+                    "idle_minutes": idle,
+                    "billable_minutes": billable,
+                    "expected_idle_cents": expected,
+                    "amount_cents": row["amount_cents"],
+                }
+            )
     top_sessions = sorted(
         top_sessions,
-        key=lambda entry: (-as_int(entry, "expected_idle_cents"),
-                           -as_int(entry, "idle_minutes"),
-                           as_int(entry, "session_id")))
+        key=lambda entry: (
+            -as_int(entry, "expected_idle_cents"),
+            -as_int(entry, "idle_minutes"),
+            as_int(entry, "session_id"),
+        ),
+    )
     ordered = [tariffs[key] for key in sorted(tariffs)]
-    idle_totals = totals_of(ordered, (
-        "sessions_with_idle", "idle_minutes", "billable_minutes",
-        "expected_idle_cents"))
+    idle_totals = totals_of(
+        ordered, ("sessions_with_idle", "idle_minutes", "billable_minutes", "expected_idle_cents")
+    )
     return {
         "period": period_pair(audit_start, audit_end),
-        "sessions": len(rows), **idle_totals,
-        "by_tariff": ordered, "top_sessions": top_sessions[:10],
+        "sessions": len(rows),
+        **idle_totals,
+        "by_tariff": ordered,
+        "top_sessions": top_sessions[:10],
         "basis": "current tariff fee/grace applied to stored idle minutes",
     }

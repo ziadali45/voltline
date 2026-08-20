@@ -12,43 +12,67 @@ from voltline.timeutil import UTC
 
 
 def _point(conn: sqlite3.Connection, network: dict[str, Record], **overrides: object) -> Record:
-    return make(conn, "charge_point",
-                **{"site_id": rid(network["site"]), **overrides})
+    return make(conn, "charge_point", **{"site_id": rid(network["site"]), **overrides})
 
 
 def _attach_fault(conn: sqlite3.Connection, fault: Record, plug: Record) -> None:
-    conn.execute("UPDATE faults SET connector_id = ? WHERE id = ?",
-                 (rid(plug), rid(fault)))
+    conn.execute("UPDATE faults SET connector_id = ? WHERE id = ?", (rid(plug), rid(fault)))
 
 
-def _plug_session(conn: sqlite3.Connection, network: dict[str, Record],
-                  plug: Record, day: int, end_meter: int) -> Record:
+def _plug_session(
+    conn: sqlite3.Connection, network: dict[str, Record], plug: Record, day: int, end_meter: int
+) -> Record:
     plug_started = datetime(2026, 12, day, 10, 0, tzinfo=UTC)
     plug_session = charging.start_session(
-        conn, actor=ACTOR, connector_id=rid(plug), tariff_id=rid(network["tariff"]),
-        customer_id=rid(network["customer"]), start_meter_mwh=1_000_000, started_at=plug_started)
+        conn,
+        actor=ACTOR,
+        connector_id=rid(plug),
+        tariff_id=rid(network["tariff"]),
+        customer_id=rid(network["customer"]),
+        start_meter_mwh=1_000_000,
+        started_at=plug_started,
+    )
     return charging.stop_session(
-        conn, rid(plug_session), actor=ACTOR, end_meter_mwh=end_meter,
-        ended_at=plug_started + timedelta(hours=1))
+        conn,
+        rid(plug_session),
+        actor=ACTOR,
+        end_meter_mwh=end_meter,
+        ended_at=plug_started + timedelta(hours=1),
+    )
 
 
 def test_connector_downtime(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     plug_b = second_connector(conn, network, label="B")
     plug_fault = seeded_fault(
-        conn, rid(network["charge_point"]), "PLUG-1", "high",
-        datetime(2026, 12, 10, 10, 0, tzinfo=UTC))
+        conn,
+        rid(network["charge_point"]),
+        "PLUG-1",
+        "high",
+        datetime(2026, 12, 10, 10, 0, tzinfo=UTC),
+    )
     # seeded_fault opens on the point; attach it to plug A directly so
     # the connector-scoped path is exercised as the domain would.
     _attach_fault(conn, plug_fault, network["connector"])
-    faults.resolve_fault(conn, rid(plug_fault), actor=ACTOR,
-                         moment=datetime(2026, 12, 10, 12, 0, tzinfo=UTC))  # 2h
-    point_fault = seeded_fault(conn, rid(network["charge_point"]), "POINT-1",
-                               "medium", datetime(2026, 12, 11, 10, 0, tzinfo=UTC))
-    faults.resolve_fault(conn, rid(point_fault), actor=ACTOR,
-                         moment=datetime(2026, 12, 11, 11, 0, tzinfo=UTC))  # 1h
+    faults.resolve_fault(
+        conn, rid(plug_fault), actor=ACTOR, moment=datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
+    )  # 2h
+    point_fault = seeded_fault(
+        conn,
+        rid(network["charge_point"]),
+        "POINT-1",
+        "medium",
+        datetime(2026, 12, 11, 10, 0, tzinfo=UTC),
+    )
+    faults.resolve_fault(
+        conn, rid(point_fault), actor=ACTOR, moment=datetime(2026, 12, 11, 11, 0, tzinfo=UTC)
+    )  # 1h
     open_fault = seeded_fault(
-        conn, rid(network["charge_point"]), "OPEN-1", "low",
-        datetime(2026, 12, 30, 10, 0, tzinfo=UTC))
+        conn,
+        rid(network["charge_point"]),
+        "OPEN-1",
+        "low",
+        datetime(2026, 12, 30, 10, 0, tzinfo=UTC),
+    )
     _attach_fault(conn, open_fault, plug_b)
     report = network_quality.connector_downtime(conn, *DEC)
     assert report["connector_count"] == 2
@@ -65,16 +89,36 @@ def test_connector_downtime(conn: sqlite3.Connection, network: dict[str, Record]
 
 
 def test_firmware_distribution(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    _point(conn, network, vendor="Acme", firmware_version="1.0.0",
-           model="Fast", status="online", installed_on="2024-03-01",
-           last_heartbeat_at="2026-12-25T09:00:00Z")
-    _point(conn, network, firmware_version="1.0.0", vendor="Acme",
-           model="Slow", status="offline", installed_on="2023-03-01")
-    _point(conn, network, firmware_version="2.0.0", vendor="Beta", model="Fast",
-           status="online", installed_on="2025-03-01",
-           last_heartbeat_at="2026-12-25T10:00:00Z")
-    _point(conn, network, firmware_version=None, vendor=None, model=None,
-           status="faulted")
+    _point(
+        conn,
+        network,
+        vendor="Acme",
+        firmware_version="1.0.0",
+        model="Fast",
+        status="online",
+        installed_on="2024-03-01",
+        last_heartbeat_at="2026-12-25T09:00:00Z",
+    )
+    _point(
+        conn,
+        network,
+        firmware_version="1.0.0",
+        vendor="Acme",
+        model="Slow",
+        status="offline",
+        installed_on="2023-03-01",
+    )
+    _point(
+        conn,
+        network,
+        firmware_version="2.0.0",
+        vendor="Beta",
+        model="Fast",
+        status="online",
+        installed_on="2025-03-01",
+        last_heartbeat_at="2026-12-25T10:00:00Z",
+    )
+    _point(conn, network, firmware_version=None, vendor=None, model=None, status="faulted")
     report = network_quality.firmware_distribution(conn)
     assert report["charge_points"] == 5 and report["unknown_firmware"] >= 1
     by_version = {row["firmware_version"]: row for row in report["versions"]}
@@ -115,11 +159,23 @@ def test_utilisation_by_standard(conn: sqlite3.Connection, network: dict[str, Re
     first_ccs = completed_session(conn, network, day=10)
     second_ccs = completed_session(conn, network, day=11)
     assert first_ccs["amount_cents"] == second_ccs["amount_cents"] == 950
-    type2_plug = make(conn, "connector", charge_point_id=rid(network["charge_point"]),
-                      label="T2", standard="type2", max_power_kw=22)
+    type2_plug = make(
+        conn,
+        "connector",
+        charge_point_id=rid(network["charge_point"]),
+        label="T2",
+        standard="type2",
+        max_power_kw=22,
+    )
     _plug_session(conn, network, type2_plug, 12, 6_000_000)
-    make(conn, "connector", charge_point_id=rid(network["charge_point"]), label="IDLE",
-         standard="chademo", max_power_kw=50)
+    make(
+        conn,
+        "connector",
+        charge_point_id=rid(network["charge_point"]),
+        label="IDLE",
+        standard="chademo",
+        max_power_kw=50,
+    )
     report = asset_quality.utilisation_by_standard(conn, *DEC)
     assert report["period_minutes"] == 31 * 1440
     assert report["sessions"] == 3 and report["standard_count"] == 3
@@ -138,21 +194,29 @@ def test_utilisation_by_standard(conn: sqlite3.Connection, network: dict[str, Re
 
 def test_replacement_candidates(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     completed_session(conn, network, day=20)
-    old_point = _point(conn, network, vendor="Acme",
-                       installed_on="2020-01-01", status="faulted")
-    seeded_fault(conn, rid(old_point), "OLD-CRIT", "critical",
-                 datetime(2026, 12, 20, 9, 30, tzinfo=UTC))
-    mid_point = _point(conn, network, vendor="Beta",
-                       installed_on="2023-01-01", status="online")
-    make(conn, "connector", charge_point_id=rid(mid_point), label="M1",
-         standard="ccs", max_power_kw=50)
+    old_point = _point(conn, network, vendor="Acme", installed_on="2020-01-01", status="faulted")
+    seeded_fault(
+        conn, rid(old_point), "OLD-CRIT", "critical", datetime(2026, 12, 20, 9, 30, tzinfo=UTC)
+    )
+    mid_point = _point(conn, network, vendor="Beta", installed_on="2023-01-01", status="online")
+    make(
+        conn,
+        "connector",
+        charge_point_id=rid(mid_point),
+        label="M1",
+        standard="ccs",
+        max_power_kw=50,
+    )
     report = asset_quality.replacement_candidates(conn, date(2026, 12, 25))
     by_id = {row["charge_point_id"]: row for row in report["candidates"]}
     assert by_id[rid(old_point)]["score"] == 100
     assert by_id[rid(old_point)]["tier"] == "replace"
     assert set(by_id[rid(old_point)]["factors"]) == {
-        "age_5y_plus", "severe_open_fault", "no_recent_sessions",
-        "faulted_or_offline"}
+        "age_5y_plus",
+        "severe_open_fault",
+        "no_recent_sessions",
+        "faulted_or_offline",
+    }
     assert by_id[rid(mid_point)]["score"] == 45
     assert by_id[rid(mid_point)]["tier"] == "plan"
     assert by_id[rid(network["charge_point"])]["recent_sessions"] == 1
@@ -163,10 +227,17 @@ def test_replacement_candidates(conn: sqlite3.Connection, network: dict[str, Rec
 def test_power_capacity_audit(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     second_connector(conn, network, label="B", kw=150)
     small_site = make(conn, "site", grid_capacity_kw=100, status="active")
-    small_point = make(conn, "charge_point", site_id=rid(small_site),
-                       max_power_kw=100, status="online")
-    make(conn, "connector", charge_point_id=rid(small_point), label="S1",
-         standard="ccs", max_power_kw=150)
+    small_point = make(
+        conn, "charge_point", site_id=rid(small_site), max_power_kw=100, status="online"
+    )
+    make(
+        conn,
+        "connector",
+        charge_point_id=rid(small_point),
+        label="S1",
+        standard="ccs",
+        max_power_kw=150,
+    )
     audit = asset_quality.power_capacity_audit(conn)
     by_site = {row["site_id"]: row for row in audit["sites"]}
     seeded_site = by_site[rid(network["site"])]
@@ -181,8 +252,7 @@ def test_power_capacity_audit(conn: sqlite3.Connection, network: dict[str, Recor
     assert small["verdict"] == "oversubscribed"
     assert audit["sites"][0]["site_id"] == rid(small_site)
     assert audit["verdict_counts"]["oversubscribed"] == 1
-    over_cap = {row["charge_point_id"]: row
-                for row in audit["points_over_own_cap"]}
+    over_cap = {row["charge_point_id"]: row for row in audit["points_over_own_cap"]}
     assert over_cap[rid(small_point)]["excess_kw"] == 50
     assert audit["total_grid_kw"] == 500
     assert audit["total_connector_nameplate_kw"] == 450

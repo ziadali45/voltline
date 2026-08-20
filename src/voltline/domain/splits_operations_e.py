@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from voltline.domain.split import declare_report
 
-firmware_campaign_target_version_split = declare_report("firmware_campaign",
-    ("column", "target_version"))
+firmware_campaign_target_version_split = declare_report(
+    "firmware_campaign", ("column", "target_version")
+)
 
 firmware_campaign_month_split = declare_report("firmware_campaign", ("month", "scheduled_for"))
 

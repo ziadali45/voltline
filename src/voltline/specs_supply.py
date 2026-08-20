@@ -17,11 +17,14 @@ CONTRACT_STATUSES = ("draft", "active", "expired", "terminated")
 BILL_STATUSES = ("received", "verified", "disputed", "paid")
 
 SUPPLY_CONTRACT = entity(
-    "supply_contract", "supply_contracts",
+    "supply_contract",
+    "supply_contracts",
     "Electricity supply terms for one site: rate, standing charge, term.",
-    ref_to("site"), text("supplier", required=True, max_length=160, indexed=True),
+    ref_to("site"),
+    text("supplier", required=True, max_length=160, indexed=True),
     text("contract_number", required=True, unique=True, max_length=40),
-    status(CONTRACT_STATUSES, "draft"), day("starts_on", required=True, indexed=True),
+    status(CONTRACT_STATUSES, "draft"),
+    day("starts_on", required=True, indexed=True),
     day("ends_on", required=True, indexed=True),
     cents("unit_rate_cents_per_kwh", required=True, minimum=0, protected=True),
     cents("standing_charge_cents_per_day", required=True, minimum=0),
@@ -29,13 +32,17 @@ SUPPLY_CONTRACT = entity(
     text("index_name", max_length=80),
     integer("indexation_cap_bps", default=0, minimum=0, maximum=10_000),
     integer("notice_days", default=30, minimum=0, maximum=365),
-    day("terminated_on", protected=True))
+    day("terminated_on", protected=True),
+)
 
 SUPPLY_BILL = entity(
-    "supply_bill", "supply_bills",
+    "supply_bill",
+    "supply_bills",
     "One supplier bill checked against metered energy and contract terms.",
-    ref_to("supply_contract"), text("bill_reference", required=True, unique=True, max_length=60),
-    day("period_start", required=True, indexed=True), day("period_end", required=True),
+    ref_to("supply_contract"),
+    text("bill_reference", required=True, unique=True, max_length=60),
+    day("period_start", required=True, indexed=True),
+    day("period_end", required=True),
     mwh("metered_energy_mwh", required=True, minimum=0),
     mwh("billed_energy_mwh", required=True, minimum=0),
     cents("billed_amount_cents", required=True, minimum=0),
@@ -43,16 +50,21 @@ SUPPLY_BILL = entity(
     cents("variance_cents", default=0, protected=True),
     status(BILL_STATUSES, "received"),
     day("due_on", indexed=True),
-    text("dispute_reason", max_length=500, protected=True), day("paid_on", protected=True))
+    text("dispute_reason", max_length=500, protected=True),
+    day("paid_on", protected=True),
+)
 
 RATE_CHANGE = entity(
-    "rate_change", "rate_changes",
+    "rate_change",
+    "rate_changes",
     "One indexation of a supply contract unit rate, old and new kept.",
-    ref_to("supply_contract"), day("effective_on", required=True, indexed=True),
+    ref_to("supply_contract"),
+    day("effective_on", required=True, indexed=True),
     integer("index_change_bps", required=True, protected=True),
     integer("applied_change_bps", required=True, protected=True),
     cents("old_rate_cents_per_kwh", required=True, minimum=0, protected=True),
     cents("new_rate_cents_per_kwh", required=True, minimum=0, protected=True),
-    text("index_reference", max_length=120))
+    text("index_reference", max_length=120),
+)
 
 SUPPLY_ENTITIES = (SUPPLY_CONTRACT, SUPPLY_BILL, RATE_CHANGE)

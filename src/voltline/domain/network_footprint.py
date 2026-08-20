@@ -37,32 +37,49 @@ def vendor_footprint(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         " FROM charge_points vp"
         " LEFT JOIN connectors vc ON vc.charge_point_id = vp.id"
         " GROUP BY vp.vendor, vp.model"
-        " ORDER BY charge_points DESC, connectors DESC, vendor, model").fetchall()
+        " ORDER BY charge_points DESC, connectors DESC, vendor, model"
+    ).fetchall()
     footprint_rows: list[Record] = []
     for footprint_row in footprint_source[:limit]:
         footprint_entry = typed_row(
-            footprint_row, ints=("charge_points", "sites", "connectors",
-                              "connector_power_kw", "online_points", "faulted_points",
-                              "firmware_versions", "standards"),
-            strs=("model", "vendor"))
+            footprint_row,
+            ints=(
+                "charge_points",
+                "sites",
+                "connectors",
+                "connector_power_kw",
+                "online_points",
+                "faulted_points",
+                "firmware_versions",
+                "standards",
+            ),
+            strs=("model", "vendor"),
+        )
         footprint_points = as_int(footprint_entry, "charge_points")
         footprint_entry["online_permille"] = permille_of(
-            as_int(footprint_entry, "online_points"), footprint_points)
+            as_int(footprint_entry, "online_points"), footprint_points
+        )
         footprint_entry["faulted_permille"] = permille_of(
-            as_int(footprint_entry, "faulted_points"), footprint_points)
+            as_int(footprint_entry, "faulted_points"), footprint_points
+        )
         footprint_entry["connectors_per_point_milli"] = average_milli(
-            as_int(footprint_entry, "connectors"), footprint_points)
+            as_int(footprint_entry, "connectors"), footprint_points
+        )
         footprint_entry["power_per_connector_milli_kw"] = (
-            average_milli(as_int(footprint_entry, "connector_power_kw"),
-                          as_int(footprint_entry, "connectors"))
-            if as_int(footprint_entry, "connectors") else 0)
+            average_milli(
+                as_int(footprint_entry, "connector_power_kw"), as_int(footprint_entry, "connectors")
+            )
+            if as_int(footprint_entry, "connectors")
+            else 0
+        )
         footprint_rows.append(footprint_entry)
     return {
-        "vendor_models": footprint_rows, "group_total": len(footprint_source),
-        "truncated": len(footprint_source) > limit, "limit": limit,
+        "vendor_models": footprint_rows,
+        "group_total": len(footprint_source),
+        "truncated": len(footprint_source) > limit,
+        "limit": limit,
         **totals_of(footprint_rows, ("charge_points", "connectors")),
-        "unknown_groups": sum(1 for r in footprint_rows
-                              if r["vendor"] == "unknown"),
+        "unknown_groups": sum(1 for r in footprint_rows if r["vendor"] == "unknown"),
     }
 
 
@@ -89,30 +106,46 @@ def installed_cohorts(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         " FROM charge_points ip"
         " LEFT JOIN connectors ic ON ic.charge_point_id = ip.id"
         " GROUP BY cohort_year"
-        " ORDER BY cohort_year = 'unknown', cohort_year").fetchall()
+        " ORDER BY cohort_year = 'unknown', cohort_year"
+    ).fetchall()
     cohort_rows: list[Record] = []
     for cohort_row in cohort_source[:limit]:
         cohort_entry = typed_row(
-            cohort_row, ints=("charge_points", "sites", "connectors", "vendors",
-                              "online_points", "faulted_points", "connector_power_kw",
-                              "firmware_versions"),
-            strs=("cohort_year",))
+            cohort_row,
+            ints=(
+                "charge_points",
+                "sites",
+                "connectors",
+                "vendors",
+                "online_points",
+                "faulted_points",
+                "connector_power_kw",
+                "firmware_versions",
+            ),
+            strs=("cohort_year",),
+        )
         cohort_entry["earliest_installed_on"] = cohort_row["earliest_installed_on"]
         cohort_entry["latest_installed_on"] = cohort_row["latest_installed_on"]
         cohort_points = as_int(cohort_entry, "charge_points")
         cohort_entry["online_permille"] = permille_of(
-            as_int(cohort_entry, "online_points"), cohort_points)
+            as_int(cohort_entry, "online_points"), cohort_points
+        )
         cohort_entry["faulted_permille"] = permille_of(
-            as_int(cohort_entry, "faulted_points"), cohort_points)
+            as_int(cohort_entry, "faulted_points"), cohort_points
+        )
         cohort_entry["connectors_per_point_milli"] = average_milli(
-            as_int(cohort_entry, "connectors"), cohort_points)
+            as_int(cohort_entry, "connectors"), cohort_points
+        )
         cohort_rows.append(cohort_entry)
     return {
-        "cohorts": cohort_rows, "cohort_total": len(cohort_source),
-        "truncated": len(cohort_source) > limit, "limit": limit,
+        "cohorts": cohort_rows,
+        "cohort_total": len(cohort_source),
+        "truncated": len(cohort_source) > limit,
+        "limit": limit,
         "charge_points": sum(as_int(r, "charge_points") for r in cohort_rows),
-        "unknown_cohort_points": sum(as_int(r, "charge_points") for r in cohort_rows
-                                     if r["cohort_year"] == "unknown"),
+        "unknown_cohort_points": sum(
+            as_int(r, "charge_points") for r in cohort_rows if r["cohort_year"] == "unknown"
+        ),
         "oldest_cohort": cohort_rows[0]["cohort_year"] if cohort_rows else None,
     }
 
@@ -136,19 +169,23 @@ def grid_bands(conn: sqlite3.Connection) -> Record:
         " COALESCE(SUM(gs.status = 'active'), 0) AS active_sites"
         " FROM sites gs LEFT JOIN charge_points gcp ON gcp.site_id = gs.id"
         " LEFT JOIN connectors gcon ON gcon.charge_point_id = gcp.id"
-        " GROUP BY grid_band").fetchall()
+        " GROUP BY grid_band"
+    ).fetchall()
     grid_site_total = sum(int(r["sites"]) for r in grid_source)
-    grid_rows = band_rows(grid_source, key="grid_band",
-                          labels=("under_100", "100_to_249", "250_to_499", "500_to_999",
-                              "1000_plus"),
-                          ints=("sites", "grid_capacity_kw", "charge_points", "connectors",
-                              "active_sites"))
+    grid_rows = band_rows(
+        grid_source,
+        key="grid_band",
+        labels=("under_100", "100_to_249", "250_to_499", "500_to_999", "1000_plus"),
+        ints=("sites", "grid_capacity_kw", "charge_points", "connectors", "active_sites"),
+    )
     for grid_entry in grid_rows:
         grid_sites = as_int(grid_entry, "sites")
         grid_entry["share_permille"] = permille_of(grid_sites, grid_site_total)
         grid_entry["average_grid_milli_kw"] = average_milli_or_zero(
-            as_int(grid_entry, "grid_capacity_kw"), grid_sites)
+            as_int(grid_entry, "grid_capacity_kw"), grid_sites
+        )
     return {
-        "bands": grid_rows, "sites": grid_site_total,
+        "bands": grid_rows,
+        "sites": grid_site_total,
         **totals_of(grid_rows, ("grid_capacity_kw", "charge_points", "connectors")),
     }

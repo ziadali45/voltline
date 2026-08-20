@@ -29,31 +29,52 @@ def api_key_posture(conn: sqlite3.Connection, today: date) -> Record:
         " AND substr(ak.expires_at, 1, 10) < ?), 0) AS expired_by_date,"
         " COALESCE(SUM(ak.last_used_at IS NULL), 0) AS never_used"
         " FROM api_keys ak GROUP BY ak.status ORDER BY ak.status",
-        (today.isoformat(),)).fetchall()
+        (today.isoformat(),),
+    ).fetchall()
     horizon = conn.execute(
         "SELECT COUNT(*) AS expiring_30d FROM api_keys"
         " WHERE status = 'active' AND expires_at IS NOT NULL"
         " AND substr(expires_at, 1, 10) >= ?"
         " AND substr(expires_at, 1, 10) <= date(?, '+30 days')",
-        (today.isoformat(), today.isoformat())).fetchone()
+        (today.isoformat(), today.isoformat()),
+    ).fetchone()
     posture_rows: list[Record] = []
     for row in posture_source:
-        entry = typed_row(row, ints=("keys", "customers", "read_keys",
-                                     "charge_keys", "admin_keys",
-                                     "never_expires", "expired_by_date",
-                                     "never_used"), strs=("status",))
+        entry = typed_row(
+            row,
+            ints=(
+                "keys",
+                "customers",
+                "read_keys",
+                "charge_keys",
+                "admin_keys",
+                "never_expires",
+                "expired_by_date",
+                "never_used",
+            ),
+            strs=("status",),
+        )
         posture_rows.append(entry)
     for label in ("active", "revoked", "expired"):
         if all(r["status"] != label for r in posture_rows):
-            posture_rows.append({
-                "status": label, "keys": 0, "customers": 0, "read_keys": 0,
-                "charge_keys": 0, "admin_keys": 0, "never_expires": 0,
-                "expired_by_date": 0, "never_used": 0})
+            posture_rows.append(
+                {
+                    "status": label,
+                    "keys": 0,
+                    "customers": 0,
+                    "read_keys": 0,
+                    "charge_keys": 0,
+                    "admin_keys": 0,
+                    "never_expires": 0,
+                    "expired_by_date": 0,
+                    "never_used": 0,
+                }
+            )
     return {
-        "today": today.isoformat(), "statuses": posture_rows,
+        "today": today.isoformat(),
+        "statuses": posture_rows,
         "keys": sum(as_int(r, "keys") for r in posture_rows),
-        "active_keys": sum(as_int(r, "keys") for r in posture_rows
-                           if r["status"] == "active"),
+        "active_keys": sum(as_int(r, "keys") for r in posture_rows if r["status"] == "active"),
         "expiring_within_30d": int(horizon["expiring_30d"]),
         "never_used": sum(as_int(r, "never_used") for r in posture_rows),
     }
@@ -76,23 +97,25 @@ def balance_bands(conn: sqlite3.Connection) -> Record:
         " COALESCE(SUM(bc.balance_cents), 0) AS balance_cents,"
         " COALESCE(SUM(bc.credit_limit_cents), 0) AS credit_limit_cents,"
         " COALESCE(SUM(bc.status = 'suspended'), 0) AS suspended"
-        " FROM customers bc GROUP BY balance_band").fetchall()
+        " FROM customers bc GROUP BY balance_band"
+    ).fetchall()
     balance_total = sum(int(r["customers"]) for r in balance_source)
-    balance_entries = band_rows(balance_source, key="balance_band",
-                                labels=("in_credit", "under_half", "half_to_limit",
-                                    "over_limit"),
-                                ints=("customers", "balance_cents", "credit_limit_cents",
-                                    "suspended"))
+    balance_entries = band_rows(
+        balance_source,
+        key="balance_band",
+        labels=("in_credit", "under_half", "half_to_limit", "over_limit"),
+        ints=("customers", "balance_cents", "credit_limit_cents", "suspended"),
+    )
     for balance_entry in balance_entries:
         balance_customers = as_int(balance_entry, "customers")
-        balance_entry["share_permille"] = permille_of(
-            balance_customers, balance_total)
+        balance_entry["share_permille"] = permille_of(balance_customers, balance_total)
         balance_entry["average_balance_milli_cents"] = average_milli_or_zero(
-            as_int(balance_entry, "balance_cents"), balance_customers)
+            as_int(balance_entry, "balance_cents"), balance_customers
+        )
     return {
-        "bands": balance_entries, "customers": balance_total,
-        **common.totals_of(balance_entries, ("balance_cents", "credit_limit_cents",
-                                          "suspended")),
+        "bands": balance_entries,
+        "customers": balance_total,
+        **common.totals_of(balance_entries, ("balance_cents", "credit_limit_cents", "suspended")),
     }
 
 
@@ -117,21 +140,32 @@ def api_key_expiry(conn: sqlite3.Connection, today: date) -> Record:
         " COALESCE(SUM(ak.last_used_at IS NOT NULL), 0) AS used_keys,"
         " COALESCE(SUM(ak.scopes LIKE '%admin%'), 0) AS admin_keys"
         " FROM api_keys ak WHERE ak.status = 'active' GROUP BY expiry_band",
-        (expiry_stamp, expiry_stamp, expiry_stamp, expiry_stamp)).fetchall()
+        (expiry_stamp, expiry_stamp, expiry_stamp, expiry_stamp),
+    ).fetchall()
     status_row = conn.execute(
         "SELECT COALESCE(SUM(ak2.status = 'revoked'), 0) AS revoked,"
         " COALESCE(SUM(ak2.status = 'expired'), 0) AS expired"
-        " FROM api_keys ak2").fetchone()
+        " FROM api_keys ak2"
+    ).fetchone()
     expiry_total = sum(int(r["keys"]) for r in expiry_source)
-    expiry_entries = band_rows(expiry_source, key="expiry_band",
-                               labels=("past_expiry", "within_7_days", "8_to_30_days",
-                                   "31_to_90_days", "over_90_days", "no_expiry"),
-                               ints=("keys", "customers", "used_keys", "admin_keys"))
+    expiry_entries = band_rows(
+        expiry_source,
+        key="expiry_band",
+        labels=(
+            "past_expiry",
+            "within_7_days",
+            "8_to_30_days",
+            "31_to_90_days",
+            "over_90_days",
+            "no_expiry",
+        ),
+        ints=("keys", "customers", "used_keys", "admin_keys"),
+    )
     for expiry_entry in expiry_entries:
-        expiry_entry["share_permille"] = permille_of(
-            as_int(expiry_entry, "keys"), expiry_total)
+        expiry_entry["share_permille"] = permille_of(as_int(expiry_entry, "keys"), expiry_total)
     return {
-        "as_of": expiry_stamp, "bands": expiry_entries,
+        "as_of": expiry_stamp,
+        "bands": expiry_entries,
         "active_keys": expiry_total,
         "revoked_keys": int(status_row["revoked"]),
         "expired_keys": int(status_row["expired"]),

@@ -28,9 +28,7 @@ def test_every_reference_targets_a_known_entity() -> None:
 
 
 def test_hidden_fields_are_protected() -> None:
-    hidden = [
-        (e.name, f.name) for e in ENTITIES for f in e.fields if f.hidden
-    ]
+    hidden = [(e.name, f.name) for e in ENTITIES for f in e.fields if f.hidden]
     assert hidden == [("api_key", "key_hash")]
     with pytest.raises(ValueError, match="hidden"):
         Field("secret", "text", hidden=True)
@@ -45,17 +43,14 @@ def test_field_declaration_guards() -> None:
         Field("x", "ref")
 
 
-@pytest.mark.parametrize(
-    "name", ["sites", "sessions", "connector_id", "audit_log", "created_at"]
-)
+@pytest.mark.parametrize("name", ["sites", "sessions", "connector_id", "audit_log", "created_at"])
 def test_ident_allows_declared(name: str) -> None:
     assert ident(name) == f'"{name}"'
 
 
 @pytest.mark.parametrize(
     "name",
-    ["sites; DROP TABLE sites", "password", "sqlite_master", "", "site name",
-     "sites--", "1=1"],
+    ["sites; DROP TABLE sites", "password", "sqlite_master", "", "site name", "sites--", "1=1"],
 )
 def test_ident_refuses_undeclared(name: str) -> None:
     with pytest.raises(ValidationError):

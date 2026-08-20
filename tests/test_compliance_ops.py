@@ -15,25 +15,38 @@ from voltline.store import Record, rid
 
 
 def test_compliance_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    check = compliance_ops.record_check( conn, actor=ACTOR, site_id=rid(network["site"]),
-        kind="legionella", result="pass_with_actions",
-        checked_on=date(2026, 12, 10))
+    check = compliance_ops.record_check(
+        conn,
+        actor=ACTOR,
+        site_id=rid(network["site"]),
+        kind="legionella",
+        result="pass_with_actions",
+        checked_on=date(2026, 12, 10),
+    )
     assert check["next_due_on"] == "2027-01-09"
     action = compliance_ops.raise_action(
-        conn, rid(check), actor=ACTOR,
-        description="Flush outlets", due_on=date(2026, 12, 20))
-    compliance_ops.complete_action(
-        conn, rid(action), actor=ACTOR, done_on=date(2026, 12, 18))
+        conn, rid(check), actor=ACTOR, description="Flush outlets", due_on=date(2026, 12, 20)
+    )
+    compliance_ops.complete_action(conn, rid(action), actor=ACTOR, done_on=date(2026, 12, 18))
     report = compliance_ops.compliance_report(conn, *DECEMBER)
     assert report["pass_permille"] == 1000
     assert report["actions_done_permille"] == 1000
 
 
 def test_compliance_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    check = cli_json(db_path, "statutory-check", "record",
-                     "--site-id", str(cli_network["site"]),
-                     "--kind", "fire_alarm", "--result", "pass",
-                     "--checked-on", "2026-12-10")
+    check = cli_json(
+        db_path,
+        "statutory-check",
+        "record",
+        "--site-id",
+        str(cli_network["site"]),
+        "--kind",
+        "fire_alarm",
+        "--result",
+        "pass",
+        "--checked-on",
+        "2026-12-10",
+    )
     assert check["result"] == "pass"
 
 
@@ -61,7 +74,8 @@ def test_compliance_trend_refuses_reversed_period(conn: sqlite3.Connection) -> N
 
 def test_compliance_trend_cli(db_path: Path) -> None:
     compliance_trend_code, compliance_trend_payload, compliance_trend_err = run_json(
-        db_path, "statutory-check", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+        db_path, "statutory-check", "trend", "--from", "2026-12-01", "--to", "2026-12-31"
+    )
     assert compliance_trend_code == 0, compliance_trend_err
     assert isinstance(compliance_trend_payload, dict)
     assert compliance_trend_payload["period_days"] == 31

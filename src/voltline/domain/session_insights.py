@@ -21,9 +21,7 @@ from voltline.store import Record, transaction
 from voltline.timeutil import format_ts, parse_ts, period_bounds, resolve_moment
 
 
-def meter_series(
-    conn: sqlite3.Connection, session_id: int, *, gap_minutes: int = 30
-) -> Record:
+def meter_series(conn: sqlite3.Connection, session_id: int, *, gap_minutes: int = 30) -> Record:
     """One session's meter readings summarised, with telemetry gaps.
 
     A gap is an interval between consecutive readings longer than
@@ -48,8 +46,9 @@ def meter_series(
         if previous is not None:
             minutes = int((moment - previous).total_seconds()) // 60
             if minutes > gap_minutes:
-                gaps.append({"from": format_ts(previous), "to": format_ts(moment),
-                             "minutes": minutes})
+                gaps.append(
+                    {"from": format_ts(previous), "to": format_ts(moment), "minutes": minutes}
+                )
         previous = moment
         if row["power_kw_milli"] is not None:
             peak_power = max(peak_power or 0, int(row["power_kw_milli"]))
@@ -60,17 +59,19 @@ def meter_series(
         last = parse_ts(str(rows[-1]["recorded_at"]))
         span = int((last - first).total_seconds()) // 60
     return {
-        "session_id": session_id, "status": metered_session["status"],
-        "readings": len(rows), "energy_mwh": energy, "span_minutes": span,
+        "session_id": session_id,
+        "status": metered_session["status"],
+        "readings": len(rows),
+        "energy_mwh": energy,
+        "span_minutes": span,
         "peak_power_kw_milli": peak_power,
         "avg_power_kw_milli": round_ratio(energy * 60, span * 1000) if span else 0,
-        "gaps": gaps, "gap_count": len(gaps),
+        "gaps": gaps,
+        "gap_count": len(gaps),
     }
 
 
-def reconcile_sessions(
-    conn: sqlite3.Connection, period_start: date, period_end: date
-) -> Record:
+def reconcile_sessions(conn: sqlite3.Connection, period_start: date, period_end: date) -> Record:
     """Recompute completed-session prices and flag stored mismatches.
 
     A mismatch is a review flag, not proof of error: if a tariff was
@@ -88,35 +89,47 @@ def reconcile_sessions(
     ).fetchall()
     # Tariffs and bands preload once; repricing each session is then
     # pure arithmetic, not a tariff query per completed row.
-    tariffs = {int(checked_row["id"]): dict(checked_row) for checked_row in conn.execute(
-        "SELECT * FROM tariffs ORDER BY id").fetchall()}
-    bands_by_tariff = {tariff_id: tariff_bands(conn, tariff_id)
-                       for tariff_id in tariffs}
+    tariffs = {
+        int(checked_row["id"]): dict(checked_row)
+        for checked_row in conn.execute("SELECT * FROM tariffs ORDER BY id").fetchall()
+    }
+    bands_by_tariff = {tariff_id: tariff_bands(conn, tariff_id) for tariff_id in tariffs}
     price_mismatches: list[Record] = []
     energy_mismatches: list[Record] = []
     for checked_row in rows:
         expected_energy = int(checked_row["end_meter_mwh"]) - int(checked_row["start_meter_mwh"])
         if expected_energy != int(checked_row["energy_mwh"]):
-            energy_mismatches.append({
-                "session_id": int(checked_row["id"]),
-                "stored_energy_mwh": int(checked_row["energy_mwh"]),
-                "expected_energy_mwh": expected_energy,
-            })
+            energy_mismatches.append(
+                {
+                    "session_id": int(checked_row["id"]),
+                    "stored_energy_mwh": int(checked_row["energy_mwh"]),
+                    "expected_energy_mwh": expected_energy,
+                }
+            )
         session_tariff = tariffs[int(checked_row["tariff_id"])]
         checked_bands = bands_by_tariff[int(checked_row["tariff_id"])]
         rate, label = select_band_from(
-            session_tariff, checked_bands, parse_ts(str(checked_row["started_at"])))
-        price = price_for(session_tariff, rate, label, energy_mwh=int(checked_row["energy_mwh"]),
-                          idle_minutes=int(checked_row["idle_minutes"]))
+            session_tariff, checked_bands, parse_ts(str(checked_row["started_at"]))
+        )
+        price = price_for(
+            session_tariff,
+            rate,
+            label,
+            energy_mwh=int(checked_row["energy_mwh"]),
+            idle_minutes=int(checked_row["idle_minutes"]),
+        )
         if price.total_cents != int(checked_row["amount_cents"]):
-            price_mismatches.append({
-                "session_id": int(checked_row["id"]),
-                "stored_amount_cents": int(checked_row["amount_cents"]),
-                "recomputed_amount_cents": price.total_cents,
-                "diff_cents": int(checked_row["amount_cents"]) - price.total_cents,
-            })
+            price_mismatches.append(
+                {
+                    "session_id": int(checked_row["id"]),
+                    "stored_amount_cents": int(checked_row["amount_cents"]),
+                    "recomputed_amount_cents": price.total_cents,
+                    "diff_cents": int(checked_row["amount_cents"]) - price.total_cents,
+                }
+            )
     return {
-        "period": period_pair(period_start, period_end), "checked": len(rows),
+        "period": period_pair(period_start, period_end),
+        "checked": len(rows),
         "price_mismatches": price_mismatches,
         "energy_mismatches": energy_mismatches,
         "clean": not price_mismatches and not energy_mismatches,
@@ -124,7 +137,10 @@ def reconcile_sessions(
 
 
 def sweep_stuck_sessions(
-    conn: sqlite3.Connection, *, actor: str, moment: datetime | None = None,
+    conn: sqlite3.Connection,
+    *,
+    actor: str,
+    moment: datetime | None = None,
     max_hours: int = 24,
 ) -> Record:
     """Fault active sessions started more than ``max_hours`` ago.
@@ -136,26 +152,21 @@ def sweep_stuck_sessions(
     end meter was ever reported. The whole sweep is one transaction.
     """
     if not 1 <= max_hours <= 720:
-        raise ValidationError("max hours must be between 1 and 720",
-                              code="bad_max_hours")
+        raise ValidationError("max hours must be between 1 and 720", code="bad_max_hours")
     now = resolve_moment(moment)
     cutoff = format_ts(now - timedelta(hours=max_hours))
     with transaction(conn):
         rows = conn.execute(
-            "SELECT id FROM sessions WHERE status = 'active'"
-            " AND started_at < ? ORDER BY id",
+            "SELECT id FROM sessions WHERE status = 'active' AND started_at < ? ORDER BY id",
             (cutoff,),
         ).fetchall()
         faulted = [int(row["id"]) for row in rows]
         for session_id in faulted:
             fault_session(conn, session_id, actor=actor)
-    return {"faulted": faulted, "count": len(faulted), "cutoff": cutoff,
-            "max_hours": max_hours}
+    return {"faulted": faulted, "count": len(faulted), "cutoff": cutoff, "max_hours": max_hours}
 
 
-def idle_analysis(
-    conn: sqlite3.Connection, period_start: date, period_end: date
-) -> Record:
+def idle_analysis(conn: sqlite3.Connection, period_start: date, period_end: date) -> Record:
     """How much completed-session time was idle, overall and per tariff.
 
     Idle minutes are the recorded post-charge dwell; the share with
@@ -168,26 +179,33 @@ def idle_analysis(
         " SUM(CASE WHEN idle_minutes > 0 THEN 1 ELSE 0 END) AS with_idle,"
         " COALESCE(SUM(idle_minutes), 0) AS idle_minutes,"
         " COALESCE(MAX(idle_minutes), 0) AS max_idle"
-        " FROM sessions WHERE status = 'completed'" " AND ended_at >= ? AND ended_at < ?",
-        period_bounds(period_start, period_end)).fetchone()
+        " FROM sessions WHERE status = 'completed'"
+        " AND ended_at >= ? AND ended_at < ?",
+        period_bounds(period_start, period_end),
+    ).fetchone()
     sessions = int(total["sessions"])
     with_idle = int(total["with_idle"] or 0)
     by_tariff = [
-        dict(row) for row in conn.execute(
+        dict(row)
+        for row in conn.execute(
             "SELECT t.id AS tariff_id, t.name AS tariff_name,"
             " COUNT(s.id) AS sessions, SUM(s.idle_minutes) AS idle_minutes,"
             " SUM(CASE WHEN s.idle_minutes > 0 THEN 1 ELSE 0 END) AS with_idle"
             " FROM tariffs t JOIN sessions s ON s.tariff_id = t.id"
             " AND s.status = 'completed' AND s.ended_at >= ? AND s.ended_at < ?"
             " GROUP BY t.id, t.name ORDER BY idle_minutes DESC, t.id",
-            period_bounds(period_start, period_end)).fetchall()
+            period_bounds(period_start, period_end),
+        ).fetchall()
     ]
     return {
-        "period": period_pair(period_start, period_end), "sessions": sessions,
+        "period": period_pair(period_start, period_end),
+        "sessions": sessions,
         "with_idle": with_idle,
         "with_idle_permille": permille_of(with_idle, sessions),
         "idle_minutes": int(total["idle_minutes"]),
-        "avg_idle_minutes_milli": average_milli(
-            int(total["idle_minutes"]), sessions) if sessions else 0,
-        "max_idle_minutes": int(total["max_idle"]), "by_tariff": by_tariff,
+        "avg_idle_minutes_milli": average_milli(int(total["idle_minutes"]), sessions)
+        if sessions
+        else 0,
+        "max_idle_minutes": int(total["max_idle"]),
+        "by_tariff": by_tariff,
     }

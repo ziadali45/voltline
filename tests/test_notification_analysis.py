@@ -11,13 +11,12 @@ from voltline.store import Record, rid
 
 def test_notification_channel_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     sent_note = queued_notification(
-        conn, network, "email", "session_complete",
-        payload_summary="20 kWh delivered")
+        conn, network, "email", "session_complete", payload_summary="20 kWh delivered"
+    )
     campaigns.mark_notification(conn, rid(sent_note), "sent", actor=ACTOR)
     failed_note = queued_notification(conn, network, "email", "fault_alert")
     campaigns.mark_notification(conn, rid(failed_note), "failed", actor=ACTOR)
-    queued_notification(conn, network, "sms", "session_complete",
-                        payload_summary="20 kWh by sms")
+    queued_notification(conn, network, "sms", "session_complete", payload_summary="20 kWh by sms")
     channel_report = notification_analysis.channel_mix(conn)
     channel_by_name = {row["channel"]: row for row in channel_report["channels"]}
     assert channel_by_name["email"]["notifications"] == 2
@@ -31,14 +30,40 @@ def test_notification_channel_mix(conn: sqlite3.Connection, network: dict[str, R
 
 def test_template_outcomes(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     template_customer = rid(network["customer"])
-    make(conn, "notification", customer_id=template_customer, channel="email",
-         template="invoice_ready", status="failed", payload_summary="Invoice 9")
-    make(conn, "notification", customer_id=template_customer, channel="sms",
-         template="invoice_ready", status="sent")
-    make(conn, "notification", customer_id=template_customer, channel="push",
-         template="invoice_ready", status="queued")
-    make(conn, "notification", status="sent", customer_id=template_customer,
-         channel="email", template="welcome", payload_summary="Welcome aboard")
+    make(
+        conn,
+        "notification",
+        customer_id=template_customer,
+        channel="email",
+        template="invoice_ready",
+        status="failed",
+        payload_summary="Invoice 9",
+    )
+    make(
+        conn,
+        "notification",
+        customer_id=template_customer,
+        channel="sms",
+        template="invoice_ready",
+        status="sent",
+    )
+    make(
+        conn,
+        "notification",
+        customer_id=template_customer,
+        channel="push",
+        template="invoice_ready",
+        status="queued",
+    )
+    make(
+        conn,
+        "notification",
+        status="sent",
+        customer_id=template_customer,
+        channel="email",
+        template="welcome",
+        payload_summary="Welcome aboard",
+    )
     template_report = notification_analysis.template_outcomes(conn)
     template_lead = template_report["templates"][0]
     assert template_lead["template"] == "invoice_ready"
@@ -53,12 +78,30 @@ def test_template_outcomes(conn: sqlite3.Connection, network: dict[str, Record])
 def test_customer_pressure(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     pressure_customer = rid(network["customer"])
     quiet_customer = make(conn, "customer", name="Quiet Pressure")
-    make(conn, "notification", customer_id=pressure_customer, channel="email",
-         template="pressure_queued", status="queued")
-    make(conn, "notification", status="sent", customer_id=pressure_customer,
-         channel="sms", template="pressure_sent")
-    make(conn, "notification", status="failed", customer_id=pressure_customer,
-         channel="push", template="pressure_failed")
+    make(
+        conn,
+        "notification",
+        customer_id=pressure_customer,
+        channel="email",
+        template="pressure_queued",
+        status="queued",
+    )
+    make(
+        conn,
+        "notification",
+        status="sent",
+        customer_id=pressure_customer,
+        channel="sms",
+        template="pressure_sent",
+    )
+    make(
+        conn,
+        "notification",
+        status="failed",
+        customer_id=pressure_customer,
+        channel="push",
+        template="pressure_failed",
+    )
     pressure_report = notification_analysis.customer_pressure(conn)
     pressure_lead = pressure_report["customers"][0]
     assert pressure_lead["customer_id"] == pressure_customer
@@ -73,14 +116,39 @@ def test_customer_pressure(conn: sqlite3.Connection, network: dict[str, Record])
 def test_retry_candidates(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     retry_customer = rid(network["customer"])
     retry_other = make(conn, "customer", name="Retry Other")
-    make(conn, "notification", customer_id=retry_customer, channel="email",
-         template="retry_invoice", status="failed", payload_summary="Invoice 3")
-    make(conn, "notification", status="failed", customer_id=retry_customer,
-         channel="email", template="retry_fault")
-    make(conn, "notification", template="retry_queued", status="queued",
-         customer_id=retry_customer, channel="email")
-    make(conn, "notification", customer_id=rid(retry_other), channel="sms",
-         template="retry_sms", status="failed")
+    make(
+        conn,
+        "notification",
+        customer_id=retry_customer,
+        channel="email",
+        template="retry_invoice",
+        status="failed",
+        payload_summary="Invoice 3",
+    )
+    make(
+        conn,
+        "notification",
+        status="failed",
+        customer_id=retry_customer,
+        channel="email",
+        template="retry_fault",
+    )
+    make(
+        conn,
+        "notification",
+        template="retry_queued",
+        status="queued",
+        customer_id=retry_customer,
+        channel="email",
+    )
+    make(
+        conn,
+        "notification",
+        customer_id=rid(retry_other),
+        channel="sms",
+        template="retry_sms",
+        status="failed",
+    )
     retry_report = notification_delivery.retry_candidates(conn)
     retry_lead = retry_report["retry_groups"][0]
     assert retry_lead["customer_id"] == retry_customer
@@ -94,14 +162,40 @@ def test_retry_candidates(conn: sqlite3.Connection, network: dict[str, Record]) 
 
 def test_payload_coverage(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     coverage_customer = rid(network["customer"])
-    make(conn, "notification", customer_id=coverage_customer, channel="email",
-         template="coverage_invoice", status="queued")
-    make(conn, "notification", status="sent", customer_id=coverage_customer,
-         channel="email", template="coverage_invoice", payload_summary="Invoice 7")
-    make(conn, "notification", customer_id=coverage_customer, channel="sms",
-         template="coverage_invoice", status="queued", payload_summary="Invoice 7 sms")
-    make(conn, "notification", customer_id=coverage_customer, channel="push",
-         template="coverage_welcome", status="failed")
+    make(
+        conn,
+        "notification",
+        customer_id=coverage_customer,
+        channel="email",
+        template="coverage_invoice",
+        status="queued",
+    )
+    make(
+        conn,
+        "notification",
+        status="sent",
+        customer_id=coverage_customer,
+        channel="email",
+        template="coverage_invoice",
+        payload_summary="Invoice 7",
+    )
+    make(
+        conn,
+        "notification",
+        customer_id=coverage_customer,
+        channel="sms",
+        template="coverage_invoice",
+        status="queued",
+        payload_summary="Invoice 7 sms",
+    )
+    make(
+        conn,
+        "notification",
+        customer_id=coverage_customer,
+        channel="push",
+        template="coverage_welcome",
+        status="failed",
+    )
     coverage_report = notification_delivery.payload_coverage(conn)
     coverage_lead = coverage_report["template_channels"][0]
     assert coverage_lead["template"] == "coverage_invoice"

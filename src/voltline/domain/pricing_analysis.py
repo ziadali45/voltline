@@ -18,8 +18,9 @@ from voltline.store import Record
 from voltline.timeutil import period_bounds
 
 
-def fee_composition(conn: sqlite3.Connection, fee_start: date,
-                    fee_end: date, *, limit: int = 20) -> Record:
+def fee_composition(
+    conn: sqlite3.Connection, fee_start: date, fee_end: date, *, limit: int = 20
+) -> Record:
     """Session/idle fee share of completed money, per tariff.
 
     Fees are recomputed from tariff terms (billable idle is minutes
@@ -40,26 +41,39 @@ def fee_composition(conn: sqlite3.Connection, fee_start: date,
         " * ft.idle_fee_cents_per_min END), 0) AS idle_fee_cents"
         " FROM tariffs ft LEFT JOIN sessions fs ON fs.tariff_id = ft.id"
         " AND fs.status = 'completed' AND fs.ended_at >= ? AND fs.ended_at < ?"
-        " GROUP BY ft.id ORDER BY amount_cents DESC, ft.id", fee_bounds).fetchall()
+        " GROUP BY ft.id ORDER BY amount_cents DESC, ft.id",
+        fee_bounds,
+    ).fetchall()
     fee_entries: list[Record] = []
     for fee_row in fee_source[:limit]:
         fee_entry = typed_row(
-            fee_row, ints=("tariff_id", "sessions", "amount_cents", "tax_cents",
-                           "energy_mwh", "session_fee_cents", "idle_fee_cents"),
-            strs=("tariff_name", "currency"))
+            fee_row,
+            ints=(
+                "tariff_id",
+                "sessions",
+                "amount_cents",
+                "tax_cents",
+                "energy_mwh",
+                "session_fee_cents",
+                "idle_fee_cents",
+            ),
+            strs=("tariff_name", "currency"),
+        )
         fee_amount = as_int(fee_entry, "amount_cents")
-        fee_fees = (as_int(fee_entry, "session_fee_cents")
-                    + as_int(fee_entry, "idle_fee_cents"))
+        fee_fees = as_int(fee_entry, "session_fee_cents") + as_int(fee_entry, "idle_fee_cents")
         fee_entry["fee_cents"] = fee_fees
         fee_entry["residual_cents"] = fee_amount - fee_fees - as_int(fee_entry, "tax_cents")
         fee_entry["fee_share_permille"] = permille_of(fee_fees, fee_amount)
         fee_entries.append(fee_entry)
     return {
-        "period": period_pair(fee_start, fee_end), "tariffs": fee_entries,
+        "period": period_pair(fee_start, fee_end),
+        "tariffs": fee_entries,
         "tariff_count": len(fee_source),
-        "truncated": len(fee_source) > limit, "limit": limit,
-        **common.totals_of(fee_entries, ("sessions", "amount_cents", "fee_cents",
-                                         "residual_cents")),
+        "truncated": len(fee_source) > limit,
+        "limit": limit,
+        **common.totals_of(
+            fee_entries, ("sessions", "amount_cents", "fee_cents", "residual_cents")
+        ),
     }
 
 
@@ -79,20 +93,26 @@ def tax_yield(conn: sqlite3.Connection, tax_start: date, tax_end: date) -> Recor
         " COALESCE(SUM(txs.energy_mwh), 0) AS energy_mwh"
         " FROM tariffs txt LEFT JOIN sessions txs ON txs.tariff_id = txt.id"
         " AND txs.status = 'completed' AND txs.ended_at >= ? AND txs.ended_at < ?"
-        " GROUP BY txt.tax_bps ORDER BY txt.tax_bps", tax_bounds).fetchall()
+        " GROUP BY txt.tax_bps ORDER BY txt.tax_bps",
+        tax_bounds,
+    ).fetchall()
     tax_entries: list[Record] = []
     tax_amount_total = rows_sum(tax_source, "amount_cents")
     for tax_row in tax_source:
         tax_entry = typed_row(
-            tax_row, ints=("tax_bps", "tariffs", "sessions", "amount_cents",
-                           "tax_cents", "energy_mwh"))
+            tax_row,
+            ints=("tax_bps", "tariffs", "sessions", "amount_cents", "tax_cents", "energy_mwh"),
+        )
         tax_entry["effective_tax_permille"] = permille_of(
-            as_int(tax_entry, "tax_cents"), as_int(tax_entry, "amount_cents"))
+            as_int(tax_entry, "tax_cents"), as_int(tax_entry, "amount_cents")
+        )
         tax_entry["amount_share_permille"] = permille_of(
-            as_int(tax_entry, "amount_cents"), tax_amount_total)
+            as_int(tax_entry, "amount_cents"), tax_amount_total
+        )
         tax_entries.append(tax_entry)
     return {
-        "period": period_pair(tax_start, tax_end), "rates": tax_entries,
+        "period": period_pair(tax_start, tax_end),
+        "rates": tax_entries,
         **common.totals_of(tax_entries, ("sessions", "amount_cents", "tax_cents")),
     }
 
@@ -114,28 +134,33 @@ def currency_mix(conn: sqlite3.Connection, cur_start: date, cur_end: date) -> Re
         " FROM tariffs ct LEFT JOIN sessions cs2 ON cs2.tariff_id = ct.id"
         " AND cs2.status = 'completed' AND cs2.ended_at >= ? AND cs2.ended_at < ?"
         " GROUP BY ct.currency ORDER BY sessions DESC, ct.currency",
-        cur_bounds).fetchall()
+        cur_bounds,
+    ).fetchall()
     cur_entries: list[Record] = []
     cur_session_total = rows_sum(cur_source, "sessions")
     for cur_row in cur_source:
         cur_entry = typed_row(
-            cur_row, ints=("tariffs", "sessions", "amount_cents", "energy_mwh",
-                           "customers"), strs=("currency",))
+            cur_row,
+            ints=("tariffs", "sessions", "amount_cents", "energy_mwh", "customers"),
+            strs=("currency",),
+        )
         cur_sessions = as_int(cur_entry, "sessions")
         cur_entry["session_share_permille"] = permille_of(cur_sessions, cur_session_total)
         cur_entry["average_amount_milli_cents"] = (
-            average_milli(as_int(cur_entry, "amount_cents"), cur_sessions)
-            if cur_sessions else 0)
+            average_milli(as_int(cur_entry, "amount_cents"), cur_sessions) if cur_sessions else 0
+        )
         cur_entries.append(cur_entry)
     return {
-        "period": period_pair(cur_start, cur_end), "currencies": cur_entries,
+        "period": period_pair(cur_start, cur_end),
+        "currencies": cur_entries,
         "sessions": cur_session_total,
         "currency_note": "amounts per currency, not converted; share is of sessions",
     }
 
 
-def min_charge_profile(conn: sqlite3.Connection, min_start: date,
-                       min_end: date, *, limit: int = 20) -> Record:
+def min_charge_profile(
+    conn: sqlite3.Connection, min_start: date, min_end: date, *, limit: int = 20
+) -> Record:
     """How often the minimum charge is the price drivers actually pay.
 
     A session sits at the minimum when its pre-tax subtotal equals
@@ -154,30 +179,44 @@ def min_charge_profile(conn: sqlite3.Connection, min_start: date,
         " COALESCE(SUM(ms.energy_mwh), 0) AS energy_mwh"
         " FROM tariffs mt LEFT JOIN sessions ms ON ms.tariff_id = mt.id"
         " AND ms.status = 'completed' AND ms.ended_at >= ? AND ms.ended_at < ?"
-        " GROUP BY mt.id ORDER BY at_minimum DESC, mt.id", min_bounds).fetchall()
+        " GROUP BY mt.id ORDER BY at_minimum DESC, mt.id",
+        min_bounds,
+    ).fetchall()
     min_entries: list[Record] = []
     for min_row in min_source[:limit]:
         min_entry = typed_row(
-            min_row, ints=("tariff_id", "min_charge_cents", "sessions",
-                           "at_minimum", "amount_cents", "energy_mwh"), strs=("tariff_name",))
+            min_row,
+            ints=(
+                "tariff_id",
+                "min_charge_cents",
+                "sessions",
+                "at_minimum",
+                "amount_cents",
+                "energy_mwh",
+            ),
+            strs=("tariff_name",),
+        )
         min_sessions = as_int(min_entry, "sessions")
         min_entry["at_minimum_permille"] = permille_of(
-            as_int(min_entry, "at_minimum"), min_sessions)
+            as_int(min_entry, "at_minimum"), min_sessions
+        )
         min_entry["average_amount_milli_cents"] = (
-            average_milli(as_int(min_entry, "amount_cents"), min_sessions)
-            if min_sessions else 0)
+            average_milli(as_int(min_entry, "amount_cents"), min_sessions) if min_sessions else 0
+        )
         min_entries.append(min_entry)
     return {
-        "period": period_pair(min_start, min_end), "tariffs": min_entries,
-        "tariffs_with_minimum": sum(1 for r in min_source
-                                    if int(r["min_charge_cents"])),
-        "truncated": len(min_source) > limit, "limit": limit,
+        "period": period_pair(min_start, min_end),
+        "tariffs": min_entries,
+        "tariffs_with_minimum": sum(1 for r in min_source if int(r["min_charge_cents"])),
+        "truncated": len(min_source) > limit,
+        "limit": limit,
         **common.totals_of(min_entries, ("sessions", "at_minimum", "amount_cents")),
     }
 
 
-def idle_fee_yield(conn: sqlite3.Connection, idle_start: date,
-                   idle_end: date, *, limit: int = 20) -> Record:
+def idle_fee_yield(
+    conn: sqlite3.Connection, idle_start: date, idle_end: date, *, limit: int = 20
+) -> Record:
     """Idle dwell and the fee it earned, per tariff.
 
     Billable minutes are dwell past the tariff grace; the fee is
@@ -198,32 +237,49 @@ def idle_fee_yield(conn: sqlite3.Connection, idle_start: date,
         " COALESCE(SUM(is2.amount_cents), 0) AS amount_cents"
         " FROM tariffs it LEFT JOIN sessions is2 ON is2.tariff_id = it.id"
         " AND is2.status = 'completed' AND is2.ended_at >= ? AND is2.ended_at < ?"
-        " GROUP BY it.id ORDER BY idle_minutes DESC, it.id", idle_bounds).fetchall()
+        " GROUP BY it.id ORDER BY idle_minutes DESC, it.id",
+        idle_bounds,
+    ).fetchall()
     idle_entries: list[Record] = []
     for idle_row in idle_source[:limit]:
         idle_entry = typed_row(
-            idle_row, ints=("tariff_id", "idle_fee_cents_per_min", "idle_grace_min",
-                            "sessions", "idle_sessions", "idle_minutes",
-                            "billable_minutes", "amount_cents"), strs=("tariff_name",))
-        idle_cents = (as_int(idle_entry, "billable_minutes")
-                      * as_int(idle_entry, "idle_fee_cents_per_min"))
+            idle_row,
+            ints=(
+                "tariff_id",
+                "idle_fee_cents_per_min",
+                "idle_grace_min",
+                "sessions",
+                "idle_sessions",
+                "idle_minutes",
+                "billable_minutes",
+                "amount_cents",
+            ),
+            strs=("tariff_name",),
+        )
+        idle_cents = as_int(idle_entry, "billable_minutes") * as_int(
+            idle_entry, "idle_fee_cents_per_min"
+        )
         idle_entry["idle_fee_cents"] = idle_cents
         idle_entry["idle_share_permille"] = permille_of(
-            idle_cents, as_int(idle_entry, "amount_cents"))
+            idle_cents, as_int(idle_entry, "amount_cents")
+        )
         idle_sessions = as_int(idle_entry, "sessions")
         idle_entry["idle_session_permille"] = permille_of(
-            as_int(idle_entry, "idle_sessions"), idle_sessions)
+            as_int(idle_entry, "idle_sessions"), idle_sessions
+        )
         idle_entries.append(idle_entry)
     return {
-        "period": period_pair(idle_start, idle_end), "tariffs": idle_entries,
-        "truncated": len(idle_source) > limit, "limit": limit,
-        **common.totals_of(idle_entries, ("sessions", "idle_minutes",
-                                          "billable_minutes", "idle_fee_cents")),
+        "period": period_pair(idle_start, idle_end),
+        "tariffs": idle_entries,
+        "truncated": len(idle_source) > limit,
+        "limit": limit,
+        **common.totals_of(
+            idle_entries, ("sessions", "idle_minutes", "billable_minutes", "idle_fee_cents")
+        ),
     }
 
 
-def session_fee_bands(conn: sqlite3.Connection, sfee_start: date,
-                      sfee_end: date) -> Record:
+def session_fee_bands(conn: sqlite3.Connection, sfee_start: date, sfee_end: date) -> Record:
     """Tariffs by fixed session-fee band, completed use beside.
 
     A high session fee with no completed sessions is catalogue
@@ -247,21 +303,35 @@ def session_fee_bands(conn: sqlite3.Connection, sfee_start: date,
         " AND sr.status = 'completed' AND sr.ended_at >= ?"
         " AND sr.ended_at < ?)), 0) AS revenue_cents"
         " FROM tariffs tf GROUP BY band",
-        (*sfee_bounds, *sfee_bounds)).fetchall()
+        (*sfee_bounds, *sfee_bounds),
+    ).fetchall()
     sfee_total = rows_sum(sfee_source, "tariffs")
-    sfee_rows = band_rows(sfee_source, key="band", labels=("free", "low", "standard", "premium"),
-                          ints=("tariffs", "active_tariffs", "rate_total", "idle_fee_total",
-                              "sessions", "revenue_cents"))
+    sfee_rows = band_rows(
+        sfee_source,
+        key="band",
+        labels=("free", "low", "standard", "premium"),
+        ints=(
+            "tariffs",
+            "active_tariffs",
+            "rate_total",
+            "idle_fee_total",
+            "sessions",
+            "revenue_cents",
+        ),
+    )
     for sfee_entry in sfee_rows:
         sfee_count = as_int(sfee_entry, "tariffs")
         sfee_entry["share_permille"] = permille_of(sfee_count, sfee_total)
         sfee_entry["average_rate_milli_cents"] = average_milli_or_zero(
-            as_int(sfee_entry, "rate_total"), sfee_count)
+            as_int(sfee_entry, "rate_total"), sfee_count
+        )
         sfee_entry["average_idle_milli_cents"] = average_milli_or_zero(
-            as_int(sfee_entry, "idle_fee_total"), sfee_count)
+            as_int(sfee_entry, "idle_fee_total"), sfee_count
+        )
         del sfee_entry["rate_total"], sfee_entry["idle_fee_total"]
     return {
-        "period": period_pair(sfee_start, sfee_end), "bands": sfee_rows,
+        "period": period_pair(sfee_start, sfee_end),
+        "bands": sfee_rows,
         "tariffs": sfee_total,
         **common.totals_of(sfee_rows, ("active_tariffs", "sessions", "revenue_cents")),
     }

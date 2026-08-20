@@ -27,7 +27,9 @@ def fault_severity_source_matrix(conn: sqlite3.Connection, start: date, end: dat
     driver complaint about the same fault. Severity rows carry the
     source split so triage can trust the right channel first.
     """
-    return period_bands(conn, "SELECT svf.severity AS severity, COUNT(*) AS faults, "
+    return period_bands(
+        conn,
+        "SELECT svf.severity AS severity, COUNT(*) AS faults, "
         "COALESCE(SUM(svf.source = 'telemetry'), 0) AS telemetry, COALESCE(SUM(svf.source = "
         "'customer'), 0) AS customer, COALESCE(SUM(svf.source = 'operator'), 0) AS "
         "operator, COALESCE(SUM(svf.source = 'inspection'), 0) AS inspection, "
@@ -37,13 +39,29 @@ def fault_severity_source_matrix(conn: sqlite3.Connection, start: date, end: dat
         "COUNT(DISTINCT svf.connector_id) AS connectors FROM faults svf WHERE "
         "svf.reported_at >= ? AND svf.reported_at < ? GROUP BY severity ORDER BY faults "
         "DESC, severity",
-        start, end, rows_key="severities", key="severity",
-        labels=FAULT_SEVERITIES, totals=("faults", "telemetry", "customer", "open_faults"),
-        ints=("faults", "telemetry", "customer", "operator", "inspection",
-        "open_faults", "resolved_faults", "charge_points", "connectors"),
-        derived=(("telemetry_permille", "permille", "telemetry", "faults"),
-        ("open_permille", "permille", "open_faults", "faults"),
-        ("fault_share_permille", "share", "faults", "faults")))
+        start,
+        end,
+        rows_key="severities",
+        key="severity",
+        labels=FAULT_SEVERITIES,
+        totals=("faults", "telemetry", "customer", "open_faults"),
+        ints=(
+            "faults",
+            "telemetry",
+            "customer",
+            "operator",
+            "inspection",
+            "open_faults",
+            "resolved_faults",
+            "charge_points",
+            "connectors",
+        ),
+        derived=(
+            ("telemetry_permille", "permille", "telemetry", "faults"),
+            ("open_permille", "permille", "open_faults", "faults"),
+            ("fault_share_permille", "share", "faults", "faults"),
+        ),
+    )
 
 
 def maintenance_estimate_band_outcomes(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -53,7 +71,9 @@ def maintenance_estimate_band_outcomes(conn: sqlite3.Connection, start: date, en
     unestimated jobs overrun by definition. Outcomes by estimate band,
     no-estimate apart, shows where estimating discipline pays.
     """
-    return period_bands(conn, "SELECT CASE WHEN ebj.estimated_cost_cents = 0 THEN "
+    return period_bands(
+        conn,
+        "SELECT CASE WHEN ebj.estimated_cost_cents = 0 THEN "
         "'no_estimate' WHEN ebj.estimated_cost_cents < 5000 THEN 'under_50' WHEN "
         "ebj.estimated_cost_cents < 20000 THEN '50_to_199' ELSE '200_plus' END AS "
         "estimate_band, COUNT(*) AS jobs, COALESCE(SUM(ebj.status = 'completed'), 0) AS "
@@ -66,13 +86,29 @@ def maintenance_estimate_band_outcomes(conn: sqlite3.Connection, start: date, en
         "FROM maintenance_jobs ebj LEFT JOIN faults ebf ON ebf.id = ebj.fault_id WHERE "
         "ebj.scheduled_for >= substr(?, 1, 10) AND ebj.scheduled_for < substr(?, 1, 10) "
         "GROUP BY estimate_band ORDER BY jobs DESC, estimate_band",
-        start, end, rows_key="bands", key="estimate_band", labels=("no_estimate",
-        "under_50", "50_to_199", "200_plus"), totals=("jobs", "completed", "estimated_cents",
-        "actual_cents"), ints=("jobs", "completed", "scheduled",
-        "cancelled", "estimated_cents", "actual_cents", "fault_linked", "severe_linked",
-        "technicians"), derived=(("completion_permille", "permille", "completed", "jobs"),
-        ("actual_vs_estimate_permille", "permille", "actual_cents", "estimated_cents"),
-        ("fault_linked_permille", "permille", "fault_linked", "jobs")))
+        start,
+        end,
+        rows_key="bands",
+        key="estimate_band",
+        labels=("no_estimate", "under_50", "50_to_199", "200_plus"),
+        totals=("jobs", "completed", "estimated_cents", "actual_cents"),
+        ints=(
+            "jobs",
+            "completed",
+            "scheduled",
+            "cancelled",
+            "estimated_cents",
+            "actual_cents",
+            "fault_linked",
+            "severe_linked",
+            "technicians",
+        ),
+        derived=(
+            ("completion_permille", "permille", "completed", "jobs"),
+            ("actual_vs_estimate_permille", "permille", "actual_cents", "estimated_cents"),
+            ("fault_linked_permille", "permille", "fault_linked", "jobs"),
+        ),
+    )
 
 
 def campaign_status_version_targets(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -83,7 +119,9 @@ def campaign_status_version_targets(conn: sqlite3.Connection, start: date, end: 
     dominates the risk. Status rows carry that spread beside target
     outcomes.
     """
-    return period_bands(conn, "SELECT cvc2.status AS campaign_status, COUNT(DISTINCT cvc2.id) "
+    return period_bands(
+        conn,
+        "SELECT cvc2.status AS campaign_status, COUNT(DISTINCT cvc2.id) "
         "AS campaigns, COUNT(cvt.id) AS targets, COALESCE(SUM(cvt.status = 'pending'), 0) "
         "AS pending, COALESCE(SUM(cvt.status = 'updating'), 0) AS updating, "
         "COALESCE(SUM(cvt.status = 'updated'), 0) AS updated, COALESCE(SUM(cvt.status = "
@@ -93,13 +131,29 @@ def campaign_status_version_targets(conn: sqlite3.Connection, start: date, end: 
         "LEFT JOIN campaign_targets cvt ON cvt.campaign_id = cvc2.id WHERE "
         "cvc2.scheduled_for >= substr(?, 1, 10) AND cvc2.scheduled_for < substr(?, 1, 10) "
         "GROUP BY campaign_status ORDER BY campaigns DESC, campaign_status",
-        start, end, rows_key="statuses", key="campaign_status",
-        labels=CAMPAIGN_STATUSES, totals=("campaigns", "targets", "updated", "failed"),
-        ints=("campaigns", "targets", "pending", "updating", "updated",
-        "failed", "rolled_back_targets", "versions", "charge_points"),
-        derived=(("updated_permille", "permille", "updated", "targets"),
-        ("failure_permille", "permille", "failed", "targets"),
-        ("targets_per_campaign_milli", "avg_milli", "targets", "campaigns")))
+        start,
+        end,
+        rows_key="statuses",
+        key="campaign_status",
+        labels=CAMPAIGN_STATUSES,
+        totals=("campaigns", "targets", "updated", "failed"),
+        ints=(
+            "campaigns",
+            "targets",
+            "pending",
+            "updating",
+            "updated",
+            "failed",
+            "rolled_back_targets",
+            "versions",
+            "charge_points",
+        ),
+        derived=(
+            ("updated_permille", "permille", "updated", "targets"),
+            ("failure_permille", "permille", "failed", "targets"),
+            ("targets_per_campaign_milli", "avg_milli", "targets", "campaigns"),
+        ),
+    )
 
 
 def notification_template_channel_status(conn: sqlite3.Connection) -> Record:
@@ -109,7 +163,9 @@ def notification_template_channel_status(conn: sqlite3.Connection) -> Record:
     each time. Template rows carry the channel split beside delivery
     outcomes so the failing route is named.
     """
-    return label_report(conn, "SELECT tcn.template AS template, COUNT(*) AS notifications, "
+    return label_report(
+        conn,
+        "SELECT tcn.template AS template, COUNT(*) AS notifications, "
         "COALESCE(SUM(tcn.status = 'sent'), 0) AS sent, COALESCE(SUM(tcn.status = "
         "'failed'), 0) AS failed, COALESCE(SUM(tcn.status = 'queued'), 0) AS queued, "
         "COUNT(DISTINCT tcn.channel) AS channels, COUNT(DISTINCT tcn.customer_id) AS "
@@ -117,12 +173,26 @@ def notification_template_channel_status(conn: sqlite3.Connection) -> Record:
         "COALESCE(SUM(tcn.channel = 'sms'), 0) AS sms_count, COALESCE(SUM(tcn.channel = "
         "'push'), 0) AS push_count FROM notifications tcn GROUP BY template ORDER BY "
         "notifications DESC, template",
-        rows_key="templates", strs=("template", ), totals=("notifications", "sent", "failed",
-        "queued"), ints=("notifications", "sent", "failed", "queued", "channels", "customers",
-        "email_count", "sms_count", "push_count"),
-        derived=(("sent_permille", "permille", "sent", "notifications"),
-        ("failure_permille", "permille", "failed", "notifications"),
-        ("notifications_per_customer_milli", "avg_milli", "notifications", "customers")))
+        rows_key="templates",
+        strs=("template",),
+        totals=("notifications", "sent", "failed", "queued"),
+        ints=(
+            "notifications",
+            "sent",
+            "failed",
+            "queued",
+            "channels",
+            "customers",
+            "email_count",
+            "sms_count",
+            "push_count",
+        ),
+        derived=(
+            ("sent_permille", "permille", "sent", "notifications"),
+            ("failure_permille", "permille", "failed", "notifications"),
+            ("notifications_per_customer_milli", "avg_milli", "notifications", "customers"),
+        ),
+    )
 
 
 def api_key_scope_band_expiry(conn: sqlite3.Connection, today: date) -> Record:
@@ -132,7 +202,9 @@ def api_key_scope_band_expiry(conn: sqlite3.Connection, today: date) -> Record:
     lapsing breaks operations, a read key breaks a dashboard. Scope
     bands carry expiry exposure from a stated date.
     """
-    return band_report(conn, "SELECT CASE WHEN ska.scopes LIKE '%admin%' THEN 'admin' WHEN "
+    return band_report(
+        conn,
+        "SELECT CASE WHEN ska.scopes LIKE '%admin%' THEN 'admin' WHEN "
         "ska.scopes LIKE '%write%' THEN 'write' ELSE 'read_only' END AS scope_band, "
         "COUNT(*) AS keys, COALESCE(SUM(ska.status = 'active'), 0) AS active, "
         "COALESCE(SUM(ska.status = 'revoked'), 0) AS revoked, COUNT(DISTINCT "
@@ -143,12 +215,28 @@ def api_key_scope_band_expiry(conn: sqlite3.Connection, today: date) -> Record:
         "COALESCE(SUM(ska.expires_at IS NULL), 0) AS no_expiry, "
         "COALESCE(SUM(ska.last_used_at IS NULL), 0) AS never_used FROM api_keys ska GROUP "
         "BY scope_band ORDER BY keys DESC, scope_band",
-        (3 * (today.isoformat(),)), rows_key="bands", key="scope_band", labels=SCOPE_BANDS,
-        totals=("keys", "active", "expiring_within_90", "no_expiry"), today=today, ints=("keys",
-        "active", "revoked", "customers", "expiring_within_90", "expired_by_date", "no_expiry",
-        "never_used"), derived=(("active_permille", "permille", "active", "keys"),
-        ("expiring_permille", "permille", "expiring_within_90", "keys"),
-        ("never_used_permille", "permille", "never_used", "keys")))
+        (3 * (today.isoformat(),)),
+        rows_key="bands",
+        key="scope_band",
+        labels=SCOPE_BANDS,
+        totals=("keys", "active", "expiring_within_90", "no_expiry"),
+        today=today,
+        ints=(
+            "keys",
+            "active",
+            "revoked",
+            "customers",
+            "expiring_within_90",
+            "expired_by_date",
+            "no_expiry",
+            "never_used",
+        ),
+        derived=(
+            ("active_permille", "permille", "active", "keys"),
+            ("expiring_permille", "permille", "expiring_within_90", "keys"),
+            ("never_used_permille", "permille", "never_used", "keys"),
+        ),
+    )
 
 
 def load_event_reason_duration(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -159,7 +247,9 @@ def load_event_reason_duration(conn: sqlite3.Connection, start: date, end: date)
     minutes beside cap size so curtailment is weighed, not just
     counted.
     """
-    return period_bands(conn, "SELECT ldr.reason AS reason, COUNT(*) AS events, "
+    return period_bands(
+        conn,
+        "SELECT ldr.reason AS reason, COUNT(*) AS events, "
         "COALESCE(SUM(ldr.status = 'completed'), 0) AS completed, COALESCE(SUM(ldr.status = "
         "'active'), 0) AS active_events, COALESCE(SUM(ldr.status = 'scheduled'), 0) AS "
         "scheduled, COALESCE(SUM(ldr.cap_kw), 0) AS cap_kw_total, COALESCE(MIN(ldr.cap_kw), "
@@ -169,13 +259,30 @@ def load_event_reason_duration(conn: sqlite3.Connection, start: date, end: date)
         "COALESCE(SUM(lds2.status = 'active'), 0) AS active_site_events FROM load_events "
         "ldr JOIN sites lds2 ON lds2.id = ldr.site_id WHERE ldr.starts_at >= ? AND "
         "ldr.starts_at < ? GROUP BY reason ORDER BY events DESC, reason",
-        start, end, rows_key="reasons", key="reason", labels=LOAD_REASONS,
+        start,
+        end,
+        rows_key="reasons",
+        key="reason",
+        labels=LOAD_REASONS,
         totals=("events", "cap_kw_total", "duration_minutes"),
-        ints=("events", "completed", "active_events", "scheduled", "cap_kw_total", "min_cap_kw",
-        "max_cap_kw", "duration_minutes", "sites", "active_site_events"),
-        derived=(("average_duration_milli_minutes", "avg_milli", "duration_minutes", "events"),
-        ("average_cap_milli_kw", "avg_milli", "cap_kw_total", "events"),
-        ("completion_permille", "permille", "completed", "events")))
+        ints=(
+            "events",
+            "completed",
+            "active_events",
+            "scheduled",
+            "cap_kw_total",
+            "min_cap_kw",
+            "max_cap_kw",
+            "duration_minutes",
+            "sites",
+            "active_site_events",
+        ),
+        derived=(
+            ("average_duration_milli_minutes", "avg_milli", "duration_minutes", "events"),
+            ("average_cap_milli_kw", "avg_milli", "cap_kw_total", "events"),
+            ("completion_permille", "permille", "completed", "events"),
+        ),
+    )
 
 
 def fault_maintenance_response_band_outcomes(
@@ -189,7 +296,9 @@ def fault_maintenance_response_band_outcomes(
     jobless faults kept apart — shows whether response speed tracks
     severity and resolution rather than merely job volume.
     """
-    return period_bands(conn, "SELECT CASE WHEN qresp.fault_id IS NULL THEN 'no_job' WHEN "
+    return period_bands(
+        conn,
+        "SELECT CASE WHEN qresp.fault_id IS NULL THEN 'no_job' WHEN "
         "julianday(qresp.first_scheduled_for) - julianday(substr(qrf.reported_at, 1, 10)) "
         "<= 1 THEN 'by_next_day' WHEN julianday(qresp.first_scheduled_for) - julianday(substr("
         "qrf.reported_at, 1, 10)) <= 3 THEN '2_to_3_days' WHEN julianday("
@@ -209,19 +318,33 @@ def fault_maintenance_response_band_outcomes(
         "WHERE qrj.fault_id IS NOT NULL GROUP BY qrj.fault_id) qresp ON qresp.fault_id = "
         "qrf.id WHERE qrf.reported_at >= ? AND qrf.reported_at < ? GROUP BY response_band "
         "ORDER BY faults DESC, response_band",
-        start, end, rows_key="bands", key="response_band", labels=("no_job", "by_next_day",
-        "2_to_3_days", "4_to_7_days", "8_plus_days"), totals=("faults", "linked_jobs",
-        "completed_jobs", "actual_cents"), ints=("faults", "severe_faults", "open_faults",
-        "resolved_faults", "linked_jobs", "completed_jobs", "actual_cents", "charge_points",
-        "connectors"), derived=(("severe_permille", "permille", "severe_faults", "faults"),
-        ("resolved_permille", "permille", "resolved_faults", "faults"),
-        ("completed_job_permille", "permille", "completed_jobs", "linked_jobs"),
-        ("actual_per_fault_milli_cents", "avg_milli", "actual_cents", "faults")))
+        start,
+        end,
+        rows_key="bands",
+        key="response_band",
+        labels=("no_job", "by_next_day", "2_to_3_days", "4_to_7_days", "8_plus_days"),
+        totals=("faults", "linked_jobs", "completed_jobs", "actual_cents"),
+        ints=(
+            "faults",
+            "severe_faults",
+            "open_faults",
+            "resolved_faults",
+            "linked_jobs",
+            "completed_jobs",
+            "actual_cents",
+            "charge_points",
+            "connectors",
+        ),
+        derived=(
+            ("severe_permille", "permille", "severe_faults", "faults"),
+            ("resolved_permille", "permille", "resolved_faults", "faults"),
+            ("completed_job_permille", "permille", "completed_jobs", "linked_jobs"),
+            ("actual_per_fault_milli_cents", "avg_milli", "actual_cents", "faults"),
+        ),
+    )
 
 
-def maintenance_vendor_completion_costs(
-    conn: sqlite3.Connection, start: date, end: date
-) -> Record:
+def maintenance_vendor_completion_costs(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Maintenance completion and cost by charge-point vendor.
 
     The same job title can mean a fan swap on one vendor's cabinet
@@ -229,7 +352,9 @@ def maintenance_vendor_completion_costs(
     to its charge point and site so completion, fault linkage and
     estimate accuracy are compared on the hardware actually worked.
     """
-    return period_labels(conn, "SELECT COALESCE(NULLIF(TRIM(qvcp.vendor), ''), "
+    return period_labels(
+        conn,
+        "SELECT COALESCE(NULLIF(TRIM(qvcp.vendor), ''), "
         "'unrecorded_vendor') AS vendor, COUNT(*) AS jobs, COALESCE(SUM(qvj.status = "
         "'completed'), 0) AS completed, COALESCE(SUM(qvj.status = 'in_progress'), 0) AS "
         "in_progress, COALESCE(SUM(qvj.status = 'scheduled'), 0) AS scheduled, "
@@ -243,14 +368,32 @@ def maintenance_vendor_completion_costs(
         "qvj.charge_point_id LEFT JOIN faults qvf ON qvf.id = qvj.fault_id WHERE "
         "qvj.scheduled_for >= substr(?, 1, 10) AND qvj.scheduled_for < substr(?, 1, 10) "
         "GROUP BY vendor ORDER BY jobs DESC, vendor",
-        start, end, rows_key="vendors", strs=("vendor", ), totals=("jobs", "completed",
-        "estimated_cents", "actual_cents"), ints=("jobs", "completed", "in_progress",
-        "scheduled", "cancelled", "estimated_cents", "actual_cents", "fault_linked",
-        "severe_linked", "technicians", "charge_points", "sites"),
-        derived=(("completion_permille", "permille", "completed", "jobs"),
-        ("actual_vs_estimate_permille", "permille", "actual_cents", "estimated_cents"),
-        ("severe_linked_permille", "permille", "severe_linked", "jobs"),
-        ("actual_per_completed_milli_cents", "avg_milli", "actual_cents", "completed")))
+        start,
+        end,
+        rows_key="vendors",
+        strs=("vendor",),
+        totals=("jobs", "completed", "estimated_cents", "actual_cents"),
+        ints=(
+            "jobs",
+            "completed",
+            "in_progress",
+            "scheduled",
+            "cancelled",
+            "estimated_cents",
+            "actual_cents",
+            "fault_linked",
+            "severe_linked",
+            "technicians",
+            "charge_points",
+            "sites",
+        ),
+        derived=(
+            ("completion_permille", "permille", "completed", "jobs"),
+            ("actual_vs_estimate_permille", "permille", "actual_cents", "estimated_cents"),
+            ("severe_linked_permille", "permille", "severe_linked", "jobs"),
+            ("actual_per_completed_milli_cents", "avg_milli", "actual_cents", "completed"),
+        ),
+    )
 
 
 def campaign_version_jump_target_outcomes(
@@ -264,7 +407,9 @@ def campaign_version_jump_target_outcomes(
     leap failures from ordinary rollout friction, with unrecorded
     starting versions named rather than guessed.
     """
-    return period_bands(conn, "SELECT CASE WHEN qjt.previous_version IS NULL OR "
+    return period_bands(
+        conn,
+        "SELECT CASE WHEN qjt.previous_version IS NULL OR "
         "TRIM(qjt.previous_version) = '' OR qjt.previous_version NOT GLOB '[0-9]*' OR "
         "qjc.target_version NOT GLOB '[0-9]*' THEN 'unknown_previous' WHEN "
         "qjt.previous_version = qjc.target_version THEN 'same_version' WHEN CAST(substr("
@@ -284,13 +429,31 @@ def campaign_version_jump_target_outcomes(
         "charge_points qjcp ON qjcp.id = qjt.charge_point_id WHERE qjc.scheduled_for >= "
         "substr(?, 1, 10) AND qjc.scheduled_for < substr(?, 1, 10) GROUP BY version_jump "
         "ORDER BY targets DESC, version_jump",
-        start, end, rows_key="jumps", key="version_jump", labels=("unknown_previous",
-        "same_version", "minor_or_patch_jump", "major_jump"), totals=("targets", "updated",
-        "failed"), ints=("campaigns", "targets", "pending", "updating", "updated",
-        "failed", "rolled_back", "charge_points", "vendors", "target_versions",
-        "previous_versions"), derived=(("updated_permille", "permille", "updated", "targets"),
-        ("failure_permille", "permille", "failed", "targets"),
-        ("targets_per_campaign_milli", "avg_milli", "targets", "campaigns")))
+        start,
+        end,
+        rows_key="jumps",
+        key="version_jump",
+        labels=("unknown_previous", "same_version", "minor_or_patch_jump", "major_jump"),
+        totals=("targets", "updated", "failed"),
+        ints=(
+            "campaigns",
+            "targets",
+            "pending",
+            "updating",
+            "updated",
+            "failed",
+            "rolled_back",
+            "charge_points",
+            "vendors",
+            "target_versions",
+            "previous_versions",
+        ),
+        derived=(
+            ("updated_permille", "permille", "updated", "targets"),
+            ("failure_permille", "permille", "failed", "targets"),
+            ("targets_per_campaign_milli", "avg_milli", "targets", "campaigns"),
+        ),
+    )
 
 
 def notification_owner_key_privilege_delivery(conn: sqlite3.Connection) -> Record:
@@ -302,7 +465,9 @@ def notification_owner_key_privilege_delivery(conn: sqlite3.Connection) -> Recor
     their strongest active key shows whether delivery holds up for
     the accounts operations depends on.
     """
-    return band_report(conn, "SELECT CASE WHEN EXISTS (SELECT 1 FROM api_keys qpk WHERE "
+    return band_report(
+        conn,
+        "SELECT CASE WHEN EXISTS (SELECT 1 FROM api_keys qpk WHERE "
         "qpk.customer_id = qpn.customer_id AND qpk.status = 'active' AND qpk.scopes LIKE "
         "'%admin%') THEN 'admin_key_owner' WHEN EXISTS (SELECT 1 FROM api_keys qpk WHERE "
         "qpk.customer_id = qpn.customer_id AND qpk.status = 'active' AND (qpk.scopes LIKE "
@@ -317,13 +482,28 @@ def notification_owner_key_privilege_delivery(conn: sqlite3.Connection) -> Recor
         "email_count, COALESCE(SUM(qpn.channel = 'sms'), 0) AS sms_count, COALESCE(SUM("
         "qpn.channel = 'push'), 0) AS push_count FROM notifications qpn GROUP BY "
         "owner_privilege ORDER BY notifications DESC, owner_privilege",
-        rows_key="privileges", key="owner_privilege", labels=("no_active_key",
-        "read_key_owner", "operator_key_owner", "admin_key_owner"), totals=("notifications",
-        "sent", "failed", "queued"), ints=("notifications", "sent", "failed", "queued",
-        "customers", "templates", "channels", "email_count", "sms_count", "push_count"),
-        derived=(("sent_permille", "permille", "sent", "notifications"),
-        ("failure_permille", "permille", "failed", "notifications"),
-        ("notifications_per_customer_milli", "avg_milli", "notifications", "customers")))
+        rows_key="privileges",
+        key="owner_privilege",
+        labels=("no_active_key", "read_key_owner", "operator_key_owner", "admin_key_owner"),
+        totals=("notifications", "sent", "failed", "queued"),
+        ints=(
+            "notifications",
+            "sent",
+            "failed",
+            "queued",
+            "customers",
+            "templates",
+            "channels",
+            "email_count",
+            "sms_count",
+            "push_count",
+        ),
+        derived=(
+            ("sent_permille", "permille", "sent", "notifications"),
+            ("failure_permille", "permille", "failed", "notifications"),
+            ("notifications_per_customer_milli", "avg_milli", "notifications", "customers"),
+        ),
+    )
 
 
 def api_key_label_purpose_alert_reach(conn: sqlite3.Connection) -> Record:
@@ -336,7 +516,9 @@ def api_key_label_purpose_alert_reach(conn: sqlite3.Connection) -> Record:
     failed notification on record, shows which keys belong to
     accounts the platform can demonstrably reach.
     """
-    return band_report(conn, "SELECT CASE WHEN lower(qak.label) LIKE '%ops%' OR "
+    return band_report(
+        conn,
+        "SELECT CASE WHEN lower(qak.label) LIKE '%ops%' OR "
         "lower(qak.label) LIKE '%console%' OR lower(qak.label) LIKE '%admin%' THEN "
         "'operations' WHEN lower(qak.label) LIKE '%fleet%' OR lower(qak.label) LIKE "
         "'%sync%' OR lower(qak.label) LIKE '%partner%' THEN 'integration' WHEN "
@@ -358,20 +540,34 @@ def api_key_label_purpose_alert_reach(conn: sqlite3.Connection) -> Record:
         "qak.customer_id AND qsn.status = 'sent') THEN qak.customer_id END) AS "
         "owners_with_sent_alert FROM api_keys qak GROUP BY label_purpose ORDER BY keys DESC, "
         "label_purpose",
-        rows_key="purposes", key="label_purpose", labels=("operations", "integration",
-        "reporting", "other"), totals=("keys", "active", "admin_keys", "no_expiry"),
-        ints=("keys", "active", "revoked", "expired", "customers", "admin_keys",
-        "operator_keys", "read_only_keys", "never_used", "no_expiry",
-        "owners_with_failed_alert", "owners_with_sent_alert"),
-        derived=(("active_permille", "permille", "active", "keys"),
-        ("admin_permille", "permille", "admin_keys", "keys"),
-        ("failed_alert_owner_permille", "permille", "owners_with_failed_alert", "customers"),
-        ("never_used_permille", "permille", "never_used", "keys")))
+        rows_key="purposes",
+        key="label_purpose",
+        labels=("operations", "integration", "reporting", "other"),
+        totals=("keys", "active", "admin_keys", "no_expiry"),
+        ints=(
+            "keys",
+            "active",
+            "revoked",
+            "expired",
+            "customers",
+            "admin_keys",
+            "operator_keys",
+            "read_only_keys",
+            "never_used",
+            "no_expiry",
+            "owners_with_failed_alert",
+            "owners_with_sent_alert",
+        ),
+        derived=(
+            ("active_permille", "permille", "active", "keys"),
+            ("admin_permille", "permille", "admin_keys", "keys"),
+            ("failed_alert_owner_permille", "permille", "owners_with_failed_alert", "customers"),
+            ("never_used_permille", "permille", "never_used", "keys"),
+        ),
+    )
 
 
-def load_event_fault_overlap_profile(
-    conn: sqlite3.Connection, start: date, end: date
-) -> Record:
+def load_event_fault_overlap_profile(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Load events by faults reported at the site during the cap.
 
     Curtailment coinciding with fresh faults reads differently from
@@ -380,7 +576,9 @@ def load_event_fault_overlap_profile(
     faults reported at their site inside the capped window — severe
     overlap apart — keeps those stories separate.
     """
-    return period_bands(conn, "SELECT CASE WHEN qev.severe_faults > 0 THEN "
+    return period_bands(
+        conn,
+        "SELECT CASE WHEN qev.severe_faults > 0 THEN "
         "'severe_fault_during' WHEN qev.overlapping_faults > 0 THEN 'fault_during' ELSE "
         "'no_fault_during' END AS overlap_profile, COUNT(*) AS events, COALESCE(SUM("
         "qev.status = 'completed'), 0) AS completed, COALESCE(SUM(qev.status = 'active'), 0) "
@@ -404,13 +602,31 @@ def load_event_fault_overlap_profile(
         "qle.starts_at AND qpf.reported_at < qle.ends_at) AS open_faults FROM load_events "
         "qle WHERE qle.starts_at >= ? AND qle.starts_at < ?) qev GROUP BY overlap_profile "
         "ORDER BY events DESC, overlap_profile",
-        start, end, rows_key="profiles", key="overlap_profile", labels=("no_fault_during",
-        "fault_during", "severe_fault_during"), totals=("events", "cap_kw_total",
-        "duration_minutes", "overlapping_faults"), ints=("events", "completed",
-        "active_events", "scheduled", "cancelled", "cap_kw_total", "min_cap_kw", "max_cap_kw",
-        "duration_minutes", "sites", "overlapping_faults", "severe_faults", "open_faults"),
-        derived=(("overlapping_faults_per_event_milli", "avg_milli", "overlapping_faults",
-        "events"), ("severe_share_permille", "permille", "severe_faults",
-        "overlapping_faults"), ("average_duration_milli_minutes", "avg_milli",
-        "duration_minutes", "events"), ("completion_permille", "permille", "completed",
-        "events")))
+        start,
+        end,
+        rows_key="profiles",
+        key="overlap_profile",
+        labels=("no_fault_during", "fault_during", "severe_fault_during"),
+        totals=("events", "cap_kw_total", "duration_minutes", "overlapping_faults"),
+        ints=(
+            "events",
+            "completed",
+            "active_events",
+            "scheduled",
+            "cancelled",
+            "cap_kw_total",
+            "min_cap_kw",
+            "max_cap_kw",
+            "duration_minutes",
+            "sites",
+            "overlapping_faults",
+            "severe_faults",
+            "open_faults",
+        ),
+        derived=(
+            ("overlapping_faults_per_event_milli", "avg_milli", "overlapping_faults", "events"),
+            ("severe_share_permille", "permille", "severe_faults", "overlapping_faults"),
+            ("average_duration_milli_minutes", "avg_milli", "duration_minutes", "events"),
+            ("completion_permille", "permille", "completed", "events"),
+        ),
+    )

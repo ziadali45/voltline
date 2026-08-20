@@ -43,11 +43,9 @@ def test_credit_risk_report(conn: sqlite3.Connection, network: dict[str, Record]
     report = account_insights.credit_risk_report(conn, limit=2)
     assert report["customers_considered"] == 3
     assert report["excluded_closed"] == 1
-    assert report["tier_counts"] == {
-        "over_limit": 1, "high": 1, "medium": 0, "low": 1}
+    assert report["tier_counts"] == {"over_limit": 1, "high": 1, "medium": 0, "low": 1}
     assert report["truncated"] is True
-    assert [row["customer_id"] for row in report["customers"]] == [
-        rid(over), rid(tight)]
+    assert [row["customer_id"] for row in report["customers"]] == [rid(over), rid(tight)]
     assert report["customers"][0]["utilisation_permille"] == 1900
     assert report["customers"][0]["credit_headroom_cents"] == -450
     assert report["customers"][1]["overdue_cents"] == 950
@@ -58,23 +56,25 @@ def test_credit_risk_report(conn: sqlite3.Connection, network: dict[str, Record]
 
 
 def test_api_key_expiry_report(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    issued_key(conn, network, "expired-key",
-               expires_at=datetime(2026, 12, 20, tzinfo=UTC))
-    issued_key(conn, network, "soon-key", scopes=("read", "charge"),
-               expires_at=datetime(2027, 1, 10, tzinfo=UTC))
-    issued_key(conn, network, "later-key",
-               expires_at=datetime(2027, 3, 1, tzinfo=UTC))
+    issued_key(conn, network, "expired-key", expires_at=datetime(2026, 12, 20, tzinfo=UTC))
+    issued_key(
+        conn,
+        network,
+        "soon-key",
+        scopes=("read", "charge"),
+        expires_at=datetime(2027, 1, 10, tzinfo=UTC),
+    )
+    issued_key(conn, network, "later-key", expires_at=datetime(2027, 3, 1, tzinfo=UTC))
     issued_key(conn, network, "forever-key")
     revoked_key = issued_key(conn, network, "revoked-key")
     accounts.revoke_api_key(conn, rid(revoked_key), actor=ACTOR)
     report = account_insights.api_key_expiry_report(
-        conn, datetime(2026, 12, 26, tzinfo=UTC), horizon_days=30)
+        conn, datetime(2026, 12, 26, tzinfo=UTC), horizon_days=30
+    )
     assert report["total_keys"] == 5
     assert report["status_counts"] == {"active": 4, "revoked": 1}
-    assert report["buckets"] == {
-        "expired": 1, "expiring": 1, "later": 1, "never": 1}
-    assert [row["label"] for row in report["attention"]] == [
-        "expired-key", "soon-key"]
+    assert report["buckets"] == {"expired": 1, "expiring": 1, "later": 1, "never": 1}
+    assert [row["label"] for row in report["attention"]] == ["expired-key", "soon-key"]
     assert report["attention"][0]["days_remaining"] == -6
     assert report["attention"][1]["days_remaining"] == 15
     assert report["attention"][1]["scopes"] == ["read", "charge"]
@@ -82,26 +82,28 @@ def test_api_key_expiry_report(conn: sqlite3.Connection, network: dict[str, Reco
     assert "key_hash" not in str(report)
     with pytest.raises(ValidationError):
         account_insights.api_key_expiry_report(
-            conn, datetime(2026, 12, 26, tzinfo=UTC), horizon_days=366)
+            conn, datetime(2026, 12, 26, tzinfo=UTC), horizon_days=366
+        )
 
 
 def test_api_key_scope_audit(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     issued_key(conn, network, "reader", scopes=("read",))
-    issued_key(conn, network, "charger", scopes=("read", "charge"),
-               expires_at=datetime(2026, 12, 21, tzinfo=UTC))
+    issued_key(
+        conn,
+        network,
+        "charger",
+        scopes=("read", "charge"),
+        expires_at=datetime(2026, 12, 21, tzinfo=UTC),
+    )
     issued_key(conn, network, "owner-admin", scopes=("admin", "read"))
-    issued_key(conn, network, "service-admin", customer_id=None,
-               scopes=("admin", "reserve"))
+    issued_key(conn, network, "service-admin", customer_id=None, scopes=("admin", "reserve"))
     old_admin_key = issued_key(conn, network, "old-admin", scopes=("admin",))
     accounts.revoke_api_key(conn, rid(old_admin_key), actor=ACTOR)
-    audit = account_cohorts.api_key_scope_audit(
-        conn, datetime(2026, 12, 26, tzinfo=UTC))
+    audit = account_cohorts.api_key_scope_audit(conn, datetime(2026, 12, 26, tzinfo=UTC))
     assert audit["active_keys"] == 4
     assert audit["status_counts"] == {"active": 4, "revoked": 1, "expired": 0}
-    assert audit["scope_counts"] == {
-        "read": 3, "charge": 1, "reserve": 1, "admin": 2}
-    assert [row["label"] for row in audit["admin_keys"]] == [
-        "owner-admin", "service-admin"]
+    assert audit["scope_counts"] == {"read": 3, "charge": 1, "reserve": 1, "admin": 2}
+    assert [row["label"] for row in audit["admin_keys"]] == ["owner-admin", "service-admin"]
     assert [row["label"] for row in audit["service_keys"]] == ["service-admin"]
     assert [row["label"] for row in audit["expired_but_active"]] == ["charger"]
     assert audit["keys_with_expiry"] == 1
@@ -123,8 +125,7 @@ def test_customer_cohort(conn: sqlite3.Connection, network: dict[str, Record]) -
     assert cohort["customers"] == 4
     assert cohort["sessions"] == 3
     assert cohort["revenue_cents"] == 2850
-    assert [row["cohort"] for row in cohort["cohorts"]] == [
-        "2026-11", "2026-12", "unknown"]
+    assert [row["cohort"] for row in cohort["cohorts"]] == ["2026-11", "2026-12", "unknown"]
     assert by_month["2026-12"]["customers"] == 2
     assert by_month["2026-12"]["suspended"] == 1
     assert by_month["2026-12"]["sessions"] == 2
@@ -136,11 +137,22 @@ def test_customer_cohort(conn: sqlite3.Connection, network: dict[str, Record]) -
 
 
 def test_vehicle_compatibility(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(conn, "connector", label="B", standard="type2", max_power_kw=50,
-         charge_point_id=rid(network["charge_point"]))
-    vehicle = make(conn, "vehicle", customer_id=rid(network["customer"]),
-                   connector_standard="ccs", max_charge_kw=120,
-                   battery_capacity_kwh=75)
+    make(
+        conn,
+        "connector",
+        label="B",
+        standard="type2",
+        max_power_kw=50,
+        charge_point_id=rid(network["charge_point"]),
+    )
+    vehicle = make(
+        conn,
+        "vehicle",
+        customer_id=rid(network["customer"]),
+        connector_standard="ccs",
+        max_charge_kw=120,
+        battery_capacity_kwh=75,
+    )
     report = customer_insights.vehicle_compatibility(conn, rid(vehicle))
     assert report["verdict"] == "compatible"
     assert report["matching_connectors"] == 1
@@ -150,34 +162,41 @@ def test_vehicle_compatibility(conn: sqlite3.Connection, network: dict[str, Reco
     assert report["effective_power_kw"] == 120
     assert report["estimated_10_to_80_minutes"] == 27
     assert report["matching_sites"][0]["available"] == 1
-    assert {row["standard"] for row in report["installed_standards"]} == {
-        "ccs", "type2"}
-    unknown = make(conn, "vehicle", customer_id=rid(network["customer"]),
-                   connector_standard=None, plate="UNKNOWN-1")
+    assert {row["standard"] for row in report["installed_standards"]} == {"ccs", "type2"}
+    unknown = make(
+        conn,
+        "vehicle",
+        customer_id=rid(network["customer"]),
+        connector_standard=None,
+        plate="UNKNOWN-1",
+    )
     unknown_report = customer_insights.vehicle_compatibility(conn, rid(unknown))
     assert unknown_report["verdict"] == "unknown_standard"
     assert unknown_report["matching_connectors"] == 0
     assert unknown_report["estimated_10_to_80_minutes"] is None
-    chademo = make(conn, "vehicle", customer_id=rid(network["customer"]),
-                   connector_standard="chademo", plate="CHADEMO-2")
+    chademo = make(
+        conn,
+        "vehicle",
+        customer_id=rid(network["customer"]),
+        connector_standard="chademo",
+        plate="CHADEMO-2",
+    )
     chademo_report = customer_insights.vehicle_compatibility(conn, rid(chademo))
     assert chademo_report["verdict"] == "incompatible"
 
 
 def test_notification_backlog(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    sent = queued_notification(conn, network, "email", "invoice_ready",
-                               payload_summary="Invoice 1")
+    sent = queued_notification(conn, network, "email", "invoice_ready", payload_summary="Invoice 1")
     campaigns.mark_notification(
-        conn, rid(sent), "sent", actor=ACTOR,
-        moment=datetime(2026, 12, 26, 9, 30, tzinfo=UTC))
-    failed = queued_notification(conn, network, "email", "invoice_ready",
-                                 payload_summary="Invoice 2")
+        conn, rid(sent), "sent", actor=ACTOR, moment=datetime(2026, 12, 26, 9, 30, tzinfo=UTC)
+    )
+    failed = queued_notification(
+        conn, network, "email", "invoice_ready", payload_summary="Invoice 2"
+    )
     campaigns.mark_notification(conn, rid(failed), "failed", actor=ACTOR)
-    queued_sms = queued_notification(conn, network, "sms",
-                                     "reservation_reminder")
+    queued_sms = queued_notification(conn, network, "sms", "reservation_reminder")
     second_recipient = make(conn, "customer")
-    queued_notification(conn, network, "push", "charge_complete",
-                        customer_id=rid(second_recipient))
+    queued_notification(conn, network, "push", "charge_complete", customer_id=rid(second_recipient))
     backlog = customer_insights.notification_backlog(conn, limit=1)
     assert backlog["total_notifications"] == 4
     assert backlog["status_totals"] == {"sent": 1, "failed": 1, "queued": 2}
@@ -186,8 +205,7 @@ def test_notification_backlog(conn: sqlite3.Connection, network: dict[str, Recor
     assert backlog["truncated"] is True
     assert len(backlog["queue"]) == 1
     channels = {row["name"]: row for row in backlog["by_channel"]}
-    assert channels["email"] == {"name": "email", "total": 2, "queued": 0,
-                                 "sent": 1, "failed": 1}
+    assert channels["email"] == {"name": "email", "total": 2, "queued": 0, "sent": 1, "failed": 1}
     assert channels["sms"]["queued"] == 1
     templates = {row["name"]: row for row in backlog["by_template"]}
     assert templates["invoice_ready"]["total"] == 2

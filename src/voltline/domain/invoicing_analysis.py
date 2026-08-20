@@ -18,8 +18,9 @@ from voltline.store import Record
 from voltline.timeutil import period_bounds
 
 
-def collection_rate(conn: sqlite3.Connection, rate_start: date,
-                    rate_end: date, *, limit: int = 20) -> Record:
+def collection_rate(
+    conn: sqlite3.Connection, rate_start: date, rate_end: date, *, limit: int = 20
+) -> Record:
     """Billed against collected per customer for period invoices.
 
     Invoices are selected by period end in the window. Collection
@@ -40,28 +41,45 @@ def collection_rate(conn: sqlite3.Connection, rate_start: date,
         " AND ci.status IN ('issued', 'overdue', 'paid')"
         " AND ci.period_end >= ? AND ci.period_end <= ?"
         " GROUP BY cc.id, cc.name ORDER BY outstanding_cents DESC, cc.id",
-        rate_window).fetchall()
+        rate_window,
+    ).fetchall()
     excluded = conn.execute(
         "SELECT COALESCE(SUM(status = 'draft'), 0) AS draft_invoices,"
         " COALESCE(SUM(status = 'void'), 0) AS void_invoices"
         " FROM invoices WHERE period_end >= ? AND period_end <= ?",
-        rate_window).fetchone()
+        rate_window,
+    ).fetchone()
     rate_rows: list[Record] = []
     for row in collection_source[:limit]:
-        entry = typed_row(row, ints=("customer_id", "invoices", "billed_cents",
-                                     "collected_cents", "outstanding_cents",
-                                     "paid_invoices", "overdue_invoices"), strs=("customer_name",))
+        entry = typed_row(
+            row,
+            ints=(
+                "customer_id",
+                "invoices",
+                "billed_cents",
+                "collected_cents",
+                "outstanding_cents",
+                "paid_invoices",
+                "overdue_invoices",
+            ),
+            strs=("customer_name",),
+        )
         entry["collection_permille"] = permille_of(
-            as_int(entry, "collected_cents"), as_int(entry, "billed_cents"))
+            as_int(entry, "collected_cents"), as_int(entry, "billed_cents")
+        )
         entry["average_invoice_milli_cents"] = average_milli(
-            as_int(entry, "billed_cents"), as_int(entry, "invoices"))
+            as_int(entry, "billed_cents"), as_int(entry, "invoices")
+        )
         rate_rows.append(entry)
     billed = sum(as_int(r, "billed_cents") for r in rate_rows)
     collected = sum(as_int(r, "collected_cents") for r in rate_rows)
     return {
-        "period": period_pair(rate_start, rate_end), "customers": rate_rows,
-        "customer_total": len(collection_source), "truncated": len(collection_source) > limit,
-        "billed_cents": billed, "collected_cents": collected,
+        "period": period_pair(rate_start, rate_end),
+        "customers": rate_rows,
+        "customer_total": len(collection_source),
+        "truncated": len(collection_source) > limit,
+        "billed_cents": billed,
+        "collected_cents": collected,
         "outstanding_cents": billed - collected,
         "collection_permille": permille_of(collected, billed),
         "draft_invoices": int(excluded["draft_invoices"]),
@@ -69,8 +87,9 @@ def collection_rate(conn: sqlite3.Connection, rate_start: date,
     }
 
 
-def payment_behaviour(conn: sqlite3.Connection, behaviour_start: date,
-                      behaviour_end: date, *, limit: int = 20) -> Record:
+def payment_behaviour(
+    conn: sqlite3.Connection, behaviour_start: date, behaviour_end: date, *, limit: int = 20
+) -> Record:
     """How customers pay: method mix, lateness and partial payments.
 
     Lateness is whole days from invoice due date to payment receipt
@@ -96,30 +115,45 @@ def payment_behaviour(conn: sqlite3.Connection, behaviour_start: date,
         " AND bp.received_at < ?"
         " LEFT JOIN invoices bi ON bi.id = bp.invoice_id"
         " GROUP BY bc.id, bc.name ORDER BY paid_cents DESC, bc.id",
-        behaviour_window).fetchall()
+        behaviour_window,
+    ).fetchall()
     behaviour_rows: list[Record] = []
     for row in behaviour_source[:limit]:
-        entry = typed_row(row, ints=("customer_id", "payments", "paid_cents",
-                                     "card_payments", "bank_payments",
-                                     "wallet_payments", "cash_payments",
-                                     "unallocated", "late_days_total",
-                                     "allocated"), strs=("customer_name",))
-        entry["average_late_milli_days"] = average_milli(
-            as_int(entry, "late_days_total"),
-            as_int(entry, "allocated")) if entry["allocated"] else 0
+        entry = typed_row(
+            row,
+            ints=(
+                "customer_id",
+                "payments",
+                "paid_cents",
+                "card_payments",
+                "bank_payments",
+                "wallet_payments",
+                "cash_payments",
+                "unallocated",
+                "late_days_total",
+                "allocated",
+            ),
+            strs=("customer_name",),
+        )
+        entry["average_late_milli_days"] = (
+            average_milli(as_int(entry, "late_days_total"), as_int(entry, "allocated"))
+            if entry["allocated"]
+            else 0
+        )
         entry["average_payment_milli_cents"] = average_milli(
-            as_int(entry, "paid_cents"), as_int(entry, "payments"))
+            as_int(entry, "paid_cents"), as_int(entry, "payments")
+        )
         behaviour_rows.append(entry)
     return {
         "period": period_pair(behaviour_start, behaviour_end),
-        "customers": behaviour_rows, "customer_total": len(behaviour_source),
+        "customers": behaviour_rows,
+        "customer_total": len(behaviour_source),
         "truncated": len(behaviour_source) > limit,
         **common.totals_of(behaviour_rows, ("payments", "paid_cents", "unallocated")),
     }
 
 
-def tax_rate_mix(conn: sqlite3.Connection, tax_start: date,
-                 tax_end: date) -> Record:
+def tax_rate_mix(conn: sqlite3.Connection, tax_start: date, tax_end: date) -> Record:
     """Invoice tax by applied rate, with effective tax share.
 
     Session-level tax already inside amounts surfaces as rate zero
@@ -136,18 +170,32 @@ def tax_rate_mix(conn: sqlite3.Connection, tax_start: date,
         " COUNT(DISTINCT ti.customer_id) AS customers"
         " FROM invoices ti WHERE ti.status IN ('issued', 'overdue', 'paid')"
         " AND ti.period_end >= ? AND ti.period_end <= ?"
-        " GROUP BY ti.tax_bps ORDER BY ti.tax_bps", tax_window).fetchall()
+        " GROUP BY ti.tax_bps ORDER BY ti.tax_bps",
+        tax_window,
+    ).fetchall()
     tax_rows: list[Record] = []
     for row in tax_source:
-        entry = typed_row(row, ints=("tax_bps", "invoices", "subtotal_cents",
-                                     "tax_cents", "total_cents",
-                                     "paid_cents", "customers"))
+        entry = typed_row(
+            row,
+            ints=(
+                "tax_bps",
+                "invoices",
+                "subtotal_cents",
+                "tax_cents",
+                "total_cents",
+                "paid_cents",
+                "customers",
+            ),
+        )
         entry["effective_tax_permille"] = permille_of(
-            as_int(entry, "tax_cents"), as_int(entry, "subtotal_cents"))
-        entry["collection_permille"] = permille_of(as_int(entry, "paid_cents"),
-                                                  as_int(entry, "total_cents"))
+            as_int(entry, "tax_cents"), as_int(entry, "subtotal_cents")
+        )
+        entry["collection_permille"] = permille_of(
+            as_int(entry, "paid_cents"), as_int(entry, "total_cents")
+        )
         tax_rows.append(entry)
     return {
-        "period": period_pair(tax_start, tax_end), "rates": tax_rows,
+        "period": period_pair(tax_start, tax_end),
+        "rates": tax_rows,
         **common.totals_of(tax_rows, ("invoices", "subtotal_cents", "tax_cents", "total_cents")),
     }

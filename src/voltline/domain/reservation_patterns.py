@@ -26,41 +26,53 @@ def start_hour_profile(conn: sqlite3.Connection, profile_start: date, profile_en
     are reported apart from live holds.
     """
     profile_window = period_bounds(profile_start, profile_end)
-    hour_grouped = {int(r["start_hour"]): dict(r) for r in conn.execute(
-        "SELECT CAST(strftime('%H', rh.starts_at) AS INTEGER) AS start_hour,"
-        " COUNT(*) AS bookings,"
-        " COALESCE(SUM(rh.status = 'cancelled'), 0) AS cancelled,"
-        " COALESCE(SUM(rh.status = 'no_show'), 0) AS no_show,"
-        " COALESCE(SUM(CAST(ROUND((julianday(rh.ends_at) - julianday(rh.starts_at))"
-        " * 1440) AS INTEGER)), 0) AS held_minutes,"
-        " COALESCE(SUM(rh.hold_fee_cents), 0) AS hold_fees_cents"
-        " FROM reservations rh WHERE rh.starts_at >= ? AND rh.starts_at < ?"
-        " GROUP BY start_hour", profile_window).fetchall()}
+    hour_grouped = {
+        int(r["start_hour"]): dict(r)
+        for r in conn.execute(
+            "SELECT CAST(strftime('%H', rh.starts_at) AS INTEGER) AS start_hour,"
+            " COUNT(*) AS bookings,"
+            " COALESCE(SUM(rh.status = 'cancelled'), 0) AS cancelled,"
+            " COALESCE(SUM(rh.status = 'no_show'), 0) AS no_show,"
+            " COALESCE(SUM(CAST(ROUND((julianday(rh.ends_at) - julianday(rh.starts_at))"
+            " * 1440) AS INTEGER)), 0) AS held_minutes,"
+            " COALESCE(SUM(rh.hold_fee_cents), 0) AS hold_fees_cents"
+            " FROM reservations rh WHERE rh.starts_at >= ? AND rh.starts_at < ?"
+            " GROUP BY start_hour",
+            profile_window,
+        ).fetchall()
+    }
     total_bookings = sum(as_int(r, "bookings") for r in hour_grouped.values())
     hour_rows: list[Record] = []
     for hour in list(range(24)):
-        cell = hour_grouped.get(hour, {"bookings": 0, "cancelled": 0, "no_show": 0,
-                                  "held_minutes": 0, "hold_fees_cents": 0})
-        hour_rows.append({
-            "hour": hour, "bookings": as_int(cell, "bookings"),
-            "cancelled": as_int(cell, "cancelled"), "no_show": as_int(cell, "no_show"),
-            "held_minutes": as_int(cell, "held_minutes"), "traded": as_int(cell, "bookings") > 0,
-            "booking_share_permille": permille_of(
-                as_int(cell, "bookings"), total_bookings),
-            "hold_fees_cents": as_int(cell, "hold_fees_cents")})
-    peak = max(hour_rows, key=lambda r: (as_int(r, "bookings"),
-                                         -as_int(r, "hour")))
+        cell = hour_grouped.get(
+            hour,
+            {"bookings": 0, "cancelled": 0, "no_show": 0, "held_minutes": 0, "hold_fees_cents": 0},
+        )
+        hour_rows.append(
+            {
+                "hour": hour,
+                "bookings": as_int(cell, "bookings"),
+                "cancelled": as_int(cell, "cancelled"),
+                "no_show": as_int(cell, "no_show"),
+                "held_minutes": as_int(cell, "held_minutes"),
+                "traded": as_int(cell, "bookings") > 0,
+                "booking_share_permille": permille_of(as_int(cell, "bookings"), total_bookings),
+                "hold_fees_cents": as_int(cell, "hold_fees_cents"),
+            }
+        )
+    peak = max(hour_rows, key=lambda r: (as_int(r, "bookings"), -as_int(r, "hour")))
     return {
-        "period": period_pair(profile_start, profile_end), "hours": hour_rows,
-        "bookings": total_bookings, "hour_count": len(hour_rows),
+        "period": period_pair(profile_start, profile_end),
+        "hours": hour_rows,
+        "bookings": total_bookings,
+        "hour_count": len(hour_rows),
         "held_minutes": sum(as_int(r, "held_minutes") for r in hour_rows),
         "peak_hour": as_int(peak, "hour") if total_bookings else None,
         "peak_bookings": as_int(peak, "bookings"),
     }
 
 
-def hold_fee_profile(conn: sqlite3.Connection, hold_start: date,
-                     hold_end: date) -> Record:
+def hold_fee_profile(conn: sqlite3.Connection, hold_start: date, hold_end: date) -> Record:
     """Hold fees by booking outcome, every status named.
 
     Fees on completed bookings are revenue for certainty; fees on
@@ -77,27 +89,31 @@ def hold_fee_profile(conn: sqlite3.Connection, hold_start: date,
         " COUNT(DISTINCT hb.customer_id) AS customers,"
         " COUNT(DISTINCT hb.connector_id) AS connectors"
         " FROM reservations hb WHERE hb.starts_at >= ? AND hb.starts_at < ?"
-        " GROUP BY hb.status", hold_bounds).fetchall()
+        " GROUP BY hb.status",
+        hold_bounds,
+    ).fetchall()
     hold_fee_total = sum(int(r["hold_fees_cents"]) for r in hold_source)
     hold_labels = ("booked", "checked_in", "completed", "cancelled", "no_show", "expired")
-    hold_rows = band_rows(hold_source, key="status", labels=hold_labels,
-                          ints=("bookings", "hold_fees_cents", "held_minutes", "customers",
-                              "connectors"))
+    hold_rows = band_rows(
+        hold_source,
+        key="status",
+        labels=hold_labels,
+        ints=("bookings", "hold_fees_cents", "held_minutes", "customers", "connectors"),
+    )
     for hold_entry in hold_rows:
         hold_bookings = as_int(hold_entry, "bookings")
         hold_fees = as_int(hold_entry, "hold_fees_cents")
         hold_entry["fee_share_permille"] = permille_of(hold_fees, hold_fee_total)
-        hold_entry["average_fee_milli_cents"] = average_milli_or_zero(
-            hold_fees, hold_bookings)
+        hold_entry["average_fee_milli_cents"] = average_milli_or_zero(hold_fees, hold_bookings)
     return {
-        "period": period_pair(hold_start, hold_end), "statuses": hold_rows,
+        "period": period_pair(hold_start, hold_end),
+        "statuses": hold_rows,
         "bookings": sum(as_int(r, "bookings") for r in hold_rows),
         "hold_fees_cents": hold_fee_total,
     }
 
 
-def weekday_profile(conn: sqlite3.Connection, rday_start: date,
-                    rday_end: date) -> Record:
+def weekday_profile(conn: sqlite3.Connection, rday_start: date, rday_end: date) -> Record:
     """Bookings by start weekday with outcome weight per day.
 
     Weekend demand that mostly no-shows is a different problem
@@ -114,20 +130,25 @@ def weekday_profile(conn: sqlite3.Connection, rday_start: date,
         " COALESCE(SUM(CAST(ROUND((julianday(rwb.ends_at)"
         " - julianday(rwb.starts_at)) * 1440) AS INTEGER)), 0) AS held_minutes"
         " FROM reservations rwb WHERE rwb.starts_at >= ? AND rwb.starts_at < ?"
-        " GROUP BY weekday", rday_bounds).fetchall()
+        " GROUP BY weekday",
+        rday_bounds,
+    ).fetchall()
     rday_total = sum(int(r["bookings"]) for r in rday_source)
-    rday_rows = weekday_rows(rday_source,
-                             ints=("bookings", "completed", "cancelled", "no_shows",
-                                 "hold_fees_cents", "held_minutes"))
+    rday_rows = weekday_rows(
+        rday_source,
+        ints=("bookings", "completed", "cancelled", "no_shows", "hold_fees_cents", "held_minutes"),
+    )
     for rday_entry in rday_rows:
         rday_bookings = as_int(rday_entry, "bookings")
         rday_entry["share_permille"] = permille_of(rday_bookings, rday_total)
         rday_entry["completion_permille"] = permille_of(
-            as_int(rday_entry, "completed"), rday_bookings)
+            as_int(rday_entry, "completed"), rday_bookings
+        )
     rday_busiest = max(rday_rows, key=lambda r: as_int(r, "bookings"))
     return {
-        "period": period_pair(rday_start, rday_end), "weekdays": rday_rows,
-        "bookings": rday_total, "busiest_weekday": rday_busiest["weekday"],
-        "weekend_bookings": as_int(rday_rows[5], "bookings")
-        + as_int(rday_rows[6], "bookings"),
+        "period": period_pair(rday_start, rday_end),
+        "weekdays": rday_rows,
+        "bookings": rday_total,
+        "busiest_weekday": rday_busiest["weekday"],
+        "weekend_bookings": as_int(rday_rows[5], "bookings") + as_int(rday_rows[6], "bookings"),
     }

@@ -10,12 +10,12 @@ billing defect, not a convenience.
 from __future__ import annotations
 
 import calendar
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 from voltline.errors import ValidationError
 
 # datetime.UTC is 3.11+; the alias keeps 3.10 working identically.
-UTC = timezone.utc
+UTC = UTC
 
 MINUTES_PER_DAY = 24 * 60
 
@@ -120,8 +120,7 @@ def add_months(day: date, months: int) -> date:
 def require_period(start: date, end: date) -> None:
     """Refuse a backwards reporting period, once, with one code."""
     if end < start:
-        raise ValidationError("report period ends before it starts",
-                              code="bad_period")
+        raise ValidationError("report period ends before it starts", code="bad_period")
 
 
 def period_bounds(start: date, end: date) -> tuple[str, str]:

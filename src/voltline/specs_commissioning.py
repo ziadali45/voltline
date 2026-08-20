@@ -18,23 +18,32 @@ PROJECT_STATUSES = ("planned", "in_progress", "blocked", "accepted", "rejected")
 CHECK_STATUSES = ("pending", "passed", "failed", "waived")
 
 COMMISSIONING_PROJECT = entity(
-    "commissioning_project", "commissioning_projects",
+    "commissioning_project",
+    "commissioning_projects",
     "Acceptance of a site or charge point into live service.",
-    ref_to("site"), ref_to("charge_point", required=False), status(PROJECT_STATUSES, "planned"),
-    text("contractor", required=True, max_length=160), text("grid_connection_ref", max_length=80),
-    day("planned_on", required=True, indexed=True), day("accepted_on", protected=True),
+    ref_to("site"),
+    ref_to("charge_point", required=False),
+    status(PROJECT_STATUSES, "planned"),
+    text("contractor", required=True, max_length=160),
+    text("grid_connection_ref", max_length=80),
+    day("planned_on", required=True, indexed=True),
+    day("accepted_on", protected=True),
     text("blocked_reason", max_length=500, protected=True),
-    text("rejection_reason", max_length=500, protected=True))
+    text("rejection_reason", max_length=500, protected=True),
+)
 
 COMMISSIONING_CHECK = entity(
-    "commissioning_check", "commissioning_checks",
+    "commissioning_check",
+    "commissioning_checks",
     "One acceptance check attempt with its measured evidence.",
-    ref_to("commissioning_project"), enum("kind", CHECK_KINDS, required=True, indexed=True),
+    ref_to("commissioning_project"),
+    enum("kind", CHECK_KINDS, required=True, indexed=True),
     status(CHECK_STATUSES, "pending"),
     integer("attempt", required=True, minimum=1, protected=True),
     text("checker", max_length=120),
     stamp("checked_at", indexed=True, protected=True),
     text("measured_value", max_length=200),
-    text("notes", max_length=1000))
+    text("notes", max_length=1000),
+)
 
 COMMISSIONING_ENTITIES = (COMMISSIONING_PROJECT, COMMISSIONING_CHECK)

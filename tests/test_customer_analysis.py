@@ -54,12 +54,32 @@ def test_session_cadence(conn: sqlite3.Connection, network: dict[str, Record]) -
 
 def test_fleet_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     fleet_owner = rid(network["customer"])
-    make(conn, "vehicle", customer_id=fleet_owner, connector_standard="ccs",
-         battery_capacity_kwh=75, max_charge_kw=150)
-    make(conn, "vehicle", customer_id=fleet_owner, plate="FLEET-2",
-         connector_standard="ccs", battery_capacity_kwh=40, max_charge_kw=100)
-    make(conn, "vehicle", customer_id=fleet_owner, connector_standard="chademo",
-         battery_capacity_kwh=30, max_charge_kw=50, plate="FLEET-3")
+    make(
+        conn,
+        "vehicle",
+        customer_id=fleet_owner,
+        connector_standard="ccs",
+        battery_capacity_kwh=75,
+        max_charge_kw=150,
+    )
+    make(
+        conn,
+        "vehicle",
+        customer_id=fleet_owner,
+        plate="FLEET-2",
+        connector_standard="ccs",
+        battery_capacity_kwh=40,
+        max_charge_kw=100,
+    )
+    make(
+        conn,
+        "vehicle",
+        customer_id=fleet_owner,
+        connector_standard="chademo",
+        battery_capacity_kwh=30,
+        max_charge_kw=50,
+        plate="FLEET-3",
+    )
     report = customer_analysis.fleet_mix(conn)
     fleet_by_standard = {row["standard"]: row for row in report["standards"]}
     assert fleet_by_standard["ccs"]["vehicles"] == 2
@@ -72,10 +92,17 @@ def test_fleet_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None
 
 def test_api_key_posture(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     key_owner = rid(network["customer"])
-    accounts.issue_api_key(conn, actor=ACTOR, label="posture-read", customer_id=key_owner,
-                           scopes=("read",), expires_at=datetime(2027, 1, 15, tzinfo=UTC))
-    accounts.issue_api_key(conn, actor=ACTOR, label="posture-admin", customer_id=key_owner,
-                           scopes=("read", "admin"))
+    accounts.issue_api_key(
+        conn,
+        actor=ACTOR,
+        label="posture-read",
+        customer_id=key_owner,
+        scopes=("read",),
+        expires_at=datetime(2027, 1, 15, tzinfo=UTC),
+    )
+    accounts.issue_api_key(
+        conn, actor=ACTOR, label="posture-admin", customer_id=key_owner, scopes=("read", "admin")
+    )
     report = account_posture.api_key_posture(conn, DEC[1])
     by_status = {row["status"]: row for row in report["statuses"]}
     assert report["keys"] == 2 and report["active_keys"] == 2
@@ -88,8 +115,7 @@ def test_api_key_posture(conn: sqlite3.Connection, network: dict[str, Record]) -
 
 def test_customer_balance_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     completed_session(conn, network, day=18, customer=network["customer"])
-    tight_balance = make(conn, "customer", name="Tight Balance",
-                         credit_limit_cents=100)
+    tight_balance = make(conn, "customer", name="Tight Balance", credit_limit_cents=100)
     completed_session(conn, network, day=19, customer=tight_balance)
     make(conn, "customer", name="Quiet Balance", credit_limit_cents=5000)
     balance_report = account_posture.balance_bands(conn)
@@ -106,13 +132,25 @@ def test_customer_balance_bands(conn: sqlite3.Connection, network: dict[str, Rec
 
 def test_api_key_expiry_bands(network: dict[str, Record], conn: sqlite3.Connection) -> None:
     expiry_customer = rid(network["customer"])
-    accounts.issue_api_key(conn, actor=ACTOR, label="soon", customer_id=expiry_customer,
-                           scopes=("read",),
-                           expires_at=datetime(2027, 1, 3, tzinfo=UTC))
-    accounts.issue_api_key(conn, actor=ACTOR, label="stale", customer_id=expiry_customer,
-                           scopes=("admin",), expires_at=datetime(2026, 12, 20, tzinfo=UTC))
-    accounts.issue_api_key(conn, actor=ACTOR, label="forever",
-                           customer_id=expiry_customer, scopes=("charge",))
+    accounts.issue_api_key(
+        conn,
+        actor=ACTOR,
+        label="soon",
+        customer_id=expiry_customer,
+        scopes=("read",),
+        expires_at=datetime(2027, 1, 3, tzinfo=UTC),
+    )
+    accounts.issue_api_key(
+        conn,
+        actor=ACTOR,
+        label="stale",
+        customer_id=expiry_customer,
+        scopes=("admin",),
+        expires_at=datetime(2026, 12, 20, tzinfo=UTC),
+    )
+    accounts.issue_api_key(
+        conn, actor=ACTOR, label="forever", customer_id=expiry_customer, scopes=("charge",)
+    )
     expiry_report = account_posture.api_key_expiry(conn, date(2026, 12, 31))
     expiry_by_band = {row["expiry_band"]: row for row in expiry_report["bands"]}
     assert expiry_by_band["within_7_days"]["keys"] == 1
@@ -125,15 +163,22 @@ def test_api_key_expiry_bands(network: dict[str, Record], conn: sqlite3.Connecti
 
 
 def test_customer_status_mix(network: dict[str, Record], conn: sqlite3.Connection) -> None:
-    suspended_customer = make(conn, "customer", status="suspended",
-                              credit_limit_cents=5_000, email="held@example.test")
-    make(conn, "vehicle", customer_id=rid(suspended_customer),
-         plate="HELD-1", connector_standard="ccs", battery_capacity_kwh=50)
-    make(conn, "customer", status="closed", credit_limit_cents=0,
-         email="gone@example.test")
+    suspended_customer = make(
+        conn, "customer", status="suspended", credit_limit_cents=5_000, email="held@example.test"
+    )
+    make(
+        conn,
+        "vehicle",
+        customer_id=rid(suspended_customer),
+        plate="HELD-1",
+        connector_standard="ccs",
+        battery_capacity_kwh=50,
+    )
+    make(conn, "customer", status="closed", credit_limit_cents=0, email="gone@example.test")
     cust_active_id = rid(network["customer"])
-    accounts.issue_api_key(conn, actor=ACTOR, label="status-mix key",
-                           customer_id=cust_active_id, scopes=("read",))
+    accounts.issue_api_key(
+        conn, actor=ACTOR, label="status-mix key", customer_id=cust_active_id, scopes=("read",)
+    )
     cust_report = customer_analysis.account_status_mix(conn)
     cust_by_status = {row["status"]: row for row in cust_report["statuses"]}
     assert cust_by_status["active"]["customers"] == 1

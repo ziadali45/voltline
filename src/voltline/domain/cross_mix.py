@@ -31,7 +31,9 @@ def session_tariff_currency_customers(conn: sqlite3.Connection, start: date, end
     which currencies drivers actually pay in. Currency rows carry
     customer spread so one fleet cannot masquerade as a market.
     """
-    return period_labels(conn, "SELECT sct.currency AS currency, COUNT(*) AS sessions, "
+    return period_labels(
+        conn,
+        "SELECT sct.currency AS currency, COUNT(*) AS sessions, "
         "COALESCE(SUM(scs.energy_mwh), 0) AS energy_mwh, COALESCE(SUM(scs.amount_cents), 0) "
         "AS amount_cents, COALESCE(SUM(scs.tax_cents), 0) AS tax_cents, "
         "COALESCE(SUM(scs.idle_minutes), 0) AS idle_minutes, COUNT(DISTINCT "
@@ -39,10 +41,23 @@ def session_tariff_currency_customers(conn: sqlite3.Connection, start: date, end
         "COUNT(DISTINCT scs.tariff_id) AS tariffs FROM sessions scs JOIN tariffs sct ON "
         "sct.id = scs.tariff_id WHERE scs.status = 'completed' AND scs.ended_at >= ? AND "
         "scs.ended_at < ? GROUP BY currency ORDER BY sessions DESC, currency",
-        start, end, rows_key="currencies", strs=("currency", ), ints=("sessions",
-        "energy_mwh", "amount_cents", "tax_cents", "idle_minutes", "customers", "connectors",
-        "tariffs"), derived=(SESSION_SHARE, SESSION_AMOUNT_AVERAGE, SESSIONS_PER_CUSTOMER),
-        totals=("sessions", "energy_mwh"))
+        start,
+        end,
+        rows_key="currencies",
+        strs=("currency",),
+        ints=(
+            "sessions",
+            "energy_mwh",
+            "amount_cents",
+            "tax_cents",
+            "idle_minutes",
+            "customers",
+            "connectors",
+            "tariffs",
+        ),
+        derived=(SESSION_SHARE, SESSION_AMOUNT_AVERAGE, SESSIONS_PER_CUSTOMER),
+        totals=("sessions", "energy_mwh"),
+    )
 
 
 def reservation_connector_standard_customers(
@@ -54,7 +69,9 @@ def reservation_connector_standard_customers(
     and customer spread says whether the demand is broad or one
     account. Standard rows carry both beside outcomes.
     """
-    return period_bands(conn, "SELECT rsc.standard AS standard, COUNT(DISTINCT rsc.id) AS "
+    return period_bands(
+        conn,
+        "SELECT rsc.standard AS standard, COUNT(DISTINCT rsc.id) AS "
         "connectors, COUNT(DISTINCT rsc.charge_point_id) AS charge_points, COUNT(rsr.id) AS "
         "reservations, COALESCE(SUM(rsr.status = 'completed'), 0) AS completed, "
         "COALESCE(SUM(rsr.status = 'booked'), 0) AS booked, COALESCE(SUM(rsr.status = "
@@ -63,12 +80,29 @@ def reservation_connector_standard_customers(
         "rsr.customer_id) AS customers FROM connectors rsc LEFT JOIN reservations rsr ON "
         "rsr.connector_id = rsc.id AND rsr.starts_at >= ? AND rsr.starts_at < ? GROUP BY "
         "standard ORDER BY connectors DESC, standard",
-        start, end, rows_key="standards", key="standard",
-        labels=CONNECTOR_STANDARDS, ints=("connectors", "charge_points", "reservations",
-        "completed", "booked", "no_show", "cancelled", "hold_fees_cents",
-        "customers"), derived=(NO_SHOW_RATE, RESERVATION_COMPLETION,
-        ("reservations_per_connector_milli", "avg_milli", "reservations", "connectors")),
-        totals=("connectors", "reservations", "hold_fees_cents"))
+        start,
+        end,
+        rows_key="standards",
+        key="standard",
+        labels=CONNECTOR_STANDARDS,
+        ints=(
+            "connectors",
+            "charge_points",
+            "reservations",
+            "completed",
+            "booked",
+            "no_show",
+            "cancelled",
+            "hold_fees_cents",
+            "customers",
+        ),
+        derived=(
+            NO_SHOW_RATE,
+            RESERVATION_COMPLETION,
+            ("reservations_per_connector_milli", "avg_milli", "reservations", "connectors"),
+        ),
+        totals=("connectors", "reservations", "hold_fees_cents"),
+    )
 
 
 def fault_connector_standard_sites(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -78,7 +112,9 @@ def fault_connector_standard_sites(conn: sqlite3.Connection, start: date, end: d
     is installed is a design problem. Standard rows carry site spread
     beside severity to separate the two.
     """
-    return period_bands(conn, "SELECT fsc.standard AS standard, COUNT(DISTINCT fsc.id) AS "
+    return period_bands(
+        conn,
+        "SELECT fsc.standard AS standard, COUNT(DISTINCT fsc.id) AS "
         "connectors, COUNT(DISTINCT fsc.charge_point_id) AS charge_points, COUNT(DISTINCT "
         "fsp.site_id) AS sites, COUNT(fsf2.id) AS faults, COALESCE(SUM(fsf2.severity IN "
         "('high', 'critical')), 0) AS severe, COALESCE(SUM(fsf2.status IN ('open', "
@@ -87,13 +123,27 @@ def fault_connector_standard_sites(conn: sqlite3.Connection, start: date, end: d
         "charge_points fsp ON fsp.id = fsc.charge_point_id LEFT JOIN faults fsf2 ON "
         "fsf2.connector_id = fsc.id AND fsf2.reported_at >= ? AND fsf2.reported_at < ? "
         "GROUP BY standard ORDER BY connectors DESC, standard",
-        start, end, rows_key="standards", key="standard",
-        labels=CONNECTOR_STANDARDS, ints=("connectors", "charge_points", "sites", "faults",
-        "severe", "open_faults", "resolved_faults"),
-        derived=(("faults_per_connector_milli", "avg_milli", "faults", "connectors"),
-        ("severe_permille", "permille", "severe", "faults"),
-        ("open_permille", "permille", "open_faults", "faults")), totals=("connectors", "faults",
-        "severe", "open_faults"))
+        start,
+        end,
+        rows_key="standards",
+        key="standard",
+        labels=CONNECTOR_STANDARDS,
+        ints=(
+            "connectors",
+            "charge_points",
+            "sites",
+            "faults",
+            "severe",
+            "open_faults",
+            "resolved_faults",
+        ),
+        derived=(
+            ("faults_per_connector_milli", "avg_milli", "faults", "connectors"),
+            ("severe_permille", "permille", "severe", "faults"),
+            ("open_permille", "permille", "open_faults", "faults"),
+        ),
+        totals=("connectors", "faults", "severe", "open_faults"),
+    )
 
 
 def invoice_status_due_customers(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -104,7 +154,9 @@ def invoice_status_due_customers(conn: sqlite3.Connection, start: date, end: dat
     subtotal, tax and customer spread so the book reconciles by
     status.
     """
-    return period_bands(conn, "SELECT idi.status AS invoice_status, COUNT(*) AS invoices, "
+    return period_bands(
+        conn,
+        "SELECT idi.status AS invoice_status, COUNT(*) AS invoices, "
         "COUNT(DISTINCT idi.customer_id) AS customers, COALESCE(SUM(idi.subtotal_cents), 0) "
         "AS subtotal_cents, COALESCE(SUM(idi.tax_cents), 0) AS tax_cents, "
         "COALESCE(SUM(idi.total_cents), 0) AS total_cents, COALESCE(SUM(idi.paid_cents), 0) "
@@ -113,13 +165,28 @@ def invoice_status_due_customers(conn: sqlite3.Connection, start: date, end: dat
         "END) AS suspended_customers FROM invoices idi JOIN customers idc ON idc.id = "
         "idi.customer_id WHERE idi.period_start >= substr(?, 1, 10) AND idi.period_start < "
         "substr(?, 1, 10) GROUP BY invoice_status ORDER BY invoices DESC, invoice_status",
-        start, end, rows_key="statuses", key="invoice_status",
-        labels=INVOICE_STATUSES, ints=("invoices", "customers", "subtotal_cents", "tax_cents",
-        "total_cents", "paid_cents", "outstanding_cents",
-        "suspended_customers"), derived=(COLLECTION_RATE,
-        ("tax_share_permille", "permille", "tax_cents", "total_cents"),
-        ("average_invoice_milli_cents", "avg_milli", "total_cents", "invoices")),
-        totals=("invoices", "total_cents", "paid_cents", "outstanding_cents"))
+        start,
+        end,
+        rows_key="statuses",
+        key="invoice_status",
+        labels=INVOICE_STATUSES,
+        ints=(
+            "invoices",
+            "customers",
+            "subtotal_cents",
+            "tax_cents",
+            "total_cents",
+            "paid_cents",
+            "outstanding_cents",
+            "suspended_customers",
+        ),
+        derived=(
+            COLLECTION_RATE,
+            ("tax_share_permille", "permille", "tax_cents", "total_cents"),
+            ("average_invoice_milli_cents", "avg_milli", "total_cents", "invoices"),
+        ),
+        totals=("invoices", "total_cents", "paid_cents", "outstanding_cents"),
+    )
 
 
 def payment_customer_credit_band_status(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -129,7 +196,9 @@ def payment_customer_credit_band_status(conn: sqlite3.Connection, start: date, e
     expected at zero, alarming at the top. Credit bands carry full
     payment status so each rate is read against its own expectation.
     """
-    return period_bands(conn, "SELECT CASE WHEN pcc.credit_limit_cents <= 0 THEN 'zero' WHEN "
+    return period_bands(
+        conn,
+        "SELECT CASE WHEN pcc.credit_limit_cents <= 0 THEN 'zero' WHEN "
         "pcc.credit_limit_cents < 5000 THEN 'under_50' WHEN pcc.credit_limit_cents < 20000 "
         "THEN '50_to_199' ELSE '200_plus' END AS credit_band, COUNT(DISTINCT pcc.id) AS "
         "customers, COUNT(pcp.id) AS payments, COALESCE(SUM(pcp.status = 'completed'), 0) "
@@ -139,13 +208,28 @@ def payment_customer_credit_band_status(conn: sqlite3.Connection, start: date, e
         "COUNT(DISTINCT pcp.method) AS methods FROM customers pcc LEFT JOIN payments pcp ON "
         "pcp.customer_id = pcc.id AND pcp.received_at >= ? AND pcp.received_at < ? GROUP BY "
         "credit_band ORDER BY customers DESC, credit_band",
-        start, end, rows_key="bands", key="credit_band", labels=CREDIT_BANDS,
-        ints=("customers", "payments", "completed", "failed", "refunded", "pending",
-        "amount_cents", "methods"),
-        derived=(("completion_permille", "permille", "completed", "payments"),
-        ("failure_permille", "permille", "failed", "payments"),
-        ("payments_per_customer_milli", "avg_milli", "payments", "customers")),
-        totals=("customers", "payments", "amount_cents"))
+        start,
+        end,
+        rows_key="bands",
+        key="credit_band",
+        labels=CREDIT_BANDS,
+        ints=(
+            "customers",
+            "payments",
+            "completed",
+            "failed",
+            "refunded",
+            "pending",
+            "amount_cents",
+            "methods",
+        ),
+        derived=(
+            ("completion_permille", "permille", "completed", "payments"),
+            ("failure_permille", "permille", "failed", "payments"),
+            ("payments_per_customer_milli", "avg_milli", "payments", "customers"),
+        ),
+        totals=("customers", "payments", "amount_cents"),
+    )
 
 
 def dispute_reason_payment_method_outcomes(
@@ -158,7 +242,9 @@ def dispute_reason_payment_method_outcomes(
     carry payment-method spread and outcomes so each is triaged
     against the rail it arrived on.
     """
-    return period_bands(conn, "SELECT drd.reason AS dispute_reason, COUNT(*) AS disputes, "
+    return period_bands(
+        conn,
+        "SELECT drd.reason AS dispute_reason, COUNT(*) AS disputes, "
         "COUNT(DISTINCT drd.customer_id) AS customers, COUNT(DISTINCT drd.payment_id) AS "
         "payments, COUNT(DISTINCT drp.method) AS payment_methods, COALESCE(SUM(drd.status = "
         "'opened'), 0) AS opened, COALESCE(SUM(drd.status = 'under_review'), 0) AS "
@@ -170,15 +256,34 @@ def dispute_reason_payment_method_outcomes(
         "payment_disputes drd JOIN payments drp ON drp.id = drd.payment_id WHERE "
         "drd.opened_at >= ? AND drd.opened_at < ? GROUP BY dispute_reason ORDER BY disputes "
         "DESC, dispute_reason",
-        start, end, rows_key="reasons", key="dispute_reason", labels=DISPUTE_REASONS,
-        ints=("disputes", "customers", "payments", "payment_methods", "opened",
-        "under_review", "won", "lost", "accepted", "amount_cents", "fee_cents",
-        "payment_amount_cents", "completed_payments"),
-        derived=(("won_permille", "permille", "won", "disputes"),
-        ("lost_permille", "permille", "lost", "disputes"),
-        ("amount_share_permille", "share", "amount_cents", "amount_cents"),
-        ("average_dispute_milli_cents", "avg_milli", "amount_cents", "disputes")),
-        totals=("disputes", "amount_cents", "fee_cents"))
+        start,
+        end,
+        rows_key="reasons",
+        key="dispute_reason",
+        labels=DISPUTE_REASONS,
+        ints=(
+            "disputes",
+            "customers",
+            "payments",
+            "payment_methods",
+            "opened",
+            "under_review",
+            "won",
+            "lost",
+            "accepted",
+            "amount_cents",
+            "fee_cents",
+            "payment_amount_cents",
+            "completed_payments",
+        ),
+        derived=(
+            ("won_permille", "permille", "won", "disputes"),
+            ("lost_permille", "permille", "lost", "disputes"),
+            ("amount_share_permille", "share", "amount_cents", "amount_cents"),
+            ("average_dispute_milli_cents", "avg_milli", "amount_cents", "disputes"),
+        ),
+        totals=("disputes", "amount_cents", "fee_cents"),
+    )
 
 
 def credit_note_reason_invoice_status_mix(
@@ -191,7 +296,9 @@ def credit_note_reason_invoice_status_mix(
     split the noted invoices by status so the two are never summed
     as one kind of generosity.
     """
-    return period_bands(conn, "SELECT cnr.reason AS credit_reason, COUNT(*) AS notes, "
+    return period_bands(
+        conn,
+        "SELECT cnr.reason AS credit_reason, COUNT(*) AS notes, "
         "COUNT(DISTINCT cnr.invoice_id) AS invoices, COUNT(DISTINCT cnr.customer_id) AS "
         "customers, COALESCE(SUM(cnr.status = 'draft'), 0) AS draft, COALESCE(SUM(cnr.status "
         "= 'issued'), 0) AS issued, COALESCE(SUM(cnr.status = 'applied'), 0) AS applied, "
@@ -202,19 +309,34 @@ def credit_note_reason_invoice_status_mix(
         "credit_notes cnr JOIN invoices cni ON cni.id = cnr.invoice_id WHERE "
         "cni.period_start >= substr(?, 1, 10) AND cni.period_start < substr(?, 1, 10) GROUP "
         "BY credit_reason ORDER BY notes DESC, credit_reason",
-        start, end, rows_key="reasons", key="credit_reason", labels=CREDIT_REASONS,
-        ints=("notes", "invoices", "customers", "draft", "issued", "applied", "void",
-        "amount_cents", "paid_invoice_notes", "overdue_invoice_notes",
-        "noted_outstanding_cents"),
-        derived=(("applied_permille", "permille", "applied", "notes"),
-        ("amount_share_permille", "share", "amount_cents", "amount_cents"),
-        ("average_note_milli_cents", "avg_milli", "amount_cents", "notes")),
-        totals=("notes", "amount_cents"))
+        start,
+        end,
+        rows_key="reasons",
+        key="credit_reason",
+        labels=CREDIT_REASONS,
+        ints=(
+            "notes",
+            "invoices",
+            "customers",
+            "draft",
+            "issued",
+            "applied",
+            "void",
+            "amount_cents",
+            "paid_invoice_notes",
+            "overdue_invoice_notes",
+            "noted_outstanding_cents",
+        ),
+        derived=(
+            ("applied_permille", "permille", "applied", "notes"),
+            ("amount_share_permille", "share", "amount_cents", "amount_cents"),
+            ("average_note_milli_cents", "avg_milli", "amount_cents", "notes"),
+        ),
+        totals=("notes", "amount_cents"),
+    )
 
 
-def dunning_stage_invoice_status_book(
-    conn: sqlite3.Connection, start: date, end: date
-) -> Record:
+def dunning_stage_invoice_status_book(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Dunning cases by stage, with the chased invoice book beside them.
 
     Stage alone says how hard the network is chasing; the joined
@@ -222,7 +344,9 @@ def dunning_stage_invoice_status_book(
     ageing. Suspended customers are counted apart because their
     cases cannot be settled by new charging.
     """
-    return period_bands(conn, "SELECT dsd.stage AS dunning_stage, COUNT(*) AS cases, "
+    return period_bands(
+        conn,
+        "SELECT dsd.stage AS dunning_stage, COUNT(*) AS cases, "
         "COUNT(DISTINCT dsd.invoice_id) AS invoices, COUNT(DISTINCT dsd.customer_id) AS "
         "customers, COALESCE(SUM(dsd.status = 'open'), 0) AS open_cases, "
         "COALESCE(SUM(dsd.status = 'promised'), 0) AS promised, COALESCE(SUM(dsd.status = "
@@ -236,15 +360,33 @@ def dunning_stage_invoice_status_book(
         "ON dsc.id = dsd.customer_id WHERE dsd.opened_on >= substr(?, 1, 10) AND "
         "dsd.opened_on < substr(?, 1, 10) GROUP BY dunning_stage ORDER BY cases DESC, "
         "dunning_stage",
-        start, end, rows_key="stages", key="dunning_stage", labels=DUNNING_STAGES,
-        ints=("cases", "invoices", "customers", "open_cases", "promised", "paid_cases",
-        "escalated", "closed_cases", "amount_cents", "invoice_total_cents",
-        "invoice_paid_cents", "overdue_invoices", "suspended_customers"),
-        derived=(("paid_permille", "permille", "paid_cases", "cases"),
-        ("escalated_permille", "permille", "escalated", "cases"),
-        ("invoice_recovery_permille", "permille", "invoice_paid_cents",
-        "invoice_total_cents")),
-        totals=("cases", "amount_cents", "invoice_total_cents"))
+        start,
+        end,
+        rows_key="stages",
+        key="dunning_stage",
+        labels=DUNNING_STAGES,
+        ints=(
+            "cases",
+            "invoices",
+            "customers",
+            "open_cases",
+            "promised",
+            "paid_cases",
+            "escalated",
+            "closed_cases",
+            "amount_cents",
+            "invoice_total_cents",
+            "invoice_paid_cents",
+            "overdue_invoices",
+            "suspended_customers",
+        ),
+        derived=(
+            ("paid_permille", "permille", "paid_cases", "cases"),
+            ("escalated_permille", "permille", "escalated", "cases"),
+            ("invoice_recovery_permille", "permille", "invoice_paid_cents", "invoice_total_cents"),
+        ),
+        totals=("cases", "amount_cents", "invoice_total_cents"),
+    )
 
 
 def refund_method_payment_status_outcomes(
@@ -257,7 +399,9 @@ def refund_method_payment_status_outcomes(
     missing. Method rows carry the source payment's status so a
     refund against a payment never completed stands out.
     """
-    return period_bands(conn, "SELECT rmr.method AS refund_method, COUNT(*) AS refunds, "
+    return period_bands(
+        conn,
+        "SELECT rmr.method AS refund_method, COUNT(*) AS refunds, "
         "COUNT(DISTINCT rmr.payment_id) AS payments, COUNT(DISTINCT rmr.customer_id) AS "
         "customers, COALESCE(SUM(rmr.status = 'requested'), 0) AS requested, "
         "COALESCE(SUM(rmr.status = 'approved'), 0) AS approved, COALESCE(SUM(rmr.status = "
@@ -269,20 +413,36 @@ def refund_method_payment_status_outcomes(
         "FROM refunds rmr JOIN payments rmp ON rmp.id = rmr.payment_id WHERE "
         "rmr.requested_at >= ? AND rmr.requested_at < ? GROUP BY refund_method ORDER BY "
         "refunds DESC, refund_method",
-        start, end, rows_key="methods", key="refund_method", labels=REFUND_METHODS,
-        ints=("refunds", "payments", "customers", "requested", "approved", "processed",
-        "rejected", "failed", "amount_cents", "payment_amount_cents", "completed_payments",
-        "refunded_payments"),
-        derived=(("processed_permille", "permille", "processed", "refunds"),
-        ("failed_permille", "permille", "failed", "refunds"),
-        ("amount_share_permille", "share", "amount_cents", "amount_cents"),
-        ("average_refund_milli_cents", "avg_milli", "amount_cents", "refunds")),
-        totals=("refunds", "amount_cents"))
+        start,
+        end,
+        rows_key="methods",
+        key="refund_method",
+        labels=REFUND_METHODS,
+        ints=(
+            "refunds",
+            "payments",
+            "customers",
+            "requested",
+            "approved",
+            "processed",
+            "rejected",
+            "failed",
+            "amount_cents",
+            "payment_amount_cents",
+            "completed_payments",
+            "refunded_payments",
+        ),
+        derived=(
+            ("processed_permille", "permille", "processed", "refunds"),
+            ("failed_permille", "permille", "failed", "refunds"),
+            ("amount_share_permille", "share", "amount_cents", "amount_cents"),
+            ("average_refund_milli_cents", "avg_milli", "amount_cents", "refunds"),
+        ),
+        totals=("refunds", "amount_cents"),
+    )
 
 
-def ticket_category_site_status_load(
-    conn: sqlite3.Connection, start: date, end: date
-) -> Record:
+def ticket_category_site_status_load(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Support tickets by category, spread over the sites they name.
 
     A cannot-charge surge at one active site is a hardware visit;
@@ -290,7 +450,9 @@ def ticket_category_site_status_load(
     Category rows carry site spread, site status and unanswered
     tickets so the two shapes separate at a glance.
     """
-    return period_bands(conn, "SELECT tct.category AS ticket_category, COUNT(*) AS tickets, "
+    return period_bands(
+        conn,
+        "SELECT tct.category AS ticket_category, COUNT(*) AS tickets, "
         "COUNT(DISTINCT tct.customer_id) AS customers, COUNT(DISTINCT tct.site_id) AS sites, "
         "COUNT(DISTINCT tct.charge_point_id) AS charge_points, COALESCE(SUM(tct.priority = "
         "'critical'), 0) AS critical, COALESCE(SUM(tct.priority = 'high'), 0) AS high, "
@@ -303,14 +465,32 @@ def ticket_category_site_status_load(
         "0) AS unassigned FROM support_tickets tct LEFT JOIN sites tcs ON tcs.id = "
         "tct.site_id WHERE tct.opened_at >= ? AND tct.opened_at < ? GROUP BY ticket_category "
         "ORDER BY tickets DESC, ticket_category",
-        start, end, rows_key="categories", key="ticket_category", labels=TICKET_CATEGORIES,
-        ints=("tickets", "customers", "sites", "charge_points", "critical", "high",
-        "unresolved", "resolved", "active_site_tickets", "maintenance_site_tickets",
-        "awaiting_first_response", "unassigned"),
-        derived=(("critical_permille", "permille", "critical", "tickets"),
-        ("resolved_permille", "permille", "resolved", "tickets"),
-        ("tickets_per_site_milli", "avg_milli", "tickets", "sites")),
-        totals=("tickets", "critical", "unresolved"))
+        start,
+        end,
+        rows_key="categories",
+        key="ticket_category",
+        labels=TICKET_CATEGORIES,
+        ints=(
+            "tickets",
+            "customers",
+            "sites",
+            "charge_points",
+            "critical",
+            "high",
+            "unresolved",
+            "resolved",
+            "active_site_tickets",
+            "maintenance_site_tickets",
+            "awaiting_first_response",
+            "unassigned",
+        ),
+        derived=(
+            ("critical_permille", "permille", "critical", "tickets"),
+            ("resolved_permille", "permille", "resolved", "tickets"),
+            ("tickets_per_site_milli", "avg_milli", "tickets", "sites"),
+        ),
+        totals=("tickets", "critical", "unresolved"),
+    )
 
 
 def evidence_kind_dispute_reason_outcomes(
@@ -323,7 +503,9 @@ def evidence_kind_dispute_reason_outcomes(
     outcomes of the disputes behind them, showing which artefacts
     actually accompany won chargebacks.
     """
-    return period_bands(conn, "SELECT eke.kind AS evidence_kind, COUNT(*) AS evidence_items, "
+    return period_bands(
+        conn,
+        "SELECT eke.kind AS evidence_kind, COUNT(*) AS evidence_items, "
         "COUNT(DISTINCT eke.payment_dispute_id) AS disputes, COUNT(DISTINCT ekd.customer_id) "
         "AS customers, COUNT(DISTINCT ekd.reason) AS dispute_reasons, COUNT(DISTINCT CASE "
         "WHEN ekd.status = 'won' THEN ekd.id END) AS won_disputes, COUNT(DISTINCT CASE WHEN "
@@ -333,10 +515,26 @@ def evidence_kind_dispute_reason_outcomes(
         "eke.reference) AS reference_items FROM dispute_evidence eke JOIN payment_disputes ekd ON "
         "ekd.id = eke.payment_dispute_id WHERE eke.submitted_at >= ? AND eke.submitted_at < "
         "? GROUP BY evidence_kind ORDER BY evidence_items DESC, evidence_kind",
-        start, end, rows_key="kinds", key="evidence_kind", labels=EVIDENCE_KINDS,
-        ints=("evidence_items", "disputes", "customers", "dispute_reasons", "won_disputes",
-        "lost_disputes", "open_disputes", "disputed_cents_touched", "reference_items"),
-        derived=(("won_permille", "permille", "won_disputes", "disputes"),
-        ("lost_permille", "permille", "lost_disputes", "disputes"),
-        ("items_per_dispute_milli", "avg_milli", "evidence_items", "disputes")),
-        totals=("evidence_items", "disputes"))
+        start,
+        end,
+        rows_key="kinds",
+        key="evidence_kind",
+        labels=EVIDENCE_KINDS,
+        ints=(
+            "evidence_items",
+            "disputes",
+            "customers",
+            "dispute_reasons",
+            "won_disputes",
+            "lost_disputes",
+            "open_disputes",
+            "disputed_cents_touched",
+            "reference_items",
+        ),
+        derived=(
+            ("won_permille", "permille", "won_disputes", "disputes"),
+            ("lost_permille", "permille", "lost_disputes", "disputes"),
+            ("items_per_dispute_milli", "avg_milli", "evidence_items", "disputes"),
+        ),
+        totals=("evidence_items", "disputes"),
+    )

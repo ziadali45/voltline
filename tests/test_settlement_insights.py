@@ -11,15 +11,25 @@ from voltline.store import Record, rid
 
 
 def test_settlement_period_length_bands(
-        network: dict[str, Record], conn: sqlite3.Connection) -> None:
-    slen_periods = ((date(2026, 12, 1), date(2026, 12, 7)),
-                    DECEMBER, DECEMBER,
-                    (date(2026, 12, 1), date(2027, 1, 31)))
+    network: dict[str, Record], conn: sqlite3.Connection
+) -> None:
+    slen_periods = (
+        (date(2026, 12, 1), date(2026, 12, 7)),
+        DECEMBER,
+        DECEMBER,
+        (date(2026, 12, 1), date(2027, 1, 31)),
+    )
     for slen_index, (slen_from, slen_to) in enumerate(slen_periods):
-        slen_partner = make(conn, "roaming_partner", name=f"Length Partner {slen_index}",
-                            code=f"LEN{slen_index}")
-        roaming.generate_settlement(conn, actor=ACTOR, partner_id=rid(slen_partner),
-                                    period_start=slen_from, period_end=slen_to)
+        slen_partner = make(
+            conn, "roaming_partner", name=f"Length Partner {slen_index}", code=f"LEN{slen_index}"
+        )
+        roaming.generate_settlement(
+            conn,
+            actor=ACTOR,
+            partner_id=rid(slen_partner),
+            period_start=slen_from,
+            period_end=slen_to,
+        )
     slen_report = settlement_insights.period_length_bands(conn, *DEC)
     slen_by_band = {row["band"]: row for row in slen_report["bands"]}
     assert slen_by_band["weekly"]["settlements"] == 1

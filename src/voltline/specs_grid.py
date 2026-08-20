@@ -23,39 +23,52 @@ CONSTRAINT_KINDS = ("import_cap", "export_cap", "voltage_support")
 CONSTRAINT_SOURCES = ("dso", "aggregator", "site_operator")
 CONSTRAINT_STATUSES = ("announced", "active", "lifted", "expired")
 OFFER_DIRECTIONS = ("reduce", "increase")
-OFFER_STATUSES = ("offered", "accepted", "rejected", "dispatched",
-                  "settled", "cancelled")
-CURTAILMENT_STATUSES = ("scheduled", "running", "completed", "failed",
-                        "cancelled")
+OFFER_STATUSES = ("offered", "accepted", "rejected", "dispatched", "settled", "cancelled")
+CURTAILMENT_STATUSES = ("scheduled", "running", "completed", "failed", "cancelled")
 
-GRID_CONSTRAINT = entity("grid_constraint", "grid_constraints",
+GRID_CONSTRAINT = entity(
+    "grid_constraint",
+    "grid_constraints",
     "A grid limit imposed on one site for a window.",
-    ref_to("site"), enum("kind", CONSTRAINT_KINDS, required=True, indexed=True),
+    ref_to("site"),
+    enum("kind", CONSTRAINT_KINDS, required=True, indexed=True),
     integer("limit_kw", required=True, minimum=1),
-    stamp("starts_at", required=True, indexed=True), stamp("ends_at", required=True),
+    stamp("starts_at", required=True, indexed=True),
+    stamp("ends_at", required=True),
     status(CONSTRAINT_STATUSES, "announced"),
     enum("source", CONSTRAINT_SOURCES, required=True),
-    text("reference", unique=True, max_length=64))
+    text("reference", unique=True, max_length=64),
+)
 
-FLEXIBILITY_OFFER = entity("flexibility_offer", "flexibility_offers",
+FLEXIBILITY_OFFER = entity(
+    "flexibility_offer",
+    "flexibility_offers",
     "A site offer to reduce or increase load for a price.",
-    ref_to("site"), ref_to("grid_constraint", required=False),
+    ref_to("site"),
+    ref_to("grid_constraint", required=False),
     enum("direction", OFFER_DIRECTIONS, required=True),
     integer("offered_kw", required=True, minimum=1),
     cents("price_cents_per_kw", required=True, minimum=0),
-    stamp("starts_at", required=True, indexed=True), stamp("ends_at", required=True),
+    stamp("starts_at", required=True, indexed=True),
+    stamp("ends_at", required=True),
     status(OFFER_STATUSES, "offered"),
     integer("accepted_kw", minimum=0, protected=True),
     integer("delivered_kw", minimum=0, protected=True),
-    cents("settled_cents", default=0, minimum=0, protected=True))
+    cents("settled_cents", default=0, minimum=0, protected=True),
+)
 
-CURTAILMENT_EVENT = entity("curtailment_event", "curtailment_events",
+CURTAILMENT_EVENT = entity(
+    "curtailment_event",
+    "curtailment_events",
     "One instructed load reduction under a grid constraint.",
-    ref_to("grid_constraint"), stamp("starts_at", required=True, indexed=True),
-    stamp("ends_at", required=True), integer("target_kw", required=True, minimum=1),
+    ref_to("grid_constraint"),
+    stamp("starts_at", required=True, indexed=True),
+    stamp("ends_at", required=True),
+    integer("target_kw", required=True, minimum=1),
     integer("achieved_kw", minimum=0, protected=True),
     status(CURTAILMENT_STATUSES, "scheduled"),
     cents("compensation_cents", default=0, minimum=0, protected=True),
-    text("notes", max_length=500))
+    text("notes", max_length=500),
+)
 
 GRID_ENTITIES = (GRID_CONSTRAINT, FLEXIBILITY_OFFER, CURTAILMENT_EVENT)

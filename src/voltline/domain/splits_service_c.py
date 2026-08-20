@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from voltline.domain.split import declare_report
 
-inspection_charge_point_status_split = declare_report("inspection",
-    ("joined", "charge_point", "status"))
+inspection_charge_point_status_split = declare_report(
+    "inspection", ("joined", "charge_point", "status")
+)
 
 inspection_month_split = declare_report("inspection", ("month", "scheduled_for"))
 

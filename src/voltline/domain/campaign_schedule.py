@@ -42,27 +42,43 @@ def vendor_outcomes(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         " LEFT JOIN campaign_targets wv ON wv.charge_point_id = cp.id"
         " LEFT JOIN firmware_campaigns wf ON wf.id = wv.campaign_id"
         " GROUP BY vendor, model"
-        " ORDER BY failed_targets DESC, targets DESC, vendor, model").fetchall()
+        " ORDER BY failed_targets DESC, targets DESC, vendor, model"
+    ).fetchall()
     vendor_outcome_rows: list[Record] = []
     for vendor_row in vendor_source[:limit]:
         vendor_entry = typed_row(
-            vendor_row, ints=("charge_points", "targets", "campaigns", "sites",
-                              "target_versions", "updated_targets",
-                              "failed_targets", "open_targets"),
-            strs=("vendor", "model"))
-        decided_vendor = (as_int(vendor_entry, "updated_targets")
-                          + as_int(vendor_entry, "failed_targets"))
+            vendor_row,
+            ints=(
+                "charge_points",
+                "targets",
+                "campaigns",
+                "sites",
+                "target_versions",
+                "updated_targets",
+                "failed_targets",
+                "open_targets",
+            ),
+            strs=("vendor", "model"),
+        )
+        decided_vendor = as_int(vendor_entry, "updated_targets") + as_int(
+            vendor_entry, "failed_targets"
+        )
         vendor_entry["decided_targets"] = decided_vendor
         vendor_entry["success_permille"] = permille_of(
-            as_int(vendor_entry, "updated_targets"), decided_vendor)
+            as_int(vendor_entry, "updated_targets"), decided_vendor
+        )
         vendor_entry["open_permille"] = permille_of(
-            as_int(vendor_entry, "open_targets"), as_int(vendor_entry, "targets"))
+            as_int(vendor_entry, "open_targets"), as_int(vendor_entry, "targets")
+        )
         vendor_entry["targets_per_point_milli"] = average_milli(
-            as_int(vendor_entry, "targets"), as_int(vendor_entry, "charge_points"))
+            as_int(vendor_entry, "targets"), as_int(vendor_entry, "charge_points")
+        )
         vendor_outcome_rows.append(vendor_entry)
     return {
-        "vendor_models": vendor_outcome_rows, "group_total": len(vendor_source),
-        "truncated": len(vendor_source) > limit, "limit": limit,
+        "vendor_models": vendor_outcome_rows,
+        "group_total": len(vendor_source),
+        "truncated": len(vendor_source) > limit,
+        "limit": limit,
         **totals_of(vendor_outcome_rows, ("targets", "failed_targets")),
         "unknown_groups": sum(1 for r in vendor_outcome_rows if r["vendor"] == "unknown"),
     }
@@ -92,26 +108,30 @@ def schedule_horizon(conn: sqlite3.Connection, today: date) -> Record:
         " LEFT JOIN campaign_targets ht ON ht.campaign_id = hf.id"
         " WHERE hf.status IN ('draft', 'rolling')"
         " GROUP BY horizon",
-        (today.isoformat(), today.isoformat(), today.isoformat(),
-         today.isoformat())).fetchall()
-    schedule_horizon_rows = band_rows(horizon_source, key="horizon",
-                                      labels=("overdue", "today", "next_7_days",
-                                          "next_30_days", "later", "unscheduled"),
-                                      ints=("campaigns", "targets", "open_targets",
-                                          "failed_targets", "target_versions"),
-                                      texts=("earliest_scheduled_for",))
+        (today.isoformat(), today.isoformat(), today.isoformat(), today.isoformat()),
+    ).fetchall()
+    schedule_horizon_rows = band_rows(
+        horizon_source,
+        key="horizon",
+        labels=("overdue", "today", "next_7_days", "next_30_days", "later", "unscheduled"),
+        ints=("campaigns", "targets", "open_targets", "failed_targets", "target_versions"),
+        texts=("earliest_scheduled_for",),
+    )
     for horizon_entry in schedule_horizon_rows:
         horizon_entry["open_share_permille"] = permille_of(
-            as_int(horizon_entry, "open_targets"), as_int(horizon_entry, "targets"))
+            as_int(horizon_entry, "open_targets"), as_int(horizon_entry, "targets")
+        )
     open_campaigns = sum(as_int(r, "campaigns") for r in schedule_horizon_rows)
     return {
-        "today": today.isoformat(), "horizons": schedule_horizon_rows,
+        "today": today.isoformat(),
+        "horizons": schedule_horizon_rows,
         "open_campaigns": open_campaigns,
         "open_targets": sum(as_int(r, "open_targets") for r in schedule_horizon_rows),
         "overdue_campaigns": as_int(schedule_horizon_rows[0], "campaigns"),
         "unscheduled_campaigns": as_int(schedule_horizon_rows[-1], "campaigns"),
         "scheduled_permille": permille_of(
-            open_campaigns - as_int(schedule_horizon_rows[-1], "campaigns"), open_campaigns),
+            open_campaigns - as_int(schedule_horizon_rows[-1], "campaigns"), open_campaigns
+        ),
     }
 
 
@@ -136,28 +156,30 @@ def age_profile(conn: sqlite3.Connection, today: date) -> Record:
         " COALESCE(SUM(aget.status = 'failed'), 0) AS failed"
         " FROM firmware_campaigns agec"
         " LEFT JOIN campaign_targets aget ON aget.campaign_id = agec.id"
-        " GROUP BY age_band", (age_stamp, age_stamp, age_stamp, age_stamp)).fetchall()
+        " GROUP BY age_band",
+        (age_stamp, age_stamp, age_stamp, age_stamp),
+    ).fetchall()
     age_total = sum(int(r["campaigns"]) for r in age_source)
-    age_rows = band_rows(age_source, key="age_band",
-                         labels=("overdue_30plus", "overdue", "due_7_days", "due_30_days",
-                             "later"),
-                         ints=("campaigns", "rolling", "targets", "updated", "failed"))
+    age_rows = band_rows(
+        age_source,
+        key="age_band",
+        labels=("overdue_30plus", "overdue", "due_7_days", "due_30_days", "later"),
+        ints=("campaigns", "rolling", "targets", "updated", "failed"),
+    )
     for age_entry in age_rows:
         age_decided = as_int(age_entry, "updated") + as_int(age_entry, "failed")
-        age_entry["share_permille"] = permille_of(
-            as_int(age_entry, "campaigns"), age_total)
-        age_entry["success_permille"] = permille_of(
-            as_int(age_entry, "updated"), age_decided)
+        age_entry["share_permille"] = permille_of(as_int(age_entry, "campaigns"), age_total)
+        age_entry["success_permille"] = permille_of(as_int(age_entry, "updated"), age_decided)
     return {
-        "as_of": age_stamp, "bands": age_rows, "campaigns": age_total,
-        "overdue_campaigns": as_int(age_rows[0], "campaigns")
-        + as_int(age_rows[1], "campaigns"),
+        "as_of": age_stamp,
+        "bands": age_rows,
+        "campaigns": age_total,
+        "overdue_campaigns": as_int(age_rows[0], "campaigns") + as_int(age_rows[1], "campaigns"),
         **totals_of(age_rows, ("targets", "updated", "failed", "rolling")),
     }
 
 
-def scheduled_weekday(conn: sqlite3.Connection, cday_start: date,
-                      cday_end: date) -> Record:
+def scheduled_weekday(conn: sqlite3.Connection, cday_start: date, cday_end: date) -> Record:
     """Firmware campaigns by scheduled weekday, target outcomes beside.
 
     A rollout scheduled into the weekend reaches charge points
@@ -175,23 +197,25 @@ def scheduled_weekday(conn: sqlite3.Connection, cday_start: date,
         " LEFT JOIN campaign_targets ctw ON ctw.campaign_id = cfw.id"
         " WHERE cfw.scheduled_for >= substr(?, 1, 10)"
         " AND cfw.scheduled_for < substr(?, 1, 10) GROUP BY weekday",
-        cday_bounds).fetchall()
+        cday_bounds,
+    ).fetchall()
     cday_total = sum(int(r["campaigns"]) for r in cday_source)
-    cday_rows = weekday_rows(cday_source,
-                             ints=("campaigns", "targets", "updated_targets", "failed_targets",
-                                 "versions"))
+    cday_rows = weekday_rows(
+        cday_source, ints=("campaigns", "targets", "updated_targets", "failed_targets", "versions")
+    )
     for cday_entry in cday_rows:
         cday_campaigns = as_int(cday_entry, "campaigns")
         cday_targets = as_int(cday_entry, "targets")
         cday_entry["share_permille"] = permille_of(cday_campaigns, cday_total)
         cday_entry["failure_permille"] = (
-            permille_of(as_int(cday_entry, "failed_targets"), cday_targets)
-            if cday_targets else 0)
+            permille_of(as_int(cday_entry, "failed_targets"), cday_targets) if cday_targets else 0
+        )
     cday_busiest = max(cday_rows, key=lambda r: as_int(r, "campaigns"))
     return {
-        "period": common.period_pair(cday_start, cday_end), "weekdays": cday_rows,
-        "campaigns": cday_total, "busiest_weekday": cday_busiest["weekday"],
-        "weekend_campaigns": as_int(cday_rows[5], "campaigns")
-        + as_int(cday_rows[6], "campaigns"),
+        "period": common.period_pair(cday_start, cday_end),
+        "weekdays": cday_rows,
+        "campaigns": cday_total,
+        "busiest_weekday": cday_busiest["weekday"],
+        "weekend_campaigns": as_int(cday_rows[5], "campaigns") + as_int(cday_rows[6], "campaigns"),
         **totals_of(cday_rows, ("targets", "updated_targets", "failed_targets")),
     }

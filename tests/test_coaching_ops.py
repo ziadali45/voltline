@@ -16,17 +16,19 @@ from voltline.store import Record, rid
 
 def test_challenge_scoring(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     challenge = coaching_ops.plan_challenge(
-        conn, actor=ACTOR, name="Smooth December",
-        starts_on=date(2026, 12, 1), ends_on=date(2026, 12, 31),
-        target_permille=800)
+        conn,
+        actor=ACTOR,
+        name="Smooth December",
+        starts_on=date(2026, 12, 1),
+        ends_on=date(2026, 12, 31),
+        target_permille=800,
+    )
     coaching_ops.start_challenge(conn, rid(challenge), actor=ACTOR)
     entry = coaching_ops.enter_challenge(
-        conn, rid(challenge), actor=ACTOR,
-        customer_id=rid(network["customer"]))
-    coaching_ops.score_trip(
-        conn, rid(entry), actor=ACTOR, score_permille=900)
-    scored = coaching_ops.score_trip(
-        conn, rid(entry), actor=ACTOR, score_permille=700)
+        conn, rid(challenge), actor=ACTOR, customer_id=rid(network["customer"])
+    )
+    coaching_ops.score_trip(conn, rid(entry), actor=ACTOR, score_permille=900)
+    scored = coaching_ops.score_trip(conn, rid(entry), actor=ACTOR, score_permille=700)
     assert scored["score_permille"] == 800
     board = coaching_ops.leaderboard(conn, rid(challenge))
     assert board["at_target"] == 1
@@ -35,8 +37,16 @@ def test_challenge_scoring(conn: sqlite3.Connection, network: dict[str, Record])
 
 def test_coaching_cli(db_path: Path) -> None:
     challenge = cli_json(
-        db_path, "eco-challenge", "plan", "--name", "Smooth",
-        "--starts-on", "2026-12-01", "--ends-on", "2026-12-31")
+        db_path,
+        "eco-challenge",
+        "plan",
+        "--name",
+        "Smooth",
+        "--starts-on",
+        "2026-12-01",
+        "--ends-on",
+        "2026-12-31",
+    )
     assert challenge["status"] == "planned"
 
 
@@ -64,7 +74,8 @@ def test_coaching_trend_refuses_reversed_period(conn: sqlite3.Connection) -> Non
 
 def test_coaching_trend_cli(db_path: Path) -> None:
     coaching_trend_code, coaching_trend_payload, coaching_trend_err = run_json(
-        db_path, "eco-challenge", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
+        db_path, "eco-challenge", "trend", "--from", "2026-12-01", "--to", "2026-12-31"
+    )
     assert coaching_trend_code == 0, coaching_trend_err
     assert isinstance(coaching_trend_payload, dict)
     assert coaching_trend_payload["period_days"] == 31

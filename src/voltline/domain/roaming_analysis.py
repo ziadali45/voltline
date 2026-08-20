@@ -18,8 +18,9 @@ from voltline.store import Record
 from voltline.timeutil import period_bounds
 
 
-def commission_yield(conn: sqlite3.Connection, yield_start: date,
-                     yield_end: date, *, limit: int = 20) -> Record:
+def commission_yield(
+    conn: sqlite3.Connection, yield_start: date, yield_end: date, *, limit: int = 20
+) -> Record:
     """Gross, commission and net per partner at current rates.
 
     Partners with no completed roaming in the period still appear
@@ -41,28 +42,32 @@ def commission_yield(conn: sqlite3.Connection, yield_start: date,
         " AND rs.started_at < ?"
         " GROUP BY rp.id, rp.code, rp.status, rp.commission_bps,"
         " rp.settlement_currency ORDER BY gross_cents DESC, rp.id",
-        yield_window).fetchall()
+        yield_window,
+    ).fetchall()
     total_gross = sum(int(r["gross_cents"]) for r in yield_source)
     commission_rows: list[Record] = []
     for row in yield_source[:limit]:
         entry = typed_row(
-            row, ints=("partner_id", "commission_bps", "sessions",
-                       "energy_mwh", "gross_cents"),
-            strs=("partner_code", "partner_status", "settlement_currency"))
-        commission = bps_of(as_int(entry, "gross_cents"),
-                            as_int(entry, "commission_bps"))
+            row,
+            ints=("partner_id", "commission_bps", "sessions", "energy_mwh", "gross_cents"),
+            strs=("partner_code", "partner_status", "settlement_currency"),
+        )
+        commission = bps_of(as_int(entry, "gross_cents"), as_int(entry, "commission_bps"))
         entry["commission_cents"] = commission
         entry["net_cents"] = as_int(entry, "gross_cents") - commission
-        entry["gross_share_permille"] = permille_of(
-            as_int(entry, "gross_cents"), total_gross)
+        entry["gross_share_permille"] = permille_of(as_int(entry, "gross_cents"), total_gross)
         yield_sessions = as_int(entry, "sessions")
-        entry["net_per_session_milli_cents"] = average_milli(
-            as_int(entry, "net_cents"), yield_sessions) if yield_sessions else 0
+        entry["net_per_session_milli_cents"] = (
+            average_milli(as_int(entry, "net_cents"), yield_sessions) if yield_sessions else 0
+        )
         commission_rows.append(entry)
     return {
-        "period": period_pair(yield_start, yield_end), "partners": commission_rows,
-        "partner_total": len(yield_source), "truncated": len(yield_source) > limit,
-        "gross_cents": total_gross, "shown_partners": len(commission_rows),
+        "period": period_pair(yield_start, yield_end),
+        "partners": commission_rows,
+        "partner_total": len(yield_source),
+        "truncated": len(yield_source) > limit,
+        "gross_cents": total_gross,
+        "shown_partners": len(commission_rows),
         **common.totals_of(commission_rows, ("commission_cents", "net_cents")),
     }
 
@@ -86,34 +91,48 @@ def settlement_cycle(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         " - julianday(st.period_end) AS INTEGER)), 0) AS terms_days_total,"
         " COUNT(DISTINCT st.roaming_partner_id) AS partners"
         " FROM settlements st GROUP BY st.status"
-        " ORDER BY net_cents DESC, st.status").fetchall()
+        " ORDER BY net_cents DESC, st.status"
+    ).fetchall()
     cycle_rows: list[Record] = []
     for row in cycle_source[:limit]:
         entry = typed_row(
-            row, ints=("settlements", "gross_cents", "commission_cents",
-                       "net_cents", "session_count", "without_due_date",
-                       "terms_days_total", "partners"),
-            strs=("status",))
+            row,
+            ints=(
+                "settlements",
+                "gross_cents",
+                "commission_cents",
+                "net_cents",
+                "session_count",
+                "without_due_date",
+                "terms_days_total",
+                "partners",
+            ),
+            strs=("status",),
+        )
         dated = as_int(entry, "settlements") - as_int(entry, "without_due_date")
-        entry["average_terms_milli_days"] = average_milli(
-            as_int(entry, "terms_days_total"), dated) if dated else 0
+        entry["average_terms_milli_days"] = (
+            average_milli(as_int(entry, "terms_days_total"), dated) if dated else 0
+        )
         entry["average_net_milli_cents"] = average_milli(
-            as_int(entry, "net_cents"), as_int(entry, "settlements"))
+            as_int(entry, "net_cents"), as_int(entry, "settlements")
+        )
         cycle_rows.append(entry)
     total_net = sum(as_int(r, "net_cents") for r in cycle_rows)
     for entry in cycle_rows:
-        entry["net_share_permille"] = permille_of(
-            as_int(entry, "net_cents"), total_net)
+        entry["net_share_permille"] = permille_of(as_int(entry, "net_cents"), total_net)
     return {
-        "statuses": cycle_rows, "status_total": len(cycle_source),
+        "statuses": cycle_rows,
+        "status_total": len(cycle_source),
         **common.totals_of(cycle_rows, ("settlements", "gross_cents")),
-        "net_cents": total_net, "limit": limit,
+        "net_cents": total_net,
+        "limit": limit,
         "without_due_date": sum(as_int(r, "without_due_date") for r in cycle_rows),
     }
 
 
-def partner_session_quality(conn: sqlite3.Connection, quality_start: date,
-                            quality_end: date, *, limit: int = 20) -> Record:
+def partner_session_quality(
+    conn: sqlite3.Connection, quality_start: date, quality_end: date, *, limit: int = 20
+) -> Record:
     """Roaming session outcomes per partner, faults included.
 
     Completion share divides by every started roaming session, so a
@@ -138,26 +157,40 @@ def partner_session_quality(conn: sqlite3.Connection, quality_start: date,
         " LEFT JOIN sessions qs ON qs.roaming_partner_id = qp.id"
         " AND qs.started_at >= ? AND qs.started_at < ?"
         " GROUP BY qp.id, qp.code ORDER BY started DESC, qp.id",
-        quality_window).fetchall()
+        quality_window,
+    ).fetchall()
     quality_rows: list[Record] = []
     for row in quality_source[:limit]:
         entry = typed_row(
-            row, ints=("partner_id", "started", "completed", "faulted",
-                       "cancelled", "active", "missing_external_id",
-                       "energy_mwh", "idle_minutes"),
-            strs=("partner_code",))
+            row,
+            ints=(
+                "partner_id",
+                "started",
+                "completed",
+                "faulted",
+                "cancelled",
+                "active",
+                "missing_external_id",
+                "energy_mwh",
+                "idle_minutes",
+            ),
+            strs=("partner_code",),
+        )
         entry["completion_permille"] = permille_of(
-            as_int(entry, "completed"), as_int(entry, "started"))
-        entry["faulted_permille"] = permille_of(
-            as_int(entry, "faulted"), as_int(entry, "started"))
-        entry["average_energy_milli_mwh"] = average_milli(
-            as_int(entry, "energy_mwh"),
-            as_int(entry, "completed")) if entry["completed"] else 0
+            as_int(entry, "completed"), as_int(entry, "started")
+        )
+        entry["faulted_permille"] = permille_of(as_int(entry, "faulted"), as_int(entry, "started"))
+        entry["average_energy_milli_mwh"] = (
+            average_milli(as_int(entry, "energy_mwh"), as_int(entry, "completed"))
+            if entry["completed"]
+            else 0
+        )
         quality_rows.append(entry)
     return {
-        "period": period_pair(quality_start, quality_end), "partners": quality_rows,
-        "partner_total": len(quality_source), "shown_partners": len(quality_rows),
+        "period": period_pair(quality_start, quality_end),
+        "partners": quality_rows,
+        "partner_total": len(quality_source),
+        "shown_partners": len(quality_rows),
         **common.totals_of(quality_rows, ("started", "completed")),
-        "missing_external_id": sum(
-            as_int(r, "missing_external_id") for r in quality_rows),
+        "missing_external_id": sum(as_int(r, "missing_external_id") for r in quality_rows),
     }

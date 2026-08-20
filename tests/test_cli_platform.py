@@ -9,24 +9,34 @@ from conftest import DEC_ARGS, cli_completed_session, cli_json, cli_ok, run_cli,
 from voltline.cli_platform import REPORT_NAMES
 
 
-def test_report_list_and_period_reports(
-    db_path: Path, cli_network: dict[str, int]
-) -> None:
+def test_report_list_and_period_reports(db_path: Path, cli_network: dict[str, int]) -> None:
     cli_completed_session(db_path)
     payload = cli_json(db_path, "report", "list")
     assert payload["reports"] == list(REPORT_NAMES)
     assert len(REPORT_NAMES) == 14
-    for name in ("revenue-by-site", "revenue-by-tariff", "revenue-by-day",
-                 "site-utilisation", "roaming-summary", "reservation-outcomes",
-                 "top-customers"):
+    for name in (
+        "revenue-by-site",
+        "revenue-by-tariff",
+        "revenue-by-day",
+        "site-utilisation",
+        "roaming-summary",
+        "reservation-outcomes",
+        "top-customers",
+    ):
         code, payload, err = run_json(
-            db_path, "report", "run", name,
+            db_path,
+            "report",
+            "run",
+            name,
             *DEC_ARGS,
         )
         assert code == 0, (name, err)
         assert payload["report"] == name
     payload = cli_json(
-        db_path, "report", "run", "session-statistics",
+        db_path,
+        "report",
+        "run",
+        "session-statistics",
         *DEC_ARGS,
     )
     assert payload["sessions"] == 1
@@ -36,24 +46,26 @@ def test_report_list_and_period_reports(
 
 def test_plain_reports(db_path: Path, cli_network: dict[str, int]) -> None:
     cli_completed_session(db_path)
-    for name in ("connector-status", "fault-summary", "charge-point-health",
-                 "settlement-totals"):
+    for name in ("connector-status", "fault-summary", "charge-point-health", "settlement-totals"):
         code, payload, err = run_json(db_path, "report", "run", name)
         assert code == 0, (name, err)
         assert "rows" in payload
-    overdue = cli_json(
-        db_path, "report", "run", "overdue-invoices", "--today", "2027-01-01")
+    overdue = cli_json(db_path, "report", "run", "overdue-invoices", "--today", "2027-01-01")
     assert "rows" in overdue
     maintenance = cli_json(
-        db_path, "report", "run", "maintenance-due", "--today", "2026-12-25",
-        "--horizon-days", "30",
+        db_path,
+        "report",
+        "run",
+        "maintenance-due",
+        "--today",
+        "2026-12-25",
+        "--horizon-days",
+        "30",
     )
     assert "rows" in maintenance
 
 
-def test_transfer_verbs(
-    db_path: Path, cli_network: dict[str, int], tmp_path: Path
-) -> None:
+def test_transfer_verbs(db_path: Path, cli_network: dict[str, int], tmp_path: Path) -> None:
     export_path = tmp_path / "export.json"
     payload = cli_json(db_path, "transfer", "export", str(export_path))
     assert payload["records"] == 5
@@ -62,17 +74,14 @@ def test_transfer_verbs(
     payload = cli_json(db_path, "transfer", "schema")
     assert payload["title"] == "Voltline transfer file"
     # Importing the same file back conflicts on unique codes: partial, exit 1.
-    code, out, err = run_cli(db_path, "--json", "transfer", "import",
-                             str(export_path))
+    code, out, err = run_cli(db_path, "--json", "transfer", "import", str(export_path))
     assert code == 1
     assert "partial_failure" in err
     result = json.loads(out)
     assert result["failures"]
 
 
-def test_backup_verbs(
-    db_path: Path, cli_network: dict[str, int], tmp_path: Path
-) -> None:
+def test_backup_verbs(db_path: Path, cli_network: dict[str, int], tmp_path: Path) -> None:
     backup = tmp_path / "cli-backup.db"
     payload = cli_json(db_path, "backup", "create", str(backup))
     assert payload["ok"] is True
@@ -83,8 +92,9 @@ def test_backup_verbs(
     code, payload, _ = run_json(db_path, "backup", "verify", str(garbage))
     assert code == 1
     assert payload["ok"] is False
-    cli_ok(db_path, "site", "create", "--name", "Extra", "--code", "EXTRA",
-           "--grid-capacity-kw", "10")
+    cli_ok(
+        db_path, "site", "create", "--name", "Extra", "--code", "EXTRA", "--grid-capacity-kw", "10"
+    )
     payload = cli_json(db_path, "backup", "restore", str(backup))
     assert payload["ok"] is True
     # The restored database is exactly the backed-up state, and the
@@ -93,16 +103,13 @@ def test_backup_verbs(
     assert payload["total"] == 1
 
 
-def test_audit_health_metrics_verbs(
-    db_path: Path, cli_network: dict[str, int]
-) -> None:
+def test_audit_health_metrics_verbs(db_path: Path, cli_network: dict[str, int]) -> None:
     cli_completed_session(db_path)
     payload = cli_json(db_path, "audit", "list", "--entity", "session")
     rows = payload["rows"]
     assert isinstance(rows, list) and len(rows) == 2
     assert rows[0]["actor"] == "test-operator"
-    payload = cli_json(db_path, "audit", "list",
-                                "--actor-filter", "nobody")
+    payload = cli_json(db_path, "audit", "list", "--actor-filter", "nobody")
     assert payload["total"] == 0
     payload = cli_json(db_path, "healthcheck")
     assert payload["status"] == "ok"
@@ -111,12 +118,17 @@ def test_audit_health_metrics_verbs(
     assert 'entity="session"} 1.0' in out
 
 
-def test_healthcheck_degraded_exit_1(
-    db_path: Path, cli_network: dict[str, int]
-) -> None:
+def test_healthcheck_degraded_exit_1(db_path: Path, cli_network: dict[str, int]) -> None:
     cli_ok(
-        db_path, "fault", "open", "--charge-point-id", "1", "--code", "FIRE",
-        "--severity", "critical",
+        db_path,
+        "fault",
+        "open",
+        "--charge-point-id",
+        "1",
+        "--code",
+        "FIRE",
+        "--severity",
+        "critical",
     )
     code, payload, _ = run_json(db_path, "healthcheck")
     assert code == 1

@@ -39,29 +39,46 @@ def channel_mix(conn: sqlite3.Connection) -> Record:
         " COUNT(DISTINCT cm.customer_id) AS customers,"
         " COUNT(DISTINCT cm.template) AS templates,"
         " COALESCE(SUM(cm.payload_summary IS NOT NULL), 0) AS payload_present"
-        " FROM notifications cm GROUP BY cm.channel ORDER BY cm.channel").fetchall()
-    channel_mix_rows = band_rows(channel_source, key="channel", labels=("email", "sms", "push"),
-                                 ints=("notifications", "queued_messages", "sent_messages",
-                                     "failed_messages", "customers", "templates",
-                                     "payload_present"))
+        " FROM notifications cm GROUP BY cm.channel ORDER BY cm.channel"
+    ).fetchall()
+    channel_mix_rows = band_rows(
+        channel_source,
+        key="channel",
+        labels=("email", "sms", "push"),
+        ints=(
+            "notifications",
+            "queued_messages",
+            "sent_messages",
+            "failed_messages",
+            "customers",
+            "templates",
+            "payload_present",
+        ),
+    )
     for channel_entry in channel_mix_rows:
-        decided_channel = (as_int(channel_entry, "sent_messages")
-                           + as_int(channel_entry, "failed_messages"))
+        decided_channel = as_int(channel_entry, "sent_messages") + as_int(
+            channel_entry, "failed_messages"
+        )
         channel_entry["decided_messages"] = decided_channel
         channel_entry["failure_permille"] = permille_of(
-            as_int(channel_entry, "failed_messages"), decided_channel)
+            as_int(channel_entry, "failed_messages"), decided_channel
+        )
         channel_notifications = as_int(channel_entry, "notifications")
         channel_entry["sent_permille"] = permille_of(
-            as_int(channel_entry, "sent_messages"), channel_notifications)
+            as_int(channel_entry, "sent_messages"), channel_notifications
+        )
         channel_entry["queued_permille"] = permille_of(
-            as_int(channel_entry, "queued_messages"), channel_notifications)
+            as_int(channel_entry, "queued_messages"), channel_notifications
+        )
     total_channel_messages = sum(as_int(r, "notifications") for r in channel_mix_rows)
     return {
-        "channels": channel_mix_rows, "notifications": total_channel_messages,
-        **totals_of(channel_mix_rows,
-            ("queued_messages", "sent_messages", "failed_messages", "payload_present")),
-        "active_channels": sum(1 for r in channel_mix_rows
-                               if as_int(r, "notifications") > 0),
+        "channels": channel_mix_rows,
+        "notifications": total_channel_messages,
+        **totals_of(
+            channel_mix_rows,
+            ("queued_messages", "sent_messages", "failed_messages", "payload_present"),
+        ),
+        "active_channels": sum(1 for r in channel_mix_rows if as_int(r, "notifications") > 0),
     }
 
 
@@ -85,31 +102,45 @@ def template_outcomes(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         " COALESCE(SUM(tm.payload_summary IS NULL"
         " AND tm.status = 'queued'), 0) AS queued_without_payload"
         " FROM notifications tm GROUP BY tm.template"
-        " ORDER BY failed_messages DESC, notifications DESC, tm.template").fetchall()
+        " ORDER BY failed_messages DESC, notifications DESC, tm.template"
+    ).fetchall()
     template_total = rows_sum(template_source, "notifications")
     template_outcome_rows: list[Record] = []
     for template_row in template_source[:limit]:
         template_entry = typed_row(
-            template_row, ints=("notifications", "queued_messages", "sent_messages",
-                                "failed_messages", "customers", "channels",
-                                "payload_present", "queued_without_payload"),
-            strs=("template",))
-        decided_template = (as_int(template_entry, "sent_messages")
-                            + as_int(template_entry, "failed_messages"))
+            template_row,
+            ints=(
+                "notifications",
+                "queued_messages",
+                "sent_messages",
+                "failed_messages",
+                "customers",
+                "channels",
+                "payload_present",
+                "queued_without_payload",
+            ),
+            strs=("template",),
+        )
+        decided_template = as_int(template_entry, "sent_messages") + as_int(
+            template_entry, "failed_messages"
+        )
         template_entry["decided_messages"] = decided_template
         template_entry["failure_permille"] = permille_of(
-            as_int(template_entry, "failed_messages"), decided_template)
+            as_int(template_entry, "failed_messages"), decided_template
+        )
         template_notifications = as_int(template_entry, "notifications")
         template_entry["share_permille"] = permille_of(template_notifications, template_total)
         template_entry["payload_permille"] = permille_of(
-            as_int(template_entry, "payload_present"), template_notifications)
+            as_int(template_entry, "payload_present"), template_notifications
+        )
         template_outcome_rows.append(template_entry)
     return {
-        "templates": template_outcome_rows, "template_total": len(template_source),
-        "truncated": len(template_source) > limit, "limit": limit,
+        "templates": template_outcome_rows,
+        "template_total": len(template_source),
+        "truncated": len(template_source) > limit,
+        "limit": limit,
         "notifications": template_total,
-        **totals_of(template_outcome_rows,
-                    ("failed_messages", "queued_without_payload")),
+        **totals_of(template_outcome_rows, ("failed_messages", "queued_without_payload")),
     }
 
 
@@ -135,31 +166,46 @@ def customer_pressure(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         " LEFT JOIN notifications pn ON pn.customer_id = pc.id"
         " GROUP BY pc.id, pc.name, pc.status"
         " ORDER BY queued_messages DESC, failed_messages DESC,"
-        " notifications DESC, pc.id").fetchall()
+        " notifications DESC, pc.id"
+    ).fetchall()
     pressure_rows: list[Record] = []
     for pressure_row in pressure_source[:limit]:
         pressure_entry = typed_row(
-            pressure_row, ints=("customer_id", "notifications", "queued_messages",
-                                "sent_messages", "failed_messages", "channels",
-                                "templates", "payload_present"),
-            strs=("customer_status", "customer_name"))
-        decided_pressure = (as_int(pressure_entry, "sent_messages")
-                            + as_int(pressure_entry, "failed_messages"))
+            pressure_row,
+            ints=(
+                "customer_id",
+                "notifications",
+                "queued_messages",
+                "sent_messages",
+                "failed_messages",
+                "channels",
+                "templates",
+                "payload_present",
+            ),
+            strs=("customer_status", "customer_name"),
+        )
+        decided_pressure = as_int(pressure_entry, "sent_messages") + as_int(
+            pressure_entry, "failed_messages"
+        )
         pressure_entry["decided_messages"] = decided_pressure
         pressure_entry["failure_permille"] = permille_of(
-            as_int(pressure_entry, "failed_messages"), decided_pressure)
+            as_int(pressure_entry, "failed_messages"), decided_pressure
+        )
         pressure_entry["queued_permille"] = permille_of(
-            as_int(pressure_entry, "queued_messages"),
-            as_int(pressure_entry, "notifications"))
+            as_int(pressure_entry, "queued_messages"), as_int(pressure_entry, "notifications")
+        )
         pressure_channels = as_int(pressure_entry, "channels")
         pressure_entry["messages_per_channel_milli"] = (
             average_milli(as_int(pressure_entry, "notifications"), pressure_channels)
-            if pressure_channels else 0)
+            if pressure_channels
+            else 0
+        )
         pressure_rows.append(pressure_entry)
     return {
-        "customers": pressure_rows, "customer_total": len(pressure_source),
-        "truncated": len(pressure_source) > limit, "limit": limit,
+        "customers": pressure_rows,
+        "customer_total": len(pressure_source),
+        "truncated": len(pressure_source) > limit,
+        "limit": limit,
         **totals_of(pressure_rows, ("notifications", "queued_messages")),
-        "silent_customers": sum(1 for r in pressure_rows
-                                if as_int(r, "notifications") == 0),
+        "silent_customers": sum(1 for r in pressure_rows if as_int(r, "notifications") == 0),
     }
