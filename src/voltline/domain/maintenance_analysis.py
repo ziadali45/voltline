@@ -49,36 +49,52 @@ def job_status_mix(conn: sqlite3.Connection, today: date) -> Record:
         " FROM maintenance_jobs mj"
         " JOIN charge_points mcp ON mcp.id = mj.charge_point_id"
         " GROUP BY mj.status ORDER BY mj.status",
-        (mix_stamp, mix_stamp, mix_stamp)).fetchall()
+        (mix_stamp, mix_stamp, mix_stamp),
+    ).fetchall()
     total_job_mix_count = sum(int(r["jobs"]) for r in mix_source)
-    job_status_rows = band_rows(mix_source, key="job_status",
-                                labels=("scheduled", "in_progress", "completed", "cancelled"),
-                                ints=("jobs", "charge_points", "sites", "technicians",
-                                    "estimated_cents", "actual_cents",
-                                    "completed_estimated_cents", "fault_linked",
-                                    "overdue_jobs", "due_next_7_days"))
+    job_status_rows = band_rows(
+        mix_source,
+        key="job_status",
+        labels=("scheduled", "in_progress", "completed", "cancelled"),
+        ints=(
+            "jobs",
+            "charge_points",
+            "sites",
+            "technicians",
+            "estimated_cents",
+            "actual_cents",
+            "completed_estimated_cents",
+            "fault_linked",
+            "overdue_jobs",
+            "due_next_7_days",
+        ),
+    )
     for job_mix_entry in job_status_rows:
         job_mix_count = as_int(job_mix_entry, "jobs")
         job_mix_entry["share_permille"] = permille_of(job_mix_count, total_job_mix_count)
         job_mix_entry["overdue_permille"] = permille_of(
-            as_int(job_mix_entry, "overdue_jobs"), job_mix_count)
+            as_int(job_mix_entry, "overdue_jobs"), job_mix_count
+        )
         job_mix_entry["actual_vs_estimate_permille"] = permille_of(
             as_int(job_mix_entry, "actual_cents"),
-            as_int(job_mix_entry, "completed_estimated_cents"))
+            as_int(job_mix_entry, "completed_estimated_cents"),
+        )
     completed_mix = as_int(job_status_rows[2], "jobs")
     cancelled_mix = as_int(job_status_rows[3], "jobs")
     return {
-        "today": mix_stamp, "statuses": job_status_rows, "jobs": total_job_mix_count,
+        "today": mix_stamp,
+        "statuses": job_status_rows,
+        "jobs": total_job_mix_count,
         "open_jobs": as_int(job_status_rows[0], "jobs") + as_int(job_status_rows[1], "jobs"),
         "overdue_jobs": sum(as_int(r, "overdue_jobs") for r in job_status_rows),
-        "completed_jobs": completed_mix, "cancelled_jobs": cancelled_mix,
+        "completed_jobs": completed_mix,
+        "cancelled_jobs": cancelled_mix,
         "completion_permille": permille_of(completed_mix, completed_mix + cancelled_mix),
         "actual_cents": sum(as_int(r, "actual_cents") for r in job_status_rows),
     }
 
 
-def technician_outcomes(conn: sqlite3.Connection, today: date,
-                        *, limit: int = 20) -> Record:
+def technician_outcomes(conn: sqlite3.Connection, today: date, *, limit: int = 20) -> Record:
     """Job outcomes per technician, unassigned work named apart.
 
     Ranking is overdue first, then open load, then volume: the
@@ -106,37 +122,54 @@ def technician_outcomes(conn: sqlite3.Connection, today: date,
         " JOIN charge_points tcp ON tcp.id = tj.charge_point_id"
         " GROUP BY technician"
         " ORDER BY overdue_jobs DESC, open_jobs DESC, jobs DESC, technician",
-        (today.isoformat(),)).fetchall()
+        (today.isoformat(),),
+    ).fetchall()
     tech_rows: list[Record] = []
     for tech_row in tech_source[:limit]:
         tech_entry = typed_row(
-            tech_row, ints=("jobs", "open_jobs", "completed_jobs", "cancelled_jobs",
-                            "charge_points", "sites", "estimated_cents",
-                            "completed_estimated_cents", "actual_cents", "fault_linked",
-                            "overdue_jobs"),
-            strs=("technician",))
-        decided_tech = (as_int(tech_entry, "completed_jobs")
-                        + as_int(tech_entry, "cancelled_jobs"))
+            tech_row,
+            ints=(
+                "jobs",
+                "open_jobs",
+                "completed_jobs",
+                "cancelled_jobs",
+                "charge_points",
+                "sites",
+                "estimated_cents",
+                "completed_estimated_cents",
+                "actual_cents",
+                "fault_linked",
+                "overdue_jobs",
+            ),
+            strs=("technician",),
+        )
+        decided_tech = as_int(tech_entry, "completed_jobs") + as_int(tech_entry, "cancelled_jobs")
         tech_entry["decided_jobs"] = decided_tech
         tech_entry["completion_permille"] = permille_of(
-            as_int(tech_entry, "completed_jobs"), decided_tech)
+            as_int(tech_entry, "completed_jobs"), decided_tech
+        )
         tech_entry["actual_vs_estimate_permille"] = permille_of(
-            as_int(tech_entry, "actual_cents"),
-            as_int(tech_entry, "completed_estimated_cents"))
+            as_int(tech_entry, "actual_cents"), as_int(tech_entry, "completed_estimated_cents")
+        )
         tech_entry["overdue_permille"] = permille_of(
-            as_int(tech_entry, "overdue_jobs"), as_int(tech_entry, "open_jobs"))
+            as_int(tech_entry, "overdue_jobs"), as_int(tech_entry, "open_jobs")
+        )
         tech_entry["average_actual_milli_cents"] = (
-            average_milli(as_int(tech_entry, "actual_cents"),
-                          as_int(tech_entry, "completed_jobs"))
-            if as_int(tech_entry, "completed_jobs") else 0)
+            average_milli(as_int(tech_entry, "actual_cents"), as_int(tech_entry, "completed_jobs"))
+            if as_int(tech_entry, "completed_jobs")
+            else 0
+        )
         tech_rows.append(tech_entry)
     return {
-        "today": today.isoformat(), "technicians": tech_rows,
+        "today": today.isoformat(),
+        "technicians": tech_rows,
         "technician_total": len(tech_source),
-        "truncated": len(tech_source) > limit, "limit": limit,
+        "truncated": len(tech_source) > limit,
+        "limit": limit,
         **totals_of(tech_rows, ("jobs", "open_jobs", "overdue_jobs")),
-        "unassigned_jobs": sum(as_int(r, "jobs") for r in tech_rows
-                               if r["technician"] == "unassigned"),
+        "unassigned_jobs": sum(
+            as_int(r, "jobs") for r in tech_rows if r["technician"] == "unassigned"
+        ),
     }
 
 
@@ -171,29 +204,47 @@ def site_burden(conn: sqlite3.Connection, today: date, *, limit: int = 20) -> Re
         " LEFT JOIN maintenance_jobs bj ON bj.charge_point_id = bcp.id"
         " GROUP BY bs.id, bs.code, bs.status"
         " ORDER BY overdue_jobs DESC, open_jobs DESC, jobs DESC, bs.id",
-        (today.isoformat(),)).fetchall()
+        (today.isoformat(),),
+    ).fetchall()
     site_burden_rows: list[Record] = []
     for burden_row in burden_source[:limit]:
         burden_entry = typed_row(
-            burden_row, ints=("site_id", "charge_points", "jobs", "open_jobs",
-                              "completed_jobs", "cancelled_jobs", "technicians",
-                              "open_estimated_cents", "actual_cents", "overdue_jobs",
-                              "fault_linked"), strs=("site_status", "site_code"))
+            burden_row,
+            ints=(
+                "site_id",
+                "charge_points",
+                "jobs",
+                "open_jobs",
+                "completed_jobs",
+                "cancelled_jobs",
+                "technicians",
+                "open_estimated_cents",
+                "actual_cents",
+                "overdue_jobs",
+                "fault_linked",
+            ),
+            strs=("site_status", "site_code"),
+        )
         burden_points = as_int(burden_entry, "charge_points")
         burden_entry["jobs_per_point_milli"] = (
-            average_milli(as_int(burden_entry, "jobs"), burden_points)
-            if burden_points else 0)
+            average_milli(as_int(burden_entry, "jobs"), burden_points) if burden_points else 0
+        )
         burden_entry["overdue_permille"] = permille_of(
-            as_int(burden_entry, "overdue_jobs"), as_int(burden_entry, "open_jobs"))
-        decided_burden = (as_int(burden_entry, "completed_jobs")
-                          + as_int(burden_entry, "cancelled_jobs"))
+            as_int(burden_entry, "overdue_jobs"), as_int(burden_entry, "open_jobs")
+        )
+        decided_burden = as_int(burden_entry, "completed_jobs") + as_int(
+            burden_entry, "cancelled_jobs"
+        )
         burden_entry["completion_permille"] = permille_of(
-            as_int(burden_entry, "completed_jobs"), decided_burden)
+            as_int(burden_entry, "completed_jobs"), decided_burden
+        )
         site_burden_rows.append(burden_entry)
     return {
-        "today": today.isoformat(), "sites": site_burden_rows,
+        "today": today.isoformat(),
+        "sites": site_burden_rows,
         "site_total": len(burden_source),
-        "truncated": len(burden_source) > limit, "limit": limit,
+        "truncated": len(burden_source) > limit,
+        "limit": limit,
         **totals_of(site_burden_rows, ("jobs", "open_jobs", "overdue_jobs")),
         "quiet_sites": sum(1 for r in site_burden_rows if as_int(r, "jobs") == 0),
     }

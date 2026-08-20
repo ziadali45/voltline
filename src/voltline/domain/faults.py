@@ -66,10 +66,19 @@ def open_fault(
                     f"connector {connector_id} is not on charge point {charge_point_id}",
                     code="connector_mismatch",
                 )
-        fault = insert(conn, "fault", actor,
-            charge_point_id=charge_point_id, connector_id=connector_id, code=code,
-            severity=severity, status="open", source=source, reported_at=format_ts(moment),
-            description=description)
+        fault = insert(
+            conn,
+            "fault",
+            actor,
+            charge_point_id=charge_point_id,
+            connector_id=connector_id,
+            code=code,
+            severity=severity,
+            status="open",
+            source=source,
+            reported_at=format_ts(moment),
+            description=description,
+        )
         if severity in BLOCKING_SEVERITIES and faulted_point["status"] == "online":
             apply(conn, "charge_point", charge_point_id, actor, status="faulted")
         if connector_id is not None:
@@ -77,8 +86,14 @@ def open_fault(
                 "SELECT id FROM sessions WHERE connector_id = ? AND status = 'active'",
                 (connector_id,),
             ).fetchall()
-            apply_many(conn, "session", [int(row["id"]) for row in active],
-                       actor, status="faulted", ended_at=format_ts(moment))
+            apply_many(
+                conn,
+                "session",
+                [int(row["id"]) for row in active],
+                actor,
+                status="faulted",
+                ended_at=format_ts(moment),
+            )
             apply(conn, "connector", connector_id, actor, status="faulted")
     return fault
 
@@ -128,17 +143,13 @@ def acknowledge_fault(conn: sqlite3.Connection, fault_id: int, *, actor: str) ->
 
 
 def start_fault_work(conn: sqlite3.Connection, fault_id: int, *, actor: str) -> Record:
-    return _set_fault_status(
-        conn, fault_id, "in_progress", ("open", "acknowledged"), actor=actor
-    )
+    return _set_fault_status(conn, fault_id, "in_progress", ("open", "acknowledged"), actor=actor)
 
 
 def resolve_fault(
     conn: sqlite3.Connection, fault_id: int, *, actor: str, moment: datetime | None = None
 ) -> Record:
-    return _set_fault_status(
-        conn, fault_id, "resolved", OPEN_STATUSES, actor=actor, moment=moment
-    )
+    return _set_fault_status(conn, fault_id, "resolved", OPEN_STATUSES, actor=actor, moment=moment)
 
 
 def close_fault(conn: sqlite3.Connection, fault_id: int, *, actor: str) -> Record:
@@ -153,7 +164,8 @@ def schedule_maintenance(
     title: str,
     scheduled_for: date,
     fault_id: int | None = None,
-    technician: str | None = None, estimated_cost_cents: int = 0,
+    technician: str | None = None,
+    estimated_cost_cents: int = 0,
 ) -> Record:
     if estimated_cost_cents < 0:
         raise ValidationError("estimate must not be negative", code="negative_cost")
@@ -166,10 +178,18 @@ def schedule_maintenance(
                     f"fault {fault_id} is not on charge point {charge_point_id}",
                     code="fault_mismatch",
                 )
-        return insert(conn, "maintenance_job", actor,
-            charge_point_id=charge_point_id, fault_id=fault_id, title=title, status="scheduled",
-            scheduled_for=scheduled_for.isoformat(), technician=technician,
-            estimated_cost_cents=estimated_cost_cents)
+        return insert(
+            conn,
+            "maintenance_job",
+            actor,
+            charge_point_id=charge_point_id,
+            fault_id=fault_id,
+            title=title,
+            status="scheduled",
+            scheduled_for=scheduled_for.isoformat(),
+            technician=technician,
+            estimated_cost_cents=estimated_cost_cents,
+        )
 
 
 def start_maintenance(conn: sqlite3.Connection, job_id: int, *, actor: str) -> Record:
@@ -197,15 +217,19 @@ def complete_maintenance(
     with transaction(conn):
         job = load(conn, "maintenance_job", job_id)
         require_status(job, "maintenance_job", ("scheduled", "in_progress"), "complete")
-        completed_job = apply(conn, "maintenance_job", job_id, actor,
-            status="completed", actual_cost_cents=actual_cost_cents,
-            completed_at=format_ts(resolve_moment(moment)))
+        completed_job = apply(
+            conn,
+            "maintenance_job",
+            job_id,
+            actor,
+            status="completed",
+            actual_cost_cents=actual_cost_cents,
+            completed_at=format_ts(resolve_moment(moment)),
+        )
         charge_point_id = as_int(job, "charge_point_id")
         completed_point = load(conn, "charge_point", charge_point_id)
         if completed_point["status"] == "maintenance":
-            restored = (
-                "faulted" if open_blocking_faults(conn, charge_point_id) else "online"
-            )
+            restored = "faulted" if open_blocking_faults(conn, charge_point_id) else "online"
             apply(conn, "charge_point", charge_point_id, actor, status=restored)
     return completed_job
 

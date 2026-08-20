@@ -11,21 +11,39 @@ from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
 
-def _priced_session(network: dict[str, Record], conn: sqlite3.Connection,
-                    tariff: Record, day: int, end_meter: int,
-                    idle_minutes: int = 0) -> Record:
-    started = start_session(conn, network, tariff_id=rid(tariff),
-                            started_at=datetime(2026, 12, day, 9, tzinfo=UTC))
+def _priced_session(
+    network: dict[str, Record],
+    conn: sqlite3.Connection,
+    tariff: Record,
+    day: int,
+    end_meter: int,
+    idle_minutes: int = 0,
+) -> Record:
+    started = start_session(
+        conn, network, tariff_id=rid(tariff), started_at=datetime(2026, 12, day, 9, tzinfo=UTC)
+    )
     return charging.stop_session(
-        conn, rid(started), actor=ACTOR, idle_minutes=idle_minutes,
-        end_meter_mwh=end_meter, ended_at=datetime(2026, 12, day, 10, tzinfo=UTC))
+        conn,
+        rid(started),
+        actor=ACTOR,
+        idle_minutes=idle_minutes,
+        end_meter_mwh=end_meter,
+        ended_at=datetime(2026, 12, day, 10, tzinfo=UTC),
+    )
 
 
 def test_tariff_fee_composition(network: dict[str, Record], conn: sqlite3.Connection) -> None:
     completed_session(conn, network, day=3)
-    fee_tariff = make(conn, "tariff", name="Fee Heavy", energy_rate_cents_per_kwh=40,
-                      session_fee_cents=100, idle_fee_cents_per_min=10,
-                      idle_grace_min=5, status="active")
+    fee_tariff = make(
+        conn,
+        "tariff",
+        name="Fee Heavy",
+        energy_rate_cents_per_kwh=40,
+        session_fee_cents=100,
+        idle_fee_cents_per_min=10,
+        idle_grace_min=5,
+        status="active",
+    )
     _priced_session(network, conn, fee_tariff, 4, 11_000_000, idle_minutes=15)
     fee_report = pricing_analysis.fee_composition(conn, *DEC)
     fee_by_name = {row["tariff_name"]: row for row in fee_report["tariffs"]}
@@ -41,8 +59,15 @@ def test_tariff_fee_composition(network: dict[str, Record], conn: sqlite3.Connec
 
 def test_tariff_tax_yield(network: dict[str, Record], conn: sqlite3.Connection) -> None:
     completed_session(conn, network, day=1)
-    taxed_tariff = make(conn, "tariff", name="Taxed Ten", tax_bps=1000,
-                        energy_rate_cents_per_kwh=45, session_fee_cents=50, status="active")
+    taxed_tariff = make(
+        conn,
+        "tariff",
+        name="Taxed Ten",
+        tax_bps=1000,
+        energy_rate_cents_per_kwh=45,
+        session_fee_cents=50,
+        status="active",
+    )
     _priced_session(network, conn, taxed_tariff, 2, 21_000_000)
     tax_report = pricing_analysis.tax_yield(conn, *DEC)
     tax_by_bps = {row["tax_bps"]: row for row in tax_report["rates"]}
@@ -57,8 +82,15 @@ def test_tariff_tax_yield(network: dict[str, Record], conn: sqlite3.Connection) 
 
 def test_tariff_currency_mix(network: dict[str, Record], conn: sqlite3.Connection) -> None:
     completed_session(conn, network, day=18)
-    euro_tariff = make(conn, "tariff", name="Euro Plan", currency="EUR", status="active",
-                       energy_rate_cents_per_kwh=50, session_fee_cents=0)
+    euro_tariff = make(
+        conn,
+        "tariff",
+        name="Euro Plan",
+        currency="EUR",
+        status="active",
+        energy_rate_cents_per_kwh=50,
+        session_fee_cents=0,
+    )
     _priced_session(network, conn, euro_tariff, 19, 11_000_000)
     cur_report = pricing_analysis.currency_mix(conn, *DEC)
     cur_by_code = {row["currency"]: row for row in cur_report["currencies"]}
@@ -71,9 +103,15 @@ def test_tariff_currency_mix(network: dict[str, Record], conn: sqlite3.Connectio
 
 
 def test_tariff_min_charge_profile(network: dict[str, Record], conn: sqlite3.Connection) -> None:
-    floor_tariff = make(conn, "tariff", name="Floor Eight", status="active",
-                        energy_rate_cents_per_kwh=10, session_fee_cents=0,
-                        min_charge_cents=800)
+    floor_tariff = make(
+        conn,
+        "tariff",
+        name="Floor Eight",
+        status="active",
+        energy_rate_cents_per_kwh=10,
+        session_fee_cents=0,
+        min_charge_cents=800,
+    )
     _priced_session(network, conn, floor_tariff, 20, 11_000_000)
     _priced_session(network, conn, floor_tariff, 21, 101_000_000)
     completed_session(conn, network, day=22)
@@ -89,9 +127,16 @@ def test_tariff_min_charge_profile(network: dict[str, Record], conn: sqlite3.Con
 
 
 def test_tariff_idle_fee_yield(network: dict[str, Record], conn: sqlite3.Connection) -> None:
-    dwell_tariff = make(conn, "tariff", name="Dwell Plan", status="active",
-                        energy_rate_cents_per_kwh=40, session_fee_cents=100,
-                        idle_fee_cents_per_min=10, idle_grace_min=5)
+    dwell_tariff = make(
+        conn,
+        "tariff",
+        name="Dwell Plan",
+        status="active",
+        energy_rate_cents_per_kwh=40,
+        session_fee_cents=100,
+        idle_fee_cents_per_min=10,
+        idle_grace_min=5,
+    )
     _priced_session(network, conn, dwell_tariff, 23, 11_000_000, idle_minutes=15)
     _priced_session(network, conn, dwell_tariff, 24, 11_000_000, idle_minutes=3)
     completed_session(conn, network, day=25, end_meter=11_000_000)
@@ -108,13 +153,31 @@ def test_tariff_idle_fee_yield(network: dict[str, Record], conn: sqlite3.Connect
 
 def test_pricing_session_fee_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     completed_session(conn, network, day=19, customer=network["customer"])
-    make(conn, "tariff", name="Free fee draft", status="draft",
-         energy_rate_cents_per_kwh=40, session_fee_cents=0)
-    make(conn, "tariff", name="Standard fee", status="active",
-         energy_rate_cents_per_kwh=35, session_fee_cents=100,
-         idle_fee_cents_per_min=4)
-    make(conn, "tariff", name="Premium fee retired", status="retired",
-         energy_rate_cents_per_kwh=60, session_fee_cents=200)
+    make(
+        conn,
+        "tariff",
+        name="Free fee draft",
+        status="draft",
+        energy_rate_cents_per_kwh=40,
+        session_fee_cents=0,
+    )
+    make(
+        conn,
+        "tariff",
+        name="Standard fee",
+        status="active",
+        energy_rate_cents_per_kwh=35,
+        session_fee_cents=100,
+        idle_fee_cents_per_min=4,
+    )
+    make(
+        conn,
+        "tariff",
+        name="Premium fee retired",
+        status="retired",
+        energy_rate_cents_per_kwh=60,
+        session_fee_cents=200,
+    )
     sfee_report = pricing_analysis.session_fee_bands(conn, *DEC)
     sfee_by_band = {row["band"]: row for row in sfee_report["bands"]}
     assert sfee_by_band["free"]["tariffs"] == 1

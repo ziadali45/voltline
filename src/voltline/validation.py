@@ -24,12 +24,24 @@ from voltline.timeutil import normalise_ts, parse_date
 # Field-name pattern rules: (names, regex, message, code). The email
 # rule also applies to any *_email field, handled in _validate_text.
 _TEXT_PATTERNS = (
-    ({"email"}, re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$"),
-     "is not a valid email address", "bad_email"),
-    ({"country_code"}, re.compile(r"^[A-Z]{2}$"),
-     "must be a two-letter uppercase code", "bad_country_code"),
-    ({"currency", "settlement_currency"}, re.compile(r"^[A-Z]{3}$"),
-     "must be a three-letter uppercase code", "bad_currency"),
+    (
+        {"email"},
+        re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$"),
+        "is not a valid email address",
+        "bad_email",
+    ),
+    (
+        {"country_code"},
+        re.compile(r"^[A-Z]{2}$"),
+        "must be a two-letter uppercase code",
+        "bad_country_code",
+    ),
+    (
+        {"currency", "settlement_currency"},
+        re.compile(r"^[A-Z]{3}$"),
+        "must be a three-letter uppercase code",
+        "bad_currency",
+    ),
 )
 
 
@@ -72,8 +84,11 @@ def _validate_text(field: Field, value: object) -> str:
         allowed = ", ".join(field.choices)
         raise _fail(field, f"must be one of: {allowed}", "bad_choice")
     for names, pattern, message, code in _TEXT_PATTERNS:
-        if text and (field.name in names or (field.name.endswith("_email")
-                     and "email" in names)) and not pattern.match(text):
+        if (
+            text
+            and (field.name in names or (field.name.endswith("_email") and "email" in names))
+            and not pattern.match(text)
+        ):
             raise _fail(field, message, code)
     return text
 

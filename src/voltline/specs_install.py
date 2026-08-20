@@ -27,9 +27,11 @@ VISIT_STATUSES = ("scheduled", "completed", "failed", "cancelled")
 VISIT_KINDS = ("install", "commissioning", "remedial", "removal")
 
 INSTALLATION_SURVEY = entity(
-    "installation_survey", "installation_surveys",
+    "installation_survey",
+    "installation_surveys",
     "A home survey assessing supply for a charger install.",
-    ref_to("customer"), status(SURVEY_STATUSES, "booked"),
+    ref_to("customer"),
+    status(SURVEY_STATUSES, "booked"),
     text("address", required=True, max_length=500),
     day("survey_on", required=True, indexed=True),
     enum("supply_type", SUPPLY_TYPES),
@@ -37,30 +39,38 @@ INSTALLATION_SURVEY = entity(
     boolean("consumer_unit_upgrade", default=False),
     integer("cable_run_m", minimum=0, maximum=500),
     text("findings", max_length=1000, protected=True),
-    text("failure_reason", max_length=500, protected=True))
+    text("failure_reason", max_length=500, protected=True),
+)
 
 INSTALLATION_QUOTE = entity(
-    "installation_quote", "installation_quotes",
+    "installation_quote",
+    "installation_quotes",
     "A priced quote against a passed survey.",
-    ref_to("installation_survey"), status(QUOTE_STATUSES, "draft"),
+    ref_to("installation_survey"),
+    status(QUOTE_STATUSES, "draft"),
     cents("charger_cents", required=True, minimum=0),
     cents("labour_cents", required=True, minimum=0),
     cents("materials_cents", default=0, minimum=0),
     cents("grant_cents", default=0, minimum=0),
     cents("total_cents", default=0, minimum=0, protected=True),
-    day("issued_on", required=True, indexed=True), day("expires_on", required=True, indexed=True),
-    day("accepted_on", protected=True))
+    day("issued_on", required=True, indexed=True),
+    day("expires_on", required=True, indexed=True),
+    day("accepted_on", protected=True),
+)
 
 INSTALLATION_VISIT = entity(
-    "installation_visit", "installation_visits",
+    "installation_visit",
+    "installation_visits",
     "A booked visit to install, commission or remedy a charger.",
     ref_to("installation_quote"),
-    enum("kind", VISIT_KINDS, required=True, indexed=True), status(VISIT_STATUSES, "scheduled"),
-    day("visit_on", required=True, indexed=True), text("engineer", max_length=120),
+    enum("kind", VISIT_KINDS, required=True, indexed=True),
+    status(VISIT_STATUSES, "scheduled"),
+    day("visit_on", required=True, indexed=True),
+    text("engineer", max_length=120),
     text("charger_serial", max_length=120, protected=True),
     integer("commissioned_kw", minimum=1, maximum=350, protected=True),
     text("outcome_note", max_length=1000, protected=True),
-    text("failure_reason", max_length=500, protected=True))
+    text("failure_reason", max_length=500, protected=True),
+)
 
-INSTALL_ENTITIES = (INSTALLATION_SURVEY, INSTALLATION_QUOTE,
-                    INSTALLATION_VISIT)
+INSTALL_ENTITIES = (INSTALLATION_SURVEY, INSTALLATION_QUOTE, INSTALLATION_VISIT)

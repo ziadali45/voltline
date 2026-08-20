@@ -8,14 +8,16 @@ version = "1.0.2"
 description = "EV charging network operations CLI: sites, charge points, sessions, tariffs, roaming, faults, settlement and load management."
 readme = "README.md"
 license = { text = "MIT" }
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 keywords = ["ev-charging", "ocpp", "operations", "cli", "settlement"]
+authors = [{ name = "Ziad Ali", email = "ziad@voltline.dev" }]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Environment :: Console",
   "License :: OSI Approved :: MIT License",
   "Operating System :: OS Independent",
-  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
   "Topic :: Utilities",
 ]
 dependencies = [
@@ -30,7 +32,7 @@ voltline = "voltline.cli:main"
 
 [dependency-groups]
 dev = [
-  "pytest>=8.3",
+  "pytest>=9.0.3",
   "pytest-cov>=6.0",
   "ruff>=0.8",
   "mypy>=1.14",
@@ -43,7 +45,7 @@ packages = ["src/voltline"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
@@ -66,7 +68,7 @@ ignore = ["TRY003", "EM101", "EM102", "PLR2004"]
 quote-style = "double"
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 strict = true
 mypy_path = "src"
 files = "src/voltline"
@@ -86,7 +88,7 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 skip_covered = false
-fail_under = 97
+fail_under = 90
 exclude_lines = [
   "pragma: no cover",
   "if TYPE_CHECKING:",

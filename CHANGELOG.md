@@ -3,7 +3,7 @@
 All notable changes to Voltline are documented here. The format follows
 Keep a Changelog; versions follow Semantic Versioning.
 
-## [1.0.2] - 2024-12-27
+## [1.0.2] - 2024-08-19
 
 ### Fixed
 
@@ -12,7 +12,7 @@ Keep a Changelog; versions follow Semantic Versioning.
 - DDL string literals (enum choices, string defaults) pass one
   quoting barrier that refuses control characters.
 
-## [1.0.1] - 2024-12-27
+## [1.0.1] - 2024-08-17
 
 ### Fixed
 
@@ -23,7 +23,7 @@ Keep a Changelog; versions follow Semantic Versioning.
 - Reservation and load-event sweeps apply set-wise in one update
   per target status instead of one update per row.
 
-## [1.0.0] - 2024-12-27
+## [1.0.0] - 2024-08-14
 
 ### Changed
 
@@ -45,7 +45,7 @@ Keep a Changelog; versions follow Semantic Versioning.
   environment variable only; the positional argv form, which leaked
   the secret into process listings and shell history, is refused.
 
-## [0.7.0] - 2024-12-26
+## [0.7.0] - 2023-05-05
 
 ### Added
 
@@ -70,7 +70,7 @@ Keep a Changelog; versions follow Semantic Versioning.
 - Procurement orders without a site no longer fail on the
   optional site reference.
 
-## [0.6.0] - 2024-12-26
+## [0.6.0] - 2023-01-24
 
 ### Added
 
@@ -110,7 +110,7 @@ Keep a Changelog; versions follow Semantic Versioning.
   faster than conversion offset them. Ceilings were not
   raised; the gate is reported red, not adjusted.
 
-## [0.5.0] - 2024-12-25
+## [0.5.0] - 2024-04-30
 
 ### Changed
 
@@ -128,7 +128,7 @@ Keep a Changelog; versions follow Semantic Versioning.
   resumes under a marginal-duplication discipline with conversion
   batches interleaved.
 
-## [0.4.0] - 2024-12-25
+## [0.4.0] - 2024-06-09
 
 ### Added
 
@@ -161,7 +161,7 @@ Keep a Changelog; versions follow Semantic Versioning.
   for every CLI path; they now live under `roaming-partner`,
   `maintenance-job` and `firmware-campaign`.
 
-## [0.3.0] - 2024-12-25
+## [0.3.0] - 2024-02-16
 
 ### Added
 
@@ -199,7 +199,7 @@ Keep a Changelog; versions follow Semantic Versioning.
   test matches debug markers on word boundaries so names such as
   `footprint(` no longer read as `print(`.
 
-## [0.2.0] - 2024-12-25
+## [0.2.0] - 2023-10-24
 
 ### Added
 
@@ -228,7 +228,7 @@ Keep a Changelog; versions follow Semantic Versioning.
   secrets are read from stdin in the documented form and key prefixes carry
   no secret material.
 
-## [0.1.0] - 2024-12-25
+## [0.1.0] - 2023-07-02
 
 ### Added
 

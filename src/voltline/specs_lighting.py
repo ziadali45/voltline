@@ -13,17 +13,25 @@ LAMP_STATUSES = ("working", "failed", "replaced")
 REPLACEMENT_REASONS = ("failure", "upgrade", "damage")
 
 LUMINAIRE = entity(
-    "luminaire", "luminaires", "A site light fitting.",
-    ref_to("site"), text("label", required=True, max_length=200),
+    "luminaire",
+    "luminaires",
+    "A site light fitting.",
+    ref_to("site"),
+    text("label", required=True, max_length=200),
     enum("lamp", LAMP_KINDS, required=True, indexed=True),
     status(LAMP_STATUSES, "working"),
     integer("watts", required=True, minimum=1),
-    day("installed_on", required=True))
+    day("installed_on", required=True),
+)
 
 LAMP_REPLACEMENT = entity(
-    "lamp_replacement", "lamp_replacements",
-    "A lamp replacement.", ref_to("luminaire"),
-    enum("reason", REPLACEMENT_REASONS, required=True), enum("new_lamp", LAMP_KINDS, required=True),
-    day("replaced_on", required=True, indexed=True))
+    "lamp_replacement",
+    "lamp_replacements",
+    "A lamp replacement.",
+    ref_to("luminaire"),
+    enum("reason", REPLACEMENT_REASONS, required=True),
+    enum("new_lamp", LAMP_KINDS, required=True),
+    day("replaced_on", required=True, indexed=True),
+)
 
 LIGHTING_ENTITIES = (LUMINAIRE, LAMP_REPLACEMENT)

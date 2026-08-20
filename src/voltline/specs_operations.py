@@ -10,31 +10,48 @@ FAULT_STATUSES = ("open", "acknowledged", "in_progress", "resolved", "closed")
 FAULT_SOURCES = ("telemetry", "customer", "operator", "inspection")
 JOB_STATUSES = ("scheduled", "in_progress", "completed", "cancelled")
 
-ROAMING_PARTNER = entity("roaming_partner", "roaming_partners",
+ROAMING_PARTNER = entity(
+    "roaming_partner",
+    "roaming_partners",
     "A partner network whose drivers may charge here (and vice versa).",
     text("name", required=True, unique=True, max_length=160),
-    text("code", required=True, unique=True, max_length=32), status(PARTNER_STATUSES, "active"),
+    text("code", required=True, unique=True, max_length=32),
+    status(PARTNER_STATUSES, "active"),
     integer("commission_bps", default=0, minimum=0, maximum=10_000),
     text("settlement_currency", default="USD", max_length=3),
-    text("contact_email", max_length=254), text("api_base_url", max_length=300),
-    domain_writes_only=False)
+    text("contact_email", max_length=254),
+    text("api_base_url", max_length=300),
+    domain_writes_only=False,
+)
 
-FAULT = entity("fault", "faults", "A reported defect on a charge point or connector.",
-    ref_to("charge_point"), ref_to("connector", required=False),
+FAULT = entity(
+    "fault",
+    "faults",
+    "A reported defect on a charge point or connector.",
+    ref_to("charge_point"),
+    ref_to("connector", required=False),
     text("code", required=True, max_length=64),
     enum("severity", FAULT_SEVERITIES, required=True, indexed=True),
     status(FAULT_STATUSES, "open"),
     enum("source", FAULT_SOURCES, default="operator"),
     stamp("reported_at", required=True, indexed=True),
-    stamp("resolved_at", protected=True), text("description", max_length=2000))
+    stamp("resolved_at", protected=True),
+    text("description", max_length=2000),
+)
 
-MAINTENANCE_JOB = entity("maintenance_job", "maintenance_jobs",
+MAINTENANCE_JOB = entity(
+    "maintenance_job",
+    "maintenance_jobs",
     "Scheduled or corrective work on a charge point.",
-    ref_to("charge_point"), ref_to("fault", required=False),
-    text("title", required=True, max_length=200), status(JOB_STATUSES, "scheduled"),
-    day("scheduled_for", required=True, indexed=True), text("technician", max_length=120),
+    ref_to("charge_point"),
+    ref_to("fault", required=False),
+    text("title", required=True, max_length=200),
+    status(JOB_STATUSES, "scheduled"),
+    day("scheduled_for", required=True, indexed=True),
+    text("technician", max_length=120),
     cents("estimated_cost_cents", default=0, minimum=0),
     cents("actual_cost_cents", minimum=0, protected=True),
-    stamp("completed_at", protected=True))
+    stamp("completed_at", protected=True),
+)
 
 OPERATIONS_ENTITIES = (ROAMING_PARTNER, FAULT, MAINTENANCE_JOB)

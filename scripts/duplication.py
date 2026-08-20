@@ -63,9 +63,7 @@ def measure() -> dict[str, object]:
     block_locations: defaultdict[tuple[str, ...], list[str]] = defaultdict(list)
     for path in python_files():
         lines = [
-            line.strip()
-            for line in path.read_text(encoding="utf-8").splitlines()
-            if line.strip()
+            line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()
         ]
         raw_lines.extend(lines)
         # Parenthesised imports span lines: the opener matches NOISE
@@ -79,15 +77,14 @@ def measure() -> dict[str, object]:
                 if line.endswith(")"):
                     in_import = False
                 continue
-            if re.match(r"^(from|import) ", line) and "import (" in line \
-                    and not line.endswith(")"):
+            if re.match(r"^(from|import) ", line) and "import (" in line and not line.endswith(")"):
                 in_import = True
                 continue
             if not NOISE.match(line) and len(line) > 3:
                 kept.append(line)
         filtered_lines.extend(kept)
         for index in range(len(kept) - BLOCK + 1):
-            block = tuple(kept[index:index + BLOCK])
+            block = tuple(kept[index : index + BLOCK])
             blocks[block] += 1
             block_locations[block].append(f"{path.relative_to(ROOT)}:{index + 1}")
 
@@ -109,8 +106,7 @@ def measure() -> dict[str, object]:
         "extra": extra,
         "repeated_blocks": len(repeated),
         "worst_blocks": [
-            {"count": n, "locations": block_locations[block][:4],
-             "first_line": block[0]}
+            {"count": n, "locations": block_locations[block][:4], "first_line": block[0]}
             for block, n in sorted(repeated.items(), key=lambda kv: -kv[1])[:5]
         ],
     }
@@ -118,14 +114,14 @@ def measure() -> dict[str, object]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--update-ceilings", action="store_true",
-                        help="ratchet ceilings down to the measured level")
+    parser.add_argument(
+        "--update-ceilings", action="store_true", help="ratchet ceilings down to the measured level"
+    )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     result = measure()
     ceilings = (
-        json.loads(CEILINGS_PATH.read_text(encoding="utf-8"))
-        if CEILINGS_PATH.exists() else None
+        json.loads(CEILINGS_PATH.read_text(encoding="utf-8")) if CEILINGS_PATH.exists() else None
     )
     if args.update_ceilings:
         proposed = {
@@ -136,31 +132,34 @@ def main(argv: list[str] | None = None) -> int:
         if ceilings is not None:
             for key, value in proposed.items():
                 if value > ceilings[key]:
-                    print(f"refusing to raise ceiling {key}: "
-                          f"{ceilings[key]} -> {value}", file=sys.stderr)
+                    print(
+                        f"refusing to raise ceiling {key}: {ceilings[key]} -> {value}",
+                        file=sys.stderr,
+                    )
                     return 1
-        CEILINGS_PATH.write_text(json.dumps(proposed, indent=2) + "\n",
-                                 encoding="utf-8")
+        CEILINGS_PATH.write_text(json.dumps(proposed, indent=2) + "\n", encoding="utf-8")
         print(f"ceilings set: {proposed}")
         return 0
     if args.json:
         print(json.dumps(result, indent=2))
     else:
-        print(f"files={result['files']} lines={result['lines']} "
-              f"raw={result['raw_percent']}% filtered={result['filtered_percent']}% "
-              f"extra={result['extra']} repeated_blocks={result['repeated_blocks']}")
+        print(
+            f"files={result['files']} lines={result['lines']} "
+            f"raw={result['raw_percent']}% filtered={result['filtered_percent']}% "
+            f"extra={result['extra']} repeated_blocks={result['repeated_blocks']}"
+        )
         for block in result["worst_blocks"]:  # type: ignore[union-attr]
             print(f"  x{block['count']} {block['locations']} {block['first_line']!r}")
     if ceilings is None:
         print("no ceilings file yet; run --update-ceilings", file=sys.stderr)
         return 1
     failures = [
-        key for key in ("filtered_percent", "repeated_blocks", "extra")
+        key
+        for key in ("filtered_percent", "repeated_blocks", "extra")
         if result[key] > ceilings[key]  # type: ignore[operator]
     ]
     if failures:
-        print(f"duplication above ceiling: {failures} (ceilings {ceilings})",
-              file=sys.stderr)
+        print(f"duplication above ceiling: {failures} (ceilings {ceilings})", file=sys.stderr)
         return 1
     print(f"within ceilings {ceilings}")
     return 0

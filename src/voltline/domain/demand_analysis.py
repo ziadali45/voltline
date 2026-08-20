@@ -12,8 +12,7 @@ from voltline.store import Record
 from voltline.timeutil import period_bounds
 
 
-def session_power_bands(conn: sqlite3.Connection, power_start: date,
-                        power_end: date) -> Record:
+def session_power_bands(conn: sqlite3.Connection, power_start: date, power_end: date) -> Record:
     """Completed sessions by average charging power band.
 
     Average power is energy over whole session minutes, in milli-kW
@@ -34,28 +33,34 @@ def session_power_bands(conn: sqlite3.Connection, power_start: date,
         " - julianday(pss.started_at)) * 1440) AS INTEGER))) AS milli_kw"
         " FROM sessions pss WHERE pss.status = 'completed'"
         " AND pss.started_at >= ? AND pss.started_at < ?) ps GROUP BY band",
-        power_window).fetchall()
+        power_window,
+    ).fetchall()
     total_sessions = sum(int(r["sessions"]) for r in power_source)
-    power_rows = band_rows(power_source, key="band",
-                           labels=("under_7kw", "7_to_22kw", "22_to_50kw", "50kw_plus"),
-                           ints=("sessions", "energy_mwh", "revenue_cents", "milli_kw_total"))
+    power_rows = band_rows(
+        power_source,
+        key="band",
+        labels=("under_7kw", "7_to_22kw", "22_to_50kw", "50kw_plus"),
+        ints=("sessions", "energy_mwh", "revenue_cents", "milli_kw_total"),
+    )
     for power_entry in power_rows:
         power_entry["live"] = as_int(power_entry, "sessions") > 0
-        power_entry["share_permille"] = permille_of(
-            as_int(power_entry, "sessions"), total_sessions)
+        power_entry["share_permille"] = permille_of(as_int(power_entry, "sessions"), total_sessions)
         power_entry["average_power_milli_kw"] = average_or_zero(
-            as_int(power_entry, "milli_kw_total"),
-            as_int(power_entry, "sessions"))
+            as_int(power_entry, "milli_kw_total"), as_int(power_entry, "sessions")
+        )
         del power_entry["milli_kw_total"]
     return {
-        "period": period_pair(power_start, power_end), "bands": power_rows,
-        "sessions": total_sessions, "band_count": len(power_rows),
+        "period": period_pair(power_start, power_end),
+        "bands": power_rows,
+        "sessions": total_sessions,
+        "band_count": len(power_rows),
         **common.totals_of(power_rows, ("energy_mwh", "revenue_cents")),
     }
 
 
-def site_demand_growth(conn: sqlite3.Connection, growth_start: date,
-                       growth_end: date, *, limit: int = 20) -> Record:
+def site_demand_growth(
+    conn: sqlite3.Connection, growth_start: date, growth_end: date, *, limit: int = 20
+) -> Record:
     """Site energy and revenue against the previous equal window.
 
     The previous window is the same number of days ending the day
@@ -93,25 +98,37 @@ def site_demand_growth(conn: sqlite3.Connection, growth_start: date,
         " FROM sites gs LEFT JOIN cur ON cur.site_id = gs.id"
         " LEFT JOIN prior ON prior.site_id = gs.id"
         " ORDER BY energy_mwh DESC, gs.id",
-        (*current, *previous)).fetchall()
+        (*current, *previous),
+    ).fetchall()
     growth_rows: list[Record] = []
     for row in growth_source[:limit]:
-        entry = typed_row(row, ints=("site_id", "energy_mwh",
-                                     "previous_energy_mwh", "revenue_cents",
-                                     "previous_revenue_cents", "sessions"),
-                          strs=("site_code",))
+        entry = typed_row(
+            row,
+            ints=(
+                "site_id",
+                "energy_mwh",
+                "previous_energy_mwh",
+                "revenue_cents",
+                "previous_revenue_cents",
+                "sessions",
+            ),
+            strs=("site_code",),
+        )
         previous_energy = as_int(entry, "previous_energy_mwh")
         entry["energy_growth_permille"] = (
-            permille_of(as_int(entry, "energy_mwh") - previous_energy,
-                        previous_energy) if previous_energy else None)
+            permille_of(as_int(entry, "energy_mwh") - previous_energy, previous_energy)
+            if previous_energy
+            else None
+        )
         entry["energy_delta_mwh"] = as_int(entry, "energy_mwh") - previous_energy
         growth_rows.append(entry)
     return {
-        "period": period_pair(growth_start, growth_end), "growth_days": growth_days,
+        "period": period_pair(growth_start, growth_end),
+        "growth_days": growth_days,
         "previous_period": period_pair(prior_start, prior_end),
-        "sites": growth_rows, "site_total": len(growth_source),
+        "sites": growth_rows,
+        "site_total": len(growth_source),
         "truncated": len(growth_source) > limit,
         "energy_mwh": sum(as_int(r, "energy_mwh") for r in growth_rows),
-        "previous_energy_mwh": sum(
-            as_int(r, "previous_energy_mwh") for r in growth_rows),
+        "previous_energy_mwh": sum(as_int(r, "previous_energy_mwh") for r in growth_rows),
     }

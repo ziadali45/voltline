@@ -47,20 +47,15 @@ def list_records(
     if search:
         text_fields = [f.name for f in entity.visible_fields() if f.kind in {"text", "enum"}]
         if text_fields:
-            likes = " OR ".join(
-                f"{ident(name)} LIKE ? ESCAPE '\\'" for name in text_fields
-            )
+            likes = " OR ".join(f"{ident(name)} LIKE ? ESCAPE '\\'" for name in text_fields)
             clauses.append(f"({likes})")
             params.extend(f"%{escape_like(search)}%" for _ in text_fields)
     where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
     total = int(
-        conn.execute(
-            f"SELECT COUNT(*) FROM {ident(entity.table)}{where}", params
-        ).fetchone()[0]
+        conn.execute(f"SELECT COUNT(*) FROM {ident(entity.table)}{where}", params).fetchone()[0]
     )
     rows = conn.execute(
-        f"SELECT * FROM {ident(entity.table)}{where}"
-        f" ORDER BY {ident('id')} LIMIT ? OFFSET ?",
+        f"SELECT * FROM {ident(entity.table)}{where} ORDER BY {ident('id')} LIMIT ? OFFSET ?",
         (*params, limit, offset),
     ).fetchall()
     return [visible_record(entity, row) for row in rows], total
@@ -114,8 +109,8 @@ def reference_orphans(conn: sqlite3.Connection) -> list[Record]:
         for field in entity.references():
             if field.ref is None:
                 raise ConflictError(
-                    f"reference {entity.name}.{field.name} has no target",
-                    code="bad_reference")
+                    f"reference {entity.name}.{field.name} has no target", code="bad_reference"
+                )
             parent = BY_NAME[field.ref]
             selects.append(
                 f"SELECT '{entity.name}' AS entity, '{field.name}' AS field,"
@@ -124,9 +119,9 @@ def reference_orphans(conn: sqlite3.Connection) -> list[Record]:
                 f" LEFT JOIN {ident(parent.table)} parent_row"
                 f" ON parent_row.id = child.{ident(field.name)}"
                 f" WHERE child.{ident(field.name)} IS NOT NULL"
-                " AND parent_row.id IS NULL")
-    return [dict(row) for row in
-            conn.execute(" UNION ALL ".join(selects)).fetchall()]
+                " AND parent_row.id IS NULL"
+            )
+    return [dict(row) for row in conn.execute(" UNION ALL ".join(selects)).fetchall()]
 
 
 def counts_by_entity(conn: sqlite3.Connection) -> dict[str, int]:
@@ -138,9 +133,14 @@ def counts_by_entity(conn: sqlite3.Connection) -> dict[str, int]:
     return {str(row[0]): int(row[1]) for row in conn.execute(union).fetchall()}
 
 
-def due_ids(conn: sqlite3.Connection, entity: Entity, *,
-            date_field: str, before: str,
-            from_statuses: tuple[str, ...]) -> list[int]:
+def due_ids(
+    conn: sqlite3.Connection,
+    entity: Entity,
+    *,
+    date_field: str,
+    before: str,
+    from_statuses: tuple[str, ...],
+) -> list[int]:
     """Ids in a status whose date field is before the anchor day.
 
     Identifiers pass through the schema allowlist; the date and
@@ -151,15 +151,21 @@ def due_ids(conn: sqlite3.Connection, entity: Entity, *,
         f"SELECT {ident('id')} FROM {ident(entity.table)}"
         f" WHERE {ident('status')} IN ({marks})"
         f" AND {ident(date_field)} < ? ORDER BY {ident('id')}",
-        (*from_statuses, before)).fetchall()
+        (*from_statuses, before),
+    ).fetchall()
     return [int(row["id"]) for row in rows]
 
 
-def grouped_rows(conn: sqlite3.Connection, entity_name: str,
-                 group: str, *, date_field: str | None = None,
-                 period: tuple[str, ...] | list[str] | None = None,
-                 sums: tuple[str, ...] = (),
-                 filters: dict[str, object] | None = None) -> list[sqlite3.Row]:
+def grouped_rows(
+    conn: sqlite3.Connection,
+    entity_name: str,
+    group: str,
+    *,
+    date_field: str | None = None,
+    period: tuple[str, ...] | list[str] | None = None,
+    sums: tuple[str, ...] = (),
+    filters: dict[str, object] | None = None,
+) -> list[sqlite3.Row]:
     """Grouped count rows for one entity, optionally in a period.
 
     Report families all tally one entity by a status/kind column,
@@ -171,8 +177,7 @@ def grouped_rows(conn: sqlite3.Connection, entity_name: str,
     """
     entity = BY_NAME[entity_name]
     columns = [ident(group), "COUNT(*) AS n"]
-    columns += [f"COALESCE(SUM({ident(name)}), 0) AS {ident(name)}"
-                for name in sums]
+    columns += [f"COALESCE(SUM({ident(name)}), 0) AS {ident(name)}" for name in sums]
     clauses, bound = _filter_clauses(entity, filters or {})
     params: list[object] = list(bound)
     if date_field is not None and period is not None:
@@ -180,21 +185,21 @@ def grouped_rows(conn: sqlite3.Connection, entity_name: str,
         clauses.append(f"{ident(date_field)} <= ?")
         params.extend(period)
     where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
-    sql = (f"SELECT {', '.join(columns)} FROM {ident(entity.table)}"
-           f"{where} GROUP BY {ident(group)}")
+    sql = f"SELECT {', '.join(columns)} FROM {ident(entity.table)}{where} GROUP BY {ident(group)}"
     return conn.execute(sql, params).fetchall()
 
 
 def _declared(entity: Entity, field: str) -> str:
     """Quoted identifier for a field the entity spec declares."""
     if entity.field(field) is None:
-        raise ConflictError(f"{entity.name} has no field {field!r}",
-                            code="bad_filter")
+        raise ConflictError(f"{entity.name} has no field {field!r}", code="bad_filter")
     return ident(field)
 
 
-def _filter_clauses(entity: Entity, filters: dict[str, object],
-                    ) -> tuple[list[str], list[object]]:
+def _filter_clauses(
+    entity: Entity,
+    filters: dict[str, object],
+) -> tuple[list[str], list[object]]:
     """Equality/IN clauses for declared fields, values bound.
 
     A tuple value means IN (status sets); anything else is one
@@ -214,15 +219,21 @@ def _filter_clauses(entity: Entity, filters: dict[str, object],
     return clauses, params
 
 
-def _where(entity: Entity, filters: dict[str, object],
-           ) -> tuple[str, list[object]]:
+def _where(
+    entity: Entity,
+    filters: dict[str, object],
+) -> tuple[str, list[object]]:
     clauses, params = _filter_clauses(entity, filters)
     return (f" WHERE {' AND '.join(clauses)}" if clauses else ""), params
 
 
-def child_rows(conn: sqlite3.Connection, entity_name: str,
-               filters: dict[str, object], *,
-               order_by: str | None = None) -> list[sqlite3.Row]:
+def child_rows(
+    conn: sqlite3.Connection,
+    entity_name: str,
+    filters: dict[str, object],
+    *,
+    order_by: str | None = None,
+) -> list[sqlite3.Row]:
     """Rows of one entity matching declared-field filters.
 
     The ``SELECT * FROM child WHERE parent_id = ?`` read every
@@ -237,37 +248,41 @@ def child_rows(conn: sqlite3.Connection, entity_name: str,
     return conn.execute(sql, params).fetchall()
 
 
-def find_row(conn: sqlite3.Connection, entity_name: str,
-             **filters: object) -> sqlite3.Row | None:
+def find_row(conn: sqlite3.Connection, entity_name: str, **filters: object) -> sqlite3.Row | None:
     """The first row matching the filters, or None (uniqueness probes)."""
     rows = child_rows(conn, entity_name, filters)
     return rows[0] if rows else None
 
 
-def _scalar(conn: sqlite3.Connection, entity_name: str, expression: str,
-            filters: dict[str, object]) -> int:
+def _scalar(
+    conn: sqlite3.Connection, entity_name: str, expression: str, filters: dict[str, object]
+) -> int:
     entity = BY_NAME[entity_name]
     where, params = _where(entity, filters)
     sql = f"SELECT {expression} AS n FROM {ident(entity.table)}{where}"
     return int(conn.execute(sql, params).fetchone()["n"])
 
 
-def column_total(conn: sqlite3.Connection, entity_name: str, column: str,
-                 **filters: object) -> int:
+def column_total(conn: sqlite3.Connection, entity_name: str, column: str, **filters: object) -> int:
     """Sum of one declared column over filtered rows, zero when empty."""
     declared = _declared(BY_NAME[entity_name], column)
     return _scalar(conn, entity_name, f"COALESCE(SUM({declared}), 0)", filters)
 
 
-def count_rows(conn: sqlite3.Connection, entity_name: str,
-               **filters: object) -> int:
+def count_rows(conn: sqlite3.Connection, entity_name: str, **filters: object) -> int:
     """Count of rows matching declared-field filters."""
     return _scalar(conn, entity_name, "COUNT(*)", filters)
 
 
-def due_rows(conn: sqlite3.Connection, entity_name: str, *,
-             statuses: tuple[str, ...], date_field: str, horizon: str,
-             priority: tuple[str, str] | None = None) -> list[sqlite3.Row]:
+def due_rows(
+    conn: sqlite3.Connection,
+    entity_name: str,
+    *,
+    statuses: tuple[str, ...],
+    date_field: str,
+    horizon: str,
+    priority: tuple[str, str] | None = None,
+) -> list[sqlite3.Row]:
     """Open rows due on/before ``horizon``, soonest first.
 
     ``priority`` sorts one (field, value) slice first. Identifiers
@@ -284,4 +299,6 @@ def due_rows(conn: sqlite3.Connection, entity_name: str, *,
     return conn.execute(
         f"SELECT * FROM {ident(entity.table)} WHERE {ident('status')}"
         f" IN ({marks}) AND {_declared(entity, date_field)} <= ?"
-        f" ORDER BY {order}", params).fetchall()
+        f" ORDER BY {order}",
+        params,
+    ).fetchall()

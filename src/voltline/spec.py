@@ -11,9 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-KINDS = frozenset(
-    {"text", "int", "cents", "mwh", "kw", "timestamp", "date", "enum", "bool", "ref"}
-)
+KINDS = frozenset({"text", "int", "cents", "mwh", "kw", "timestamp", "date", "enum", "bool", "ref"})
 
 # SQLite storage type per field kind. Money/energy/power stay INTEGER so
 # aggregation in SQL is exact; timestamps/dates are normalised ISO text.
@@ -159,6 +157,10 @@ def entity(
     written by a named operation so its invariants hold.
     """
     return Entity(
-        name=name, table=table, description=description, fields=fields,
-        domain_writes_only=domain_writes_only, unique_together=unique_together,
+        name=name,
+        table=table,
+        description=description,
+        fields=fields,
+        domain_writes_only=domain_writes_only,
+        unique_together=unique_together,
     )

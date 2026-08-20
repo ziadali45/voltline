@@ -51,11 +51,8 @@ def test_health_degraded_with_critical_fault(
     assert "faulted_charge_points" in warnings
 
 
-def test_health_flags_stale_sessions(
-    conn: sqlite3.Connection, network: dict[str, Record]
-) -> None:
-    start_session(conn, network, start_meter_mwh=0,
-                  started_at=NOW - timedelta(hours=30))
+def test_health_flags_stale_sessions(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    start_session(conn, network, start_meter_mwh=0, started_at=NOW - timedelta(hours=30))
     report = healthcheck(conn, moment=NOW)
     checks = report["checks"]
     assert isinstance(checks, dict)
@@ -101,5 +98,3 @@ def test_structured_logging_json(capsys: pytest.CaptureFixture[str]) -> None:
     assert '"event": "session_started"' in captured.err
     assert '"session_id": 7' in captured.err
     configure_logging(json_logs=False)
-
-

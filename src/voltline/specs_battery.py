@@ -17,7 +17,8 @@ CHEMISTRIES = ("nmc", "lfp", "nca", "lto")
 DESTINATIONS = ("stationary_storage", "second_vehicle", "recycling")
 
 BATTERY_PASSPORT = entity(
-    "battery_passport", "battery_passports",
+    "battery_passport",
+    "battery_passports",
     "A traction battery's passport and current health grade.",
     ref_to("vehicle", required=False),
     status(PASSPORT_STATUSES, "in_vehicle"),
@@ -25,25 +26,32 @@ BATTERY_PASSPORT = entity(
     enum("chemistry", CHEMISTRIES, required=True, indexed=True),
     mwh("capacity_mwh", required=True, minimum=1),
     day("manufactured_on", required=True),
-    integer("soh_permille", default=1000, minimum=0, maximum=1000,
-            protected=True), integer("cycle_count", default=0, minimum=0, protected=True))
+    integer("soh_permille", default=1000, minimum=0, maximum=1000, protected=True),
+    integer("cycle_count", default=0, minimum=0, protected=True),
+)
 
 BATTERY_HEALTH_TEST = entity(
-    "battery_health_test", "battery_health_tests",
+    "battery_health_test",
+    "battery_health_tests",
     "One measured state-of-health test for a battery.",
-    ref_to("battery_passport"), status(TEST_STATUSES, "recorded"),
+    ref_to("battery_passport"),
+    status(TEST_STATUSES, "recorded"),
     day("tested_on", required=True, indexed=True),
     integer("soh_permille", required=True, minimum=0, maximum=1000),
     integer("cycle_count", required=True, minimum=0),
-    text("tester", required=True, max_length=120))
+    text("tester", required=True, max_length=120),
+)
 
 BATTERY_REPURPOSE = entity(
-    "battery_repurpose", "battery_repurposes",
+    "battery_repurpose",
+    "battery_repurposes",
     "Assignment of a removed battery to its next use.",
-    ref_to("battery_passport"), status(REPURPOSE_STATUSES, "assigned"),
+    ref_to("battery_passport"),
+    status(REPURPOSE_STATUSES, "assigned"),
     enum("destination", DESTINATIONS, required=True, indexed=True),
     text("recipient", required=True, max_length=160),
-    day("assigned_on", required=True, indexed=True), day("completed_on", protected=True))
+    day("assigned_on", required=True, indexed=True),
+    day("completed_on", protected=True),
+)
 
-BATTERY_ENTITIES = (BATTERY_PASSPORT, BATTERY_HEALTH_TEST,
-                    BATTERY_REPURPOSE)
+BATTERY_ENTITIES = (BATTERY_PASSPORT, BATTERY_HEALTH_TEST, BATTERY_REPURPOSE)

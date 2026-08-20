@@ -18,8 +18,7 @@ from voltline.store import Record
 from voltline.timeutil import period_bounds
 
 
-def duration_bands(conn: sqlite3.Connection, duration_start: date,
-                   duration_end: date) -> Record:
+def duration_bands(conn: sqlite3.Connection, duration_start: date, duration_end: date) -> Record:
     """Bookings by held-window length, edges half-open in minutes.
 
     Bands are under 30 minutes, 30-60, 60-180 and 180-plus, selected
@@ -41,27 +40,32 @@ def duration_bands(conn: sqlite3.Connection, duration_start: date,
         " CAST(ROUND((julianday(ends_at) - julianday(starts_at)) * 1440)"
         " AS INTEGER) AS held FROM reservations"
         " WHERE starts_at >= ? AND starts_at < ?) rb GROUP BY band",
-        duration_window).fetchall()
+        duration_window,
+    ).fetchall()
     total_bookings = sum(int(r["bookings"]) for r in rows)
-    duration_rows = band_rows(rows, key="band",
-                              labels=("under_30m", "30_to_60m", "60_to_180m", "180m_plus"),
-                              ints=("bookings", "held_minutes", "cancelled", "no_show",
-                                  "completed", "hold_fees_cents"))
+    duration_rows = band_rows(
+        rows,
+        key="band",
+        labels=("under_30m", "30_to_60m", "60_to_180m", "180m_plus"),
+        ints=("bookings", "held_minutes", "cancelled", "no_show", "completed", "hold_fees_cents"),
+    )
     for duration_entry in duration_rows:
         duration_bookings = as_int(duration_entry, "bookings")
-        duration_entry["booking_share_permille"] = permille_of(
-            duration_bookings, total_bookings)
+        duration_entry["booking_share_permille"] = permille_of(duration_bookings, total_bookings)
         duration_entry["average_held_milli_minutes"] = average_milli_or_zero(
-            as_int(duration_entry, "held_minutes"), duration_bookings)
+            as_int(duration_entry, "held_minutes"), duration_bookings
+        )
     return {
-        "period": period_pair(duration_start, duration_end), "bands": duration_rows,
+        "period": period_pair(duration_start, duration_end),
+        "bands": duration_rows,
         "bookings": total_bookings,
         **common.totals_of(duration_rows, ("held_minutes", "hold_fees_cents")),
     }
 
 
-def connector_density(conn: sqlite3.Connection, density_start: date,
-                      density_end: date, *, limit: int = 20) -> Record:
+def connector_density(
+    conn: sqlite3.Connection, density_start: date, density_end: date, *, limit: int = 20
+) -> Record:
     """Booking pressure per connector: held minutes and no-shows.
 
     Every connector appears, including never-booked plugs, because
@@ -87,29 +91,43 @@ def connector_density(conn: sqlite3.Connection, density_start: date,
         " LEFT JOIN reservations dr ON dr.connector_id = dp.id"
         " AND dr.starts_at >= ? AND dr.starts_at < ?"
         " GROUP BY dp.id, dp.label, dp.standard, dpoint.serial, dsite.code"
-        " ORDER BY held_minutes DESC, dp.id", density_window).fetchall()
+        " ORDER BY held_minutes DESC, dp.id",
+        density_window,
+    ).fetchall()
     period_days = (density_end - density_start).days + 1
     density_rows: list[Record] = []
     for row in density_source[:limit]:
         entry = typed_row(
-            row, ints=("connector_id", "bookings", "completed", "no_show",
-                       "cancelled", "held_minutes", "hold_fees_cents"),
-            strs=("label", "standard", "charge_point_serial", "site_code"))
+            row,
+            ints=(
+                "connector_id",
+                "bookings",
+                "completed",
+                "no_show",
+                "cancelled",
+                "held_minutes",
+                "hold_fees_cents",
+            ),
+            strs=("label", "standard", "charge_point_serial", "site_code"),
+        )
         entry["held_share_of_period_permille"] = permille_of(
-            as_int(entry, "held_minutes"), period_days * 1440)
-        entry["no_show_permille"] = permille_of(
-            as_int(entry, "no_show"), as_int(entry, "bookings"))
+            as_int(entry, "held_minutes"), period_days * 1440
+        )
+        entry["no_show_permille"] = permille_of(as_int(entry, "no_show"), as_int(entry, "bookings"))
         density_rows.append(entry)
     return {
         "period": period_pair(density_start, density_end),
-        "period_days": period_days, "connectors": density_rows,
-        "connector_total": len(density_source), "truncated": len(density_source) > limit,
+        "period_days": period_days,
+        "connectors": density_rows,
+        "connector_total": len(density_source),
+        "truncated": len(density_source) > limit,
         **common.totals_of(density_rows, ("held_minutes", "bookings")),
     }
 
 
-def customer_booking_value(conn: sqlite3.Connection, value_start: date,
-                           value_end: date, *, limit: int = 20) -> Record:
+def customer_booking_value(
+    conn: sqlite3.Connection, value_start: date, value_end: date, *, limit: int = 20
+) -> Record:
     """Booking behaviour per customer: outcomes, fees, linked charging.
 
     A booking counts as converted when it carries a session id, which
@@ -132,24 +150,37 @@ def customer_booking_value(conn: sqlite3.Connection, value_start: date,
         " JOIN reservations vr ON vr.customer_id = vc.id"
         " AND vr.starts_at >= ? AND vr.starts_at < ?"
         " GROUP BY vc.id, vc.name, vc.status"
-        " ORDER BY bookings DESC, vc.id", value_window).fetchall()
+        " ORDER BY bookings DESC, vc.id",
+        value_window,
+    ).fetchall()
     value_rows: list[Record] = []
     for row in value_source[:limit]:
         entry = typed_row(
-            row, ints=("customer_id", "bookings", "completed", "no_show",
-                       "cancelled", "converted", "hold_fees_cents",
-                       "held_minutes"),
-            strs=("customer_name", "customer_status"))
+            row,
+            ints=(
+                "customer_id",
+                "bookings",
+                "completed",
+                "no_show",
+                "cancelled",
+                "converted",
+                "hold_fees_cents",
+                "held_minutes",
+            ),
+            strs=("customer_name", "customer_status"),
+        )
         entry["conversion_permille"] = permille_of(
-            as_int(entry, "converted"), as_int(entry, "bookings"))
-        entry["no_show_permille"] = permille_of(as_int(entry, "no_show"),
-                                               as_int(entry, "bookings"))
+            as_int(entry, "converted"), as_int(entry, "bookings")
+        )
+        entry["no_show_permille"] = permille_of(as_int(entry, "no_show"), as_int(entry, "bookings"))
         entry["average_held_milli_minutes"] = average_milli(
-            as_int(entry, "held_minutes"), as_int(entry, "bookings"))
+            as_int(entry, "held_minutes"), as_int(entry, "bookings")
+        )
         value_rows.append(entry)
     return {
         "period": period_pair(value_start, value_end),
-        "customers": value_rows, "customer_total": len(value_source),
+        "customers": value_rows,
+        "customer_total": len(value_source),
         "truncated": len(value_source) > limit,
         **common.totals_of(value_rows, ("bookings", "converted", "hold_fees_cents")),
     }
@@ -171,25 +202,30 @@ def status_funnel(conn: sqlite3.Connection, funnel_start: date, funnel_end: date
         " COALESCE(SUM(CAST(ROUND((julianday(fr.ends_at) - julianday(fr.starts_at))"
         " * 1440) AS INTEGER)), 0) AS held_minutes"
         " FROM reservations fr WHERE fr.starts_at >= ? AND fr.starts_at < ?"
-        " GROUP BY fr.status", funnel_window).fetchall()
+        " GROUP BY fr.status",
+        funnel_window,
+    ).fetchall()
     total_bookings = sum(int(row["bookings"]) for row in rows)
-    funnel_rows = band_rows(rows, key="status",
-                            labels=("booked", "checked_in", "completed", "cancelled",
-                                "no_show", "expired"),
-                            ints=("bookings", "hold_fees_cents", "converted", "held_minutes"))
+    funnel_rows = band_rows(
+        rows,
+        key="status",
+        labels=("booked", "checked_in", "completed", "cancelled", "no_show", "expired"),
+        ints=("bookings", "hold_fees_cents", "converted", "held_minutes"),
+    )
     for funnel_entry in funnel_rows:
-        funnel_entry["decided"] = funnel_entry["status"] not in (
-            "booked", "checked_in")
+        funnel_entry["decided"] = funnel_entry["status"] not in ("booked", "checked_in")
         funnel_entry["share_permille"] = permille_of(
-            as_int(funnel_entry, "bookings"), total_bookings)
+            as_int(funnel_entry, "bookings"), total_bookings
+        )
     by_status = {str(r["status"]): as_int(r, "bookings") for r in funnel_rows}
     decided = total_bookings - by_status["booked"] - by_status["checked_in"]
     return {
-        "period": period_pair(funnel_start, funnel_end), "statuses": funnel_rows,
-        "bookings": total_bookings, "status_count": len(funnel_rows),
+        "period": period_pair(funnel_start, funnel_end),
+        "statuses": funnel_rows,
+        "bookings": total_bookings,
+        "status_count": len(funnel_rows),
         "decided": decided,
-        "completion_of_decided_permille": permille_of(
-            by_status["completed"], decided),
+        "completion_of_decided_permille": permille_of(by_status["completed"], decided),
         "no_show_of_decided_permille": permille_of(by_status["no_show"], decided),
         "hold_fees_cents": sum(as_int(r, "hold_fees_cents") for r in funnel_rows),
     }

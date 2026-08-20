@@ -19,8 +19,7 @@ from voltline.store import Record
 from voltline.timeutil import period_bounds
 
 
-def power_bands(conn: sqlite3.Connection, meter_power_start: date,
-                meter_power_end: date) -> Record:
+def power_bands(conn: sqlite3.Connection, meter_power_start: date, meter_power_end: date) -> Record:
     """Meter readings by instantaneous power band in a period.
 
     Bands are unknown, under 7 kW, 7-21, 22-49 and 50-plus. Unknown
@@ -44,34 +43,50 @@ def power_bands(conn: sqlite3.Connection, meter_power_start: date,
         " MAX(mp.recorded_at) AS last_recorded_at"
         " FROM meter_readings mp JOIN sessions ms ON ms.id = mp.session_id"
         " WHERE mp.recorded_at >= ? AND mp.recorded_at < ?"
-        " GROUP BY power_band", meter_power_window).fetchall()
+        " GROUP BY power_band",
+        meter_power_window,
+    ).fetchall()
     total_power_readings = sum(int(r["readings"]) for r in power_source)
-    meter_power_rows = band_rows(power_source, key="power_band",
-                                 labels=("unknown", "under_7kw", "7_to_21kw", "22_to_49kw",
-                                     "50_plus_kw"),
-                                 ints=("readings", "sessions", "customers", "connectors",
-                                     "power_known", "power_total_milli_kw",
-                                     "peak_power_milli_kw"),
-                                 texts=("first_recorded_at", "last_recorded_at"))
+    meter_power_rows = band_rows(
+        power_source,
+        key="power_band",
+        labels=("unknown", "under_7kw", "7_to_21kw", "22_to_49kw", "50_plus_kw"),
+        ints=(
+            "readings",
+            "sessions",
+            "customers",
+            "connectors",
+            "power_known",
+            "power_total_milli_kw",
+            "peak_power_milli_kw",
+        ),
+        texts=("first_recorded_at", "last_recorded_at"),
+    )
     for power_entry in meter_power_rows:
         power_known = as_int(power_entry, "power_known")
         power_entry["average_power_milli_kw"] = (
             round_ratio(as_int(power_entry, "power_total_milli_kw"), power_known)
-            if power_known else 0)
+            if power_known
+            else 0
+        )
         power_entry["share_permille"] = permille_of(
-            as_int(power_entry, "readings"), total_power_readings)
+            as_int(power_entry, "readings"), total_power_readings
+        )
     return {
-        "period": period_pair(meter_power_start, meter_power_end), "bands": meter_power_rows,
+        "period": period_pair(meter_power_start, meter_power_end),
+        "bands": meter_power_rows,
         "readings": total_power_readings,
         "power_known": sum(as_int(r, "power_known") for r in meter_power_rows),
-        "peak_power_milli_kw": max((as_int(r, "peak_power_milli_kw")
-                                    for r in meter_power_rows), default=0),
+        "peak_power_milli_kw": max(
+            (as_int(r, "peak_power_milli_kw") for r in meter_power_rows), default=0
+        ),
         "unknown_power_readings": as_int(meter_power_rows[0], "readings"),
     }
 
 
-def session_coverage(conn: sqlite3.Connection, coverage_start: date,
-                     coverage_end: date, *, limit: int = 20) -> Record:
+def session_coverage(
+    conn: sqlite3.Connection, coverage_start: date, coverage_end: date, *, limit: int = 20
+) -> Record:
     """Meter coverage per completed session, missing readings first.
 
     Coverage is missing at zero readings, sparse at one or two and
@@ -104,48 +119,72 @@ def session_coverage(conn: sqlite3.Connection, coverage_start: date,
         " AND mcs.started_at < ?"
         " GROUP BY mcs.id, mcc.label, mcc.standard, mst.code, mcu.name,"
         " mcs.started_at, mcs.ended_at, mcs.energy_mwh, mcs.amount_cents"
-        " ORDER BY readings ASC, mcs.started_at, mcs.id", session_coverage_window).fetchall()
+        " ORDER BY readings ASC, mcs.started_at, mcs.id",
+        session_coverage_window,
+    ).fetchall()
     session_session_coverage_rows: list[Record] = []
     for session_coverage_row in session_coverage_source[:limit]:
         session_coverage_entry = typed_row(
-            session_coverage_row, ints=("session_id", "energy_mwh", "amount_cents", "readings",
-                                "power_known", "peak_power_milli_kw",
-                                "duration_minutes"),
-            strs=("connector_label", "standard", "site_code"))
+            session_coverage_row,
+            ints=(
+                "session_id",
+                "energy_mwh",
+                "amount_cents",
+                "readings",
+                "power_known",
+                "peak_power_milli_kw",
+                "duration_minutes",
+            ),
+            strs=("connector_label", "standard", "site_code"),
+        )
         session_coverage_entry["customer_name"] = session_coverage_row["customer_name"]
         session_coverage_entry["started_at"] = session_coverage_row["started_at"]
         session_coverage_entry["ended_at"] = session_coverage_row["ended_at"]
         session_coverage_entry["first_recorded_at"] = session_coverage_row["first_recorded_at"]
         session_coverage_entry["last_recorded_at"] = session_coverage_row["last_recorded_at"]
         reading_count = as_int(session_coverage_entry, "readings")
-        meter_span = (int(session_coverage_row["meter_max_mwh"])
-                      - int(session_coverage_row["meter_min_mwh"])) if reading_count else 0
+        meter_span = (
+            (
+                int(session_coverage_row["meter_max_mwh"])
+                - int(session_coverage_row["meter_min_mwh"])
+            )
+            if reading_count
+            else 0
+        )
         session_coverage_entry["meter_span_mwh"] = meter_span
-        session_coverage_entry["span_minus_energy_mwh"] = (
-            meter_span - as_int(session_coverage_entry, "energy_mwh"))
+        session_coverage_entry["span_minus_energy_mwh"] = meter_span - as_int(
+            session_coverage_entry, "energy_mwh"
+        )
         duration = as_int(session_coverage_entry, "duration_minutes")
         session_coverage_entry["readings_per_hour_milli"] = (
-            average_milli(reading_count * 60, duration) if duration else 0)
+            average_milli(reading_count * 60, duration) if duration else 0
+        )
         session_coverage_entry["coverage_status"] = (
-            "missing" if reading_count == 0
-            else "sparse" if reading_count < 3 else "covered")
+            "missing" if reading_count == 0 else "sparse" if reading_count < 3 else "covered"
+        )
         session_session_coverage_rows.append(session_coverage_entry)
     return {
         "period": period_pair(coverage_start, coverage_end),
-        "sessions": session_session_coverage_rows, "session_total": len(session_coverage_source),
-        "truncated": len(session_coverage_source) > limit, "limit": limit,
+        "sessions": session_session_coverage_rows,
+        "session_total": len(session_coverage_source),
+        "truncated": len(session_coverage_source) > limit,
+        "limit": limit,
         "readings": sum(as_int(r, "readings") for r in session_session_coverage_rows),
-        "missing_sessions": sum(1 for r in session_session_coverage_rows
-                                if r["coverage_status"] == "missing"),
-        "sparse_sessions": sum(1 for r in session_session_coverage_rows
-                               if r["coverage_status"] == "sparse"),
-        "covered_sessions": sum(1 for r in session_session_coverage_rows
-                                if r["coverage_status"] == "covered"),
+        "missing_sessions": sum(
+            1 for r in session_session_coverage_rows if r["coverage_status"] == "missing"
+        ),
+        "sparse_sessions": sum(
+            1 for r in session_session_coverage_rows if r["coverage_status"] == "sparse"
+        ),
+        "covered_sessions": sum(
+            1 for r in session_session_coverage_rows if r["coverage_status"] == "covered"
+        ),
     }
 
 
-def connector_metering(conn: sqlite3.Connection, metering_start: date,
-                       metering_end: date, *, limit: int = 20) -> Record:
+def connector_metering(
+    conn: sqlite3.Connection, metering_start: date, metering_end: date, *, limit: int = 20
+) -> Record:
     """Metering volume and span per connector, idle plugs included.
 
     Span is summed from per-session max-minus-min readings, never
@@ -180,33 +219,50 @@ def connector_metering(conn: sqlite3.Connection, metering_start: date,
         " JOIN sites gst ON gst.id = gcp.site_id"
         " LEFT JOIN session_span gss ON gss.span_connector_id = gmc.id"
         " GROUP BY gmc.id, gmc.label, gmc.standard, gmc.status, gcp.serial, gst.code"
-        " ORDER BY readings DESC, gmc.id", metering_window).fetchall()
+        " ORDER BY readings DESC, gmc.id",
+        metering_window,
+    ).fetchall()
     metering_rows: list[Record] = []
     for metering_row in metering_source[:limit]:
         metering_entry = typed_row(
-            metering_row, ints=("connector_id", "sessions", "customers", "readings",
-                                "meter_span_mwh", "power_total_milli_kw", "power_known",
-                                "peak_power_milli_kw"),
-            strs=("site_code", "charge_point_serial", "plug_status", "standard", "label"))
+            metering_row,
+            ints=(
+                "connector_id",
+                "sessions",
+                "customers",
+                "readings",
+                "meter_span_mwh",
+                "power_total_milli_kw",
+                "power_known",
+                "peak_power_milli_kw",
+            ),
+            strs=("site_code", "charge_point_serial", "plug_status", "standard", "label"),
+        )
         metering_sessions = as_int(metering_entry, "sessions")
         metering_readings = as_int(metering_entry, "readings")
         metering_span = as_int(metering_entry, "meter_span_mwh")
         metering_entry["readings_per_session_milli"] = (
-            average_milli(metering_readings, metering_sessions) if metering_sessions else 0)
+            average_milli(metering_readings, metering_sessions) if metering_sessions else 0
+        )
         metering_entry["span_per_session_milli_mwh"] = (
-            average_milli(metering_span, metering_sessions) if metering_sessions else 0)
+            average_milli(metering_span, metering_sessions) if metering_sessions else 0
+        )
         metering_power_known = as_int(metering_entry, "power_known")
         metering_entry["average_power_milli_kw"] = (
-            round_ratio(as_int(metering_entry, "power_total_milli_kw"),
-                        metering_power_known) if metering_power_known else 0)
+            round_ratio(as_int(metering_entry, "power_total_milli_kw"), metering_power_known)
+            if metering_power_known
+            else 0
+        )
         metering_entry["power_known_permille"] = permille_of(
-            metering_power_known, as_int(metering_entry, "readings"))
+            metering_power_known, as_int(metering_entry, "readings")
+        )
         metering_rows.append(metering_entry)
     return {
         "period": period_pair(metering_start, metering_end),
-        "connectors": metering_rows, "connector_total": len(metering_source),
-        "truncated": len(metering_source) > limit, "limit": limit,
+        "connectors": metering_rows,
+        "connector_total": len(metering_source),
+        "truncated": len(metering_source) > limit,
+        "limit": limit,
         **common.totals_of(metering_rows, ("readings", "meter_span_mwh")),
-        "unmetered_connectors": sum(1 for r in metering_rows
-                                    if as_int(r, "readings") == 0),
+        "unmetered_connectors": sum(1 for r in metering_rows if as_int(r, "readings") == 0),
     }

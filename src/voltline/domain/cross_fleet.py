@@ -34,7 +34,9 @@ def customer_vehicle_count_band_sessions(
     separates fleet behaviour from single-car households without a
     fleet flag.
     """
-    return period_bands(conn, "SELECT CASE WHEN (SELECT COUNT(*) FROM vehicles vcv2 WHERE "
+    return period_bands(
+        conn,
+        "SELECT CASE WHEN (SELECT COUNT(*) FROM vehicles vcv2 WHERE "
         "vcv2.customer_id = vcc.id) = 0 THEN 'no_vehicle' WHEN (SELECT COUNT(*) FROM "
         "vehicles vcv2 WHERE vcv2.customer_id = vcc.id) = 1 THEN 'one_vehicle' ELSE "
         "'multi_vehicle' END AS vehicle_count_band, COUNT(DISTINCT vcc.id) AS customers, "
@@ -45,12 +47,27 @@ def customer_vehicle_count_band_sessions(
         "customers vcc LEFT JOIN sessions vcs2 ON vcs2.customer_id = vcc.id AND vcs2.status "
         "= 'completed' AND vcs2.ended_at >= ? AND vcs2.ended_at < ? GROUP BY "
         "vehicle_count_band ORDER BY customers DESC, vehicle_count_band",
-        start, end, rows_key="bands", key="vehicle_count_band",
-        labels=("no_vehicle", "one_vehicle", "multi_vehicle"), ints=("customers", "sessions",
-        "energy_mwh", "amount_cents", "idle_minutes", "connectors", "tariffs"),
-        derived=(SESSIONS_PER_CUSTOMER, SESSION_AMOUNT_AVERAGE,
-        ("energy_per_customer_milli_mwh", "avg_milli", "energy_mwh", "customers")),
-        totals=("customers", "sessions", "energy_mwh", "amount_cents"))
+        start,
+        end,
+        rows_key="bands",
+        key="vehicle_count_band",
+        labels=("no_vehicle", "one_vehicle", "multi_vehicle"),
+        ints=(
+            "customers",
+            "sessions",
+            "energy_mwh",
+            "amount_cents",
+            "idle_minutes",
+            "connectors",
+            "tariffs",
+        ),
+        derived=(
+            SESSIONS_PER_CUSTOMER,
+            SESSION_AMOUNT_AVERAGE,
+            ("energy_per_customer_milli_mwh", "avg_milli", "energy_mwh", "customers"),
+        ),
+        totals=("customers", "sessions", "energy_mwh", "amount_cents"),
+    )
 
 
 def vehicle_standard_sessions(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -60,7 +77,9 @@ def vehicle_standard_sessions(conn: sqlite3.Connection, start: date, end: date) 
     show which standards drivers actually bring. Vehicle standard per
     session, no-vehicle apart, is the demand side of that planning.
     """
-    return period_labels(conn, "SELECT CASE WHEN vss2.vehicle_id IS NULL THEN 'no_vehicle' "
+    return period_labels(
+        conn,
+        "SELECT CASE WHEN vss2.vehicle_id IS NULL THEN 'no_vehicle' "
         "ELSE COALESCE(vsv.connector_standard, 'unknown') END AS vehicle_standard, COUNT(*) "
         "AS sessions, COALESCE(SUM(vss2.energy_mwh), 0) AS energy_mwh, "
         "COALESCE(SUM(vss2.amount_cents), 0) AS amount_cents, COALESCE(SUM(vss2.tax_cents), "
@@ -70,11 +89,23 @@ def vehicle_standard_sessions(conn: sqlite3.Connection, start: date, end: date) 
         "JOIN vehicles vsv ON vsv.id = vss2.vehicle_id WHERE vss2.status = 'completed' AND "
         "vss2.ended_at >= ? AND vss2.ended_at < ? GROUP BY vehicle_standard ORDER BY "
         "sessions DESC, vehicle_standard",
-        start, end, rows_key="standards", strs=("vehicle_standard", ),
-        ints=("sessions", "energy_mwh", "amount_cents", "tax_cents", "idle_minutes", "vehicles",
-        "customers", "connectors"),
-        derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE,
-        SESSION_AMOUNT_AVERAGE), totals=("sessions", "energy_mwh", "amount_cents"))
+        start,
+        end,
+        rows_key="standards",
+        strs=("vehicle_standard",),
+        ints=(
+            "sessions",
+            "energy_mwh",
+            "amount_cents",
+            "tax_cents",
+            "idle_minutes",
+            "vehicles",
+            "customers",
+            "connectors",
+        ),
+        derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE, SESSION_AMOUNT_AVERAGE),
+        totals=("sessions", "energy_mwh", "amount_cents"),
+    )
 
 
 def customer_status_reservations(conn: sqlite3.Connection, start: date, end: date) -> Record:
@@ -84,7 +115,9 @@ def customer_status_reservations(conn: sqlite3.Connection, start: date, end: dat
     drivers who can pay. Reservations by customer status counts that
     blockage and the hold fees attached to it.
     """
-    return period_bands(conn, "SELECT crc.status AS customer_status, COUNT(DISTINCT crc.id) "
+    return period_bands(
+        conn,
+        "SELECT crc.status AS customer_status, COUNT(DISTINCT crc.id) "
         "AS customers, COUNT(crr.id) AS reservations, COALESCE(SUM(crr.status = "
         "'completed'), 0) AS completed, COALESCE(SUM(crr.status = 'booked'), 0) AS booked, "
         "COALESCE(SUM(crr.status = 'no_show'), 0) AS no_show, COALESCE(SUM(crr.status = "
@@ -93,12 +126,28 @@ def customer_status_reservations(conn: sqlite3.Connection, start: date, end: dat
         "LEFT JOIN reservations crr ON crr.customer_id = crc.id AND crr.starts_at >= ? AND "
         "crr.starts_at < ? GROUP BY customer_status ORDER BY customers DESC, "
         "customer_status",
-        start, end, rows_key="statuses", key="customer_status",
-        labels=CUSTOMER_STATUSES, ints=("customers", "reservations", "completed", "booked",
-        "no_show", "cancelled", "hold_fees_cents", "connectors"),
-        derived=(NO_SHOW_RATE, RESERVATION_COMPLETION,
-        ("reservations_per_customer_milli", "avg_milli", "reservations", "customers")),
-        totals=("customers", "reservations", "hold_fees_cents"))
+        start,
+        end,
+        rows_key="statuses",
+        key="customer_status",
+        labels=CUSTOMER_STATUSES,
+        ints=(
+            "customers",
+            "reservations",
+            "completed",
+            "booked",
+            "no_show",
+            "cancelled",
+            "hold_fees_cents",
+            "connectors",
+        ),
+        derived=(
+            NO_SHOW_RATE,
+            RESERVATION_COMPLETION,
+            ("reservations_per_customer_milli", "avg_milli", "reservations", "customers"),
+        ),
+        totals=("customers", "reservations", "hold_fees_cents"),
+    )
 
 
 def customer_balance_band_notifications(conn: sqlite3.Connection) -> Record:
@@ -108,7 +157,9 @@ def customer_balance_band_notifications(conn: sqlite3.Connection) -> Record:
     balances hear least, dunning is inverted. Notifications by balance
     band, settled apart, checks the shape of that effort.
     """
-    return band_report(conn, "SELECT CASE WHEN bnc.balance_cents <= 0 THEN 'settled' WHEN "
+    return band_report(
+        conn,
+        "SELECT CASE WHEN bnc.balance_cents <= 0 THEN 'settled' WHEN "
         "bnc.balance_cents < 1000 THEN 'under_10' WHEN bnc.balance_cents < 10000 THEN "
         "'10_to_99' ELSE '100_plus' END AS balance_band, COUNT(DISTINCT bnc.id) AS "
         "customers, COUNT(bnn.id) AS notifications, COALESCE(SUM(bnn.status = 'sent'), 0) "
@@ -117,11 +168,17 @@ def customer_balance_band_notifications(conn: sqlite3.Connection) -> Record:
         "channels, COUNT(DISTINCT bnn.template) AS templates FROM customers bnc LEFT JOIN "
         "notifications bnn ON bnn.customer_id = bnc.id GROUP BY balance_band ORDER BY "
         "customers DESC, balance_band",
-        rows_key="bands", key="balance_band", labels=BALANCE_BANDS, ints=("customers",
-        "notifications", "sent", "failed", "queued", "channels", "templates"),
-        derived=(("notifications_per_customer_milli", "avg_milli", "notifications", "customers"),
-        NOTIFICATION_SENT_RATE, NOTIFICATION_FAILURE_RATE), totals=("customers",
-        "notifications", "sent", "failed"))
+        rows_key="bands",
+        key="balance_band",
+        labels=BALANCE_BANDS,
+        ints=("customers", "notifications", "sent", "failed", "queued", "channels", "templates"),
+        derived=(
+            ("notifications_per_customer_milli", "avg_milli", "notifications", "customers"),
+            NOTIFICATION_SENT_RATE,
+            NOTIFICATION_FAILURE_RATE,
+        ),
+        totals=("customers", "notifications", "sent", "failed"),
+    )
 
 
 def vehicle_battery_band_customers(conn: sqlite3.Connection) -> Record:
@@ -132,7 +189,9 @@ def vehicle_battery_band_customers(conn: sqlite3.Connection) -> Record:
     charge. Vehicles by battery band carry the owner-status split for
     that reason.
     """
-    return band_report(conn, "SELECT CASE WHEN bcv.battery_capacity_kwh < 40 THEN "
+    return band_report(
+        conn,
+        "SELECT CASE WHEN bcv.battery_capacity_kwh < 40 THEN "
         "'under_40kwh' WHEN bcv.battery_capacity_kwh < 70 THEN '40_to_69kwh' ELSE "
         "'70_plus_kwh' END AS battery_band, COUNT(*) AS vehicles, COUNT(DISTINCT "
         "bcv.customer_id) AS customers, COUNT(DISTINCT CASE WHEN bcc.status = 'active' THEN "
@@ -142,13 +201,25 @@ def vehicle_battery_band_customers(conn: sqlite3.Connection) -> Record:
         "max_charge_kw_total, COUNT(DISTINCT bcv.connector_standard) AS standards FROM "
         "vehicles bcv JOIN customers bcc ON bcc.id = bcv.customer_id GROUP BY battery_band "
         "ORDER BY vehicles DESC, battery_band",
-        rows_key="bands", key="battery_band", labels=("under_40kwh", "40_to_69kwh",
-        "70_plus_kwh"), ints=("vehicles", "customers", "active_customers",
-        "suspended_customers", "battery_kwh_total", "max_charge_kw_total", "standards"),
-        derived=(("vehicles_per_customer_milli", "avg_milli", "vehicles", "customers"),
-        ("average_battery_milli_kwh", "avg_milli", "battery_kwh_total", "vehicles"),
-        ("average_max_charge_milli_kw", "avg_milli", "max_charge_kw_total", "vehicles")),
-        totals=("vehicles", "customers", "battery_kwh_total"))
+        rows_key="bands",
+        key="battery_band",
+        labels=("under_40kwh", "40_to_69kwh", "70_plus_kwh"),
+        ints=(
+            "vehicles",
+            "customers",
+            "active_customers",
+            "suspended_customers",
+            "battery_kwh_total",
+            "max_charge_kw_total",
+            "standards",
+        ),
+        derived=(
+            ("vehicles_per_customer_milli", "avg_milli", "vehicles", "customers"),
+            ("average_battery_milli_kwh", "avg_milli", "battery_kwh_total", "vehicles"),
+            ("average_max_charge_milli_kw", "avg_milli", "max_charge_kw_total", "vehicles"),
+        ),
+        totals=("vehicles", "customers", "battery_kwh_total"),
+    )
 
 
 def customer_joined_year_notifications(conn: sqlite3.Connection) -> Record:
@@ -159,7 +230,9 @@ def customer_joined_year_notifications(conn: sqlite3.Connection) -> Record:
     confusing the loyal. Join year, unknown apart, is the cohort split
     already held.
     """
-    return label_report(conn, "SELECT CASE WHEN jyc.joined_on IS NULL THEN 'unknown' ELSE "
+    return label_report(
+        conn,
+        "SELECT CASE WHEN jyc.joined_on IS NULL THEN 'unknown' ELSE "
         "substr(jyc.joined_on, 1, 4) END AS joined_year, COUNT(DISTINCT jyc.id) AS "
         "customers, COUNT(jyn.id) AS notifications, COALESCE(SUM(jyn.status = 'sent'), 0) "
         "AS sent, COALESCE(SUM(jyn.status = 'failed'), 0) AS failed, "
@@ -167,11 +240,16 @@ def customer_joined_year_notifications(conn: sqlite3.Connection) -> Record:
         "channels, COUNT(DISTINCT jyn.template) AS templates FROM customers jyc LEFT JOIN "
         "notifications jyn ON jyn.customer_id = jyc.id GROUP BY joined_year ORDER BY "
         "customers DESC, joined_year",
-        rows_key="years", strs=("joined_year", ), ints=("customers", "notifications", "sent",
-        "failed", "queued", "channels", "templates"),
-        derived=(("notifications_per_customer_milli", "avg_milli", "notifications", "customers"),
-        NOTIFICATION_SENT_RATE, NOTIFICATION_FAILURE_RATE), totals=("customers",
-        "notifications", "sent", "failed"))
+        rows_key="years",
+        strs=("joined_year",),
+        ints=("customers", "notifications", "sent", "failed", "queued", "channels", "templates"),
+        derived=(
+            ("notifications_per_customer_milli", "avg_milli", "notifications", "customers"),
+            NOTIFICATION_SENT_RATE,
+            NOTIFICATION_FAILURE_RATE,
+        ),
+        totals=("customers", "notifications", "sent", "failed"),
+    )
 
 
 def customer_vehicle_count_band_reservations(
@@ -184,7 +262,9 @@ def customer_vehicle_count_band_reservations(
     car. Vehicle-count band against reservation outcomes shows
     whether hold fees should follow fleet size.
     """
-    return period_bands(conn, "SELECT CASE WHEN (SELECT COUNT(*) FROM vehicles rsv2 WHERE "
+    return period_bands(
+        conn,
+        "SELECT CASE WHEN (SELECT COUNT(*) FROM vehicles rsv2 WHERE "
         "rsv2.customer_id = rsc.id) = 0 THEN 'no_vehicle' WHEN (SELECT COUNT(*) FROM "
         "vehicles rsv2 WHERE rsv2.customer_id = rsc.id) = 1 THEN 'one_vehicle' ELSE "
         "'multi_vehicle' END AS vehicle_count_band, COUNT(DISTINCT rsc.id) AS customers, "
@@ -196,17 +276,31 @@ def customer_vehicle_count_band_reservations(
         "reservations rsr ON rsr.customer_id = rsc.id AND rsr.starts_at >= ? AND "
         "rsr.starts_at < ? GROUP BY vehicle_count_band ORDER BY customers DESC, "
         "vehicle_count_band",
-        start, end, rows_key="bands", key="vehicle_count_band",
-        labels=("no_vehicle", "one_vehicle", "multi_vehicle"), ints=("customers",
-        "reservations", "completed", "booked", "no_show", "cancelled", "hold_fees_cents",
-        "connectors"), derived=(("reservations_per_customer_milli", "avg_milli",
-        "reservations", "customers"), NO_SHOW_RATE, RESERVATION_COMPLETION),
-        totals=("customers", "reservations", "hold_fees_cents"))
+        start,
+        end,
+        rows_key="bands",
+        key="vehicle_count_band",
+        labels=("no_vehicle", "one_vehicle", "multi_vehicle"),
+        ints=(
+            "customers",
+            "reservations",
+            "completed",
+            "booked",
+            "no_show",
+            "cancelled",
+            "hold_fees_cents",
+            "connectors",
+        ),
+        derived=(
+            ("reservations_per_customer_milli", "avg_milli", "reservations", "customers"),
+            NO_SHOW_RATE,
+            RESERVATION_COMPLETION,
+        ),
+        totals=("customers", "reservations", "hold_fees_cents"),
+    )
 
 
-def customer_standard_mix_sessions(
-    conn: sqlite3.Connection, start: date, end: date
-) -> Record:
+def customer_standard_mix_sessions(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Completed sessions by the plug-standard mix a customer owns.
 
     A household running two standards needs adapters or careful
@@ -214,7 +308,9 @@ def customer_standard_mix_sessions(
     owned-standard mix, guest sessions apart, shows how much demand
     carries that friction.
     """
-    return period_bands(conn, "SELECT CASE WHEN mxs.customer_id IS NULL THEN 'no_customer' "
+    return period_bands(
+        conn,
+        "SELECT CASE WHEN mxs.customer_id IS NULL THEN 'no_customer' "
         "WHEN NOT EXISTS (SELECT 1 FROM vehicles mxv WHERE mxv.customer_id = "
         "mxs.customer_id) THEN 'no_vehicle' WHEN (SELECT COUNT(DISTINCT "
         "mxv.connector_standard) FROM vehicles mxv WHERE mxv.customer_id = "
@@ -226,17 +322,27 @@ def customer_standard_mix_sessions(
         "mxs.connector_id) AS connectors, COUNT(DISTINCT mxs.tariff_id) AS tariffs FROM "
         "sessions mxs WHERE mxs.status = 'completed' AND mxs.ended_at >= ? AND "
         "mxs.ended_at < ? GROUP BY standard_mix ORDER BY sessions DESC, standard_mix",
-        start, end, rows_key="mixes", key="standard_mix",
+        start,
+        end,
+        rows_key="mixes",
+        key="standard_mix",
         labels=("no_customer", "no_vehicle", "single_standard", "multi_standard"),
-        ints=("sessions", "customers", "vehicles", "energy_mwh", "amount_cents",
-        "idle_minutes", "connectors", "tariffs"), derived=(SESSION_SHARE,
-        SESSIONS_PER_CUSTOMER, SESSION_ENERGY_AVERAGE),
-        totals=("sessions", "customers", "energy_mwh", "amount_cents"))
+        ints=(
+            "sessions",
+            "customers",
+            "vehicles",
+            "energy_mwh",
+            "amount_cents",
+            "idle_minutes",
+            "connectors",
+            "tariffs",
+        ),
+        derived=(SESSION_SHARE, SESSIONS_PER_CUSTOMER, SESSION_ENERGY_AVERAGE),
+        totals=("sessions", "customers", "energy_mwh", "amount_cents"),
+    )
 
 
-def vehicle_charge_rate_band_sessions(
-    conn: sqlite3.Connection, start: date, end: date
-) -> Record:
+def vehicle_charge_rate_band_sessions(conn: sqlite3.Connection, start: date, end: date) -> Record:
     """Completed sessions by vehicle charge rate relative to battery.
 
     Peak kilowatts alone flatter big batteries; kilowatts per
@@ -244,7 +350,9 @@ def vehicle_charge_rate_band_sessions(
     Sessions by C-rate band, unknown specification apart, separates
     genuinely fast-charging cars from merely large ones.
     """
-    return period_bands(conn, "SELECT CASE WHEN crs.vehicle_id IS NULL THEN 'no_vehicle' "
+    return period_bands(
+        conn,
+        "SELECT CASE WHEN crs.vehicle_id IS NULL THEN 'no_vehicle' "
         "WHEN crv.battery_capacity_kwh IS NULL OR crv.max_charge_kw IS NULL THEN "
         "'unknown_spec' WHEN crv.max_charge_kw < crv.battery_capacity_kwh THEN 'under_1c' "
         "WHEN crv.max_charge_kw < 2 * crv.battery_capacity_kwh THEN '1_to_under_2c' ELSE "
@@ -258,13 +366,29 @@ def vehicle_charge_rate_band_sessions(
         "JOIN vehicles crv ON crv.id = crs.vehicle_id WHERE crs.status = 'completed' AND "
         "crs.ended_at >= ? AND crs.ended_at < ? GROUP BY charge_rate_band ORDER BY "
         "sessions DESC, charge_rate_band",
-        start, end, rows_key="bands", key="charge_rate_band",
+        start,
+        end,
+        rows_key="bands",
+        key="charge_rate_band",
         labels=("no_vehicle", "unknown_spec", "under_1c", "1_to_under_2c", "2_plus_c"),
-        ints=("sessions", "vehicles", "customers", "energy_mwh", "amount_cents",
-        "idle_minutes", "connectors", "session_battery_kwh_total",
-        "session_max_charge_kw_total"), derived=(SESSION_SHARE, SESSION_ENERGY_AVERAGE,
-        ("average_battery_milli_kwh", "avg_milli", "session_battery_kwh_total",
-        "sessions")), totals=("sessions", "energy_mwh", "amount_cents"))
+        ints=(
+            "sessions",
+            "vehicles",
+            "customers",
+            "energy_mwh",
+            "amount_cents",
+            "idle_minutes",
+            "connectors",
+            "session_battery_kwh_total",
+            "session_max_charge_kw_total",
+        ),
+        derived=(
+            SESSION_SHARE,
+            SESSION_ENERGY_AVERAGE,
+            ("average_battery_milli_kwh", "avg_milli", "session_battery_kwh_total", "sessions"),
+        ),
+        totals=("sessions", "energy_mwh", "amount_cents"),
+    )
 
 
 def customer_largest_battery_band_payments(
@@ -277,7 +401,9 @@ def customer_largest_battery_band_payments(
     vehicle charged last. Largest-battery band against payment
     outcomes makes that comparison.
     """
-    return period_bands(conn, "SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM vehicles lbv "
+    return period_bands(
+        conn,
+        "SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM vehicles lbv "
         "WHERE lbv.customer_id = lbc.id) THEN 'no_vehicle' WHEN (SELECT "
         "MAX(lbv.battery_capacity_kwh) FROM vehicles lbv WHERE lbv.customer_id = lbc.id) "
         "IS NULL THEN 'unknown_battery' WHEN (SELECT MAX(lbv.battery_capacity_kwh) FROM "
@@ -294,15 +420,31 @@ def customer_largest_battery_band_payments(
         "lbc LEFT JOIN payments lbp ON lbp.customer_id = lbc.id AND lbp.received_at >= ? "
         "AND lbp.received_at < ? GROUP BY largest_battery_band ORDER BY customers DESC, "
         "largest_battery_band",
-        start, end, rows_key="bands", key="largest_battery_band",
-        labels=("no_vehicle", "unknown_battery", "under_40kwh", "40_to_69kwh",
-        "70_plus_kwh"), ints=("customers", "payments", "completed", "failed", "refunded",
-        "pending", "amount_cents", "completed_cents", "methods", "invoices"),
-        derived=(("payments_per_customer_milli", "avg_milli", "payments", "customers"),
-        ("completion_permille", "permille", "completed", "payments"),
-        ("failure_permille", "permille", "failed", "payments"),
-        ("average_completed_milli_cents", "avg_milli", "completed_cents", "completed")),
-        totals=("customers", "payments", "completed_cents"))
+        start,
+        end,
+        rows_key="bands",
+        key="largest_battery_band",
+        labels=("no_vehicle", "unknown_battery", "under_40kwh", "40_to_69kwh", "70_plus_kwh"),
+        ints=(
+            "customers",
+            "payments",
+            "completed",
+            "failed",
+            "refunded",
+            "pending",
+            "amount_cents",
+            "completed_cents",
+            "methods",
+            "invoices",
+        ),
+        derived=(
+            ("payments_per_customer_milli", "avg_milli", "payments", "customers"),
+            ("completion_permille", "permille", "completed", "payments"),
+            ("failure_permille", "permille", "failed", "payments"),
+            ("average_completed_milli_cents", "avg_milli", "completed_cents", "completed"),
+        ),
+        totals=("customers", "payments", "completed_cents"),
+    )
 
 
 def customer_joined_year_vehicles(conn: sqlite3.Connection) -> Record:
@@ -313,7 +455,9 @@ def customer_joined_year_vehicles(conn: sqlite3.Connection) -> Record:
     battery and standard spread by join year, unknown apart, tracks
     that adoption shift.
     """
-    return label_report(conn, "SELECT CASE WHEN jvc.joined_on IS NULL THEN 'unknown' ELSE "
+    return label_report(
+        conn,
+        "SELECT CASE WHEN jvc.joined_on IS NULL THEN 'unknown' ELSE "
         "substr(jvc.joined_on, 1, 4) END AS joined_year, COUNT(DISTINCT jvc.id) AS "
         "customers, COUNT(jvv.id) AS vehicles, COUNT(DISTINCT CASE WHEN jvc.status = "
         "'active' THEN jvc.id END) AS active_customers, COUNT(DISTINCT CASE WHEN "
@@ -323,13 +467,25 @@ def customer_joined_year_vehicles(conn: sqlite3.Connection) -> Record:
         "jvv.connector_standard) AS standards, COUNT(DISTINCT jvv.make) AS makes FROM "
         "customers jvc LEFT JOIN vehicles jvv ON jvv.customer_id = jvc.id GROUP BY "
         "joined_year ORDER BY customers DESC, joined_year",
-        rows_key="years", strs=("joined_year", ), ints=("customers", "vehicles",
-        "active_customers", "suspended_customers", "battery_kwh_total",
-        "max_charge_kw_total", "standards", "makes"),
-        derived=(("vehicles_per_customer_milli", "avg_milli", "vehicles", "customers"),
-        ("average_battery_milli_kwh", "avg_milli", "battery_kwh_total", "vehicles"),
-        ("battery_per_customer_milli_kwh", "avg_milli", "battery_kwh_total", "customers")),
-        totals=("customers", "vehicles", "battery_kwh_total"))
+        rows_key="years",
+        strs=("joined_year",),
+        ints=(
+            "customers",
+            "vehicles",
+            "active_customers",
+            "suspended_customers",
+            "battery_kwh_total",
+            "max_charge_kw_total",
+            "standards",
+            "makes",
+        ),
+        derived=(
+            ("vehicles_per_customer_milli", "avg_milli", "vehicles", "customers"),
+            ("average_battery_milli_kwh", "avg_milli", "battery_kwh_total", "vehicles"),
+            ("battery_per_customer_milli_kwh", "avg_milli", "battery_kwh_total", "customers"),
+        ),
+        totals=("customers", "vehicles", "battery_kwh_total"),
+    )
 
 
 def customer_fastest_vehicle_band_support_tickets(
@@ -342,7 +498,9 @@ def customer_fastest_vehicle_band_support_tickets(
     vehicle band, cannot-charge apart in the counts, shows whether
     support load follows charging speed.
     """
-    return period_bands(conn, "SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM vehicles fvv "
+    return period_bands(
+        conn,
+        "SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM vehicles fvv "
         "WHERE fvv.customer_id = fvc.id) THEN 'no_vehicle' WHEN (SELECT "
         "MAX(fvv.max_charge_kw) FROM vehicles fvv WHERE fvv.customer_id = fvc.id) IS "
         "NULL THEN 'unknown_charge_rate' WHEN (SELECT MAX(fvv.max_charge_kw) FROM "
@@ -359,11 +517,26 @@ def customer_fastest_vehicle_band_support_tickets(
         "support_tickets fvt ON fvt.customer_id = fvc.id AND fvt.opened_at >= ? AND "
         "fvt.opened_at < ? GROUP BY fastest_vehicle_band ORDER BY customers DESC, "
         "fastest_vehicle_band",
-        start, end, rows_key="bands", key="fastest_vehicle_band",
-        labels=("no_vehicle", "unknown_charge_rate", "under_50kw", "50_to_149kw",
-        "150_plus_kw"), ints=("customers", "tickets", "unresolved", "resolved_or_closed",
-        "critical", "high", "cannot_charge", "sites", "categories"),
-        derived=(("tickets_per_customer_milli", "avg_milli", "tickets", "customers"),
-        ("unresolved_permille", "permille", "unresolved", "tickets"),
-        ("cannot_charge_permille", "permille", "cannot_charge", "tickets")),
-        totals=("customers", "tickets", "unresolved"))
+        start,
+        end,
+        rows_key="bands",
+        key="fastest_vehicle_band",
+        labels=("no_vehicle", "unknown_charge_rate", "under_50kw", "50_to_149kw", "150_plus_kw"),
+        ints=(
+            "customers",
+            "tickets",
+            "unresolved",
+            "resolved_or_closed",
+            "critical",
+            "high",
+            "cannot_charge",
+            "sites",
+            "categories",
+        ),
+        derived=(
+            ("tickets_per_customer_milli", "avg_milli", "tickets", "customers"),
+            ("unresolved_permille", "permille", "unresolved", "tickets"),
+            ("cannot_charge_permille", "permille", "cannot_charge", "tickets"),
+        ),
+        totals=("customers", "tickets", "unresolved"),
+    )

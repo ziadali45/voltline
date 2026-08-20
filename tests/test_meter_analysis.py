@@ -12,17 +12,46 @@ from voltline.store import Record, rid
 def test_meter_power_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     power_session = completed_session(conn, network, day=12, end_meter=21_000_000)
     power_session_id = rid(power_session)
-    make(conn, "meter_reading", session_id=power_session_id,
-         recorded_at="2026-12-12T09:55:00Z", meter_mwh=1_000_000, power_kw_milli=5_000)
-    make(conn, "meter_reading", recorded_at="2026-12-12T10:30:00Z",
-         session_id=power_session_id, meter_mwh=11_000_000, power_kw_milli=20_000)
-    make(conn, "meter_reading", meter_mwh=21_000_000, session_id=power_session_id,
-         recorded_at="2026-12-12T11:00:00Z", power_kw_milli=60_000)
-    make(conn, "meter_reading", session_id=power_session_id, meter_mwh=21_000_000,
-         recorded_at="2026-12-12T11:05:00Z")
+    make(
+        conn,
+        "meter_reading",
+        session_id=power_session_id,
+        recorded_at="2026-12-12T09:55:00Z",
+        meter_mwh=1_000_000,
+        power_kw_milli=5_000,
+    )
+    make(
+        conn,
+        "meter_reading",
+        recorded_at="2026-12-12T10:30:00Z",
+        session_id=power_session_id,
+        meter_mwh=11_000_000,
+        power_kw_milli=20_000,
+    )
+    make(
+        conn,
+        "meter_reading",
+        meter_mwh=21_000_000,
+        session_id=power_session_id,
+        recorded_at="2026-12-12T11:00:00Z",
+        power_kw_milli=60_000,
+    )
+    make(
+        conn,
+        "meter_reading",
+        session_id=power_session_id,
+        meter_mwh=21_000_000,
+        recorded_at="2026-12-12T11:05:00Z",
+    )
     second_power = completed_session(conn, network, day=13, end_meter=11_000_000)
-    make(conn, "meter_reading", session_id=rid(second_power),
-         recorded_at="2026-12-13T10:30:00Z", meter_mwh=6_000_000, power_kw_milli=30_000)
+    make(
+        conn,
+        "meter_reading",
+        session_id=rid(second_power),
+        recorded_at="2026-12-13T10:30:00Z",
+        meter_mwh=6_000_000,
+        power_kw_milli=30_000,
+    )
     power_report = meter_analysis.power_bands(conn, *DEC)
     power_by_band = {row["power_band"]: row for row in power_report["bands"]}
     assert power_by_band["under_7kw"]["readings"] == 1
@@ -37,12 +66,30 @@ def test_meter_power_bands(conn: sqlite3.Connection, network: dict[str, Record])
 def test_meter_session_coverage(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     covered_session = completed_session(conn, network, day=14, end_meter=21_000_000)
     covered_id = rid(covered_session)
-    make(conn, "meter_reading", session_id=covered_id,
-         recorded_at="2026-12-14T10:00:00Z", meter_mwh=1_000_000, power_kw_milli=20_000)
-    make(conn, "meter_reading", recorded_at="2026-12-14T10:30:00Z",
-         session_id=covered_id, meter_mwh=11_000_000, power_kw_milli=20_000)
-    make(conn, "meter_reading", meter_mwh=21_000_000, session_id=covered_id,
-         recorded_at="2026-12-14T11:00:00Z", power_kw_milli=20_000)
+    make(
+        conn,
+        "meter_reading",
+        session_id=covered_id,
+        recorded_at="2026-12-14T10:00:00Z",
+        meter_mwh=1_000_000,
+        power_kw_milli=20_000,
+    )
+    make(
+        conn,
+        "meter_reading",
+        recorded_at="2026-12-14T10:30:00Z",
+        session_id=covered_id,
+        meter_mwh=11_000_000,
+        power_kw_milli=20_000,
+    )
+    make(
+        conn,
+        "meter_reading",
+        meter_mwh=21_000_000,
+        session_id=covered_id,
+        recorded_at="2026-12-14T11:00:00Z",
+        power_kw_milli=20_000,
+    )
     completed_session(conn, network, day=15, end_meter=11_000_000)
     coverage_report = meter_analysis.session_coverage(conn, *DEC)
     coverage_lead = coverage_report["sessions"][0]
@@ -60,14 +107,38 @@ def test_meter_session_coverage(conn: sqlite3.Connection, network: dict[str, Rec
 def test_connector_metering(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     metering_session = completed_session(conn, network, day=16, end_meter=21_000_000)
     metering_id = rid(metering_session)
-    make(conn, "meter_reading", session_id=metering_id,
-         recorded_at="2026-12-16T10:00:00Z", meter_mwh=1_000_000, power_kw_milli=10_000)
-    make(conn, "meter_reading", recorded_at="2026-12-16T10:30:00Z",
-         session_id=metering_id, meter_mwh=11_000_000, power_kw_milli=20_000)
-    make(conn, "meter_reading", meter_mwh=21_000_000, session_id=metering_id,
-         recorded_at="2026-12-16T11:00:00Z")
-    make(conn, "connector", charge_point_id=rid(network["charge_point"]), label="METER-IDLE",
-         standard="type2", max_power_kw=22, cable_length_m=9)
+    make(
+        conn,
+        "meter_reading",
+        session_id=metering_id,
+        recorded_at="2026-12-16T10:00:00Z",
+        meter_mwh=1_000_000,
+        power_kw_milli=10_000,
+    )
+    make(
+        conn,
+        "meter_reading",
+        recorded_at="2026-12-16T10:30:00Z",
+        session_id=metering_id,
+        meter_mwh=11_000_000,
+        power_kw_milli=20_000,
+    )
+    make(
+        conn,
+        "meter_reading",
+        meter_mwh=21_000_000,
+        session_id=metering_id,
+        recorded_at="2026-12-16T11:00:00Z",
+    )
+    make(
+        conn,
+        "connector",
+        charge_point_id=rid(network["charge_point"]),
+        label="METER-IDLE",
+        standard="type2",
+        max_power_kw=22,
+        cable_length_m=9,
+    )
     metering_report = meter_analysis.connector_metering(conn, *DEC)
     metering_lead = metering_report["connectors"][0]
     assert metering_lead["label"] == "A" and metering_lead["readings"] == 3
@@ -82,14 +153,37 @@ def test_connector_metering(conn: sqlite3.Connection, network: dict[str, Record]
 def test_meter_hourly_profile(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     hourly_session = completed_session(conn, network, day=17, end_meter=21_000_000)
     hourly_id = rid(hourly_session)
-    make(conn, "meter_reading", session_id=hourly_id,
-         recorded_at="2026-12-17T09:15:00Z", meter_mwh=1_000_000, power_kw_milli=10_000)
-    make(conn, "meter_reading", recorded_at="2026-12-17T10:00:00Z",
-         session_id=hourly_id, meter_mwh=6_000_000, power_kw_milli=20_000)
-    make(conn, "meter_reading", meter_mwh=16_000_000, session_id=hourly_id,
-         recorded_at="2026-12-17T10:30:00Z", power_kw_milli=40_000)
-    make(conn, "meter_reading", session_id=hourly_id, meter_mwh=21_000_000,
-         recorded_at="2026-12-17T18:00:00Z")
+    make(
+        conn,
+        "meter_reading",
+        session_id=hourly_id,
+        recorded_at="2026-12-17T09:15:00Z",
+        meter_mwh=1_000_000,
+        power_kw_milli=10_000,
+    )
+    make(
+        conn,
+        "meter_reading",
+        recorded_at="2026-12-17T10:00:00Z",
+        session_id=hourly_id,
+        meter_mwh=6_000_000,
+        power_kw_milli=20_000,
+    )
+    make(
+        conn,
+        "meter_reading",
+        meter_mwh=16_000_000,
+        session_id=hourly_id,
+        recorded_at="2026-12-17T10:30:00Z",
+        power_kw_milli=40_000,
+    )
+    make(
+        conn,
+        "meter_reading",
+        session_id=hourly_id,
+        meter_mwh=21_000_000,
+        recorded_at="2026-12-17T18:00:00Z",
+    )
     hourly_report = meter_patterns.hourly_profile(conn, *DEC)
     hour_ten = hourly_report["hours"][10]
     assert len(hourly_report["hours"]) == 24
@@ -105,13 +199,22 @@ def test_meter_hourly_profile(conn: sqlite3.Connection, network: dict[str, Recor
 def test_meter_reading_cadence(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     cadence_session = completed_session(conn, network, day=18, end_meter=21_000_000)
     cadence_id = rid(cadence_session)
-    cadence_times = ("2026-12-18T10:00:00Z", "2026-12-18T10:05:00Z",
-                     "2026-12-18T10:25:00Z", "2026-12-18T11:25:00Z",
-                     "2026-12-18T13:25:00Z")
+    cadence_times = (
+        "2026-12-18T10:00:00Z",
+        "2026-12-18T10:05:00Z",
+        "2026-12-18T10:25:00Z",
+        "2026-12-18T11:25:00Z",
+        "2026-12-18T13:25:00Z",
+    )
     for cadence_index, cadence_time in enumerate(cadence_times):
-        make(conn, "meter_reading", session_id=cadence_id,
-             recorded_at=cadence_time, meter_mwh=1_000_000 + cadence_index * 5_000_000,
-             power_kw_milli=20_000)
+        make(
+            conn,
+            "meter_reading",
+            session_id=cadence_id,
+            recorded_at=cadence_time,
+            meter_mwh=1_000_000 + cadence_index * 5_000_000,
+            power_kw_milli=20_000,
+        )
     cadence_report = meter_patterns.reading_cadence(conn, *DEC)
     cadence_by_bucket = {row["cadence_bucket"]: row for row in cadence_report["buckets"]}
     assert cadence_by_bucket["up_to_5"]["gaps"] == 1

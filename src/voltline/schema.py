@@ -61,8 +61,7 @@ def sql_literal(value: str) -> str:
     outright and embedded quotes are doubled per SQL rules.
     """
     if any(ord(char) < 0x20 for char in value):
-        raise ValidationError(f"unsafe DDL literal: {value!r}",
-                              code="bad_literal")
+        raise ValidationError(f"unsafe DDL literal: {value!r}", code="bad_literal")
     return "'" + value.replace("'", "''") + "'"
 
 
@@ -75,8 +74,7 @@ def _column_ddl(field: Field, *, for_alter: bool = False) -> str:
         parts.append("NOT NULL")
     if field.unique and not for_alter:
         parts.append("UNIQUE")
-    if for_alter and isinstance(field.default, int) and not isinstance(
-            field.default, bool):
+    if for_alter and isinstance(field.default, int) and not isinstance(field.default, bool):
         parts.append(f"DEFAULT {field.default}")
     if for_alter and isinstance(field.default, str):
         parts.append(f"DEFAULT {sql_literal(field.default)}")
@@ -107,8 +105,7 @@ def create_table_sql(entity: Entity) -> str:
 
 def add_column_sql(entity: Entity, field: Field) -> str:
     """ALTER TABLE adding one spec column an older table lacks."""
-    return (f"ALTER TABLE {ident(entity.table)} "
-            f"ADD COLUMN {_column_ddl(field, for_alter=True)}")
+    return f"ALTER TABLE {ident(entity.table)} ADD COLUMN {_column_ddl(field, for_alter=True)}"
 
 
 def index_sql(entity: Entity) -> list[str]:

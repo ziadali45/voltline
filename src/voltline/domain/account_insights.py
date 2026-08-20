@@ -19,8 +19,7 @@ _RISK_TIERS = ("over_limit", "high", "medium", "low")
 
 
 def _risk_tier(balance: int, limit: int, overdue: int) -> tuple[str, int]:
-    utilisation = round_ratio(balance * 1000, limit) if limit else (
-        1000 if balance > 0 else 0)
+    utilisation = round_ratio(balance * 1000, limit) if limit else (1000 if balance > 0 else 0)
     if balance > limit:
         return "over_limit", utilisation
     if overdue > 0 or utilisation >= 800:
@@ -58,44 +57,56 @@ def credit_risk_report(conn: sqlite3.Connection, limit: int = 20) -> Record:
         "       * (status IN ('issued', 'overdue'))) AS open_invoice_cents"
         "   FROM invoices GROUP BY customer_id) inv"
         "   ON inv.customer_id = cu.id"
-        " WHERE cu.status != 'closed' ORDER BY cu.id").fetchall()
-    closed = conn.execute(
-        "SELECT COUNT(*) AS n FROM customers WHERE status = 'closed'").fetchone()
+        " WHERE cu.status != 'closed' ORDER BY cu.id"
+    ).fetchall()
+    closed = conn.execute("SELECT COUNT(*) AS n FROM customers WHERE status = 'closed'").fetchone()
     ranked: list[Record] = []
     for row in rows:
         balance = int(row["balance_cents"])
         credit_limit = int(row["credit_limit_cents"])
-        tier, utilisation = _risk_tier(
-            balance, credit_limit, int(row["overdue_cents"]))
-        ranked.append({
-            "customer_id": int(row["customer_id"]), "name": row["name"],
-            "email": row["email"], "status": row["status"],
-            "balance_cents": balance, "credit_limit_cents": credit_limit,
-            "credit_headroom_cents": credit_limit - balance,
-            "utilisation_permille": utilisation, "risk_tier": tier,
-            "overdue_cents": int(row["overdue_cents"]),
-            "open_invoice_cents": int(row["open_invoice_cents"]),
-            "completed_sessions": int(row["completed_sessions"]),
-            "last_session_at": row["last_session_at"],
-            "last_payment_at": row["last_payment_at"]})
+        tier, utilisation = _risk_tier(balance, credit_limit, int(row["overdue_cents"]))
+        ranked.append(
+            {
+                "customer_id": int(row["customer_id"]),
+                "name": row["name"],
+                "email": row["email"],
+                "status": row["status"],
+                "balance_cents": balance,
+                "credit_limit_cents": credit_limit,
+                "credit_headroom_cents": credit_limit - balance,
+                "utilisation_permille": utilisation,
+                "risk_tier": tier,
+                "overdue_cents": int(row["overdue_cents"]),
+                "open_invoice_cents": int(row["open_invoice_cents"]),
+                "completed_sessions": int(row["completed_sessions"]),
+                "last_session_at": row["last_session_at"],
+                "last_payment_at": row["last_payment_at"],
+            }
+        )
     rank = {label: index for index, label in enumerate(_RISK_TIERS)}
-    ranked.sort(key=lambda item: (rank[str(item["risk_tier"])],
-                                  -as_int(item, "utilisation_permille"),
-                                  -as_int(item, "balance_cents"),
-                                  as_int(item, "customer_id")))
+    ranked.sort(
+        key=lambda item: (
+            rank[str(item["risk_tier"])],
+            -as_int(item, "utilisation_permille"),
+            -as_int(item, "balance_cents"),
+            as_int(item, "customer_id"),
+        )
+    )
     return {
         "customers_considered": len(ranked),
         "excluded_closed": int(closed["n"]),
         "tier_counts": count_by((a["risk_tier"] for a in ranked), _RISK_TIERS),
         "total_balance_cents": sum(as_int(a, "balance_cents") for a in ranked),
         "total_overdue_cents": sum(as_int(account, "overdue_cents") for account in ranked),
-        "customers": ranked[:limit], "limit": limit,
+        "customers": ranked[:limit],
+        "limit": limit,
         "truncated": len(ranked) > limit,
     }
 
 
 def api_key_expiry_report(
-        conn: sqlite3.Connection, moment: datetime, horizon_days: int = 30) -> Record:
+    conn: sqlite3.Connection, moment: datetime, horizon_days: int = 30
+) -> Record:
     """Active keys by expiry bucket, attention list first.
 
     A key past expiry but still marked active is reported as expired
@@ -103,8 +114,7 @@ def api_key_expiry_report(
     Only label, prefix, scopes and owner are selected.
     """
     if horizon_days < 0 or horizon_days > 365:
-        raise ValidationError(
-            "expiry horizon must be 0 to 365 days", code="bad_horizon")
+        raise ValidationError("expiry horizon must be 0 to 365 days", code="bad_horizon")
     rows = conn.execute(
         "SELECT key_row.id AS api_key_id, key_row.label AS label,"
         " key_row.key_prefix AS key_prefix, key_row.status AS status,"
@@ -113,7 +123,8 @@ def api_key_expiry_report(
         " key_row.last_used_at AS last_used_at FROM api_keys key_row"
         " LEFT JOIN customers owner ON owner.id = key_row.customer_id"
         " ORDER BY key_row.expires_at IS NULL, key_row.expires_at,"
-        " key_row.id").fetchall()
+        " key_row.id"
+    ).fetchall()
     horizon_end = moment + timedelta(days=horizon_days)
     buckets = {"expired": 0, "expiring": 0, "later": 0, "never": 0}
     status_counts = count_by(row["status"] for row in rows)
@@ -132,17 +143,26 @@ def api_key_expiry_report(
             bucket = "later"
         buckets[bucket] += 1
         if bucket in ("expired", "expiring"):
-            attention_rows.append({
-                "api_key_id": int(row["api_key_id"]), "label": row["label"],
-                "key_prefix": row["key_prefix"], "bucket": bucket,
-                "scopes": str(row["scopes"]).split(","),
-                "customer_id": row["customer_id"], "customer_name": row["customer_name"],
-                "expires_at": row["expires_at"],
-                "days_remaining": (expires - moment).days if expires else None,
-                "last_used_at": row["last_used_at"]})
+            attention_rows.append(
+                {
+                    "api_key_id": int(row["api_key_id"]),
+                    "label": row["label"],
+                    "key_prefix": row["key_prefix"],
+                    "bucket": bucket,
+                    "scopes": str(row["scopes"]).split(","),
+                    "customer_id": row["customer_id"],
+                    "customer_name": row["customer_name"],
+                    "expires_at": row["expires_at"],
+                    "days_remaining": (expires - moment).days if expires else None,
+                    "last_used_at": row["last_used_at"],
+                }
+            )
     return {
-        "at": format_ts(moment), "horizon_days": horizon_days,
-        "horizon_end": format_ts(horizon_end), "total_keys": len(rows),
-        "status_counts": status_counts, "buckets": buckets,
+        "at": format_ts(moment),
+        "horizon_days": horizon_days,
+        "horizon_end": format_ts(horizon_end),
+        "total_keys": len(rows),
+        "status_counts": status_counts,
+        "buckets": buckets,
         "attention": attention_rows,
     }

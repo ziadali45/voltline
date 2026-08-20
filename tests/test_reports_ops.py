@@ -14,21 +14,24 @@ from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
 
-def test_fault_summary_mttr(
-    conn: sqlite3.Connection, network: dict[str, Record]
-) -> None:
+def test_fault_summary_mttr(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     mttr_cp_id = rid(network["charge_point"])
     first = faults.open_fault(
-        conn, actor=ACTOR, charge_point_id=mttr_cp_id, code="A", severity="high",
+        conn,
+        actor=ACTOR,
+        charge_point_id=mttr_cp_id,
+        code="A",
+        severity="high",
         reported_at=datetime(2026, 12, 10, 10, 0, tzinfo=UTC),
     )
     faults.resolve_fault(
-        conn, rid(first), actor=ACTOR, moment=datetime(2026, 12, 10, 12, 0, tzinfo=UTC),
+        conn,
+        rid(first),
+        actor=ACTOR,
+        moment=datetime(2026, 12, 10, 12, 0, tzinfo=UTC),
     )
-    faults.open_fault(conn, actor=ACTOR, charge_point_id=mttr_cp_id, code="B",
-                      severity="high")
-    faults.open_fault(conn, actor=ACTOR, charge_point_id=mttr_cp_id, code="C",
-                      severity="low")
+    faults.open_fault(conn, actor=ACTOR, charge_point_id=mttr_cp_id, code="B", severity="high")
+    faults.open_fault(conn, actor=ACTOR, charge_point_id=mttr_cp_id, code="C", severity="low")
     rows = reports_ops.fault_summary(conn)
     high = next(row for row in rows if row["severity"] == "high")
     assert high["open_faults"] == 1
@@ -39,7 +42,8 @@ def test_fault_summary_mttr(
 
 
 def test_top_customers(
-    conn: sqlite3.Connection, network: dict[str, Record],
+    conn: sqlite3.Connection,
+    network: dict[str, Record],
     dec_session: Record,
 ) -> None:
     other = make(conn, "customer", name="Big Spender")
@@ -64,8 +68,13 @@ def test_roaming_summary(conn: sqlite3.Connection, network: dict[str, Record]) -
 def test_overdue_and_maintenance_reports(
     conn: sqlite3.Connection, network: dict[str, Record], dec_session: Record
 ) -> None:
-    invoice = invoicing.generate_invoice( conn, actor=ACTOR, customer_id=rid(network["customer"]),
-        period_start=DEC[0], period_end=DEC[1], due_days=5,
+    invoice = invoicing.generate_invoice(
+        conn,
+        actor=ACTOR,
+        customer_id=rid(network["customer"]),
+        period_start=DEC[0],
+        period_end=DEC[1],
+        due_days=5,
     )
     invoicing.issue_invoice(conn, rid(invoice), actor=ACTOR)
     rows = reports_ops.overdue_invoices(conn, date(2027, 1, 20))
@@ -73,8 +82,11 @@ def test_overdue_and_maintenance_reports(
     assert rows[0]["outstanding_cents"] == 950
     assert rows[0]["days_overdue"] == 15
     faults.schedule_maintenance(
-        conn, actor=ACTOR, charge_point_id=rid(network["charge_point"]),
-        title="Inspect", scheduled_for=date(2027, 1, 25),
+        conn,
+        actor=ACTOR,
+        charge_point_id=rid(network["charge_point"]),
+        title="Inspect",
+        scheduled_for=date(2027, 1, 25),
     )
     due = reports_ops.maintenance_due(conn, date(2027, 1, 20), horizon_days=30)
     assert len(due) == 1
@@ -83,11 +95,14 @@ def test_overdue_and_maintenance_reports(
     assert far == []
 
 
-def test_charge_point_health(
-    conn: sqlite3.Connection, network: dict[str, Record]
-) -> None:
-    make(conn, "connector", charge_point_id=network["charge_point"]["id"],
-         label="B", status="faulted")
+def test_charge_point_health(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+    make(
+        conn,
+        "connector",
+        charge_point_id=network["charge_point"]["id"],
+        label="B",
+        status="faulted",
+    )
     opened_fault(conn, network, "LED", "low")
     rows = reports_ops.charge_point_health(conn)
     assert len(rows) == 1
@@ -101,8 +116,11 @@ def test_reservation_outcomes_and_settlement_totals(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     reservations.book_reservation(
-        conn, actor=ACTOR, connector_id=rid(network["connector"]),
-        customer_id=rid(network["customer"]), starts_at=datetime(2026, 12, 20, 10, tzinfo=UTC),
+        conn,
+        actor=ACTOR,
+        connector_id=rid(network["connector"]),
+        customer_id=rid(network["customer"]),
+        starts_at=datetime(2026, 12, 20, 10, tzinfo=UTC),
         ends_at=datetime(2026, 12, 20, 11, tzinfo=UTC),
         hold_fee_cents=300,
     )

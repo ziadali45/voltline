@@ -17,8 +17,7 @@ from voltline.store import Record
 from voltline.timeutil import period_bounds
 
 
-def hourly_profile(conn: sqlite3.Connection, hourly_start: date,
-                   hourly_end: date) -> Record:
+def hourly_profile(conn: sqlite3.Connection, hourly_start: date, hourly_end: date) -> Record:
     """Meter readings by recorded hour, empty hours included.
 
     This is when meters reported, not when sessions started: a
@@ -36,23 +35,38 @@ def hourly_profile(conn: sqlite3.Connection, hourly_start: date,
         " COALESCE(MAX(hr.power_kw_milli), 0) AS peak_power_milli_kw"
         " FROM meter_readings hr JOIN sessions hs ON hs.id = hr.session_id"
         " WHERE hr.recorded_at >= ? AND hr.recorded_at < ?"
-        " GROUP BY recorded_hour ORDER BY recorded_hour", hourly_window).fetchall()
+        " GROUP BY recorded_hour ORDER BY recorded_hour",
+        hourly_window,
+    ).fetchall()
     total_hourly_readings = sum(int(r["readings"]) for r in hourly_source)
-    hourly_rows = hour_rows(hourly_source, key="recorded_hour",
-                            ints=("readings", "sessions", "customers", "connectors",
-                                "power_known", "power_total_milli_kw", "peak_power_milli_kw"))
+    hourly_rows = hour_rows(
+        hourly_source,
+        key="recorded_hour",
+        ints=(
+            "readings",
+            "sessions",
+            "customers",
+            "connectors",
+            "power_known",
+            "power_total_milli_kw",
+            "peak_power_milli_kw",
+        ),
+    )
     for hourly_entry in hourly_rows:
         hourly_known = as_int(hourly_entry, "power_known")
         hourly_entry["average_power_milli_kw"] = (
             round_ratio(as_int(hourly_entry, "power_total_milli_kw"), hourly_known)
-            if hourly_known else 0)
+            if hourly_known
+            else 0
+        )
         hourly_entry["share_permille"] = permille_of(
-            as_int(hourly_entry, "readings"), total_hourly_readings)
+            as_int(hourly_entry, "readings"), total_hourly_readings
+        )
     busiest_hour = max(hourly_rows, key=lambda item: as_int(item, "readings"))
-    hourly_peak = max((as_int(item, "peak_power_milli_kw") for item in hourly_rows),
-                      default=0)
+    hourly_peak = max((as_int(item, "peak_power_milli_kw") for item in hourly_rows), default=0)
     return {
-        "period": period_pair(hourly_start, hourly_end), "hours": hourly_rows,
+        "period": period_pair(hourly_start, hourly_end),
+        "hours": hourly_rows,
         "readings": total_hourly_readings,
         "power_known": sum(as_int(r, "power_known") for r in hourly_rows),
         "peak_power_milli_kw": hourly_peak,
@@ -62,8 +76,7 @@ def hourly_profile(conn: sqlite3.Connection, hourly_start: date,
     }
 
 
-def reading_cadence(conn: sqlite3.Connection, cadence_start: date,
-                    cadence_end: date) -> Record:
+def reading_cadence(conn: sqlite3.Connection, cadence_start: date, cadence_end: date) -> Record:
     """Gaps between consecutive readings within each session.
 
     Gaps are computed with a lag window per session, so the idle
@@ -92,31 +105,34 @@ def reading_cadence(conn: sqlite3.Connection, cadence_start: date,
         " COALESCE(SUM(gap_minutes), 0) AS total_gap_minutes,"
         " COALESCE(MAX(gap_minutes), 0) AS max_gap_minutes,"
         " COALESCE(MIN(gap_minutes), 0) AS min_gap_minutes"
-        " FROM gaps GROUP BY cadence_bucket", reading_window).fetchall()
+        " FROM gaps GROUP BY cadence_bucket",
+        reading_window,
+    ).fetchall()
     total_cadence_gaps = sum(int(r["gaps"]) for r in reading_source)
-    reading_rows = band_rows(reading_source, key="cadence_bucket",
-                             labels=("up_to_5", "6_to_15", "16_to_30", "31_to_60", "over_60"),
-                             ints=("gaps", "sessions", "total_gap_minutes", "max_gap_minutes",
-                                 "min_gap_minutes"))
+    reading_rows = band_rows(
+        reading_source,
+        key="cadence_bucket",
+        labels=("up_to_5", "6_to_15", "16_to_30", "31_to_60", "over_60"),
+        ints=("gaps", "sessions", "total_gap_minutes", "max_gap_minutes", "min_gap_minutes"),
+    )
     for reading_entry in reading_rows:
         cadence_gaps = as_int(reading_entry, "gaps")
         reading_entry["average_gap_milli_minutes"] = average_milli_or_zero(
-            as_int(reading_entry, "total_gap_minutes"), cadence_gaps)
-        reading_entry["share_permille"] = permille_of(
-            cadence_gaps, total_cadence_gaps)
+            as_int(reading_entry, "total_gap_minutes"), cadence_gaps
+        )
+        reading_entry["share_permille"] = permille_of(cadence_gaps, total_cadence_gaps)
     return {
-        "period": period_pair(cadence_start, cadence_end), "buckets": reading_rows,
+        "period": period_pair(cadence_start, cadence_end),
+        "buckets": reading_rows,
         "gaps": total_cadence_gaps,
         "total_gap_minutes": sum(as_int(r, "total_gap_minutes") for r in reading_rows),
-        "max_gap_minutes": max((as_int(r, "max_gap_minutes")
-                                for r in reading_rows), default=0),
+        "max_gap_minutes": max((as_int(r, "max_gap_minutes") for r in reading_rows), default=0),
         "sessions_with_gaps": sum(as_int(r, "sessions") for r in reading_rows),
         "over_60_gaps": as_int(reading_rows[-1], "gaps"),
     }
 
 
-def reading_gap_bands(conn: sqlite3.Connection, gap_start: date,
-                      gap_end: date) -> Record:
+def reading_gap_bands(conn: sqlite3.Connection, gap_start: date, gap_end: date) -> Record:
     """Gaps between consecutive meter readings, banded by silence.
 
     Cadence averages hide the long silences that break billing
@@ -139,20 +155,27 @@ def reading_gap_bands(conn: sqlite3.Connection, gap_start: date,
         " * 1440) AS INTEGER) AS gap_minutes"
         " FROM meter_readings mr"
         " WHERE mr.recorded_at >= ? AND mr.recorded_at < ?)"
-        " WHERE gap_minutes IS NOT NULL GROUP BY band", gap_bounds).fetchall()
+        " WHERE gap_minutes IS NOT NULL GROUP BY band",
+        gap_bounds,
+    ).fetchall()
     gap_total = sum(int(r["gaps"]) for r in gap_source)
-    gap_rows = band_rows(gap_source, key="band",
-                         labels=("frequent", "regular", "sparse", "stale"),
-                         ints=("gaps", "sessions", "total_minutes", "max_minutes"))
+    gap_rows = band_rows(
+        gap_source,
+        key="band",
+        labels=("frequent", "regular", "sparse", "stale"),
+        ints=("gaps", "sessions", "total_minutes", "max_minutes"),
+    )
     for gap_entry in gap_rows:
         gap_entry["max_gap_minutes"] = gap_entry.pop("max_minutes")
         gap_count = as_int(gap_entry, "gaps")
         gap_entry["share_permille"] = permille_of(gap_count, gap_total)
         gap_entry["average_gap_milli_minutes"] = average_milli_or_zero(
-            as_int(gap_entry, "total_minutes"), gap_count)
+            as_int(gap_entry, "total_minutes"), gap_count
+        )
         del gap_entry["total_minutes"]
     return {
-        "period": period_pair(gap_start, gap_end), "bands": gap_rows,
+        "period": period_pair(gap_start, gap_end),
+        "bands": gap_rows,
         "gaps": gap_total,
         "stale_gaps": as_int(gap_rows[3], "gaps"),
         "max_gap_minutes": max(as_int(r, "max_gap_minutes") for r in gap_rows),

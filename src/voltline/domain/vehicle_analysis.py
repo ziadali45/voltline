@@ -39,25 +39,38 @@ def standard_mix(conn: sqlite3.Connection, std_start: date, std_end: date) -> Re
         " FROM vehicles vs LEFT JOIN sessions vsess"
         " ON vsess.vehicle_id = vs.id AND vsess.status = 'completed'"
         " AND vsess.ended_at >= ? AND vsess.ended_at < ?"
-        " GROUP BY standard ORDER BY vehicles DESC, standard", std_bounds).fetchall()
+        " GROUP BY standard ORDER BY vehicles DESC, standard",
+        std_bounds,
+    ).fetchall()
     std_rows: list[Record] = []
     vehicle_total = rows_sum(std_source, "vehicles")
     for std_row in std_source:
         std_entry = typed_row(
-            std_row, ints=("vehicles", "customers", "battery_kwh",
-                           "max_charge_kw_total", "sessions", "energy_mwh",
-                           "revenue_cents"), strs=("standard",))
+            std_row,
+            ints=(
+                "vehicles",
+                "customers",
+                "battery_kwh",
+                "max_charge_kw_total",
+                "sessions",
+                "energy_mwh",
+                "revenue_cents",
+            ),
+            strs=("standard",),
+        )
         std_vehicles = as_int(std_entry, "vehicles")
         std_entry["share_permille"] = permille_of(std_vehicles, vehicle_total)
         std_entry["average_battery_milli_kwh"] = average_milli(
-            as_int(std_entry, "battery_kwh"), std_vehicles)
+            as_int(std_entry, "battery_kwh"), std_vehicles
+        )
         std_entry["average_max_charge_milli_kw"] = average_milli(
-            as_int(std_entry, "max_charge_kw_total"), std_vehicles)
+            as_int(std_entry, "max_charge_kw_total"), std_vehicles
+        )
         std_rows.append(std_entry)
     return {
-        "period": period_pair(std_start, std_end), "standards": std_rows,
-        **common.totals_of(std_rows, ("vehicles", "sessions", "energy_mwh",
-                                      "revenue_cents")),
+        "period": period_pair(std_start, std_end),
+        "standards": std_rows,
+        **common.totals_of(std_rows, ("vehicles", "sessions", "energy_mwh", "revenue_cents")),
     }
 
 
@@ -84,29 +97,43 @@ def capacity_bands(conn: sqlite3.Connection, cap_start: date, cap_end: date) -> 
         " FROM vehicles vc LEFT JOIN sessions csess"
         " ON csess.vehicle_id = vc.id AND csess.status = 'completed'"
         " AND csess.ended_at >= ? AND csess.ended_at < ?"
-        " GROUP BY capacity_band", cap_bounds).fetchall()
+        " GROUP BY capacity_band",
+        cap_bounds,
+    ).fetchall()
     cap_vehicle_total = rows_sum(cap_source, "vehicles")
-    capacity_rows = band_rows(cap_source, key="capacity_band",
-                              labels=("unknown", "under_40", "40_to_59", "60_to_79", "80_plus"),
-                              ints=("vehicles", "customers", "battery_kwh",
-                                  "max_charge_kw_total", "sessions", "energy_mwh"))
+    capacity_rows = band_rows(
+        cap_source,
+        key="capacity_band",
+        labels=("unknown", "under_40", "40_to_59", "60_to_79", "80_plus"),
+        ints=(
+            "vehicles",
+            "customers",
+            "battery_kwh",
+            "max_charge_kw_total",
+            "sessions",
+            "energy_mwh",
+        ),
+    )
     for cap_entry in capacity_rows:
         cap_vehicles = as_int(cap_entry, "vehicles")
         cap_entry["share_permille"] = permille_of(cap_vehicles, cap_vehicle_total)
         cap_entry["average_max_charge_milli_kw"] = average_milli_or_zero(
-            as_int(cap_entry, "max_charge_kw_total"), cap_vehicles)
+            as_int(cap_entry, "max_charge_kw_total"), cap_vehicles
+        )
         cap_entry["energy_per_vehicle_mwh"] = average_or_zero(
-            as_int(cap_entry, "energy_mwh"), cap_vehicles)
+            as_int(cap_entry, "energy_mwh"), cap_vehicles
+        )
         del cap_entry["max_charge_kw_total"]
     return {
-        "period": period_pair(cap_start, cap_end), "bands": capacity_rows,
-        **common.totals_of(capacity_rows, ("vehicles", "battery_kwh", "sessions",
-                                      "energy_mwh")),
+        "period": period_pair(cap_start, cap_end),
+        "bands": capacity_rows,
+        **common.totals_of(capacity_rows, ("vehicles", "battery_kwh", "sessions", "energy_mwh")),
     }
 
 
-def customer_fleet(conn: sqlite3.Connection, fleet_start: date,
-                   fleet_end: date, *, limit: int = 20) -> Record:
+def customer_fleet(
+    conn: sqlite3.Connection, fleet_start: date, fleet_end: date, *, limit: int = 20
+) -> Record:
     """Registered fleet per customer beside period vehicle charging.
 
     Vehicle aggregates and session aggregates are rolled up in
@@ -142,28 +169,43 @@ def customer_fleet(conn: sqlite3.Connection, fleet_start: date,
         " FROM customers fc"
         " LEFT JOIN fleet_agg ON fleet_agg.customer_id = fc.id"
         " LEFT JOIN fleet_sessions ON fleet_sessions.customer_id = fc.id"
-        " ORDER BY vehicles DESC, energy_mwh DESC, fc.id", fleet_bounds).fetchall()
+        " ORDER BY vehicles DESC, energy_mwh DESC, fc.id",
+        fleet_bounds,
+    ).fetchall()
     fleet_entries: list[Record] = []
     for fleet_row in fleet_source[:limit]:
         fleet_entry = typed_row(
-            fleet_row, ints=("customer_id", "vehicles", "standards", "battery_kwh",
-                             "peak_charge_kw", "sessions", "energy_mwh",
-                             "revenue_cents"), strs=("customer_name",))
+            fleet_row,
+            ints=(
+                "customer_id",
+                "vehicles",
+                "standards",
+                "battery_kwh",
+                "peak_charge_kw",
+                "sessions",
+                "energy_mwh",
+                "revenue_cents",
+            ),
+            strs=("customer_name",),
+        )
         fleet_vehicles = as_int(fleet_entry, "vehicles")
         fleet_entry["energy_per_vehicle_mwh"] = (
-            round_ratio(as_int(fleet_entry, "energy_mwh"), fleet_vehicles)
-            if fleet_vehicles else 0)
+            round_ratio(as_int(fleet_entry, "energy_mwh"), fleet_vehicles) if fleet_vehicles else 0
+        )
         fleet_entries.append(fleet_entry)
     return {
-        "period": period_pair(fleet_start, fleet_end), "customers": fleet_entries,
+        "period": period_pair(fleet_start, fleet_end),
+        "customers": fleet_entries,
         "customer_count": len(fleet_source),
         "customers_with_vehicles": sum(1 for r in fleet_source if int(r["vehicles"])),
-        "truncated": len(fleet_source) > limit, "limit": limit,
+        "truncated": len(fleet_source) > limit,
+        "limit": limit,
     }
 
 
-def utilisation(conn: sqlite3.Connection, use_start: date,
-                use_end: date, *, limit: int = 20) -> Record:
+def utilisation(
+    conn: sqlite3.Connection, use_start: date, use_end: date, *, limit: int = 20
+) -> Record:
     """Per-vehicle period charging, idle vehicles included.
 
     Milli-cycles put energy against battery size (20 kWh through a
@@ -185,33 +227,45 @@ def utilisation(conn: sqlite3.Connection, use_start: date,
         " FROM vehicles uv LEFT JOIN sessions usess"
         " ON usess.vehicle_id = uv.id AND usess.status = 'completed'"
         " AND usess.ended_at >= ? AND usess.ended_at < ?"
-        " GROUP BY uv.id ORDER BY energy_mwh DESC, uv.id", use_bounds).fetchall()
+        " GROUP BY uv.id ORDER BY energy_mwh DESC, uv.id",
+        use_bounds,
+    ).fetchall()
     use_entries: list[Record] = []
     for use_row in use_source[:limit]:
         use_entry = typed_row(
-            use_row, ints=("vehicle_id", "battery_kwh", "max_charge_kw",
-                           "customer_id", "sessions", "energy_mwh", "revenue_cents"),
-            strs=("make", "model", "standard", "last_ended_at"))
+            use_row,
+            ints=(
+                "vehicle_id",
+                "battery_kwh",
+                "max_charge_kw",
+                "customer_id",
+                "sessions",
+                "energy_mwh",
+                "revenue_cents",
+            ),
+            strs=("make", "model", "standard", "last_ended_at"),
+        )
         use_battery = as_int(use_entry, "battery_kwh")
         use_sessions = as_int(use_entry, "sessions")
         use_entry["milli_cycles"] = (
-            round_ratio(as_int(use_entry, "energy_mwh"), use_battery * 1000)
-            if use_battery else 0)
+            round_ratio(as_int(use_entry, "energy_mwh"), use_battery * 1000) if use_battery else 0
+        )
         use_entry["average_session_energy_mwh"] = (
-            round_ratio(as_int(use_entry, "energy_mwh"), use_sessions)
-            if use_sessions else 0)
+            round_ratio(as_int(use_entry, "energy_mwh"), use_sessions) if use_sessions else 0
+        )
         use_entries.append(use_entry)
     return {
-        "period": period_pair(use_start, use_end), "vehicles": use_entries,
+        "period": period_pair(use_start, use_end),
+        "vehicles": use_entries,
         "vehicle_count": len(use_source),
         "active_vehicles": sum(1 for r in use_source if int(r["sessions"])),
         "idle_vehicles": sum(1 for r in use_source if not int(r["sessions"])),
-        "truncated": len(use_source) > limit, "limit": limit,
+        "truncated": len(use_source) > limit,
+        "limit": limit,
     }
 
 
-def charge_capability(conn: sqlite3.Connection, capab_start: date,
-                      capab_end: date) -> Record:
+def charge_capability(conn: sqlite3.Connection, capab_start: date, capab_end: date) -> Record:
     """Vehicles by maximum charge rate against the plug estate.
 
     A fleet of 200 kW cars on 50 kW plugs is a planning mismatch
@@ -231,25 +285,31 @@ def charge_capability(conn: sqlite3.Connection, capab_start: date,
         " FROM vehicles kv LEFT JOIN sessions ksess"
         " ON ksess.vehicle_id = kv.id AND ksess.status = 'completed'"
         " AND ksess.ended_at >= ? AND ksess.ended_at < ?"
-        " GROUP BY capability_band", capab_bounds).fetchall()
+        " GROUP BY capability_band",
+        capab_bounds,
+    ).fetchall()
     estate_row = conn.execute(
         "SELECT COUNT(*) AS connectors,"
         " COALESCE(MAX(kc.max_power_kw), 0) AS peak_connector_kw,"
         " COALESCE(SUM(kc.max_power_kw >= 150), 0) AS fast_connectors"
-        " FROM connectors kc").fetchone()
+        " FROM connectors kc"
+    ).fetchone()
     capab_total = rows_sum(capab_source, "vehicles")
-    capab_rows = band_rows(capab_source, key="capability_band",
-                           labels=("unknown", "under_50", "50_to_99", "100_to_149", "150_plus"),
-                           ints=("vehicles", "sessions", "energy_mwh", "revenue_cents"))
+    capab_rows = band_rows(
+        capab_source,
+        key="capability_band",
+        labels=("unknown", "under_50", "50_to_99", "100_to_149", "150_plus"),
+        ints=("vehicles", "sessions", "energy_mwh", "revenue_cents"),
+    )
     for capab_entry in capab_rows:
         capab_sessions = as_int(capab_entry, "sessions")
-        capab_entry["share_permille"] = permille_of(
-            as_int(capab_entry, "vehicles"), capab_total)
+        capab_entry["share_permille"] = permille_of(as_int(capab_entry, "vehicles"), capab_total)
         capab_entry["average_session_energy_mwh"] = (
-            round_ratio(as_int(capab_entry, "energy_mwh"), capab_sessions)
-            if capab_sessions else 0)
+            round_ratio(as_int(capab_entry, "energy_mwh"), capab_sessions) if capab_sessions else 0
+        )
     return {
-        "period": period_pair(capab_start, capab_end), "bands": capab_rows,
+        "period": period_pair(capab_start, capab_end),
+        "bands": capab_rows,
         "connectors": int(estate_row["connectors"]),
         "peak_connector_kw": int(estate_row["peak_connector_kw"]),
         "fast_connectors": int(estate_row["fast_connectors"]),

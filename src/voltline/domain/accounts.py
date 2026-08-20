@@ -30,7 +30,8 @@ KEY_PREFIX = "vlk_"
 def set_customer_status(
     conn: sqlite3.Connection, customer_id: int, target: str, *, actor: str
 ) -> Record:
-    allowed = {"suspended": ("active",),
+    allowed = {
+        "suspended": ("active",),
         "active": ("suspended",),
         "closed": ("active", "suspended"),
     }
@@ -41,8 +42,7 @@ def set_customer_status(
         require_status(status_customer, "customer", allowed[target], f"mark {target}")
         if target == "closed":
             active = conn.execute(
-                "SELECT COUNT(*) AS n FROM sessions"
-                " WHERE customer_id = ? AND status = 'active'",
+                "SELECT COUNT(*) AS n FROM sessions WHERE customer_id = ? AND status = 'active'",
                 (customer_id,),
             ).fetchone()
             if int(active["n"]):
@@ -61,7 +61,8 @@ def issue_api_key(
     *,
     actor: str,
     label: str,
-    customer_id: int | None = None, scopes: tuple[str, ...] = ("read",),
+    customer_id: int | None = None,
+    scopes: tuple[str, ...] = ("read",),
     expires_at: datetime | None = None,
 ) -> Record:
     unknown = [scope for scope in scopes if scope not in API_KEY_SCOPES]
@@ -79,10 +80,19 @@ def issue_api_key(
             require_status(key_owner, "customer", ("active",), "issue keys for")
         # Display prefix derived from the hash, never from the secret
         # itself: it identifies the key without carrying secret material.
-        record = insert(conn, "api_key", actor, hidden=True,
-            customer_id=customer_id, label=label, key_hash=_hash_key(secret),
-            key_prefix=KEY_PREFIX + _hash_key(secret)[:8], status="active",
-            scopes=",".join(scopes), expires_at=format_ts(expires_at) if expires_at else None)
+        record = insert(
+            conn,
+            "api_key",
+            actor,
+            hidden=True,
+            customer_id=customer_id,
+            label=label,
+            key_hash=_hash_key(secret),
+            key_prefix=KEY_PREFIX + _hash_key(secret)[:8],
+            status="active",
+            scopes=",".join(scopes),
+            expires_at=format_ts(expires_at) if expires_at else None,
+        )
     # The secret is returned exactly once, here; it is never stored.
     return {**record, "secret": secret}
 
@@ -116,19 +126,22 @@ def verify_api_key(
         return {
             "valid": False,
             "reason": "missing_scope",
-            "api_key_id": row["id"], "scopes": scopes,
+            "api_key_id": row["id"],
+            "scopes": scopes,
         }
     return {
         "valid": True,
-        "api_key_id": row["id"], "customer_id": row["customer_id"],
+        "api_key_id": row["id"],
+        "customer_id": row["customer_id"],
         "label": row["label"],
         "scopes": scopes,
     }
 
 
 def revoke_api_key(conn: sqlite3.Connection, key_id: int, *, actor: str) -> Record:
-    return transition(conn, "api_key", key_id, actor=actor,
-                      allowed=("active",), target="revoked", verb="revoke")
+    return transition(
+        conn, "api_key", key_id, actor=actor, allowed=("active",), target="revoked", verb="revoke"
+    )
 
 
 def expire_api_keys(
@@ -141,7 +154,12 @@ def expire_api_keys(
             " AND expires_at IS NOT NULL AND expires_at <= ? ORDER BY id",
             (stamp,),
         ).fetchall()
-        bulk_update(conn, get_entity("api_key"),
-                    [int(row["id"]) for row in rows],
-                    {"status": "expired"}, actor=actor, allow_protected=True)
+        bulk_update(
+            conn,
+            get_entity("api_key"),
+            [int(row["id"]) for row in rows],
+            {"status": "expired"},
+            actor=actor,
+            allow_protected=True,
+        )
     return {"expired": len(rows), "at": stamp}

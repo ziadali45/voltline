@@ -38,8 +38,11 @@ _PLAIN_REPORTS: dict[str, Callable[..., object]] = {
     "settlement-totals": reports_ops.settlement_totals,
 }
 
-REPORT_NAMES = tuple(sorted([*_PERIOD_REPORTS, *_PLAIN_REPORTS,
-                             "top-customers", "overdue-invoices", "maintenance-due"]))
+REPORT_NAMES = tuple(
+    sorted(
+        [*_PERIOD_REPORTS, *_PLAIN_REPORTS, "top-customers", "overdue-invoices", "maintenance-due"]
+    )
+)
 
 
 def _run_report(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
@@ -47,9 +50,7 @@ def _run_report(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
     result: object
     if name in _PERIOD_REPORTS or name == "top-customers":
         if args.period_start is None or args.period_end is None:
-            raise ValidationError(
-                f"report {name} needs --from and --to", code="missing_period"
-            )
+            raise ValidationError(f"report {name} needs --from and --to", code="missing_period")
         if name == "top-customers":
             result = reports_ops.top_customers(
                 ctx.conn, args.period_start, args.period_end, limit=args.limit
@@ -91,34 +92,89 @@ def _verify(_ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
 
 
 _PLATFORM_VERBS = (
-    Verb("report", "run", "run a named report", handler=_run_report,
-         actor=False, args=( arg("report_name", choices=REPORT_NAMES, param=""),
-             arg("--from", date_arg, dest="period_start", param=""),
-             arg("--to", date_arg, dest="period_end", param=""),
-             arg("--limit", int, default=10, param=""),
-             arg("--today", date_arg, param=""),
-             arg("--horizon-days", int, default=30, param=""))),
-    Verb("report", "list", "list report names", actor=False,
-         handler=lambda _ctx, _args: ({"reports": list(REPORT_NAMES)}, 0)),
-    Verb("transfer", "export", "export records to JSON", handler=_export,
-         actor=False, args=( arg("path", param=""),
-             arg("--entities", param="",
-                 help="comma list of entity names (default: all)"))),
-    Verb("transfer", "import", "import a transfer file", import_data,
-         args=(arg("path", Path, positional=True),)),
-    Verb("transfer", "schema", "print the transfer JSON Schema", actor=False,
-         handler=lambda _ctx, _args: (transfer_schema(), 0)),
-    Verb("backup", "create", "create a verified backup", create_backup,
-         pass_actor=False, args=(arg("path", Path, positional=True),)),
-    Verb("backup", "restore", "restore over the current database",
-         handler=_restore, args=(arg("path", param=""),)),
-    Verb("backup", "verify", "verify a database file", handler=_verify,
-         actor=False, args=(arg("path", param=""),)),
-    Verb("audit", "list", "recent audit entries", list_audit, actor=False,
-         rows=True, args=(
-             arg("--entity"), arg("--actor-filter", dest="actor_filter",
-                                  param="actor"),
-             arg("--limit", int, default=100))),
+    Verb(
+        "report",
+        "run",
+        "run a named report",
+        handler=_run_report,
+        actor=False,
+        args=(
+            arg("report_name", choices=REPORT_NAMES, param=""),
+            arg("--from", date_arg, dest="period_start", param=""),
+            arg("--to", date_arg, dest="period_end", param=""),
+            arg("--limit", int, default=10, param=""),
+            arg("--today", date_arg, param=""),
+            arg("--horizon-days", int, default=30, param=""),
+        ),
+    ),
+    Verb(
+        "report",
+        "list",
+        "list report names",
+        actor=False,
+        handler=lambda _ctx, _args: ({"reports": list(REPORT_NAMES)}, 0),
+    ),
+    Verb(
+        "transfer",
+        "export",
+        "export records to JSON",
+        handler=_export,
+        actor=False,
+        args=(
+            arg("path", param=""),
+            arg("--entities", param="", help="comma list of entity names (default: all)"),
+        ),
+    ),
+    Verb(
+        "transfer",
+        "import",
+        "import a transfer file",
+        import_data,
+        args=(arg("path", Path, positional=True),),
+    ),
+    Verb(
+        "transfer",
+        "schema",
+        "print the transfer JSON Schema",
+        actor=False,
+        handler=lambda _ctx, _args: (transfer_schema(), 0),
+    ),
+    Verb(
+        "backup",
+        "create",
+        "create a verified backup",
+        create_backup,
+        pass_actor=False,
+        args=(arg("path", Path, positional=True),),
+    ),
+    Verb(
+        "backup",
+        "restore",
+        "restore over the current database",
+        handler=_restore,
+        args=(arg("path", param=""),),
+    ),
+    Verb(
+        "backup",
+        "verify",
+        "verify a database file",
+        handler=_verify,
+        actor=False,
+        args=(arg("path", param=""),),
+    ),
+    Verb(
+        "audit",
+        "list",
+        "recent audit entries",
+        list_audit,
+        actor=False,
+        rows=True,
+        args=(
+            arg("--entity"),
+            arg("--actor-filter", dest="actor_filter", param="actor"),
+            arg("--limit", int, default=100),
+        ),
+    ),
 )
 
 _GROUP_HELP = {

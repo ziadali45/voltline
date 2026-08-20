@@ -43,9 +43,7 @@ ENTITY_ROWS = Gauge(
 ACTIVE_SESSIONS = Gauge(
     "voltline_active_sessions", "Charging sessions currently active", registry=REGISTRY
 )
-OPEN_FAULTS = Gauge(
-    "voltline_open_faults", "Faults not yet resolved", registry=REGISTRY
-)
+OPEN_FAULTS = Gauge("voltline_open_faults", "Faults not yet resolved", registry=REGISTRY)
 DB_SIZE = Gauge("voltline_database_bytes", "Database size in bytes", registry=REGISTRY)
 
 _configured = False
