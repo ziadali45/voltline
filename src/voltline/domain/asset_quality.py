@@ -12,7 +12,8 @@ from voltline.store import Record
 from voltline.timeutil import UTC, format_ts, parse_ts, period_bounds
 
 
-def utilisation_by_standard(conn: sqlite3.Connection, util_start: date, util_end: date) -> Record:
+def utilisation_by_standard(conn: sqlite3.Connection, util_start: date,
+                            util_end: date) -> Record:
     """Completed charging split by connector standard.
 
     Utilisation is plugged duration over connector-minutes available
@@ -31,36 +32,23 @@ def utilisation_by_standard(conn: sqlite3.Connection, util_start: date, util_end
         " ON charging.connector_id = plug.id"
         " AND charging.status = 'completed'"
         " AND charging.ended_at >= ? AND charging.ended_at < ?"
-        " ORDER BY plug.standard, plug.id, charging.id",
-        bounds,
-    ).fetchall()
+        " ORDER BY plug.standard, plug.id, charging.id", bounds).fetchall()
     standards: dict[str, Record] = {}
     seen_plugs: dict[str, set[int]] = {}
     for util_row in util_rows:
         standard = str(util_row["standard"])
-        standard_entry = standards.setdefault(
-            standard,
-            {
-                "standard": standard,
-                "connectors": 0,
-                "sessions": 0,
-                "energy_mwh": 0,
-                "revenue_cents": 0,
-                "duration_minutes": 0,
-            },
-        )
+        standard_entry = standards.setdefault(standard, {
+            "standard": standard, "connectors": 0, "sessions": 0,
+            "energy_mwh": 0, "revenue_cents": 0, "duration_minutes": 0})
         plug_set = seen_plugs.setdefault(standard, set())
         if int(util_row["connector_id"]) not in plug_set:
             plug_set.add(int(util_row["connector_id"]))
             bump(standard_entry, "connectors")
         if util_row["session_id"] is None:
             continue  # standard with plugs but no completed session
-        duration = int(
-            (
-                parse_ts(str(util_row["ended_at"])) - parse_ts(str(util_row["started_at"]))
-            ).total_seconds()
-            // 60
-        )
+        duration = int((parse_ts(str(util_row["ended_at"]))
+                        - parse_ts(str(util_row["started_at"])))
+                       .total_seconds() // 60)
         bump(standard_entry, "sessions")
         bump(standard_entry, "energy_mwh", int(util_row["energy_mwh"]))
         bump(standard_entry, "revenue_cents", int(util_row["amount_cents"]))
@@ -70,27 +58,18 @@ def utilisation_by_standard(conn: sqlite3.Connection, util_start: date, util_end
         connectors = as_int(standard_entry, "connectors")
         duration = as_int(standard_entry, "duration_minutes")
         energy = as_int(standard_entry, "energy_mwh")
-        standard_ordered.append(
-            {
-                **standard_entry,
-                "utilisation_permille": round_ratio(duration * 1000, connectors * period_minutes),
-                "average_power_milli_kw": (
-                    round_ratio(energy * 60, duration * 1000) if duration else 0
-                ),
-                "revenue_per_connector_cents": round_ratio(
-                    as_int(standard_entry, "revenue_cents"), connectors
-                ),
-            }
-        )
-    standard_ordered.sort(
-        key=lambda standard_entry: (
-            -as_int(standard_entry, "energy_mwh"),
-            str(standard_entry["standard"]),
-        )
-    )
+        standard_ordered.append({
+            **standard_entry,
+            "utilisation_permille": round_ratio(
+                duration * 1000, connectors * period_minutes),
+            "average_power_milli_kw": (round_ratio(energy * 60, duration * 1000)
+                                       if duration else 0),
+            "revenue_per_connector_cents": round_ratio(
+                as_int(standard_entry, "revenue_cents"), connectors)})
+    standard_ordered.sort(key=lambda standard_entry: (-as_int(standard_entry, "energy_mwh"),
+                                    str(standard_entry["standard"])))
     return {
-        "period": period_pair(util_start, util_end),
-        "period_minutes": period_minutes,
+        "period": period_pair(util_start, util_end), "period_minutes": period_minutes,
         "standards": standard_ordered,
         "standard_count": len(standard_ordered),
         **totals_of(standard_ordered, ("connectors", "sessions", "energy_mwh")),
@@ -108,8 +87,8 @@ def replacement_candidates(conn: sqlite3.Connection, today: date, limit: int = 2
     """
     validate_limit(limit, maximum=141)
     recent_since = format_ts(
-        datetime.combine(today - timedelta(days=90), datetime.min.time()).replace(tzinfo=UTC)
-    )
+        datetime.combine(today - timedelta(days=90),
+                         datetime.min.time()).replace(tzinfo=UTC))
     candidate_rows = conn.execute(
         "SELECT candidate.id AS charge_point_id, candidate.serial AS serial,"
         " candidate.vendor AS vendor, candidate.status AS status,"
@@ -130,8 +109,7 @@ def replacement_candidates(conn: sqlite3.Connection, today: date, limit: int = 2
         "   AS recent_sessions"
         " FROM charge_points candidate JOIN sites depot"
         " ON depot.id = candidate.site_id ORDER BY candidate.id",
-        (recent_since,),
-    ).fetchall()
+        (recent_since,)).fetchall()
     replacement_list: list[Record] = []
     for candidate_row in candidate_rows:
         installed = candidate_row["installed_on"]
@@ -139,7 +117,8 @@ def replacement_candidates(conn: sqlite3.Connection, today: date, limit: int = 2
         factors: list[str] = []
         score = 0
 
-        def score_factor(points: int, factor: str, bucket: list[str] = factors) -> None:
+        def score_factor(points: int, factor: str,
+                 bucket: list[str] = factors) -> None:
             nonlocal score
             score += points
             bucket.append(factor)
@@ -158,38 +137,29 @@ def replacement_candidates(conn: sqlite3.Connection, today: date, limit: int = 2
             score_factor(20, "no_recent_sessions")
         if candidate_row["status"] in ("faulted", "offline"):
             score_factor(10, "faulted_or_offline")
-        tier = "replace" if score >= 60 else "plan" if score >= 35 else "monitor"
-        replacement_list.append(
-            {
-                "charge_point_id": candidate_row["charge_point_id"],
-                "serial": candidate_row["serial"],
-                "vendor": candidate_row["vendor"],
-                "status": candidate_row["status"],
-                "site_code": candidate_row["site_code"],
-                "firmware_version": candidate_row["firmware_version"],
-                "installed_on": installed,
-                "age_days": age_days,
-                "open_faults": candidate_row["open_faults"],
-                "severe_open_faults": candidate_row["severe_open_faults"],
-                "recent_sessions": candidate_row["recent_sessions"],
-                "score": score,
-                "tier": tier,
-                "factors": factors,
-            }
-        )
-    replacement_list.sort(
-        key=lambda cand_entry: (-as_int(cand_entry, "score"), as_int(cand_entry, "charge_point_id"))
-    )
+        tier = ("replace" if score >= 60 else
+                "plan" if score >= 35 else "monitor")
+        replacement_list.append({
+            "charge_point_id": candidate_row["charge_point_id"],
+            "serial": candidate_row["serial"],
+            "vendor": candidate_row["vendor"],
+            "status": candidate_row["status"],
+            "site_code": candidate_row["site_code"],
+            "firmware_version": candidate_row["firmware_version"],
+            "installed_on": installed, "age_days": age_days,
+            "open_faults": candidate_row["open_faults"],
+            "severe_open_faults": candidate_row["severe_open_faults"],
+            "recent_sessions": candidate_row["recent_sessions"],
+            "score": score, "tier": tier, "factors": factors})
+    replacement_list.sort(key=lambda cand_entry: (-as_int(cand_entry, "score"),
+                                                  as_int(cand_entry, "charge_point_id")))
     return {
-        "as_of": today.isoformat(),
-        "recent_since": recent_since,
+        "as_of": today.isoformat(), "recent_since": recent_since,
         "candidates": replacement_list[:limit],
         "charge_points": len(replacement_list),
-        "tier_counts": count_by(
-            (str(entry["tier"]) for entry in replacement_list), ("replace", "plan", "monitor")
-        ),
-        "limit": limit,
-        "truncated": len(replacement_list) > limit,
+        "tier_counts": count_by((str(entry["tier"]) for entry in replacement_list),
+                                ("replace", "plan", "monitor")),
+        "limit": limit, "truncated": len(replacement_list) > limit,
         "basis": "age, open faults, ninety-day use and status points",
     }
 
@@ -213,30 +183,25 @@ def power_capacity_audit(conn: sqlite3.Connection, limit: int = 25) -> Record:
         " FROM sites depot LEFT JOIN charge_points site_unit"
         " ON site_unit.site_id = depot.id"
         " LEFT JOIN connectors site_plug ON site_plug.charge_point_id = site_unit.id"
-        " GROUP BY depot.id ORDER BY depot.id"
-    ).fetchall()
+        " GROUP BY depot.id ORDER BY depot.id").fetchall()
     capacity_sites: list[Record] = []
     for site_row in site_rows:
         grid_kw = int(site_row["grid_capacity_kw"])
         connector_kw = int(site_row["connector_kw"])
         ratio = round_ratio(connector_kw * 1000, grid_kw)
-        verdict = "oversubscribed" if connector_kw > grid_kw else "tight" if ratio > 800 else "ok"
-        capacity_sites.append(
-            {
-                "site_id": site_row["site_id"],
-                "site_code": site_row["site_code"],
-                "site_name": site_row["site_name"],
-                "site_status": site_row["site_status"],
-                "grid_capacity_kw": grid_kw,
-                "charge_points": site_row["charge_points"],
-                "connectors": site_row["connectors"],
-                "connector_nameplate_kw": connector_kw,
-                "largest_connector_kw": site_row["largest_connector_kw"],
-                "headroom_kw": grid_kw - connector_kw,
-                "nameplate_ratio_permille": ratio,
-                "verdict": verdict,
-            }
-        )
+        verdict = ("oversubscribed" if connector_kw > grid_kw else
+                   "tight" if ratio > 800 else "ok")
+        capacity_sites.append({
+            "site_id": site_row["site_id"], "site_code": site_row["site_code"],
+            "site_name": site_row["site_name"],
+            "site_status": site_row["site_status"],
+            "grid_capacity_kw": grid_kw,
+            "charge_points": site_row["charge_points"],
+            "connectors": site_row["connectors"],
+            "connector_nameplate_kw": connector_kw,
+            "largest_connector_kw": site_row["largest_connector_kw"],
+            "headroom_kw": grid_kw - connector_kw,
+            "nameplate_ratio_permille": ratio, "verdict": verdict})
     point_rows = conn.execute(
         "SELECT capped.id AS charge_point_id, capped.serial AS serial,"
         " capped.max_power_kw AS point_cap_kw, depot.code AS site_code,"
@@ -245,40 +210,30 @@ def power_capacity_audit(conn: sqlite3.Connection, limit: int = 25) -> Record:
         " FROM charge_points capped JOIN sites depot"
         " ON depot.id = capped.site_id"
         " LEFT JOIN connectors capped_plug ON capped_plug.charge_point_id = capped.id"
-        " GROUP BY capped.id ORDER BY capped.id"
-    ).fetchall()
-    capped_points = [
-        {
-            "charge_point_id": point_row["charge_point_id"],
-            "serial": point_row["serial"],
-            "site_code": point_row["site_code"],
-            "point_cap_kw": point_row["point_cap_kw"],
-            "connectors": point_row["connectors"],
-            "connector_nameplate_kw": point_row["connector_kw"],
-            "excess_kw": int(point_row["connector_kw"]) - int(point_row["point_cap_kw"]),
-        }
-        for point_row in point_rows
-        if int(point_row["connector_kw"]) > int(point_row["point_cap_kw"])
-    ]
-    capacity_sites.sort(
-        key=lambda site_entry: (
-            -as_int(site_entry, "nameplate_ratio_permille"),
-            as_int(site_entry, "site_id"),
-        )
-    )
+        " GROUP BY capped.id ORDER BY capped.id").fetchall()
+    capped_points = [{
+        "charge_point_id": point_row["charge_point_id"],
+        "serial": point_row["serial"], "site_code": point_row["site_code"],
+        "point_cap_kw": point_row["point_cap_kw"],
+        "connectors": point_row["connectors"],
+        "connector_nameplate_kw": point_row["connector_kw"],
+        "excess_kw": int(point_row["connector_kw"])
+        - int(point_row["point_cap_kw"]),
+    } for point_row in point_rows
+        if int(point_row["connector_kw"]) > int(point_row["point_cap_kw"])]
+    capacity_sites.sort(key=lambda site_entry: (-as_int(site_entry, "nameplate_ratio_permille"),
+                                                as_int(site_entry, "site_id")))
     return {
-        "sites": capacity_sites[:limit],
-        "site_count": len(capacity_sites),
+        "sites": capacity_sites[:limit], "site_count": len(capacity_sites),
         "verdict_counts": count_by(
-            (str(entry["verdict"]) for entry in capacity_sites), ("oversubscribed", "tight", "ok")
-        ),
-        "total_grid_kw": sum(as_int(entry, "grid_capacity_kw") for entry in capacity_sites),
+            (str(entry["verdict"]) for entry in capacity_sites),
+            ("oversubscribed", "tight", "ok")),
+        "total_grid_kw": sum(as_int(entry, "grid_capacity_kw")
+                             for entry in capacity_sites),
         "total_connector_nameplate_kw": sum(
-            as_int(entry, "connector_nameplate_kw") for entry in capacity_sites
-        ),
+            as_int(entry, "connector_nameplate_kw") for entry in capacity_sites),
         "points_over_own_cap": capped_points,
         "points_over_own_cap_count": len(capped_points),
-        "limit": limit,
-        "truncated": len(capacity_sites) > limit,
+        "limit": limit, "truncated": len(capacity_sites) > limit,
         "basis": "summed connector nameplate versus grid and point caps",
     }

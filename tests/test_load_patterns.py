@@ -12,34 +12,14 @@ from voltline.timeutil import UTC
 
 
 def test_load_event_duration_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    load_event(
-        conn,
-        network,
-        datetime(2026, 12, 10, 10, tzinfo=UTC),
-        datetime(2026, 12, 10, 11, tzinfo=UTC),
-        100,
-    )
-    load_event(
-        conn,
-        network,
-        datetime(2026, 12, 11, 9, tzinfo=UTC),
-        datetime(2026, 12, 11, 13, tzinfo=UTC),
-        200,
-    )
-    load_event(
-        conn,
-        network,
-        datetime(2026, 12, 12, 0, tzinfo=UTC),
-        datetime(2026, 12, 13, 0, tzinfo=UTC),
-        300,
-    )
-    load_event(
-        conn,
-        network,
-        datetime(2026, 12, 14, 0, tzinfo=UTC),
-        datetime(2026, 12, 16, 0, tzinfo=UTC),
-        50,
-    )
+    load_event(conn, network, datetime(2026, 12, 10, 10, tzinfo=UTC),
+               datetime(2026, 12, 10, 11, tzinfo=UTC), 100)
+    load_event(conn, network, datetime(2026, 12, 11, 9, tzinfo=UTC),
+               datetime(2026, 12, 11, 13, tzinfo=UTC), 200)
+    load_event(conn, network, datetime(2026, 12, 12, 0, tzinfo=UTC),
+               datetime(2026, 12, 13, 0, tzinfo=UTC), 300)
+    load_event(conn, network, datetime(2026, 12, 14, 0, tzinfo=UTC),
+               datetime(2026, 12, 16, 0, tzinfo=UTC), 50)
     dur_report = load_patterns.event_duration_bands(conn, *DEC)
     dur_by_band = {row["band"]: row for row in dur_report["bands"]}
     assert dur_by_band["short"]["events"] == 1

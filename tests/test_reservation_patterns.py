@@ -13,33 +13,15 @@ from voltline.timeutil import UTC
 
 def test_reservation_weekday_profile(network: dict[str, Record], conn: sqlite3.Connection) -> None:
     rday_customer = network["customer"]
-    seeded_booking(
-        conn,
-        network,
-        rday_customer,
-        datetime(2026, 12, 7, 13, tzinfo=UTC),
-        datetime(2026, 12, 7, 14, tzinfo=UTC),
-        status="completed",
-        hold_fee=120,
-    )
-    seeded_booking(
-        conn,
-        network,
-        rday_customer,
-        datetime(2026, 12, 14, 13, tzinfo=UTC),
-        datetime(2026, 12, 14, 14, tzinfo=UTC),
-        status="no_show",
-        hold_fee=80,
-    )
-    seeded_booking(
-        conn,
-        network,
-        rday_customer,
-        datetime(2026, 12, 12, 13, tzinfo=UTC),
-        datetime(2026, 12, 12, 15, tzinfo=UTC),
-        status="completed",
-        hold_fee=50,
-    )
+    seeded_booking(conn, network, rday_customer, datetime(2026, 12, 7, 13, tzinfo=UTC),
+                   datetime(2026, 12, 7, 14, tzinfo=UTC),
+                   status="completed", hold_fee=120)
+    seeded_booking(conn, network, rday_customer, datetime(2026, 12, 14, 13, tzinfo=UTC),
+                   datetime(2026, 12, 14, 14, tzinfo=UTC),
+                   status="no_show", hold_fee=80)
+    seeded_booking(conn, network, rday_customer, datetime(2026, 12, 12, 13, tzinfo=UTC),
+                   datetime(2026, 12, 12, 15, tzinfo=UTC),
+                   status="completed", hold_fee=50)
     rday_report = reservation_patterns.weekday_profile(conn, *DEC)
     rday_by_label = {row["weekday"]: row for row in rday_report["weekdays"]}
     assert rday_by_label["monday"]["bookings"] == 2

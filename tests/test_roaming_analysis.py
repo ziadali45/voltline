@@ -30,14 +30,9 @@ def test_commission_yield(conn: sqlite3.Connection, network: dict[str, Record]) 
 def test_settlement_cycle(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     cycling = make(conn, "roaming_partner")
     completed_session(conn, network, day=2, partner=cycling, external_id="C-1")
-    roaming.generate_settlement(
-        conn,
-        actor=ACTOR,
-        partner_id=rid(cycling),
-        period_start=date(2026, 12, 1),
-        period_end=date(2026, 12, 31),
-        due_days=30,
-    )
+    roaming.generate_settlement(conn, actor=ACTOR, partner_id=rid(cycling),
+                                period_start=date(2026, 12, 1),
+                                period_end=date(2026, 12, 31), due_days=30)
     report = roaming_analysis.settlement_cycle(conn)
     draft = report["statuses"][0]
     assert draft["status"] == "draft" and draft["settlements"] == 1
@@ -49,8 +44,10 @@ def test_settlement_cycle(conn: sqlite3.Connection, network: dict[str, Record]) 
 
 def test_partner_session_quality(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     quality_partner = make(conn, "roaming_partner")
-    completed_session(conn, network, day=14, partner=quality_partner, external_id="Q-1")
-    completed_session(conn, network, day=15, partner=quality_partner, external_id="Q-2")
+    completed_session(conn, network, day=14, partner=quality_partner,
+                      external_id="Q-1")
+    completed_session(conn, network, day=15, partner=quality_partner,
+                      external_id="Q-2")
     report = roaming_analysis.partner_session_quality(conn, *DEC)
     quality_lead = report["partners"][0]
     assert (quality_lead["started"], quality_lead["completed"]) == (2, 2)
@@ -77,16 +74,13 @@ def test_settlement_exposure(conn: sqlite3.Connection, network: dict[str, Record
     exposed = make(conn, "roaming_partner")
     completed_session(conn, network, day=19, partner=exposed, external_id="E-1")
     exposed_settlement = roaming.generate_settlement(
-        conn,
-        actor=ACTOR,
-        partner_id=rid(exposed),
-        period_start=date(2026, 12, 1),
-        period_end=date(2026, 12, 31),
-    )
+        conn, actor=ACTOR, partner_id=rid(exposed),
+        period_start=date(2026, 12, 1), period_end=date(2026, 12, 31))
     draft_only = roaming_exposure.settlement_exposure(conn, date(2027, 3, 1))
     assert draft_only["open_net_cents"] == 0
     assert draft_only["draft_net_cents"] == 855
-    roaming.set_settlement_status(conn, rid(exposed_settlement), "issued", actor=ACTOR)
+    roaming.set_settlement_status(conn, rid(exposed_settlement), "issued",
+                                  actor=ACTOR)
     report = roaming_exposure.settlement_exposure(conn, date(2027, 3, 1))
     assert report["open_net_cents"] == 855
     assert report["overdue_net_cents"] == 855

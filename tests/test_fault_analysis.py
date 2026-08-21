@@ -52,11 +52,11 @@ def test_charge_point_density(conn: sqlite3.Connection, network: dict[str, Recor
 def test_repair_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     repair_reported = datetime(2026, 12, 6, 5, tzinfo=UTC)
     fast = seeded_fault(conn, rid(network["charge_point"]), "RB-1", "high", repair_reported)
-    faults.resolve_fault(
-        conn, rid(fast), actor=ACTOR, moment=datetime(2026, 12, 6, 5, 30, tzinfo=UTC)
-    )
+    faults.resolve_fault(conn, rid(fast), actor=ACTOR,
+                         moment=datetime(2026, 12, 6, 5, 30, tzinfo=UTC))
     slow = seeded_fault(conn, rid(network["charge_point"]), "RB-2", "low", repair_reported)
-    faults.resolve_fault(conn, rid(slow), actor=ACTOR, moment=datetime(2026, 12, 7, 6, tzinfo=UTC))
+    faults.resolve_fault(conn, rid(slow), actor=ACTOR,
+                         moment=datetime(2026, 12, 7, 6, tzinfo=UTC))
     seeded_fault(conn, rid(network["charge_point"]), "RB-3", "medium", repair_reported)
     report = fault_analysis.repair_bands(conn, *DEC)
     repair_by_band = {row["band"]: row for row in report["bands"]}
@@ -69,9 +69,8 @@ def test_repair_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> N
 def test_code_recurrence(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     code_morning = datetime(2026, 12, 5, 4, tzinfo=UTC)
     seeded_fault(conn, rid(network["charge_point"]), "E-42", "high", code_morning)
-    seeded_fault(
-        conn, rid(network["charge_point"]), "E-42", "high", datetime(2026, 12, 6, 4, tzinfo=UTC)
-    )
+    seeded_fault(conn, rid(network["charge_point"]), "E-42", "high",
+                 datetime(2026, 12, 6, 4, tzinfo=UTC))
     seeded_fault(conn, rid(network["charge_point"]), "E-7", "low", code_morning)
     report = fault_analysis.code_recurrence(conn, *DEC)
     lead = report["codes"][0]
@@ -83,9 +82,12 @@ def test_code_recurrence(conn: sqlite3.Connection, network: dict[str, Record]) -
 
 def test_fault_hour_profile(network: dict[str, Record], conn: sqlite3.Connection) -> None:
     fhour_point = rid(network["charge_point"])
-    seeded_fault(conn, fhour_point, "FH-1", "critical", datetime(2026, 12, 9, 8, 15, tzinfo=UTC))
-    seeded_fault(conn, fhour_point, "FH-2", "low", datetime(2026, 12, 10, 8, 45, tzinfo=UTC))
-    seeded_fault(conn, fhour_point, "FH-3", "high", datetime(2026, 12, 11, 18, 5, tzinfo=UTC))
+    seeded_fault(conn, fhour_point, "FH-1", "critical",
+                 datetime(2026, 12, 9, 8, 15, tzinfo=UTC))
+    seeded_fault(conn, fhour_point, "FH-2", "low",
+                 datetime(2026, 12, 10, 8, 45, tzinfo=UTC))
+    seeded_fault(conn, fhour_point, "FH-3", "high",
+                 datetime(2026, 12, 11, 18, 5, tzinfo=UTC))
     fhour_report = fault_patterns.hour_profile(conn, *DEC)
     assert len(fhour_report["hours"]) == 24
     assert fhour_report["hours"][8]["faults"] == 2
@@ -100,9 +102,12 @@ def test_fault_hour_profile(network: dict[str, Record], conn: sqlite3.Connection
 
 def test_fault_weekday_profile(network: dict[str, Record], conn: sqlite3.Connection) -> None:
     fday_point = rid(network["charge_point"])
-    seeded_fault(conn, fday_point, "FD-MON-C", "critical", datetime(2026, 12, 7, 8, tzinfo=UTC))
-    seeded_fault(conn, fday_point, "FD-MON-L", "low", datetime(2026, 12, 14, 9, tzinfo=UTC))
-    seeded_fault(conn, fday_point, "FD-SAT-H", "high", datetime(2026, 12, 12, 18, tzinfo=UTC))
+    seeded_fault(conn, fday_point, "FD-MON-C", "critical",
+                 datetime(2026, 12, 7, 8, tzinfo=UTC))
+    seeded_fault(conn, fday_point, "FD-MON-L", "low",
+                 datetime(2026, 12, 14, 9, tzinfo=UTC))
+    seeded_fault(conn, fday_point, "FD-SAT-H", "high",
+                 datetime(2026, 12, 12, 18, tzinfo=UTC))
     fday_report = fault_patterns.weekday_profile(conn, *DEC)
     fday_by_label = {row["weekday"]: row for row in fday_report["weekdays"]}
     assert fday_by_label["monday"]["faults"] == 2
@@ -118,24 +123,14 @@ def test_fault_weekday_profile(network: dict[str, Record], conn: sqlite3.Connect
 def test_fault_source_severity(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     srcmx_point = rid(network["charge_point"])
     srcmx_when = datetime(2026, 12, 9, 8, tzinfo=UTC)
-    opened_fault(conn, network, "MX-T-C", "critical", source="telemetry", reported_at=srcmx_when)
-    opened_fault(
-        conn,
-        network,
-        "MX-T-L",
-        "low",
-        source="telemetry",
-        reported_at=datetime(2026, 12, 9, 9, tzinfo=UTC),
-    )
-    opened_fault(
-        conn,
-        network,
-        "MX-C-H",
-        "high",
-        source="customer",
-        reported_at=datetime(2026, 12, 10, 9, tzinfo=UTC),
-    )
-    seeded_fault(conn, srcmx_point, "MX-O-M", "medium", datetime(2026, 12, 11, 9, tzinfo=UTC))
+    opened_fault(conn, network, "MX-T-C", "critical", source="telemetry",
+                 reported_at=srcmx_when)
+    opened_fault(conn, network, "MX-T-L", "low", source="telemetry",
+                 reported_at=datetime(2026, 12, 9, 9, tzinfo=UTC))
+    opened_fault(conn, network, "MX-C-H", "high", source="customer",
+                 reported_at=datetime(2026, 12, 10, 9, tzinfo=UTC))
+    seeded_fault(conn, srcmx_point, "MX-O-M", "medium",
+                 datetime(2026, 12, 11, 9, tzinfo=UTC))
     srcmx_report = fault_analysis.source_severity_matrix(conn, *DEC)
     srcmx_by_src = {row["source"]: row for row in srcmx_report["sources"]}
     assert srcmx_by_src["telemetry"]["faults"] == 2

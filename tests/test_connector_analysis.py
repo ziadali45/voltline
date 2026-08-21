@@ -13,35 +13,12 @@ from voltline.timeutil import UTC
 
 def test_connector_status_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     plug_point = rid(network["charge_point"])
-    make(
-        conn,
-        "connector",
-        charge_point_id=plug_point,
-        label="B",
-        standard="type2",
-        max_power_kw=22,
-        status="available",
-        cable_length_m=5,
-    )
-    make(
-        conn,
-        "connector",
-        charge_point_id=plug_point,
-        label="C",
-        standard="ccs",
-        max_power_kw=100,
-        status="faulted",
-        cable_length_m=3,
-    )
-    make(
-        conn,
-        "connector",
-        charge_point_id=plug_point,
-        label="D",
-        standard="nacs",
-        max_power_kw=50,
-        status="charging",
-    )
+    make(conn, "connector", charge_point_id=plug_point, label="B",
+         standard="type2", max_power_kw=22, status="available", cable_length_m=5)
+    make(conn, "connector", charge_point_id=plug_point, label="C",
+         standard="ccs", max_power_kw=100, status="faulted", cable_length_m=3)
+    make(conn, "connector", charge_point_id=plug_point, label="D",
+         standard="nacs", max_power_kw=50, status="charging")
     plug_report = connector_analysis.status_mix(conn)
     plug_by_status = {row["plug_status"]: row for row in plug_report["statuses"]}
     assert plug_by_status["available"]["connectors"] == 2
@@ -57,24 +34,10 @@ def test_connector_status_mix(conn: sqlite3.Connection, network: dict[str, Recor
 def test_connector_power_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     completed_session(conn, network, day=15, end_meter=21_000_000)
     band_point = rid(network["charge_point"])
-    make(
-        conn,
-        "connector",
-        charge_point_id=band_point,
-        label="AC1",
-        max_power_kw=22,
-        standard="type2",
-        cable_length_m=5,
-    )
-    make(
-        conn,
-        "connector",
-        charge_point_id=band_point,
-        label="DC1",
-        standard="ccs",
-        max_power_kw=50,
-        cable_length_m=4,
-    )
+    make(conn, "connector", charge_point_id=band_point, label="AC1",
+         max_power_kw=22, standard="type2", cable_length_m=5)
+    make(conn, "connector", charge_point_id=band_point, label="DC1",
+         standard="ccs", max_power_kw=50, cable_length_m=4)
     band_report = connector_analysis.power_bands(conn, *DEC)
     band_by_label = {row["power_band"]: row for row in band_report["bands"]}
     assert band_by_label["150_plus_kw"]["connectors"] == 1
@@ -89,34 +52,12 @@ def test_connector_power_bands(conn: sqlite3.Connection, network: dict[str, Reco
 
 def test_connector_cable_profile(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     cable_point = rid(network["charge_point"])
-    make(
-        conn,
-        "connector",
-        charge_point_id=cable_point,
-        label="CB1",
-        standard="ccs",
-        max_power_kw=150,
-        cable_length_m=3,
-    )
-    make(
-        conn,
-        "connector",
-        charge_point_id=cable_point,
-        label="CB2",
-        standard="ccs",
-        max_power_kw=100,
-        cable_length_m=7,
-        status="faulted",
-    )
-    make(
-        conn,
-        "connector",
-        charge_point_id=cable_point,
-        label="CB3",
-        standard="type2",
-        max_power_kw=22,
-        status="offline",
-    )
+    make(conn, "connector", charge_point_id=cable_point, label="CB1",
+         standard="ccs", max_power_kw=150, cable_length_m=3)
+    make(conn, "connector", charge_point_id=cable_point, label="CB2",
+         standard="ccs", max_power_kw=100, cable_length_m=7, status="faulted")
+    make(conn, "connector", charge_point_id=cable_point, label="CB3",
+         standard="type2", max_power_kw=22, status="offline")
     cable_report = connector_analysis.cable_profile(conn)
     cable_by_standard = {row["standard"]: row for row in cable_report["standards"]}
     assert cable_by_standard["ccs"]["connectors"] == 3
@@ -131,27 +72,12 @@ def test_connector_cable_profile(conn: sqlite3.Connection, network: dict[str, Re
 
 def test_site_connector_balance(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     balance_point = rid(network["charge_point"])
-    make(
-        conn,
-        "connector",
-        charge_point_id=balance_point,
-        label="BAL1",
-        standard="type2",
-        max_power_kw=22,
-        cable_length_m=5,
-    )
-    make(
-        conn,
-        "connector",
-        charge_point_id=balance_point,
-        label="BAL2",
-        standard="chademo",
-        max_power_kw=50,
-        status="faulted",
-    )
-    make(
-        conn, "site", name="Empty Balance", code="BAL-EMPTY", status="planned", grid_capacity_kw=100
-    )
+    make(conn, "connector", charge_point_id=balance_point, label="BAL1",
+         standard="type2", max_power_kw=22, cable_length_m=5)
+    make(conn, "connector", charge_point_id=balance_point, label="BAL2",
+         standard="chademo", max_power_kw=50, status="faulted")
+    make(conn, "site", name="Empty Balance", code="BAL-EMPTY", status="planned",
+         grid_capacity_kw=100)
     balance_report = connector_analysis.site_balance(conn)
     balance_by_code = {row["site_code"]: row for row in balance_report["sites"]}
     seeded_balance = balance_by_code[network["site"]["code"]]
@@ -168,24 +94,12 @@ def test_site_connector_balance(conn: sqlite3.Connection, network: dict[str, Rec
 def test_connector_outcome_mix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     completed_session(conn, network, day=20, end_meter=16_000_000)
     outcome_point = rid(network["charge_point"])
-    idle_plug = make(
-        conn,
-        "connector",
-        charge_point_id=outcome_point,
-        label="IDLE1",
-        standard="type2",
-        max_power_kw=22,
-        cable_length_m=8,
-    )
+    idle_plug = make(conn, "connector", charge_point_id=outcome_point, label="IDLE1",
+                     standard="type2", max_power_kw=22, cable_length_m=8)
     active_started = charging.start_session(
-        conn,
-        actor=ACTOR,
-        connector_id=rid(idle_plug),
-        customer_id=rid(network["customer"]),
-        tariff_id=rid(network["tariff"]),
-        start_meter_mwh=1_000_000,
-        started_at=datetime(2026, 12, 17, 9, 0, tzinfo=UTC),
-    )
+        conn, actor=ACTOR, connector_id=rid(idle_plug),
+        customer_id=rid(network["customer"]), tariff_id=rid(network["tariff"]),
+        start_meter_mwh=1_000_000, started_at=datetime(2026, 12, 17, 9, 0, tzinfo=UTC))
     charging.cancel_session(conn, rid(active_started), actor=ACTOR)
     outcome_report = connector_outcomes.outcome_mix(conn, *DEC)
     outcome_by_label = {row["label"]: row for row in outcome_report["connectors"]}
@@ -200,33 +114,12 @@ def test_connector_outcome_mix(conn: sqlite3.Connection, network: dict[str, Reco
 
 def test_connector_power_matrix(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     matrix_point = rid(network["charge_point"])
-    make(
-        conn,
-        "connector",
-        charge_point_id=matrix_point,
-        label="M2",
-        standard="type2",
-        max_power_kw=22,
-        status="available",
-    )
-    make(
-        conn,
-        "connector",
-        charge_point_id=matrix_point,
-        label="M3",
-        standard="ccs",
-        max_power_kw=50,
-        status="faulted",
-    )
-    make(
-        conn,
-        "connector",
-        charge_point_id=matrix_point,
-        label="M4",
-        standard="nacs",
-        max_power_kw=250,
-        status="available",
-    )
+    make(conn, "connector", charge_point_id=matrix_point, label="M2",
+         standard="type2", max_power_kw=22, status="available")
+    make(conn, "connector", charge_point_id=matrix_point, label="M3",
+         standard="ccs", max_power_kw=50, status="faulted")
+    make(conn, "connector", charge_point_id=matrix_point, label="M4",
+         standard="nacs", max_power_kw=250, status="available")
     matrix_report = connector_analysis.standard_power_matrix(conn)
     matrix_by_std = {row["standard"]: row for row in matrix_report["standards"]}
     assert matrix_by_std["ccs"]["connectors"] == 2

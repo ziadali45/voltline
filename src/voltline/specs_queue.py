@@ -26,30 +26,24 @@ from voltline.spec import (
 from voltline.specs_network import CONNECTOR_STANDARDS
 
 QUEUE_PRIORITIES = ("accessibility", "fleet", "standard")
-QUEUE_ENTRY_STATUSES = ("waiting", "offered", "accepted", "fulfilled", "expired", "cancelled")
+QUEUE_ENTRY_STATUSES = (
+    "waiting", "offered", "accepted", "fulfilled", "expired", "cancelled")
 QUEUE_OFFER_STATUSES = ("pending", "accepted", "declined", "expired")
 QUEUE_POLICY_STATUSES = ("active", "paused")
 
-QUEUE_POLICY = entity(
-    "queue_policy",
-    "queue_policies",
+QUEUE_POLICY = entity("queue_policy", "queue_policies",
     "Waiting-list bounds for one site.",
     ref("site_id", "site", required=True, unique=True),
     status(QUEUE_POLICY_STATUSES, "active"),
     integer("offer_ttl_minutes", default=10, minimum=1, maximum=120),
     integer("max_waiting", default=50, minimum=1, maximum=1000),
     integer("max_offers_per_entry", default=3, minimum=1, maximum=20),
-    boolean("priority_enabled", default=True),
-)
+    boolean("priority_enabled", default=True))
 
-QUEUE_ENTRY = entity(
-    "queue_entry",
-    "queue_entries",
+QUEUE_ENTRY = entity("queue_entry", "queue_entries",
     "One driver waiting for a connector at one site.",
-    ref_to("customer"),
-    ref_to("vehicle", required=False),
-    ref_to("site"),
-    enum("connector_standard", CONNECTOR_STANDARDS, required=True, indexed=True),
+    ref_to("customer"), ref_to("vehicle", required=False),
+    ref_to("site"), enum("connector_standard", CONNECTOR_STANDARDS, required=True, indexed=True),
     kw("min_power_kw", default=0, minimum=0, maximum=1000),
     enum("priority", QUEUE_PRIORITIES, default="standard", indexed=True),
     status(QUEUE_ENTRY_STATUSES, "waiting"),
@@ -57,19 +51,14 @@ QUEUE_ENTRY = entity(
     integer("offered_count", default=0, minimum=0, protected=True),
     stamp("last_offered_at", protected=True),
     stamp("closed_at", protected=True),
-    text("close_reason", max_length=300),
-)
+    text("close_reason", max_length=300))
 
-QUEUE_OFFER = entity(
-    "queue_offer",
-    "queue_offers",
+QUEUE_OFFER = entity("queue_offer", "queue_offers",
     "One connector held for one queue entry until it is answered.",
-    ref_to("queue_entry"),
-    ref_to("connector"),
+    ref_to("queue_entry"), ref_to("connector"),
     status(QUEUE_OFFER_STATUSES, "pending"),
     stamp("offered_at", required=True, indexed=True),
     stamp("expires_at", required=True, indexed=True),
-    stamp("responded_at", protected=True),
-)
+    stamp("responded_at", protected=True))
 
 QUEUE_ENTITIES = (QUEUE_POLICY, QUEUE_ENTRY, QUEUE_OFFER)

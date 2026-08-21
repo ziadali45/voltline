@@ -18,9 +18,8 @@ from voltline.store import Record
 from voltline.timeutil import period_bounds
 
 
-def site_cap_utilisation(
-    conn: sqlite3.Connection, cap_start: date, cap_end: date, *, limit: int = 20
-) -> Record:
+def site_cap_utilisation(conn: sqlite3.Connection, cap_start: date,
+                         cap_end: date, *, limit: int = 20) -> Record:
     """Completed energy and revenue per grid kW, site by site.
 
     Sites with no charging still appear at zero; nameplate over
@@ -44,42 +43,30 @@ def site_cap_utilisation(
         " AND lss.status = 'completed' AND lss.started_at >= ?"
         " AND lss.started_at < ?"
         " GROUP BY ls.id, ls.code, ls.status, ls.grid_capacity_kw"
-        " ORDER BY energy_mwh DESC, ls.id",
-        cap_window,
-    ).fetchall()
+        " ORDER BY energy_mwh DESC, ls.id", cap_window).fetchall()
     cap_rows: list[Record] = []
     for row in cap_source[:limit]:
-        entry = typed_row(
-            row,
-            ints=(
-                "site_id",
-                "grid_capacity_kw",
-                "nameplate_kw",
-                "sessions",
-                "energy_mwh",
-                "revenue_cents",
-            ),
-            strs=("site_code", "status"),
-        )
+        entry = typed_row(row, ints=("site_id", "grid_capacity_kw",
+                                     "nameplate_kw", "sessions",
+                                     "energy_mwh", "revenue_cents"),
+                          strs=("site_code", "status"))
         grid_kw = as_int(entry, "grid_capacity_kw")
-        entry["oversubscription_permille"] = permille_of(as_int(entry, "nameplate_kw"), grid_kw)
-        entry["energy_per_grid_kw_milli_mwh"] = (
-            average_milli(as_int(entry, "energy_mwh"), grid_kw) if grid_kw else 0
-        )
-        entry["revenue_per_grid_kw_milli_cents"] = (
-            average_milli(as_int(entry, "revenue_cents"), grid_kw) if grid_kw else 0
-        )
+        entry["oversubscription_permille"] = permille_of(
+            as_int(entry, "nameplate_kw"), grid_kw)
+        entry["energy_per_grid_kw_milli_mwh"] = average_milli(
+            as_int(entry, "energy_mwh"), grid_kw) if grid_kw else 0
+        entry["revenue_per_grid_kw_milli_cents"] = average_milli(
+            as_int(entry, "revenue_cents"), grid_kw) if grid_kw else 0
         cap_rows.append(entry)
     return {
-        "period": period_pair(cap_start, cap_end),
-        "sites": cap_rows,
-        "site_total": len(cap_source),
-        "truncated": len(cap_source) > limit,
+        "period": period_pair(cap_start, cap_end), "sites": cap_rows,
+        "site_total": len(cap_source), "truncated": len(cap_source) > limit,
         **common.totals_of(cap_rows, ("energy_mwh", "revenue_cents")),
     }
 
 
-def load_event_impact(conn: sqlite3.Connection, impact_start: date, impact_end: date) -> Record:
+def load_event_impact(conn: sqlite3.Connection, impact_start: date,
+                      impact_end: date) -> Record:
     """Load events by reason: capped minutes and cap depth.
 
     Cap depth is the event cap as permille of the site grid
@@ -101,56 +88,29 @@ def load_event_impact(conn: sqlite3.Connection, impact_start: date, impact_end: 
         " FROM load_events le JOIN sites ls ON ls.id = le.site_id"
         " WHERE le.starts_at >= ? AND le.starts_at < ?"
         " GROUP BY le.reason ORDER BY events DESC, le.reason",
-        impact_window,
-    ).fetchall()
+        impact_window).fetchall()
     impact_rows: list[Record] = []
     for row in impact_source:
-        entry = typed_row(
-            row,
-            ints=(
-                "events",
-                "cancelled",
-                "completed",
-                "pending",
-                "capped_minutes",
-                "cap_kw_total",
-                "grid_kw_total",
-                "sites",
-            ),
-            strs=("reason",),
-        )
+        entry = typed_row(row, ints=("events", "cancelled", "completed",
+                                     "pending", "capped_minutes",
+                                     "cap_kw_total", "grid_kw_total", "sites"),
+                          strs=("reason",))
         entry["cap_depth_permille"] = permille_of(
-            as_int(entry, "cap_kw_total"), as_int(entry, "grid_kw_total")
-        )
-        entry["average_capped_milli_minutes"] = (
-            average_milli(
-                as_int(entry, "capped_minutes"),
-                as_int(entry, "events") - as_int(entry, "cancelled"),
-            )
-            if as_int(entry, "events") > as_int(entry, "cancelled")
-            else 0
-        )
+            as_int(entry, "cap_kw_total"), as_int(entry, "grid_kw_total"))
+        entry["average_capped_milli_minutes"] = average_milli(
+            as_int(entry, "capped_minutes"),
+            as_int(entry, "events") - as_int(entry, "cancelled"),
+        ) if as_int(entry, "events") > as_int(entry, "cancelled") else 0
         impact_rows.append(entry)
     for label in ("grid_signal", "peak_shaving", "maintenance", "emergency"):
         if all(r["reason"] != label for r in impact_rows):
-            impact_rows.append(
-                {
-                    "reason": label,
-                    "events": 0,
-                    "cancelled": 0,
-                    "completed": 0,
-                    "pending": 0,
-                    "capped_minutes": 0,
-                    "cap_kw_total": 0,
-                    "grid_kw_total": 0,
-                    "sites": 0,
-                    "cap_depth_permille": 0,
-                    "average_capped_milli_minutes": 0,
-                }
-            )
+            impact_rows.append({
+                "reason": label, "events": 0, "cancelled": 0, "completed": 0,
+                "pending": 0, "capped_minutes": 0, "cap_kw_total": 0,
+                "grid_kw_total": 0, "sites": 0, "cap_depth_permille": 0,
+                "average_capped_milli_minutes": 0})
     return {
-        "period": period_pair(impact_start, impact_end),
-        "reasons": impact_rows,
+        "period": period_pair(impact_start, impact_end), "reasons": impact_rows,
         **common.totals_of(impact_rows, ("events", "capped_minutes", "cancelled")),
     }
 
@@ -175,30 +135,21 @@ def curtailment_exposure(conn: sqlite3.Connection, today: date) -> Record:
         " AND xe.ends_at >= ?"
         " GROUP BY xs.id, xs.code, xs.grid_capacity_kw"
         " ORDER BY strictest_cap_kw, xs.id",
-        (today.isoformat(),),
-    ).fetchall()
+        (today.isoformat(),)).fetchall()
     curtail_rows: list[Record] = []
     for row in exposure_source:
-        entry = typed_row(
-            row,
-            strs=("site_code",),
-            ints=(
-                "site_id",
-                "grid_capacity_kw",
-                "upcoming_events",
-                "strictest_cap_kw",
-                "capped_minutes",
-            ),
-        )
+        entry = typed_row(row, strs=("site_code",),
+                          ints=("site_id", "grid_capacity_kw", "upcoming_events",
+                                "strictest_cap_kw", "capped_minutes"))
         entry["next_starts_at"] = row["next_starts_at"]
         entry["strictest_cap_permille"] = permille_of(
-            as_int(entry, "strictest_cap_kw"), as_int(entry, "grid_capacity_kw")
-        )
-        entry["exposed"] = as_int(entry, "strictest_cap_kw") < as_int(entry, "grid_capacity_kw")
+            as_int(entry, "strictest_cap_kw"),
+            as_int(entry, "grid_capacity_kw"))
+        entry["exposed"] = (
+            as_int(entry, "strictest_cap_kw") < as_int(entry, "grid_capacity_kw"))
         curtail_rows.append(entry)
     return {
-        "today": today.isoformat(),
-        "sites": curtail_rows,
+        "today": today.isoformat(), "sites": curtail_rows,
         "site_total": len(curtail_rows),
         "exposed_sites": sum(1 for r in curtail_rows if r["exposed"]),
         **common.totals_of(curtail_rows, ("upcoming_events", "capped_minutes")),
@@ -221,29 +172,22 @@ def reason_mix(conn: sqlite3.Connection, reason_start: date, reason_end: date) -
         " COALESCE(SUM(lr.cap_kw), 0) AS cap_kw_total,"
         " COALESCE(MIN(lr.cap_kw), 0) AS min_cap_kw"
         " FROM load_events lr WHERE lr.starts_at >= ? AND lr.starts_at < ?"
-        " GROUP BY lr.reason",
-        reason_bounds,
-    ).fetchall()
+        " GROUP BY lr.reason", reason_bounds).fetchall()
     reason_total = sum(int(r["events"]) for r in reason_source)
-    reason_rows = band_rows(
-        reason_source,
-        key="reason",
-        labels=("grid_signal", "peak_shaving", "maintenance", "emergency"),
-        ints=("events", "sites", "capped_minutes", "cap_kw_total", "min_cap_kw"),
-    )
+    reason_rows = band_rows(reason_source, key="reason",
+                            labels=("grid_signal", "peak_shaving", "maintenance", "emergency"),
+                            ints=("events", "sites", "capped_minutes", "cap_kw_total",
+                                "min_cap_kw"))
     for reason_entry in reason_rows:
         reason_events = as_int(reason_entry, "events")
         reason_entry["share_permille"] = permille_of(reason_events, reason_total)
         reason_entry["average_cap_milli_kw"] = average_milli_or_zero(
-            as_int(reason_entry, "cap_kw_total"), reason_events
-        )
+            as_int(reason_entry, "cap_kw_total"), reason_events)
         reason_entry["average_minutes_milli"] = average_milli_or_zero(
-            as_int(reason_entry, "capped_minutes"), reason_events
-        )
+            as_int(reason_entry, "capped_minutes"), reason_events)
         del reason_entry["cap_kw_total"]
     return {
-        "period": period_pair(reason_start, reason_end),
-        "reasons": reason_rows,
+        "period": period_pair(reason_start, reason_end), "reasons": reason_rows,
         "events": reason_total,
         "capped_minutes": sum(as_int(r, "capped_minutes") for r in reason_rows),
     }

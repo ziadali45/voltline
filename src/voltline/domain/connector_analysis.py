@@ -36,48 +36,35 @@ def status_mix(conn: sqlite3.Connection) -> Record:
         " COALESCE(MAX(kp.max_power_kw), 0) AS fastest_kw"
         " FROM connectors kp"
         " JOIN charge_points kcp ON kcp.id = kp.charge_point_id"
-        " GROUP BY kp.status ORDER BY kp.status"
-    ).fetchall()
-    plug_status_rows = band_rows(
-        plug_source,
-        key="plug_status",
-        labels=("available", "charging", "reserved", "faulted", "offline"),
-        ints=(
-            "connectors",
-            "charge_points",
-            "sites",
-            "standards",
-            "connector_power_kw",
-            "cable_known",
-            "cable_total_m",
-            "fastest_kw",
-        ),
-    )
+        " GROUP BY kp.status ORDER BY kp.status").fetchall()
+    plug_status_rows = band_rows(plug_source, key="plug_status",
+                                 labels=("available", "charging", "reserved", "faulted",
+                                     "offline"),
+                                 ints=("connectors", "charge_points", "sites", "standards",
+                                     "connector_power_kw", "cable_known", "cable_total_m",
+                                     "fastest_kw"))
     for plug_entry in plug_status_rows:
         plug_connectors = as_int(plug_entry, "connectors")
         plug_entry["average_power_milli_kw"] = average_milli_or_zero(
-            as_int(plug_entry, "connector_power_kw"), plug_connectors
-        )
+            as_int(plug_entry, "connector_power_kw"), plug_connectors)
         plug_entry["average_cable_milli_m"] = (
-            average_milli_or_zero(
-                as_int(plug_entry, "cable_total_m"), as_int(plug_entry, "cable_known")
-            )
-            if as_int(plug_entry, "cable_known")
-            else 0
-        )
+            average_milli_or_zero(as_int(plug_entry, "cable_total_m"),
+                          as_int(plug_entry, "cable_known"))
+            if as_int(plug_entry, "cable_known") else 0)
         plug_entry["cable_known_permille"] = permille_of(
-            as_int(plug_entry, "cable_known"), plug_connectors
-        )
+            as_int(plug_entry, "cable_known"), plug_connectors)
     return {
         "statuses": plug_status_rows,
         "connectors": sum(as_int(r, "connectors") for r in plug_status_rows),
         "available_connectors": as_int(plug_status_rows[0], "connectors"),
         "faulted_connectors": as_int(plug_status_rows[3], "connectors"),
-        **common.totals_of(plug_status_rows, ("connector_power_kw", "cable_known")),
+        **common.totals_of(plug_status_rows,
+                           ("connector_power_kw", "cable_known")),
     }
 
 
-def power_bands(conn: sqlite3.Connection, nameplate_start: date, nameplate_end: date) -> Record:
+def power_bands(conn: sqlite3.Connection, nameplate_start: date,
+                nameplate_end: date) -> Record:
     """Connector nameplate bands against completed use in a period.
 
     Bands are under 22 kW, 22-49, 50-149 and 150-plus: the AC,
@@ -101,38 +88,25 @@ def power_bands(conn: sqlite3.Connection, nameplate_start: date, nameplate_end: 
         " JOIN charge_points bcp ON bcp.id = bp.charge_point_id"
         " LEFT JOIN sessions bs ON bs.connector_id = bp.id"
         " AND bs.status = 'completed' AND bs.ended_at >= ? AND bs.ended_at < ?"
-        " GROUP BY power_band",
-        band_window,
-    ).fetchall()
-    power_band_rows = band_rows(
-        band_source,
-        key="power_band",
-        labels=("under_22kw", "22_to_49kw", "50_to_149kw", "150_plus_kw"),
-        ints=(
-            "connectors",
-            "sites",
-            "connector_power_kw",
-            "completed_sessions",
-            "energy_mwh",
-            "revenue_cents",
-            "customers",
-        ),
-    )
+        " GROUP BY power_band", band_window).fetchall()
+    power_band_rows = band_rows(band_source, key="power_band",
+                                labels=("under_22kw", "22_to_49kw", "50_to_149kw",
+                                    "150_plus_kw"),
+                                ints=("connectors", "sites", "connector_power_kw",
+                                    "completed_sessions", "energy_mwh", "revenue_cents",
+                                    "customers"))
     for band_entry in power_band_rows:
         band_entry["energy_per_kw_milli_mwh"] = average_milli_or_zero(
-            as_int(band_entry, "energy_mwh"), as_int(band_entry, "connector_power_kw")
-        )
+            as_int(band_entry, "energy_mwh"),
+            as_int(band_entry, "connector_power_kw"))
         band_entry["revenue_per_connector_milli_cents"] = average_milli_or_zero(
-            as_int(band_entry, "revenue_cents"), as_int(band_entry, "connectors")
-        )
+            as_int(band_entry, "revenue_cents"), as_int(band_entry, "connectors"))
     total_band_sessions = sum(as_int(r, "completed_sessions") for r in power_band_rows)
     for band_entry in power_band_rows:
         band_entry["session_share_permille"] = permille_of(
-            as_int(band_entry, "completed_sessions"), total_band_sessions
-        )
+            as_int(band_entry, "completed_sessions"), total_band_sessions)
     return {
-        "period": period_pair(nameplate_start, nameplate_end),
-        "bands": power_band_rows,
+        "period": period_pair(nameplate_start, nameplate_end), "bands": power_band_rows,
         "connectors": sum(as_int(r, "connectors") for r in power_band_rows),
         "completed_sessions": total_band_sessions,
         **common.totals_of(power_band_rows, ("energy_mwh", "revenue_cents")),
@@ -162,45 +136,28 @@ def cable_profile(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         " FROM connectors lp"
         " JOIN charge_points lcp ON lcp.id = lp.charge_point_id"
         " GROUP BY lp.standard"
-        " ORDER BY cable_missing DESC, connectors DESC, lp.standard"
-    ).fetchall()
+        " ORDER BY cable_missing DESC, connectors DESC, lp.standard").fetchall()
     cable_rows: list[Record] = []
     for cable_row in cable_source[:limit]:
         cable_entry = typed_row(
-            cable_row,
-            ints=(
-                "connectors",
-                "charge_points",
-                "sites",
-                "cable_known",
-                "cable_missing",
-                "cable_total_m",
-                "available_connectors",
-                "faulted_connectors",
-                "connector_power_kw",
-            ),
-            strs=("standard",),
-        )
+            cable_row, ints=("connectors", "charge_points", "sites", "cable_known",
+                             "cable_missing", "cable_total_m", "available_connectors",
+                             "faulted_connectors", "connector_power_kw"), strs=("standard",))
         cable_entry["shortest_cable_m"] = cable_row["shortest_cable_m"]
         cable_entry["longest_cable_m"] = cable_row["longest_cable_m"]
         cable_entry["average_cable_milli_m"] = (
-            average_milli(as_int(cable_entry, "cable_total_m"), as_int(cable_entry, "cable_known"))
-            if as_int(cable_entry, "cable_known")
-            else 0
-        )
+            average_milli(as_int(cable_entry, "cable_total_m"),
+                          as_int(cable_entry, "cable_known"))
+            if as_int(cable_entry, "cable_known") else 0)
         cable_connectors = as_int(cable_entry, "connectors")
         cable_entry["cable_known_permille"] = permille_of(
-            as_int(cable_entry, "cable_known"), cable_connectors
-        )
+            as_int(cable_entry, "cable_known"), cable_connectors)
         cable_entry["available_permille"] = permille_of(
-            as_int(cable_entry, "available_connectors"), cable_connectors
-        )
+            as_int(cable_entry, "available_connectors"), cable_connectors)
         cable_rows.append(cable_entry)
     return {
-        "standards": cable_rows,
-        "standard_total": len(cable_source),
-        "truncated": len(cable_source) > limit,
-        "limit": limit,
+        "standards": cable_rows, "standard_total": len(cable_source),
+        "truncated": len(cable_source) > limit, "limit": limit,
         **common.totals_of(cable_rows, ("connectors", "cable_missing", "cable_known")),
     }
 
@@ -230,50 +187,34 @@ def site_balance(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         " LEFT JOIN charge_points scp ON scp.site_id = sb.id"
         " LEFT JOIN connectors sp ON sp.charge_point_id = scp.id"
         " GROUP BY sb.id, sb.code, sb.status, sb.grid_capacity_kw"
-        " ORDER BY connectors DESC, sb.id"
-    ).fetchall()
+        " ORDER BY connectors DESC, sb.id").fetchall()
     balance_rows: list[Record] = []
     for balance_row in balance_source[:limit]:
         balance_entry = typed_row(
-            balance_row,
-            ints=(
-                "site_id",
-                "grid_capacity_kw",
-                "connectors",
-                "ccs_connectors",
-                "chademo_connectors",
-                "type2_connectors",
-                "other_connectors",
-                "standards",
-                "available_connectors",
-                "faulted_connectors",
-                "connector_power_kw",
-            ),
-            strs=("site_status", "site_code"),
-        )
-        dominant = max(
-            as_int(balance_entry, "ccs_connectors"),
-            as_int(balance_entry, "chademo_connectors"),
-            as_int(balance_entry, "type2_connectors"),
-            as_int(balance_entry, "other_connectors"),
-        )
+            balance_row, ints=("site_id", "grid_capacity_kw", "connectors",
+                               "ccs_connectors", "chademo_connectors", "type2_connectors",
+                               "other_connectors", "standards", "available_connectors",
+                               "faulted_connectors", "connector_power_kw"),
+            strs=("site_status", "site_code"))
+        dominant = max(as_int(balance_entry, "ccs_connectors"),
+                       as_int(balance_entry, "chademo_connectors"),
+                       as_int(balance_entry, "type2_connectors"),
+                       as_int(balance_entry, "other_connectors"))
         balance_entry["dominant_standard_connectors"] = dominant
         balance_connectors = as_int(balance_entry, "connectors")
         balance_entry["dominant_share_permille"] = permille_of(dominant, balance_connectors)
         balance_entry["plug_power_vs_grid_permille"] = permille_of(
-            as_int(balance_entry, "connector_power_kw"), as_int(balance_entry, "grid_capacity_kw")
-        )
+            as_int(balance_entry, "connector_power_kw"),
+            as_int(balance_entry, "grid_capacity_kw"))
         balance_entry["available_permille"] = permille_of(
-            as_int(balance_entry, "available_connectors"), balance_connectors
-        )
+            as_int(balance_entry, "available_connectors"), balance_connectors)
         balance_rows.append(balance_entry)
     return {
-        "sites": balance_rows,
-        "site_total": len(balance_source),
-        "truncated": len(balance_source) > limit,
-        "limit": limit,
+        "sites": balance_rows, "site_total": len(balance_source),
+        "truncated": len(balance_source) > limit, "limit": limit,
         "connectors": sum(as_int(r, "connectors") for r in balance_rows),
-        "single_standard_sites": sum(1 for r in balance_rows if as_int(r, "standards") == 1),
+        "single_standard_sites": sum(1 for r in balance_rows
+                                     if as_int(r, "standards") == 1),
         "empty_sites": sum(1 for r in balance_rows if as_int(r, "connectors") == 0),
     }
 
@@ -294,36 +235,21 @@ def standard_power_matrix(conn: sqlite3.Connection) -> Record:
         " COALESCE(SUM(cm.max_power_kw), 0) AS capacity_kw,"
         " COALESCE(SUM(cm.status = 'available'), 0) AS available,"
         " COUNT(DISTINCT cm.charge_point_id) AS charge_points"
-        " FROM connectors cm GROUP BY cm.standard"
-    ).fetchall()
+        " FROM connectors cm GROUP BY cm.standard").fetchall()
     matrix_total = rows_sum(matrix_source, "connectors")
-    matrix_rows = band_rows(
-        matrix_source,
-        key="standard",
-        labels=("ccs", "chademo", "type2", "type1", "nacs", "gbt"),
-        ints=(
-            "connectors",
-            "slow",
-            "fast",
-            "rapid",
-            "ultra",
-            "capacity_kw",
-            "available",
-            "charge_points",
-        ),
-    )
+    matrix_rows = band_rows(matrix_source, key="standard",
+                            labels=("ccs", "chademo", "type2", "type1", "nacs", "gbt"),
+                            ints=("connectors", "slow", "fast", "rapid", "ultra",
+                                "capacity_kw", "available", "charge_points"))
     for matrix_entry in matrix_rows:
         matrix_count = as_int(matrix_entry, "connectors")
         matrix_entry["share_permille"] = permille_of(matrix_count, matrix_total)
         matrix_entry["average_power_milli_kw"] = average_milli_or_zero(
-            as_int(matrix_entry, "capacity_kw"), matrix_count
-        )
+            as_int(matrix_entry, "capacity_kw"), matrix_count)
     matrix_largest = max(matrix_rows, key=lambda r: as_int(r, "connectors"))
     return {
-        "standards": matrix_rows,
-        "connectors": matrix_total,
+        "standards": matrix_rows, "connectors": matrix_total,
         "largest_standard": matrix_largest["standard"],
-        **common.totals_of(
-            matrix_rows, ("slow", "fast", "rapid", "ultra", "capacity_kw", "available")
-        ),
+        **common.totals_of(matrix_rows, ("slow", "fast", "rapid", "ultra",
+                                         "capacity_kw", "available")),
     }

@@ -18,9 +18,8 @@ from voltline.store import Record
 from voltline.timeutil import period_bounds
 
 
-def connector_yield(
-    conn: sqlite3.Connection, yield_start: date, yield_end: date, limit: int = 20
-) -> Record:
+def connector_yield(conn: sqlite3.Connection, yield_start: date,
+                    yield_end: date, limit: int = 20) -> Record:
     """Revenue and energy per installed kW, connector by connector.
 
     Idle connectors still appear with zero yield: a plug earning
@@ -44,45 +43,32 @@ def connector_yield(
         " AND ys.status = 'completed' AND ys.started_at >= ?"
         " AND ys.started_at < ?"
         " GROUP BY yp.id, yp.label, yp.standard, yp.max_power_kw,"
-        " yp.status, ypoint.serial, ysite.code",
-        yield_bounds,
-    ).fetchall()
+        " yp.status, ypoint.serial, ysite.code", yield_bounds).fetchall()
     yield_rows: list[Record] = []
     for row in rows:
         entry = typed_row(
-            row,
-            ints=(
-                "connector_id",
-                "max_power_kw",
-                "sessions",
-                "energy_mwh",
-                "revenue_cents",
-                "idle_minutes",
-            ),
-            strs=("label", "standard", "status", "site_code", "charge_point_serial"),
-        )
+            row, ints=("connector_id", "max_power_kw", "sessions",
+                       "energy_mwh", "revenue_cents", "idle_minutes"),
+            strs=("label", "standard", "status", "site_code",
+                  "charge_point_serial"))
         nameplate = as_int(entry, "max_power_kw")
-        entry["revenue_per_kw_milli_cents"] = (
-            average_milli(as_int(entry, "revenue_cents"), nameplate) if nameplate else 0
-        )
-        entry["energy_per_kw_milli_mwh"] = (
-            average_milli(as_int(entry, "energy_mwh"), nameplate) if nameplate else 0
-        )
+        entry["revenue_per_kw_milli_cents"] = average_milli(
+            as_int(entry, "revenue_cents"), nameplate) if nameplate else 0
+        entry["energy_per_kw_milli_mwh"] = average_milli(
+            as_int(entry, "energy_mwh"), nameplate) if nameplate else 0
         yield_rows.append(entry)
-    yield_rows.sort(
-        key=lambda r: (-as_int(r, "revenue_per_kw_milli_cents"), as_int(r, "connector_id"))
-    )
+    yield_rows.sort(key=lambda r: (-as_int(r, "revenue_per_kw_milli_cents"),
+                                   as_int(r, "connector_id")))
     return {
         "period": period_pair(yield_start, yield_end),
-        "connectors": yield_rows[:limit],
-        "connector_total": len(yield_rows),
-        "truncated": len(yield_rows) > limit,
-        "limit": limit,
+        "connectors": yield_rows[:limit], "connector_total": len(yield_rows),
+        "truncated": len(yield_rows) > limit, "limit": limit,
         "revenue_cents": sum(as_int(r, "revenue_cents") for r in yield_rows),
     }
 
 
-def day_type_mix(conn: sqlite3.Connection, daytype_start: date, daytype_end: date) -> Record:
+def day_type_mix(conn: sqlite3.Connection, daytype_start: date,
+                 daytype_end: date) -> Record:
     """Weekday against weekend completed charging, per active day.
 
     Averages divide by days that actually saw a completed session of
@@ -100,33 +86,24 @@ def day_type_mix(conn: sqlite3.Connection, daytype_start: date, daytype_end: dat
         " COALESCE(SUM(dt.idle_minutes), 0) AS idle_minutes"
         " FROM sessions dt WHERE dt.status = 'completed'"
         " AND dt.started_at >= ? AND dt.started_at < ? GROUP BY day_type",
-        daytype_bounds,
-    ).fetchall()
+        daytype_bounds).fetchall()
     total_revenue = sum(int(row["revenue_cents"]) for row in rows)
-    kinds = band_rows(
-        rows,
-        key="day_type",
-        labels=("weekday", "weekend"),
-        ints=("sessions", "active_days", "energy_mwh", "revenue_cents", "idle_minutes"),
-    )
+    kinds = band_rows(rows, key="day_type", labels=("weekday", "weekend"),
+                      ints=("sessions", "active_days", "energy_mwh", "revenue_cents",
+                          "idle_minutes"))
     for kind_entry in kinds:
         active = as_int(kind_entry, "active_days")
         kind_entry["traded"] = active > 0
         kind_entry["revenue_share_permille"] = permille_of(
-            as_int(kind_entry, "revenue_cents"), total_revenue
-        )
+            as_int(kind_entry, "revenue_cents"), total_revenue)
         kind_entry["sessions_per_active_day_milli"] = average_milli_or_zero(
-            as_int(kind_entry, "sessions"), active
-        )
-        kind_entry["revenue_per_active_day_milli_cents"] = average_milli_or_zero(
-            as_int(kind_entry, "revenue_cents"), active
-        )
+            as_int(kind_entry, "sessions"), active)
+        kind_entry["revenue_per_active_day_milli_cents"] = (
+            average_milli_or_zero(as_int(kind_entry, "revenue_cents"), active))
     return {
-        "period": period_pair(daytype_start, daytype_end),
-        "day_types": kinds,
+        "period": period_pair(daytype_start, daytype_end), "day_types": kinds,
         "sessions": sum(as_int(row, "sessions") for row in kinds),
-        "revenue_cents": total_revenue,
-        "day_type_count": len(kinds),
+        "revenue_cents": total_revenue, "day_type_count": len(kinds),
         "energy_mwh": sum(as_int(row, "energy_mwh") for row in kinds),
     }
 
@@ -151,28 +128,16 @@ def linkage_mix(conn: sqlite3.Connection, link_start: date, link_end: date) -> R
         " COALESCE(SUM(ls.energy_mwh), 0) AS energy_mwh,"
         " COALESCE(SUM(ls.amount_cents), 0) AS amount_cents"
         " FROM sessions ls WHERE ls.status = 'completed'"
-        " AND ls.ended_at >= ? AND ls.ended_at < ?",
-        link_bounds,
-    ).fetchone()
+        " AND ls.ended_at >= ? AND ls.ended_at < ?", link_bounds).fetchone()
     link_entry = typed_row(
-        link_row,
-        ints=(
-            "sessions",
-            "with_vehicle",
-            "with_reservation",
-            "with_invoice",
-            "with_external_id",
-            "with_partner",
-            "with_customer",
-            "energy_mwh",
-            "amount_cents",
-        ),
-    )
+        link_row, ints=("sessions", "with_vehicle", "with_reservation",
+                        "with_invoice", "with_external_id", "with_partner",
+                        "with_customer", "energy_mwh", "amount_cents"))
     link_sessions = as_int(link_entry, "sessions")
-    for link_flag in ("vehicle", "reservation", "invoice", "external_id", "partner", "customer"):
+    for link_flag in ("vehicle", "reservation", "invoice", "external_id",
+                      "partner", "customer"):
         link_entry[f"{link_flag}_permille"] = permille_of(
-            as_int(link_entry, f"with_{link_flag}"), link_sessions
-        )
+            as_int(link_entry, f"with_{link_flag}"), link_sessions)
     return {"period": period_pair(link_start, link_end), **link_entry}
 
 
@@ -193,24 +158,18 @@ def payer_mix(conn: sqlite3.Connection, payer_start: date, payer_end: date) -> R
         " COALESCE(SUM(spay.idle_minutes), 0) AS idle_minutes"
         " FROM sessions spay WHERE spay.status = 'completed'"
         " AND spay.ended_at >= ? AND spay.ended_at < ? GROUP BY payer",
-        payermix_bounds,
-    ).fetchall()
+        payermix_bounds).fetchall()
     payermix_total = sum(int(r["sessions"]) for r in payermix_source)
-    payermix_rows = band_rows(
-        payermix_source,
-        key="payer",
-        labels=("customer", "roaming", "unattributed"),
-        ints=("sessions", "energy_mwh", "amount_cents", "idle_minutes"),
-    )
+    payermix_rows = band_rows(payermix_source, key="payer",
+                              labels=("customer", "roaming", "unattributed"),
+                              ints=("sessions", "energy_mwh", "amount_cents", "idle_minutes"))
     for payermix_entry in payermix_rows:
         payermix_sessions = as_int(payermix_entry, "sessions")
         payermix_entry["share_permille"] = permille_of(payermix_sessions, payermix_total)
         payermix_entry["average_amount_milli_cents"] = average_milli_or_zero(
-            as_int(payermix_entry, "amount_cents"), payermix_sessions
-        )
+            as_int(payermix_entry, "amount_cents"), payermix_sessions)
     return {
-        "period": period_pair(payer_start, payer_end),
-        "payers": payermix_rows,
+        "period": period_pair(payer_start, payer_end), "payers": payermix_rows,
         "sessions": payermix_total,
     }
 
@@ -234,24 +193,19 @@ def value_bands(conn: sqlite3.Connection, value_start: date, value_end: date) ->
         " COALESCE(SUM(vs.tax_cents), 0) AS tax_cents"
         " FROM sessions vs WHERE vs.status = 'completed'"
         " AND vs.ended_at >= ? AND vs.ended_at < ? GROUP BY value_band",
-        value_bounds,
-    ).fetchall()
+        value_bounds).fetchall()
     value_total = sum(int(r["sessions"]) for r in value_source)
-    value_entries = band_rows(
-        value_source,
-        key="value_band",
-        labels=("free", "under_500", "500_to_999", "1000_to_1999", "2000_plus"),
-        ints=("sessions", "amount_cents", "energy_mwh", "tax_cents"),
-    )
+    value_entries = band_rows(value_source, key="value_band",
+                              labels=("free", "under_500", "500_to_999", "1000_to_1999",
+                                  "2000_plus"),
+                              ints=("sessions", "amount_cents", "energy_mwh", "tax_cents"))
     for value_entry in value_entries:
         value_sessions = as_int(value_entry, "sessions")
         value_entry["share_permille"] = permille_of(value_sessions, value_total)
         value_entry["average_amount_milli_cents"] = average_milli_or_zero(
-            as_int(value_entry, "amount_cents"), value_sessions
-        )
+            as_int(value_entry, "amount_cents"), value_sessions)
     return {
-        "period": period_pair(value_start, value_end),
-        "bands": value_entries,
+        "period": period_pair(value_start, value_end), "bands": value_entries,
         "sessions": value_total,
         "amount_cents": sum(as_int(r, "amount_cents") for r in value_entries),
     }

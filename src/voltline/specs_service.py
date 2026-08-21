@@ -15,49 +15,33 @@ INSPECTION_KINDS = ("electrical", "safety", "thermal", "mechanical", "compliance
 INSPECTION_STATUSES = ("scheduled", "in_progress", "passed", "failed", "waived")
 CLAIM_STATUSES = ("filed", "under_review", "approved", "rejected", "paid")
 
-SERVICE_CONTRACT = entity(
-    "service_contract",
-    "service_contracts",
+SERVICE_CONTRACT = entity("service_contract", "service_contracts",
     "A maintenance agreement covering one site's charging estate.",
-    ref_to("site"),
-    text("vendor", required=True, max_length=160),
+    ref_to("site"), text("vendor", required=True, max_length=160),
     enum("tier", CONTRACT_TIERS, required=True, indexed=True),
     status(CONTRACT_STATUSES, "draft"),
     cents("monthly_fee_cents", required=True, minimum=0),
     integer("response_hours", required=True, minimum=1, maximum=720),
-    day("starts_on", required=True, indexed=True),
-    day("ends_on", required=True),
+    day("starts_on", required=True, indexed=True), day("ends_on", required=True),
     boolean("auto_renew", default=False),
-    text("reference", unique=True, max_length=64),
-)
+    text("reference", unique=True, max_length=64))
 
-INSPECTION = entity(
-    "inspection",
-    "inspections",
+INSPECTION = entity("inspection", "inspections",
     "A scheduled examination of one charge point, scored on completion.",
-    ref_to("charge_point"),
-    enum("kind", INSPECTION_KINDS, required=True, indexed=True),
+    ref_to("charge_point"), enum("kind", INSPECTION_KINDS, required=True, indexed=True),
     status(INSPECTION_STATUSES, "scheduled"),
     day("scheduled_for", required=True, indexed=True),
     text("inspector", max_length=120),
-    integer("score", minimum=0, maximum=100, protected=True),
-    day("completed_on", protected=True),
-    text("findings", max_length=2000),
-)
+    integer("score", minimum=0, maximum=100, protected=True), day("completed_on", protected=True),
+    text("findings", max_length=2000))
 
-WARRANTY_CLAIM = entity(
-    "warranty_claim",
-    "warranty_claims",
+WARRANTY_CLAIM = entity("warranty_claim", "warranty_claims",
     "A claim against a vendor warranty for a charge point repair.",
-    ref_to("charge_point"),
-    ref_to("fault", required=False),
+    ref_to("charge_point"), ref_to("fault", required=False),
     text("vendor", required=True, max_length=160),
     day("claimed_on", required=True, indexed=True),
-    cents("amount_cents", required=True, minimum=1),
-    status(CLAIM_STATUSES, "filed"),
-    cents("paid_cents", default=0, minimum=0, protected=True),
-    day("settled_on", protected=True),
-    text("reference", unique=True, max_length=64),
-)
+    cents("amount_cents", required=True, minimum=1), status(CLAIM_STATUSES, "filed"),
+    cents("paid_cents", default=0, minimum=0, protected=True), day("settled_on", protected=True),
+    text("reference", unique=True, max_length=64))
 
 SERVICE_ENTITIES = (SERVICE_CONTRACT, INSPECTION, WARRANTY_CLAIM)

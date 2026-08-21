@@ -12,34 +12,23 @@ CARD_STATUSES = ("active", "frozen", "exhausted", "expired")
 LOAD_STATUSES = ("applied", "reversed")
 
 GIFT_CARD = entity(
-    "gift_card",
-    "gift_cards",
+    "gift_card", "gift_cards",
     "A prepaid gift card for charging.",
-    status(CARD_STATUSES, "active"),
-    text("code", required=True, max_length=64, unique=True),
+    status(CARD_STATUSES, "active"), text("code", required=True, max_length=64, unique=True),
     cents("balance_cents", default=0, minimum=0, protected=True),
-    day("issued_on", required=True, indexed=True),
-    day("expires_on", required=True, indexed=True),
-)
+    day("issued_on", required=True, indexed=True), day("expires_on", required=True, indexed=True))
 
 CARD_LOAD = entity(
-    "card_load",
-    "card_loads",
+    "card_load", "card_loads",
     "Money loaded onto a gift card.",
-    ref_to("gift_card"),
-    status(LOAD_STATUSES, "applied"),
-    cents("amount_cents", required=True, minimum=1),
-    day("loaded_on", required=True, indexed=True),
-)
+    ref_to("gift_card"), status(LOAD_STATUSES, "applied"),
+    cents("amount_cents", required=True, minimum=1), day("loaded_on", required=True, indexed=True))
 
 CARD_REDEMPTION = entity(
-    "card_redemption",
-    "card_redemptions",
+    "card_redemption", "card_redemptions",
     "Gift card balance spent on charging.",
-    ref_to("gift_card"),
-    ref_to("customer", required=False),
+    ref_to("gift_card"), ref_to("customer", required=False),
     cents("amount_cents", required=True, minimum=1),
-    day("redeemed_on", required=True, indexed=True),
-)
+    day("redeemed_on", required=True, indexed=True))
 
 GIFTCARD_ENTITIES = (GIFT_CARD, CARD_LOAD, CARD_REDEMPTION)

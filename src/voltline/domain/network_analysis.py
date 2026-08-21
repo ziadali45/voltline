@@ -34,8 +34,7 @@ def site_status_mix(conn: sqlite3.Connection) -> Record:
         " COALESCE(SUM(grid_capacity_kw), 0) AS grid_capacity_kw,"
         " COUNT(DISTINCT country_code) AS countries,"
         " COUNT(DISTINCT timezone) AS timezones"
-        " FROM sites GROUP BY status"
-    ).fetchall()
+        " FROM sites GROUP BY status").fetchall()
     estate_source = conn.execute(
         "SELECT es.status AS estate_status,"
         " COUNT(DISTINCT ep.id) AS charge_points,"
@@ -47,8 +46,7 @@ def site_status_mix(conn: sqlite3.Connection) -> Record:
         " COALESCE(SUM(ec.max_power_kw), 0) AS connector_power_kw"
         " FROM sites es LEFT JOIN charge_points ep ON ep.site_id = es.id"
         " LEFT JOIN connectors ec ON ec.charge_point_id = ep.id"
-        " GROUP BY es.status"
-    ).fetchall()
+        " GROUP BY es.status").fetchall()
     estate_by_status = {str(r["estate_status"]): r for r in estate_source}
     site_found = {str(r["site_status"]): r for r in site_source}
     site_status_rows: list[Record] = []
@@ -63,11 +61,9 @@ def site_status_mix(conn: sqlite3.Connection) -> Record:
             return int(estate[field]) if estate else 0
 
         status_entry: Record = {
-            "site_status": status_label,
-            "sites": site_value("sites"),
+            "site_status": status_label, "sites": site_value("sites"),
             "grid_capacity_kw": site_value("grid_capacity_kw"),
-            "countries": site_value("countries"),
-            "timezones": site_value("timezones"),
+            "countries": site_value("countries"), "timezones": site_value("timezones"),
             "charge_points": estate_value("charge_points"),
             "online_points": estate_value("online_points"),
             "faulted_points": estate_value("faulted_points"),
@@ -78,14 +74,13 @@ def site_status_mix(conn: sqlite3.Connection) -> Record:
         }
         status_points = as_int(status_entry, "charge_points")
         status_entry["connectors_per_point_milli"] = (
-            average_milli(as_int(status_entry, "connectors"), status_points) if status_points else 0
-        )
+            average_milli(as_int(status_entry, "connectors"), status_points)
+            if status_points else 0)
         status_entry["online_permille"] = permille_of(
-            as_int(status_entry, "online_points"), status_points
-        )
+            as_int(status_entry, "online_points"), status_points)
         status_entry["plug_power_vs_grid_permille"] = permille_of(
-            as_int(status_entry, "connector_power_kw"), as_int(status_entry, "grid_capacity_kw")
-        )
+            as_int(status_entry, "connector_power_kw"),
+            as_int(status_entry, "grid_capacity_kw"))
         site_status_rows.append(status_entry)
     return {
         "statuses": site_status_rows,
@@ -124,44 +119,28 @@ def country_footprint(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         " COALESCE(SUM(connector_power_kw), 0) AS connector_power_kw,"
         " COUNT(DISTINCT timezone) AS timezones, MAX(standards) AS max_site_standards"
         " FROM site_rollup GROUP BY country_code"
-        " ORDER BY sites DESC, connectors DESC, country_code"
-    ).fetchall()
+        " ORDER BY sites DESC, connectors DESC, country_code").fetchall()
     country_rows: list[Record] = []
     for country_row in country_source[:limit]:
         country_entry = typed_row(
-            country_row,
-            ints=(
-                "sites",
-                "active_sites",
-                "grid_capacity_kw",
-                "charge_points",
-                "online_points",
-                "connectors",
-                "connector_power_kw",
-                "timezones",
-                "max_site_standards",
-            ),
-            strs=("country_code",),
-        )
+            country_row, ints=("sites", "active_sites", "grid_capacity_kw",
+                               "charge_points", "online_points", "connectors",
+                               "connector_power_kw", "timezones", "max_site_standards"),
+            strs=("country_code",))
         country_entry["online_permille"] = permille_of(
-            as_int(country_entry, "online_points"), as_int(country_entry, "charge_points")
-        )
+            as_int(country_entry, "online_points"),
+            as_int(country_entry, "charge_points"))
         country_entry["connectors_per_site_milli"] = average_milli(
-            as_int(country_entry, "connectors"), as_int(country_entry, "sites")
-        )
+            as_int(country_entry, "connectors"), as_int(country_entry, "sites"))
         country_entry["grid_per_site_milli_kw"] = average_milli(
-            as_int(country_entry, "grid_capacity_kw"), as_int(country_entry, "sites")
-        )
+            as_int(country_entry, "grid_capacity_kw"), as_int(country_entry, "sites"))
         country_rows.append(country_entry)
     return {
-        "countries": country_rows,
-        "country_total": len(country_source),
-        "truncated": len(country_source) > limit,
-        "limit": limit,
+        "countries": country_rows, "country_total": len(country_source),
+        "truncated": len(country_source) > limit, "limit": limit,
         **totals_of(country_rows, ("sites", "connectors")),
-        "unknown_country_sites": sum(
-            as_int(r, "sites") for r in country_rows if r["country_code"] == "unknown"
-        ),
+        "unknown_country_sites": sum(as_int(r, "sites") for r in country_rows
+                                     if r["country_code"] == "unknown"),
     }
 
 
@@ -185,32 +164,20 @@ def charge_point_status_mix(conn: sqlite3.Connection) -> Record:
         " THEN pp.id END) AS heartbeat_seen"
         " FROM charge_points pp"
         " LEFT JOIN connectors pc ON pc.charge_point_id = pp.id"
-        " GROUP BY pp.status ORDER BY pp.status"
-    ).fetchall()
-    point_status_rows = band_rows(
-        point_source,
-        key="point_status",
-        labels=("online", "offline", "faulted", "maintenance", "decommissioned"),
-        ints=(
-            "charge_points",
-            "sites",
-            "connectors",
-            "connector_power_kw",
-            "available_connectors",
-            "faulted_connectors",
-            "firmware_versions",
-            "vendors",
-            "heartbeat_seen",
-        ),
-    )
+        " GROUP BY pp.status ORDER BY pp.status").fetchall()
+    point_status_rows = band_rows(point_source, key="point_status",
+                                  labels=("online", "offline", "faulted", "maintenance",
+                                      "decommissioned"),
+                                  ints=("charge_points", "sites", "connectors",
+                                      "connector_power_kw", "available_connectors",
+                                      "faulted_connectors", "firmware_versions", "vendors",
+                                      "heartbeat_seen"))
     for point_entry in point_status_rows:
         point_total = as_int(point_entry, "charge_points")
         point_entry["heartbeat_permille"] = permille_of(
-            as_int(point_entry, "heartbeat_seen"), point_total
-        )
+            as_int(point_entry, "heartbeat_seen"), point_total)
         point_entry["connectors_per_point_milli"] = average_milli_or_zero(
-            as_int(point_entry, "connectors"), point_total
-        )
+            as_int(point_entry, "connectors"), point_total)
     return {
         "statuses": point_status_rows,
         **totals_of(point_status_rows, ("charge_points", "connectors")),
@@ -240,38 +207,24 @@ def firmware_mix(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         " FROM charge_points fcp"
         " LEFT JOIN connectors fcon ON fcon.charge_point_id = fcp.id"
         " GROUP BY firmware_version"
-        " ORDER BY charge_points DESC, firmware_version"
-    ).fetchall()
+        " ORDER BY charge_points DESC, firmware_version").fetchall()
     firmware_total = sum(int(r["charge_points"]) for r in firmware_source)
     firmware_rows: list[Record] = []
     for firmware_row in firmware_source[:limit]:
         firmware_entry = typed_row(
-            firmware_row,
-            ints=(
-                "charge_points",
-                "sites",
-                "online",
-                "faulted",
-                "offline",
-                "connectors",
-                "point_power_kw",
-            ),
-            strs=("firmware_version",),
-        )
+            firmware_row, ints=("charge_points", "sites", "online", "faulted",
+                                "offline", "connectors", "point_power_kw"),
+            strs=("firmware_version",))
         firmware_points = as_int(firmware_entry, "charge_points")
         firmware_entry["share_permille"] = permille_of(firmware_points, firmware_total)
         firmware_entry["online_permille"] = permille_of(
-            as_int(firmware_entry, "online"), firmware_points
-        )
+            as_int(firmware_entry, "online"), firmware_points)
         firmware_entry["average_point_milli_kw"] = average_milli(
-            as_int(firmware_entry, "point_power_kw"), firmware_points
-        )
+            as_int(firmware_entry, "point_power_kw"), firmware_points)
         firmware_rows.append(firmware_entry)
     return {
-        "versions": firmware_rows,
-        "charge_points": firmware_total,
+        "versions": firmware_rows, "charge_points": firmware_total,
         "version_count": len(firmware_source),
-        "truncated": len(firmware_source) > limit,
-        "limit": limit,
+        "truncated": len(firmware_source) > limit, "limit": limit,
         **totals_of(firmware_rows, ("online", "faulted", "connectors")),
     }

@@ -35,37 +35,23 @@ def method_mix(conn: sqlite3.Connection, method_start: date, method_end: date) -
         " COALESCE(SUM(CASE WHEN pm.status = 'refunded' THEN pm.amount_cents END), 0)"
         " AS refunded_cents, COUNT(DISTINCT pm.customer_id) AS customers"
         " FROM payments pm WHERE pm.received_at >= ? AND pm.received_at < ?"
-        " GROUP BY pm.method",
-        method_bounds,
-    ).fetchall()
+        " GROUP BY pm.method", method_bounds).fetchall()
     completed_total = rows_sum(method_source, "completed_cents")
-    method_rows = band_rows(
-        method_source,
-        key="method",
-        labels=("card", "bank_transfer", "wallet", "cash"),
-        ints=(
-            "payments",
-            "completed_payments",
-            "completed_cents",
-            "refunded_payments",
-            "refunded_cents",
-            "customers",
-        ),
-    )
+    method_rows = band_rows(method_source, key="method",
+                            labels=("card", "bank_transfer", "wallet", "cash"),
+                            ints=("payments", "completed_payments", "completed_cents",
+                                "refunded_payments", "refunded_cents", "customers"))
     for method_entry in method_rows:
         method_done = as_int(method_entry, "completed_payments")
         method_cents = as_int(method_entry, "completed_cents")
         method_entry["net_cents"] = method_cents - as_int(method_entry, "refunded_cents")
         method_entry["average_completed_milli_cents"] = (
-            average_milli_or_zero(method_cents, method_done) if method_done else 0
-        )
+            average_milli_or_zero(method_cents, method_done) if method_done else 0)
         method_entry["share_permille"] = permille_of(method_cents, completed_total)
     return {
-        "period": period_pair(method_start, method_end),
-        "methods": method_rows,
-        **common.totals_of(
-            method_rows, ("payments", "completed_cents", "refunded_cents", "net_cents")
-        ),
+        "period": period_pair(method_start, method_end), "methods": method_rows,
+        **common.totals_of(method_rows, ("payments", "completed_cents", "refunded_cents",
+                                         "net_cents")),
         "methods_in_use": sum(1 for r in method_rows if as_int(r, "payments")),
     }
 
@@ -86,34 +72,28 @@ def status_mix(conn: sqlite3.Connection, status_start: date, status_end: date) -
         " COALESCE(SUM(ps.reference IS NOT NULL), 0) AS referenced,"
         " COALESCE(SUM(ps.invoice_id IS NOT NULL), 0) AS allocated"
         " FROM payments ps WHERE ps.received_at >= ? AND ps.received_at < ?"
-        " GROUP BY ps.status",
-        status_bounds,
-    ).fetchall()
+        " GROUP BY ps.status", status_bounds).fetchall()
     status_amount_total = rows_sum(status_source, "amount_cents")
-    status_rows = band_rows(
-        status_source,
-        key="status",
-        labels=("pending", "completed", "failed", "refunded"),
-        ints=("payments", "amount_cents", "customers", "referenced", "allocated"),
-    )
+    status_rows = band_rows(status_source, key="status",
+                            labels=("pending", "completed", "failed", "refunded"),
+                            ints=("payments", "amount_cents", "customers", "referenced",
+                                "allocated"))
     for status_entry in status_rows:
         status_count = as_int(status_entry, "payments")
         status_cents = as_int(status_entry, "amount_cents")
         status_entry["share_permille"] = permille_of(status_cents, status_amount_total)
         status_entry["referenced_permille"] = permille_of(
-            as_int(status_entry, "referenced"), status_count
-        )
+            as_int(status_entry, "referenced"), status_count)
         status_entry["average_milli_cents"] = average_milli_or_zero(status_cents, status_count)
     return {
-        "period": period_pair(status_start, status_end),
-        "statuses": status_rows,
-        **common.totals_of(status_rows, ("payments", "amount_cents", "referenced", "allocated")),
+        "period": period_pair(status_start, status_end), "statuses": status_rows,
+        **common.totals_of(status_rows, ("payments", "amount_cents", "referenced",
+                                         "allocated")),
     }
 
 
-def customer_payments(
-    conn: sqlite3.Connection, payer_start: date, payer_end: date, *, limit: int = 20
-) -> Record:
+def customer_payments(conn: sqlite3.Connection, payer_start: date,
+                      payer_end: date, *, limit: int = 20) -> Record:
     """Who actually paid in the period, quiet customers included.
 
     Ranked by net cents (completed minus refunded). Customers with
@@ -135,31 +115,27 @@ def customer_payments(
         " AND pyp.received_at >= ? AND pyp.received_at < ?"
         " GROUP BY pyc.id, pyc.name, pyc.status"
         " ORDER BY completed_cents - refunded_cents DESC, pyc.id",
-        payer_bounds,
-    ).fetchall()
+        payer_bounds).fetchall()
     payer_rows: list[Record] = []
     for payer_row in payer_source[:limit]:
         payer_entry = typed_row(
-            payer_row,
-            ints=("customer_id", "payments", "completed_cents", "refunded_cents", "methods"),
-            strs=("customer_name", "customer_status", "last_received_at"),
-        )
-        payer_entry["net_cents"] = as_int(payer_entry, "completed_cents") - as_int(
-            payer_entry, "refunded_cents"
-        )
+            payer_row, ints=("customer_id", "payments", "completed_cents",
+                             "refunded_cents", "methods"),
+            strs=("customer_name", "customer_status", "last_received_at"))
+        payer_entry["net_cents"] = (as_int(payer_entry, "completed_cents")
+                                    - as_int(payer_entry, "refunded_cents"))
         payer_rows.append(payer_entry)
     return {
-        "period": period_pair(payer_start, payer_end),
-        "customers": payer_rows,
+        "period": period_pair(payer_start, payer_end), "customers": payer_rows,
         "customer_count": len(payer_source),
         "paying_customers": sum(1 for r in payer_source if int(r["payments"])),
         "silent_customers": sum(1 for r in payer_source if not int(r["payments"])),
-        "truncated": len(payer_source) > limit,
-        "limit": limit,
+        "truncated": len(payer_source) > limit, "limit": limit,
     }
 
 
-def allocation_profile(conn: sqlite3.Connection, alloc_start: date, alloc_end: date) -> Record:
+def allocation_profile(conn: sqlite3.Connection, alloc_start: date,
+                       alloc_end: date) -> Record:
     """Completed money tied to an invoice against money on account.
 
     Unallocated payments cut the customer balance but settle no
@@ -176,16 +152,10 @@ def allocation_profile(conn: sqlite3.Connection, alloc_start: date, alloc_end: d
         " COUNT(DISTINCT pa.invoice_id) AS invoices"
         " FROM payments pa WHERE pa.status = 'completed'"
         " AND pa.received_at >= ? AND pa.received_at < ?"
-        " GROUP BY allocation",
-        alloc_bounds,
-    ).fetchall()
+        " GROUP BY allocation", alloc_bounds).fetchall()
     alloc_total = rows_sum(alloc_all, "amount_cents")
-    alloc_rows = band_rows(
-        alloc_all,
-        key="allocation",
-        labels=("allocated", "unallocated"),
-        ints=("payments", "amount_cents", "customers", "invoices"),
-    )
+    alloc_rows = band_rows(alloc_all, key="allocation", labels=("allocated", "unallocated"),
+                           ints=("payments", "amount_cents", "customers", "invoices"))
     for alloc_entry in alloc_rows:
         alloc_count = as_int(alloc_entry, "payments")
         alloc_cents = as_int(alloc_entry, "amount_cents")
@@ -195,11 +165,9 @@ def allocation_profile(conn: sqlite3.Connection, alloc_start: date, alloc_end: d
         "SELECT COUNT(*) AS payments, COALESCE(SUM(pr.amount_cents), 0) AS amount_cents"
         " FROM payments pr WHERE pr.status = 'refunded'"
         " AND pr.received_at >= ? AND pr.received_at < ?",
-        alloc_bounds,
-    ).fetchone()
+        alloc_bounds).fetchone()
     return {
-        "period": period_pair(alloc_start, alloc_end),
-        "allocations": alloc_rows,
+        "period": period_pair(alloc_start, alloc_end), "allocations": alloc_rows,
         "completed_cents": alloc_total,
         "refunded_payments": int(refunded_row["payments"]),
         "refunded_cents": int(refunded_row["amount_cents"]),

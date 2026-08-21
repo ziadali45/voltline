@@ -19,9 +19,8 @@ def test_fault_sla_report(conn: sqlite3.Connection, network: dict[str, Record]) 
     seeded_fault(conn, rid(network["charge_point"]), "C-1", "critical", morning)
     seeded_fault(conn, rid(network["charge_point"]), "H-1", "high", morning)
     seeded_fault(conn, rid(network["charge_point"]), "M-1", "medium", morning)
-    seeded_fault(
-        conn, rid(network["charge_point"]), "L-1", "low", datetime(2026, 12, 27, 8, 0, tzinfo=UTC)
-    )
+    seeded_fault(conn, rid(network["charge_point"]), "L-1", "low",
+           datetime(2026, 12, 27, 8, 0, tzinfo=UTC))
     sla_moment = datetime(2026, 12, 26, 10, 0, tzinfo=UTC)
     report = fault_insights.fault_sla_report(conn, sla_moment)
     assert report["open_faults"] == 4
@@ -39,26 +38,17 @@ def test_fault_sla_report(conn: sqlite3.Connection, network: dict[str, Record]) 
 
 def test_fault_mttr(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     critical_reported = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
-    critical = seeded_fault(
-        conn, rid(network["charge_point"]), "C-9", "critical", critical_reported
-    )
-    faults.resolve_fault(
-        conn, rid(critical), actor=ACTOR, moment=datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
-    )
+    critical = seeded_fault(conn, rid(network["charge_point"]), "C-9", "critical",
+                      critical_reported)
+    faults.resolve_fault(conn, rid(critical), actor=ACTOR,
+                         moment=datetime(2026, 12, 10, 12, 0, tzinfo=UTC))
     high = seeded_fault(conn, rid(network["charge_point"]), "H-9", "high", critical_reported)
-    faults.resolve_fault(
-        conn, rid(high), actor=ACTOR, moment=datetime(2026, 12, 10, 13, 0, tzinfo=UTC)
-    )
-    medium = seeded_fault(
-        conn,
-        rid(network["charge_point"]),
-        "M-9",
-        "medium",
-        datetime(2026, 12, 11, 10, 0, tzinfo=UTC),
-    )
-    faults.resolve_fault(
-        conn, rid(medium), actor=ACTOR, moment=datetime(2026, 12, 11, 11, 0, tzinfo=UTC)
-    )
+    faults.resolve_fault(conn, rid(high), actor=ACTOR,
+                         moment=datetime(2026, 12, 10, 13, 0, tzinfo=UTC))
+    medium = seeded_fault(conn, rid(network["charge_point"]), "M-9", "medium",
+                    datetime(2026, 12, 11, 10, 0, tzinfo=UTC))
+    faults.resolve_fault(conn, rid(medium), actor=ACTOR,
+                         moment=datetime(2026, 12, 11, 11, 0, tzinfo=UTC))
     mttr = fault_insights.fault_mttr(conn, *DEC)
     by_label = {row["severity"]: row for row in mttr["by_severity"]}
     assert mttr["resolved"] == 3
@@ -76,18 +66,13 @@ def test_fault_mttr(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
 
 def test_fault_recurrence(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     for day, severity in ((10, "medium"), (11, "high"), (12, "medium")):
-        seeded_fault(
-            conn,
-            rid(network["charge_point"]),
-            "E-42",
-            severity,
-            datetime(2026, 12, day, 9, 0, tzinfo=UTC),
-        )
-    seeded_fault(
-        conn, rid(network["charge_point"]), "E-99", "low", datetime(2026, 12, 13, 9, 0, tzinfo=UTC)
-    )
+        seeded_fault(conn, rid(network["charge_point"]), "E-42", severity,
+               datetime(2026, 12, day, 9, 0, tzinfo=UTC))
+    seeded_fault(conn, rid(network["charge_point"]), "E-99", "low",
+           datetime(2026, 12, 13, 9, 0, tzinfo=UTC))
     other_point = make(conn, "charge_point", site_id=rid(network["site"]))
-    seeded_fault(conn, rid(other_point), "E-42", "low", datetime(2026, 12, 14, 9, 0, tzinfo=UTC))
+    seeded_fault(conn, rid(other_point), "E-42", "low",
+           datetime(2026, 12, 14, 9, 0, tzinfo=UTC))
     recurrence = fault_insights.fault_recurrence(conn, *DEC)
     assert recurrence["total_faults"] == 5
     assert recurrence["recurring_groups"] == 1
@@ -106,16 +91,11 @@ def test_technician_workload(conn: sqlite3.Connection, network: dict[str, Record
     seeded_job(conn, rid(network["charge_point"]), "Replace cable", date(2027, 1, 10), "Ada", 5_000)
     seeded_job(conn, rid(network["charge_point"]), "Clean filters", date(2026, 12, 20), None, 7_000)
     seeded_job(conn, rid(network["charge_point"]), "Far future", date(2027, 2, 20), "Bea", 9_000)
-    done = seeded_job(
-        conn, rid(network["charge_point"]), "Finished", date(2026, 12, 27), "Ada", 3_000
-    )
+    done = seeded_job(conn, rid(network["charge_point"]), "Finished",
+                      date(2026, 12, 27), "Ada", 3_000)
     faults.complete_maintenance(
-        conn,
-        rid(done),
-        actor=ACTOR,
-        actual_cost_cents=3_100,
-        moment=datetime(2026, 12, 26, 9, 0, tzinfo=UTC),
-    )
+        conn, rid(done), actor=ACTOR, actual_cost_cents=3_100,
+        moment=datetime(2026, 12, 26, 9, 0, tzinfo=UTC))
     workload = maintenance_insights.technician_workload(conn, date(2026, 12, 26))
     assert workload["jobs"] == 3
     assert workload["overdue_jobs"] == 1
@@ -132,44 +112,28 @@ def test_technician_workload(conn: sqlite3.Connection, network: dict[str, Record
 
 
 def test_maintenance_cost_rollup(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    first_job = seeded_job(
-        conn, rid(network["charge_point"]), "Motor", date(2026, 12, 15), "Ada", 10_000
-    )
+    first_job = seeded_job(conn, rid(network["charge_point"]), "Motor",
+                           date(2026, 12, 15), "Ada", 10_000)
     faults.complete_maintenance(
-        conn,
-        rid(first_job),
-        actor=ACTOR,
-        actual_cost_cents=12_000,
-        moment=datetime(2026, 12, 15, 12, 0, tzinfo=UTC),
-    )
-    second_job = seeded_job(
-        conn, rid(network["charge_point"]), "Cable", date(2026, 12, 16), "Ada", 5_000
-    )
+        conn, rid(first_job), actor=ACTOR, actual_cost_cents=12_000,
+        moment=datetime(2026, 12, 15, 12, 0, tzinfo=UTC))
+    second_job = seeded_job(conn, rid(network["charge_point"]), "Cable",
+                            date(2026, 12, 16), "Ada", 5_000)
     faults.complete_maintenance(
-        conn,
-        rid(second_job),
-        actor=ACTOR,
-        actual_cost_cents=4_000,
-        moment=datetime(2026, 12, 16, 12, 0, tzinfo=UTC),
-    )
+        conn, rid(second_job), actor=ACTOR, actual_cost_cents=4_000,
+        moment=datetime(2026, 12, 16, 12, 0, tzinfo=UTC))
     cost_depot = make(conn, "site", name="Depot", code="DEPOT")
     cost_point = make(conn, "charge_point", site_id=rid(cost_depot))
-    depot_job = seeded_job(conn, rid(cost_point), "Roof", date(2026, 12, 17), "Bea", 20_000)
+    depot_job = seeded_job(conn, rid(cost_point), "Roof", date(2026, 12, 17),
+                     "Bea", 20_000)
     faults.complete_maintenance(
-        conn,
-        rid(depot_job),
-        actor=ACTOR,
-        actual_cost_cents=20_000,
-        moment=datetime(2026, 12, 17, 12, 0, tzinfo=UTC),
-    )
+        conn, rid(depot_job), actor=ACTOR, actual_cost_cents=20_000,
+        moment=datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
     rollup = maintenance_insights.maintenance_cost_rollup(conn, *DEC)
-    assert rollup["totals"] == {
-        "jobs": 3,
-        "estimated_cents": 35_000,
-        "actual_cents": 36_000,
-        "variance_cents": 1_000,
-    }
-    home = next(row for row in rollup["sites"] if row["site_code"] == network["site"]["code"])
+    assert rollup["totals"] == {"jobs": 3, "estimated_cents": 35_000,
+                                "actual_cents": 36_000, "variance_cents": 1_000}
+    home = next(row for row in rollup["sites"]
+                if row["site_code"] == network["site"]["code"])
     assert home["jobs"] == 2
     assert home["variance_cents"] == 1_000
     assert home["actual_permille_of_estimate"] == 1067
@@ -179,35 +143,20 @@ def test_maintenance_cost_rollup(conn: sqlite3.Connection, network: dict[str, Re
 
 
 def test_fault_age_buckets(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    seeded_fault(
-        conn,
-        rid(network["charge_point"]),
-        "A-1",
-        "critical",
-        datetime(2026, 12, 26, 9, 30, tzinfo=UTC),
-    )
-    seeded_fault(
-        conn, rid(network["charge_point"]), "A-2", "high", datetime(2026, 12, 26, 8, 0, tzinfo=UTC)
-    )
-    seeded_fault(
-        conn,
-        rid(network["charge_point"]),
-        "A-3",
-        "medium",
-        datetime(2026, 12, 25, 10, 0, tzinfo=UTC),
-    )
-    seeded_fault(
-        conn, rid(network["charge_point"]), "A-4", "low", datetime(2026, 12, 20, 10, 0, tzinfo=UTC)
-    )
-    seeded_fault(
-        conn, rid(network["charge_point"]), "A-5", "low", datetime(2026, 12, 27, 10, 0, tzinfo=UTC)
-    )
-    resolved = seeded_fault(
-        conn, rid(network["charge_point"]), "A-6", "high", datetime(2026, 12, 26, 9, 0, tzinfo=UTC)
-    )
-    faults.resolve_fault(
-        conn, rid(resolved), actor=ACTOR, moment=datetime(2026, 12, 26, 9, 45, tzinfo=UTC)
-    )
+    seeded_fault(conn, rid(network["charge_point"]), "A-1", "critical",
+           datetime(2026, 12, 26, 9, 30, tzinfo=UTC))
+    seeded_fault(conn, rid(network["charge_point"]), "A-2", "high",
+           datetime(2026, 12, 26, 8, 0, tzinfo=UTC))
+    seeded_fault(conn, rid(network["charge_point"]), "A-3", "medium",
+           datetime(2026, 12, 25, 10, 0, tzinfo=UTC))
+    seeded_fault(conn, rid(network["charge_point"]), "A-4", "low",
+           datetime(2026, 12, 20, 10, 0, tzinfo=UTC))
+    seeded_fault(conn, rid(network["charge_point"]), "A-5", "low",
+           datetime(2026, 12, 27, 10, 0, tzinfo=UTC))
+    resolved = seeded_fault(conn, rid(network["charge_point"]), "A-6", "high",
+                      datetime(2026, 12, 26, 9, 0, tzinfo=UTC))
+    faults.resolve_fault(conn, rid(resolved), actor=ACTOR,
+                         moment=datetime(2026, 12, 26, 9, 45, tzinfo=UTC))
     age_moment = datetime(2026, 12, 26, 10, 0, tzinfo=UTC)
     report = fault_insights.fault_age_buckets(conn, age_moment)
     by_bucket = {row["bucket"]: row for row in report["buckets"]}

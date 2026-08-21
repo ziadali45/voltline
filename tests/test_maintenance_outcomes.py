@@ -12,18 +12,14 @@ from voltline.timeutil import UTC
 
 
 def test_maintenance_scheduled_weekday(
-    conn: sqlite3.Connection, network: dict[str, Record]
-) -> None:
+        conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     mday_point = rid(network["charge_point"])
-    monday_job = seeded_job(conn, mday_point, "Monday fix", date(2026, 12, 7), "Ada", 10_000)
+    monday_job = seeded_job(conn, mday_point, "Monday fix", date(2026, 12, 7),
+                            "Ada", 10_000)
     faults.start_maintenance(conn, rid(monday_job), actor=ACTOR)
-    faults.complete_maintenance(
-        conn,
-        rid(monday_job),
-        actor=ACTOR,
-        actual_cost_cents=9_000,
-        moment=datetime(2026, 12, 7, 15, tzinfo=UTC),
-    )
+    faults.complete_maintenance(conn, rid(monday_job), actor=ACTOR,
+                                actual_cost_cents=9_000,
+                                moment=datetime(2026, 12, 7, 15, tzinfo=UTC))
     seeded_job(conn, mday_point, "Monday check", date(2026, 12, 14), "Ben", 5_000)
     seeded_job(conn, mday_point, "Saturday fix", date(2026, 12, 12), "Ada", 7_000)
     mday_report = maintenance_outcomes.scheduled_weekday(conn, *DEC)
@@ -41,22 +37,17 @@ def test_maintenance_scheduled_weekday(
 
 def test_maintenance_estimate_bands(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     acc_point = rid(network["charge_point"])
-    acc_cases = (
-        ("Under job", date(2026, 12, 7), 10_000, 7_000),
-        ("Accurate job", date(2026, 12, 8), 10_000, 11_000),
-        ("Over job", date(2026, 12, 9), 5_000, 9_000),
-        ("Unquoted job", date(2026, 12, 10), 0, 3_000),
-    )
+    acc_cases = (("Under job", date(2026, 12, 7), 10_000, 7_000),
+                 ("Accurate job", date(2026, 12, 8), 10_000, 11_000),
+                 ("Over job", date(2026, 12, 9), 5_000, 9_000),
+                 ("Unquoted job", date(2026, 12, 10), 0, 3_000))
     for acc_title, acc_day, acc_estimate, acc_actual in acc_cases:
-        acc_job = seeded_job(conn, acc_point, acc_title, acc_day, "Ada", acc_estimate)
+        acc_job = seeded_job(conn, acc_point, acc_title, acc_day, "Ada",
+                             acc_estimate)
         faults.start_maintenance(conn, rid(acc_job), actor=ACTOR)
         faults.complete_maintenance(
-            conn,
-            rid(acc_job),
-            actor=ACTOR,
-            actual_cost_cents=acc_actual,
-            moment=datetime(2026, 12, acc_day.day, 16, tzinfo=UTC),
-        )
+            conn, rid(acc_job), actor=ACTOR, actual_cost_cents=acc_actual,
+            moment=datetime(2026, 12, acc_day.day, 16, tzinfo=UTC))
     acc_report = maintenance_outcomes.estimate_accuracy(conn, *DEC)
     acc_by_band = {row["band"]: row for row in acc_report["bands"]}
     assert acc_by_band["under"]["jobs"] == 1

@@ -16,32 +16,17 @@ from voltline.store import rid
 
 def test_room_clash_and_catering(conn: sqlite3.Connection) -> None:
     booking = facilities_ops.book_room(
-        conn,
-        actor=ACTOR,
-        room="Boardroom",
-        organiser="Ops",
-        booking_on=date(2026, 12, 10),
-        attendees=12,
-    )
+        conn, actor=ACTOR, room="Boardroom", organiser="Ops",
+        booking_on=date(2026, 12, 10), attendees=12)
     with pytest.raises(StateError) as clash:
         facilities_ops.book_room(
-            conn,
-            actor=ACTOR,
-            room="Boardroom",
-            organiser="Sales",
-            booking_on=date(2026, 12, 10),
-            attendees=4,
-        )
+            conn, actor=ACTOR, room="Boardroom", organiser="Sales",
+            booking_on=date(2026, 12, 10), attendees=4)
     assert clash.value.code == "room_already_booked"
     order = facilities_ops.order_catering(
-        conn,
-        actor=ACTOR,
-        supplier="Deli",
-        covers=12,
-        cost_cents=18_000,
-        needed_on=date(2026, 12, 10),
-        room_booking_id=rid(booking),
-    )
+        conn, actor=ACTOR, supplier="Deli", covers=12,
+        cost_cents=18_000, needed_on=date(2026, 12, 10),
+        room_booking_id=rid(booking))
     facilities_ops.deliver_catering(conn, rid(order), actor=ACTOR)
     report = facilities_ops.facilities_report(conn, *DECEMBER)
     assert report["cost_per_cover_cents"] == 1500
@@ -49,18 +34,9 @@ def test_room_clash_and_catering(conn: sqlite3.Connection) -> None:
 
 def test_facilities_cli(db_path: Path) -> None:
     booking = cli_json(
-        db_path,
-        "room-booking",
-        "book",
-        "--room",
-        "Boardroom",
-        "--organiser",
-        "Ops",
-        "--booking-on",
-        "2026-12-10",
-        "--attendees",
-        "12",
-    )
+        db_path, "room-booking", "book", "--room", "Boardroom",
+        "--organiser", "Ops", "--booking-on", "2026-12-10",
+        "--attendees", "12")
     assert booking["status"] == "booked"
 
 
@@ -88,8 +64,7 @@ def test_facilities_trend_refuses_reversed_period(conn: sqlite3.Connection) -> N
 
 def test_facilities_trend_cli(db_path: Path) -> None:
     facilities_trend_code, facilities_trend_payload, facilities_trend_err = run_json(
-        db_path, "room-booking", "trend", "--from", "2026-12-01", "--to", "2026-12-31"
-    )
+        db_path, "room-booking", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
     assert facilities_trend_code == 0, facilities_trend_err
     assert isinstance(facilities_trend_payload, dict)
     assert facilities_trend_payload["period_days"] == 31

@@ -12,9 +12,8 @@ from voltline.store import Record
 from voltline.timeutil import period_bounds
 
 
-def maintenance_schedule_plan(
-    conn: sqlite3.Connection, today: date, horizon_days: int = 14
-) -> Record:
+def maintenance_schedule_plan(conn: sqlite3.Connection, today: date,
+                              horizon_days: int = 14) -> Record:
     """Open maintenance jobs by urgency, technician and day.
 
     Buckets are in-progress, overdue, due within the horizon and
@@ -22,7 +21,8 @@ def maintenance_schedule_plan(
     and blocking faults with no job, are listed as uncovered.
     """
     if horizon_days not in range(91):
-        raise ValidationError("schedule horizon must be 0 to 90 days", code="bad_horizon")
+        raise ValidationError(
+            "schedule horizon must be 0 to 90 days", code="bad_horizon")
     plan_horizon_end = today + timedelta(days=horizon_days)
     job_rows = conn.execute(
         "SELECT job.id AS job_id, job.title AS title, job.status AS status,"
@@ -33,12 +33,10 @@ def maintenance_schedule_plan(
         " JOIN charge_points unit ON unit.id = job.charge_point_id"
         " JOIN sites depot ON depot.id = unit.site_id"
         " WHERE job.status IN ('scheduled', 'in_progress')"
-        " ORDER BY job.scheduled_for, job.id"
-    ).fetchall()
-    plan_buckets: dict[str, Record] = {
-        label: {"bucket": label, "jobs": 0, "estimated_cost_cents": 0}
-        for label in ("in_progress", "overdue", "due_within_horizon", "later")
-    }
+        " ORDER BY job.scheduled_for, job.id").fetchall()
+    plan_buckets: dict[str, Record] = {label: {
+        "bucket": label, "jobs": 0, "estimated_cost_cents": 0}
+        for label in ("in_progress", "overdue", "due_within_horizon", "later")}
     technicians: dict[str, Record] = {}
     days: dict[str, Record] = {}
     jobs: list[Record] = []
@@ -61,61 +59,47 @@ def maintenance_schedule_plan(
         bump(bucket, "jobs")
         add_estimate(bucket, int(row["estimated_cost_cents"]))
         technician = str(row["technician"] or "unassigned")
-        tech_entry = technicians.setdefault(
-            technician,
-            {"technician": technician, "jobs": 0, "overdue": 0, "estimated_cost_cents": 0},
-        )
+        tech_entry = technicians.setdefault(technician, {
+            "technician": technician, "jobs": 0, "overdue": 0,
+            "estimated_cost_cents": 0})
         bump(tech_entry, "jobs")
         add_estimate(tech_entry, int(row["estimated_cost_cents"]))
         if bucket_label == "overdue":
             bump(tech_entry, "overdue")
         if bucket_label in ("overdue", "due_within_horizon", "in_progress"):
-            day_entry = days.setdefault(
-                scheduled, {"date": scheduled, "jobs": 0, "estimated_cost_cents": 0}
-            )
+            day_entry = days.setdefault(scheduled, {
+                "date": scheduled, "jobs": 0, "estimated_cost_cents": 0})
             bump(day_entry, "jobs")
             add_estimate(day_entry, int(row["estimated_cost_cents"]))
         jobs.append({**dict(row), "bucket": bucket_label})
-    uncovered_units = [
-        dict(row)
-        for row in conn.execute(
-            "SELECT unit.id AS charge_point_id, unit.serial AS serial,"
-            " unit.status AS status, depot.code AS site_code"
-            " FROM charge_points unit JOIN sites depot ON depot.id = unit.site_id"
-            " WHERE unit.status IN ('maintenance', 'faulted')"
-            " AND NOT EXISTS (SELECT 1 FROM maintenance_jobs open_job"
-            "   WHERE open_job.charge_point_id = unit.id"
-            "   AND open_job.status IN ('scheduled', 'in_progress'))"
-            " ORDER BY unit.id"
-        ).fetchall()
-    ]
-    uncovered_faults = [
-        dict(row)
-        for row in conn.execute(
-            "SELECT fault.id AS fault_id, fault.code AS code,"
-            " fault.severity AS severity, fault.status AS status,"
-            " unit.serial AS serial FROM faults fault"
-            " JOIN charge_points unit ON unit.id = fault.charge_point_id"
-            " WHERE fault.severity IN ('high', 'critical')"
-            " AND fault.status IN ('open', 'acknowledged', 'in_progress')"
-            " AND NOT EXISTS (SELECT 1 FROM maintenance_jobs linked"
-            "   WHERE linked.fault_id = fault.id"
-            "   AND linked.status IN ('scheduled', 'in_progress'))"
-            " ORDER BY fault.id"
-        ).fetchall()
-    ]
+    uncovered_units = [dict(row) for row in conn.execute(
+        "SELECT unit.id AS charge_point_id, unit.serial AS serial,"
+        " unit.status AS status, depot.code AS site_code"
+        " FROM charge_points unit JOIN sites depot ON depot.id = unit.site_id"
+        " WHERE unit.status IN ('maintenance', 'faulted')"
+        " AND NOT EXISTS (SELECT 1 FROM maintenance_jobs open_job"
+        "   WHERE open_job.charge_point_id = unit.id"
+        "   AND open_job.status IN ('scheduled', 'in_progress'))"
+        " ORDER BY unit.id").fetchall()]
+    uncovered_faults = [dict(row) for row in conn.execute(
+        "SELECT fault.id AS fault_id, fault.code AS code,"
+        " fault.severity AS severity, fault.status AS status,"
+        " unit.serial AS serial FROM faults fault"
+        " JOIN charge_points unit ON unit.id = fault.charge_point_id"
+        " WHERE fault.severity IN ('high', 'critical')"
+        " AND fault.status IN ('open', 'acknowledged', 'in_progress')"
+        " AND NOT EXISTS (SELECT 1 FROM maintenance_jobs linked"
+        "   WHERE linked.fault_id = fault.id"
+        "   AND linked.status IN ('scheduled', 'in_progress'))"
+        " ORDER BY fault.id").fetchall()]
     return {
-        "horizon_days": horizon_days,
-        "horizon_end": plan_horizon_end.isoformat(),
-        "as_of": today.isoformat(),
-        "open_jobs": len(jobs),
-        "buckets": [
-            plan_buckets[name] for name in ("in_progress", "overdue", "due_within_horizon", "later")
-        ],
+        "horizon_days": horizon_days, "horizon_end": plan_horizon_end.isoformat(),
+        "as_of": today.isoformat(), "open_jobs": len(jobs),
+        "buckets": [plan_buckets[name] for name in
+                    ("in_progress", "overdue", "due_within_horizon", "later")],
         "jobs": jobs,
-        "estimated_cost_cents": sum(
-            as_int(bucket, "estimated_cost_cents") for bucket in plan_buckets.values()
-        ),
+        "estimated_cost_cents": sum(as_int(bucket, "estimated_cost_cents")
+                                    for bucket in plan_buckets.values()),
         "by_technician": [technicians[name] for name in sorted(technicians)],
         "by_day": [days[day] for day in sorted(days)],
         "uncovered_charge_points": uncovered_units,
@@ -123,9 +107,8 @@ def maintenance_schedule_plan(
     }
 
 
-def site_expansion_ranking(
-    conn: sqlite3.Connection, expansion_start: date, expansion_end: date
-) -> Record:
+def site_expansion_ranking(conn: sqlite3.Connection, expansion_start: date,
+                           expansion_end: date) -> Record:
     """Sites ranked by completed sessions per connector in a period.
 
     Recommendation is a stated planning heuristic: expand at ten or
@@ -173,9 +156,7 @@ def site_expansion_ranking(
         " LEFT JOIN connector_agg ON connector_agg.site_id = depot.id"
         " LEFT JOIN session_agg ON session_agg.site_id = depot.id"
         " LEFT JOIN fault_agg ON fault_agg.site_id = depot.id"
-        " ORDER BY depot.id",
-        (*expansion_bounds, *expansion_bounds),
-    ).fetchall()
+        " ORDER BY depot.id", (*expansion_bounds, *expansion_bounds)).fetchall()
     sites: list[Record] = []
     for row in rows:
         connectors = int(row["connectors"])
@@ -194,42 +175,29 @@ def site_expansion_ranking(
             recommendation = "hold"
         energy_per_connector = round_ratio(int(row["energy_mwh"]), connectors) if connectors else 0
         faults_per_connector = average_milli(int(row["faults"]), connectors) if connectors else 0
-        sites.append(
-            {
-                "site_id": row["site_id"],
-                "site_code": row["site_code"],
-                "site_name": row["site_name"],
-                "status": row["status"],
-                "grid_capacity_kw": grid,
-                "installed_kw": installed,
-                "grid_headroom_kw": grid_headroom,
-                "installed_permille_of_grid": (round_ratio(installed * 1000, grid) if grid else 0),
-                "connectors": connectors,
-                "available_connectors": int(row["available_connectors"]),
-                "sessions": sessions,
-                "energy_mwh": int(row["energy_mwh"]),
-                "revenue_cents": int(row["revenue_cents"]),
-                "faults": int(row["faults"]),
-                "sessions_per_connector_milli": per_connector,
-                "energy_per_connector_mwh": energy_per_connector,
-                "faults_per_connector_milli": faults_per_connector,
-                "recommendation": recommendation,
-            }
-        )
-    sites.sort(
-        key=lambda entry: (
-            -as_int(entry, "sessions_per_connector_milli"),
-            -as_int(entry, "energy_per_connector_mwh"),
-            -as_int(entry, "grid_headroom_kw"),
-            as_int(entry, "site_id"),
-        )
-    )
+        sites.append({
+            "site_id": row["site_id"], "site_code": row["site_code"],
+            "site_name": row["site_name"],
+            "status": row["status"], "grid_capacity_kw": grid, "installed_kw": installed,
+            "grid_headroom_kw": grid_headroom,
+            "installed_permille_of_grid": (round_ratio(installed * 1000, grid)
+                                           if grid else 0),
+            "connectors": connectors,
+            "available_connectors": int(row["available_connectors"]),
+            "sessions": sessions, "energy_mwh": int(row["energy_mwh"]),
+            "revenue_cents": int(row["revenue_cents"]), "faults": int(row["faults"]),
+            "sessions_per_connector_milli": per_connector,
+            "energy_per_connector_mwh": energy_per_connector,
+            "faults_per_connector_milli": faults_per_connector,
+            "recommendation": recommendation})
+    sites.sort(key=lambda entry: (-as_int(entry, "sessions_per_connector_milli"),
+                                  -as_int(entry, "energy_per_connector_mwh"),
+                                  -as_int(entry, "grid_headroom_kw"),
+                                  as_int(entry, "site_id")))
     return {
-        "period": period_pair(expansion_start, expansion_end),
-        "sites": sites,
+        "period": period_pair(expansion_start, expansion_end), "sites": sites,
         "site_count": len(sites),
-        "expand_candidates": [
-            entry["site_code"] for entry in sites if entry["recommendation"] == "expand"
-        ],
+        "expand_candidates": [entry["site_code"] for entry in sites
+                              if entry["recommendation"] == "expand"],
         "heuristic": "expand >=10 sessions/connector with headroom; watch >=5",
     }

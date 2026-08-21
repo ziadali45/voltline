@@ -16,9 +16,8 @@ from voltline.store import Record
 from voltline.timeutil import period_bounds
 
 
-def partner_scorecard(
-    conn: sqlite3.Connection, partner_id: int, period_start: date, period_end: date
-) -> Record:
+def partner_scorecard(conn: sqlite3.Connection, partner_id: int,
+                      period_start: date, period_end: date) -> Record:
     """One partner's period: outcomes, money, share of network gross.
 
     Counted by start date; money/energy count completed sessions only,
@@ -42,42 +41,34 @@ def partner_scorecard(
         " MIN(started_at) AS first_started, MAX(started_at) AS last_started"
         " FROM sessions WHERE roaming_partner_id = ?"
         " AND started_at >= ? AND started_at < ?",
-        (partner_id, *started_bounds),
-    ).fetchone()
+        (partner_id, *started_bounds)).fetchone()
     sites = conn.execute(
         "SELECT COUNT(DISTINCT cp.site_id) AS sites FROM sessions s"
         " JOIN connectors c ON c.id = s.connector_id JOIN charge_points cp"
         " ON cp.id = c.charge_point_id WHERE s.roaming_partner_id = ?"
         " AND s.started_at >= ? AND s.started_at < ?",
-        (partner_id, *started_bounds),
-    ).fetchone()
+        (partner_id, *started_bounds)).fetchone()
     network = conn.execute(
         "SELECT COALESCE(SUM(amount_cents), 0) AS gross FROM sessions"
         " WHERE status = 'completed' AND started_at >= ? AND started_at < ?",
-        started_bounds,
-    ).fetchone()
+        started_bounds).fetchone()
     gross, done = int(row["gross"]), int(row["completed"])
     bps = as_int(subject, "commission_bps")
     commission = bps_of(gross, bps)
     network_gross = int(network["gross"])
     return {
-        "roaming_partner_id": partner_id,
-        "partner_code": subject["code"],
+        "roaming_partner_id": partner_id, "partner_code": subject["code"],
         "partner_status": subject["status"],
-        "period": period_pair(period_start, period_end),
-        "completed": done,
+        "period": period_pair(period_start, period_end), "completed": done,
         "sessions_started": int(row["total"]),
-        "active": int(row["active"]),
-        "faulted": int(row["faulted"]),
-        "cancelled": int(row["cancelled"]),
-        "energy_mwh": int(row["energy"]),
+        "active": int(row["active"]), "faulted": int(row["faulted"]),
+        "cancelled": int(row["cancelled"]), "energy_mwh": int(row["energy"]),
         "tax_cents": int(row["tax"]),
-        "commission_bps": bps,
-        "commission_cents": commission,
-        "net_cents": gross - commission,
-        "gross_cents": gross,
+        "commission_bps": bps, "commission_cents": commission,
+        "net_cents": gross - commission, "gross_cents": gross,
         "average_amount_milli_cents": average_milli(gross, done) if done else 0,
-        "average_energy_milli_mwh": (average_milli(int(row["energy"]), done) if done else 0),
+        "average_energy_milli_mwh": (
+            average_milli(int(row["energy"]), done) if done else 0),
         "network_gross_cents": network_gross,
         "share_of_network_permille": permille_of(gross, network_gross),
         "connectors_used": int(row["connectors"]),
@@ -87,9 +78,9 @@ def partner_scorecard(
     }
 
 
-def simulate_commission(
-    conn: sqlite3.Connection, partner_id: int, start: date, end: date, commission_bps: int
-) -> Record:
+def simulate_commission(conn: sqlite3.Connection, partner_id: int,
+                        start: date, end: date,
+                        commission_bps: int) -> Record:
     """What a period would settle at under a different commission.
 
     The alternative rate is validated as basis points (0..10000) and
@@ -101,10 +92,8 @@ def simulate_commission(
     simulated = bps_of(gross, commission_bps)
     current = as_int(projected, "commission_cents")
     return {
-        "roaming_partner_id": partner_id,
-        "period": period_pair(start, end),
-        "session_count": as_int(projected, "session_count"),
-        "gross_cents": gross,
+        "roaming_partner_id": partner_id, "period": period_pair(start, end),
+        "session_count": as_int(projected, "session_count"), "gross_cents": gross,
         "energy_mwh": as_int(projected, "energy_mwh"),
         "current_bps": as_int(projected, "commission_bps"),
         "current_commission_cents": current,
@@ -118,8 +107,7 @@ def simulate_commission(
 
 
 def partner_site_mix(
-    conn: sqlite3.Connection, partner_id: int, period_start: date, period_end: date
-) -> Record:
+        conn: sqlite3.Connection, partner_id: int, period_start: date, period_end: date) -> Record:
     """Where a partner's completed charging happened, site by site.
 
     Shares are permille of the partner's own period gross, rounded
@@ -127,36 +115,30 @@ def partner_site_mix(
     period do not appear.
     """
     host = load(conn, "roaming_partner", partner_id)
-    site_rows = [
-        dict(row)
-        for row in conn.execute(
-            "SELECT si.id AS site_id, si.code AS site_code, si.name AS site_name,"
-            " COUNT(s.id) AS sessions, COALESCE(SUM(s.energy_mwh), 0) AS energy_mwh,"
-            " COALESCE(SUM(s.amount_cents), 0) AS gross_cents,"
-            " COALESCE(SUM(s.tax_cents), 0) AS tax_cents,"
-            " COUNT(DISTINCT s.connector_id) AS connectors,"
-            " MIN(s.ended_at) AS first_ended_at, MAX(s.ended_at) AS last_ended_at"
-            " FROM sessions s JOIN connectors c ON c.id = s.connector_id"
-            " JOIN charge_points point ON point.id = c.charge_point_id"
-            " JOIN sites si ON si.id = point.site_id WHERE s.status = 'completed'"
-            " AND s.roaming_partner_id = ? AND s.ended_at >= ?"
-            " AND s.ended_at < ? GROUP BY si.id, si.code, si.name"
-            " ORDER BY gross_cents DESC, si.id",
-            (partner_id, *period_bounds(period_start, period_end)),
-        ).fetchall()
-    ]
+    site_rows = [dict(row) for row in conn.execute(
+        "SELECT si.id AS site_id, si.code AS site_code, si.name AS site_name,"
+        " COUNT(s.id) AS sessions, COALESCE(SUM(s.energy_mwh), 0) AS energy_mwh,"
+        " COALESCE(SUM(s.amount_cents), 0) AS gross_cents,"
+        " COALESCE(SUM(s.tax_cents), 0) AS tax_cents,"
+        " COUNT(DISTINCT s.connector_id) AS connectors,"
+        " MIN(s.ended_at) AS first_ended_at, MAX(s.ended_at) AS last_ended_at"
+        " FROM sessions s JOIN connectors c ON c.id = s.connector_id"
+        " JOIN charge_points point ON point.id = c.charge_point_id"
+        " JOIN sites si ON si.id = point.site_id WHERE s.status = 'completed'"
+        " AND s.roaming_partner_id = ? AND s.ended_at >= ?"
+        " AND s.ended_at < ? GROUP BY si.id, si.code, si.name"
+        " ORDER BY gross_cents DESC, si.id",
+        (partner_id, *period_bounds(period_start, period_end))).fetchall()]
     total_gross = sum(as_int(row, "gross_cents") for row in site_rows)
     for site_row in site_rows:
         site_sessions = as_int(site_row, "sessions")
-        site_row["share_permille"] = permille_of(as_int(site_row, "gross_cents"), total_gross)
+        site_row["share_permille"] = permille_of(
+            as_int(site_row, "gross_cents"), total_gross)
         site_row["average_amount_milli_cents"] = average_milli(
-            as_int(site_row, "gross_cents"), site_sessions
-        )
+            as_int(site_row, "gross_cents"), site_sessions)
     return {
-        "roaming_partner_id": partner_id,
-        "partner_code": host["code"],
-        "period": period_pair(period_start, period_end),
-        "sites": site_rows,
+        "roaming_partner_id": partner_id, "partner_code": host["code"],
+        "period": period_pair(period_start, period_end), "sites": site_rows,
         **totals_of(site_rows, ("sessions", "energy_mwh")),
         "gross_cents": total_gross,
     }

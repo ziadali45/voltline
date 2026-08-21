@@ -12,16 +12,9 @@ maintenance_job_status_split = declare_report("maintenance_job", ("column", "sta
 
 maintenance_job_technician_split = declare_report("maintenance_job", ("column", "technician"))
 
-maintenance_job_estimated_cost_cents_band_split = declare_report(
-    "maintenance_job",
-    (
-        "band",
-        "estimated_cost_cents",
-        ((10000, "under_10000c"), (50000, "10000_to_49999c")),
-        "50000_plus_c",
-    ),
-)
+maintenance_job_estimated_cost_cents_band_split = declare_report("maintenance_job",
+    ("band", "estimated_cost_cents", ((10000, "under_10000c"),
+     (50000, "10000_to_49999c")), "50000_plus_c"))
 
-maintenance_job_charge_point_status_split = declare_report(
-    "maintenance_job", ("joined", "charge_point", "status")
-)
+maintenance_job_charge_point_status_split = declare_report("maintenance_job",
+    ("joined", "charge_point", "status"))

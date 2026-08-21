@@ -40,31 +40,26 @@ def cap_depth(conn: sqlite3.Connection, depth_start: date, depth_end: date) -> R
         " COALESCE(SUM(de.cap_kw), 0) AS cap_kw_total"
         " FROM load_events de JOIN sites ds ON ds.id = de.site_id"
         " WHERE de.starts_at >= ? AND de.starts_at < ? GROUP BY depth_band",
-        depth_bounds,
-    ).fetchall()
+        depth_bounds).fetchall()
     depth_total = rows_sum(depth_source, "events")
-    depth_rows = band_rows(
-        depth_source,
-        key="depth_band",
-        labels=("under_25", "25_to_49", "50_to_74", "75_to_99", "at_grid"),
-        ints=("events", "sites", "capped_minutes", "cap_kw_total"),
-    )
+    depth_rows = band_rows(depth_source, key="depth_band",
+                           labels=("under_25", "25_to_49", "50_to_74", "75_to_99", "at_grid"),
+                           ints=("events", "sites", "capped_minutes", "cap_kw_total"))
     for depth_entry in depth_rows:
         depth_events = as_int(depth_entry, "events")
         depth_entry["share_permille"] = permille_of(depth_events, depth_total)
         depth_entry["average_cap_milli_kw"] = average_milli_or_zero(
-            as_int(depth_entry, "cap_kw_total"), depth_events
-        )
+            as_int(depth_entry, "cap_kw_total"), depth_events)
         del depth_entry["cap_kw_total"]
     return {
-        "period": period_pair(depth_start, depth_end),
-        "bands": depth_rows,
+        "period": period_pair(depth_start, depth_end), "bands": depth_rows,
         "events": depth_total,
         "deep_events": sum(as_int(r, "events") for r in depth_rows[:2]),
     }
 
 
-def weekday_profile(conn: sqlite3.Connection, wday_start: date, wday_end: date) -> Record:
+def weekday_profile(conn: sqlite3.Connection, wday_start: date,
+                    wday_end: date) -> Record:
     """Load events by start weekday, quiet days kept at zero.
 
     Weekday caps are a grid-management pattern; weekend caps are
@@ -80,31 +75,27 @@ def weekday_profile(conn: sqlite3.Connection, wday_start: date, wday_end: date) 
         " COALESCE(SUM(we.cap_kw), 0) AS cap_kw_total,"
         " COALESCE(SUM(we.reason = 'emergency'), 0) AS emergency_events"
         " FROM load_events we WHERE we.starts_at >= ? AND we.starts_at < ?"
-        " GROUP BY weekday",
-        wday_bounds,
-    ).fetchall()
+        " GROUP BY weekday", wday_bounds).fetchall()
     wday_total = rows_sum(wday_source, "events")
-    wday_rows = weekday_rows(
-        wday_source, ints=("events", "sites", "capped_minutes", "cap_kw_total", "emergency_events")
-    )
+    wday_rows = weekday_rows(wday_source,
+                             ints=("events", "sites", "capped_minutes", "cap_kw_total",
+                                 "emergency_events"))
     for wday_entry in wday_rows:
         wday_events = as_int(wday_entry, "events")
         wday_entry["share_permille"] = permille_of(wday_events, wday_total)
         wday_entry["average_cap_milli_kw"] = average_milli_or_zero(
-            as_int(wday_entry, "cap_kw_total"), wday_events
-        )
+            as_int(wday_entry, "cap_kw_total"), wday_events)
         del wday_entry["cap_kw_total"]
     busiest = max(wday_rows, key=lambda r: as_int(r, "events"))
     return {
-        "period": period_pair(wday_start, wday_end),
-        "weekdays": wday_rows,
-        "events": wday_total,
-        "busiest_weekday": busiest["weekday"],
+        "period": period_pair(wday_start, wday_end), "weekdays": wday_rows,
+        "events": wday_total, "busiest_weekday": busiest["weekday"],
         "weekend_events": as_int(wday_rows[5], "events") + as_int(wday_rows[6], "events"),
     }
 
 
-def event_duration_bands(conn: sqlite3.Connection, dur_start: date, dur_end: date) -> Record:
+def event_duration_bands(conn: sqlite3.Connection, dur_start: date,
+                         dur_end: date) -> Record:
     """Load events by window length, cap weight beside duration.
 
     A one-hour cap and a three-day cap are different grid
@@ -128,26 +119,20 @@ def event_duration_bands(conn: sqlite3.Connection, dur_start: date, dur_end: dat
         " le.status IN ('scheduled', 'active') AS dur_open"
         " FROM load_events le"
         " WHERE le.starts_at >= ? AND le.starts_at < ?)"
-        " GROUP BY band",
-        dur_bounds,
-    ).fetchall()
+        " GROUP BY band", dur_bounds).fetchall()
     dur_total = rows_sum(dur_source, "events")
-    dur_rows = band_rows(
-        dur_source,
-        key="band",
-        labels=("short", "standard", "long", "extended"),
-        ints=("events", "sites", "cap_total_kw", "min_cap_kw", "duration_minutes", "open_events"),
-    )
+    dur_rows = band_rows(dur_source, key="band",
+                         labels=("short", "standard", "long", "extended"),
+                         ints=("events", "sites", "cap_total_kw", "min_cap_kw",
+                             "duration_minutes", "open_events"))
     for dur_entry in dur_rows:
         dur_count = as_int(dur_entry, "events")
         dur_entry["share_permille"] = permille_of(dur_count, dur_total)
         dur_entry["average_cap_milli_kw"] = average_milli_or_zero(
-            as_int(dur_entry, "cap_total_kw"), dur_count
-        )
+            as_int(dur_entry, "cap_total_kw"), dur_count)
         del dur_entry["cap_total_kw"]
     return {
-        "period": period_pair(dur_start, dur_end),
-        "bands": dur_rows,
+        "period": period_pair(dur_start, dur_end), "bands": dur_rows,
         "events": dur_total,
         **totals_of(dur_rows, ("duration_minutes", "open_events")),
     }

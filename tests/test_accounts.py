@@ -22,11 +22,8 @@ def test_issue_shows_secret_once_and_stores_hash_only(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     issued = accounts.issue_api_key(
-        conn,
-        actor=ACTOR,
-        label="fleet-app",
-        customer_id=rid(network["customer"]),
-        scopes=("read", "charge"),
+        conn, actor=ACTOR, label="fleet-app",
+        customer_id=rid(network["customer"]), scopes=("read", "charge"),
     )
     secret = str(issued["secret"])
     assert secret.startswith("vlk_")
@@ -49,10 +46,7 @@ def test_verify_scopes_expiry_and_revoke(
     conn: sqlite3.Connection, network: dict[str, Record]
 ) -> None:
     issued = accounts.issue_api_key(
-        conn,
-        actor=ACTOR,
-        label="app",
-        scopes=("read",),
+        conn, actor=ACTOR, label="app", scopes=("read",),
         expires_at=NOW + timedelta(days=1),
     )
     secret = str(issued["secret"])
@@ -60,13 +54,10 @@ def test_verify_scopes_expiry_and_revoke(
     assert verdict["valid"] is True
     assert verdict["scopes"] == ["read"]
     denied = accounts.verify_api_key(conn, secret, required_scope="admin", moment=NOW)
-    assert denied == {
-        "valid": False,
-        "reason": "missing_scope",
-        "api_key_id": issued["id"],
-        "scopes": ["read"],
-    }
-    expired = accounts.verify_api_key(conn, secret, moment=NOW + timedelta(days=2))
+    assert denied == {"valid": False, "reason": "missing_scope",
+                      "api_key_id": issued["id"], "scopes": ["read"]}
+    expired = accounts.verify_api_key(
+        conn, secret, moment=NOW + timedelta(days=2))
     assert expired["reason"] == "key_expired"
     assert accounts.verify_api_key(conn, "vlk_wrong", moment=NOW)["valid"] is False
     accounts.revoke_api_key(conn, rid(issued), actor=ACTOR)
@@ -79,8 +70,7 @@ def test_verify_scopes_expiry_and_revoke(
 def test_admin_scope_implies_others(conn: sqlite3.Connection) -> None:
     issued = accounts.issue_api_key(conn, actor=ACTOR, label="ops", scopes=("admin",))
     verdict = accounts.verify_api_key(
-        conn, str(issued["secret"]), required_scope="charge", moment=NOW
-    )
+        conn, str(issued["secret"]), required_scope="charge", moment=NOW)
     assert verdict["valid"] is True
 
 
@@ -91,12 +81,15 @@ def test_issue_validation(conn: sqlite3.Connection, network: dict[str, Record]) 
         accounts.issue_api_key(conn, actor=ACTOR, label="x", scopes=())
     suspended = make(conn, "customer", status="suspended")
     with pytest.raises(StateError):
-        accounts.issue_api_key(conn, actor=ACTOR, label="x", customer_id=rid(suspended))
+        accounts.issue_api_key(conn, actor=ACTOR, label="x",
+                               customer_id=rid(suspended))
 
 
 def test_expire_sweep(conn: sqlite3.Connection) -> None:
-    accounts.issue_api_key(conn, actor=ACTOR, label="old", expires_at=NOW - timedelta(hours=1))
-    accounts.issue_api_key(conn, actor=ACTOR, label="fresh", expires_at=NOW + timedelta(days=1))
+    accounts.issue_api_key(conn, actor=ACTOR, label="old",
+                           expires_at=NOW - timedelta(hours=1))
+    accounts.issue_api_key(conn, actor=ACTOR, label="fresh",
+                           expires_at=NOW + timedelta(days=1))
     accounts.issue_api_key(conn, actor=ACTOR, label="forever")
     result = accounts.expire_api_keys(conn, actor=ACTOR, moment=NOW)
     assert result["expired"] == 1
@@ -122,4 +115,7 @@ def test_close_refused_with_active_session(
 ) -> None:
     start_session(conn, network, start_meter_mwh=0, started_at=NOW)
     with pytest.raises(ConflictError):
-        accounts.set_customer_status(conn, rid(network["customer"]), "closed", actor=ACTOR)
+        accounts.set_customer_status(
+            conn, rid(network["customer"]), "closed", actor=ACTOR)
+
+

@@ -38,16 +38,12 @@ def invoice_aging(conn: sqlite3.Connection, today: date) -> Record:
         " COALESCE(SUM(paid_cents), 0) AS paid_cents, MIN(due_on) AS oldest_due_on"
         " FROM invoices WHERE status IN ('issued', 'overdue')"
         " GROUP BY bucket",
-        (stamp, stamp, stamp, stamp),
-    ).fetchall()
-    buckets = band_rows(
-        rows,
-        key="bucket",
-        labels=_AGING_ORDER,
-        ints=("invoices", "outstanding_cents", "total_cents", "paid_cents"),
-        texts=("oldest_due_on",),
-    )
-    overdue = [row for row in buckets if row["bucket"] not in ("current", "no_due_date")]
+        (stamp, stamp, stamp, stamp)).fetchall()
+    buckets = band_rows(rows, key="bucket", labels=_AGING_ORDER,
+                        ints=("invoices", "outstanding_cents", "total_cents", "paid_cents"),
+                        texts=("oldest_due_on",))
+    overdue = [row for row in buckets
+               if row["bucket"] not in ("current", "no_due_date")]
     return {
         "as_of": stamp,
         "open_invoices": sum(as_int(row, "invoices") for row in buckets),
@@ -58,9 +54,8 @@ def invoice_aging(conn: sqlite3.Connection, today: date) -> Record:
     }
 
 
-def payment_allocation_preview(
-    conn: sqlite3.Connection, customer_id: int, amount_cents: int
-) -> Record:
+def payment_allocation_preview(conn: sqlite3.Connection, customer_id: int,
+                               amount_cents: int) -> Record:
     """How a payment would spread over open invoices, oldest due first.
 
     Read-only: balances and paid amounts do not move. Any amount left
@@ -74,38 +69,31 @@ def payment_allocation_preview(
         " total_cents - paid_cents AS outstanding_cents FROM invoices"
         " WHERE customer_id = ? AND status IN ('issued', 'overdue')"
         " AND paid_cents < total_cents"
-        " ORDER BY due_on IS NULL, due_on, id",
-        (customer_id,),
-    ).fetchall()
+        " ORDER BY due_on IS NULL, due_on, id", (customer_id,)).fetchall()
     remaining = amount_cents
     allocations = []
     for row in rows:
         owed = int(row["outstanding_cents"])
         allocated = min(owed, remaining)
         remaining -= allocated
-        allocations.append(
-            {
-                "invoice_id": int(row["id"]),
-                "due_on": row["due_on"],
-                "outstanding_cents": owed,
-                "allocated_cents": allocated,
-                "remaining_cents": owed - allocated,
-                "would_close": allocated == owed,
-            }
-        )
+        allocations.append({
+            "invoice_id": int(row["id"]), "due_on": row["due_on"],
+            "outstanding_cents": owed, "allocated_cents": allocated,
+            "remaining_cents": owed - allocated,
+            "would_close": allocated == owed})
     return {
-        "customer_id": customer_id,
-        "customer_name": payer["name"],
-        "amount_cents": amount_cents,
-        "allocations": allocations,
+        "customer_id": customer_id, "customer_name": payer["name"],
+        "amount_cents": amount_cents, "allocations": allocations,
         "allocated_cents": amount_cents - remaining,
         "unallocated_cents": remaining,
         "invoices_closed": sum(1 for row in allocations if row["would_close"]),
-        "outstanding_after_cents": sum(row["remaining_cents"] for row in allocations),
+        "outstanding_after_cents": sum(
+            row["remaining_cents"] for row in allocations),
     }
 
 
-def credit_note_preview(conn: sqlite3.Connection, invoice_id: int, credit_cents: int) -> Record:
+def credit_note_preview(conn: sqlite3.Connection, invoice_id: int,
+                        credit_cents: int) -> Record:
     """What a credit note against an invoice would do, exactly.
 
     The tax share of the credit is proportional to the invoice tax
@@ -119,18 +107,14 @@ def credit_note_preview(conn: sqlite3.Connection, invoice_id: int, credit_cents:
     outstanding = total - paid
     if credit_cents > outstanding:
         raise ValidationError(
-            f"credit {credit_cents} exceeds outstanding {outstanding} on invoice {invoice_id}",
-            code="credit_above_outstanding",
-        )
+            f"credit {credit_cents} exceeds outstanding {outstanding}"
+            f" on invoice {invoice_id}", code="credit_above_outstanding")
     tax = as_int(credited, "tax_cents")
     tax_share = round_ratio(credit_cents * tax, total) if total else 0
     return {
-        "invoice_id": invoice_id,
-        "status": credited["status"],
+        "invoice_id": invoice_id, "status": credited["status"],
         "customer_id": as_int(credited, "customer_id"),
-        "total_cents": total,
-        "paid_cents": paid,
-        "credit_cents": credit_cents,
+        "total_cents": total, "paid_cents": paid, "credit_cents": credit_cents,
         "outstanding_cents": outstanding,
         "tax_credit_cents": tax_share,
         "net_credit_cents": credit_cents - tax_share,
@@ -151,43 +135,32 @@ def customer_balance_audit(conn: sqlite3.Connection, customer_id: int) -> Record
     session_row = conn.execute(
         "SELECT COUNT(*) AS sessions, COALESCE(SUM(amount_cents), 0) AS charged"
         " FROM sessions WHERE customer_id = ? AND status = 'completed'",
-        (customer_id,),
-    ).fetchone()
+        (customer_id,)).fetchone()
     payment_row = conn.execute(
         "SELECT COALESCE(SUM(CASE WHEN status = 'completed'"
         " THEN amount_cents ELSE 0 END), 0) AS paid,"
         " COALESCE(SUM(status = 'completed'), 0) AS payments,"
         " COALESCE(SUM(CASE WHEN status = 'refunded'"
         " THEN amount_cents ELSE 0 END), 0) AS refunded FROM payments"
-        " WHERE customer_id = ?",
-        (customer_id,),
-    ).fetchone()
+        " WHERE customer_id = ?", (customer_id,)).fetchone()
     invoice_row = conn.execute(
         "SELECT COALESCE(SUM(total_cents - paid_cents), 0) AS outstanding"
         " FROM invoices WHERE customer_id = ?"
-        " AND status IN ('issued', 'overdue')",
-        (customer_id,),
-    ).fetchone()
+        " AND status IN ('issued', 'overdue')", (customer_id,)).fetchone()
     charged = int(session_row["charged"])
     paid = int(payment_row["paid"])
     expected = charged - paid
     stored = as_int(account, "balance_cents")
     limit = as_int(account, "credit_limit_cents")
     return {
-        "customer_id": customer_id,
-        "status": account["status"],
-        "stored_balance_cents": stored,
-        "expected_balance_cents": expected,
-        "difference_cents": stored - expected,
-        "matches": stored == expected,
-        "completed_sessions": int(session_row["sessions"]),
-        "charged_cents": charged,
-        "completed_payments": int(payment_row["payments"]),
-        "paid_cents": paid,
+        "customer_id": customer_id, "status": account["status"],
+        "stored_balance_cents": stored, "expected_balance_cents": expected,
+        "difference_cents": stored - expected, "matches": stored == expected,
+        "completed_sessions": int(session_row["sessions"]), "charged_cents": charged,
+        "completed_payments": int(payment_row["payments"]), "paid_cents": paid,
         "refunded_cents": int(payment_row["refunded"]),
         "invoice_outstanding_cents": int(invoice_row["outstanding"]),
-        "credit_limit_cents": limit,
-        "credit_headroom_cents": limit - stored,
+        "credit_limit_cents": limit, "credit_headroom_cents": limit - stored,
         "credit_used_permille": permille_of(stored, limit),
         "over_credit_limit": stored > limit,
     }

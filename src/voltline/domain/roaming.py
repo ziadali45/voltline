@@ -41,8 +41,7 @@ def authorize_roaming_session(
 ) -> Record:
     """Start a session for a partner's driver, keyed by their external id."""
     external_id = require_text(
-        external_id, "roaming sessions need an external id", code="missing_external_id"
-    )
+        external_id, 'roaming sessions need an external id', code='missing_external_id')
     with transaction(conn):
         partner = load(conn, "roaming_partner", partner_id)
         require_status(partner, "roaming_partner", ("active",), "authorise roaming for")
@@ -55,12 +54,8 @@ def authorize_roaming_session(
                 code="duplicate_external_id",
             )
         return start_session(
-            conn,
-            actor=actor,
-            connector_id=connector_id,
-            tariff_id=tariff_id,
-            start_meter_mwh=start_meter_mwh,
-            roaming_partner_id=partner_id,
+            conn, actor=actor, connector_id=connector_id, tariff_id=tariff_id,
+            start_meter_mwh=start_meter_mwh, roaming_partner_id=partner_id,
             external_id=external_id,
             started_at=started_at,
         )
@@ -82,12 +77,10 @@ def settlement_preview(
     commission = bps_of(gross, as_int(partner, "commission_bps"))
     return {
         "roaming_partner_id": partner_id,
-        "period_start": period_start.isoformat(),
-        "period_end": period_end.isoformat(),
+        "period_start": period_start.isoformat(), "period_end": period_end.isoformat(),
         "session_count": int(row["n"]),
         "energy_mwh": int(row["energy"]),
-        "gross_cents": gross,
-        "commission_bps": as_int(partner, "commission_bps"),
+        "gross_cents": gross, "commission_bps": as_int(partner, "commission_bps"),
         "commission_cents": commission,
         "net_cents": gross - commission,
     }
@@ -106,20 +99,12 @@ def generate_settlement(
         raise ValidationError("due days must not be negative", code="negative_due")
     with transaction(conn):
         preview = settlement_preview(conn, partner_id, period_start, period_end)
-        return insert(
-            conn,
-            "settlement",
-            actor,
-            roaming_partner_id=partner_id,
-            period_start=period_start.isoformat(),
-            period_end=period_end.isoformat(),
-            status="draft",
-            gross_cents=preview["gross_cents"],
-            commission_cents=preview["commission_cents"],
-            net_cents=preview["net_cents"],
+        return insert(conn, "settlement", actor,
+            roaming_partner_id=partner_id, period_start=period_start.isoformat(),
+            period_end=period_end.isoformat(), status="draft", gross_cents=preview["gross_cents"],
+            commission_cents=preview["commission_cents"], net_cents=preview["net_cents"],
             session_count=preview["session_count"],
-            due_on=(period_end + timedelta(days=due_days)).isoformat(),
-        )
+            due_on=(period_end + timedelta(days=due_days)).isoformat())
 
 
 def set_settlement_status(
@@ -127,12 +112,5 @@ def set_settlement_status(
 ) -> Record:
     if target not in _SETTLEMENT_FLOW:
         raise ValidationError(f"unknown settlement target {target!r}", code="bad_target")
-    return transition(
-        conn,
-        "settlement",
-        settlement_id,
-        actor=actor,
-        allowed=_SETTLEMENT_FLOW[target],
-        target=target,
-        verb=f"mark {target}",
-    )
+    return transition(conn, "settlement", settlement_id, actor=actor,
+                      allowed=_SETTLEMENT_FLOW[target], target=target, verb=f"mark {target}")

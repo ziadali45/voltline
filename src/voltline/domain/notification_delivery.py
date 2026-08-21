@@ -38,53 +38,34 @@ def retry_candidates(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         " FROM notifications rn JOIN customers rc ON rc.id = rn.customer_id"
         " WHERE rn.status = 'failed'"
         " GROUP BY rc.id, rc.name, rc.status, rn.channel"
-        " ORDER BY failed_messages DESC, rc.id, rn.channel"
-    ).fetchall()
+        " ORDER BY failed_messages DESC, rc.id, rn.channel").fetchall()
     queued_source = conn.execute(
         "SELECT customer_id AS queued_customer_id, channel AS queued_channel,"
         " COUNT(*) AS queued_messages FROM notifications"
-        " WHERE status = 'queued' GROUP BY customer_id, channel"
-    ).fetchall()
-    queued_by_route = {
-        (int(r["queued_customer_id"]), str(r["queued_channel"])): int(r["queued_messages"])
-        for r in queued_source
-    }
+        " WHERE status = 'queued' GROUP BY customer_id, channel").fetchall()
+    queued_by_route = {(int(r["queued_customer_id"]), str(r["queued_channel"])):
+                       int(r["queued_messages"]) for r in queued_source}
     retry_rows: list[Record] = []
     for retry_row in retry_source:
         retry_entry = typed_row(
-            retry_row,
-            ints=(
-                "customer_id",
-                "failed_messages",
-                "failed_templates",
-                "payload_present",
-                "latest_failed_id",
-            ),
-            strs=("customer_name", "customer_status", "channel"),
-        )
+            retry_row, ints=("customer_id", "failed_messages", "failed_templates",
+                             "payload_present", "latest_failed_id"),
+            strs=("customer_name", "customer_status", "channel"))
         route_queued = queued_by_route.get(
-            (as_int(retry_entry, "customer_id"), str(retry_entry["channel"])), 0
-        )
+            (as_int(retry_entry, "customer_id"), str(retry_entry["channel"])), 0)
         retry_entry["queued_on_route"] = route_queued
         retry_entry["retry_priority"] = (
-            as_int(retry_entry, "failed_messages") * 1000 + route_queued * 250
-        )
+            as_int(retry_entry, "failed_messages") * 1000 + route_queued * 250)
         retry_entry["payload_permille"] = permille_of(
-            as_int(retry_entry, "payload_present"), as_int(retry_entry, "failed_messages")
-        )
+            as_int(retry_entry, "payload_present"),
+            as_int(retry_entry, "failed_messages"))
         retry_rows.append(retry_entry)
-    retry_rows.sort(
-        key=lambda item: (
-            -as_int(item, "retry_priority"),
-            as_int(item, "customer_id"),
-            str(item["channel"]),
-        )
-    )
+    retry_rows.sort(key=lambda item: (-as_int(item, "retry_priority"),
+                                      as_int(item, "customer_id"),
+                                      str(item["channel"])))
     return {
-        "retry_groups": retry_rows[:limit],
-        "group_total": len(retry_rows),
-        "truncated": len(retry_rows) > limit,
-        "limit": limit,
+        "retry_groups": retry_rows[:limit], "group_total": len(retry_rows),
+        "truncated": len(retry_rows) > limit, "limit": limit,
         "failed_messages": sum(as_int(r, "failed_messages") for r in retry_rows),
         "queued_on_failed_routes": sum(as_int(r, "queued_on_route") for r in retry_rows),
         "customers_affected": len({as_int(r, "customer_id") for r in retry_rows}),
@@ -113,47 +94,34 @@ def payload_coverage(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         " COUNT(DISTINCT vc.customer_id) AS customers"
         " FROM notifications vc GROUP BY vc.template, vc.channel"
         " ORDER BY queued_missing DESC, payload_missing DESC,"
-        " notifications DESC, vc.template, vc.channel"
-    ).fetchall()
+        " notifications DESC, vc.template, vc.channel").fetchall()
     coverage_rows: list[Record] = []
     for coverage_row in coverage_source[:limit]:
         coverage_entry = typed_row(
-            coverage_row,
-            ints=(
-                "notifications",
-                "payload_present",
-                "payload_missing",
-                "queued_missing",
-                "queued_messages",
-                "sent_messages",
-                "failed_messages",
-                "customers",
-            ),
-            strs=("template", "channel"),
-        )
+            coverage_row, ints=("notifications", "payload_present", "payload_missing",
+                                "queued_missing", "queued_messages", "sent_messages",
+                                "failed_messages", "customers"),
+            strs=("template", "channel"))
         coverage_entry["coverage_permille"] = permille_of(
-            as_int(coverage_entry, "payload_present"), as_int(coverage_entry, "notifications")
-        )
+            as_int(coverage_entry, "payload_present"),
+            as_int(coverage_entry, "notifications"))
         coverage_entry["queued_missing_permille"] = permille_of(
-            as_int(coverage_entry, "queued_missing"), as_int(coverage_entry, "queued_messages")
-        )
-        decided_coverage = as_int(coverage_entry, "sent_messages") + as_int(
-            coverage_entry, "failed_messages"
-        )
+            as_int(coverage_entry, "queued_missing"),
+            as_int(coverage_entry, "queued_messages"))
+        decided_coverage = (as_int(coverage_entry, "sent_messages")
+                            + as_int(coverage_entry, "failed_messages"))
         coverage_entry["failure_permille"] = permille_of(
-            as_int(coverage_entry, "failed_messages"), decided_coverage
-        )
+            as_int(coverage_entry, "failed_messages"), decided_coverage)
         coverage_rows.append(coverage_entry)
     return {
-        "template_channels": coverage_rows,
-        "group_total": len(coverage_source),
-        "truncated": len(coverage_source) > limit,
-        "limit": limit,
+        "template_channels": coverage_rows, "group_total": len(coverage_source),
+        "truncated": len(coverage_source) > limit, "limit": limit,
         **totals_of(coverage_rows, ("notifications", "payload_missing", "queued_missing")),
     }
 
 
-def sent_hour_profile(conn: sqlite3.Connection, sent_start: date, sent_end: date) -> Record:
+def sent_hour_profile(conn: sqlite3.Connection, sent_start: date,
+                      sent_end: date) -> Record:
     """Sent notifications by hour, failed attempts beside them.
 
     Only rows with a sent stamp have an hour; queued work is
@@ -170,32 +138,28 @@ def sent_hour_profile(conn: sqlite3.Connection, sent_start: date, sent_end: date
         " COUNT(DISTINCT ns.customer_id) AS customers"
         " FROM notifications ns WHERE ns.sent_at IS NOT NULL"
         " AND ns.sent_at >= ? AND ns.sent_at < ? GROUP BY sent_hour",
-        sent_bounds,
-    ).fetchall()
+        sent_bounds).fetchall()
     queue_row = conn.execute(
         "SELECT COALESCE(SUM(status = 'queued'), 0) AS queued,"
         " COALESCE(SUM(status = 'failed'), 0) AS failed"
-        " FROM notifications"
-    ).fetchone()
+        " FROM notifications").fetchone()
     sent_total = sum(int(r["sent"]) for r in sent_source)
-    sent_rows = hour_rows(
-        sent_source, key="sent_hour", ints=("sent", "email", "sms", "push", "customers")
-    )
+    sent_rows = hour_rows(sent_source, key="sent_hour",
+                          ints=("sent", "email", "sms", "push", "customers"))
     for sent_entry in sent_rows:
-        sent_entry["share_permille"] = permille_of(as_int(sent_entry, "sent"), sent_total)
+        sent_entry["share_permille"] = permille_of(
+            as_int(sent_entry, "sent"), sent_total)
     sent_peak = max(sent_rows, key=lambda r: as_int(r, "sent"))
     return {
-        "period": period_pair(sent_start, sent_end),
-        "hours": sent_rows,
-        "sent": sent_total,
-        "peak_hour": sent_peak["sent_hour"],
-        "queued": int(queue_row["queued"]),
-        "failed": int(queue_row["failed"]),
+        "period": period_pair(sent_start, sent_end), "hours": sent_rows,
+        "sent": sent_total, "peak_hour": sent_peak["sent_hour"],
+        "queued": int(queue_row["queued"]), "failed": int(queue_row["failed"]),
         **totals_of(sent_rows, ("email", "sms", "push")),
     }
 
 
-def sent_weekday(conn: sqlite3.Connection, nday_start: date, nday_end: date) -> Record:
+def sent_weekday(conn: sqlite3.Connection, nday_start: date,
+                 nday_end: date) -> Record:
     """Sent notifications by weekday, channel reach beside volume.
 
     Weekend sends that nobody opens still cost channel fees; the
@@ -212,26 +176,22 @@ def sent_weekday(conn: sqlite3.Connection, nday_start: date, nday_end: date) -> 
         " COUNT(DISTINCT nw.template) AS templates"
         " FROM notifications nw WHERE nw.status = 'sent'"
         " AND nw.sent_at >= ? AND nw.sent_at < ? GROUP BY weekday",
-        nday_bounds,
-    ).fetchall()
+        nday_bounds).fetchall()
     nday_total = sum(int(r["sent"]) for r in nday_source)
-    nday_rows = weekday_rows(
-        nday_source, ints=("sent", "email", "sms", "push", "customers", "templates")
-    )
+    nday_rows = weekday_rows(nday_source,
+                             ints=("sent", "email", "sms", "push", "customers", "templates"))
     for nday_entry in nday_rows:
-        nday_entry["share_permille"] = permille_of(as_int(nday_entry, "sent"), nday_total)
+        nday_entry["share_permille"] = permille_of(
+            as_int(nday_entry, "sent"), nday_total)
     nday_busiest = max(nday_rows, key=lambda r: as_int(r, "sent"))
     nday_backlog = conn.execute(
         "SELECT COALESCE(SUM(nq.status = 'queued'), 0) AS queued,"
         " COALESCE(SUM(nq.status = 'failed'), 0) AS failed FROM notifications nq"
     ).fetchone()
     return {
-        "period": period_pair(nday_start, nday_end),
-        "weekdays": nday_rows,
-        "sent": nday_total,
-        "busiest_weekday": nday_busiest["weekday"],
+        "period": period_pair(nday_start, nday_end), "weekdays": nday_rows,
+        "sent": nday_total, "busiest_weekday": nday_busiest["weekday"],
         "weekend_sent": as_int(nday_rows[5], "sent") + as_int(nday_rows[6], "sent"),
-        "queued": int(nday_backlog["queued"]),
-        "failed": int(nday_backlog["failed"]),
+        "queued": int(nday_backlog["queued"]), "failed": int(nday_backlog["failed"]),
         **totals_of(nday_rows, ("email", "sms", "push")),
     }

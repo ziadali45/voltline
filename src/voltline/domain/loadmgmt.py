@@ -68,9 +68,8 @@ def assert_capacity_for(
         )
 
 
-def _site_load(
-    conn: sqlite3.Connection, site_id: int, moment: datetime
-) -> tuple[Record, list[Record], int, int]:
+def _site_load(conn: sqlite3.Connection, site_id: int,
+               moment: datetime) -> tuple[Record, list[Record], int, int]:
     """Site, its active sessions, total draw and effective cap, once."""
     loaded_site = load(conn, "site", site_id)
     sessions = active_sessions_at_site(conn, site_id)
@@ -86,8 +85,7 @@ def _load_snapshot(site_id: int, cap: int, load_kw: int) -> Record:
 def load_status(conn: sqlite3.Connection, site_id: int, moment: datetime) -> Record:
     site, sessions, load_kw, cap = _site_load(conn, site_id, moment)
     return {
-        **_load_snapshot(site_id, cap, load_kw),
-        "at": format_ts(moment),
+        **_load_snapshot(site_id, cap, load_kw), "at": format_ts(moment),
         "grid_capacity_kw": as_int(site, "grid_capacity_kw"),
         "headroom_kw": cap - load_kw,
         "active_sessions": len(sessions),
@@ -100,8 +98,7 @@ def curtailment_plan(conn: sqlite3.Connection, site_id: int, moment: datetime) -
     _site, sessions, load_kw, cap = _site_load(conn, site_id, moment)
     if not sessions or load_kw <= cap:
         return {
-            **_load_snapshot(site_id, cap, load_kw),
-            "curtailment_needed": False,
+            **_load_snapshot(site_id, cap, load_kw), "curtailment_needed": False,
             "allocations": [
                 {"session_id": row["session_id"], "cap_kw": as_int(row, "draw_kw")}
                 for row in sessions
@@ -118,8 +115,7 @@ def curtailment_plan(conn: sqlite3.Connection, site_id: int, moment: datetime) -
         for row, allocated in zip(sessions, caps, strict=True)
     ]
     return {
-        **_load_snapshot(site_id, cap, load_kw),
-        "curtailment_needed": True,
+        **_load_snapshot(site_id, cap, load_kw), "curtailment_needed": True,
         "reduction_kw": load_kw - cap,
         "allocations": allocations,
     }
@@ -171,17 +167,9 @@ def create_load_event(
             raise ValidationError(
                 "load event cap exceeds the site grid capacity", code="cap_above_grid"
             )
-        return insert(
-            conn,
-            "load_event",
-            actor,
-            site_id=site_id,
-            starts_at=format_ts(starts_at),
-            ends_at=format_ts(ends_at),
-            cap_kw=cap_kw,
-            reason=reason,
-            status="scheduled",
-        )
+        return insert(conn, "load_event", actor,
+            site_id=site_id, starts_at=format_ts(starts_at), ends_at=format_ts(ends_at),
+            cap_kw=cap_kw, reason=reason, status="scheduled")
 
 
 def set_load_event_status(
@@ -194,15 +182,8 @@ def set_load_event_status(
     }
     if target not in allowed:
         raise ValidationError(f"unknown load event target {target!r}", code="bad_target")
-    return transition(
-        conn,
-        "load_event",
-        event_id,
-        actor=actor,
-        allowed=allowed[target],
-        target=target,
-        verb=f"mark {target}",
-    )
+    return transition(conn, "load_event", event_id, actor=actor,
+                      allowed=allowed[target], target=target, verb=f"mark {target}")
 
 
 def sweep_load_events(conn: sqlite3.Connection, *, actor: str, moment: datetime) -> Record:
@@ -219,8 +200,10 @@ def sweep_load_events(conn: sqlite3.Connection, *, actor: str, moment: datetime)
             " AND ends_at <= ? ORDER BY id",
             (stamp,),
         ).fetchall()
-        apply_many(conn, "load_event", [int(row["id"]) for row in due], actor, status="active")
-        apply_many(
-            conn, "load_event", [int(row["id"]) for row in elapsed], actor, status="completed"
-        )
+        apply_many(conn, "load_event",
+                   [int(row["id"]) for row in due], actor, status="active")
+        apply_many(conn, "load_event",
+                   [int(row["id"]) for row in elapsed], actor, status="completed")
     return {"activated": len(due), "completed": len(elapsed), "at": stamp}
+
+

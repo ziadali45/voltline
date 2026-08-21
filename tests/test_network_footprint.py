@@ -10,20 +10,12 @@ from voltline.store import Record, rid
 
 
 def test_site_grid_bands(network: dict[str, Record], conn: sqlite3.Connection) -> None:
-    small_site = make(
-        conn, "site", name="Grid Small", code="GRID-SMALL", grid_capacity_kw=50, status="active"
-    )
-    make(
-        conn,
-        "charge_point",
-        site_id=rid(small_site),
-        serial="GRID-CP-S",
-        status="online",
-        max_power_kw=75,
-    )
-    make(
-        conn, "site", name="Grid Large", code="GRID-LARGE", grid_capacity_kw=1200, status="planned"
-    )
+    small_site = make(conn, "site", name="Grid Small", code="GRID-SMALL",
+                      grid_capacity_kw=50, status="active")
+    make(conn, "charge_point", site_id=rid(small_site), serial="GRID-CP-S",
+         status="online", max_power_kw=75)
+    make(conn, "site", name="Grid Large", code="GRID-LARGE",
+         grid_capacity_kw=1200, status="planned")
     grid_report = network_footprint.grid_bands(conn)
     grid_by_band = {row["grid_band"]: row for row in grid_report["bands"]}
     assert grid_by_band["under_100"]["sites"] == 1

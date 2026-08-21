@@ -16,40 +16,27 @@ from voltline.store import rid
 
 def test_archive_cycle(conn: sqlite3.Connection) -> None:
     box = archive_ops.store_box(
-        conn,
-        actor=ACTOR,
-        box_code="B1",
-        contents="Invoices 2019",
-        location="Vault A",
-        stored_on=date(2026, 12, 1),
-        destroy_after=date(2027, 1, 1),
-    )
+        conn, actor=ACTOR, box_code="B1", contents="Invoices 2019",
+        location="Vault A", stored_on=date(2026, 12, 1),
+        destroy_after=date(2027, 1, 1))
     retrieval = archive_ops.retrieve_box(
-        conn, rid(box), actor=ACTOR, requester="Ana", requested_on=date(2026, 12, 10)
-    )
-    archive_ops.return_box(conn, rid(retrieval), actor=ACTOR, returned_on=date(2026, 12, 15))
+        conn, rid(box), actor=ACTOR, requester="Ana",
+        requested_on=date(2026, 12, 10))
+    archive_ops.return_box(conn, rid(retrieval), actor=ACTOR,
+                           returned_on=date(2026, 12, 15))
     report = archive_ops.archive_report(conn, *DECEMBER)
     assert report["returned_permille"] == 1000
-    destroyed = archive_ops.destroy_due(conn, date(2027, 1, 2), actor=ACTOR)
+    destroyed = archive_ops.destroy_due(
+        conn, date(2027, 1, 2), actor=ACTOR)
     assert destroyed["destroyed"] == 1
 
 
 def test_archive_cli(db_path: Path) -> None:
-    box = cli_json(
-        db_path,
-        "archive-box",
-        "store",
-        "--box-code",
-        "B1",
-        "--contents",
-        "Invoices",
-        "--location",
-        "Vault A",
-        "--stored-on",
-        "2026-12-01",
-        "--destroy-after",
-        "2030-01-01",
-    )
+    box = cli_json(db_path, "archive-box", "store",
+                   "--box-code", "B1", "--contents", "Invoices",
+                   "--location", "Vault A",
+                   "--stored-on", "2026-12-01",
+                   "--destroy-after", "2030-01-01")
     assert box["status"] == "stored"
 
 
@@ -77,8 +64,7 @@ def test_archive_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None
 
 def test_archive_trend_cli(db_path: Path) -> None:
     archive_trend_code, archive_trend_payload, archive_trend_err = run_json(
-        db_path, "archive-box", "trend", "--from", "2026-12-01", "--to", "2026-12-31"
-    )
+        db_path, "archive-box", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
     assert archive_trend_code == 0, archive_trend_err
     assert isinstance(archive_trend_payload, dict)
     assert archive_trend_payload["period_days"] == 31

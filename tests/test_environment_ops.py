@@ -15,68 +15,31 @@ from voltline.store import Record, rid
 
 
 def test_environment_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    environment_ops.record_reading(
-        conn,
-        actor=ACTOR,
-        site_id=rid(network["site"]),
-        kind="noise_db",
-        value=90,
-        read_on=date(2026, 12, 10),
-    )
-    environment_ops.record_water(
-        conn, actor=ACTOR, site_id=rid(network["site"]), litres=5_000, period_end=date(2026, 12, 31)
-    )
+    environment_ops.record_reading( conn, actor=ACTOR, site_id=rid(network["site"]),
+        kind="noise_db", value=90, read_on=date(2026, 12, 10))
+    environment_ops.record_water( conn, actor=ACTOR, site_id=rid(network["site"]),
+        litres=5_000, period_end=date(2026, 12, 31))
     action = environment_ops.plan_action(
-        conn,
-        actor=ACTOR,
-        site_id=rid(network["site"]),
-        kind="tree_planting",
-        quantity=20,
-        planned_on=date(2026, 12, 15),
-    )
-    environment_ops.complete_action(conn, rid(action), actor=ACTOR, done_on=date(2026, 12, 20))
+        conn, actor=ACTOR, site_id=rid(network["site"]), kind="tree_planting", quantity=20,
+        planned_on=date(2026, 12, 15))
+    environment_ops.complete_action(
+        conn, rid(action), actor=ACTOR, done_on=date(2026, 12, 20))
     report = environment_ops.environment_report(conn, *DECEMBER)
     assert report["kinds_over_limit"] == 1
     assert report["water_litres"] == 5_000
     assert report["actions_done_permille"] == 1000
     assert (report["reading_count"], report["action_count"]) == (1, 1)
-    assert (
-        refusal_code(
-            lambda: environment_ops.record_reading(
-                conn,
-                actor=ACTOR,
-                site_id=rid(network["site"]),
-                kind="pm25",
-                value=-1,
-                read_on=date(2026, 12, 10),
-            )
-        )
-        == "bad_reading_value"
-    )
-    assert (
-        refusal_code(
-            lambda: environment_ops.complete_action(
-                conn, rid(action), actor=ACTOR, done_on=date(2026, 12, 21)
-            )
-        )
-        == "invalid_state"
-    )
+    assert refusal_code(lambda: environment_ops.record_reading(
+        conn, actor=ACTOR, site_id=rid(network["site"]), kind="pm25", value=-1,
+        read_on=date(2026, 12, 10))) == "bad_reading_value"
+    assert refusal_code(lambda: environment_ops.complete_action(
+        conn, rid(action), actor=ACTOR, done_on=date(2026, 12, 21))) == "invalid_state"
 
 
 def test_environment_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    reading = cli_json(
-        db_path,
-        "env-reading",
-        "record",
-        "--site-id",
-        str(cli_network["site"]),
-        "--kind",
-        "pm25",
-        "--value",
-        "12",
-        "--read-on",
-        "2026-12-10",
-    )
+    reading = cli_json(db_path, "env-reading", "record",
+                       "--site-id", str(cli_network["site"]), "--kind", "pm25", "--value", "12",
+                       "--read-on", "2026-12-10")
     assert reading["value"] == 12
 
 
@@ -104,8 +67,7 @@ def test_environment_trend_refuses_reversed_period(conn: sqlite3.Connection) -> 
 
 def test_environment_trend_cli(db_path: Path) -> None:
     environment_trend_code, environment_trend_payload, environment_trend_err = run_json(
-        db_path, "env-reading", "trend", "--from", "2026-12-01", "--to", "2026-12-31"
-    )
+        db_path, "env-reading", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
     assert environment_trend_code == 0, environment_trend_err
     assert isinstance(environment_trend_payload, dict)
     assert environment_trend_payload["period_days"] == 31

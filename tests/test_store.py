@@ -40,7 +40,8 @@ def test_create_show_roundtrip_hides_nothing_visible(conn: sqlite3.Connection) -
 
 def test_actor_required_for_mutations(conn: sqlite3.Connection) -> None:
     with pytest.raises(MissingActorError):
-        create_record(conn, SITE, {"name": "X", "code": "X1", "grid_capacity_kw": 1}, actor="  ")
+        create_record(conn, SITE, {"name": "X", "code": "X1", "grid_capacity_kw": 1},
+                      actor="  ")
     with pytest.raises(MissingActorError):
         require_actor(None)
     assert require_actor(" ops ") == "ops"
@@ -85,13 +86,8 @@ def test_delete_referenced_record_refused(conn: sqlite3.Connection) -> None:
 
 def test_list_filters_search_and_paging(conn: sqlite3.Connection) -> None:
     for index in range(5):
-        make(
-            conn,
-            "site",
-            name=f"Yard {index}",
-            code=f"Y{index}",
-            city="Porto" if index % 2 else "Lisbon",
-        )
+        make(conn, "site", name=f"Yard {index}", code=f"Y{index}",
+             city="Porto" if index % 2 else "Lisbon")
     rows, total = list_records(conn, SITE, filters={"city": "Porto"})
     assert total == 2 and len(rows) == 2
     rows, total = list_records(conn, SITE, search="Yard 3")
@@ -133,9 +129,8 @@ def test_counts_by_entity(conn: sqlite3.Connection) -> None:
 
 def test_audit_actor_filter(conn: sqlite3.Connection) -> None:
     make(conn, "site")
-    create_record(
-        conn, SITE, {"name": "Other", "code": "OTH", "grid_capacity_kw": 5}, actor="someone-else"
-    )
+    create_record(conn, SITE, {"name": "Other", "code": "OTH", "grid_capacity_kw": 5},
+                  actor="someone-else")
     entries = list_audit(conn, actor="someone-else")
     assert len(entries) == 1
     assert entries[0]["after"]["code"] == "OTH"  # type: ignore[index]
@@ -147,20 +142,21 @@ def test_bulk_update_is_set_based(conn: sqlite3.Connection) -> None:
     conn.set_trace_callback(statements.append)
     try:
         moved = bulk_update(
-            conn, SITE, [rid(site) for site in sites], {"status": "active"}, actor=ACTOR
-        )
+            conn, SITE, [rid(site) for site in sites],
+            {"status": "active"}, actor=ACTOR)
     finally:
         conn.set_trace_callback(None)
     assert moved == [rid(site) for site in sites]
-    updates = [sql for sql in statements if sql.lstrip().upper().startswith("UPDATE")]
+    updates = [sql for sql in statements
+               if sql.lstrip().upper().startswith("UPDATE")]
     assert len(updates) == 1
     audits = conn.execute(
-        "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'update' AND entity = 'site'"
-    ).fetchone()["n"]
+        "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'update'"
+        " AND entity = 'site'").fetchone()["n"]
     assert audits == 12
-    statuses = conn.execute("SELECT COUNT(*) AS n FROM sites WHERE status = 'active'").fetchone()[
-        "n"
-    ]
+    statuses = conn.execute(
+        "SELECT COUNT(*) AS n FROM sites WHERE status = 'active'"
+    ).fetchone()["n"]
     assert statuses == 12
 
 

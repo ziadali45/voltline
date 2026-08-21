@@ -34,15 +34,15 @@ def test_missing_required_named() -> None:
 
 def test_unknown_field_refused() -> None:
     with pytest.raises(UnknownFieldError):
-        validate_record(SITE, {"name": "Y", "code": "Y1", "grid_capacity_kw": 1, "colour": "red"})
+        validate_record(SITE, {"name": "Y", "code": "Y1", "grid_capacity_kw": 1,
+                               "colour": "red"})
 
 
 def test_protected_field_refused_without_domain() -> None:
     with pytest.raises(ProtectedFieldError):
         validate_record(CUSTOMER, {"name": "A", "email": "a@b.co", "balance_cents": 5})
     cleaned = validate_record(
-        CUSTOMER,
-        {"name": "A", "email": "a@b.co", "balance_cents": 5},
+        CUSTOMER, {"name": "A", "email": "a@b.co", "balance_cents": 5},
         allow_protected=True,
     )
     assert cleaned["balance_cents"] == 5
@@ -60,7 +60,7 @@ def test_partial_update_skips_required() -> None:
 @pytest.mark.parametrize(
     ("field", "value"),
     [
-        (Field("n", "int"), True),  # bool is not an int here
+        (Field("n", "int"), True),          # bool is not an int here
         (Field("n", "int"), 1.5),
         (Field("n", "int"), "3"),
         (Field("n", "int", minimum=5), 4),

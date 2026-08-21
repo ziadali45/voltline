@@ -27,25 +27,21 @@ def test_render_record_scalars_and_none() -> None:
 
 
 def test_render_record_nested() -> None:
-    text = render_record(
-        {
-            "id": 1,
-            "price": {"total_cents": 950, "tax_cents": 0},
-            "allocations": [{"session_id": 1, "cap_kw": 100}],
-        }
-    )
+    text = render_record({
+        "id": 1,
+        "price": {"total_cents": 950, "tax_cents": 0},
+        "allocations": [{"session_id": 1, "cap_kw": 100}],
+    })
     assert "total_cents: 950" in text
     assert "session_id" in text and "cap_kw" in text
 
 
 def test_render_table_alignment_and_empty() -> None:
     assert render_table([]) == "(no rows)"
-    text = render_table(
-        [
-            {"site": "A", "revenue": 950},
-            {"site": "Longer name", "revenue": 5},
-        ]
-    )
+    text = render_table([
+        {"site": "A", "revenue": 950},
+        {"site": "Longer name", "revenue": 5},
+    ])
     lines = text.splitlines()
     assert lines[0].startswith("site")
     assert set(lines[1].replace(" ", "")) == {"-"}
@@ -79,7 +75,9 @@ def test_render_json_sorted_and_typed() -> None:
         (VoltlineError("base"), "voltline_error", 2),
     ],
 )
-def test_error_codes_and_exit_codes(error: VoltlineError, code: str, exit_code: int) -> None:
+def test_error_codes_and_exit_codes(
+    error: VoltlineError, code: str, exit_code: int
+) -> None:
     assert error.code == code
     assert error.exit_code == exit_code
     assert error.as_dict() == {"error": code, "message": error.message}

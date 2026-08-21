@@ -80,8 +80,7 @@ def data_quality_scorecard(conn: sqlite3.Connection) -> Record:
         " (SELECT COUNT(*) FROM invoices"
         "   WHERE status IN ('issued', 'overdue')) AS invoice_total,"
         " (SELECT COUNT(*) FROM invoices WHERE due_on IS NULL"
-        "   AND status IN ('issued', 'overdue')) AS invoice_no_due"
-    ).fetchone()
+        "   AND status IN ('issued', 'overdue')) AS invoice_no_due").fetchone()
     checks: list[Record] = []
     present_total = 0
     row_total = 0
@@ -90,32 +89,21 @@ def data_quality_scorecard(conn: sqlite3.Connection) -> Record:
         missing = int(row[missing_key])
         present_total += total - missing
         row_total += total
-        checks.append(
-            {
-                "check": name,
-                "total": total,
-                "missing": missing,
-                "present": total - missing,
-                "completeness_permille": (
-                    round_ratio((total - missing) * 1000, total) if total else 1000
-                ),
-            }
-        )
-    worst = sorted(
-        (check for check in checks if as_int(check, "total")),
-        key=lambda check: (
-            as_int(check, "completeness_permille"),
-            -as_int(check, "missing"),
-            str(check["check"]),
-        ),
-    )[:5]
+        checks.append({
+            "check": name, "total": total, "missing": missing,
+            "present": total - missing,
+            "completeness_permille": (round_ratio((total - missing) * 1000, total)
+                                      if total else 1000)})
+    worst = sorted((check for check in checks if as_int(check, "total")),
+                   key=lambda check: (as_int(check, "completeness_permille"),
+                                      -as_int(check, "missing"),
+                                      str(check["check"])))[:5]
     return {
-        "checks": checks,
-        "total_checks": len(checks),
-        "checks_with_missing": sum(1 for check in checks if as_int(check, "missing")),
+        "checks": checks, "total_checks": len(checks),
+        "checks_with_missing": sum(1 for check in checks
+                                   if as_int(check, "missing")),
         "overall_completeness_permille": (
-            round_ratio(present_total * 1000, row_total) if row_total else 1000
-        ),
+            round_ratio(present_total * 1000, row_total) if row_total else 1000),
         "worst_checks": worst,
     }
 
@@ -123,47 +111,35 @@ def data_quality_scorecard(conn: sqlite3.Connection) -> Record:
 def schema_stats(conn: sqlite3.Connection) -> Record:
     """Database shape: schema version, entity rows, objects and pages."""
     schema_counts = counts_by_entity(conn)
-    objects = {
-        str(row["type"]): int(row["n"])
-        for row in conn.execute(
-            "SELECT type, COUNT(*) AS n FROM sqlite_master"
-            " WHERE name NOT LIKE 'sqlite_%' GROUP BY type"
-        ).fetchall()
-    }
+    objects = {str(row["type"]): int(row["n"]) for row in conn.execute(
+        "SELECT type, COUNT(*) AS n FROM sqlite_master"
+        " WHERE name NOT LIKE 'sqlite_%' GROUP BY type").fetchall()}
     page_count = int(conn.execute("PRAGMA page_count").fetchone()[0])
     page_size = int(conn.execute("PRAGMA page_size").fetchone()[0])
     freelist = int(conn.execute("PRAGMA freelist_count").fetchone()[0])
-    audit_rows = int(conn.execute("SELECT COUNT(*) AS n FROM audit_log").fetchone()["n"])
+    audit_rows = int(conn.execute(
+        "SELECT COUNT(*) AS n FROM audit_log").fetchone()["n"])
     current_version = schema_version(conn)
-    schema_entities = [
-        {
-            "entity": entity.name,
-            "table": entity.table,
-            "records": schema_counts.get(entity.name, 0),
-            "fields": len(entity.fields),
-            "visible_fields": len(entity.visible_fields()),
-            "protected_fields": [field.name for field in entity.protected_fields()],
-            "hidden_fields": [field.name for field in entity.fields if field.hidden],
-            "domain_writes_only": entity.domain_writes_only,
-        }
-        for entity in ENTITIES
-    ]
-    largest = max(schema_entities, key=lambda entry: as_int(entry, "records"), default=None)
+    schema_entities = [{
+        "entity": entity.name, "table": entity.table,
+        "records": schema_counts.get(entity.name, 0), "fields": len(entity.fields),
+        "visible_fields": len(entity.visible_fields()),
+        "protected_fields": [field.name for field in entity.protected_fields()],
+        "hidden_fields": [field.name for field in entity.fields if field.hidden],
+        "domain_writes_only": entity.domain_writes_only,
+    } for entity in ENTITIES]
+    largest = max(schema_entities, key=lambda entry: as_int(entry, "records"),
+                  default=None)
     return {
-        "schema_version": current_version,
-        "expected_schema_version": SCHEMA_VERSION,
+        "schema_version": current_version, "expected_schema_version": SCHEMA_VERSION,
         "schema_matches": current_version == SCHEMA_VERSION,
-        "entities": schema_entities,
-        "entity_count": len(schema_entities),
-        "total_records": sum(schema_counts.values()),
-        "audit_rows": audit_rows,
+        "entities": schema_entities, "entity_count": len(schema_entities),
+        "total_records": sum(schema_counts.values()), "audit_rows": audit_rows,
         "largest_entity": largest["entity"] if largest else None,
         "largest_entity_records": as_int(largest, "records") if largest else 0,
         "database_objects": objects,
-        "tables": objects.get("table", 0),
-        "indexes": objects.get("index", 0),
-        "page_count": page_count,
-        "page_size": page_size,
+        "tables": objects.get("table", 0), "indexes": objects.get("index", 0),
+        "page_count": page_count, "page_size": page_size,
         "freelist_pages": freelist,
         "database_bytes": page_count * page_size,
         "free_bytes": freelist * page_size,
@@ -183,30 +159,24 @@ def transfer_manifest(conn: sqlite3.Connection) -> Record:
     excluded_total = 0
     for entity in ENTITIES:
         exported = ["id"] + [field.name for field in entity.writable_fields()]
-        excluded = [field.name for field in entity.fields if field.name not in exported]
+        excluded = [field.name for field in entity.fields
+                    if field.name not in exported]
         hidden = [field.name for field in entity.fields if field.hidden]
         hidden_total += len(hidden)
         excluded_total += len(excluded)
-        manifest_entities.append(
-            {
-                "entity": entity.name,
-                "records": manifest_counts.get(entity.name, 0),
-                "exported_fields": exported,
-                "excluded_fields": excluded,
-                "hidden_fields": hidden,
-                "domain_writes_only": entity.domain_writes_only,
-            }
-        )
+        manifest_entities.append({
+            "entity": entity.name, "records": manifest_counts.get(entity.name, 0),
+            "exported_fields": exported, "excluded_fields": excluded,
+            "hidden_fields": hidden,
+            "domain_writes_only": entity.domain_writes_only})
     return {
-        "format": FORMAT,
-        "format_version": FORMAT_VERSION,
-        "entities": manifest_entities,
-        "entity_count": len(manifest_entities),
+        "format": FORMAT, "format_version": FORMAT_VERSION,
+        "entities": manifest_entities, "entity_count": len(manifest_entities),
         "total_records": sum(as_int(entry, "records") for entry in manifest_entities),
-        "entities_with_records": sum(1 for entry in manifest_entities if as_int(entry, "records")),
-        "empty_entities": [
-            entry["entity"] for entry in manifest_entities if not as_int(entry, "records")
-        ],
+        "entities_with_records": sum(1 for entry in manifest_entities
+                                     if as_int(entry, "records")),
+        "empty_entities": [entry["entity"] for entry in manifest_entities
+                           if not as_int(entry, "records")],
         "hidden_fields_excluded": hidden_total,
         "excluded_fields_total": excluded_total,
     }

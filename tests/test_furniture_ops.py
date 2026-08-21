@@ -15,32 +15,21 @@ from voltline.store import Record, rid
 
 
 def test_furniture_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    item = furniture_ops.register_item(
-        conn,
-        actor=ACTOR,
-        site_id=rid(network["site"]),
-        location="Waiting area",
-        kind="bench",
-        installed_on=date(2024, 1, 10),
-    )
+    item = furniture_ops.register_item( conn, actor=ACTOR, site_id=rid(network["site"]),
+        location="Waiting area", kind="bench",
+        installed_on=date(2024, 1, 10))
     furniture_ops.report_damage(conn, rid(item), actor=ACTOR)
     furniture_ops.repair_item(
-        conn,
-        rid(item),
-        actor=ACTOR,
-        kind="replace_slats",
-        repaired_on=date(2026, 12, 10),
-        cost_cents=6_000,
-    )
+        conn, rid(item), actor=ACTOR, kind="replace_slats",
+        repaired_on=date(2026, 12, 10), cost_cents=6_000)
     report = furniture_ops.furniture_report(conn, *DECEMBER)
     assert report["sound_permille"] == 1000
     assert report["repair_cost_cents"] == 6_000
 
 
 def test_furniture_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    item = site_register(
-        db_path, cli_network, "outdoor-item", "--location", "Entrance", "--kind", "bin"
-    )
+    item = site_register(db_path, cli_network, "outdoor-item",
+                         "--location", "Entrance", "--kind", "bin")
     assert item["status"] == "sound"
     assert item["location"] == "Entrance"
     assert item["installed_on"] == "2024-01-10"
@@ -70,8 +59,7 @@ def test_furniture_trend_refuses_reversed_period(conn: sqlite3.Connection) -> No
 
 def test_furniture_trend_cli(db_path: Path) -> None:
     furniture_trend_code, furniture_trend_payload, furniture_trend_err = run_json(
-        db_path, "outdoor-item", "trend", "--from", "2026-12-01", "--to", "2026-12-31"
-    )
+        db_path, "outdoor-item", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
     assert furniture_trend_code == 0, furniture_trend_err
     assert isinstance(furniture_trend_payload, dict)
     assert furniture_trend_payload["period_days"] == 31
