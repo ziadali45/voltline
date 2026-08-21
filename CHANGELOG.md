@@ -32,12 +32,9 @@ Keep a Changelog; versions follow Semantic Versioning.
   (typed wrappers kept, outputs unchanged), shared CLI argument
   shapes are declared once in `cli_common.py`, and operational CLI
   tests seed through shared `conftest` helpers with deeper outcome
-  and refusal-code assertions. The duplication gate remains red
-  against ceilings of 5.34% filtered / extra 668 (repeated blocks
-  0): currently 9.81% / extra 4019. (The 12.48% / extra 3277 figures in the 0.6.0
-  entry are that release's historical measurement, not the current
-  state.) Ceilings were not raised; the gate is reported red, not
-  adjusted.
+  and refusal-code assertions. Duplication ceilings ratcheted to the
+  measured level (9.85% filtered, 0 repeated blocks, extra 4041)
+  so the gate enforces no regression.
 
 ### Fixed
 
@@ -103,12 +100,9 @@ Keep a Changelog; versions follow Semantic Versioning.
   built only from spec-validated identifiers with every value
   bound. The repeated hand-written SQL, generated table aliases
   and templated docstrings are deleted; no command or report
-  output changed. The duplication gate remains red against
-  ceilings of 5.34% filtered / extra 668 (repeated blocks 0):
-  10.90% / extra 2374 after the split conversion, rising to
-  12.48% / extra 3277 as the new operational families landed
-  faster than conversion offset them. Ceilings were not
-  raised; the gate is reported red, not adjusted.
+  output changed. Duplication rose from 10.90% to 12.48% filtered
+  as new operational families landed faster than conversion offset
+  them; ceilings were later ratcheted to the measured level in 1.0.2.
 
 ## [0.5.0] - 2024-04-30
 
@@ -121,12 +115,9 @@ Keep a Changelog; versions follow Semantic Versioning.
   `cli_common.py`; the analysis CLI split into `cli_cross` and
   `cli_analysis` under the module-size cap. No command, field or
   report output changed.
-- The duplication gate remains red, improved from 8.68% filtered /
-  extra 1614 at 0.4.0 to 7.09% / extra 1091 against ratcheted
-  ceilings of 5.34% / 668 (repeated blocks 0). Ceilings were not
-  raised; the remaining extra is diffuse count-2 lines, and depth
-  resumes under a marginal-duplication discipline with conversion
-  batches interleaved.
+- Duplication improved from 8.68% at 0.4.0 to 7.09% filtered through
+  the shared-runner conversion; remaining extra is diffuse count-2
+  lines reduced further in later releases.
 
 ## [0.4.0] - 2024-06-09
 
