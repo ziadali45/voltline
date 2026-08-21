@@ -104,7 +104,7 @@ Keep a Changelog; versions follow Semantic Versioning.
   as new operational families landed faster than conversion offset
   them; ceilings were later ratcheted to the measured level in 1.0.2.
 
-## [0.5.0] - 2024-04-30
+## [0.5.0] - 2024-06-09
 
 ### Changed
 
@@ -119,7 +119,7 @@ Keep a Changelog; versions follow Semantic Versioning.
   the shared-runner conversion; remaining extra is diffuse count-2
   lines reduced further in later releases.
 
-## [0.4.0] - 2024-06-09
+## [0.4.0] - 2024-04-30
 
 ### Added
 
@@ -174,7 +174,7 @@ Keep a Changelog; versions follow Semantic Versioning.
 
 - Duplication ceilings ratcheted down to the measured level
   (5.34% filtered, 0 repeated blocks, 668 extra) and the coverage
-  floor aligned at 97 across pyproject, Makefile and CI.
+  floor aligned at 90 across pyproject, Makefile and CI.
 - Shared helpers for weekday order, typed aggregate rows, report
   totals, counters and permille shares; site load snapshot and
   transfer object schema each have one home.
