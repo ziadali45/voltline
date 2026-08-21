@@ -11,9 +11,8 @@ from voltline.money import bps_of, round_ratio
 from voltline.store import Record
 
 
-def invoice_tax_reconciliation(
-    conn: sqlite3.Connection, invoice_start: date, invoice_end: date
-) -> Record:
+def invoice_tax_reconciliation(conn: sqlite3.Connection, invoice_start: date,
+                               invoice_end: date) -> Record:
     """Stored invoice tax versus what the billing rule expects.
 
     Invoices starting in the period, void excluded from money totals.
@@ -32,8 +31,7 @@ def invoice_tax_reconciliation(
         " WHERE inv.period_start >= ? AND inv.period_start <= ?"
         " GROUP BY inv.id, inv.status, inv.tax_bps, inv.subtotal_cents,"
         " inv.tax_cents, inv.total_cents, inv.paid_cents ORDER BY inv.id",
-        (invoice_start.isoformat(), invoice_end.isoformat()),
-    ).fetchall()
+        (invoice_start.isoformat(), invoice_end.isoformat())).fetchall()
     groups: dict[int, Record] = {}
     invoice_status_counts = count_by(row["status"] for row in rows)
     excluded_void = 0
@@ -43,62 +41,34 @@ def invoice_tax_reconciliation(
             excluded_void += 1
             continue  # void invoices counted above, excluded from money
         tax_bps = int(row["tax_bps"])
-        entry = groups.setdefault(
-            tax_bps,
-            {
-                "tax_bps": tax_bps,
-                "invoices": 0,
-                "sessions": 0,
-                "subtotal_cents": 0,
-                "tax_cents": 0,
-                "total_cents": 0,
-                "paid_cents": 0,
-                "outstanding_cents": 0,
-                "session_tax_cents": 0,
-                "expected_tax_cents": 0,
-            },
-        )
-        expected = (
-            bps_of(int(row["subtotal_cents"]), tax_bps)
-            if tax_bps
-            else int(row["session_tax_cents"])
-        )
+        entry = groups.setdefault(tax_bps, {
+            "tax_bps": tax_bps, "invoices": 0, "sessions": 0,
+            "subtotal_cents": 0, "tax_cents": 0, "total_cents": 0,
+            "paid_cents": 0, "outstanding_cents": 0,
+            "session_tax_cents": 0, "expected_tax_cents": 0})
+        expected = (bps_of(int(row["subtotal_cents"]), tax_bps) if tax_bps
+                    else int(row["session_tax_cents"]))
         bump(entry, "invoices")
         bump(entry, "sessions", int(row["sessions"]))
-        for tax_field in (
-            "subtotal_cents",
-            "tax_cents",
-            "total_cents",
-            "paid_cents",
-            "session_tax_cents",
-        ):
+        for tax_field in ("subtotal_cents", "tax_cents", "total_cents",
+                          "paid_cents", "session_tax_cents"):
             bump(entry, tax_field, int(row[tax_field]))
-        entry["outstanding_cents"] = (
-            as_int(entry, "outstanding_cents") + int(row["total_cents"]) - int(row["paid_cents"])
-        )
+        entry["outstanding_cents"] = (as_int(entry, "outstanding_cents")
+                                      + int(row["total_cents"])
+                                      - int(row["paid_cents"]))
         bump(entry, "expected_tax_cents", expected)
     ordered = [groups[rate] for rate in sorted(groups)]
     for entry in ordered:
-        entry["variance_cents"] = as_int(entry, "tax_cents") - as_int(entry, "expected_tax_cents")
-    tax_totals = totals_of(
-        ordered,
-        (
-            "invoices",
-            "subtotal_cents",
-            "tax_cents",
-            "total_cents",
-            "session_tax_cents",
-            "expected_tax_cents",
-            "variance_cents",
-            "outstanding_cents",
-        ),
-    )
+        entry["variance_cents"] = (as_int(entry, "tax_cents")
+                                   - as_int(entry, "expected_tax_cents"))
+    tax_totals = totals_of(ordered, (
+        "invoices", "subtotal_cents", "tax_cents", "total_cents",
+        "session_tax_cents", "expected_tax_cents", "variance_cents",
+        "outstanding_cents"))
     return {
         "period": period_pair(invoice_start, invoice_end),
-        "by_tax_bps": ordered,
-        "status_counts": invoice_status_counts,
-        "excluded_void": excluded_void,
-        **tax_totals,
+        "by_tax_bps": ordered, "status_counts": invoice_status_counts,
+        "excluded_void": excluded_void, **tax_totals,
     }
 
 
@@ -121,33 +91,24 @@ def settlement_currency_exposure(conn: sqlite3.Connection, today: date) -> Recor
         " FROM settlements st JOIN roaming_partners partner"
         " ON partner.id = st.roaming_partner_id"
         " WHERE st.status IN ('draft', 'issued', 'disputed')"
-        " ORDER BY partner.settlement_currency, st.due_on, st.id"
-    ).fetchall()
+        " ORDER BY partner.settlement_currency, st.due_on, st.id").fetchall()
     excluded = conn.execute(
-        "SELECT COUNT(*) AS n FROM settlements WHERE status IN ('paid', 'cancelled')"
-    ).fetchone()
+        "SELECT COUNT(*) AS n FROM settlements"
+        " WHERE status IN ('paid', 'cancelled')").fetchone()
     currencies: dict[str, Record] = {}
     status_by_currency: dict[str, dict[str, int]] = {}
     partners: list[Record] = []
     for row in rows:
         currency = str(row["currency"])
-        entry = currencies.setdefault(
-            currency,
-            {
-                "currency": currency,
-                "settlements": 0,
-                "sessions": 0,
-                "gross_cents": 0,
-                "commission_cents": 0,
-                "net_payable_cents": 0,
-                "overdue_count": 0,
-                "overdue_net_cents": 0,
-            },
-        )
+        entry = currencies.setdefault(currency, {
+            "currency": currency, "settlements": 0, "sessions": 0,
+            "gross_cents": 0, "commission_cents": 0, "net_payable_cents": 0,
+            "overdue_count": 0, "overdue_net_cents": 0})
         bump(entry, "settlements")
         bump(entry, "sessions", int(row["session_count"]))
         for exposure_field in ("gross_cents", "commission_cents"):
-            entry[exposure_field] = as_int(entry, exposure_field) + int(row[exposure_field])
+            entry[exposure_field] = (as_int(entry, exposure_field)
+                                     + int(row[exposure_field]))
         bump(entry, "net_payable_cents", int(row["net_cents"]))
         if row["due_on"] and str(row["due_on"]) < today.isoformat():
             bump(entry, "overdue_count")
@@ -155,29 +116,25 @@ def settlement_currency_exposure(conn: sqlite3.Connection, today: date) -> Recor
         currency_status_counts = status_by_currency.setdefault(currency, {})
         settlement_status = str(row["status"])
         currency_status_counts[settlement_status] = (
-            currency_status_counts.get(settlement_status, 0) + 1
-        )
+            currency_status_counts.get(settlement_status, 0) + 1)
         partners.append(dict(row))
     ordered = [currencies[code] for code in sorted(currencies)]
     for entry in ordered:
         entry["by_status"] = status_by_currency[str(entry["currency"])]
     return {
-        "as_of": today.isoformat(),
-        "by_currency": ordered,
-        "partners": partners,
-        "open_settlements": len(partners),
+        "as_of": today.isoformat(), "by_currency": ordered,
+        "partners": partners, "open_settlements": len(partners),
         "excluded_paid_or_cancelled": int(excluded["n"]),
-        "mixed_currency_net_cents": sum(as_int(entry, "net_payable_cents") for entry in ordered),
+        "mixed_currency_net_cents": sum(as_int(entry, "net_payable_cents")
+                                        for entry in ordered),
         "mixed_currency_overdue_net_cents": sum(
-            as_int(entry, "overdue_net_cents") for entry in ordered
-        ),
+            as_int(entry, "overdue_net_cents") for entry in ordered),
         "mixed_currency_note": "sum across currencies, not converted",
     }
 
 
 def cash_collection_forecast(
-    conn: sqlite3.Connection, today: date, horizon_days: int = 30
-) -> Record:
+        conn: sqlite3.Connection, today: date, horizon_days: int = 30) -> Record:
     """Open invoice money by due bucket, with a history-based expectation.
 
     Buckets are overdue, due within the horizon, due later and no due
@@ -186,13 +143,13 @@ def cash_collection_forecast(
     money; the basis is reported, not hidden in a single number.
     """
     if horizon_days not in range(366):
-        raise ValidationError("forecast horizon must be 0 to 365 days", code="bad_horizon")
+        raise ValidationError(
+            "forecast horizon must be 0 to 365 days", code="bad_horizon")
     horizon_end = today + timedelta(days=horizon_days)
     history = conn.execute(
         "SELECT COALESCE(SUM(total_cents), 0) AS billed_cents,"
         " COALESCE(SUM(paid_cents), 0) AS paid_cents FROM invoices"
-        " WHERE status IN ('issued', 'overdue', 'paid')"
-    ).fetchone()
+        " WHERE status IN ('issued', 'overdue', 'paid')").fetchone()
     open_rows = conn.execute(
         "SELECT inv.id AS invoice_id, inv.customer_id AS customer_id,"
         " inv.status AS status, inv.due_on AS due_on,"
@@ -201,10 +158,10 @@ def cash_collection_forecast(
         " AND inv.total_cents > inv.paid_cents"
         " ORDER BY inv.due_on IS NULL, inv.due_on, inv.id"
     ).fetchall()
-    buckets: dict[str, Record] = {
-        label: {"bucket": label, "invoices": 0, "outstanding_cents": 0}
-        for label in ("overdue", "due_within_horizon", "due_later", "no_due_date")
-    }
+    buckets: dict[str, Record] = {label: {
+        "bucket": label, "invoices": 0, "outstanding_cents": 0}
+        for label in ("overdue", "due_within_horizon", "due_later",
+                      "no_due_date")}
     for row in open_rows:
         due_on = str(row["due_on"]) if row["due_on"] else None
         if due_on is None:
@@ -218,23 +175,21 @@ def cash_collection_forecast(
         bucket = buckets[label]
         bump(bucket, "invoices")
         bump(bucket, "outstanding_cents", int(row["outstanding_cents"]))
-    outstanding = sum(as_int(bucket, "outstanding_cents") for bucket in buckets.values())
+    outstanding = sum(as_int(bucket, "outstanding_cents")
+                      for bucket in buckets.values())
     billed = int(history["billed_cents"])
     paid = int(history["paid_cents"])
     collection_permille = permille_of(paid, billed)
     return {
-        "horizon_days": horizon_days,
-        "horizon_end": horizon_end.isoformat(),
+        "horizon_days": horizon_days, "horizon_end": horizon_end.isoformat(),
         "as_of": today.isoformat(),
-        "buckets": [
-            buckets[label]
-            for label in ("overdue", "due_within_horizon", "due_later", "no_due_date")
-        ],
-        "open_invoices": len(open_rows),
-        "outstanding_cents": outstanding,
-        "historical_billed_cents": billed,
-        "historical_paid_cents": paid,
+        "buckets": [buckets[label] for label in
+                    ("overdue", "due_within_horizon", "due_later",
+                     "no_due_date")],
+        "open_invoices": len(open_rows), "outstanding_cents": outstanding,
+        "historical_billed_cents": billed, "historical_paid_cents": paid,
         "historical_collection_permille": collection_permille,
-        "expected_collection_cents": round_ratio(outstanding * collection_permille, 1000),
+        "expected_collection_cents": round_ratio(
+            outstanding * collection_permille, 1000),
         "expectation_basis": "historical paid/billed permille on outstanding",
     }

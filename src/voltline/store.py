@@ -104,7 +104,8 @@ def initialise(conn: sqlite3.Connection) -> None:
         for entity in ENTITIES:
             conn.execute(create_table_sql(entity))
         for entity in ENTITIES:
-            existing = {row[1] for row in conn.execute(f"PRAGMA table_info({ident(entity.table)})")}
+            existing = {row[1] for row in conn.execute(
+                f"PRAGMA table_info({ident(entity.table)})")}
             for field in entity.fields:
                 if field.name not in existing:
                     conn.execute(add_column_sql(entity, field))
@@ -127,7 +128,9 @@ def schema_version(conn: sqlite3.Connection) -> int | None:
     fresh would attempt DDL over a database we cannot read.
     """
     try:
-        row = conn.execute("SELECT value FROM schema_meta WHERE key = 'schema_version'").fetchone()
+        row = conn.execute(
+            "SELECT value FROM schema_meta WHERE key = 'schema_version'"
+        ).fetchone()
     except sqlite3.OperationalError as exc:
         if "no such table: schema_meta" in str(exc):
             return None
@@ -191,8 +194,7 @@ def _audit(
 ) -> None:
     conn.execute(
         "INSERT INTO audit_log (recorded_at, actor, action, entity, entity_id,"
-        " before_json, after_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (
+        " before_json, after_json) VALUES (?, ?, ?, ?, ?, ?, ?)", (
             format_ts(now_utc()),
             actor,
             action,
@@ -249,8 +251,7 @@ def create_record(
     values: dict[str, object],
     *,
     actor: str,
-    allow_protected: bool = False,
-    allow_hidden: bool = False,
+    allow_protected: bool = False, allow_hidden: bool = False,
 ) -> Record:
     """Insert one validated record and its audit row atomically."""
     actor = require_actor(actor)
@@ -285,19 +286,15 @@ def update_record(
     values: dict[str, object],
     *,
     actor: str,
-    allow_protected: bool = False,
-    allow_hidden: bool = False,
+    allow_protected: bool = False, allow_hidden: bool = False,
 ) -> Record:
     """Apply a partial update; protected fields need the domain layer."""
     actor = require_actor(actor)
     if not values:
         raise ConflictError(f"{entity.name} update carries no fields", code="empty_update")
     cleaned = validate_record(
-        entity,
-        values,
-        partial=True,
-        allow_protected=allow_protected,
-        allow_hidden=allow_hidden,
+        entity, values, partial=True,
+        allow_protected=allow_protected, allow_hidden=allow_hidden,
     )
     assignments = ", ".join(f"{ident(name)} = ?" for name in cleaned)
     with transaction(conn):
@@ -338,8 +335,10 @@ def bulk_update(
     if not record_ids:
         return []
     if not values:
-        raise ConflictError(f"{entity.name} update carries no fields", code="empty_update")
-    cleaned = validate_record(entity, values, partial=True, allow_protected=allow_protected)
+        raise ConflictError(f"{entity.name} update carries no fields",
+                            code="empty_update")
+    cleaned = validate_record(entity, values, partial=True,
+                              allow_protected=allow_protected)
     assignments = ", ".join(f"{ident(name)} = ?" for name in cleaned)
     marks = ", ".join("?" for _ in record_ids)
     with transaction(conn):
@@ -368,25 +367,17 @@ def bulk_update(
             f" WHERE {ident('id')} IN ({marks}) ORDER BY {ident('id')}",
             record_ids,
         ).fetchall()
-        after = {
-            record["id"]: record for record in (visible_record(entity, row) for row in after_rows)
-        }
+        after = {record["id"]: record
+                 for record in (visible_record(entity, row)
+                                for row in after_rows)}
         conn.executemany(
             "INSERT INTO audit_log (recorded_at, actor, action, entity,"
             " entity_id, before_json, after_json)"
             " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            [
-                (
-                    now,
-                    actor,
-                    "update",
-                    entity.name,
-                    record["id"],
-                    json.dumps(record, sort_keys=True),
-                    json.dumps(after[record["id"]], sort_keys=True),
-                )
-                for record in before
-            ],
+            [(now, actor, "update", entity.name, record["id"],
+              json.dumps(record, sort_keys=True),
+              json.dumps(after[record["id"]], sort_keys=True))
+             for record in before],
         )
     return [rid(record) for record in before]
 
@@ -399,7 +390,9 @@ def delete_record(
     with transaction(conn):
         before = get_record(conn, entity, record_id)
         try:
-            conn.execute(f"DELETE FROM {ident(entity.table)} WHERE {ident('id')} = ?", (record_id,))
+            conn.execute(
+                f"DELETE FROM {ident(entity.table)} WHERE {ident('id')} = ?", (record_id,)
+            )
         except sqlite3.IntegrityError as exc:
             raise ConflictError(
                 f"{entity.name} {record_id} is still referenced: {exc}",

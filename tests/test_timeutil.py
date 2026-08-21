@@ -29,7 +29,9 @@ def test_parse_ts_z_and_offset_normalise_to_utc() -> None:
     assert normalise_ts("2026-12-25T05:00:00-05:00") == "2026-12-25T10:00:00Z"
 
 
-@pytest.mark.parametrize("text", ["2026-12-25T10:00:00", "not-a-time", "2026-13-01T10:00:00Z", ""])
+@pytest.mark.parametrize(
+    "text", ["2026-12-25T10:00:00", "not-a-time", "2026-13-01T10:00:00Z", ""]
+)
 def test_parse_ts_refuses_naive_and_garbage(text: str) -> None:
     with pytest.raises(ValidationError):
         parse_ts(text)
@@ -70,7 +72,9 @@ def test_validate_window() -> None:
     with pytest.raises(ValidationError):
         validate_window(_at(9), _at(21), max_minutes=60)
     with pytest.raises(ValidationError):
-        validate_window(_at(9), datetime(2026, 12, 25, 9, 0, 30, tzinfo=UTC))
+        validate_window(
+            _at(9), datetime(2026, 12, 25, 9, 0, 30, tzinfo=UTC)
+        )
 
 
 def test_minutes_between_truncates() -> None:
@@ -89,7 +93,7 @@ def test_period_bounds_half_open() -> None:
 @pytest.mark.parametrize(
     ("start", "end", "minute", "expected"),
     [
-        (0, 0, 700, True),  # whole-day band
+        (0, 0, 700, True),        # whole-day band
         (480, 600, 480, True),
         (480, 600, 599, True),
         (480, 600, 600, False),

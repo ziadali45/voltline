@@ -39,16 +39,10 @@ from voltline.specs import get_entity
 from voltline.store import Record, transaction
 
 
-def create_child(
-    conn: sqlite3.Connection,
-    actor: str,
-    entity: str,
-    parent_entity: str,
-    parent_id: int,
-    parent_field: str,
-    parent_updates: dict[str, object] | None = None,
-    **values: object,
-) -> Record:
+def create_child(conn: sqlite3.Connection, actor: str, entity: str,
+                 parent_entity: str, parent_id: int, parent_field: str,
+                 parent_updates: dict[str, object] | None = None,
+                 **values: object) -> Record:
     """Create ``entity`` under a loaded parent, in one transaction.
 
     The parent must exist (a missing parent is a typed refusal,
@@ -68,23 +62,14 @@ def create_child(
         return child
 
 
-def family_report(
-    conn: sqlite3.Connection,
-    start: date,
-    end: date,
-    parent_entity: str,
-    child_entity: str,
-    *,
-    child_group: str,
-    child_date: str,
-    count_key: str,
-    good_status: str,
-    permille_key: str,
-    child_count_key: str | None = None,
-    child_sums: tuple[tuple[str, str], ...] = (),
-    child_share: tuple[str, str] | None = None,
-    parent_sums: tuple[tuple[str, str], ...] = (),
-) -> Record:
+def family_report(conn: sqlite3.Connection, start: date, end: date,
+                  parent_entity: str, child_entity: str, *,
+                  child_group: str, child_date: str, count_key: str,
+                  good_status: str, permille_key: str,
+                  child_count_key: str | None = None,
+                  child_sums: tuple[tuple[str, str], ...] = (),
+                  child_share: tuple[str, str] | None = None,
+                  parent_sums: tuple[tuple[str, str], ...] = ()) -> Record:
     """Parent status mix beside child events in a period.
 
     Parents are tallied by status over all time (the estate as it
@@ -97,22 +82,16 @@ def family_report(
     zero permille rather than dividing by zero.
     """
     period = checked_period(start, end)
-    parents = grouped_rows(
-        conn, parent_entity, "status", sums=tuple(column for _key, column in parent_sums)
-    )
+    parents = grouped_rows(conn, parent_entity, "status",
+                           sums=tuple(column for _key, column in parent_sums))
     children = grouped_rows(
-        conn,
-        child_entity,
-        child_group,
-        date_field=child_date,
-        period=period,
-        sums=tuple(column for _key, column in child_sums),
-    )
+        conn, child_entity, child_group, date_field=child_date,
+        period=period, sums=tuple(column for _key, column in child_sums))
     total = rows_total(parents)
     report: Record = {
-        "period": period,
-        count_key: total,
-        permille_key: permille_of(rows_share(parents, "status", good_status), total),
+        "period": period, count_key: total,
+        permille_key: permille_of(
+            rows_share(parents, "status", good_status), total),
     }
     if child_count_key is not None:
         report[child_count_key] = rows_total(children)
@@ -140,9 +119,8 @@ def tally_grouped(rows: Iterable[sqlite3.Row], key: str) -> dict[str, int]:
     return tally
 
 
-def _guarded_status(
-    record: Record, statuses: tuple[str, ...], message: str, code: str, *, forbidden: bool
-) -> str:
+def _guarded_status(record: Record, statuses: tuple[str, ...], message: str,
+                    code: str, *, forbidden: bool) -> str:
     status = str(record["status"])
     if (status in statuses) == forbidden:
         raise StateError(message.format(status=status, id=record["id"]), code=code)
@@ -164,16 +142,9 @@ def refuse_status(record: Record, forbidden: tuple[str, ...], message: str, *, c
     return _guarded_status(record, forbidden, message, code, forbidden=True)
 
 
-def load_in_status(
-    conn: sqlite3.Connection,
-    entity: str,
-    record_id: int,
-    allowed: tuple[str, ...],
-    message: str = "",
-    *,
-    code: str = "invalid_state",
-    verb: str = "",
-) -> Record:
+def load_in_status(conn: sqlite3.Connection, entity: str, record_id: int,
+                   allowed: tuple[str, ...], message: str = "", *,
+                   code: str = "invalid_state", verb: str = "") -> Record:
     """Load a record and guard its status in one step; see guard_status.
 
     With ``verb`` the canonical status message is derived from the
@@ -181,30 +152,22 @@ def load_in_status(
     ``message`` remains for refusals whose wording differs.
     """
     record = load(conn, entity, record_id)
-    guard_status(
-        record, allowed, message or status_message(verb, entity, record_id, allowed), code=code
-    )
+    guard_status(record, allowed,
+                 message or status_message(verb, entity, record_id, allowed),
+                 code=code)
     return record
 
 
-def load_not_status(
-    conn: sqlite3.Connection,
-    entity: str,
-    record_id: int,
-    forbidden: tuple[str, ...],
-    message: str,
-    *,
-    code: str,
-) -> Record:
+def load_not_status(conn: sqlite3.Connection, entity: str, record_id: int,
+                    forbidden: tuple[str, ...], message: str, *, code: str) -> Record:
     """Load a record refusing closed statuses; see refuse_status."""
     record = load(conn, entity, record_id)
     refuse_status(record, forbidden, message, code=code)
     return record
 
 
-def refuse_when(
-    condition: bool, message: str, *, code: str, error: type[VoltlineError] = StateError
-) -> None:
+def refuse_when(condition: bool, message: str, *, code: str,
+                error: type[VoltlineError] = StateError) -> None:
     """Refuse with the family's wording/code when ``condition`` holds.
 
     Budget ceilings, outstanding gates and spent-money checks all
@@ -235,42 +198,26 @@ def require_row(row: _RowT | None, message: str, *, code: str) -> _RowT:
     return row
 
 
-def move_record(
-    conn: sqlite3.Connection,
-    entity: str,
-    record_id: int,
-    actor: str,
-    allowed: tuple[str, ...],
-    target: str,
-    message: str = "",
-    *,
-    code: str = "invalid_state",
-    verb: str = "",
-    **values: object,
-) -> Record:
+def move_record(conn: sqlite3.Connection, entity: str, record_id: int,
+                actor: str, allowed: tuple[str, ...], target: str,
+                message: str = "", *, code: str = "invalid_state",
+                verb: str = "", **values: object) -> Record:
     """Move one record to ``target`` under the family's status guard.
 
     Load, guard and write share one transaction; ``values`` carry
     the stamps the move records beside the new status.
     """
     with transaction(conn):
-        load_in_status(conn, entity, record_id, allowed, message, code=code, verb=verb)
+        load_in_status(conn, entity, record_id, allowed, message,
+                       code=code, verb=verb)
         return apply(conn, entity, record_id, actor, status=target, **values)
 
 
-def due_listing(
-    conn: sqlite3.Connection,
-    today: date,
-    within_days: int,
-    entity: str,
-    *,
-    statuses: tuple[str, ...],
-    date_field: str,
-    count_key: str,
-    rows_key: str,
-    extra_counts: tuple[tuple[str, str, str], ...] = (),
-    priority: tuple[str, str] | None = None,
-) -> Record:
+def due_listing(conn: sqlite3.Connection, today: date, within_days: int,
+                entity: str, *, statuses: tuple[str, ...], date_field: str,
+                count_key: str, rows_key: str,
+                extra_counts: tuple[tuple[str, str, str], ...] = (),
+                priority: tuple[str, str] | None = None) -> Record:
     """Open records due within the horizon, soonest first.
 
     ``priority`` names one (field, value) slice sorted first (a
@@ -284,10 +231,10 @@ def due_listing(
     spec = get_entity(entity)
     for _key, field, _value in extra_counts:
         if spec.field(field) is None:
-            raise ValidationError(f"{entity} has no field {field!r}", code="bad_filter")
-    rows = due_rows(
-        conn, entity, statuses=statuses, date_field=date_field, horizon=horizon, priority=priority
-    )
+            raise ValidationError(f"{entity} has no field {field!r}",
+                                  code="bad_filter")
+    rows = due_rows(conn, entity, statuses=statuses, date_field=date_field,
+                    horizon=horizon, priority=priority)
     listing: Record = {count_key: len(rows), **window}
     for key, field, value in extra_counts:
         listing[key] = sum(1 for row in rows if row[field] == value)
@@ -295,9 +242,8 @@ def due_listing(
     return listing
 
 
-def require_unique(
-    conn: sqlite3.Connection, entity: str, message: str, *, code: str, **filters: object
-) -> None:
+def require_unique(conn: sqlite3.Connection, entity: str, message: str, *,
+                   code: str, **filters: object) -> None:
     """Refuse when a row already matches ``filters``.
 
     Tracking codes, pack codes and live-move probes all spelled
@@ -330,12 +276,8 @@ def _trend_int(value: object) -> int | None:
     return value
 
 
-def period_trend(
-    conn: sqlite3.Connection,
-    start: date,
-    end: date,
-    report: Callable[[sqlite3.Connection, date, date], Record],
-) -> Record:
+def period_trend(conn: sqlite3.Connection, start: date, end: date,
+                 report: Callable[[sqlite3.Connection, date, date], Record]) -> Record:
     """A family report beside the equal-length period before it.
 
     Every integer metric the report returns gains ``_current``,
@@ -382,9 +324,8 @@ def period_trend(
             labels = set(value) | (set(before_map) if isinstance(before_map, dict) else set())
             for label in sorted(labels, key=str):
                 now_count = _trend_int(value.get(label)) or 0
-                was_count = (
-                    _trend_int(before_map.get(label)) or 0 if isinstance(before_map, dict) else 0
-                )
+                was_count = (_trend_int(before_map.get(label)) or 0
+                             if isinstance(before_map, dict) else 0)
                 trend[f"{key}_{label}_delta"] = now_count - was_count
     trend["metrics_up"] = up
     trend["metrics_down"] = down

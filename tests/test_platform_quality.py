@@ -27,83 +27,48 @@ def test_reference_scan(conn: sqlite3.Connection, network: dict[str, Record]) ->
     # Written around the domain with enforcement off: the state this
     # scan exists to catch, which no domain path can produce.
     conn.execute("PRAGMA foreign_keys = OFF")
-    conn.execute(
-        "UPDATE connectors SET charge_point_id = 999999 WHERE id = ?", (rid(network["connector"]),)
-    )
+    conn.execute("UPDATE connectors SET charge_point_id = 999999 WHERE id = ?",
+                 (rid(network["connector"]),))
     conn.execute("PRAGMA foreign_keys = ON")  # restore enforcement
     broken_report = platform_quality.reference_scan(conn)
     assert broken_report["sound"] is False
     assert broken_report["orphan_total"] == 1
     assert broken_report["foreign_key_violations"] >= 1
-    assert broken_report["broken_references"] == [
-        {"entity": "connector", "field": "charge_point_id", "parent": "charge_point", "orphans": 1}
-    ]
+    assert broken_report["broken_references"] == [{
+        "entity": "connector", "field": "charge_point_id",
+        "parent": "charge_point", "orphans": 1}]
 
 
 def test_stale_record_scan(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    seeded_booking(
-        conn,
-        network,
-        network["customer"],
-        datetime(2026, 12, 20, 10, tzinfo=UTC),
-        datetime(2026, 12, 20, 11, tzinfo=UTC),
-    )
-    seeded_booking(
-        conn,
-        network,
-        network["customer"],
-        datetime(2026, 12, 27, 10, tzinfo=UTC),
-        datetime(2026, 12, 27, 11, tzinfo=UTC),
-        connector=make(
-            conn, "connector", label="FRESH", charge_point_id=rid(network["charge_point"])
-        ),
-    )
+    seeded_booking(conn, network, network["customer"], datetime(2026, 12, 20, 10, tzinfo=UTC),
+                   datetime(2026, 12, 20, 11, tzinfo=UTC))
+    seeded_booking(conn, network, network["customer"], datetime(2026, 12, 27, 10, tzinfo=UTC),
+                   datetime(2026, 12, 27, 11, tzinfo=UTC),
+                   connector=make(conn, "connector", label="FRESH",
+                                  charge_point_id=rid(network["charge_point"])))
     stuck = charging.start_session(
-        conn,
-        actor=ACTOR,
-        connector_id=rid(network["connector"]),
-        tariff_id=rid(network["tariff"]),
-        customer_id=rid(network["customer"]),
-        start_meter_mwh=1_000_000,
-        started_at=datetime(2026, 12, 20, 10, 0, tzinfo=UTC),
-    )
+        conn, actor=ACTOR, connector_id=rid(network["connector"]), tariff_id=rid(network["tariff"]),
+        customer_id=rid(network["customer"]), start_meter_mwh=1_000_000,
+        started_at=datetime(2026, 12, 20, 10, 0, tzinfo=UTC))
     assert stuck["status"] == "active"
-    seeded_fault(
-        conn, rid(network["charge_point"]), "OLD-1", "low", datetime(2026, 9, 1, 9, 0, tzinfo=UTC)
-    )
-    seeded_job(conn, rid(network["charge_point"]), "Old job", date(2026, 9, 1), "Ada", 5_000)
-    make(
-        conn,
-        "invoice",
-        customer_id=rid(network["customer"]),
-        status="issued",
-        due_on="2026-12-01",
-        period_start="2026-11-01",
-        period_end="2026-11-30",
-    )
-    make(
-        conn,
-        "api_key",
-        customer_id=rid(network["customer"]),
-        label="expired key",
-        status="active",
-        expires_at="2026-12-01T00:00:00Z",
-    )
-    queued = make(
-        conn,
-        "notification",
-        customer_id=rid(network["customer"]),
-        channel="email",
-        template="welcome",
-    )
+    seeded_fault(conn, rid(network["charge_point"]), "OLD-1", "low",
+                 datetime(2026, 9, 1, 9, 0, tzinfo=UTC))
+    seeded_job(conn, rid(network["charge_point"]), "Old job",
+               date(2026, 9, 1), "Ada", 5_000)
+    make(conn, "invoice", customer_id=rid(network["customer"]),
+         status="issued", due_on="2026-12-01",
+         period_start="2026-11-01", period_end="2026-11-30")
+    make(conn, "api_key", customer_id=rid(network["customer"]),
+         label="expired key", status="active",
+         expires_at="2026-12-01T00:00:00Z")
+    queued = make(conn, "notification",
+                  customer_id=rid(network["customer"]), channel="email",
+                  template="welcome")
     # Backdated around the domain: created_at is operation-owned.
-    conn.execute(
-        "UPDATE notifications SET created_at = ? WHERE id = ?",
-        ("2026-11-01T09:00:00Z", rid(queued)),
-    )
+    conn.execute("UPDATE notifications SET created_at = ? WHERE id = ?",
+                 ("2026-11-01T09:00:00Z", rid(queued)))
     scan = platform_quality.stale_record_scan(
-        conn, datetime(2026, 12, 26, 9, 0, tzinfo=UTC), stale_days=30
-    )
+        conn, datetime(2026, 12, 26, 9, 0, tzinfo=UTC), stale_days=30)
     assert scan["stale_total"] == 7 and scan["checks_with_stale"] == 7
     assert scan["clean"] is False and scan["stale_days"] == 30
     by_check = {check["check"]: check for check in scan["checks"]}
@@ -116,8 +81,7 @@ def test_stale_record_scan(conn: sqlite3.Connection, network: dict[str, Record])
     assert by_check["queued_notification_past_stale_days"]["sample_ids"] == [rid(queued)]
     with pytest.raises(ValidationError):
         platform_quality.stale_record_scan(
-            conn, datetime(2026, 12, 26, 9, 0, tzinfo=UTC), stale_days=0
-        )
+            conn, datetime(2026, 12, 26, 9, 0, tzinfo=UTC), stale_days=0)
 
 
 def test_export_size_estimate(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -136,23 +100,23 @@ def test_export_size_estimate(conn: sqlite3.Connection, network: dict[str, Recor
     shares = sum(entry["share_permille"] for entry in estimate["entities"])
     assert shares == 1000
     assert estimate["largest_entity"] == estimate["entities"][0]["entity"]
-    assert estimate["total_records"] == sum(entry["records"] for entry in estimate["entities"])
+    assert estimate["total_records"] == sum(
+        entry["records"] for entry in estimate["entities"])
 
 
 def test_audit_retention_plan(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     # Historical rows seeded directly: recorded_at cannot be backdated
     # through the domain, which is the point of an archive plan.
     for recorded, entity, action, payload in (
-        ("2024-01-01T09:00:00Z", "customer", "update", '{"name":"Ada"}'),
-        ("2024-06-01T09:00:00Z", "session", "create", '{"id":7}'),
-        ("2026-01-01T09:00:00Z", "customer", "create", '{"id":9}'),
-    ):
+            ("2024-01-01T09:00:00Z", "customer", "update", '{"name":"Ada"}'),
+            ("2024-06-01T09:00:00Z", "session", "create", '{"id":7}'),
+            ("2026-01-01T09:00:00Z", "customer", "create", '{"id":9}')):
         conn.execute(
             "INSERT INTO audit_log (recorded_at, actor, action, entity, entity_id,"
             " before_json, after_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (recorded, "history", action, entity, 1, None, payload),
-        )
-    plan = audit_quality.audit_retention_plan(conn, date(2026, 12, 25), retain_days=365)
+            (recorded, "history", action, entity, 1, None, payload))
+    plan = audit_quality.audit_retention_plan(conn, date(2026, 12, 25),
+                                              retain_days=365)
     assert plan["cutoff"] == "2025-12-25"
     assert plan["archive_rows"] == 2
     assert plan["deep_archive_rows"] == 2
@@ -197,10 +161,10 @@ def test_duplicate_candidates(conn: sqlite3.Connection, network: dict[str, Recor
     assert scan["clean"] is False and scan["group_count"] == 3
     assert scan["records_involved"] == 6
     assert scan["entities_checked"] == 7
-    by_entity = {group["entity"]: group for group in scan["candidate_groups"]}
+    by_entity = {group["entity"]: group
+                 for group in scan["candidate_groups"]}
     assert by_entity["customer"]["candidate_key"] == "ada@example.com"
     assert by_entity["customer"]["record_ids"] == sorted(
-        [rid(first_customer), rid(second_customer)]
-    )
+        [rid(first_customer), rid(second_customer)])
     assert by_entity["site"]["candidate_key"] == "north depot|giza"
     assert by_entity["tariff"]["records"] == 2

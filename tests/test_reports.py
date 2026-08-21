@@ -35,8 +35,7 @@ def test_revenue_by_tariff_and_day(
     assert by_tariff[0]["revenue_cents"] == 950 + 500 + 275
     by_day = reports.revenue_by_day(conn, *DEC)
     assert [(row["day"], row["sessions"]) for row in by_day] == [
-        ("2026-12-10", 2),
-        ("2026-12-12", 1),
+        ("2026-12-10", 2), ("2026-12-12", 1),
     ]
     assert by_day[0]["revenue_cents"] == 1450
 
@@ -48,15 +47,11 @@ def test_revenue_period_excludes_outside(
     assert november == []
 
 
-def test_connector_status_counts(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    make(
-        conn,
-        "connector",
-        charge_point_id=network["charge_point"]["id"],
-        label="B",
-        standard="type2",
-        status="faulted",
-    )
+def test_connector_status_counts(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
+    make(conn, "connector", charge_point_id=network["charge_point"]["id"],
+         label="B", standard="type2", status="faulted")
     rows = reports.connector_status_counts(conn)
     by_key = {(row["status"], row["standard"]): row["connectors"] for row in rows}
     assert by_key[("available", "ccs")] == 1
@@ -100,14 +95,11 @@ def test_report_durations_round_to_nearest_minute(
 ) -> None:
     # 91 seconds is 1.52 minutes: truncation would report 1 busy
     # minute, nearest-minute rounding (the house rule) reports 2.
-    started = start_session(conn, network, started_at=datetime(2026, 12, 10, 10, 0, 0, tzinfo=UTC))
+    started = start_session(
+        conn, network, started_at=datetime(2026, 12, 10, 10, 0, 0, tzinfo=UTC))
     charging.stop_session(
-        conn,
-        rid(started),
-        actor=ACTOR,
-        end_meter_mwh=2_000_000,
-        ended_at=datetime(2026, 12, 10, 10, 1, 31, tzinfo=UTC),
-    )
+        conn, rid(started), actor=ACTOR, end_meter_mwh=2_000_000,
+        ended_at=datetime(2026, 12, 10, 10, 1, 31, tzinfo=UTC))
     stats = reports.session_statistics(conn, *DEC)
     assert stats["avg_duration_minutes_milli"] == 2_000
     rows = reports.site_utilisation(conn, date(2026, 12, 10), date(2026, 12, 10))

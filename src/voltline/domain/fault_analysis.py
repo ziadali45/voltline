@@ -35,37 +35,31 @@ def severity_mix(conn: sqlite3.Connection, severity_start: date, severity_end: d
         " - julianday(fm.reported_at)) * 1440) AS INTEGER)), 0)"
         " AS repair_minutes_total"
         " FROM faults fm WHERE fm.reported_at >= ? AND fm.reported_at < ?"
-        " GROUP BY fm.severity",
-        severity_window,
-    ).fetchall()
+        " GROUP BY fm.severity", severity_window).fetchall()
     total_faults = rows_sum(rows, "faults")
-    severity_rows = band_rows(
-        rows,
-        key="severity",
-        labels=("critical", "high", "medium", "low"),
-        ints=("faults", "open_faults", "resolved", "charge_points", "repair_minutes_total"),
-    )
+    severity_rows = band_rows(rows, key="severity", labels=("critical", "high", "medium", "low"),
+                              ints=("faults", "open_faults", "resolved", "charge_points",
+                                  "repair_minutes_total"))
     for severity_entry in severity_rows:
         severity_entry["share_permille"] = permille_of(
-            as_int(severity_entry, "faults"), total_faults
-        )
+            as_int(severity_entry, "faults"), total_faults)
         severity_entry["open_share_permille"] = permille_of(
-            as_int(severity_entry, "open_faults"), as_int(severity_entry, "faults")
-        )
+            as_int(severity_entry, "open_faults"),
+            as_int(severity_entry, "faults"))
         severity_entry["average_repair_milli_minutes"] = average_milli_or_zero(
-            as_int(severity_entry, "repair_minutes_total"), as_int(severity_entry, "resolved")
-        )
+            as_int(severity_entry, "repair_minutes_total"),
+            as_int(severity_entry, "resolved"))
         del severity_entry["repair_minutes_total"]
     return {
-        "period": period_pair(severity_start, severity_end),
-        "severities": severity_rows,
+        "period": period_pair(severity_start, severity_end), "severities": severity_rows,
         "faults": total_faults,
         "open_faults": sum(as_int(r, "open_faults") for r in severity_rows),
         "blocking_open": sum(as_int(r, "open_faults") for r in severity_rows[:2]),
     }
 
 
-def source_mix(conn: sqlite3.Connection, source_start: date, source_end: date) -> Record:
+def source_mix(conn: sqlite3.Connection, source_start: date,
+               source_end: date) -> Record:
     """Where fault reports come from, and how severe each source is.
 
     A source that only ever reports low faults is noise; a source
@@ -82,55 +76,34 @@ def source_mix(conn: sqlite3.Connection, source_start: date, source_end: date) -
         " COUNT(DISTINCT fs.code) AS distinct_codes"
         " FROM faults fs WHERE fs.reported_at >= ? AND fs.reported_at < ?"
         " GROUP BY fs.source ORDER BY faults DESC, fs.source",
-        source_window,
-    ).fetchall()
+        source_window).fetchall()
     total_faults = rows_sum(rows, "faults")
     source_rows: list[Record] = []
     for row in rows:
-        entry = typed_row(
-            row,
-            ints=(
-                "faults",
-                "severe",
-                "open_faults",
-                "connector_faults",
-                "charge_points",
-                "distinct_codes",
-            ),
-            strs=("source",),
-        )
-        entry["share_permille"] = permille_of(as_int(entry, "faults"), total_faults)
+        entry = typed_row(row, ints=("faults", "severe", "open_faults",
+                                     "connector_faults", "charge_points",
+                                     "distinct_codes"),
+                          strs=("source",))
+        entry["share_permille"] = permille_of(as_int(entry, "faults"),
+                                              total_faults)
         entry["severe_share_permille"] = permille_of(
-            as_int(entry, "severe"), as_int(entry, "faults")
-        )
+            as_int(entry, "severe"), as_int(entry, "faults"))
         source_rows.append(entry)
     for label in ("telemetry", "customer", "operator", "inspection"):
         if all(r["source"] != label for r in source_rows):
-            source_rows.append(
-                {
-                    "source": label,
-                    "faults": 0,
-                    "severe": 0,
-                    "open_faults": 0,
-                    "connector_faults": 0,
-                    "charge_points": 0,
-                    "distinct_codes": 0,
-                    "share_permille": 0,
-                    "severe_share_permille": 0,
-                }
-            )
+            source_rows.append({
+                "source": label, "faults": 0, "severe": 0, "open_faults": 0,
+                "connector_faults": 0, "charge_points": 0, "distinct_codes": 0,
+                "share_permille": 0, "severe_share_permille": 0})
     return {
-        "period": period_pair(source_start, source_end),
-        "sources": source_rows,
-        "faults": total_faults,
-        "source_count": len(source_rows),
+        "period": period_pair(source_start, source_end), "sources": source_rows,
+        "faults": total_faults, "source_count": len(source_rows),
         **common.totals_of(source_rows, ("severe", "open_faults")),
     }
 
 
-def charge_point_density(
-    conn: sqlite3.Connection, fdensity_start: date, fdensity_end: date, *, limit: int = 20
-) -> Record:
+def charge_point_density(conn: sqlite3.Connection, fdensity_start: date,
+                         fdensity_end: date, *, limit: int = 20) -> Record:
     """Fault pressure per charge point, quiet points included.
 
     Ranking is by severe faults first, then total, so a point with
@@ -151,27 +124,15 @@ def charge_point_density(
         " LEFT JOIN faults df ON df.charge_point_id = dp.id"
         " AND df.reported_at >= ? AND df.reported_at < ?"
         " GROUP BY dp.id, dp.serial, dp.status, dsite.code"
-        " ORDER BY severe DESC, faults DESC, dp.id",
-        fdensity_window,
-    ).fetchall()
+        " ORDER BY severe DESC, faults DESC, dp.id", fdensity_window).fetchall()
     fdensity_rows: list[Record] = []
     for row in fdensity_source[:limit]:
-        entry = typed_row(
-            row,
-            ints=(
-                "charge_point_id",
-                "faults",
-                "severe",
-                "open_faults",
-                "resolved",
-                "distinct_codes",
-            ),
-            strs=("serial", "status", "site_code"),
-        )
+        entry = typed_row(row, ints=("charge_point_id", "faults", "severe",
+                                     "open_faults", "resolved",
+                                     "distinct_codes"), strs=("serial", "status", "site_code"))
         entry["last_reported_at"] = row["last_reported_at"]
-        entry["severe_share_permille"] = permille_of(
-            as_int(entry, "severe"), as_int(entry, "faults")
-        )
+        entry["severe_share_permille"] = permille_of(as_int(entry, "severe"),
+                                                    as_int(entry, "faults"))
         fdensity_rows.append(entry)
     return {
         "period": period_pair(fdensity_start, fdensity_end),
@@ -182,7 +143,8 @@ def charge_point_density(
     }
 
 
-def repair_bands(conn: sqlite3.Connection, repair_start: date, repair_end: date) -> Record:
+def repair_bands(conn: sqlite3.Connection, repair_start: date,
+                 repair_end: date) -> Record:
     """Resolved faults by repair duration, edges half-open in minutes.
 
     Bands are under an hour, 1-4 hours, 4-24 hours and over a day,
@@ -200,41 +162,32 @@ def repair_bands(conn: sqlite3.Connection, repair_start: date, repair_end: date)
         " CAST(ROUND((julianday(resolved_at) - julianday(reported_at))"
         " * 1440) AS INTEGER) AS repair FROM faults"
         " WHERE resolved_at >= ? AND resolved_at < ?)"
-        " GROUP BY band",
-        repair_window,
-    ).fetchall()
+        " GROUP BY band", repair_window).fetchall()
     open_row = conn.execute(
         "SELECT COUNT(*) AS open_faults FROM faults rf"
         " WHERE rf.status IN ('open', 'acknowledged', 'in_progress')"
         " AND rf.reported_at >= ? AND rf.reported_at < ?",
-        repair_window,
-    ).fetchone()
+        repair_window).fetchone()
     total_resolved = rows_sum(rows, "resolved")
-    repair_rows = band_rows(
-        rows,
-        key="band",
-        labels=("under_1h", "1_to_4h", "4_to_24h", "over_24h"),
-        ints=("resolved", "repair_minutes", "severe"),
-    )
+    repair_rows = band_rows(rows, key="band",
+                            labels=("under_1h", "1_to_4h", "4_to_24h", "over_24h"),
+                            ints=("resolved", "repair_minutes", "severe"))
     for repair_entry in repair_rows:
         repair_entry["share_permille"] = permille_of(
-            as_int(repair_entry, "resolved"), total_resolved
-        )
+            as_int(repair_entry, "resolved"), total_resolved)
         repair_entry["mean_repair_milli_minutes"] = average_milli_or_zero(
-            as_int(repair_entry, "repair_minutes"), as_int(repair_entry, "resolved")
-        )
+            as_int(repair_entry, "repair_minutes"),
+            as_int(repair_entry, "resolved"))
     return {
-        "period": period_pair(repair_start, repair_end),
-        "bands": repair_rows,
+        "period": period_pair(repair_start, repair_end), "bands": repair_rows,
         "resolved": total_resolved,
         "open_faults": int(open_row["open_faults"]),
         "repair_minutes": sum(as_int(r, "repair_minutes") for r in repair_rows),
     }
 
 
-def code_recurrence(
-    conn: sqlite3.Connection, code_start: date, code_end: date, *, limit: int = 20
-) -> Record:
+def code_recurrence(conn: sqlite3.Connection, code_start: date,
+                    code_end: date, *, limit: int = 20) -> Record:
     """Fault codes that keep coming back, across the whole network.
 
     A code seen on many charge points points at firmware or a batch
@@ -252,31 +205,28 @@ def code_recurrence(
         " MAX(cf.reported_at) AS last_reported_at"
         " FROM faults cf WHERE cf.reported_at >= ? AND cf.reported_at < ?"
         " GROUP BY cf.code ORDER BY faults DESC, cf.code",
-        code_window,
-    ).fetchall()
+        code_window).fetchall()
     code_rows: list[Record] = []
     for row in code_source[:limit]:
-        entry = typed_row(
-            row, ints=("faults", "charge_points", "severe", "open_faults"), strs=("code",)
-        )
+        entry = typed_row(row, ints=("faults", "charge_points", "severe",
+                                     "open_faults"),
+                          strs=("code",))
         entry["first_reported_at"] = row["first_reported_at"]
         entry["last_reported_at"] = row["last_reported_at"] or row["first_reported_at"]
         entry["repeat"] = as_int(entry, "faults") > 1
         entry["faults_per_point_milli"] = average_milli(
-            as_int(entry, "faults"), as_int(entry, "charge_points")
-        )
+            as_int(entry, "faults"), as_int(entry, "charge_points"))
         code_rows.append(entry)
     return {
-        "period": period_pair(code_start, code_end),
-        "codes": code_rows,
-        "code_total": len(code_source),
-        "truncated": len(code_source) > limit,
+        "period": period_pair(code_start, code_end), "codes": code_rows,
+        "code_total": len(code_source), "truncated": len(code_source) > limit,
         "recurring_codes": sum(1 for r in code_rows if r["repeat"]),
         "faults": sum(as_int(r, "faults") for r in code_rows),
     }
 
 
-def source_severity_matrix(conn: sqlite3.Connection, srcmx_start: date, srcmx_end: date) -> Record:
+def source_severity_matrix(conn: sqlite3.Connection, srcmx_start: date,
+                           srcmx_end: date) -> Record:
     """Faults by reporting source and severity, open weight beside.
 
     Telemetry finding only low faults while customers find the
@@ -293,24 +243,21 @@ def source_severity_matrix(conn: sqlite3.Connection, srcmx_start: date, srcmx_en
         " COALESCE(SUM(fmx.status IN ('open', 'acknowledged', 'in_progress')), 0)"
         " AS open_faults, COUNT(DISTINCT fmx.charge_point_id) AS charge_points"
         " FROM faults fmx WHERE fmx.reported_at >= ? AND fmx.reported_at < ?"
-        " GROUP BY fmx.source",
-        srcmx_bounds,
-    ).fetchall()
+        " GROUP BY fmx.source", srcmx_bounds).fetchall()
     srcmx_total = rows_sum(srcmx_source, "faults")
-    srcmx_rows = band_rows(
-        srcmx_source,
-        key="source",
-        labels=("telemetry", "customer", "operator", "inspection"),
-        ints=("faults", "low", "medium", "high", "critical", "open_faults", "charge_points"),
-    )
+    srcmx_rows = band_rows(srcmx_source, key="source",
+                           labels=("telemetry", "customer", "operator", "inspection"),
+                           ints=("faults", "low", "medium", "high", "critical", "open_faults",
+                               "charge_points"))
     for srcmx_entry in srcmx_rows:
         srcmx_count = as_int(srcmx_entry, "faults")
-        srcmx_severe = as_int(srcmx_entry, "high") + as_int(srcmx_entry, "critical")
+        srcmx_severe = (as_int(srcmx_entry, "high")
+                         + as_int(srcmx_entry, "critical"))
         srcmx_entry["share_permille"] = permille_of(srcmx_count, srcmx_total)
         srcmx_entry["severe_permille"] = permille_of(srcmx_severe, srcmx_count)
     return {
-        "period": period_pair(srcmx_start, srcmx_end),
-        "sources": srcmx_rows,
+        "period": period_pair(srcmx_start, srcmx_end), "sources": srcmx_rows,
         "faults": srcmx_total,
-        **common.totals_of(srcmx_rows, ("low", "medium", "high", "critical", "open_faults")),
+        **common.totals_of(srcmx_rows, ("low", "medium", "high", "critical",
+                                         "open_faults")),
     }

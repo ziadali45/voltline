@@ -35,37 +35,28 @@ def credit_headroom(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         " FROM invoices hi WHERE hi.customer_id = hc.id"
         " AND hi.status IN ('issued', 'overdue')) AS outstanding_cents"
         " FROM customers hc"
-        " ORDER BY (hc.credit_limit_cents - hc.balance_cents), hc.id"
-    ).fetchall()
+        " ORDER BY (hc.credit_limit_cents - hc.balance_cents), hc.id").fetchall()
     headroom_rows: list[Record] = []
     for row in headroom_source[:limit]:
-        entry = typed_row(
-            row,
-            ints=(
-                "customer_id",
-                "credit_limit_cents",
-                "balance_cents",
-                "open_invoices",
-                "outstanding_cents",
-            ),
-            strs=("customer_name", "status"),
-        )
+        entry = typed_row(row, ints=("customer_id", "credit_limit_cents",
+                                     "balance_cents", "open_invoices",
+                                     "outstanding_cents"), strs=("customer_name", "status"))
         credit_limit = as_int(entry, "credit_limit_cents")
         entry["headroom_cents"] = credit_limit - as_int(entry, "balance_cents")
-        entry["utilisation_permille"] = permille_of(as_int(entry, "balance_cents"), credit_limit)
+        entry["utilisation_permille"] = permille_of(
+            as_int(entry, "balance_cents"), credit_limit)
         entry["over_limit"] = as_int(entry, "balance_cents") > credit_limit
         headroom_rows.append(entry)
     return {
-        "customers": headroom_rows,
-        "customer_total": len(headroom_source),
-        "truncated": len(headroom_source) > limit,
-        "limit": limit,
+        "customers": headroom_rows, "customer_total": len(headroom_source),
+        "truncated": len(headroom_source) > limit, "limit": limit,
         "over_limit_customers": sum(1 for r in headroom_rows if r["over_limit"]),
         **common.totals_of(headroom_rows, ("balance_cents", "outstanding_cents")),
     }
 
 
-def spend_tiers(conn: sqlite3.Connection, tier_start: date, tier_end: date) -> Record:
+def spend_tiers(conn: sqlite3.Connection, tier_start: date,
+                tier_end: date) -> Record:
     """Customers by completed charging spend in the period.
 
     Tiers are no spend, under 50, 50-200 and 200-plus major units.
@@ -87,35 +78,27 @@ def spend_tiers(conn: sqlite3.Connection, tier_start: date, tier_end: date) -> R
         " FROM customers tc LEFT JOIN sessions ts ON ts.customer_id = tc.id"
         " AND ts.status = 'completed' AND ts.started_at >= ?"
         " AND ts.started_at < ? GROUP BY tc.id) GROUP BY tier",
-        tier_window,
-    ).fetchall()
+        tier_window).fetchall()
     total_customers = rows_sum(rows, "customers")
-    tier_rows = band_rows(
-        rows,
-        key="tier",
-        labels=("no_spend", "under_50", "50_to_200", "200_plus"),
-        ints=("customers", "spend_cents", "sessions", "energy_mwh"),
-    )
+    tier_rows = band_rows(rows, key="tier",
+                          labels=("no_spend", "under_50", "50_to_200", "200_plus"),
+                          ints=("customers", "spend_cents", "sessions", "energy_mwh"))
     for tier_entry in tier_rows:
         tier_entry["live"] = as_int(tier_entry, "customers") > 0
         tier_entry["customer_share_permille"] = permille_of(
-            as_int(tier_entry, "customers"), total_customers
-        )
+            as_int(tier_entry, "customers"), total_customers)
         tier_entry["average_spend_milli_cents"] = average_milli_or_zero(
-            as_int(tier_entry, "spend_cents"), as_int(tier_entry, "customers")
-        )
+            as_int(tier_entry, "spend_cents"), as_int(tier_entry, "customers"))
     return {
-        "period": period_pair(tier_start, tier_end),
-        "tiers": tier_rows,
+        "period": period_pair(tier_start, tier_end), "tiers": tier_rows,
         "customers": total_customers,
         "spend_cents": sum(as_int(r, "spend_cents") for r in tier_rows),
         "active_customers": total_customers - as_int(tier_rows[0], "customers"),
     }
 
 
-def session_cadence(
-    conn: sqlite3.Connection, cadence_start: date, cadence_end: date, *, limit: int = 20
-) -> Record:
+def session_cadence(conn: sqlite3.Connection, cadence_start: date,
+                    cadence_end: date, *, limit: int = 20) -> Record:
     """Charging rhythm per customer: active days and session pace.
 
     Pace divides sessions by distinct charging days, so a customer
@@ -137,35 +120,22 @@ def session_cadence(
         " AND ks.status = 'completed' AND ks.started_at >= ?"
         " AND ks.started_at < ?"
         " GROUP BY kc.id, kc.name ORDER BY sessions DESC, kc.id",
-        cadence_window,
-    ).fetchall()
+        cadence_window).fetchall()
     cadence_rows: list[Record] = []
     for row in cadence_source[:limit]:
-        entry = typed_row(
-            row,
-            ints=(
-                "customer_id",
-                "sessions",
-                "active_days",
-                "energy_mwh",
-                "spend_cents",
-                "idle_minutes",
-            ),
-            strs=("customer_name",),
-        )
+        entry = typed_row(row, ints=("customer_id", "sessions", "active_days",
+                                     "energy_mwh", "spend_cents",
+                                     "idle_minutes"), strs=("customer_name",))
         entry["first_session_at"] = row["first_session_at"]
         entry["last_session_at"] = row["last_session_at"]
         entry["sessions_per_active_day_milli"] = average_milli(
-            as_int(entry, "sessions"), as_int(entry, "active_days")
-        )
-        entry["average_energy_milli_mwh"] = average_milli(
-            as_int(entry, "energy_mwh"), as_int(entry, "sessions")
-        )
+            as_int(entry, "sessions"), as_int(entry, "active_days"))
+        entry["average_energy_milli_mwh"] = average_milli(as_int(entry, "energy_mwh"),
+                                                          as_int(entry, "sessions"))
         cadence_rows.append(entry)
     return {
         "period": period_pair(cadence_start, cadence_end),
-        "customers": cadence_rows,
-        "customer_total": len(cadence_source),
+        "customers": cadence_rows, "customer_total": len(cadence_source),
         "truncated": len(cadence_source) > limit,
         **common.totals_of(cadence_rows, ("sessions", "spend_cents")),
     }
@@ -192,43 +162,28 @@ def fleet_mix(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         " COALESCE(SUM(battery_capacity_kwh >= 100), 0) AS over_100kwh,"
         " COALESCE(MAX(max_charge_kw), 0) AS fastest_charge_kw"
         " FROM vehicles GROUP BY connector_standard"
-        " ORDER BY vehicles DESC, connector_standard"
-    ).fetchall()
+        " ORDER BY vehicles DESC, connector_standard").fetchall()
     plug_rows = conn.execute(
-        "SELECT standard AS plug_standard, COUNT(*) AS connectors FROM connectors GROUP BY standard"
-    ).fetchall()
+        "SELECT standard AS plug_standard, COUNT(*) AS connectors"
+        " FROM connectors GROUP BY standard").fetchall()
     plug_counts = {str(r["plug_standard"]): int(r["connectors"]) for r in plug_rows}
     fleet_rows: list[Record] = []
     for row in vehicle_rows[:limit]:
-        entry = typed_row(
-            row,
-            ints=(
-                "vehicles",
-                "owners",
-                "battery_kwh_total",
-                "under_40kwh",
-                "from_40_to_70kwh",
-                "from_70_to_100kwh",
-                "over_100kwh",
-                "fastest_charge_kw",
-            ),
-            strs=("standard",),
-        )
+        entry = typed_row(row, ints=("vehicles", "owners",
+                                     "battery_kwh_total", "under_40kwh",
+                                     "from_40_to_70kwh", "from_70_to_100kwh",
+                                     "over_100kwh", "fastest_charge_kw"),
+                          strs=("standard",))
         entry["connectors"] = plug_counts.get(str(entry["standard"]), 0)
-        entry["vehicles_per_connector_milli"] = (
-            average_milli(as_int(entry, "vehicles"), as_int(entry, "connectors"))
-            if entry["connectors"]
-            else 0
-        )
+        entry["vehicles_per_connector_milli"] = average_milli(
+            as_int(entry, "vehicles"),
+            as_int(entry, "connectors")) if entry["connectors"] else 0
         entry["average_battery_milli_kwh"] = average_milli(
-            as_int(entry, "battery_kwh_total"), as_int(entry, "vehicles")
-        )
+            as_int(entry, "battery_kwh_total"), as_int(entry, "vehicles"))
         fleet_rows.append(entry)
     return {
-        "standards": fleet_rows,
-        "standard_total": len(vehicle_rows),
-        **common.totals_of(fleet_rows, ("vehicles", "owners")),
-        "limit": limit,
+        "standards": fleet_rows, "standard_total": len(vehicle_rows),
+        **common.totals_of(fleet_rows, ("vehicles", "owners")), "limit": limit,
     }
 
 
@@ -250,39 +205,20 @@ def account_status_mix(conn: sqlite3.Connection) -> Record:
         " COALESCE(SUM((SELECT COUNT(*) FROM api_keys ck"
         " WHERE ck.customer_id = cu.id AND ck.status = 'active')), 0)"
         " AS active_api_keys"
-        " FROM customers cu GROUP BY cu.status"
-    ).fetchall()
+        " FROM customers cu GROUP BY cu.status").fetchall()
     cust_total = rows_sum(cust_source, "customers")
-    cust_rows = band_rows(
-        cust_source,
-        key="status",
-        labels=("active", "suspended", "closed"),
-        ints=(
-            "customers",
-            "credit_limit_cents",
-            "balance_cents",
-            "over_limit",
-            "vehicles",
-            "active_api_keys",
-        ),
-    )
+    cust_rows = band_rows(cust_source, key="status", labels=("active", "suspended", "closed"),
+                          ints=("customers", "credit_limit_cents", "balance_cents",
+                              "over_limit", "vehicles", "active_api_keys"))
     for cust_entry in cust_rows:
-        cust_entry["headroom_cents"] = as_int(cust_entry, "credit_limit_cents") - as_int(
-            cust_entry, "balance_cents"
-        )
-        cust_entry["share_permille"] = permille_of(as_int(cust_entry, "customers"), cust_total)
+        cust_entry["headroom_cents"] = (
+            as_int(cust_entry, "credit_limit_cents")
+            - as_int(cust_entry, "balance_cents"))
+        cust_entry["share_permille"] = permille_of(
+            as_int(cust_entry, "customers"), cust_total)
     return {
-        "statuses": cust_rows,
-        "customers": cust_total,
-        **common.totals_of(
-            cust_rows,
-            (
-                "credit_limit_cents",
-                "balance_cents",
-                "headroom_cents",
-                "over_limit",
-                "vehicles",
-                "active_api_keys",
-            ),
-        ),
+        "statuses": cust_rows, "customers": cust_total,
+        **common.totals_of(cust_rows, ("credit_limit_cents", "balance_cents",
+                                       "headroom_cents", "over_limit",
+                                       "vehicles", "active_api_keys")),
     }

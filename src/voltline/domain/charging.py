@@ -59,12 +59,10 @@ def start_session(
     connector_id: int,
     tariff_id: int,
     start_meter_mwh: int,
-    customer_id: int | None = None,
-    vehicle_id: int | None = None,
+    customer_id: int | None = None, vehicle_id: int | None = None,
     roaming_partner_id: int | None = None,
     reservation_id: int | None = None,
-    external_id: str | None = None,
-    started_at: datetime | None = None,
+    external_id: str | None = None, started_at: datetime | None = None,
 ) -> Record:
     if customer_id is None and roaming_partner_id is None:
         raise ValidationError(
@@ -75,9 +73,8 @@ def start_session(
     moment = started_at or now_utc()
     with transaction(conn):
         start_connector = load(conn, "connector", connector_id)
-        require_status(
-            start_connector, "connector", ("available", "reserved"), "start a session on"
-        )
+        require_status(start_connector, "connector",
+                       ("available", "reserved"), "start a session on")
         charge_point = load(conn, "charge_point", as_int(start_connector, "charge_point_id"))
         require_status(charge_point, "charge_point", ("online",), "charge on")
         site = load(conn, "site", as_int(charge_point, "site_id"))
@@ -92,21 +89,11 @@ def start_session(
             partner = load(conn, "roaming_partner", roaming_partner_id)
             require_status(partner, "roaming_partner", ("active",), "roam with")
         assert_capacity_for(conn, site, start_connector, moment)
-        session = insert(
-            conn,
-            "session",
-            actor,
-            connector_id=connector_id,
-            customer_id=customer_id,
-            vehicle_id=vehicle_id,
-            tariff_id=tariff_id,
-            roaming_partner_id=roaming_partner_id,
-            reservation_id=reservation_id,
-            status="active",
-            started_at=format_ts(moment),
-            start_meter_mwh=start_meter_mwh,
-            external_id=external_id,
-        )
+        session = insert(conn, "session", actor,
+            connector_id=connector_id, customer_id=customer_id, vehicle_id=vehicle_id,
+            tariff_id=tariff_id, roaming_partner_id=roaming_partner_id,
+            reservation_id=reservation_id, status="active", started_at=format_ts(moment),
+            start_meter_mwh=start_meter_mwh, external_id=external_id)
         apply(conn, "connector", connector_id, actor, status="charging")
     return session
 
@@ -137,15 +124,9 @@ def record_meter_reading(
             raise ValidationError(
                 "meter reading is below the previous reading", code="meter_backwards"
             )
-        return insert(
-            conn,
-            "meter_reading",
-            actor,
-            session_id=session_id,
-            recorded_at=format_ts(moment),
-            meter_mwh=meter_mwh,
-            power_kw_milli=power_kw_milli,
-        )
+        return insert(conn, "meter_reading", actor,
+            session_id=session_id, recorded_at=format_ts(moment), meter_mwh=meter_mwh,
+            power_kw_milli=power_kw_milli)
 
 
 def stop_session(
@@ -167,41 +148,26 @@ def stop_session(
             raise ValidationError("session cannot end before it starts", code="bad_window")
         start_meter = as_int(stopping_session, "start_meter_mwh")
         if end_meter_mwh < start_meter:
-            raise ValidationError("end meter is below the start meter", code="meter_backwards")
+            raise ValidationError(
+                "end meter is below the start meter", code="meter_backwards"
+            )
         energy_mwh = end_meter_mwh - start_meter
         price = quote(
-            conn,
-            as_int(stopping_session, "tariff_id"),
-            energy_mwh=energy_mwh,
-            idle_minutes=idle_minutes,
+            conn, as_int(stopping_session, "tariff_id"),
+            energy_mwh=energy_mwh, idle_minutes=idle_minutes,
             started_at=started,
         )
-        stopped_session = apply(
-            conn,
-            "session",
-            session_id,
-            actor,
-            status="completed",
-            ended_at=format_ts(moment),
-            end_meter_mwh=end_meter_mwh,
-            energy_mwh=energy_mwh,
-            amount_cents=price.total_cents,
-            tax_cents=price.tax_cents,
-            idle_minutes=idle_minutes,
-        )
-        apply(
-            conn, "connector", as_int(stopping_session, "connector_id"), actor, status="available"
-        )
+        stopped_session = apply(conn, "session", session_id, actor,
+            status="completed", ended_at=format_ts(moment), end_meter_mwh=end_meter_mwh,
+            energy_mwh=energy_mwh, amount_cents=price.total_cents, tax_cents=price.tax_cents,
+            idle_minutes=idle_minutes)
+        apply(conn, "connector", as_int(stopping_session, "connector_id"),
+              actor, status="available")
         customer_id = as_opt_int(stopping_session, "customer_id")
         if customer_id is not None and price.total_cents:
             session_customer = load(conn, "customer", customer_id)
-            apply(
-                conn,
-                "customer",
-                customer_id,
-                actor,
-                balance_cents=as_int(session_customer, "balance_cents") + price.total_cents,
-            )
+            apply(conn, "customer", customer_id, actor,
+                balance_cents=as_int(session_customer, "balance_cents") + price.total_cents)
         reservation_id = as_opt_int(stopping_session, "reservation_id")
         if reservation_id is not None:
             apply(conn, "reservation", reservation_id, actor, status="completed")
@@ -209,52 +175,33 @@ def stop_session(
 
 
 def _end_without_charge(
-    conn: sqlite3.Connection,
-    session_id: int,
-    *,
-    actor: str,
-    session_status: str,
-    connector_status: str,
-    verb: str,
+    conn: sqlite3.Connection, session_id: int, *, actor: str,
+    session_status: str, connector_status: str, verb: str,
 ) -> Record:
     """Shared ending for cancel/fault: no pricing, connector state set."""
     with transaction(conn):
         ending_session = load(conn, "session", session_id)
         require_status(ending_session, "session", ("active",), verb)
-        ended_session = apply(
-            conn, "session", session_id, actor, status=session_status, ended_at=format_ts(now_utc())
-        )
-        apply(
-            conn,
-            "connector",
-            as_int(ending_session, "connector_id"),
-            actor,
-            status=connector_status,
-        )
+        ended_session = apply(conn, "session", session_id, actor,
+            status=session_status, ended_at=format_ts(now_utc()))
+        apply(conn, "connector", as_int(ending_session, "connector_id"),
+              actor, status=connector_status)
     return ended_session
 
 
 def cancel_session(conn: sqlite3.Connection, session_id: int, *, actor: str) -> Record:
     """Cancel an active session with no energy delivered and no charge."""
     return _end_without_charge(
-        conn,
-        session_id,
-        actor=actor,
-        session_status="cancelled",
-        connector_status="available",
-        verb="cancel",
+        conn, session_id, actor=actor, session_status="cancelled",
+        connector_status="available", verb="cancel",
     )
 
 
 def fault_session(conn: sqlite3.Connection, session_id: int, *, actor: str) -> Record:
     """Mark an active session faulted and take its connector out of service."""
     return _end_without_charge(
-        conn,
-        session_id,
-        actor=actor,
-        session_status="faulted",
-        connector_status="faulted",
-        verb="fault",
+        conn, session_id, actor=actor, session_status="faulted",
+        connector_status="faulted", verb="fault",
     )
 
 
@@ -262,7 +209,8 @@ def session_energy_so_far(conn: sqlite3.Connection, session_id: int) -> Record:
     """Energy from the latest meter reading, or zero before the first."""
     live_session = load(conn, "session", session_id)
     row = conn.execute(
-        "SELECT MAX(meter_mwh) AS peak, COUNT(*) AS n FROM meter_readings WHERE session_id = ?",
+        "SELECT MAX(meter_mwh) AS peak, COUNT(*) AS n FROM meter_readings"
+        " WHERE session_id = ?",
         (session_id,),
     ).fetchone()
     peak = int(row["peak"]) if row is not None and row["peak"] is not None else None
@@ -271,7 +219,6 @@ def session_energy_so_far(conn: sqlite3.Connection, session_id: int) -> Record:
         "session_id": session_id,
         "status": live_session["status"],
         "readings": int(row["n"]) if row is not None else 0,
-        "energy_mwh": (
-            max(0, peak - start) if peak is not None else as_int(live_session, "energy_mwh")
-        ),
+        "energy_mwh": (max(0, peak - start) if peak is not None
+                       else as_int(live_session, "energy_mwh")),
     }

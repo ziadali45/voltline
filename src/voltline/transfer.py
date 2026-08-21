@@ -58,19 +58,19 @@ def _field_schema(field: Field) -> dict[str, object]:
 
 def entity_schema(entity: Entity) -> dict[str, object]:
     """JSON Schema for one transferable record: writable fields only."""
-    properties = {field.name: _field_schema(field) for field in entity.writable_fields()}
+    properties = {
+        field.name: _field_schema(field) for field in entity.writable_fields()
+    }
     properties["id"] = {"type": "integer", "minimum": 1}
     required = [f.name for f in entity.writable_fields() if f.required]
     return _object_schema(properties, required)
 
 
-def _object_schema(
-    properties: Mapping[str, object], required: list[str] | None = None
-) -> dict[str, object]:
+def _object_schema(properties: Mapping[str, object],
+                   required: list[str] | None = None) -> dict[str, object]:
     """Closed JSON-Schema object: unknown keys refused everywhere."""
     schema: dict[str, object] = {
-        "type": "object",
-        "additionalProperties": False,
+        "type": "object", "additionalProperties": False,
         "properties": dict(properties),
     }
     if required is not None:
@@ -79,9 +79,10 @@ def _object_schema(
 
 
 def transfer_schema() -> dict[str, object]:
-    entities = _object_schema(
-        {entity.name: {"type": "array", "items": entity_schema(entity)} for entity in ENTITIES}
-    )
+    entities = _object_schema({
+        entity.name: {"type": "array", "items": entity_schema(entity)}
+        for entity in ENTITIES
+    })
     schema = _object_schema(
         {
             "format": {"const": FORMAT},
@@ -105,7 +106,9 @@ def export_data(conn: sqlite3.Connection, entity_names: list[str] | None = None)
     for entity in selected:
         records: list[Record] = []
         while True:
-            page, total = list_records(conn, entity, limit=1_000, offset=len(records))
+            page, total = list_records(
+                conn, entity, limit=1_000, offset=len(records)
+            )
             records.extend(page)
             if len(records) >= total:
                 break
@@ -179,7 +182,8 @@ def validate_document(document: dict[str, object]) -> None:
                         )
                     if field is not None and field.protected:
                         raise ValidationError(
-                            f"{name}[{index}].{key} is operation-owned; import refuses to set it",
+                            f"{name}[{index}].{key} is operation-owned;"
+                            " import refuses to set it",
                             code="protected_field",
                         )
     try:
@@ -205,7 +209,9 @@ def import_data(conn: sqlite3.Connection, path: Path, *, actor: str) -> Record:
         for entity in ENTITIES:
             rows = entities.get(entity.name) or []
             if not isinstance(rows, list):
-                raise ValidationError(f"{entity.name} must be an array", code="bad_document")
+                raise ValidationError(
+                    f"{entity.name} must be an array", code="bad_document"
+                )
             count = 0
             for index, row in enumerate(rows):
                 if not isinstance(row, dict):
@@ -237,7 +243,9 @@ def import_data(conn: sqlite3.Connection, path: Path, *, actor: str) -> Record:
                 imported[entity.name] = count
     result: Record = {"imported": imported, "failures": failures}
     if failures:
-        error = PartialError(f"{len(failures)} row(s) failed to import; the rest were applied")
+        error = PartialError(
+            f"{len(failures)} row(s) failed to import; the rest were applied"
+        )
         error.result = result  # type: ignore[attr-defined]
         raise error
     return result

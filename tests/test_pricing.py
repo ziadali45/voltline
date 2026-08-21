@@ -17,9 +17,11 @@ MORNING = datetime(2026, 12, 25, 10, 0, tzinfo=UTC)  # Friday
 NIGHT = datetime(2026, 12, 25, 23, 30, tzinfo=UTC)
 
 
+
 def test_flat_quote_exact(conn: sqlite3.Connection) -> None:
     tariff = make(conn, "tariff", energy_rate_cents_per_kwh=45, session_fee_cents=50)
-    price = quote(conn, rid(tariff), energy_mwh=20_000_000, idle_minutes=0, started_at=MORNING)
+    price = quote(conn, rid(tariff), energy_mwh=20_000_000,
+                  idle_minutes=0, started_at=MORNING)
     assert price.energy_cents == 900
     assert price.subtotal_cents == 950
     assert price.total_cents == 950
@@ -28,23 +30,20 @@ def test_flat_quote_exact(conn: sqlite3.Connection) -> None:
 
 def test_idle_fee_after_grace(conn: sqlite3.Connection) -> None:
     tariff = make(conn, "tariff", idle_fee_cents_per_min=10, idle_grace_min=5)
-    price = quote(conn, rid(tariff), energy_mwh=0, idle_minutes=15, started_at=MORNING)
+    price = quote(conn, rid(tariff), energy_mwh=0, idle_minutes=15,
+                  started_at=MORNING)
     assert price.idle_billable_minutes == 10
     assert price.idle_cents == 100
-    within = quote(conn, rid(tariff), energy_mwh=0, idle_minutes=5, started_at=MORNING)
+    within = quote(conn, rid(tariff), energy_mwh=0, idle_minutes=5,
+                   started_at=MORNING)
     assert within.idle_cents == 0
 
 
 def test_minimum_charge_and_tax(conn: sqlite3.Connection) -> None:
-    tariff = make(
-        conn,
-        "tariff",
-        energy_rate_cents_per_kwh=10,
-        session_fee_cents=0,
-        min_charge_cents=200,
-        tax_bps=1000,
-    )
-    price = quote(conn, rid(tariff), energy_mwh=1_000_000, idle_minutes=0, started_at=MORNING)
+    tariff = make(conn, "tariff", energy_rate_cents_per_kwh=10, session_fee_cents=0,
+                  min_charge_cents=200, tax_bps=1000)
+    price = quote(conn, rid(tariff), energy_mwh=1_000_000,
+                  idle_minutes=0, started_at=MORNING)
     assert price.energy_cents == 10
     assert price.subtotal_cents == 200
     assert price.tax_cents == 20
@@ -53,14 +52,8 @@ def test_minimum_charge_and_tax(conn: sqlite3.Connection) -> None:
 
 def test_band_rate_by_time_of_day(conn: sqlite3.Connection) -> None:
     tariff = make(conn, "tariff", energy_rate_cents_per_kwh=45)
-    make_band(
-        conn,
-        rid(tariff),
-        label="night",
-        start_minute=22 * 60,
-        end_minute=6 * 60,
-        rate_cents_per_kwh=25,
-    )
+    make_band(conn, rid(tariff), label="night", start_minute=22 * 60,
+          end_minute=6 * 60, rate_cents_per_kwh=25)
     rate, label = select_band(conn, rid(tariff), NIGHT)
     assert (rate, label) == (25, "night")
     rate, label = select_band(conn, rid(tariff), MORNING)
@@ -70,7 +63,8 @@ def test_band_rate_by_time_of_day(conn: sqlite3.Connection) -> None:
 def test_band_weekday_mask(conn: sqlite3.Connection) -> None:
     tariff = make(conn, "tariff", energy_rate_cents_per_kwh=45)
     friday_bit = 1 << 4
-    make_band(conn, rid(tariff), label="friday", days_mask=friday_bit, rate_cents_per_kwh=60)
+    make_band(conn, rid(tariff), label="friday", days_mask=friday_bit,
+          rate_cents_per_kwh=60)
     assert MORNING.weekday() == 4
     rate, label = select_band(conn, rid(tariff), MORNING)
     assert (rate, label) == (60, "friday")
@@ -91,14 +85,17 @@ def test_overlapping_bands_refused_loudly(conn: sqlite3.Connection) -> None:
 def test_quote_refuses_negatives(conn: sqlite3.Connection) -> None:
     tariff = make(conn, "tariff")
     with pytest.raises(ValidationError):
-        quote(conn, rid(tariff), energy_mwh=-1, idle_minutes=0, started_at=MORNING)
+        quote(conn, rid(tariff), energy_mwh=-1, idle_minutes=0,
+              started_at=MORNING)
     with pytest.raises(ValidationError):
-        quote(conn, rid(tariff), energy_mwh=0, idle_minutes=-1, started_at=MORNING)
+        quote(conn, rid(tariff), energy_mwh=0, idle_minutes=-1,
+              started_at=MORNING)
 
 
 def test_quote_breakdown_dict(conn: sqlite3.Connection) -> None:
     tariff = make(conn, "tariff", tax_bps=500)
-    price = quote(conn, rid(tariff), energy_mwh=10_000_000, idle_minutes=0, started_at=MORNING)
+    price = quote(conn, rid(tariff), energy_mwh=10_000_000,
+                  idle_minutes=0, started_at=MORNING)
     data = price.as_dict()
     assert data["energy_cents"] == 450
     assert data["subtotal_cents"] == 500

@@ -38,26 +38,26 @@ def hourly_buckets(source: Iterable[sqlite3.Row]) -> tuple[list[Record], Record]
     """
     rows = list(source)
     total_energy = sum(int(row["energy_mwh"]) for row in rows)
-    buckets = hour_rows(
-        rows, key="hour", ints=("sessions", "energy_mwh", "revenue_cents", "idle_minutes")
-    )
+    buckets = hour_rows(rows, key="hour",
+                        ints=("sessions", "energy_mwh", "revenue_cents", "idle_minutes"))
     for bucket in buckets:
-        bucket["energy_share_permille"] = permille_of(as_int(bucket, "energy_mwh"), total_energy)
+        bucket["energy_share_permille"] = permille_of(
+            as_int(bucket, "energy_mwh"), total_energy)
         bucket["average_amount_milli_cents"] = average_milli_or_zero(
-            as_int(bucket, "revenue_cents"), as_int(bucket, "sessions")
-        )
-    peak = max(buckets, key=lambda row: (as_int(row, "energy_mwh"), -as_int(row, "hour")))
+            as_int(bucket, "revenue_cents"), as_int(bucket, "sessions"))
+    peak = max(buckets, key=lambda row: (as_int(row, "energy_mwh"),
+                                         -as_int(row, "hour")))
     totals: Record = {
         "sessions": sum(as_int(row, "sessions") for row in buckets),
         "energy_mwh": total_energy,
         "revenue_cents": sum(as_int(row, "revenue_cents") for row in buckets),
         "peak_hour": as_int(peak, "hour") if total_energy else None,
-        "peak_energy_mwh": as_int(peak, "energy_mwh"),
-    }
+        "peak_energy_mwh": as_int(peak, "energy_mwh")}
     return buckets, totals
 
 
-def hourly_profile(conn: sqlite3.Connection, profile_start: date, profile_end: date) -> Record:
+def hourly_profile(conn: sqlite3.Connection, profile_start: date,
+                   profile_end: date) -> Record:
     """Completed charging by start hour, all 24 hours always present.
 
     Empty hours read as explicit zeros so a demand curve never has
@@ -71,21 +71,18 @@ def hourly_profile(conn: sqlite3.Connection, profile_start: date, profile_end: d
         " COALESCE(SUM(idle_minutes), 0) AS idle_minutes"
         " FROM sessions WHERE status = 'completed'"
         " AND started_at >= ? AND started_at < ? GROUP BY hour",
-        hour_bounds,
-    ).fetchall()
+        hour_bounds).fetchall()
     hours, totals = hourly_buckets(grouped)
     return {
-        "period": period_pair(profile_start, profile_end),
-        "hours": hours,
-        "sessions": totals["sessions"],
-        "energy_mwh": totals["energy_mwh"],
-        "revenue_cents": totals["revenue_cents"],
-        "peak_hour": totals["peak_hour"],
+        "period": period_pair(profile_start, profile_end), "hours": hours,
+        "sessions": totals["sessions"], "energy_mwh": totals["energy_mwh"],
+        "revenue_cents": totals["revenue_cents"], "peak_hour": totals["peak_hour"],
         "peak_energy_mwh": totals["peak_energy_mwh"],
     }
 
 
-def energy_bands(conn: sqlite3.Connection, band_start: date, band_end: date) -> Record:
+def energy_bands(conn: sqlite3.Connection, band_start: date,
+                 band_end: date) -> Record:
     """Completed sessions by delivered-energy band, edges half-open.
 
     Bands are under 5 kWh, 5-20, 20-50 and 50-plus; a session landing
@@ -103,32 +100,25 @@ def energy_bands(conn: sqlite3.Connection, band_start: date, band_end: date) -> 
         " COALESCE(SUM(idle_minutes), 0) AS idle_minutes"
         " FROM sessions WHERE status = 'completed'"
         " AND started_at >= ? AND started_at < ? GROUP BY band",
-        band_bounds,
-    ).fetchall()
+        band_bounds).fetchall()
     total_sessions = sum(int(row["sessions"]) for row in rows)
-    bands = band_rows(
-        rows,
-        key="band",
-        labels=("under_5kwh", "5_to_20kwh", "20_to_50kwh", "50kwh_plus"),
-        ints=("sessions", "energy_mwh", "revenue_cents", "idle_minutes"),
-    )
+    bands = band_rows(rows, key="band",
+                      labels=("under_5kwh", "5_to_20kwh", "20_to_50kwh", "50kwh_plus"),
+                      ints=("sessions", "energy_mwh", "revenue_cents", "idle_minutes"))
     for band_entry in bands:
         band_sessions = as_int(band_entry, "sessions")
-        band_entry["session_share_permille"] = permille_of(band_sessions, total_sessions)
+        band_entry["session_share_permille"] = permille_of( band_sessions, total_sessions)
         band_entry["average_amount_milli_cents"] = average_milli_or_zero(
-            as_int(band_entry, "revenue_cents"), band_sessions
-        )
+            as_int(band_entry, "revenue_cents"), band_sessions)
     return {
-        "period": period_pair(band_start, band_end),
-        "bands": bands,
+        "period": period_pair(band_start, band_end), "bands": bands,
         "sessions": total_sessions,
         **common.totals_of(bands, ("energy_mwh", "revenue_cents")),
     }
 
 
-def customer_concentration(
-    conn: sqlite3.Connection, conc_start: date, conc_end: date, limit: int = 20
-) -> Record:
+def customer_concentration(conn: sqlite3.Connection, conc_start: date,
+                           conc_end: date, limit: int = 20) -> Record:
     """Revenue concentration across customers, Herfindahl-style index.
 
     Shares are permille of completed revenue in the period; the index
@@ -144,9 +134,7 @@ def customer_concentration(
         " COALESCE(SUM(amount_cents * (customer_id IS NULL)), 0)"
         " AS roaming_cents, COUNT(*) AS sessions FROM sessions"
         " WHERE status = 'completed' AND started_at >= ?"
-        " AND started_at < ?",
-        conc_bounds,
-    ).fetchone()
+        " AND started_at < ?", conc_bounds).fetchone()
     rows = conn.execute(
         "SELECT cs.customer_id AS customer_id, c.name AS customer_name,"
         " COUNT(*) AS sessions, COALESCE(SUM(cs.energy_mwh), 0) AS energy_mwh,"
@@ -155,27 +143,22 @@ def customer_concentration(
         " WHERE cs.status = 'completed' AND cs.started_at >= ?"
         " AND cs.started_at < ? GROUP BY cs.customer_id, c.name"
         " ORDER BY revenue_cents DESC, cs.customer_id LIMIT ?",
-        (*conc_bounds, limit),
-    ).fetchall()
+        (*conc_bounds, limit)).fetchall()
     revenue = int(totals["revenue_cents"])
     concentration_rows: list[Record] = []
     concentration = 0
     for row in rows:
-        entry = typed_row(
-            row,
-            ints=("customer_id", "sessions", "energy_mwh", "revenue_cents"),
-            strs=("customer_name",),
-        )
+        entry = typed_row(row, ints=("customer_id", "sessions", "energy_mwh",
+                                     "revenue_cents"),
+                          strs=("customer_name",))
         share = permille_of(as_int(entry, "revenue_cents"), revenue)
         concentration += share * share // 1000
         entry["revenue_share_permille"] = share
         concentration_rows.append(entry)
     return {
         "period": period_pair(conc_start, conc_end),
-        "revenue_cents": revenue,
-        "sessions": int(totals["sessions"]),
+        "revenue_cents": revenue, "sessions": int(totals["sessions"]),
         "roaming_revenue_cents": int(totals["roaming_cents"]),
         "concentration_index_permille": concentration,
-        "customers": concentration_rows,
-        "limit": limit,
+        "customers": concentration_rows, "limit": limit,
     }

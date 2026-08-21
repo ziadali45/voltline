@@ -13,24 +13,16 @@ DOOR_STATUSES = ("working", "fault", "locked_open")
 SERVICE_RESULTS = ("pass", "adjusted", "failed")
 
 AUTOMATIC_DOOR = entity(
-    "automatic_door",
-    "automatic_doors",
-    "An automatic door.",
-    ref_to("site"),
-    text("entrance", required=True, max_length=200),
+    "automatic_door", "automatic_doors", "An automatic door.",
+    ref_to("site"), text("entrance", required=True, max_length=200),
     enum("kind", DOOR_KINDS, required=True, indexed=True),
     status(DOOR_STATUSES, "working"),
-    day("next_service_on", required=True, indexed=True),
-)
+    day("next_service_on", required=True, indexed=True))
 
 DOOR_SERVICE = entity(
-    "door_service",
-    "door_services",
-    "A door service.",
+    "door_service", "door_services", "A door service.",
     ref_to("automatic_door"),
-    enum("result", SERVICE_RESULTS, required=True),
-    text("engineer", required=True, max_length=200),
-    day("serviced_on", required=True, indexed=True),
-)
+    enum("result", SERVICE_RESULTS, required=True), text("engineer", required=True, max_length=200),
+    day("serviced_on", required=True, indexed=True))
 
 DOORS_ENTITIES = (AUTOMATIC_DOOR, DOOR_SERVICE)

@@ -16,47 +16,26 @@ from voltline.store import Record, rid
 
 def test_door_service_fail(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     door = doors_ops.register_door(
-        conn,
-        actor=ACTOR,
-        site_id=rid(network["site"]),
-        entrance="Main",
-        kind="sliding",
-        next_service_on=date(2026, 12, 10),
-    )
+        conn, actor=ACTOR, site_id=rid(network["site"]), entrance="Main", kind="sliding",
+        next_service_on=date(2026, 12, 10))
     doors_ops.service_door(
-        conn,
-        rid(door),
-        actor=ACTOR,
-        result="failed",
-        engineer="Ana",
-        serviced_on=date(2026, 12, 10),
-    )
+        conn, rid(door), actor=ACTOR, result="failed",
+        engineer="Ana", serviced_on=date(2026, 12, 10))
     report = doors_ops.doors_report(conn, *DECEMBER)
     assert report["working_permille"] == 0
     assert report["service_count"] == 1
 
     assert report["door_count"] == 1
     row = conn.execute(
-        "SELECT status, next_service_on FROM automatic_doors WHERE id = ?", (rid(door),)
-    ).fetchone()
+        "SELECT status, next_service_on FROM automatic_doors"
+        " WHERE id = ?", (rid(door),)).fetchone()
     assert row["status"] == "fault"
     assert row["next_service_on"] == "2027-06-10"
 
-
 def test_doors_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    door = cli_json(
-        db_path,
-        "automatic-door",
-        "register",
-        "--site-id",
-        str(cli_network["site"]),
-        "--entrance",
-        "Rear",
-        "--kind",
-        "swing",
-        "--next-service-on",
-        "2026-12-10",
-    )
+    door = cli_json(db_path, "automatic-door", "register",
+                    "--site-id", str(cli_network["site"]), "--entrance", "Rear", "--kind", "swing",
+                    "--next-service-on", "2026-12-10")
     assert door["status"] == "working"
 
 
@@ -84,8 +63,7 @@ def test_doors_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
 
 def test_doors_trend_cli(db_path: Path) -> None:
     doors_trend_code, doors_trend_payload, doors_trend_err = run_json(
-        db_path, "automatic-door", "trend", "--from", "2026-12-01", "--to", "2026-12-31"
-    )
+        db_path, "automatic-door", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
     assert doors_trend_code == 0, doors_trend_err
     assert isinstance(doors_trend_payload, dict)
     assert doors_trend_payload["period_days"] == 31

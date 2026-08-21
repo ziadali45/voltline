@@ -16,17 +16,12 @@ from voltline.store import Record, rid
 
 def test_grounds_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     visit = grounds_ops.schedule_visit(
-        conn, actor=ACTOR, site_id=rid(network["site"]), kind="mowing", visit_on=date(2026, 12, 10)
-    )
-    grounds_ops.complete_visit(conn, rid(visit), actor=ACTOR, cost_cents=15_000)
+        conn, actor=ACTOR, site_id=rid(network["site"]), kind="mowing", visit_on=date(2026, 12, 10))
+    grounds_ops.complete_visit(conn, rid(visit), actor=ACTOR,
+                               cost_cents=15_000)
     tree = grounds_ops.inspect_tree(
-        conn,
-        actor=ACTOR,
-        site_id=rid(network["site"]),
-        tree_ref="T1",
-        status="monitor",
-        inspected_on=date(2026, 12, 10),
-    )
+        conn, actor=ACTOR, site_id=rid(network["site"]), tree_ref="T1", status="monitor",
+        inspected_on=date(2026, 12, 10))
     assert tree["next_due_on"] == "2027-12-10"
     report = grounds_ops.grounds_report(conn, *DECEMBER)
     assert report["completion_permille"] == 1000
@@ -34,17 +29,9 @@ def test_grounds_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> N
 
 
 def test_grounds_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    visit = cli_json(
-        db_path,
-        "grounds-visit",
-        "schedule",
-        "--site-id",
-        str(cli_network["site"]),
-        "--kind",
-        "hedging",
-        "--visit-on",
-        "2026-12-10",
-    )
+    visit = cli_json(db_path, "grounds-visit", "schedule",
+                     "--site-id", str(cli_network["site"]), "--kind", "hedging",
+                     "--visit-on", "2026-12-10")
     assert visit["status"] == "scheduled"
 
 
@@ -72,8 +59,7 @@ def test_grounds_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None
 
 def test_grounds_trend_cli(db_path: Path) -> None:
     grounds_trend_code, grounds_trend_payload, grounds_trend_err = run_json(
-        db_path, "grounds-visit", "trend", "--from", "2026-12-01", "--to", "2026-12-31"
-    )
+        db_path, "grounds-visit", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
     assert grounds_trend_code == 0, grounds_trend_err
     assert isinstance(grounds_trend_payload, dict)
     assert grounds_trend_payload["period_days"] == 31

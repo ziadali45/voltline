@@ -98,7 +98,8 @@ def restore_backup(source: Path, destination: Path) -> Record:
         # restore. Probe for an exclusive lock without waiting: a
         # busy destination is refused, never swapped underneath.
         try:
-            probe = sqlite3.connect(str(destination), timeout=0, isolation_level=None)
+            probe = sqlite3.connect(str(destination), timeout=0,
+                                    isolation_level=None)
         except sqlite3.OperationalError as exc:
             raise EnvironmentError_(
                 f"restore destination probe failed: {destination}: {exc}",

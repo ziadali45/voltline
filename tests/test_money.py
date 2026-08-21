@@ -18,17 +18,8 @@ from voltline.money import (
 
 @pytest.mark.parametrize(
     ("num", "den", "expected"),
-    [
-        (1, 2, 1),
-        (3, 2, 2),
-        (5, 2, 3),
-        (-1, 2, -1),
-        (-3, 2, -2),
-        (10, 3, 3),
-        (11, 3, 4),
-        (0, 7, 0),
-        (100, 100, 1),
-    ],
+    [(1, 2, 1), (3, 2, 2), (5, 2, 3), (-1, 2, -1), (-3, 2, -2), (10, 3, 3),
+     (11, 3, 4), (0, 7, 0), (100, 100, 1)],
 )
 def test_round_ratio_half_up(num: int, den: int, expected: int) -> None:
     assert round_ratio(num, den) == expected
@@ -41,15 +32,8 @@ def test_round_ratio_rejects_bad_denominator() -> None:
 
 @pytest.mark.parametrize(
     ("mwh", "rate", "cents"),
-    [
-        (20_000_000, 45, 900),
-        (1_000_000, 45, 45),
-        (500_000, 45, 23),
-        (1, 45, 0),
-        (11_112, 45, 1),
-        (0, 45, 0),
-        (33_333_333, 30, 1000),
-    ],
+    [(20_000_000, 45, 900), (1_000_000, 45, 45), (500_000, 45, 23),
+     (1, 45, 0), (11_112, 45, 1), (0, 45, 0), (33_333_333, 30, 1000)],
 )
 def test_energy_charge(mwh: int, rate: int, cents: int) -> None:
     assert energy_charge_cents(mwh, rate) == cents
@@ -64,14 +48,8 @@ def test_energy_charge_refuses_negatives() -> None:
 
 @pytest.mark.parametrize(
     ("amount", "bps", "expected"),
-    [
-        (1050, 1000, 105),
-        (999, 1000, 100),
-        (100, 0, 0),
-        (100, 10_000, 100),
-        (-1050, 1000, -105),
-        (1, 5000, 1),
-    ],
+    [(1050, 1000, 105), (999, 1000, 100), (100, 0, 0), (100, 10_000, 100),
+     (-1050, 1000, -105), (1, 5000, 1)],
 )
 def test_bps_of(amount: int, bps: int, expected: int) -> None:
     assert bps_of(amount, bps) == expected
@@ -85,13 +63,8 @@ def test_bps_range(bps: int) -> None:
 
 @pytest.mark.parametrize(
     ("total", "parts", "expected"),
-    [
-        (100, 3, [34, 33, 33]),
-        (10, 4, [3, 3, 2, 2]),
-        (0, 3, [0, 0, 0]),
-        (7, 7, [1] * 7),
-        (5, 1, [5]),
-    ],
+    [(100, 3, [34, 33, 33]), (10, 4, [3, 3, 2, 2]), (0, 3, [0, 0, 0]),
+     (7, 7, [1] * 7), (5, 1, [5])],
 )
 def test_split_evenly_sums_exactly(total: int, parts: int, expected: list[int]) -> None:
     result = split_evenly(total, parts)

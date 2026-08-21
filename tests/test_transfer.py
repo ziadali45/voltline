@@ -61,7 +61,9 @@ def test_export_excludes_hidden_and_protected(
     assert data["format"] == "voltline-transfer"
 
 
-def test_export_selected_entities(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
+def test_export_selected_entities(
+    conn: sqlite3.Connection, network: dict[str, Record]
+) -> None:
     data = export_data(conn, ["site", "tariff"])
     entities = data["entities"]
     assert isinstance(entities, dict)
@@ -86,15 +88,12 @@ def test_roundtrip_into_fresh_database(
     target.close()
 
 
-def test_import_refuses_protected_and_hidden(conn: sqlite3.Connection, tmp_path: Path) -> None:
-    for entity, field in (
-        ("session", "amount_cents"),
-        ("api_key", "key_hash"),
-        ("customer", "balance_cents"),
-    ):
-        document = {
-            "format": "voltline-transfer",
-            "format_version": 1,
+def test_import_refuses_protected_and_hidden(
+    conn: sqlite3.Connection, tmp_path: Path
+) -> None:
+    for entity, field in (("session", "amount_cents"), ("api_key", "key_hash"),
+                          ("customer", "balance_cents")):
+        document = { "format": "voltline-transfer", "format_version": 1,
             "entities": {entity: [{field: 1}]},
         }
         with pytest.raises(ValidationError) as excinfo:
@@ -103,15 +102,15 @@ def test_import_refuses_protected_and_hidden(conn: sqlite3.Connection, tmp_path:
 
 
 def test_import_schema_violations_named(tmp_path: Path) -> None:
-    document = {
-        "format": "voltline-transfer",
-        "format_version": 1,
-        "entities": {"site": [{"name": "X", "code": "X1", "grid_capacity_kw": "lots"}]},
+    document = { "format": "voltline-transfer", "format_version": 1,
+        "entities": {"site": [{"name": "X", "code": "X1",
+                               "grid_capacity_kw": "lots"}]},
     }
     with pytest.raises(ValidationError) as excinfo:
         validate_document(document)
     assert excinfo.value.code == "schema_violation"
-    unknown = {"format": "voltline-transfer", "format_version": 1, "entities": {"spaceship": []}}
+    unknown = {"format": "voltline-transfer", "format_version": 1,
+               "entities": {"spaceship": []}}
     with pytest.raises(ValidationError):
         validate_document(unknown)
     wrong_format = {"format": "other", "format_version": 1, "entities": {}}
@@ -119,18 +118,15 @@ def test_import_schema_violations_named(tmp_path: Path) -> None:
         validate_document(wrong_format)
 
 
-def test_import_partial_failure_reports_rows(conn: sqlite3.Connection, tmp_path: Path) -> None:
+def test_import_partial_failure_reports_rows(
+    conn: sqlite3.Connection, tmp_path: Path
+) -> None:
     make(conn, "site", code="TAKEN")
-    document = {
-        "format": "voltline-transfer",
-        "format_version": 1,
-        "entities": {
-            "site": [
-                {"name": "Good", "code": "GOOD", "grid_capacity_kw": 10},
-                {"name": "Dupe", "code": "TAKEN", "grid_capacity_kw": 10},
-                {"name": "Also good", "code": "GOOD2", "grid_capacity_kw": 10},
-            ]
-        },
+    document = { "format": "voltline-transfer", "format_version": 1, "entities": {"site": [
+            {"name": "Good", "code": "GOOD", "grid_capacity_kw": 10},
+            {"name": "Dupe", "code": "TAKEN", "grid_capacity_kw": 10},
+            {"name": "Also good", "code": "GOOD2", "grid_capacity_kw": 10},
+        ]},
     }
     path = tmp_path / "partial.json"
     path.write_text(json.dumps(document), encoding="utf-8")

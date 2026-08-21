@@ -15,23 +15,12 @@ from voltline.store import Record, rid
 
 
 def test_flags_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    pole = flags_ops.register_pole(
-        conn,
-        actor=ACTOR,
-        site_id=rid(network["site"]),
-        location="Entrance",
-        height_m=8,
-        current_flag="brand",
-    )
+    pole = flags_ops.register_pole( conn, actor=ACTOR, site_id=rid(network["site"]),
+        location="Entrance", height_m=8, current_flag="brand")
     flags_ops.replace_flag(
-        conn,
-        rid(pole),
-        actor=ACTOR,
-        reason="faded",
-        new_flag="brand",
-        replaced_on=date(2026, 12, 10),
-        cost_cents=9_000,
-    )
+        conn, rid(pole), actor=ACTOR, reason="faded",
+        new_flag="brand", replaced_on=date(2026, 12, 10),
+        cost_cents=9_000)
     report = flags_ops.flags_report(conn, *DECEMBER)
     assert report["replacement_count"] == 1
     assert report["cost_cents"] == 9_000
@@ -39,21 +28,10 @@ def test_flags_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> Non
     assert report["pole_count"] == 1
     assert report["sound_permille"] == 1000
 
-
 def test_flags_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    pole = cli_json(
-        db_path,
-        "flagpole",
-        "register",
-        "--site-id",
-        str(cli_network["site"]),
-        "--location",
-        "Yard",
-        "--height-m",
-        "6",
-        "--current-flag",
-        "safety",
-    )
+    pole = cli_json(db_path, "flagpole", "register",
+                    "--site-id", str(cli_network["site"]), "--location", "Yard", "--height-m", "6",
+                    "--current-flag", "safety")
     assert pole["status"] == "sound"
 
 
@@ -81,8 +59,7 @@ def test_flags_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
 
 def test_flags_trend_cli(db_path: Path) -> None:
     flags_trend_code, flags_trend_payload, flags_trend_err = run_json(
-        db_path, "flagpole", "trend", "--from", "2026-12-01", "--to", "2026-12-31"
-    )
+        db_path, "flagpole", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
     assert flags_trend_code == 0, flags_trend_err
     assert isinstance(flags_trend_payload, dict)
     assert flags_trend_payload["period_days"] == 31

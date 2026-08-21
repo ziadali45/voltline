@@ -16,9 +16,8 @@ def test_invoice_period_length_bands(conn: sqlite3.Connection, network: dict[str
     plen_second = make(conn, "customer")
     issued_invoice(conn, network, customer=plen_second, day=15)
     plen_third = make(conn, "customer")
-    issued_invoice(
-        conn, network, customer=plen_third, day=12, period=(date(2026, 12, 1), date(2027, 1, 31))
-    )
+    issued_invoice(conn, network, customer=plen_third, day=12,
+                   period=(date(2026, 12, 1), date(2027, 1, 31)))
     plen_report = invoice_patterns.period_length_bands(conn, *DEC)
     plen_by_band = {row["band"]: row for row in plen_report["bands"]}
     assert plen_by_band["weekly"]["invoices"] == 1

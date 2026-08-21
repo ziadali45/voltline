@@ -14,16 +14,11 @@ from voltline.errors import StateError, ValidationError, VoltlineError
 from voltline.store import Record, rid
 
 
-def _agreement(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
-    values: dict[str, object] = {
-        "actor": ACTOR,
-        "site_id": rid(network["site"]),
-        "host_name": "Harbour Estates",
-        "revenue_share_bps": 1000,
-        "starts_on": date(2026, 12, 1),
-        "ends_on": date(2027, 11, 30),
-        **kw,
-    }
+def _agreement(conn: sqlite3.Connection, network: dict[str, Record],
+               **kw: object) -> Record:
+    values: dict[str, object] = { "actor": ACTOR, "site_id": rid(network["site"]),
+        "host_name": "Harbour Estates", "revenue_share_bps": 1000,
+        "starts_on": date(2026, 12, 1), "ends_on": date(2027, 11, 30), **kw}
     return host_ops.draft_agreement(conn, **values)  # type: ignore[arg-type]
 
 
@@ -32,15 +27,12 @@ def _active(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) 
     return host_ops.activate_agreement(conn, rid(agreement), actor=ACTOR)
 
 
-def _statement(
-    conn: sqlite3.Connection,
-    agreement: Record,
-    start: date = date(2026, 12, 1),
-    end: date = date(2026, 12, 31),
-) -> Record:
+def _statement(conn: sqlite3.Connection, agreement: Record,
+               start: date = date(2026, 12, 1),
+               end: date = date(2026, 12, 31)) -> Record:
     return host_ops.generate_statement(
-        conn, rid(agreement), actor=ACTOR, period_start=start, period_end=end
-    )
+        conn, rid(agreement), actor=ACTOR, period_start=start,
+        period_end=end)
 
 
 def test_agreement_validation(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -60,13 +52,13 @@ def test_agreement_validation(conn: sqlite3.Connection, network: dict[str, Recor
 
 def test_one_active_host_per_site(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     first = _active(conn, network)
-    second = _agreement(
-        conn, network, host_name="Other Host", starts_on=date(2027, 6, 1), ends_on=date(2028, 5, 31)
-    )
+    second = _agreement(conn, network, host_name="Other Host",
+                        starts_on=date(2027, 6, 1), ends_on=date(2028, 5, 31))
     with pytest.raises(StateError) as overlap:
         host_ops.activate_agreement(conn, rid(second), actor=ACTOR)
     assert overlap.value.code == "host_agreement_overlap"
-    host_ops.suspend_agreement(conn, rid(first), actor=ACTOR, reason="boundary dispute")
+    host_ops.suspend_agreement(conn, rid(first), actor=ACTOR,
+                               reason="boundary dispute")
     assert status_of(conn, "host_agreement", rid(first)) == "suspended"
     host_ops.activate_agreement(conn, rid(second), actor=ACTOR)
     with pytest.raises(StateError, match="overlapping"):
@@ -76,18 +68,16 @@ def test_one_active_host_per_site(conn: sqlite3.Connection, network: dict[str, R
 def test_end_agreement(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     agreement = _active(conn, network)
     with pytest.raises(ValidationError) as early:
-        host_ops.end_agreement(
-            conn, rid(agreement), actor=ACTOR, ended_on=date(2026, 11, 1), reason="sold"
-        )
+        host_ops.end_agreement(conn, rid(agreement), actor=ACTOR,
+                               ended_on=date(2026, 11, 1), reason="sold")
     assert early.value.code == "ended_before_start"
-    ended = host_ops.end_agreement(
-        conn, rid(agreement), actor=ACTOR, ended_on=date(2027, 3, 31), reason="site sold"
-    )
+    ended = host_ops.end_agreement(conn, rid(agreement), actor=ACTOR,
+                                   ended_on=date(2027, 3, 31),
+                                   reason="site sold")
     assert ended["status"] == "ended" and ended["ended_reason"] == "site sold"
     with pytest.raises(StateError, match="end"):
-        host_ops.end_agreement(
-            conn, rid(agreement), actor=ACTOR, ended_on=date(2027, 4, 1), reason="again"
-        )
+        host_ops.end_agreement(conn, rid(agreement), actor=ACTOR,
+                               ended_on=date(2027, 4, 1), reason="again")
 
 
 def test_statement_share(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -108,7 +98,8 @@ def test_statement_share(conn: sqlite3.Connection, network: dict[str, Record]) -
 def test_statement_floor_topup(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     agreement = _active(conn, network, minimum_monthly_cents=30_000)
     completed_session(conn, network, day=10)
-    statement = _statement(conn, agreement, date(2026, 12, 1), date(2026, 12, 15))
+    statement = _statement(conn, agreement, date(2026, 12, 1),
+                           date(2026, 12, 15))
     # 15 days at 30_000/month prorates to a 15_000 floor; share is 95.
     assert statement["share_cents"] == 95
     assert statement["minimum_topup_cents"] == 15_000 - 95
@@ -120,18 +111,14 @@ def test_statement_period_outside(conn: sqlite3.Connection, network: dict[str, R
     with pytest.raises(ValidationError) as outside:
         _statement(conn, agreement, date(2026, 11, 1), date(2026, 11, 30))
     assert outside.value.code == "period_outside_agreement"
-    drafted = _agreement(
-        conn,
-        network,
-        host_name="Draft Host",
-        starts_on=date(2028, 1, 1),
-        ends_on=date(2028, 12, 31),
-    )
+    drafted = _agreement(conn, network, host_name="Draft Host",
+                         starts_on=date(2028, 1, 1), ends_on=date(2028, 12, 31))
     with pytest.raises(StateError, match="generate statements"):
         _statement(conn, drafted, date(2028, 2, 1), date(2028, 2, 29))
 
 
-def _issued(conn: sqlite3.Connection, network: dict[str, Record], **kw: object) -> Record:
+def _issued(conn: sqlite3.Connection, network: dict[str, Record],
+            **kw: object) -> Record:
     agreement = _active(conn, network, **kw)
     completed_session(conn, network, day=10)
     statement = _statement(conn, agreement)
@@ -150,97 +137,59 @@ def test_part_payouts_settle(conn: sqlite3.Connection, network: dict[str, Record
     statement = _issued(conn, network, minimum_monthly_cents=30_000)
     assert statement["total_cents"] == 31_000
     with pytest.raises(StateError) as overpay:
-        host_ops.record_payout(
-            conn,
-            rid(statement),
-            actor=ACTOR,
-            amount_cents=31_001,
-            paid_on=date(2027, 1, 10),
-            method="bank_transfer",
-        )
+        host_ops.record_payout(conn, rid(statement), actor=ACTOR, amount_cents=31_001,
+                               paid_on=date(2027, 1, 10), method="bank_transfer")
     assert overpay.value.code == "payout_exceeds_owed"
     with pytest.raises(ValidationError) as method:
-        host_ops.record_payout(
-            conn,
-            rid(statement),
-            actor=ACTOR,
-            amount_cents=100,
-            paid_on=date(2027, 1, 10),
-            method="cash",
-        )
+        host_ops.record_payout(conn, rid(statement), actor=ACTOR,
+                               amount_cents=100, paid_on=date(2027, 1, 10),
+                               method="cash")
     assert method.value.code == "bad_payout_method"
-    first = host_ops.record_payout(
-        conn,
-        rid(statement),
-        actor=ACTOR,
-        amount_cents=10_000,
-        paid_on=date(2027, 1, 10),
-        method="bank_transfer",
-        reference="PAY-1",
-    )
+    first = host_ops.record_payout(conn, rid(statement), actor=ACTOR,
+                                   amount_cents=10_000,
+                                   paid_on=date(2027, 1, 10),
+                                   method="bank_transfer", reference="PAY-1")
     assert first["status"] == "recorded"
     assert status_of(conn, "host_statement", rid(statement)) == "issued"
-    host_ops.record_payout(
-        conn,
-        rid(statement),
-        actor=ACTOR,
-        amount_cents=21_000,
-        paid_on=date(2027, 1, 20),
-        method="bank_transfer",
-        reference="PAY-2",
-    )
+    host_ops.record_payout(conn, rid(statement), actor=ACTOR,
+                           amount_cents=21_000, paid_on=date(2027, 1, 20),
+                           method="bank_transfer", reference="PAY-2")
     assert status_of(conn, "host_statement", rid(statement)) == "paid"
     with pytest.raises(StateError, match="pay"):
-        host_ops.record_payout(
-            conn,
-            rid(statement),
-            actor=ACTOR,
-            amount_cents=1,
-            paid_on=date(2027, 1, 21),
-            method="offset",
-        )
+        host_ops.record_payout(conn, rid(statement), actor=ACTOR,
+                               amount_cents=1, paid_on=date(2027, 1, 21),
+                               method="offset")
 
 
 def test_reverse_payout_reopens(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     statement = _issued(conn, network)
-    payout = host_ops.record_payout(
-        conn,
-        rid(statement),
-        actor=ACTOR,
-        amount_cents=95,
-        paid_on=date(2027, 1, 10),
-        method="bank_transfer",
-    )
+    payout = host_ops.record_payout(conn, rid(statement), actor=ACTOR,
+                                    amount_cents=95,
+                                    paid_on=date(2027, 1, 10), method="bank_transfer")
     assert status_of(conn, "host_statement", rid(statement)) == "paid"
     reversed_payout = host_ops.reverse_payout(
-        conn, rid(payout), actor=ACTOR, reason="wrong account"
-    )
+        conn, rid(payout), actor=ACTOR, reason="wrong account")
     assert reversed_payout["status"] == "reversed"
     assert status_of(conn, "host_statement", rid(statement)) == "issued"
-    row = conn.execute(
-        "SELECT paid_cents FROM host_statements WHERE id = ?", (rid(statement),)
-    ).fetchone()
+    row = conn.execute("SELECT paid_cents FROM host_statements WHERE id = ?",
+                       (rid(statement),)).fetchone()
     assert row["paid_cents"] == 0
     with pytest.raises(StateError, match="reverse"):
-        host_ops.reverse_payout(conn, rid(payout), actor=ACTOR, reason="again")
+        host_ops.reverse_payout(conn, rid(payout), actor=ACTOR,
+                                reason="again")
 
 
 def test_dispute_and_resolve(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     statement = _issued(conn, network)
     disputed = host_ops.dispute_statement(
-        conn, rid(statement), actor=ACTOR, reason="missing sessions"
-    )
+        conn, rid(statement), actor=ACTOR, reason="missing sessions")
     assert disputed["status"] == "disputed"
     with pytest.raises(StateError, match="pay"):
-        host_ops.record_payout(
-            conn,
-            rid(statement),
-            actor=ACTOR,
-            amount_cents=95,
-            paid_on=date(2027, 1, 10),
-            method="offset",
-        )
-    resolved = host_ops.resolve_statement_dispute(conn, rid(statement), actor=ACTOR)
+        host_ops.record_payout(conn, rid(statement), actor=ACTOR,
+                               amount_cents=95, paid_on=date(2027, 1, 10),
+                               method="offset")
+    resolved = host_ops.resolve_statement_dispute(conn, rid(statement),
+                                                  actor=ACTOR)
     assert resolved["status"] == "issued"
     assert resolved["dispute_reason"] is None
 
@@ -267,52 +216,25 @@ def test_host_summary_due_and_report(conn: sqlite3.Connection, network: dict[str
 
 
 def test_host_cli_round_trip(db_path: Path, cli_network: dict[str, int]) -> None:
-    drafted = cli_json(
-        db_path,
-        "host-agreement",
-        "draft",
-        "--site-id",
-        "1",
-        "--host-name",
-        "Harbour Estates",
-        "--revenue-share-bps",
-        "1000",
-        "--starts-on",
-        "2026-12-01",
-        "--ends-on",
-        "2027-11-30",
-        "--minimum-monthly-cents",
-        "30000",
-    )
+    drafted = cli_json(db_path, "host-agreement", "draft", "--site-id", "1",
+                       "--host-name", "Harbour Estates",
+                       "--revenue-share-bps", "1000",
+                       "--starts-on", "2026-12-01", "--ends-on", "2027-11-30",
+                       "--minimum-monthly-cents", "30000")
     agreement_id = str(drafted["id"])
     cli_json(db_path, "host-agreement", "activate", agreement_id)
-    statement = cli_json(
-        db_path,
-        "host-agreement",
-        "generate-statement",
-        agreement_id,
-        "--period-start",
-        "2026-12-01",
-        "--period-end",
-        "2026-12-31",
-    )
+    statement = cli_json(db_path, "host-agreement", "generate-statement",
+                         agreement_id, "--period-start", "2026-12-01",
+                         "--period-end", "2026-12-31")
     assert statement["total_cents"] == 31_000
     issued = cli_json(db_path, "host-statement", "issue", str(statement["id"]))
     assert issued["due_on"] == "2027-01-30"
-    payout = cli_json(
-        db_path,
-        "host-statement",
-        "pay",
-        str(statement["id"]),
-        "--amount-cents",
-        "31000",
-        "--paid-on",
-        "2027-01-15",
-        "--method",
-        "bank_transfer",
-    )
+    payout = cli_json(db_path, "host-statement", "pay", str(statement["id"]),
+                      "--amount-cents", "31000", "--paid-on", "2027-01-15",
+                      "--method", "bank_transfer")
     assert payout["status"] == "recorded"
-    summary = cli_json(db_path, "host-agreement", "summary", agreement_id, "--today", "2027-02-01")
+    summary = cli_json(db_path, "host-agreement", "summary", agreement_id,
+                       "--today", "2027-02-01")
     assert summary["paid_cents"] == 31_000
     assert summary["outstanding_cents"] == 0
 
@@ -341,8 +263,7 @@ def test_host_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
 
 def test_host_trend_cli(db_path: Path) -> None:
     host_trend_code, host_trend_payload, host_trend_err = run_json(
-        db_path, "host-statement", "trend", "--from", "2026-12-01", "--to", "2026-12-31"
-    )
+        db_path, "host-statement", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
     assert host_trend_code == 0, host_trend_err
     assert isinstance(host_trend_payload, dict)
     assert host_trend_payload["period_days"] == 31

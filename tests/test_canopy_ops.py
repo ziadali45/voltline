@@ -15,43 +15,22 @@ from voltline.store import Record, rid
 
 
 def test_canopy_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
-    canopy = canopy_ops.register_canopy(
-        conn,
-        actor=ACTOR,
-        site_id=rid(network["site"]),
-        label="Bay canopy",
-        kind="solar",
-        bays_covered=6,
-        next_inspection_on=date(2026, 12, 10),
-    )
+    canopy = canopy_ops.register_canopy( conn, actor=ACTOR, site_id=rid(network["site"]),
+        label="Bay canopy", kind="solar", bays_covered=6,
+        next_inspection_on=date(2026, 12, 10))
     canopy_ops.inspect_canopy(
-        conn,
-        rid(canopy),
-        actor=ACTOR,
-        result="major",
-        inspector="Ana",
-        inspected_on=date(2026, 12, 10),
-    )
+        conn, rid(canopy), actor=ACTOR, result="major",
+        inspector="Ana", inspected_on=date(2026, 12, 10))
     report = canopy_ops.canopy_report(conn, *DECEMBER)
     assert report["sound_permille"] == 0
     assert report["bays_covered"] == 6
 
 
 def test_canopy_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    canopy = site_cli(
-        db_path,
-        cli_network,
-        "charging-canopy",
-        "register",
-        "--label",
-        "Canopy",
-        "--kind",
-        "steel",
-        "--bays-covered",
-        "4",
-        "--next-inspection-on",
-        "2026-12-10",
-    )
+    canopy = site_cli(db_path, cli_network, "charging-canopy", "register",
+                      "--label", "Canopy", "--kind", "steel",
+                      "--bays-covered", "4",
+                      "--next-inspection-on", "2026-12-10")
     assert canopy["status"] == "sound"
     assert canopy["bays_covered"] == 4
     assert canopy["label"] == "Canopy"
@@ -81,8 +60,7 @@ def test_canopy_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
 
 def test_canopy_trend_cli(db_path: Path) -> None:
     canopy_trend_code, canopy_trend_payload, canopy_trend_err = run_json(
-        db_path, "charging-canopy", "trend", "--from", "2026-12-01", "--to", "2026-12-31"
-    )
+        db_path, "charging-canopy", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
     assert canopy_trend_code == 0, canopy_trend_err
     assert isinstance(canopy_trend_payload, dict)
     assert canopy_trend_payload["period_days"] == 31

@@ -30,25 +30,17 @@ def _add_field_flags(parser: argparse.ArgumentParser, entity: Entity) -> None:
         flag = "--" + field.name.replace("_", "-")
         if field.kind == "bool":
             parser.add_argument(
-                flag,
-                dest=field.name,
-                action=argparse.BooleanOptionalAction,
-                default=argparse.SUPPRESS,
-                help=f"{field.name} (true/false)",
+                flag, dest=field.name, action=argparse.BooleanOptionalAction,
+                default=argparse.SUPPRESS, help=f"{field.name} (true/false)",
             )
         elif field.kind == "enum":
             parser.add_argument(
-                flag,
-                dest=field.name,
-                choices=list(field.choices),
-                default=argparse.SUPPRESS,
-                help=f"one of: {', '.join(field.choices)}",
+                flag, dest=field.name, choices=list(field.choices),
+                default=argparse.SUPPRESS, help=f"one of: {', '.join(field.choices)}",
             )
         else:
             parser.add_argument(
-                flag,
-                dest=field.name,
-                type=_field_type(field),
+                flag, dest=field.name, type=_field_type(field),
                 default=argparse.SUPPRESS,
                 help=f"{field.name}" + (" (required)" if field.required else ""),
             )
@@ -82,7 +74,9 @@ def _parse_filters(entity: Entity, raw: list[str]) -> dict[str, object]:
                 ) from None
         elif field.kind == "bool":
             if value.lower() not in {"true", "false"}:
-                raise ValidationError(f"filter {field.name} needs true/false", code="bad_filter")
+                raise ValidationError(
+                    f"filter {field.name} needs true/false", code="bad_filter"
+                )
             filters[field.name] = value.lower() == "true"
         else:
             filters[field.name] = value
@@ -100,7 +94,8 @@ def _refuse_generic(entity: Entity, action: str) -> None:
 
 def _entity_handlers(entity: Entity) -> dict[str, Handler]:
     def create(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        _refuse_generic(entity, "are created by operational commands, not generic create")
+        _refuse_generic(entity, "are created by operational commands,"
+                        " not generic create")
         record = create_record(
             ctx.conn, entity, _collected(entity, args), actor=ctx.require_actor()
         )
@@ -121,14 +116,16 @@ def _entity_handlers(entity: Entity) -> dict[str, Handler]:
         return {"rows": rows, "total": total, "limit": args.limit, "offset": args.offset}, 0
 
     def update(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        _refuse_generic(entity, "change through operational commands, not generic update")
+        _refuse_generic(entity, "change through operational commands,"
+                        " not generic update")
         record = update_record(
             ctx.conn, entity, args.id, _collected(entity, args), actor=ctx.require_actor()
         )
         return record, 0
 
     def delete(ctx: Context, args: argparse.Namespace) -> tuple[object, int]:
-        _refuse_generic(entity, "are retained for audit and cannot be deleted generically")
+        _refuse_generic(entity, "are retained for audit and cannot be"
+                        " deleted generically")
         record = delete_record(ctx.conn, entity, args.id, actor=ctx.require_actor())
         return {"deleted": record}, 0
 
@@ -160,4 +157,6 @@ def register_entity_commands(subparsers: argparse._SubParsersAction) -> None:  #
             parser.add_argument("id", type=int)
             if verb == "update":
                 _add_field_flags(parser, entity)
-            parser.set_defaults(handler=handlers[verb], command=f"{entity.cli_name} {verb}")
+            parser.set_defaults(
+                handler=handlers[verb], command=f"{entity.cli_name} {verb}"
+            )

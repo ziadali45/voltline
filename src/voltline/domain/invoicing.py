@@ -47,31 +47,19 @@ def generate_invoice(
         subtotal = gross - session_tax
         tax = bps_of(subtotal, tax_bps) if tax_bps else session_tax
         total = subtotal + tax
-        invoice = insert(
-            conn,
-            "invoice",
-            actor,
-            customer_id=customer_id,
-            period_start=period_start.isoformat(),
-            period_end=period_end.isoformat(),
-            status="draft",
-            subtotal_cents=subtotal,
-            tax_bps=tax_bps,
-            tax_cents=tax,
-            total_cents=total,
-            paid_cents=0,
-            due_on=(period_end + timedelta(days=due_days)).isoformat(),
-        )
-        apply_many(
-            conn, "session", [int(row["id"]) for row in rows], actor, invoice_id=invoice["id"]
-        )
+        invoice = insert(conn, "invoice", actor,
+            customer_id=customer_id, period_start=period_start.isoformat(),
+            period_end=period_end.isoformat(), status="draft", subtotal_cents=subtotal,
+            tax_bps=tax_bps, tax_cents=tax, total_cents=total, paid_cents=0,
+            due_on=(period_end + timedelta(days=due_days)).isoformat())
+        apply_many(conn, "session", [int(row["id"]) for row in rows],
+                   actor, invoice_id=invoice["id"])
     return {**invoice, "session_count": len(rows)}
 
 
 def issue_invoice(conn: sqlite3.Connection, invoice_id: int, *, actor: str) -> Record:
-    return common.transition(
-        conn, "invoice", invoice_id, actor=actor, allowed=("draft",), target="issued", verb="issue"
-    )
+    return common.transition(conn, "invoice", invoice_id, actor=actor,
+                             allowed=("draft",), target="issued", verb="issue")
 
 
 def void_invoice(conn: sqlite3.Connection, invoice_id: int, *, actor: str) -> Record:
@@ -87,20 +75,17 @@ def void_invoice(conn: sqlite3.Connection, invoice_id: int, *, actor: str) -> Re
         rows = conn.execute(
             "SELECT id FROM sessions WHERE invoice_id = ? ORDER BY id", (invoice_id,)
         ).fetchall()
-        apply_many(conn, "session", [int(row["id"]) for row in rows], actor, invoice_id=None)
+        apply_many(conn, "session", [int(row["id"]) for row in rows],
+                   actor, invoice_id=None)
         return apply(conn, "invoice", invoice_id, actor, status="void")
 
 
-def sweep_overdue_invoices(conn: sqlite3.Connection, *, actor: str, today: date) -> Record:
-    ids = common.sweep_due(
-        conn,
-        "invoice",
-        actor=actor,
-        date_field="due_on",
-        before=today,
-        from_statuses=("issued",),
-        target="overdue",
-    )
+def sweep_overdue_invoices(
+    conn: sqlite3.Connection, *, actor: str, today: date
+) -> Record:
+    ids = common.sweep_due(conn, "invoice", actor=actor,
+                           date_field="due_on", before=today,
+                           from_statuses=("issued",), target="overdue")
     return {"overdue": len(ids), "as_of": today.isoformat()}
 
 
@@ -112,8 +97,7 @@ def record_payment(
     amount_cents: int,
     method: str,
     invoice_id: int | None = None,
-    reference: str | None = None,
-    received_at: datetime | None = None,
+    reference: str | None = None, received_at: datetime | None = None,
 ) -> Record:
     """Record money received; allocates to an invoice and cuts the balance."""
     common.require_positive_cents(amount_cents, "payment amount")
@@ -135,25 +119,12 @@ def record_payment(
                     f" on invoice {invoice_id}",
                     code="overpayment",
                 )
-        payment = insert(
-            conn,
-            "payment",
-            actor,
-            customer_id=customer_id,
-            invoice_id=invoice_id,
-            amount_cents=amount_cents,
-            method=method,
-            status="completed",
-            reference=reference,
-            received_at=format_ts(received_at or now_utc()),
-        )
-        apply(
-            conn,
-            "customer",
-            customer_id,
-            actor,
-            balance_cents=as_int(paying_customer, "balance_cents") - amount_cents,
-        )
+        payment = insert(conn, "payment", actor,
+            customer_id=customer_id, invoice_id=invoice_id, amount_cents=amount_cents,
+            method=method, status="completed", reference=reference,
+            received_at=format_ts(received_at or now_utc()))
+        apply(conn, "customer", customer_id, actor,
+            balance_cents=as_int(paying_customer, "balance_cents") - amount_cents)
         if invoice is not None:
             paid = as_int(invoice, "paid_cents") + amount_cents
             status = "paid" if paid >= as_int(invoice, "total_cents") else invoice["status"]
@@ -167,25 +138,18 @@ def refund_payment(conn: sqlite3.Connection, payment_id: int, *, actor: str) -> 
         payment = load(conn, "payment", payment_id)
         common.require_status(payment, "payment", ("completed",), "refund")
         processed = conn.execute(
-            "SELECT COUNT(*) AS n FROM refunds WHERE payment_id = ? AND status = 'processed'",
-            (payment_id,),
-        ).fetchone()
+            "SELECT COUNT(*) AS n FROM refunds WHERE payment_id = ?"
+            " AND status = 'processed'", (payment_id,)).fetchone()
         if int(processed["n"]):
             raise ConflictError(
                 f"payment {payment_id} already has processed refunds;"
                 " refund the remainder through a refund record",
-                code="payment_partly_refunded",
-            )
+                code="payment_partly_refunded")
         amount = as_int(payment, "amount_cents")
         customer_id = as_int(payment, "customer_id")
         refunded_customer = load(conn, "customer", customer_id)
-        apply(
-            conn,
-            "customer",
-            customer_id,
-            actor,
-            balance_cents=as_int(refunded_customer, "balance_cents") + amount,
-        )
+        apply(conn, "customer", customer_id, actor,
+            balance_cents=as_int(refunded_customer, "balance_cents") + amount)
         invoice_id = as_opt_int(payment, "invoice_id")
         if invoice_id is not None:
             invoice = load(conn, "invoice", invoice_id)
@@ -199,8 +163,7 @@ def customer_statement(conn: sqlite3.Connection, customer_id: int) -> Record:
     """Balance, open invoices and recent activity totals for one customer."""
     statement_customer = load(conn, "customer", customer_id)
     row = conn.execute(
-        "SELECT"
-        " (SELECT COUNT(*) FROM sessions WHERE customer_id = ?"
+        "SELECT" " (SELECT COUNT(*) FROM sessions WHERE customer_id = ?"
         "   AND status = 'completed') AS sessions,"
         " (SELECT COALESCE(SUM(energy_mwh), 0) FROM sessions"
         "   WHERE customer_id = ? AND status = 'completed') AS energy,"
@@ -217,7 +180,6 @@ def customer_statement(conn: sqlite3.Connection, customer_id: int) -> Record:
         "balance_cents": as_int(statement_customer, "balance_cents"),
         "credit_limit_cents": as_int(statement_customer, "credit_limit_cents"),
         "completed_sessions": int(row["sessions"]),
-        "energy_mwh": int(row["energy"]),
-        "outstanding_cents": int(row["outstanding"]),
+        "energy_mwh": int(row["energy"]), "outstanding_cents": int(row["outstanding"]),
         "overdue_invoices": int(row["overdue"]),
     }

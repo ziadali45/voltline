@@ -86,5 +86,6 @@ def average_or_zero(total: int, count: int) -> int:
     refuse loudly, as in average_milli.
     """
     if count < 0:
-        raise ValidationError("cannot average over a negative count", code="empty_average")
+        raise ValidationError("cannot average over a negative count",
+                              code="empty_average")
     return round_ratio(total, count) if count else 0

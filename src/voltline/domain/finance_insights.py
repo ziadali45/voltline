@@ -17,22 +17,20 @@ from voltline.store import Record
 from voltline.timeutil import period_bounds
 
 
-def _payment_status_totals(
-    conn: sqlite3.Connection, bounds: tuple[str, str]
-) -> dict[str, tuple[int, int]]:
+def _payment_status_totals(conn: sqlite3.Connection,
+                           bounds: tuple[str, str]) -> dict[str, tuple[int, int]]:
     rows = conn.execute(
         "SELECT status, COUNT(*) AS payments,"
         " COALESCE(SUM(amount_cents), 0) AS amount_cents FROM payments"
         " WHERE received_at >= ? AND received_at < ?"
         " AND status IN ('completed', 'refunded') GROUP BY status",
-        bounds,
-    ).fetchall()
-    return {str(row["status"]): (int(row["payments"]), int(row["amount_cents"])) for row in rows}
+        bounds).fetchall()
+    return {str(row["status"]): (int(row["payments"]), int(row["amount_cents"]))
+            for row in rows}
 
 
-def revenue_recognition(
-    conn: sqlite3.Connection, recognition_start: date, recognition_end: date
-) -> Record:
+def revenue_recognition(conn: sqlite3.Connection, recognition_start: date,
+                        recognition_end: date) -> Record:
     """Completed-session revenue by tariff currency, plus cash received.
 
     Gross is the stored session amount (tax included); net strips the
@@ -59,38 +57,24 @@ def revenue_recognition(
         " ON tariff.id = charging.tariff_id"
         " WHERE charging.status = 'completed' AND charging.ended_at >= ?"
         " AND charging.ended_at < ? GROUP BY tariff.currency"
-        " ORDER BY tariff.currency",
-        revenue_bounds,
-    ).fetchall()
-    cash = {
-        status: amount
-        for status, (_count, amount) in _payment_status_totals(conn, revenue_bounds).items()
-    }
+        " ORDER BY tariff.currency", revenue_bounds).fetchall()
+    cash = {status: amount for status, (_count, amount)
+            in _payment_status_totals(conn, revenue_bounds).items()}
     by_currency = [dict(row) for row in currency_rows]
-    totals = totals_of(
-        by_currency,
-        (
-            "sessions",
-            "energy_mwh",
-            "gross_cents",
-            "tax_cents",
-            "net_cents",
-            "roaming_cents",
-            "uninvoiced_sessions",
-            "uninvoiced_cents",
-        ),
-    )
+    totals = totals_of(by_currency, (
+        "sessions", "energy_mwh", "gross_cents", "tax_cents", "net_cents",
+        "roaming_cents", "uninvoiced_sessions", "uninvoiced_cents"))
     return {
         "period": period_pair(recognition_start, recognition_end),
-        "by_currency": by_currency,
-        **totals,
+        "by_currency": by_currency, **totals,
         "cash_received_cents": cash.get("completed", 0),
         "refunded_receipts_cents": cash.get("refunded", 0),
         "net_cash_cents": cash.get("completed", 0) - cash.get("refunded", 0),
     }
 
 
-def payment_method_mix(conn: sqlite3.Connection, mix_start: date, mix_end: date) -> Record:
+def payment_method_mix(conn: sqlite3.Connection, mix_start: date,
+                       mix_end: date) -> Record:
     """Payments received in a period, split by method and outcome.
 
     Share and average use completed money only; pending, failed and
@@ -103,54 +87,46 @@ def payment_method_mix(conn: sqlite3.Connection, mix_start: date, mix_end: date)
         " COALESCE(SUM(pay.amount_cents), 0) AS amount_cents"
         " FROM payments pay WHERE pay.received_at >= ?"
         " AND pay.received_at < ? GROUP BY pay.method, pay.status"
-        " ORDER BY pay.method, pay.status",
-        mix_bounds,
-    ).fetchall()
-
+        " ORDER BY pay.method, pay.status", mix_bounds).fetchall()
     def blank_method(method: str) -> Record:
-        return {
-            "method": method,
-            "completed_count": 0,
-            "completed_cents": 0,
-            "refunded_count": 0,
-            "refunded_cents": 0,
-            "pending_count": 0,
-            "failed_count": 0,
-        }
-
-    methods: dict[str, Record] = {method: blank_method(method) for method in PAYMENT_METHODS}
+        return {"method": method, "completed_count": 0, "completed_cents": 0,
+                "refunded_count": 0, "refunded_cents": 0, "pending_count": 0,
+                "failed_count": 0}
+    methods: dict[str, Record] = {method: blank_method(method)
+                                  for method in PAYMENT_METHODS}
     for row in rows:
-        entry = methods.setdefault(str(row["method"]), blank_method(str(row["method"])))
+        entry = methods.setdefault(str(row["method"]),
+                                   blank_method(str(row["method"])))
         payment_status = str(row["status"])
         if payment_status in ("completed", "refunded"):
-            for suffix, value in (
-                ("count", int(row["payments"])),
-                ("cents", int(row["amount_cents"])),
-            ):
+            for suffix, value in (("count", int(row["payments"])),
+                                  ("cents", int(row["amount_cents"]))):
                 key = f"{payment_status}_{suffix}"
                 entry[key] = as_int(entry, key) + value
         elif payment_status in ("pending", "failed"):
             key = f"{payment_status}_count"
             entry[key] = as_int(entry, key) + int(row["payments"])
-    completed_total = sum(as_int(entry, "completed_cents") for entry in methods.values())
+    completed_total = sum(as_int(entry, "completed_cents")
+                          for entry in methods.values())
     ordered = [methods[method] for method in PAYMENT_METHODS]
-    ordered += [entry for name, entry in sorted(methods.items()) if name not in PAYMENT_METHODS]
+    ordered += [entry for name, entry in sorted(methods.items())
+                if name not in PAYMENT_METHODS]
     for entry in ordered:
         completed = as_int(entry, "completed_cents")
         count = as_int(entry, "completed_count")
         entry["share_permille"] = permille_of(completed, completed_total)
-        entry["average_completed_milli_cents"] = average_milli(completed, count) if count else 0
+        entry["average_completed_milli_cents"] = (
+            average_milli(completed, count) if count else 0)
     return {
-        "period": period_pair(mix_start, mix_end),
-        "methods": ordered,
+        "period": period_pair(mix_start, mix_end), "methods": ordered,
         "completed_cents": completed_total,
-        **totals_of(
-            ordered, ("completed_count", "refunded_cents", "pending_count", "failed_count")
-        ),
+        **totals_of(ordered,
+            ("completed_count", "refunded_cents", "pending_count", "failed_count")),
     }
 
 
-def refund_audit(conn: sqlite3.Connection, refund_start: date, refund_end: date) -> Record:
+def refund_audit(conn: sqlite3.Connection, refund_start: date,
+                 refund_end: date) -> Record:
     """Refunded payments whose original receipt fell in the period.
 
     The refund rate is refunded over decided money (completed plus
@@ -166,58 +142,41 @@ def refund_audit(conn: sqlite3.Connection, refund_start: date, refund_end: date)
         " FROM payments pay JOIN customers buyer ON buyer.id = pay.customer_id"
         " WHERE pay.status = 'refunded' AND pay.received_at >= ?"
         " AND pay.received_at < ? ORDER BY pay.amount_cents DESC, pay.id",
-        refund_bounds,
-    ).fetchall()
-    decided_amounts = {
-        status: amount
-        for status, (_n, amount) in _payment_status_totals(conn, refund_bounds).items()
-    }
+        refund_bounds).fetchall()
+    decided_amounts = {status: amount for status, (_n, amount)
+                       in _payment_status_totals(conn, refund_bounds).items()}
     by_method: dict[str, Record] = {}
     by_customer: dict[int, Record] = {}
     refunds: list[Record] = []
     for row in refund_rows:
         refunds.append(dict(row))
-        method_entry = by_method.setdefault(
-            str(row["method"]), {"method": row["method"], "refunds": 0, "refunded_cents": 0}
-        )
+        method_entry = by_method.setdefault(str(row["method"]), {
+            "method": row["method"], "refunds": 0, "refunded_cents": 0})
         bump(method_entry, "refunds")
-        method_entry["refunded_cents"] = as_int(method_entry, "refunded_cents") + int(
-            row["amount_cents"]
-        )
-        customer_entry = by_customer.setdefault(
-            int(row["customer_id"]),
-            {
-                "customer_id": row["customer_id"],
-                "customer_name": row["customer_name"],
-                "refunds": 0,
-                "refunded_cents": 0,
-            },
-        )
+        method_entry["refunded_cents"] = (
+            as_int(method_entry, "refunded_cents") + int(row["amount_cents"]))
+        customer_entry = by_customer.setdefault(int(row["customer_id"]), {
+            "customer_id": row["customer_id"], "customer_name": row["customer_name"], "refunds": 0,
+            "refunded_cents": 0})
         bump(customer_entry, "refunds")
-        customer_entry["refunded_cents"] = as_int(customer_entry, "refunded_cents") + int(
-            row["amount_cents"]
-        )
+        customer_entry["refunded_cents"] = (
+            as_int(customer_entry, "refunded_cents") + int(row["amount_cents"]))
     refunded_total = decided_amounts.get("refunded", 0)
     completed_total = decided_amounts.get("completed", 0)
     decided_total = refunded_total + completed_total
     return {
         "period": period_pair(refund_start, refund_end),
-        "refunds": refunds,
-        "refund_count": len(refunds),
-        "refunded_cents": refunded_total,
-        "completed_cents": completed_total,
+        "refunds": refunds, "refund_count": len(refunds),
+        "refunded_cents": refunded_total, "completed_cents": completed_total,
         "refund_rate_permille": permille_of(refunded_total, decided_total),
         "by_method": [by_method[name] for name in sorted(by_method)],
-        "by_customer": sorted(
-            by_customer.values(),
-            key=lambda entry: (-as_int(entry, "refunded_cents"), as_int(entry, "customer_id")),
-        ),
-        "repeat_customers": sum(
-            1 for entry in by_customer.values() if as_int(entry, "refunds") >= 2
-        ),
-        "invoices_affected": len(
-            {row["invoice_id"] for row in refunds if row["invoice_id"] is not None}
-        ),
+        "by_customer": sorted(by_customer.values(),
+                              key=lambda entry: (-as_int(entry, "refunded_cents"),
+                                                 as_int(entry, "customer_id"))),
+        "repeat_customers": sum(1 for entry in by_customer.values()
+                                if as_int(entry, "refunds") >= 2),
+        "invoices_affected": len({row["invoice_id"] for row in refunds
+                                  if row["invoice_id"] is not None}),
         "largest_refund": refunds[0] if refunds else None,
         "period_basis": "original receipt date; refunds carry no timestamp",
     }

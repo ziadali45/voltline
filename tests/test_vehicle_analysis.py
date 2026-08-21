@@ -11,40 +11,21 @@ from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
 
-def _vehicle_session(
-    conn: sqlite3.Connection, network: dict[str, Record], vehicle: Record, day: int, end_meter: int
-) -> Record:
-    started = start_session(
-        conn, network, vehicle_id=rid(vehicle), started_at=datetime(2026, 12, day, 10, tzinfo=UTC)
-    )
+def _vehicle_session(conn: sqlite3.Connection, network: dict[str, Record],
+                     vehicle: Record, day: int, end_meter: int) -> Record:
+    started = start_session(conn, network, vehicle_id=rid(vehicle),
+                            started_at=datetime(2026, 12, day, 10, tzinfo=UTC))
     return charging.stop_session(
-        conn,
-        rid(started),
-        end_meter_mwh=end_meter,
-        actor=ACTOR,
-        ended_at=datetime(2026, 12, day, 11, tzinfo=UTC),
-    )
+        conn, rid(started), end_meter_mwh=end_meter, actor=ACTOR,
+        ended_at=datetime(2026, 12, day, 11, tzinfo=UTC))
 
 
 def test_vehicle_standard_mix(network: dict[str, Record], conn: sqlite3.Connection) -> None:
-    mix_vehicle = make(
-        conn,
-        "vehicle",
-        customer_id=rid(network["customer"]),
-        plate="MIX-CCS-1",
-        connector_standard="ccs",
-        battery_capacity_kwh=75,
-        max_charge_kw=120,
-    )
-    make(
-        conn,
-        "vehicle",
-        customer_id=rid(network["customer"]),
-        plate="MIX-T2-1",
-        connector_standard="type2",
-        battery_capacity_kwh=50,
-        max_charge_kw=50,
-    )
+    mix_vehicle = make(conn, "vehicle", customer_id=rid(network["customer"]),
+                       plate="MIX-CCS-1", connector_standard="ccs",
+                       battery_capacity_kwh=75, max_charge_kw=120)
+    make(conn, "vehicle", customer_id=rid(network["customer"]), plate="MIX-T2-1",
+         connector_standard="type2", battery_capacity_kwh=50, max_charge_kw=50)
     _vehicle_session(conn, network, mix_vehicle, 19, 21_000_000)
     mix_report = vehicle_analysis.standard_mix(conn, *DEC)
     mix_by_standard = {row["standard"]: row for row in mix_report["standards"]}
@@ -60,38 +41,14 @@ def test_vehicle_standard_mix(network: dict[str, Record], conn: sqlite3.Connecti
 
 def test_vehicle_capacity_bands(network: dict[str, Record], conn: sqlite3.Connection) -> None:
     cap_customer = rid(network["customer"])
-    make(
-        conn,
-        "vehicle",
-        customer_id=cap_customer,
-        plate="CAP-30",
-        battery_capacity_kwh=30,
-        max_charge_kw=50,
-    )
-    mid_vehicle = make(
-        conn,
-        "vehicle",
-        customer_id=cap_customer,
-        plate="CAP-55",
-        battery_capacity_kwh=55,
-        max_charge_kw=100,
-    )
-    make(
-        conn,
-        "vehicle",
-        customer_id=cap_customer,
-        plate="CAP-100",
-        battery_capacity_kwh=100,
-        max_charge_kw=200,
-    )
-    make(
-        conn,
-        "vehicle",
-        customer_id=cap_customer,
-        plate="CAP-UNK",
-        battery_capacity_kwh=None,
-        max_charge_kw=80,
-    )
+    make(conn, "vehicle", customer_id=cap_customer, plate="CAP-30",
+         battery_capacity_kwh=30, max_charge_kw=50)
+    mid_vehicle = make(conn, "vehicle", customer_id=cap_customer, plate="CAP-55",
+                       battery_capacity_kwh=55, max_charge_kw=100)
+    make(conn, "vehicle", customer_id=cap_customer, plate="CAP-100",
+         battery_capacity_kwh=100, max_charge_kw=200)
+    make(conn, "vehicle", customer_id=cap_customer, plate="CAP-UNK",
+         battery_capacity_kwh=None, max_charge_kw=80)
     _vehicle_session(conn, network, mid_vehicle, 20, 11_000_000)
     cap_report = vehicle_analysis.capacity_bands(conn, *DEC)
     cap_by_band = {row["capacity_band"]: row for row in cap_report["bands"]}
@@ -107,24 +64,11 @@ def test_vehicle_capacity_bands(network: dict[str, Record], conn: sqlite3.Connec
 
 def test_customer_fleet_report(network: dict[str, Record], conn: sqlite3.Connection) -> None:
     fleet_customer = rid(network["customer"])
-    fleet_vehicle = make(
-        conn,
-        "vehicle",
-        customer_id=fleet_customer,
-        plate="FLEET-1",
-        connector_standard="ccs",
-        battery_capacity_kwh=60,
-        max_charge_kw=150,
-    )
-    make(
-        conn,
-        "vehicle",
-        customer_id=fleet_customer,
-        plate="FLEET-2",
-        connector_standard="type2",
-        battery_capacity_kwh=40,
-        max_charge_kw=50,
-    )
+    fleet_vehicle = make(conn, "vehicle", customer_id=fleet_customer, plate="FLEET-1",
+                         connector_standard="ccs", battery_capacity_kwh=60,
+                         max_charge_kw=150)
+    make(conn, "vehicle", customer_id=fleet_customer, plate="FLEET-2",
+         connector_standard="type2", battery_capacity_kwh=40, max_charge_kw=50)
     make(conn, "customer", name="No Vehicle Customer")
     _vehicle_session(conn, network, fleet_vehicle, 21, 21_000_000)
     fleet_report = vehicle_analysis.customer_fleet(conn, *DEC)
@@ -142,24 +86,11 @@ def test_customer_fleet_report(network: dict[str, Record], conn: sqlite3.Connect
 
 def test_vehicle_utilisation(network: dict[str, Record], conn: sqlite3.Connection) -> None:
     use_customer = rid(network["customer"])
-    busy_vehicle = make(
-        conn,
-        "vehicle",
-        customer_id=use_customer,
-        plate="USE-BUSY",
-        make="Volt",
-        model="One",
-        battery_capacity_kwh=50,
-        max_charge_kw=100,
-    )
-    make(
-        conn,
-        "vehicle",
-        customer_id=use_customer,
-        plate="USE-IDLE",
-        battery_capacity_kwh=80,
-        max_charge_kw=150,
-    )
+    busy_vehicle = make(conn, "vehicle", customer_id=use_customer, plate="USE-BUSY",
+                        make="Volt", model="One", battery_capacity_kwh=50,
+                        max_charge_kw=100)
+    make(conn, "vehicle", customer_id=use_customer, plate="USE-IDLE",
+         battery_capacity_kwh=80, max_charge_kw=150)
     _vehicle_session(conn, network, busy_vehicle, 22, 21_000_000)
     _vehicle_session(conn, network, busy_vehicle, 23, 11_000_000)
     use_report = vehicle_analysis.utilisation(conn, *DEC)
@@ -177,30 +108,12 @@ def test_vehicle_utilisation(network: dict[str, Record], conn: sqlite3.Connectio
 
 def test_vehicle_charge_capability(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     capab_customer = rid(network["customer"])
-    fast_vehicle = make(
-        conn,
-        "vehicle",
-        customer_id=capab_customer,
-        plate="CAPAB-200",
-        max_charge_kw=200,
-        battery_capacity_kwh=90,
-    )
-    make(
-        conn,
-        "vehicle",
-        customer_id=capab_customer,
-        plate="CAPAB-40",
-        max_charge_kw=40,
-        battery_capacity_kwh=35,
-    )
-    make(
-        conn,
-        "vehicle",
-        customer_id=capab_customer,
-        plate="CAPAB-UNK",
-        max_charge_kw=None,
-        battery_capacity_kwh=60,
-    )
+    fast_vehicle = make(conn, "vehicle", customer_id=capab_customer, plate="CAPAB-200",
+                        max_charge_kw=200, battery_capacity_kwh=90)
+    make(conn, "vehicle", customer_id=capab_customer, plate="CAPAB-40",
+         max_charge_kw=40, battery_capacity_kwh=35)
+    make(conn, "vehicle", customer_id=capab_customer, plate="CAPAB-UNK",
+         max_charge_kw=None, battery_capacity_kwh=60)
     _vehicle_session(conn, network, fast_vehicle, 24, 21_000_000)
     capab_report = vehicle_analysis.charge_capability(conn, *DEC)
     capab_by_band = {row["capability_band"]: row for row in capab_report["bands"]}

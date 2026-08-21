@@ -15,16 +15,12 @@ def test_session_idle_bands(conn: sqlite3.Connection, network: dict[str, Record]
     completed_session(conn, network, day=10, customer=network["customer"])
     for idleband_day, idleband_idle in ((11, 5), (12, 20), (13, 45)):
         idleband_started = start_session(
-            conn, network, started_at=datetime(2026, 12, idleband_day, 10, tzinfo=UTC)
-        )
+            conn, network,
+            started_at=datetime(2026, 12, idleband_day, 10, tzinfo=UTC))
         charging.stop_session(
-            conn,
-            rid(idleband_started),
-            actor=ACTOR,
-            end_meter_mwh=21_000_000,
-            idle_minutes=idleband_idle,
-            ended_at=datetime(2026, 12, idleband_day, 11, tzinfo=UTC),
-        )
+            conn, rid(idleband_started), actor=ACTOR,
+            end_meter_mwh=21_000_000, idle_minutes=idleband_idle,
+            ended_at=datetime(2026, 12, idleband_day, 11, tzinfo=UTC))
     idleband_report = session_patterns.idle_duration_bands(conn, *DEC)
     idleband_by_band = {row["band"]: row for row in idleband_report["bands"]}
     assert idleband_by_band["none"]["sessions"] == 1

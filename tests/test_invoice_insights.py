@@ -35,24 +35,29 @@ def test_invoice_aging(conn: sqlite3.Connection, network: dict[str, Record]) -> 
 def test_allocation_preview(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     first = issued_invoice(conn, network, day=10, due_days=0)
     second = issued_invoice(conn, network, day=11, due_days=30)
-    preview = invoice_insights.payment_allocation_preview(conn, rid(network["customer"]), 1200)
-    assert [row["invoice_id"] for row in preview["allocations"]] == [rid(first), rid(second)]
+    preview = invoice_insights.payment_allocation_preview(
+        conn, rid(network["customer"]), 1200)
+    assert [row["invoice_id"] for row in preview["allocations"]] == [
+        rid(first), rid(second)]
     assert [row["allocated_cents"] for row in preview["allocations"]] == [950, 250]
     assert preview["allocations"][0]["would_close"] is True
     assert preview["allocations"][1]["remaining_cents"] == 700
     assert preview["unallocated_cents"] == 0
     assert preview["outstanding_after_cents"] == 700
-    generous = invoice_insights.payment_allocation_preview(conn, rid(network["customer"]), 5000)
+    generous = invoice_insights.payment_allocation_preview(
+        conn, rid(network["customer"]), 5000)
     assert generous["allocated_cents"] == 1900
     assert generous["unallocated_cents"] == 3100
     assert generous["invoices_closed"] == 2
     with pytest.raises(ValidationError):
-        invoice_insights.payment_allocation_preview(conn, rid(network["customer"]), 0)
+        invoice_insights.payment_allocation_preview(
+            conn, rid(network["customer"]), 0)
 
 
 def test_credit_note_preview(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     taxed = issued_invoice(conn, network, day=10, tax_bps=1000)
-    assert (taxed["subtotal_cents"], taxed["tax_cents"], taxed["total_cents"]) == (950, 95, 1045)
+    assert (taxed["subtotal_cents"], taxed["tax_cents"],
+            taxed["total_cents"]) == (950, 95, 1045)
     preview = invoice_insights.credit_note_preview(conn, rid(taxed), 209)
     assert preview["tax_credit_cents"] == 19
     assert preview["net_credit_cents"] == 190
@@ -72,13 +77,8 @@ def test_balance_audit(conn: sqlite3.Connection, network: dict[str, Record]) -> 
     invoice = issued_invoice(conn, network, day=10)
     audited_id = rid(network["customer"])
     payment = invoicing.record_payment(
-        conn,
-        actor=ACTOR,
-        customer_id=audited_id,
-        amount_cents=400,
-        method="card",
-        invoice_id=rid(invoice),
-    )
+        conn, actor=ACTOR, customer_id=audited_id,
+        amount_cents=400, method="card", invoice_id=rid(invoice))
     audit = invoice_insights.customer_balance_audit(conn, audited_id)
     assert audit["matches"] is True
     assert audit["stored_balance_cents"] == 550
@@ -104,14 +104,9 @@ def test_invoice_detail(conn: sqlite3.Connection, network: dict[str, Record]) ->
     assert first_claimed["status"] == "completed"
     invoice = issued_invoice(conn, network, day=11)
     invoicing.record_payment(
-        conn,
-        actor=ACTOR,
-        customer_id=rid(network["customer"]),
-        amount_cents=400,
-        method="bank_transfer",
-        invoice_id=rid(invoice),
-        reference="PAY-1",
-    )
+        conn, actor=ACTOR, customer_id=rid(network["customer"]), amount_cents=400,
+        method="bank_transfer", invoice_id=rid(invoice),
+        reference="PAY-1")
     detail = collections_insights.invoice_detail(conn, rid(invoice), limit=1)
     assert detail["sessions_total"] == 2
     assert detail["sessions_returned"] == 1
@@ -131,14 +126,8 @@ def test_dunning_plan(conn: sqlite3.Connection, network: dict[str, Record]) -> N
     reminder_invoice = issued_invoice(conn, network, day=10, due_days=0)
     assert reminder_invoice["due_on"] == "2026-12-31"
     escalated = make(conn, "customer")
-    issued_invoice(
-        conn,
-        network,
-        customer=escalated,
-        day=11,
-        period=(date(2026, 12, 1), date(2026, 12, 11)),
-        due_days=0,
-    )
+    issued_invoice(conn, network, customer=escalated, day=11,
+            period=(date(2026, 12, 1), date(2026, 12, 11)), due_days=0)
     in_grace = make(conn, "customer")
     issued_invoice(conn, network, customer=in_grace, day=12, due_days=18)
     plan = collections_insights.dunning_plan(conn, date(2027, 1, 20), grace_days=3)

@@ -18,7 +18,7 @@ uv sync --locked
 uv run voltline --help
 ```
 
-Python 3.10 or newer is required. Runtime dependencies are `structlog`
+Python 3.11 or newer is required. Runtime dependencies are `structlog`
 (structured logging), `prometheus-client` (metrics exposition),
 `sentry-sdk` (error tracking, active only when `SENTRY_DSN` is set) and
 `jsonschema` (transfer-file validation).

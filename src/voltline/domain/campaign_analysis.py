@@ -44,42 +44,29 @@ def status_mix(conn: sqlite3.Connection, today: date) -> Record:
         " FROM firmware_campaigns fc"
         " LEFT JOIN campaign_targets ct ON ct.campaign_id = fc.id"
         " GROUP BY fc.status ORDER BY fc.status",
-        (today.isoformat(),),
-    ).fetchall()
+        (today.isoformat(),)).fetchall()
     target_source = conn.execute(
-        "SELECT status AS target_status, COUNT(*) AS targets FROM campaign_targets GROUP BY status"
-    ).fetchall()
+        "SELECT status AS target_status, COUNT(*) AS targets"
+        " FROM campaign_targets GROUP BY status").fetchall()
     target_totals = {str(r["target_status"]): int(r["targets"]) for r in target_source}
-    status_mix_rows = band_rows(
-        mix_source,
-        key="campaign_status",
-        labels=("draft", "rolling", "completed", "rolled_back"),
-        ints=(
-            "campaigns",
-            "targets",
-            "versions",
-            "updated_targets",
-            "failed_targets",
-            "open_targets",
-            "overdue_campaigns",
-        ),
-        texts=("earliest_scheduled_for",),
-    )
+    status_mix_rows = band_rows(mix_source, key="campaign_status",
+                                labels=("draft", "rolling", "completed", "rolled_back"),
+                                ints=("campaigns", "targets", "versions", "updated_targets",
+                                    "failed_targets", "open_targets", "overdue_campaigns"),
+                                texts=("earliest_scheduled_for",))
     for mix_entry in status_mix_rows:
-        decided_mix = as_int(mix_entry, "updated_targets") + as_int(mix_entry, "failed_targets")
+        decided_mix = (as_int(mix_entry, "updated_targets")
+                       + as_int(mix_entry, "failed_targets"))
         mix_entry["decided_targets"] = decided_mix
-        mix_entry["completion_permille"] = permille_of(decided_mix, as_int(mix_entry, "targets"))
+        mix_entry["completion_permille"] = permille_of(
+            decided_mix, as_int(mix_entry, "targets"))
         mix_entry["failure_permille"] = permille_of(
-            as_int(mix_entry, "failed_targets"), decided_mix
-        )
+            as_int(mix_entry, "failed_targets"), decided_mix)
     return {
-        "today": today.isoformat(),
-        "statuses": status_mix_rows,
+        "today": today.isoformat(), "statuses": status_mix_rows,
         **totals_of(status_mix_rows, ("campaigns", "targets", "open_targets", "overdue_campaigns")),
-        "target_status_totals": {
-            label: target_totals.get(label, 0)
-            for label in ("pending", "updating", "updated", "failed", "rolled_back")
-        },
+        "target_status_totals": {label: target_totals.get(label, 0) for label in
+                                 ("pending", "updating", "updated", "failed", "rolled_back")},
     }
 
 
@@ -105,47 +92,33 @@ def version_adoption(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         " LEFT JOIN campaign_targets vt ON vt.campaign_id = vf.id"
         " LEFT JOIN charge_points vp ON vp.id = vt.charge_point_id"
         " GROUP BY vf.target_version"
-        " ORDER BY targets DESC, vf.target_version"
-    ).fetchall()
+        " ORDER BY targets DESC, vf.target_version").fetchall()
     fleet_source = conn.execute(
         "SELECT firmware_version AS fleet_version, COUNT(*) AS charge_points"
         " FROM charge_points WHERE firmware_version IS NOT NULL"
-        " GROUP BY firmware_version"
-    ).fetchall()
+        " GROUP BY firmware_version").fetchall()
     fleet_by_version = {str(r["fleet_version"]): int(r["charge_points"]) for r in fleet_source}
     fleet_total = sum(fleet_by_version.values())
     adoption_rows: list[Record] = []
     for adoption_row in adoption_source[:limit]:
         adoption_entry = typed_row(
-            adoption_row,
-            ints=(
-                "campaigns",
-                "targets",
-                "updated_targets",
-                "failed_targets",
-                "open_targets",
-                "sites",
-            ),
-            strs=("target_version",),
-        )
+            adoption_row, ints=("campaigns", "targets", "updated_targets",
+                                "failed_targets", "open_targets", "sites"),
+            strs=("target_version",))
         adoption_entry["first_scheduled_for"] = adoption_row["first_scheduled_for"]
         adoption_entry["last_scheduled_for"] = adoption_row["last_scheduled_for"]
-        decided_adoption = as_int(adoption_entry, "updated_targets") + as_int(
-            adoption_entry, "failed_targets"
-        )
+        decided_adoption = (as_int(adoption_entry, "updated_targets")
+                            + as_int(adoption_entry, "failed_targets"))
         adoption_entry["decided_targets"] = decided_adoption
         adoption_entry["success_permille"] = permille_of(
-            as_int(adoption_entry, "updated_targets"), decided_adoption
-        )
+            as_int(adoption_entry, "updated_targets"), decided_adoption)
         on_version = fleet_by_version.get(str(adoption_entry["target_version"]), 0)
         adoption_entry["charge_points_on_version"] = on_version
         adoption_entry["fleet_adoption_permille"] = permille_of(on_version, fleet_total)
         adoption_rows.append(adoption_entry)
     return {
-        "versions": adoption_rows,
-        "version_total": len(adoption_source),
-        "truncated": len(adoption_source) > limit,
-        "limit": limit,
+        "versions": adoption_rows, "version_total": len(adoption_source),
+        "truncated": len(adoption_source) > limit, "limit": limit,
         "fleet_charge_points": fleet_total,
         **totals_of(adoption_rows, ("targets", "open_targets")),
     }
@@ -172,43 +145,27 @@ def site_exposure(conn: sqlite3.Connection, *, limit: int = 20) -> Record:
         " LEFT JOIN campaign_targets xt ON xt.charge_point_id = cp.id"
         " LEFT JOIN firmware_campaigns xf ON xf.id = xt.campaign_id"
         " GROUP BY st.id, st.code, st.status"
-        " ORDER BY open_targets DESC, targets DESC, st.id"
-    ).fetchall()
+        " ORDER BY open_targets DESC, targets DESC, st.id").fetchall()
     site_exposure_rows: list[Record] = []
     for exposure_row in exposure_source[:limit]:
         exposure_entry = typed_row(
-            exposure_row,
-            ints=(
-                "site_id",
-                "charge_points",
-                "targets",
-                "campaigns",
-                "updated_targets",
-                "failed_targets",
-                "open_targets",
-                "target_versions",
-            ),
-            strs=("site_code", "site_status"),
-        )
-        decided_exposure = as_int(exposure_entry, "updated_targets") + as_int(
-            exposure_entry, "failed_targets"
-        )
+            exposure_row, ints=("site_id", "charge_points", "targets", "campaigns",
+                                "updated_targets", "failed_targets", "open_targets",
+                                "target_versions"),
+            strs=("site_code", "site_status"))
+        decided_exposure = (as_int(exposure_entry, "updated_targets")
+                            + as_int(exposure_entry, "failed_targets"))
         exposure_entry["decided_targets"] = decided_exposure
         exposure_entry["failure_permille"] = permille_of(
-            as_int(exposure_entry, "failed_targets"), decided_exposure
-        )
+            as_int(exposure_entry, "failed_targets"), decided_exposure)
         exposure_entry["remaining_permille"] = permille_of(
-            as_int(exposure_entry, "open_targets"), as_int(exposure_entry, "targets")
-        )
+            as_int(exposure_entry, "open_targets"), as_int(exposure_entry, "targets"))
         exposure_entry["targets_per_charge_point_milli"] = average_milli(
-            as_int(exposure_entry, "targets"), as_int(exposure_entry, "charge_points")
-        )
+            as_int(exposure_entry, "targets"), as_int(exposure_entry, "charge_points"))
         site_exposure_rows.append(exposure_entry)
     return {
-        "sites": site_exposure_rows,
-        "site_total": len(exposure_source),
-        "truncated": len(exposure_source) > limit,
-        "limit": limit,
+        "sites": site_exposure_rows, "site_total": len(exposure_source),
+        "truncated": len(exposure_source) > limit, "limit": limit,
         **totals_of(site_exposure_rows, ("targets", "open_targets")),
         "untouched_sites": sum(1 for r in site_exposure_rows if as_int(r, "targets") == 0),
     }
@@ -230,25 +187,18 @@ def target_status_mix(conn: sqlite3.Connection) -> Record:
         " FROM campaign_targets ctg"
         " JOIN firmware_campaigns cpg ON cpg.id = ctg.campaign_id"
         " JOIN charge_points cpp ON cpp.id = ctg.charge_point_id"
-        " GROUP BY ctg.status"
-    ).fetchall()
+        " GROUP BY ctg.status").fetchall()
     tgt_total = sum(int(r["targets"]) for r in tgt_source)
-    tgt_rows = band_rows(
-        tgt_source,
-        key="status",
-        labels=("pending", "updating", "updated", "failed", "rolled_back"),
-        ints=("targets", "campaigns", "charge_points", "versions", "vendors"),
-    )
+    tgt_rows = band_rows(tgt_source, key="status",
+                         labels=("pending", "updating", "updated", "failed", "rolled_back"),
+                         ints=("targets", "campaigns", "charge_points", "versions", "vendors"))
     for tgt_entry in tgt_rows:
-        tgt_entry["share_permille"] = permille_of(as_int(tgt_entry, "targets"), tgt_total)
-    tgt_decided = (
-        as_int(tgt_rows[2], "targets")
-        + as_int(tgt_rows[3], "targets")
-        + as_int(tgt_rows[4], "targets")
-    )
+        tgt_entry["share_permille"] = permille_of(
+            as_int(tgt_entry, "targets"), tgt_total)
+    tgt_decided = (as_int(tgt_rows[2], "targets") + as_int(tgt_rows[3], "targets")
+                   + as_int(tgt_rows[4], "targets"))
     return {
-        "statuses": tgt_rows,
-        "targets": tgt_total,
+        "statuses": tgt_rows, "targets": tgt_total,
         "decided_targets": tgt_decided,
         "success_permille": permille_of(as_int(tgt_rows[2], "targets"), tgt_decided),
         "open_targets": as_int(tgt_rows[0], "targets") + as_int(tgt_rows[1], "targets"),

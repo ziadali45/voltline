@@ -15,40 +15,21 @@ from voltline.errors import VoltlineError
 
 def test_check_supersedes(conn: sqlite3.Connection) -> None:
     first = drivercheck_ops.record_check(
-        conn,
-        actor=ACTOR,
-        driver_name="Ana",
-        kind="eyesight",
-        result="pass",
-        checked_on=date(2024, 12, 20),
-    )
+        conn, actor=ACTOR, driver_name="Ana", kind="eyesight",
+        result="pass", checked_on=date(2024, 12, 20))
     drivercheck_ops.record_check(
-        conn,
-        actor=ACTOR,
-        driver_name="Ana",
-        kind="eyesight",
-        result="pass",
-        checked_on=date(2026, 12, 10),
-    )
+        conn, actor=ACTOR, driver_name="Ana", kind="eyesight",
+        result="pass", checked_on=date(2026, 12, 10))
     report = drivercheck_ops.drivercheck_report(conn, *DECEMBER)
     assert report["check_count"] == 1
     assert first["expires_on"] == "2026-12-20"
 
 
 def test_drivercheck_cli(db_path: Path) -> None:
-    check = cli_json(
-        db_path,
-        "driver-check",
-        "record",
-        "--driver-name",
-        "Ana",
-        "--kind",
-        "licence",
-        "--result",
-        "pass",
-        "--checked-on",
-        "2026-12-10",
-    )
+    check = cli_json(db_path, "driver-check", "record",
+                     "--driver-name", "Ana", "--kind", "licence",
+                     "--result", "pass",
+                     "--checked-on", "2026-12-10")
     assert check["status"] == "valid"
 
 
@@ -74,8 +55,7 @@ def test_drivercheck_trend_refuses_reversed_period(conn: sqlite3.Connection) -> 
 
 def test_drivercheck_trend_cli(db_path: Path) -> None:
     drivercheck_trend_code, drivercheck_trend_payload, drivercheck_trend_err = run_json(
-        db_path, "driver-check", "trend", "--from", "2026-12-01", "--to", "2026-12-31"
-    )
+        db_path, "driver-check", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
     assert drivercheck_trend_code == 0, drivercheck_trend_err
     assert isinstance(drivercheck_trend_payload, dict)
     assert drivercheck_trend_payload["period_days"] == 31

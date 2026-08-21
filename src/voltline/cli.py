@@ -319,7 +319,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="who is performing mutations; required for writes (or $VOLTLINE_ACTOR)",
     )
     parser.add_argument("--json", action="store_true", help="machine-readable JSON output")
-    parser.add_argument("--log-json", action="store_true", help="structured JSON logs on stderr")
+    parser.add_argument(
+        "--log-json", action="store_true", help="structured JSON logs on stderr"
+    )
     subparsers = parser.add_subparsers(dest="command_group", required=True)
 
     init = subparsers.add_parser("init", help="create/initialise the database")
@@ -349,7 +351,9 @@ def leaf_commands(parser: argparse.ArgumentParser) -> list[str]:
 
     def walk(current: argparse.ArgumentParser, prefix: str) -> None:
         actions = [
-            action for action in current._actions if isinstance(action, argparse._SubParsersAction)
+            action
+            for action in current._actions
+            if isinstance(action, argparse._SubParsersAction)
         ]
         if not actions:
             if prefix:
@@ -405,9 +409,8 @@ def main(argv: list[str] | None = None) -> int:
         if os.environ.get("VOLTLINE_DEBUG") == "1":
             raise
         message = {"error": "internal_error", "message": f"{type(exc).__name__}: {exc}"}
-        print(
-            render_json(message) if args.json else f"error[internal_error]: {exc}", file=sys.stderr
-        )
+        print(render_json(message) if args.json else f"error[internal_error]: {exc}",
+              file=sys.stderr)
         return 2
     finally:
         if conn is not None:

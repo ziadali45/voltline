@@ -17,41 +17,22 @@ from voltline.store import Record, rid
 from voltline.timeutil import UTC
 
 
-def _session_on(
-    conn: sqlite3.Connection,
-    network: dict[str, Record],
-    connector: Record,
-    day: int,
-    end_meter: int = 21_000_000,
-) -> Record:
+def _session_on(conn: sqlite3.Connection, network: dict[str, Record],
+                connector: Record, day: int,
+                end_meter: int = 21_000_000) -> Record:
     started = charging.start_session(
-        conn,
-        actor=ACTOR,
-        connector_id=rid(connector),
-        tariff_id=rid(network["tariff"]),
-        customer_id=rid(network["customer"]),
-        start_meter_mwh=1_000_000,
-        started_at=datetime(2026, 12, day, 10, 30, tzinfo=UTC),
-    )
-    return charging.stop_session(
-        conn,
-        rid(started),
-        actor=ACTOR,
-        end_meter_mwh=end_meter,
-        ended_at=datetime(2026, 12, day, 11, 30, tzinfo=UTC),
-    )
+        conn, actor=ACTOR, connector_id=rid(connector), tariff_id=rid(network["tariff"]),
+        customer_id=rid(network["customer"]), start_meter_mwh=1_000_000,
+        started_at=datetime(2026, 12, day, 10, 30, tzinfo=UTC))
+    return charging.stop_session(conn, rid(started), actor=ACTOR,
+                                 end_meter_mwh=end_meter,
+                                 ended_at=datetime(2026, 12, day, 11, 30, tzinfo=UTC))
 
 
 def test_data_quality_scorecard(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     make(conn, "vehicle", customer_id=rid(network["customer"]))
-    make(
-        conn,
-        "vehicle",
-        plate="DQ-UNKNOWN",
-        connector_standard=None,
-        customer_id=rid(network["customer"]),
-        battery_capacity_kwh=None,
-    )
+    make(conn, "vehicle", plate="DQ-UNKNOWN", connector_standard=None,
+         customer_id=rid(network["customer"]), battery_capacity_kwh=None)
     make(conn, "roaming_partner")
     completed_session(conn, network, day=6)
     quality_invoice = generated_invoice(conn, network)
@@ -80,13 +61,8 @@ def test_data_quality_scorecard(conn: sqlite3.Connection, network: dict[str, Rec
 
 def test_schema_stats(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     completed_session(conn, network, day=5)
-    accounts.issue_api_key(
-        conn,
-        actor=ACTOR,
-        label="schema-key",
-        customer_id=rid(network["customer"]),
-        scopes=("read",),
-    )
+    accounts.issue_api_key(conn, actor=ACTOR, label="schema-key",
+                           customer_id=rid(network["customer"]), scopes=("read",))
     stats = platform.schema_stats(conn)
     schema_entities = {row["entity"]: row for row in stats["entities"]}
     assert stats["schema_matches"] is True
@@ -109,12 +85,8 @@ def test_transfer_manifest(conn: sqlite3.Connection, network: dict[str, Record])
     completed_session(conn, network, day=4)
     manifest_customer = network["customer"]
     accounts.issue_api_key(
-        conn,
-        actor=ACTOR,
-        label="manifest-key",
-        scopes=("read", "charge"),
-        customer_id=rid(manifest_customer),
-    )
+        conn, actor=ACTOR, label="manifest-key", scopes=("read", "charge"),
+        customer_id=rid(manifest_customer))
     manifest = platform.transfer_manifest(conn)
     manifest_entities = {row["entity"]: row for row in manifest["entities"]}
     assert manifest["format"] == "voltline-transfer"
@@ -126,7 +98,8 @@ def test_transfer_manifest(conn: sqlite3.Connection, network: dict[str, Record])
     assert manifest_entities["api_key"]["hidden_fields"] == ["key_hash"]
     assert manifest_entities["session"]["records"] == 1
     assert "amount_cents" in manifest_entities["session"]["excluded_fields"]
-    assert manifest["total_records"] == sum(row["records"] for row in manifest["entities"])
+    assert manifest["total_records"] == sum(
+        row["records"] for row in manifest["entities"])
     assert manifest["entities_with_records"] >= 7
     assert "settlement" in manifest["empty_entities"]
     assert manifest["hidden_fields_excluded"] >= 1
@@ -136,73 +109,40 @@ def test_transfer_manifest(conn: sqlite3.Connection, network: dict[str, Record])
 def test_maintenance_schedule_plan(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     plan_cp_id = rid(network["charge_point"])
     faults.schedule_maintenance(
-        conn,
-        actor=ACTOR,
-        charge_point_id=plan_cp_id,
-        title="Overdue inspection",
-        scheduled_for=date(2026, 12, 20),
-        technician="Ana",
-        estimated_cost_cents=10_000,
-    )
+        conn, actor=ACTOR, charge_point_id=plan_cp_id, title="Overdue inspection",
+        scheduled_for=date(2026, 12, 20), technician="Ana",
+        estimated_cost_cents=10_000)
     faults.schedule_maintenance(
-        conn,
-        actor=ACTOR,
-        charge_point_id=plan_cp_id,
-        title="Today check",
-        scheduled_for=date(2026, 12, 25),
-        technician="Ana",
-        estimated_cost_cents=5_000,
-    )
+        conn, actor=ACTOR, charge_point_id=plan_cp_id, title="Today check",
+        scheduled_for=date(2026, 12, 25), technician="Ana",
+        estimated_cost_cents=5_000)
     faults.schedule_maintenance(
-        conn,
-        actor=ACTOR,
-        charge_point_id=plan_cp_id,
-        title="Cable swap",
-        scheduled_for=date(2026, 12, 30),
-        technician="Ben",
-        estimated_cost_cents=7_000,
-    )
+        conn, actor=ACTOR, charge_point_id=plan_cp_id, title="Cable swap",
+        scheduled_for=date(2026, 12, 30), technician="Ben",
+        estimated_cost_cents=7_000)
     faults.schedule_maintenance(
-        conn,
-        actor=ACTOR,
-        charge_point_id=plan_cp_id,
-        title="Annual service",
-        scheduled_for=date(2027, 1, 20),
-        technician="Ben",
-        estimated_cost_cents=9_000,
-    )
+        conn, actor=ACTOR, charge_point_id=plan_cp_id, title="Annual service",
+        scheduled_for=date(2027, 1, 20), technician="Ben",
+        estimated_cost_cents=9_000)
     active_job = faults.schedule_maintenance(
-        conn,
-        actor=ACTOR,
-        charge_point_id=plan_cp_id,
-        title="Motor repair",
+        conn, actor=ACTOR, charge_point_id=plan_cp_id, title="Motor repair",
         scheduled_for=date(2026, 12, 24),
-        technician="Carlos",
-        estimated_cost_cents=3_000,
-    )
+        technician="Carlos", estimated_cost_cents=3_000)
     faults.start_maintenance(conn, rid(active_job), actor=ACTOR)
     done_job = faults.schedule_maintenance(
-        conn,
-        actor=ACTOR,
-        charge_point_id=plan_cp_id,
-        title="Finished work",
-        scheduled_for=date(2026, 12, 22),
-        technician="Ana",
-        estimated_cost_cents=1_000,
-    )
-    faults.complete_maintenance(conn, rid(done_job), actor=ACTOR, actual_cost_cents=900)
-    faulted = make(conn, "charge_point", site_id=network["site"]["id"], serial="CP-PLAN-FAULT")
-    faults.open_fault(
-        conn, actor=ACTOR, charge_point_id=rid(faulted), code="E-PLAN", severity="high"
-    )
-    make(
-        conn,
-        "charge_point",
-        site_id=network["site"]["id"],
-        serial="CP-PLAN-MAINT",
-        status="maintenance",
-    )
-    plan = ops.maintenance_schedule_plan(conn, date(2026, 12, 25), horizon_days=14)
+        conn, actor=ACTOR, charge_point_id=plan_cp_id, title="Finished work",
+        scheduled_for=date(2026, 12, 22), technician="Ana",
+        estimated_cost_cents=1_000)
+    faults.complete_maintenance(conn, rid(done_job), actor=ACTOR,
+                                actual_cost_cents=900)
+    faulted = make(conn, "charge_point", site_id=network["site"]["id"],
+                   serial="CP-PLAN-FAULT")
+    faults.open_fault(conn, actor=ACTOR, charge_point_id=rid(faulted),
+                      code="E-PLAN", severity="high")
+    make(conn, "charge_point", site_id=network["site"]["id"],
+         serial="CP-PLAN-MAINT", status="maintenance")
+    plan = ops.maintenance_schedule_plan(
+        conn, date(2026, 12, 25), horizon_days=14)
     buckets = {row["bucket"]: row for row in plan["buckets"]}
     assert buckets["in_progress"]["jobs"] == 1
     assert buckets["overdue"]["jobs"] == 1
@@ -216,12 +156,11 @@ def test_maintenance_schedule_plan(conn: sqlite3.Connection, network: dict[str, 
     assert technicians["Ana"]["overdue"] == 1
     assert technicians["Ben"]["estimated_cost_cents"] == 16_000
     assert {row["serial"] for row in plan["uncovered_charge_points"]} == {
-        "CP-PLAN-FAULT",
-        "CP-PLAN-MAINT",
-    }
+        "CP-PLAN-FAULT", "CP-PLAN-MAINT"}
     assert [row["code"] for row in plan["uncovered_blocking_faults"]] == ["E-PLAN"]
     with pytest.raises(ValidationError):
-        ops.maintenance_schedule_plan(conn, date(2026, 12, 25), horizon_days=91)
+        ops.maintenance_schedule_plan(
+            conn, date(2026, 12, 25), horizon_days=91)
 
 
 def test_site_expansion_ranking(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
@@ -230,16 +169,13 @@ def test_site_expansion_ranking(conn: sqlite3.Connection, network: dict[str, Rec
     home_second = completed_session(conn, network, day=15)
     assert home_second["energy_mwh"] == 20_000_000
     expansion_cp = network["charge_point"]
-    faults.open_fault(
-        conn,
-        actor=ACTOR,
-        code="E-EXPAND",
-        severity="low",
-        charge_point_id=rid(expansion_cp),
-        reported_at=datetime(2026, 12, 12, 9, 30, tzinfo=UTC),
-    )
-    busy_site = make(conn, "site", code="BUSY", name="Busy Depot", grid_capacity_kw=400)
-    busy_cp = make(conn, "charge_point", site_id=busy_site["id"], serial="CP-BUSY-1")
+    faults.open_fault(conn, actor=ACTOR, code="E-EXPAND", severity="low",
+                      charge_point_id=rid(expansion_cp),
+                      reported_at=datetime(2026, 12, 12, 9, 30, tzinfo=UTC))
+    busy_site = make(conn, "site", code="BUSY", name="Busy Depot",
+                     grid_capacity_kw=400)
+    busy_cp = make(conn, "charge_point", site_id=busy_site["id"],
+                   serial="CP-BUSY-1")
     busy_a = make(conn, "connector", charge_point_id=rid(busy_cp), label="A")
     make(conn, "connector", charge_point_id=rid(busy_cp), label="B")
     _session_on(conn, network, busy_a, 12)
@@ -269,8 +205,7 @@ def test_energy_weekday_forecast(conn: sqlite3.Connection, network: dict[str, Re
         completed_session(conn, network, day=monday)
     completed_session(conn, network, day=8, end_meter=11_000_000)
     forecast = forecast_insights.energy_weekday_forecast(
-        conn, date(2026, 12, 25), history_days=28, forecast_days=7
-    )
+        conn, date(2026, 12, 25), history_days=28, forecast_days=7)
     weekdays = {row["weekday"]: row for row in forecast["weekdays"]}
     assert weekdays["monday"]["sample_days"] == 4
     assert weekdays["monday"]["historical_sessions"] == 3
@@ -288,6 +223,8 @@ def test_energy_weekday_forecast(conn: sqlite3.Connection, network: dict[str, Re
     assert forecast["forecast_energy_mwh"] == 17_500_000
     assert forecast["history_start"] == "2026-11-27"
     with pytest.raises(ValidationError):
-        forecast_insights.energy_weekday_forecast(conn, date(2026, 12, 25), history_days=6)
+        forecast_insights.energy_weekday_forecast(
+            conn, date(2026, 12, 25), history_days=6)
     with pytest.raises(ValidationError):
-        forecast_insights.energy_weekday_forecast(conn, date(2026, 12, 25), forecast_days=32)
+        forecast_insights.energy_weekday_forecast(
+            conn, date(2026, 12, 25), forecast_days=32)

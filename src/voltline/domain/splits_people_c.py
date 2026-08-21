@@ -8,9 +8,8 @@ notification_channel_split = declare_report("notification", ("column", "channel"
 
 notification_template_split = declare_report("notification", ("column", "template"))
 
-notification_customer_status_split = declare_report(
-    "notification", ("joined", "customer", "status")
-)
+notification_customer_status_split = declare_report("notification",
+    ("joined", "customer", "status"))
 
 api_key_status_split = declare_report("api_key", ("column", "status"))
 

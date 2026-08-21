@@ -16,34 +16,20 @@ from voltline.store import Record, rid
 
 def test_cooler_flow(conn: sqlite3.Connection, network: dict[str, Record]) -> None:
     cooler = cooler_ops.register_cooler(
-        conn,
-        actor=ACTOR,
-        site_id=rid(network["site"]),
-        location="Kitchen",
-        kind="bottled",
-        next_sanitise_on=date(2026, 12, 10),
-    )
+        conn, actor=ACTOR, site_id=rid(network["site"]), location="Kitchen", kind="bottled",
+        next_sanitise_on=date(2026, 12, 10))
     cooler_ops.deliver_bottles(
-        conn, rid(cooler), actor=ACTOR, bottles=4, delivered_on=date(2026, 12, 10)
-    )
+        conn, rid(cooler), actor=ACTOR, bottles=4,
+        delivered_on=date(2026, 12, 10))
     report = cooler_ops.cooler_report(conn, *DECEMBER)
     assert report["bottles_in_stock"] == 4
     assert report["bottles_delivered"] == 4
 
 
 def test_cooler_cli(db_path: Path, cli_network: dict[str, int]) -> None:
-    cooler = site_cli(
-        db_path,
-        cli_network,
-        "water-cooler",
-        "register",
-        "--location",
-        "Office",
-        "--kind",
-        "mains_fed",
-        "--next-sanitise-on",
-        "2026-12-10",
-    )
+    cooler = site_cli(db_path, cli_network, "water-cooler", "register",
+                      "--location", "Office", "--kind", "mains_fed",
+                      "--next-sanitise-on", "2026-12-10")
     assert cooler["status"] == "in_service"
     assert cooler["location"] == "Office"
     assert cooler["kind"] == "mains_fed"
@@ -73,8 +59,7 @@ def test_cooler_trend_refuses_reversed_period(conn: sqlite3.Connection) -> None:
 
 def test_cooler_trend_cli(db_path: Path) -> None:
     cooler_trend_code, cooler_trend_payload, cooler_trend_err = run_json(
-        db_path, "water-cooler", "trend", "--from", "2026-12-01", "--to", "2026-12-31"
-    )
+        db_path, "water-cooler", "trend", "--from", "2026-12-01", "--to", "2026-12-31")
     assert cooler_trend_code == 0, cooler_trend_err
     assert isinstance(cooler_trend_payload, dict)
     assert cooler_trend_payload["period_days"] == 31

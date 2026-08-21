@@ -7,7 +7,7 @@ uv sync --locked
 uv run voltline --help
 ```
 
-Python 3.10+; dependencies are locked in `uv.lock` and installed from
+Python 3.11+; dependencies are locked in `uv.lock` and installed from
 the lockfile in CI. Runtime dependencies must earn their place: every
 direct dependency is used (structlog, prometheus-client, sentry-sdk,
 jsonschema), and unused ones are removed in the commit that makes them

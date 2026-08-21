@@ -19,22 +19,15 @@ from voltline.spec import (
     text,
 )
 
-WEBHOOK_EVENTS = (
-    "session.completed",
-    "session.failed",
-    "invoice.issued",
-    "invoice.paid",
-    "fault.opened",
-    "fault.resolved",
-    "reservation.created",
-    "reservation.cancelled",
-)
+WEBHOOK_EVENTS = ("session.completed", "session.failed",
+                  "invoice.issued", "invoice.paid",
+                  "fault.opened", "fault.resolved",
+                  "reservation.created", "reservation.cancelled")
 SUBSCRIPTION_STATUSES = ("active", "paused", "disabled")
 DELIVERY_STATUSES = ("pending", "delivered", "failed", "exhausted")
 
 WEBHOOK_SUBSCRIPTION = entity(
-    "webhook_subscription",
-    "webhook_subscriptions",
+    "webhook_subscription", "webhook_subscriptions",
     "A partner endpoint subscribed to one event type.",
     ref_to("roaming_partner", required=False),
     text("owner_name", required=True, max_length=200),
@@ -45,12 +38,10 @@ WEBHOOK_SUBSCRIPTION = entity(
     integer("max_attempts", default=5, minimum=1, maximum=20),
     integer("consecutive_failures", default=0, minimum=0, protected=True),
     stamp("last_delivered_at", protected=True),
-    text("disable_reason", max_length=500, protected=True),
-)
+    text("disable_reason", max_length=500, protected=True))
 
 WEBHOOK_DELIVERY = entity(
-    "webhook_delivery",
-    "webhook_deliveries",
+    "webhook_delivery", "webhook_deliveries",
     "One event payload owed to a subscription endpoint.",
     ref_to("webhook_subscription"),
     enum("event_type", WEBHOOK_EVENTS, required=True, indexed=True),
@@ -61,7 +52,6 @@ WEBHOOK_DELIVERY = entity(
     stamp("delivered_at", protected=True),
     integer("response_status", minimum=100, maximum=599, protected=True),
     text("last_error", max_length=500, protected=True),
-    day("queued_on", required=True, indexed=True),
-)
+    day("queued_on", required=True, indexed=True))
 
 WEBHOOK_ENTITIES = (WEBHOOK_SUBSCRIPTION, WEBHOOK_DELIVERY)

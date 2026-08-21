@@ -50,14 +50,13 @@ class PriceBreakdown:
 def tariff_bands(conn: sqlite3.Connection, tariff_id: int) -> list[Record]:
     """All bands for one tariff, loaded once for report loops."""
     band_rows = conn.execute(
-        "SELECT * FROM tariff_bands WHERE tariff_id = ? ORDER BY id", (tariff_id,)
-    ).fetchall()
+        "SELECT * FROM tariff_bands WHERE tariff_id = ? ORDER BY id",
+        (tariff_id,)).fetchall()
     return [dict(band_row) for band_row in band_rows]
 
 
-def select_band_from(
-    tariff: Record, bands: list[Record], moment: datetime
-) -> tuple[int, str | None]:
+def select_band_from(tariff: Record, bands: list[Record],
+                     moment: datetime) -> tuple[int, str | None]:
     """Rate and band label from a loaded tariff and its bands.
 
     Overlapping bands are a configuration error surfaced loudly when
@@ -89,7 +88,8 @@ def select_band(
     conn: sqlite3.Connection, tariff_id: int, moment: datetime
 ) -> tuple[int, str | None]:
     """Rate and band label for a moment, loading tariff and bands."""
-    return select_band_from(load(conn, "tariff", tariff_id), tariff_bands(conn, tariff_id), moment)
+    return select_band_from(
+        load(conn, "tariff", tariff_id), tariff_bands(conn, tariff_id), moment)
 
 
 def quote(
@@ -106,18 +106,13 @@ def quote(
         raise ValidationError("idle minutes must not be negative", code="negative_idle")
     quoted_tariff = load(conn, "tariff", tariff_id)
     rate, band_label = select_band(conn, tariff_id, started_at)
-    return price_for(
-        quoted_tariff, rate, band_label, energy_mwh=energy_mwh, idle_minutes=idle_minutes
-    )
+    return price_for(quoted_tariff, rate, band_label, energy_mwh=energy_mwh,
+                     idle_minutes=idle_minutes)
 
 
 def price_for(
-    tariff: Record,
-    rate: int,
-    band_label: str | None,
-    *,
-    energy_mwh: int,
-    idle_minutes: int,
+    tariff: Record, rate: int, band_label: str | None, *,
+    energy_mwh: int, idle_minutes: int,
 ) -> PriceBreakdown:
     """Price one charge from a loaded tariff and chosen rate, exactly.
 

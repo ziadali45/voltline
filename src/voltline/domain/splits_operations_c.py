@@ -14,6 +14,5 @@ load_event_status_split = declare_report("load_event", ("column", "status"))
 
 load_event_reason_split = declare_report("load_event", ("column", "reason"))
 
-load_event_cap_kw_band_split = declare_report(
-    "load_event", ("band", "cap_kw", ((100, "under_100kw"), (400, "100_to_399kw")), "400_plus_kw")
-)
+load_event_cap_kw_band_split = declare_report("load_event",
+    ("band", "cap_kw", ((100, "under_100kw"), (400, "100_to_399kw")), "400_plus_kw"))

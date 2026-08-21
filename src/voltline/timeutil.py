@@ -119,7 +119,8 @@ def add_months(day: date, months: int) -> date:
 def require_period(start: date, end: date) -> None:
     """Refuse a backwards reporting period, once, with one code."""
     if end < start:
-        raise ValidationError("report period ends before it starts", code="bad_period")
+        raise ValidationError("report period ends before it starts",
+                              code="bad_period")
 
 
 def period_bounds(start: date, end: date) -> tuple[str, str]:
