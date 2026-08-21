@@ -39,9 +39,9 @@ Handler = Callable[[Context, argparse.Namespace], tuple[object, int]]
 
 
 def group_verbs(
-    subparsers: argparse._SubParsersAction,
-    name: str,  # type: ignore[type-arg]
-) -> argparse._SubParsersAction:  # type: ignore[type-arg]
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+    name: str,
+) -> argparse._SubParsersAction[argparse.ArgumentParser]:
     """The verb subparsers of an existing entity group (e.g. ``session``)."""
     group = subparsers.choices[name]
     for action in group._actions:
@@ -51,7 +51,7 @@ def group_verbs(
 
 
 def add_verb(
-    verbs: argparse._SubParsersAction,  # type: ignore[type-arg]
+    verbs: argparse._SubParsersAction[argparse.ArgumentParser],
     group: str,
     verb: str,
     help_text: str,
@@ -67,19 +67,16 @@ def add_verb(
         parser.add_argument("id", type=int)
     if at:
         parser.add_argument("--at", type=ts_arg, help="timestamp (default: now)")
-    return cast(argparse.ArgumentParser, parser)
+    return parser
 
 
 def add_group(
-    subparsers: argparse._SubParsersAction,
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
     name: str,
-    help_text: str,  # type: ignore[type-arg]
-) -> argparse._SubParsersAction:  # type: ignore[type-arg]
+    help_text: str,
+) -> argparse._SubParsersAction[argparse.ArgumentParser]:
     group = subparsers.add_parser(name, help=help_text)
-    return cast(
-        "argparse._SubParsersAction[argparse.ArgumentParser]",
-        group.add_subparsers(dest="verb", required=True),
-    )
+    return group.add_subparsers(dest="verb", required=True)
 
 
 def ts_arg(text: str) -> datetime:

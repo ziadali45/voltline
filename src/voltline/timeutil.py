@@ -14,8 +14,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from voltline.errors import ValidationError
 
-# datetime.UTC is 3.11+; the alias keeps 3.10 working identically.
-UTC = UTC
+__all__ = ["UTC", "format_ts", "now_utc", "parse_date", "parse_ts"]
 
 MINUTES_PER_DAY = 24 * 60
 
