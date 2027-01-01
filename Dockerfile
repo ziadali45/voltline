@@ -1,11 +1,11 @@
 # Voltline container: locked dependencies, non-root, healthcheck.
-FROM python:3.12-slim AS build
+FROM python:3.15-slim AS build
 WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY src ./src
 RUN pip install -e . 
 
-FROM python:3.12-slim
+FROM python:3.15-slim
 RUN useradd --create-home --uid 10001 voltline \
     && mkdir -p /data && chown voltline:voltline /data
 COPY --from=build /app/.venv /app/.venv
